@@ -7,7 +7,7 @@
   "engines": {
     "node": ">=26"
   },
-  "packageManager": "pnpm@10.34.5",
+  "packageManager": "pnpm@12.23.0",
   "scripts": {
     "build": "pnpm -r build",
     "dev": "pnpm --filter @netrics/server... build && pnpm --parallel --stream --filter @netrics/web --filter @netrics/server dev",
