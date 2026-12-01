@@ -9,7 +9,7 @@ permissions: {}
 
 jobs:
   check:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     services:
@@ -54,7 +54,7 @@ jobs:
   # test signs up its own account and seeds its data through the API; no
   # connector reaches the network. playwright.config.ts starts the servers.
   e2e:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     timeout-minutes: 30
@@ -108,7 +108,7 @@ jobs:
   # build identity and with sample NETRICS_* configuration, and fails if the
   # output differs (apps/web/scripts/build-env-check.ts, #160).
   web-build-env:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
@@ -165,7 +165,7 @@ jobs:
           build CODE_SIGNING_ALLOWED=NO
 
   migrations:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     services:
@@ -259,7 +259,7 @@ jobs:
   # images from this commit, run install.sh, start deploy/compose, and complete
   # first-run setup over HTTPS through Caddy.
   selfhost:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     timeout-minutes: 30
@@ -404,7 +404,7 @@ jobs:
   # the run gets an ID token; pull requests from forks do not,
   # and fall back to a throwaway key without the transparency log.
   signing:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       id-token: write # keyless signing, as in release.yml
