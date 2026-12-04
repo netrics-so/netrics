@@ -20,15 +20,27 @@ public enum FieldFormat: Codable, Sendable, Equatable {
 
     private enum Key: String, CodingKey { case kind, decimals, base, currency, unit }
 
+    /// Fixed decimals a format may ask for (FIELD_FORMAT_MAX_DECIMALS).
+    public static let maxDecimals = 6
+
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         let decimals = try c.decodeIfPresent(Int.self, forKey: .decimals)
+        if let decimals, !(0...Self.maxDecimals).contains(decimals) {
+            throw DecodingError.dataCorruptedError(
+                forKey: .decimals, in: c, debugDescription: "Decimals \(decimals) not in 0…\(Self.maxDecimals)")
+        }
         switch try c.decode(String.self, forKey: .kind) {
         case "number": self = .number(decimals: decimals)
         case "count": self = .count
         case "percent": self = .percent(base: try c.decode(PercentBase.self, forKey: .base), decimals: decimals)
         case "currency":
-            self = .currency(code: try c.decodeIfPresent(String.self, forKey: .currency), decimals: decimals)
+            let code = try c.decodeIfPresent(String.self, forKey: .currency)
+            if let code, code.wholeMatch(of: /[A-Z]{3}/) == nil {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .currency, in: c, debugDescription: "Currency \(code) is no ISO 4217 code")
+            }
+            self = .currency(code: code, decimals: decimals)
         case "duration": self = .duration(unit: try c.decode(DurationUnit.self, forKey: .unit))
         case let kind:
             throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "Unknown format \(kind)")
@@ -86,47 +98,64 @@ public enum FieldFormat: Codable, Sendable, Equatable {
 }
 
 extension MeasureCell {
-    /// The cell with a format that is not implied by its unit or currency.
-    func formattedText(_ format: FieldFormat, language: ScreenLanguage, timeZone: TimeZone, single: Bool) -> String {
-        var code = currency
-        if case .currency(let fixed, _) = format, code == nil || code == "" { code = fixed }
-        if code == "" { code = nil }
+    /// Cell types whose values formats apply to (decimals may be text).
+    static let numericTypes: Set<String> = ["integer", "number", "decimal"]
+
+    /// A NaN or infinity, as a number or as the text of a numeric type.
+    var isNonFinite: Bool {
+        switch value {
+        case .number(let number): return !number.isFinite
+        case .text(let text):
+            return Self.numericTypes.contains(type) && text.wholeMatch(of: /[+-]?(NaN|Infinity)/) != nil
+        default: return false
+        }
+    }
+
+    /// The cell with a format that is not implied by its unit or currency;
+    /// a numeric type with a finite value or none.
+    func formattedText(_ format: FieldFormat, language: ScreenLanguage, single: Bool) -> String {
         var raw: String
         switch value {
         case .null: return "—"
         case .boolean: return value.text(language: language)
         case .number(let number):
-            // A NaN or infinity is no value to show.
             guard let text = Self.plainDecimal(number) else { return "—" }
             raw = text
         case .text(let text):
-            if let date = DataFormat.date(text, type: type, language: language, timeZone: timeZone) { return date }
-            if text.wholeMatch(of: /-?[0-9]+(\.[0-9]+)?/) == nil {
-                return text.wholeMatch(of: /[+-]?(NaN|Infinity)/) != nil ? "—" : text
-            }
-            raw = text
+            guard text.wholeMatch(of: /-?[0-9]+(\.[0-9]+)?/) != nil else { return text }
+            raw = Self.shiftDecimal(text, places: 0)
         }
-        // Minor units ("currency_minor") in major ones, exactly.
-        if unit == "currency_minor", let code {
-            raw = Self.normalizedDecimal(Self.majorAmount(raw, exponent: MetricFormat.exponent(of: code)))
+        // The amount's currency: the cell's, a single-currency unit's
+        // ("EUR_minor"), else a fixed one.
+        let unitCurrency = unit.flatMap { MetricFormat.currency(of: $0) }
+        var fixed: String? = nil
+        if case .currency(let code, _) = format { fixed = code }
+        let code = [currency, unitCurrency, fixed].compactMap { $0 }.first { !$0.isEmpty }
+        // Minor units in major ones, on the digits: only the display rounds.
+        if let minor = unit == "currency_minor" ? code : unitCurrency {
+            raw = Self.normalizedDecimal(Self.majorAmount(raw, exponent: MetricFormat.exponent(of: minor)))
         }
         let loose = unit.flatMap { DataFormat.unitFractionDigits[$0] } ?? (single ? DataFormat.valueFractionDigits : nil)
+        /// Within 0…maxDecimals, as the web clamps them.
+        func clamped(_ decimals: Int?) -> Int? { decimals.map { min(FieldFormat.maxDecimals, max(0, $0)) } }
         switch format {
         case .number(let decimals):
-            return Self.roundedText(raw, fixed: decimals, loose: loose, language: language)
+            return Self.roundedText(raw, fixed: clamped(decimals), loose: loose, language: language)
                 + DataFormat.unitSuffix(unit, language: language)
         case .count:
             return Self.roundedText(raw, fixed: 0, loose: nil, language: language)
         case .percent(let base, let decimals):
             let points = base == .ratio ? Self.shiftDecimal(raw, places: 2) : raw
-            return Self.roundedText(points, fixed: decimals, loose: loose, language: language) + "%"
+            return Self.roundedText(points, fixed: clamped(decimals), loose: loose, language: language) + "%"
         case .currency(_, let decimals):
-            guard let code else { return Self.roundedText(raw, fixed: decimals, loose: loose, language: language) }
+            guard let code else {
+                return Self.roundedText(raw, fixed: clamped(decimals), loose: loose, language: language)
+            }
             // Money keeps its minor digits unless decimals are fixed.
             let text =
                 decimals == nil
                 ? Self.exactNumber(raw, minimumFraction: MetricFormat.exponent(of: code), language: language)
-                : Self.roundedText(raw, fixed: decimals, loose: nil, language: language)
+                : Self.roundedText(raw, fixed: clamped(decimals), loose: nil, language: language)
             return "\(text) \(code)"
         case .duration(let unit):
             return Self.durationText(raw, unit: unit, language: language)
@@ -183,7 +212,8 @@ extension MeasureCell {
         let negative = raw.hasPrefix("-")
         let parts = (negative ? String(raw.dropFirst()) : raw).split(separator: ".", omittingEmptySubsequences: false)
         let fraction = parts.count > 1 ? String(parts[1]) : ""
-        // The digits times the factor, then half up on the magnitude.
+        // The exact magnitude in milliseconds is `digits` / 10^fraction.count;
+        // each display unit rounds it once, half away from zero.
         var digits = Array((String(parts.first ?? "0") + fraction).utf8).map { Int($0) - 48 }
         var carry = 0
         for index in digits.indices.reversed() {
@@ -195,26 +225,29 @@ extension MeasureCell {
             digits.insert(carry % 10, at: 0)
             carry /= 10
         }
-        let roundUp = fraction.isEmpty ? false : digits[digits.count - fraction.count] >= 5
-        var integer = Array(digits.dropLast(fraction.count))
-        while integer.count > 1 && integer.first == 0 { integer.removeFirst() }
-        if integer.isEmpty { integer = [0] }
-        guard integer.count <= 16,
-            let base = Int64(integer.map(String.init).joined()),
-            base + (roundUp ? 1 : 0) <= 9_007_199_254_740_991
-        else {
+        /// The magnitude / 10^places, rounded; nil beyond 2^53 - 1.
+        func rounded(_ places: Int) -> Int64? {
+            let drop = fraction.count + places
+            let padded = Array(repeating: 0, count: max(0, drop + 1 - digits.count)) + digits
+            var integer = Array(padded.dropLast(drop))
+            let roundUp = drop > 0 && padded[padded.count - drop] >= 5
+            while integer.count > 1 && integer.first == 0 { integer.removeFirst() }
+            guard integer.count <= 16, let base = Int64(integer.map(String.init).joined()) else { return nil }
+            let result = base + (roundUp ? 1 : 0)
+            return result <= 9_007_199_254_740_991 ? result : nil
+        }
+        guard let ms = rounded(0) else {
             return exactNumber(raw, minimumFraction: 0, language: language) + " \(unit.rawValue)"
         }
-        let ms = base + (roundUp ? 1 : 0)
         if ms == 0 { return "0 \(unit.rawValue)" }
         let sign = negative ? "-" : ""
         if ms < 1_000 { return "\(sign)\(ms) ms" }
-        let tenths = (ms + 50) / 100
+        let tenths = rounded(2) ?? 0
         if tenths < 600 {
             let text = DataFormat.roundDecimalText("\(tenths / 10).\(tenths % 10)", digits: 1)
             return "\(sign)\(exactNumber(text, minimumFraction: 0, language: language)) s"
         }
-        var seconds = (ms + 500) / 1_000
+        var seconds = rounded(3) ?? 0
         let sizes: [(String, Int64)] = [("d", 86_400), ("h", 3_600), ("min", 60), ("s", 1)]
         let counts: [(String, Int64)] = sizes.map { name, size in
             let count = seconds / size

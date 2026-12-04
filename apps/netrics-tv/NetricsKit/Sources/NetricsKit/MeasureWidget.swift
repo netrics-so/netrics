@@ -86,8 +86,12 @@ public struct MeasureCell: Codable, Sendable, Equatable {
     public func text(
         language: ScreenLanguage, timeZone: TimeZone = .current, single: Bool = false, format: FieldFormat? = nil
     ) -> String {
-        if let format, !format.isImplied(by: self) {
-            return formattedText(format, language: language, timeZone: timeZone, single: single)
+        // A NaN or infinity is no value to show, with a format or without.
+        if isNonFinite { return "—" }
+        // Formats are for numbers: yes/no, days, times and text (a label that
+        // looks like a number, "01234") read as without one.
+        if let format, Self.numericTypes.contains(type), !format.isImplied(by: self) {
+            return formattedText(format, language: language, single: single)
         }
         switch value {
         case .null: return "—"
@@ -167,7 +171,9 @@ public struct MeasureCell: Codable, Sendable, Equatable {
         if text == "—" { return text }
         let negative = text.hasPrefix("-")
         let parts = (negative ? String(text.dropFirst()) : text).split(separator: ".", omittingEmptySubsequences: false)
-        let whole = String(parts.first ?? "0")
+        // Leading zeros off, as the web's grouping of the whole part ("007.5" → 7.5).
+        var whole = String(parts.first ?? "0")
+        while whole.count > 1 && whole.first == "0" { whole.removeFirst() }
         let fraction = parts.count > 1 ? String(parts[1]) : ""
         let padded = fraction + String(repeating: "0", count: max(0, minimumFraction - fraction.count))
         var groups: [String] = []

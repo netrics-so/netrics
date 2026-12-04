@@ -8,9 +8,8 @@
  * Without a format a cell reads as before formats existed: its currency code,
  * or its unit's precision and words (#619, #835).
  */
-import { currencyExponent } from "./currency.js";
+import { amountCurrency, currencyExponent } from "./currency.js";
 import {
-  displayMeasureAmount,
   formatDataDate,
   MEASURE_UNIT_FRACTION_DIGITS,
   MEASURE_VALUE_FRACTION_DIGITS,
@@ -106,39 +105,63 @@ export interface FormatCellOptions {
 const PLAIN_DECIMAL = /^-?\d+(?:\.\d+)?$/;
 const NOT_FINITE = /^[+-]?(?:NaN|Infinity)$/;
 
+/** Cell types whose values formats apply to (decimals may be strings). */
+const NUMERIC_TYPES: ReadonlySet<string> = new Set([
+  "integer",
+  "number",
+  "decimal",
+]);
+
 /** A measure cell as shown. */
 export function formatMeasureCell(
   cell: FormatCell,
   options: FormatCellOptions,
 ): string {
+  const { type, unit, value } = cell;
+  if (value === null || value === undefined) return "—";
+  // A NaN or infinity is no value to show, with a format or without.
+  if (
+    typeof value === "number"
+      ? !Number.isFinite(value)
+      : typeof value === "string" &&
+        NUMERIC_TYPES.has(type) &&
+        NOT_FINITE.test(value)
+  )
+    return "—";
   const format = options.format ?? null;
   const single = options.single ?? false;
-  if (format === null || impliedByCell(format, cell))
+  // Formats are for numbers: yes/no, days, times and text (a label that
+  // looks like a number, "01234") read as without one.
+  if (
+    format === null ||
+    !NUMERIC_TYPES.has(type) ||
+    impliedByCell(format, cell)
+  )
     return unformattedCell(cell, options.locale, options, single);
-  const { type, unit } = cell;
-  const currency =
-    format.kind === "currency"
-      ? (cell.currency ?? format.currency)
-      : cell.currency;
-  const value = cell.value;
-  if (value === null || value === undefined) return "—";
-  // Formats are for numbers: yes/no, days and times read as without one.
-  if (type === "boolean" || typeof value === "boolean")
-    return value ? options.yes : options.no;
-  const date = formatDataDate(value, type, options.locale, options.timeZone);
-  if (date !== null) return date;
   let text: string;
-  if (typeof value === "number") {
-    // A NaN or infinity is no value to show.
-    if (!Number.isFinite(value)) return "—";
-    text = plainDecimalText(value);
-  } else if (typeof value === "string" && PLAIN_DECIMAL.test(value)) {
-    text = value;
-  } else if (typeof value === "string") {
-    return NOT_FINITE.test(value) ? "—" : value;
-  } else return String(value);
-  // Minor units ("currency_minor") in major ones, exactly.
-  const raw = String(displayMeasureAmount(text, unit, currency));
+  if (typeof value === "number") text = plainDecimalText(value);
+  else if (typeof value === "string" && PLAIN_DECIMAL.test(value))
+    text = shiftDecimalText(value, 0);
+  else return String(value);
+  // The amount's currency: the cell's, a single-currency unit's
+  // ("EUR_minor"), else a fixed one.
+  const unitCurrency = unit ? amountCurrency(unit) : null;
+  const currency =
+    cell.currency ||
+    unitCurrency ||
+    (format.kind === "currency" ? format.currency : undefined) ||
+    undefined;
+  // Minor units in major ones, on the digits: only the display rounds.
+  const minor =
+    unit === "currency_minor" ? currency : (unitCurrency ?? undefined);
+  const raw = minor
+    ? trimDecimalText(shiftDecimalText(text, -currencyExponent(minor)))
+    : text;
+  const decimals = clampDecimals(
+    format.kind === "count" || format.kind === "duration"
+      ? undefined
+      : format.decimals,
+  );
   const locale = options.locale;
   // Without fixed decimals: a unit's precision, else at most two digits for
   // a single value.
@@ -148,23 +171,23 @@ export function formatMeasureCell(
   switch (format.kind) {
     case "number":
       return (
-        decimalText(raw, locale, format.decimals, loose) +
+        decimalText(raw, locale, decimals, loose) +
         measureUnitSuffix(unit, locale)
       );
     case "count":
       return decimalText(raw, locale, 0, undefined);
     case "percent": {
       const points = format.base === "ratio" ? shiftDecimalText(raw, 2) : raw;
-      return `${decimalText(points, locale, format.decimals, loose)}%`;
+      return `${decimalText(points, locale, decimals, loose)}%`;
     }
     case "currency": {
-      if (!currency) return decimalText(raw, locale, format.decimals, loose);
+      if (!currency) return decimalText(raw, locale, decimals, loose);
       // Money keeps its minor digits unless decimals are fixed.
-      const text =
-        format.decimals === undefined
+      const amount =
+        decimals === undefined
           ? groupedDecimalText(raw, locale, currencyExponent(currency))
-          : decimalText(raw, locale, format.decimals, undefined);
-      return `${text} ${currency}`;
+          : decimalText(raw, locale, decimals, undefined);
+      return `${amount} ${currency}`;
     }
     case "duration":
       return durationText(raw, format.unit, locale);
@@ -201,7 +224,7 @@ function unformattedCell(
   single: boolean,
 ): string {
   const { type, unit, currency } = cell;
-  const value = displayMeasureAmount(cell.value, unit, currency);
+  const value = majorAmount(cell.value, unit, currency);
   if (value === null || value === undefined) return "—";
   if (type === "boolean") return value ? options.yes : options.no;
   // Days and timestamps as people read them; the viewer's time zone for times.
@@ -240,6 +263,33 @@ function unformattedCell(
   return currency
     ? `${text} ${currency}`
     : text + measureUnitSuffix(unit, locale);
+}
+
+/**
+ * A "currency_minor" amount in its currency's major unit (`displayMeasureAmount`),
+ * on the digits: never rounded, trailing zeros dropped ("150" EUR → "1.5").
+ * Other values as they are.
+ */
+function majorAmount(
+  value: unknown,
+  unit: string | undefined,
+  currency: string | undefined,
+): unknown {
+  if (unit !== "currency_minor" || !currency) return value;
+  const text =
+    typeof value === "number"
+      ? plainDecimalText(value)
+      : typeof value === "string" && PLAIN_DECIMAL.test(value)
+        ? value
+        : null;
+  if (text === null) return value;
+  return trimDecimalText(shiftDecimalText(text, -currencyExponent(currency)));
+}
+
+/** Fixed decimals within 0…FIELD_FORMAT_MAX_DECIMALS; none stays none. */
+function clampDecimals(decimals: number | undefined): number | undefined {
+  if (decimals === undefined || !Number.isFinite(decimals)) return undefined;
+  return Math.min(FIELD_FORMAT_MAX_DECIMALS, Math.max(0, Math.trunc(decimals)));
 }
 
 /**
@@ -310,16 +360,34 @@ export function plainDecimalText(value: number): string {
   return `${value < 0 ? "-" : ""}${whole || "0"}${fraction ? `.${fraction}` : ""}`;
 }
 
-/** A plain decimal times 10^places, on its digits ("0.255", 2 → "25.5"). */
+/**
+ * A plain decimal times 10^places, on its digits ("0.255", 2 → "25.5";
+ * "150", -2 → "1.50"), leading zeros dropped; trailing zeros are kept.
+ */
 function shiftDecimalText(raw: string, places: number): string {
   const negative = raw.startsWith("-");
   const [whole = "0", fraction = ""] = (negative ? raw.slice(1) : raw).split(
     ".",
   );
-  const padded = fraction.padEnd(places, "0");
-  const integer = (whole + padded.slice(0, places)).replace(/^0+(?=\d)/, "");
-  const rest = padded.slice(places);
+  let integer: string;
+  let rest: string;
+  if (places >= 0) {
+    const padded = fraction.padEnd(places, "0");
+    integer = whole + padded.slice(0, places);
+    rest = padded.slice(places);
+  } else {
+    const padded = whole.padStart(-places + 1, "0");
+    integer = padded.slice(0, padded.length + places);
+    rest = padded.slice(padded.length + places) + fraction;
+  }
+  integer = integer.replace(/^0+(?=\d)/, "");
   return `${negative ? "-" : ""}${integer}${rest ? `.${rest}` : ""}`;
+}
+
+/** A plain decimal without trailing fraction zeros or a negative zero. */
+function trimDecimalText(raw: string): string {
+  const text = raw.includes(".") ? raw.replace(/\.?0+$/, "") : raw;
+  return /^-?0$/.test(text) ? "0" : text;
 }
 
 /** Milliseconds per duration unit. */
@@ -354,22 +422,26 @@ function durationText(raw: string, unit: DurationUnit, locale: string): string {
   const [whole = "0", fraction = ""] = (negative ? raw.slice(1) : raw).split(
     ".",
   );
-  const scale = 10n ** BigInt(fraction.length);
+  // The exact magnitude in milliseconds is scaled / 10^fraction.length;
+  // each display unit rounds it once, half away from zero.
   const scaled = BigInt(whole + fraction) * DURATION_MS[unit];
-  // Half away from zero, on the magnitude.
-  const ms = (scaled * 2n + scale) / (scale * 2n);
+  const roundAt = (places: number) => {
+    const divisor = 10n ** BigInt(fraction.length + places);
+    return (scaled * 2n + divisor) / (divisor * 2n);
+  };
+  const ms = roundAt(0);
   if (ms > DURATION_MAX_MS)
     return `${groupedDecimalText(raw, locale, 0)} ${unit}`;
   if (ms === 0n) return `0 ${unit}`;
   const sign = negative ? "-" : "";
   if (ms < 1_000n) return `${sign}${ms} ms`;
   // Below a minute: seconds to a tenth ("1.5 s", "59.4 s").
-  const tenths = (ms + 50n) / 100n;
+  const tenths = roundAt(2);
   if (tenths < 600n) {
     const text = roundDecimalText(`${tenths / 10n}.${tenths % 10n}`, 1);
     return `${sign}${groupedDecimalText(text, locale, 0)} s`;
   }
-  let seconds = (ms + 500n) / 1_000n;
+  let seconds = roundAt(3);
   const counts = DURATION_PARTS.map(([name, size]) => {
     const count = seconds / size;
     seconds %= size;

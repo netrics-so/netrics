@@ -48,6 +48,44 @@ describe("formatMeasureCell with a format", () => {
         ),
       ).toBe("—");
   });
+  it("shows a NaN or infinity as missing without a format or with an implied one", () => {
+    for (const value of [Number.NaN, Infinity, "NaN", "-Infinity"])
+      for (const [unit, currency] of [
+        ["percent", undefined],
+        ["currency_minor", "EUR"],
+        [undefined, undefined],
+      ] as const) {
+        const cell = { value, type: "decimal", unit, currency };
+        expect(formatMeasureCell(cell, en)).toBe("—");
+        expect(
+          formatMeasureCell(cell, {
+            ...en,
+            format: effectiveFormat({ unit, currency }),
+          }),
+        ).toBe("—");
+      }
+  });
+  it("clamps decimals outside 0…6 instead of failing", () => {
+    const cell = { value: "2.5", type: "decimal" };
+    expect(
+      formatMeasureCell(cell, {
+        ...en,
+        format: { kind: "number", decimals: -1 },
+      }),
+    ).toBe("3");
+    expect(
+      formatMeasureCell(cell, {
+        ...en,
+        format: { kind: "percent", base: "points", decimals: 9 },
+      }),
+    ).toBe("2.500000%");
+    expect(
+      formatMeasureCell(cell, {
+        ...en,
+        format: { kind: "currency", currency: "EUR", decimals: -2 },
+      }),
+    ).toBe("3 EUR");
+  });
   it("reads an implied format exactly as no format", () => {
     const cells = [
       { value: 0.30000000000000004, type: "number", unit: "percent" },

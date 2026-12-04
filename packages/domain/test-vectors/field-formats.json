@@ -102,6 +102,24 @@
     { "format": { "kind": "duration", "unit": "h" }, "value": "0.0001", "type": "decimal", "single": false, "en": "360 ms", "de": "360 ms" },
     { "format": { "kind": "duration", "unit": "s" }, "value": 100000000000000000, "type": "number", "single": false, "en": "100,000,000,000,000,000 s", "de": "100.000.000.000.000.000 s" },
     { "format": { "kind": "duration", "unit": "s" }, "value": null, "type": "integer", "single": false, "en": "—", "de": "—" },
-    { "format": { "kind": "duration", "unit": "s" }, "value": "NaN", "type": "decimal", "single": false, "en": "—", "de": "—" }
+    { "format": { "kind": "duration", "unit": "s" }, "value": "NaN", "type": "decimal", "single": false, "en": "—", "de": "—" },
+    { "format": { "kind": "currency" }, "value": 150, "type": "integer", "unit": "EUR_minor", "single": false, "en": "1.50 EUR", "de": "1,50 EUR" },
+    { "format": { "kind": "currency", "currency": "EUR" }, "value": 150, "type": "integer", "unit": "EUR_minor", "single": false, "en": "1.50 EUR", "de": "1,50 EUR" },
+    { "format": { "kind": "currency", "decimals": 0 }, "value": 1500, "type": "integer", "unit": "JPY_minor", "single": false, "en": "1,500 JPY", "de": "1.500 JPY" },
+    { "format": { "kind": "number" }, "value": 150, "type": "integer", "unit": "EUR_minor", "single": false, "en": "1.5", "de": "1,5" },
+    { "format": { "kind": "currency" }, "value": "0.0000000000000000001", "type": "decimal", "unit": "currency_minor", "currency": "EUR", "single": false, "en": "0.000000000000000000001 EUR", "de": "0,000000000000000000001 EUR" },
+    { "format": { "kind": "currency", "currency": "EUR" }, "value": "1.0000000000000000001", "type": "decimal", "unit": "currency_minor", "single": false, "en": "0.010000000000000000001 EUR", "de": "0,010000000000000000001 EUR" },
+    { "format": { "kind": "percent", "base": "points" }, "value": "NaN", "type": "decimal", "unit": "percent", "single": false, "en": "—", "de": "—" },
+    { "format": { "kind": "currency" }, "value": "Infinity", "type": "decimal", "unit": "currency_minor", "currency": "EUR", "single": false, "en": "—", "de": "—" },
+    { "format": { "kind": "currency" }, "value": "-Infinity", "type": "decimal", "currency": "EUR", "single": false, "en": "—", "de": "—" },
+    { "format": { "kind": "number" }, "value": "01234", "type": "string", "single": false, "en": "01234", "de": "01234" },
+    { "format": { "kind": "number", "decimals": 2 }, "value": "12.5", "type": "string", "single": false, "en": "12.5", "de": "12.5" },
+    { "format": { "kind": "count" }, "value": "0042", "type": "string", "single": false, "en": "0042", "de": "0042" },
+    { "format": { "kind": "number" }, "value": "007.5", "type": "decimal", "single": false, "en": "7.5", "de": "7,5" },
+    { "format": { "kind": "currency", "currency": "EUR" }, "value": "0042", "type": "decimal", "single": false, "en": "42.00 EUR", "de": "42,00 EUR" },
+    { "format": { "kind": "duration", "unit": "s" }, "value": 1.2496, "type": "number", "single": false, "en": "1.2 s", "de": "1,2 s" },
+    { "format": { "kind": "duration", "unit": "s" }, "value": "1.04951", "type": "decimal", "single": false, "en": "1 s", "de": "1 s" },
+    { "format": { "kind": "duration", "unit": "ms" }, "value": "999.49", "type": "decimal", "single": false, "en": "999 ms", "de": "999 ms" },
+    { "format": { "kind": "duration", "unit": "min" }, "value": "0.99999", "type": "decimal", "single": false, "en": "1 min", "de": "1 min" }
   ]
 }

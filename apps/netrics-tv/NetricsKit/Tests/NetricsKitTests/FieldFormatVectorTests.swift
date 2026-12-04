@@ -73,6 +73,32 @@ import Testing
         }
     }
 
+    /// Decimals outside 0…6 and codes that are no ISO 4217 code do not
+    /// decode (fieldFormatSchema); a format built in code is clamped, never traps.
+    @Test func decimalsOutOfRange() throws {
+        for json in [
+            #"{"kind":"number","decimals":-1}"#, #"{"kind":"percent","base":"ratio","decimals":7}"#,
+            #"{"kind":"currency","decimals":-3}"#, #"{"kind":"currency","currency":"eur"}"#,
+        ] {
+            #expect(throws: DecodingError.self) { try JSONDecoder().decode(FieldFormat.self, from: Data(json.utf8)) }
+        }
+        let cell = MeasureCell(value: .text("2.5"), type: "decimal", status: "ok")
+        #expect(cell.text(language: .en, format: .number(decimals: -1)) == "3")
+        #expect(cell.text(language: .en, format: .percent(base: .points, decimals: 9)) == "2.500000%")
+        #expect(cell.text(language: .en, format: .currency(code: "EUR", decimals: -2)) == "3 EUR")
+    }
+
+    /// A NaN or infinity reads as missing on every path, a format or none.
+    @Test func nonFiniteOnEveryPath() {
+        for number in [Double.nan, .infinity] {
+            for (unit, currency) in [("percent", nil), ("currency_minor", "EUR"), (nil, nil)] as [(String?, String?)] {
+                let cell = MeasureCell(value: .number(number), type: "number", unit: unit, currency: currency, status: "ok")
+                #expect(cell.text(language: .en) == "—")
+                #expect(cell.text(language: .en, format: FieldFormat.effective(unit: unit, currency: currency)) == "—")
+            }
+        }
+    }
+
     @Test func formatsRoundTrip() throws {
         let formats: [FieldFormat] = [
             .number(), .number(decimals: 2), .count, .percent(base: .ratio), .percent(base: .points, decimals: 1),
