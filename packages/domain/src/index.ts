@@ -41,6 +41,7 @@ export * from "./data-formula-completion.js";
 export * from "./data-policy.js";
 
 export * from "./dashboard-data.js";
+export * from "./field-fit.js";
 export * from "./field-format.js";
 export * from "./table-binding.js";
 export * from "./rows-widget.js";

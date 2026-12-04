@@ -12,6 +12,7 @@ import {
   measureQueryBinding,
   measureQueryOrder,
   measureTypeProbe,
+  modelMeasureFormat,
   querySemanticModel,
   tableBindingDependencies,
   tableBindingRefKind,
@@ -20,6 +21,7 @@ import {
   validateMeasureView,
   type BindableTable,
   type DashboardDataFilter,
+  type DataCell,
   type DataField,
   type DataPolicy,
   type DataType,
@@ -246,6 +248,7 @@ export function tableDimensions(table: BindableTable) {
       name: field.name,
       type: field.type,
       ...(field.role === "image" ? { role: "image" as const } : {}),
+      ...(field.format ? { format: field.format } : {}),
     }));
 }
 
@@ -258,15 +261,26 @@ export function tableMeasureMetadata(
   table: BindableTable,
   built: ReturnType<typeof tableModelDefinition>,
   binding: Pick<TableMeasureWidgetBinding, "groupBy">,
-  units: ReadonlyMap<string, string | undefined>,
+  cells: ReadonlyMap<string, DataCell | undefined>,
 ) {
   const dimensions = tableDimensions(table);
+  const fields = { [table.id]: table.fields };
   return {
     modelId: tableModelId(table.id),
     modelName: table.name,
     measures: built.definition.measures.map(({ id, name }) => {
-      const unit = units.get(id);
-      return { id, name, ...(unit ? { unit } : {}) };
+      const cell = cells.get(id);
+      const unit =
+        cell?.currency || cell?.unit === "currency" ? "currency" : cell?.unit;
+      // A sum keeps its field's format, a count is a count (#959).
+      const format = modelMeasureFormat(built.definition, fields, id);
+      return {
+        id,
+        name,
+        ...(cell ? { type: cell.type } : {}),
+        ...(unit ? { unit } : {}),
+        ...(format ? { format } : {}),
+      };
     }),
     dimensions: binding.groupBy.flatMap((id) =>
       dimensions.filter((dimension) => dimension.id === id),

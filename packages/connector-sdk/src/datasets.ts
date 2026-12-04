@@ -35,6 +35,50 @@ export const datasetFieldTypeSchema = z.enum([
 export const DATASET_FIELD_ROLES = ["image"] as const;
 export const datasetFieldRoleSchema = z.enum(DATASET_FIELD_ROLES);
 export type DatasetFieldRole = z.infer<typeof datasetFieldRoleSchema>;
+/** Fixed fraction digits a field format may ask for. */
+export const DATASET_FIELD_FORMAT_MAX_DECIMALS = 6;
+const formatDecimals = z
+  .number()
+  .int()
+  .min(0)
+  .max(DATASET_FIELD_FORMAT_MAX_DECIMALS);
+/**
+ * How a numeric field's values are shown (SDK 0.2.27, ADR 0032 §8):
+ * presentation only, like `role`. `currency` without a code reads the
+ * field's `currencyField`. `FieldFormat` in @netrics/domain is the same shape.
+ */
+export const datasetFieldFormatSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("number"),
+    decimals: formatDecimals.optional(),
+  }),
+  z.strictObject({ kind: z.literal("count") }),
+  z.strictObject({
+    kind: z.literal("percent"),
+    base: z.enum(["ratio", "points"]),
+    decimals: formatDecimals.optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("currency"),
+    /** ISO 4217; absent: the field's `currencyField`. */
+    currency: z
+      .string()
+      .regex(/^[A-Z]{3}$/)
+      .optional(),
+    decimals: formatDecimals.optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("duration"),
+    unit: z.enum(["ms", "s", "min", "h", "d"]),
+  }),
+]);
+export type DatasetFieldFormat = z.infer<typeof datasetFieldFormatSchema>;
+/** Field types a format applies to. */
+export const DATASET_FORMAT_TYPES: ReadonlySet<string> = new Set([
+  "integer",
+  "number",
+  "decimal",
+]);
 export const datasetFieldSchema = z.strictObject({
   id,
   name: z.string().min(1).max(100),
@@ -54,6 +98,11 @@ export const datasetFieldSchema = z.strictObject({
   scale: z.number().int().min(0).max(18).optional(),
   /** Presentation only (SDK 0.2.17): never changes values, keys or storage. */
   role: datasetFieldRoleSchema.optional(),
+  /**
+   * Presentation only (SDK 0.2.27): how widgets show a numeric field's
+   * values. Never changes values, keys, storage or retention.
+   */
+  format: datasetFieldFormatSchema.optional(),
 });
 export const sourceDatasetSchema = z
   .strictObject({
@@ -129,6 +178,8 @@ export const sourceDatasetSchema = z
         problem("Scale requires an exact numeric field");
       if (field.role === "image" && field.type !== "string")
         problem("Image fields must be strings");
+      if (field.format && !DATASET_FORMAT_TYPES.has(field.type))
+        problem("Formats require a numeric field");
       if (
         field.classification === "personal" &&
         field.retentionDays === undefined

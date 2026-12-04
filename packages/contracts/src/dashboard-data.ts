@@ -22,6 +22,7 @@ import {
   type StateWidgetBinding,
   type TableMeasureWidgetBinding,
 } from "@netrics/domain";
+import { fieldFormatSchema } from "./field-format.js";
 import { CUSTOM_API_IMAGE_NEWEST_MAX } from "./images.js";
 import { fieldFormatSchema } from "./field-format.js";
 import {
@@ -185,6 +186,17 @@ export const measureWidgetOptionsSchema = z.object({
    * period itself.
    */
   periodWindow: z.literal("previous").optional(),
+  /**
+   * How a measure is shown on this widget, by measure id (#959, ADR 0032
+   * §8): over the measure's and its field's format.
+   */
+  formats: z
+    .record(id, fieldFormatSchema)
+    .refine((formats) => Object.keys(formats).length <= 10, {
+      message: "at most 10 formats",
+    })
+    .meta({ maxProperties: 10 })
+    .optional(),
 });
 /**
  * A latest-items widget's binding (#810): a published model and its
@@ -346,6 +358,14 @@ export const dashboardMeasureMetadataSchema = z.object({
       /** The unit its values carry (#835), as cells do; absent: none or
        * unknown. The Studio's readability check counts its words. */
       unit: z.string().optional(),
+      /** The type of its values (#959); absent: unknown (the query says why). */
+      type: z.enum(DATA_TYPES).optional(),
+      /**
+       * How it is shown before a widget's override (#959, ADR 0032 §8): the
+       * measure's own format, else its field's through the aggregation (a
+       * count is `count`). Absent: as its type and unit show it.
+       */
+      format: fieldFormatSchema.optional(),
     }),
   ),
   dimensions: z.array(
@@ -355,6 +375,8 @@ export const dashboardMeasureMetadataSchema = z.object({
       type: z.enum(DATA_TYPES),
       /** The field's presentation role: "image", an image URL (#810). */
       role: z.literal("image").optional(),
+      /** The field's format (#959). */
+      format: fieldFormatSchema.optional(),
     }),
   ),
 });

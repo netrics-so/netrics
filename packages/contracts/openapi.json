@@ -19,6 +19,113 @@
       }
     },
     "schemas": {
+      "FieldFormatInput": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "number"
+              },
+              "decimals": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "count"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "percent"
+              },
+              "base": {
+                "type": "string",
+                "enum": [
+                  "ratio",
+                  "points"
+                ]
+              },
+              "decimals": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6
+              }
+            },
+            "required": [
+              "kind",
+              "base"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "currency"
+              },
+              "currency": {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              },
+              "decimals": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "duration"
+              },
+              "unit": {
+                "type": "string",
+                "enum": [
+                  "ms",
+                  "s",
+                  "min",
+                  "h",
+                  "d"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "unit"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
       "DataExpressionDepth0Input": {
         "oneOf": [
           {
@@ -2969,6 +3076,113 @@
           "streams"
         ],
         "additionalProperties": false
+      },
+      "FieldFormat": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "number"
+              },
+              "decimals": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "count"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "percent"
+              },
+              "base": {
+                "type": "string",
+                "enum": [
+                  "ratio",
+                  "points"
+                ]
+              },
+              "decimals": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6
+              }
+            },
+            "required": [
+              "kind",
+              "base"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "currency"
+              },
+              "currency": {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              },
+              "decimals": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "duration"
+              },
+              "unit": {
+                "type": "string",
+                "enum": [
+                  "ms",
+                  "s",
+                  "min",
+                  "h",
+                  "d"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "unit"
+            ],
+            "additionalProperties": false
+          }
+        ]
       },
       "DataExpressionDepth0": {
         "oneOf": [
@@ -16104,6 +16318,22 @@
                                 },
                                 "unit": {
                                   "type": "string"
+                                },
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "string",
+                                    "boolean",
+                                    "integer",
+                                    "number",
+                                    "decimal",
+                                    "date",
+                                    "timestamp",
+                                    "json"
+                                  ]
+                                },
+                                "format": {
+                                  "$ref": "#/components/schemas/FieldFormat"
                                 }
                               },
                               "required": [
@@ -16143,6 +16373,9 @@
                                   "enum": [
                                     "image"
                                   ]
+                                },
+                                "format": {
+                                  "$ref": "#/components/schemas/FieldFormat"
                                 },
                                 "datasetId": {
                                   "type": "string",
@@ -17190,6 +17423,17 @@
                               "enum": [
                                 "previous"
                               ]
+                            },
+                            "formats": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string",
+                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                              },
+                              "additionalProperties": {
+                                "$ref": "#/components/schemas/FieldFormatInput"
+                              },
+                              "maxProperties": 10
                             }
                           }
                         },
@@ -18315,6 +18559,22 @@
                                         },
                                         "unit": {
                                           "type": "string"
+                                        },
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "string",
+                                            "boolean",
+                                            "integer",
+                                            "number",
+                                            "decimal",
+                                            "date",
+                                            "timestamp",
+                                            "json"
+                                          ]
+                                        },
+                                        "format": {
+                                          "$ref": "#/components/schemas/FieldFormat"
                                         }
                                       },
                                       "required": [
@@ -18354,6 +18614,9 @@
                                           "enum": [
                                             "image"
                                           ]
+                                        },
+                                        "format": {
+                                          "$ref": "#/components/schemas/FieldFormat"
                                         }
                                       },
                                       "required": [
@@ -18546,6 +18809,9 @@
                                                   "missing",
                                                   "partial"
                                                 ]
+                                              },
+                                              "format": {
+                                                "$ref": "#/components/schemas/FieldFormat"
                                               },
                                               "comparedTo": {
                                                 "type": "object",
@@ -18836,6 +19102,9 @@
                                     "missing",
                                     "partial"
                                   ]
+                                },
+                                "format": {
+                                  "$ref": "#/components/schemas/FieldFormat"
                                 },
                                 "comparedTo": {
                                   "type": "object",
@@ -21430,6 +21699,22 @@
                                         },
                                         "unit": {
                                           "type": "string"
+                                        },
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "string",
+                                            "boolean",
+                                            "integer",
+                                            "number",
+                                            "decimal",
+                                            "date",
+                                            "timestamp",
+                                            "json"
+                                          ]
+                                        },
+                                        "format": {
+                                          "$ref": "#/components/schemas/FieldFormat"
                                         }
                                       },
                                       "required": [
@@ -21469,6 +21754,9 @@
                                           "enum": [
                                             "image"
                                           ]
+                                        },
+                                        "format": {
+                                          "$ref": "#/components/schemas/FieldFormat"
                                         }
                                       },
                                       "required": [
@@ -21661,6 +21949,9 @@
                                                   "missing",
                                                   "partial"
                                                 ]
+                                              },
+                                              "format": {
+                                                "$ref": "#/components/schemas/FieldFormat"
                                               },
                                               "comparedTo": {
                                                 "type": "object",
@@ -21951,6 +22242,9 @@
                                     "missing",
                                     "partial"
                                   ]
+                                },
+                                "format": {
+                                  "$ref": "#/components/schemas/FieldFormat"
                                 },
                                 "comparedTo": {
                                   "type": "object",
@@ -24633,6 +24927,17 @@
                                         "enum": [
                                           "previous"
                                         ]
+                                      },
+                                      "formats": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string",
+                                          "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                        },
+                                        "additionalProperties": {
+                                          "$ref": "#/components/schemas/FieldFormatInput"
+                                        },
+                                        "maxProperties": 10
                                       }
                                     }
                                   }
@@ -28292,6 +28597,17 @@
                                               "enum": [
                                                 "previous"
                                               ]
+                                            },
+                                            "formats": {
+                                              "type": "object",
+                                              "propertyNames": {
+                                                "type": "string",
+                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                              },
+                                              "additionalProperties": {
+                                                "$ref": "#/components/schemas/FieldFormat"
+                                              },
+                                              "maxProperties": 10
                                             }
                                           },
                                           "required": [
@@ -32298,6 +32614,17 @@
                                               "enum": [
                                                 "previous"
                                               ]
+                                            },
+                                            "formats": {
+                                              "type": "object",
+                                              "propertyNames": {
+                                                "type": "string",
+                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                              },
+                                              "additionalProperties": {
+                                                "$ref": "#/components/schemas/FieldFormat"
+                                              },
+                                              "maxProperties": 10
                                             }
                                           },
                                           "required": [
@@ -36227,6 +36554,17 @@
                                         "enum": [
                                           "previous"
                                         ]
+                                      },
+                                      "formats": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string",
+                                          "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                        },
+                                        "additionalProperties": {
+                                          "$ref": "#/components/schemas/FieldFormatInput"
+                                        },
+                                        "maxProperties": 10
                                       }
                                     }
                                   }
@@ -39896,6 +40234,17 @@
                                               "enum": [
                                                 "previous"
                                               ]
+                                            },
+                                            "formats": {
+                                              "type": "object",
+                                              "propertyNames": {
+                                                "type": "string",
+                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                              },
+                                              "additionalProperties": {
+                                                "$ref": "#/components/schemas/FieldFormat"
+                                              },
+                                              "maxProperties": 10
                                             }
                                           },
                                           "required": [
@@ -44058,6 +44407,17 @@
                                               "enum": [
                                                 "previous"
                                               ]
+                                            },
+                                            "formats": {
+                                              "type": "object",
+                                              "propertyNames": {
+                                                "type": "string",
+                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                              },
+                                              "additionalProperties": {
+                                                "$ref": "#/components/schemas/FieldFormat"
+                                              },
+                                              "maxProperties": 10
                                             }
                                           },
                                           "required": [
@@ -47153,6 +47513,9 @@
                                   "enum": [
                                     "image"
                                   ]
+                                },
+                                "format": {
+                                  "$ref": "#/components/schemas/FieldFormat"
                                 }
                               },
                               "required": [
@@ -47569,6 +47932,9 @@
                             "enum": [
                               "image"
                             ]
+                          },
+                          "format": {
+                            "$ref": "#/components/schemas/FieldFormat"
                           }
                         },
                         "required": [
@@ -47908,6 +48274,123 @@
                               "type": "string",
                               "enum": [
                                 "image"
+                              ]
+                            },
+                            "format": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "number"
+                                      ]
+                                    },
+                                    "decimals": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 6
+                                    }
+                                  },
+                                  "required": [
+                                    "kind"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "count"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "percent"
+                                      ]
+                                    },
+                                    "base": {
+                                      "type": "string",
+                                      "enum": [
+                                        "ratio",
+                                        "points"
+                                      ]
+                                    },
+                                    "decimals": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 6
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "base"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "currency"
+                                      ]
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "pattern": "^[A-Z]{3}$"
+                                    },
+                                    "decimals": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 6
+                                    }
+                                  },
+                                  "required": [
+                                    "kind"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "duration"
+                                      ]
+                                    },
+                                    "unit": {
+                                      "type": "string",
+                                      "enum": [
+                                        "ms",
+                                        "s",
+                                        "min",
+                                        "h",
+                                        "d"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "unit"
+                                  ],
+                                  "additionalProperties": false
+                                }
                               ]
                             }
                           },
@@ -48361,6 +48844,123 @@
                               "type": "string",
                               "enum": [
                                 "image"
+                              ]
+                            },
+                            "format": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "number"
+                                      ]
+                                    },
+                                    "decimals": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 6
+                                    }
+                                  },
+                                  "required": [
+                                    "kind"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "count"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "percent"
+                                      ]
+                                    },
+                                    "base": {
+                                      "type": "string",
+                                      "enum": [
+                                        "ratio",
+                                        "points"
+                                      ]
+                                    },
+                                    "decimals": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 6
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "base"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "currency"
+                                      ]
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "pattern": "^[A-Z]{3}$"
+                                    },
+                                    "decimals": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 6
+                                    }
+                                  },
+                                  "required": [
+                                    "kind"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "duration"
+                                      ]
+                                    },
+                                    "unit": {
+                                      "type": "string",
+                                      "enum": [
+                                        "ms",
+                                        "s",
+                                        "min",
+                                        "h",
+                                        "d"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "unit"
+                                  ],
+                                  "additionalProperties": false
+                                }
                               ]
                             }
                           },
@@ -48877,6 +49477,123 @@
                                 "enum": [
                                   "image"
                                 ]
+                              },
+                              "format": {
+                                "oneOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "number"
+                                        ]
+                                      },
+                                      "decimals": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 6
+                                      }
+                                    },
+                                    "required": [
+                                      "kind"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "count"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "kind"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "percent"
+                                        ]
+                                      },
+                                      "base": {
+                                        "type": "string",
+                                        "enum": [
+                                          "ratio",
+                                          "points"
+                                        ]
+                                      },
+                                      "decimals": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 6
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "base"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "currency"
+                                        ]
+                                      },
+                                      "currency": {
+                                        "type": "string",
+                                        "pattern": "^[A-Z]{3}$"
+                                      },
+                                      "decimals": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 6
+                                      }
+                                    },
+                                    "required": [
+                                      "kind"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "duration"
+                                        ]
+                                      },
+                                      "unit": {
+                                        "type": "string",
+                                        "enum": [
+                                          "ms",
+                                          "s",
+                                          "min",
+                                          "h",
+                                          "d"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "unit"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ]
                               }
                             },
                             "required": [
@@ -49317,6 +50034,123 @@
                               "type": "string",
                               "enum": [
                                 "image"
+                              ]
+                            },
+                            "format": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "number"
+                                      ]
+                                    },
+                                    "decimals": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 6
+                                    }
+                                  },
+                                  "required": [
+                                    "kind"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "count"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "percent"
+                                      ]
+                                    },
+                                    "base": {
+                                      "type": "string",
+                                      "enum": [
+                                        "ratio",
+                                        "points"
+                                      ]
+                                    },
+                                    "decimals": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 6
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "base"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "currency"
+                                      ]
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "pattern": "^[A-Z]{3}$"
+                                    },
+                                    "decimals": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 6
+                                    }
+                                  },
+                                  "required": [
+                                    "kind"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "duration"
+                                      ]
+                                    },
+                                    "unit": {
+                                      "type": "string",
+                                      "enum": [
+                                        "ms",
+                                        "s",
+                                        "min",
+                                        "h",
+                                        "d"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "unit"
+                                  ],
+                                  "additionalProperties": false
+                                }
                               ]
                             }
                           },
@@ -50559,6 +51393,47 @@
                                         "aggregates"
                                       ],
                                       "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "id": {
+                                          "type": "string",
+                                          "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                        },
+                                        "input": {
+                                          "type": "string",
+                                          "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                        },
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "format"
+                                          ]
+                                        },
+                                        "fieldId": {
+                                          "type": "string",
+                                          "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                        },
+                                        "format": {
+                                          "anyOf": [
+                                            {
+                                              "$ref": "#/components/schemas/FieldFormat"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "id",
+                                        "input",
+                                        "type",
+                                        "fieldId",
+                                        "format"
+                                      ],
+                                      "additionalProperties": false
                                     }
                                   ]
                                 }
@@ -51390,6 +52265,47 @@
                                 "aggregates"
                               ],
                               "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                },
+                                "input": {
+                                  "type": "string",
+                                  "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                },
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "format"
+                                  ]
+                                },
+                                "fieldId": {
+                                  "type": "string",
+                                  "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                },
+                                "format": {
+                                  "anyOf": [
+                                    {
+                                      "$ref": "#/components/schemas/FieldFormatInput"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "input",
+                                "type",
+                                "fieldId",
+                                "format"
+                              ],
+                              "additionalProperties": false
                             }
                           ]
                         }
@@ -51996,6 +52912,47 @@
                                       "type",
                                       "keys",
                                       "aggregates"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                      },
+                                      "input": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                      },
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "format"
+                                        ]
+                                      },
+                                      "fieldId": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                      },
+                                      "format": {
+                                        "anyOf": [
+                                          {
+                                            "$ref": "#/components/schemas/FieldFormat"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "input",
+                                      "type",
+                                      "fieldId",
+                                      "format"
                                     ],
                                     "additionalProperties": false
                                   }
@@ -52825,6 +53782,47 @@
                                 "aggregates"
                               ],
                               "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                },
+                                "input": {
+                                  "type": "string",
+                                  "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                },
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "format"
+                                  ]
+                                },
+                                "fieldId": {
+                                  "type": "string",
+                                  "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                },
+                                "format": {
+                                  "anyOf": [
+                                    {
+                                      "$ref": "#/components/schemas/FieldFormatInput"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "input",
+                                "type",
+                                "fieldId",
+                                "format"
+                              ],
+                              "additionalProperties": false
                             }
                           ]
                         }
@@ -52966,6 +53964,9 @@
                                   "enum": [
                                     "image"
                                   ]
+                                },
+                                "format": {
+                                  "$ref": "#/components/schemas/FieldFormat"
                                 }
                               },
                               "required": [
@@ -53806,6 +54807,47 @@
                                       "aggregates"
                                     ],
                                     "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                      },
+                                      "input": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                      },
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "format"
+                                        ]
+                                      },
+                                      "fieldId": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                      },
+                                      "format": {
+                                        "anyOf": [
+                                          {
+                                            "$ref": "#/components/schemas/FieldFormat"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "input",
+                                      "type",
+                                      "fieldId",
+                                      "format"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 ]
                               }
@@ -54636,6 +55678,47 @@
                                 "aggregates"
                               ],
                               "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                },
+                                "input": {
+                                  "type": "string",
+                                  "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                },
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "format"
+                                  ]
+                                },
+                                "fieldId": {
+                                  "type": "string",
+                                  "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                },
+                                "format": {
+                                  "anyOf": [
+                                    {
+                                      "$ref": "#/components/schemas/FieldFormatInput"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "input",
+                                "type",
+                                "fieldId",
+                                "format"
+                              ],
+                              "additionalProperties": false
                             }
                           ]
                         }
@@ -55250,6 +56333,47 @@
                                       "type",
                                       "keys",
                                       "aggregates"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                      },
+                                      "input": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                      },
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "format"
+                                        ]
+                                      },
+                                      "fieldId": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                      },
+                                      "format": {
+                                        "anyOf": [
+                                          {
+                                            "$ref": "#/components/schemas/FieldFormat"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "input",
+                                      "type",
+                                      "fieldId",
+                                      "format"
                                     ],
                                     "additionalProperties": false
                                   }
@@ -56427,6 +57551,47 @@
                                       "aggregates"
                                     ],
                                     "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                      },
+                                      "input": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                      },
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "format"
+                                        ]
+                                      },
+                                      "fieldId": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                      },
+                                      "format": {
+                                        "anyOf": [
+                                          {
+                                            "$ref": "#/components/schemas/FieldFormat"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "input",
+                                      "type",
+                                      "fieldId",
+                                      "format"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 ]
                               }
@@ -56952,6 +58117,9 @@
                                             "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                           }
                                         },
+                                        "format": {
+                                          "$ref": "#/components/schemas/FieldFormat"
+                                        },
                                         "datasetId": {
                                           "type": "string",
                                           "minLength": 1,
@@ -57038,6 +58206,9 @@
                                             "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                           }
                                         },
+                                        "format": {
+                                          "$ref": "#/components/schemas/FieldFormat"
+                                        },
                                         "expression": {
                                           "$ref": "#/components/schemas/DataExpressionDepth16"
                                         }
@@ -57075,6 +58246,9 @@
                                             "type": "string",
                                             "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                           }
+                                        },
+                                        "format": {
+                                          "$ref": "#/components/schemas/FieldFormat"
                                         },
                                         "baseMeasureId": {
                                           "type": "string",
@@ -57187,6 +58361,9 @@
                                             "type": "string",
                                             "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                           }
+                                        },
+                                        "format": {
+                                          "$ref": "#/components/schemas/FieldFormat"
                                         },
                                         "baseMeasureId": {
                                           "type": "string",
@@ -57786,6 +58963,9 @@
                                     "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                   }
                                 },
+                                "format": {
+                                  "$ref": "#/components/schemas/FieldFormatInput"
+                                },
                                 "datasetId": {
                                   "type": "string",
                                   "minLength": 1,
@@ -57872,6 +59052,9 @@
                                     "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                   }
                                 },
+                                "format": {
+                                  "$ref": "#/components/schemas/FieldFormatInput"
+                                },
                                 "expression": {
                                   "$ref": "#/components/schemas/DataExpressionDepth16Input"
                                 }
@@ -57909,6 +59092,9 @@
                                     "type": "string",
                                     "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                   }
+                                },
+                                "format": {
+                                  "$ref": "#/components/schemas/FieldFormatInput"
                                 },
                                 "baseMeasureId": {
                                   "type": "string",
@@ -58021,6 +59207,9 @@
                                     "type": "string",
                                     "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                   }
+                                },
+                                "format": {
+                                  "$ref": "#/components/schemas/FieldFormatInput"
                                 },
                                 "baseMeasureId": {
                                   "type": "string",
@@ -58397,6 +59586,9 @@
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
                                       },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
+                                      },
                                       "datasetId": {
                                         "type": "string",
                                         "minLength": 1,
@@ -58483,6 +59675,9 @@
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
                                       },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
+                                      },
                                       "expression": {
                                         "$ref": "#/components/schemas/DataExpressionDepth16"
                                       }
@@ -58520,6 +59715,9 @@
                                           "type": "string",
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
+                                      },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
                                       },
                                       "baseMeasureId": {
                                         "type": "string",
@@ -58632,6 +59830,9 @@
                                           "type": "string",
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
+                                      },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
                                       },
                                       "baseMeasureId": {
                                         "type": "string",
@@ -59227,6 +60428,9 @@
                                     "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                   }
                                 },
+                                "format": {
+                                  "$ref": "#/components/schemas/FieldFormatInput"
+                                },
                                 "datasetId": {
                                   "type": "string",
                                   "minLength": 1,
@@ -59313,6 +60517,9 @@
                                     "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                   }
                                 },
+                                "format": {
+                                  "$ref": "#/components/schemas/FieldFormatInput"
+                                },
                                 "expression": {
                                   "$ref": "#/components/schemas/DataExpressionDepth16Input"
                                 }
@@ -59350,6 +60557,9 @@
                                     "type": "string",
                                     "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                   }
+                                },
+                                "format": {
+                                  "$ref": "#/components/schemas/FieldFormatInput"
                                 },
                                 "baseMeasureId": {
                                   "type": "string",
@@ -59462,6 +60672,9 @@
                                     "type": "string",
                                     "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                   }
+                                },
+                                "format": {
+                                  "$ref": "#/components/schemas/FieldFormatInput"
                                 },
                                 "baseMeasureId": {
                                   "type": "string",
@@ -59892,6 +61105,9 @@
                                     "missing",
                                     "partial"
                                   ]
+                                },
+                                "format": {
+                                  "$ref": "#/components/schemas/FieldFormat"
                                 },
                                 "comparedTo": {
                                   "type": "object",
@@ -60404,6 +61620,9 @@
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
                                       },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
+                                      },
                                       "datasetId": {
                                         "type": "string",
                                         "minLength": 1,
@@ -60490,6 +61709,9 @@
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
                                       },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
+                                      },
                                       "expression": {
                                         "$ref": "#/components/schemas/DataExpressionDepth16"
                                       }
@@ -60527,6 +61749,9 @@
                                           "type": "string",
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
+                                      },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
                                       },
                                       "baseMeasureId": {
                                         "type": "string",
@@ -60639,6 +61864,9 @@
                                           "type": "string",
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
+                                      },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
                                       },
                                       "baseMeasureId": {
                                         "type": "string",
@@ -61237,6 +62465,9 @@
                                     "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                   }
                                 },
+                                "format": {
+                                  "$ref": "#/components/schemas/FieldFormatInput"
+                                },
                                 "datasetId": {
                                   "type": "string",
                                   "minLength": 1,
@@ -61323,6 +62554,9 @@
                                     "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                   }
                                 },
+                                "format": {
+                                  "$ref": "#/components/schemas/FieldFormatInput"
+                                },
                                 "expression": {
                                   "$ref": "#/components/schemas/DataExpressionDepth16Input"
                                 }
@@ -61360,6 +62594,9 @@
                                     "type": "string",
                                     "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                   }
+                                },
+                                "format": {
+                                  "$ref": "#/components/schemas/FieldFormatInput"
                                 },
                                 "baseMeasureId": {
                                   "type": "string",
@@ -61472,6 +62709,9 @@
                                     "type": "string",
                                     "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                   }
+                                },
+                                "format": {
+                                  "$ref": "#/components/schemas/FieldFormatInput"
                                 },
                                 "baseMeasureId": {
                                   "type": "string",
@@ -61856,6 +63096,9 @@
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
                                       },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
+                                      },
                                       "datasetId": {
                                         "type": "string",
                                         "minLength": 1,
@@ -61942,6 +63185,9 @@
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
                                       },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
+                                      },
                                       "expression": {
                                         "$ref": "#/components/schemas/DataExpressionDepth16"
                                       }
@@ -61979,6 +63225,9 @@
                                           "type": "string",
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
+                                      },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
                                       },
                                       "baseMeasureId": {
                                         "type": "string",
@@ -62091,6 +63340,9 @@
                                           "type": "string",
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
+                                      },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
                                       },
                                       "baseMeasureId": {
                                         "type": "string",
@@ -63034,6 +64286,9 @@
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
                                       },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
+                                      },
                                       "datasetId": {
                                         "type": "string",
                                         "minLength": 1,
@@ -63120,6 +64375,9 @@
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
                                       },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
+                                      },
                                       "expression": {
                                         "$ref": "#/components/schemas/DataExpressionDepth16"
                                       }
@@ -63157,6 +64415,9 @@
                                           "type": "string",
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
+                                      },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
                                       },
                                       "baseMeasureId": {
                                         "type": "string",
@@ -63269,6 +64530,9 @@
                                           "type": "string",
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
+                                      },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
                                       },
                                       "baseMeasureId": {
                                         "type": "string",
@@ -64807,6 +66071,9 @@
                                     "partial"
                                   ]
                                 },
+                                "format": {
+                                  "$ref": "#/components/schemas/FieldFormat"
+                                },
                                 "comparedTo": {
                                   "type": "object",
                                   "properties": {
@@ -65379,6 +66646,9 @@
                                     "missing",
                                     "partial"
                                   ]
+                                },
+                                "format": {
+                                  "$ref": "#/components/schemas/FieldFormat"
                                 },
                                 "comparedTo": {
                                   "type": "object",
@@ -66348,6 +67618,9 @@
                                   "enum": [
                                     "image"
                                   ]
+                                },
+                                "format": {
+                                  "$ref": "#/components/schemas/FieldFormat"
                                 }
                               },
                               "required": [
@@ -66727,6 +68000,9 @@
                                     "enum": [
                                       "image"
                                     ]
+                                  },
+                                  "format": {
+                                    "$ref": "#/components/schemas/FieldFormat"
                                   }
                                 },
                                 "required": [
@@ -67496,6 +68772,47 @@
                                       "type",
                                       "keys",
                                       "aggregates"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                      },
+                                      "input": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                      },
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "format"
+                                        ]
+                                      },
+                                      "fieldId": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                      },
+                                      "format": {
+                                        "anyOf": [
+                                          {
+                                            "$ref": "#/components/schemas/FieldFormat"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "input",
+                                      "type",
+                                      "fieldId",
+                                      "format"
                                     ],
                                     "additionalProperties": false
                                   }
@@ -68385,6 +69702,47 @@
                                       "type",
                                       "keys",
                                       "aggregates"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                      },
+                                      "input": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                      },
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "format"
+                                        ]
+                                      },
+                                      "fieldId": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                      },
+                                      "format": {
+                                        "anyOf": [
+                                          {
+                                            "$ref": "#/components/schemas/FieldFormat"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "input",
+                                      "type",
+                                      "fieldId",
+                                      "format"
                                     ],
                                     "additionalProperties": false
                                   }
@@ -69366,6 +70724,9 @@
                                   "enum": [
                                     "image"
                                   ]
+                                },
+                                "format": {
+                                  "$ref": "#/components/schemas/FieldFormat"
                                 }
                               },
                               "required": [
@@ -69745,6 +71106,9 @@
                                     "enum": [
                                       "image"
                                     ]
+                                  },
+                                  "format": {
+                                    "$ref": "#/components/schemas/FieldFormat"
                                   }
                                 },
                                 "required": [
@@ -70154,6 +71518,9 @@
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
                                       },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
+                                      },
                                       "datasetId": {
                                         "type": "string",
                                         "minLength": 1,
@@ -70240,6 +71607,9 @@
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
                                       },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
+                                      },
                                       "expression": {
                                         "$ref": "#/components/schemas/DataExpressionDepth16"
                                       }
@@ -70277,6 +71647,9 @@
                                           "type": "string",
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
+                                      },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
                                       },
                                       "baseMeasureId": {
                                         "type": "string",
@@ -70389,6 +71762,9 @@
                                           "type": "string",
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
+                                      },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
                                       },
                                       "baseMeasureId": {
                                         "type": "string",
@@ -71046,6 +72422,9 @@
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
                                       },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
+                                      },
                                       "datasetId": {
                                         "type": "string",
                                         "minLength": 1,
@@ -71132,6 +72511,9 @@
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
                                       },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
+                                      },
                                       "expression": {
                                         "$ref": "#/components/schemas/DataExpressionDepth16"
                                       }
@@ -71169,6 +72551,9 @@
                                           "type": "string",
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
+                                      },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
                                       },
                                       "baseMeasureId": {
                                         "type": "string",
@@ -71281,6 +72666,9 @@
                                           "type": "string",
                                           "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
                                         }
+                                      },
+                                      "format": {
+                                        "$ref": "#/components/schemas/FieldFormat"
                                       },
                                       "baseMeasureId": {
                                         "type": "string",
@@ -102191,6 +103579,17 @@
                                               "enum": [
                                                 "previous"
                                               ]
+                                            },
+                                            "formats": {
+                                              "type": "object",
+                                              "propertyNames": {
+                                                "type": "string",
+                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                              },
+                                              "additionalProperties": {
+                                                "$ref": "#/components/schemas/FieldFormat"
+                                              },
+                                              "maxProperties": 10
                                             }
                                           },
                                           "required": [
@@ -102322,6 +103721,22 @@
                                                           },
                                                           "unit": {
                                                             "type": "string"
+                                                          },
+                                                          "type": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "string",
+                                                              "boolean",
+                                                              "integer",
+                                                              "number",
+                                                              "decimal",
+                                                              "date",
+                                                              "timestamp",
+                                                              "json"
+                                                            ]
+                                                          },
+                                                          "format": {
+                                                            "$ref": "#/components/schemas/FieldFormat"
                                                           }
                                                         },
                                                         "required": [
@@ -102361,6 +103776,9 @@
                                                             "enum": [
                                                               "image"
                                                             ]
+                                                          },
+                                                          "format": {
+                                                            "$ref": "#/components/schemas/FieldFormat"
                                                           }
                                                         },
                                                         "required": [
@@ -102553,6 +103971,9 @@
                                                                     "missing",
                                                                     "partial"
                                                                   ]
+                                                                },
+                                                                "format": {
+                                                                  "$ref": "#/components/schemas/FieldFormat"
                                                                 },
                                                                 "comparedTo": {
                                                                   "type": "object",
@@ -102843,6 +104264,9 @@
                                                       "missing",
                                                       "partial"
                                                     ]
+                                                  },
+                                                  "format": {
+                                                    "$ref": "#/components/schemas/FieldFormat"
                                                   },
                                                   "comparedTo": {
                                                     "type": "object",
@@ -108293,6 +109717,17 @@
                                               "enum": [
                                                 "previous"
                                               ]
+                                            },
+                                            "formats": {
+                                              "type": "object",
+                                              "propertyNames": {
+                                                "type": "string",
+                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                              },
+                                              "additionalProperties": {
+                                                "$ref": "#/components/schemas/FieldFormat"
+                                              },
+                                              "maxProperties": 10
                                             }
                                           },
                                           "required": [
@@ -108424,6 +109859,22 @@
                                                           },
                                                           "unit": {
                                                             "type": "string"
+                                                          },
+                                                          "type": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "string",
+                                                              "boolean",
+                                                              "integer",
+                                                              "number",
+                                                              "decimal",
+                                                              "date",
+                                                              "timestamp",
+                                                              "json"
+                                                            ]
+                                                          },
+                                                          "format": {
+                                                            "$ref": "#/components/schemas/FieldFormat"
                                                           }
                                                         },
                                                         "required": [
@@ -108463,6 +109914,9 @@
                                                             "enum": [
                                                               "image"
                                                             ]
+                                                          },
+                                                          "format": {
+                                                            "$ref": "#/components/schemas/FieldFormat"
                                                           }
                                                         },
                                                         "required": [
@@ -108655,6 +110109,9 @@
                                                                     "missing",
                                                                     "partial"
                                                                   ]
+                                                                },
+                                                                "format": {
+                                                                  "$ref": "#/components/schemas/FieldFormat"
                                                                 },
                                                                 "comparedTo": {
                                                                   "type": "object",
@@ -108945,6 +110402,9 @@
                                                       "missing",
                                                       "partial"
                                                     ]
+                                                  },
+                                                  "format": {
+                                                    "$ref": "#/components/schemas/FieldFormat"
                                                   },
                                                   "comparedTo": {
                                                     "type": "object",
@@ -127182,6 +128642,17 @@
                                               "enum": [
                                                 "previous"
                                               ]
+                                            },
+                                            "formats": {
+                                              "type": "object",
+                                              "propertyNames": {
+                                                "type": "string",
+                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                              },
+                                              "additionalProperties": {
+                                                "$ref": "#/components/schemas/FieldFormat"
+                                              },
+                                              "maxProperties": 10
                                             }
                                           },
                                           "required": [

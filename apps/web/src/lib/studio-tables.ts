@@ -4,6 +4,10 @@ import type {
 } from "@netrics/contracts";
 import {
   aggregateAcceptsField,
+  aggregateFormat,
+  fieldFits,
+  suggestedAggregation,
+  type DataField,
   measureBindingGrains,
   measureOptionsForBinding,
   measureQueryBinding,
@@ -87,7 +91,6 @@ export function isTableMeasureWidget(
   return widget.type === "measure" && "table" in widget.binding;
 }
 
-const NUMERIC: readonly DataType[] = ["integer", "number", "decimal"];
 /** The order aggregations are offered in: the usual ones first. */
 const OFFERED_OPS: readonly TableMeasureOp[] = [
   "sum",
@@ -113,18 +116,25 @@ export function tableValueOps(type: DataType | undefined): TableMeasureOp[] {
   );
 }
 
-/** A value's aggregation for a newly chosen field: a sum of a number. */
-export function defaultTableOp(type: DataType | undefined): TableMeasureOp {
-  if (type === undefined) return "count";
-  return NUMERIC.includes(type) ? "sum" : "count";
+/**
+ * A value's aggregation for a newly chosen field (#959): the average of a
+ * percentage, the sum of other numbers (money, counts), else a count.
+ */
+export function defaultTableOp(
+  field: Pick<DataField, "type" | "format"> | undefined,
+): TableMeasureOp {
+  if (field === undefined) return "count";
+  return suggestedAggregation(field);
 }
 
-/** A new value: the sum of the first number, else a row count. */
+/** A new value: the first number as `defaultTableOp` aggregates it, else a row count. */
 export function defaultTableValue(
   table: Pick<BindableTable, "fields">,
 ): TableMeasureValue {
-  const number = table.fields.find((field) => NUMERIC.includes(field.type));
-  return number ? { op: "sum", fieldId: number.id } : { op: "count" };
+  const number = table.fields.find((field) => fieldFits("value", field));
+  return number
+    ? ({ op: defaultTableOp(number), fieldId: number.id } as TableMeasureValue)
+    : { op: "count" };
 }
 
 /**
@@ -141,13 +151,16 @@ export function tableCatalogModel(
   return {
     modelId: table.id,
     modelName: table.name,
-    measures: binding.values.map((value, index) => ({
-      id: ids[index]!,
-      name:
-        (value.fieldId !== undefined &&
-          table.fields.find((field) => field.id === value.fieldId)?.name) ||
-        table.name,
-    })),
+    measures: binding.values.map((value, index) => {
+      const field = table.fields.find((field) => field.id === value.fieldId);
+      // A sum keeps its field's format, a count is a count (#959).
+      const format = aggregateFormat(value.op, field?.format);
+      return {
+        id: ids[index]!,
+        name: (value.fieldId !== undefined && field?.name) || table.name,
+        ...(format ? { format } : {}),
+      };
+    }),
     dimensions: table.fields
       .filter((field) => field.type !== "json")
       .map((field) => ({

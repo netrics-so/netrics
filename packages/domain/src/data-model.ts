@@ -17,6 +17,7 @@ import {
 } from "./data-expression.js";
 import {
   aggregateData,
+  aggregateFormat,
   dataKey,
   validateDataTable,
   type AggregateDefinition,
@@ -40,6 +41,7 @@ import {
   type ModelWindowUnit,
   type WindowedMeasure,
 } from "./data-model-windows.js";
+import type { FieldFormat } from "./field-format.js";
 import { isValidTimeZone } from "./metrics.js";
 import {
   isTimeGrain,
@@ -66,6 +68,11 @@ export type ModelMeasure = {
   id: string;
   name: string;
   requiredDimensions?: string[];
+  /**
+   * How the measure is shown (#959): over its field's format
+   * (`modelMeasureFormat`), under a widget's override. Presentation only.
+   */
+  format?: FieldFormat;
 } & (
   | { kind: "aggregate"; datasetId: string; aggregate: AggregateDefinition }
   | { kind: "formula"; expression: DataExpression }
@@ -91,6 +98,43 @@ export interface SemanticModelDefinition {
   relationships: ModelRelationship[];
   dimensions: ModelDimension[];
   measures: ModelMeasure[];
+}
+/**
+ * The format a model measure is shown with before a widget's override
+ * (#959, ADR 0032 §8): its own, else what its field's format gives through
+ * the aggregation (`aggregateFormat`: a sum keeps it, a count is `count`); a
+ * window or the value of an earlier period reads as its base measure. A
+ * formula and a change have none (the type default, or the percent change).
+ */
+export function modelMeasureFormat(
+  definition: Pick<SemanticModelDefinition, "measures">,
+  fields: Readonly<Record<string, readonly DataField[]>>,
+  measureId: string,
+  seen: ReadonlySet<string> = new Set(),
+): FieldFormat | undefined {
+  const measure = definition.measures.find((m) => m.id === measureId);
+  if (!measure || seen.has(measureId)) return undefined;
+  if (measure.format) return measure.format;
+  if (measure.kind === "aggregate")
+    return aggregateFormat(
+      measure.aggregate.op,
+      measure.aggregate.fieldId
+        ? fields[measure.datasetId]?.find(
+            (field) => field.id === measure.aggregate.fieldId,
+          )?.format
+        : undefined,
+    );
+  if (
+    measure.kind === "rolling" ||
+    (measure.kind === "period_offset" && measure.output !== "percent_change")
+  )
+    return modelMeasureFormat(
+      definition,
+      fields,
+      measure.baseMeasureId,
+      new Set([...seen, measureId]),
+    );
+  return undefined;
 }
 export interface ModelQuery {
   measureIds: string[];

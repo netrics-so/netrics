@@ -1,3 +1,5 @@
+import type { FieldFormat } from "./field-format.js";
+
 /** Portable, bounded expressions shared by data preparation and model measures. */
 export const DATA_EXECUTION_VERSION = 4;
 export const DATA_TYPES = [
@@ -31,6 +33,12 @@ export interface DataField {
   scale?: number;
   /** Kept where a field is carried unchanged; never on calculated outputs. */
   role?: DataFieldRole;
+  /**
+   * How a numeric field is shown (#959, ADR 0032 §8): presentation only.
+   * Kept where values are carried unchanged and by sum, average, minimum,
+   * maximum and last; a count is `count`; dropped by calculate and cast.
+   */
+  format?: FieldFormat;
 }
 export type DataRow = Record<string, unknown>;
 export const DATA_FUNCTIONS = [

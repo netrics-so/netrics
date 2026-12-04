@@ -153,6 +153,30 @@ import Testing
         #expect(throws: EncodingError.self) { try JSONEncoder().encode(FieldFormat.currency(code: "eur")) }
     }
 
+    /// A payload cell carries its resolved format (#959); a damaged one or a
+    /// kind this build does not know leaves the cell to read by its unit.
+    @Test func payloadCellsCarryTheirFormat() throws {
+        let decode = { (json: String) in try JSONDecoder().decode(MeasureCell.self, from: Data(json.utf8)) }
+        let cell = try decode(
+            #"{"value":"0.255","type":"decimal","status":"ok","format":{"kind":"percent","base":"ratio","decimals":1}}"#)
+        #expect(cell.format == .percent(base: .ratio, decimals: 1))
+        #expect(cell.text(language: .en) == "25.5%")
+        #expect(cell.text(language: .de, percentChange: false) == "25,5%")
+        let data = MeasureWidgetData(scope: nil, metadata: nil, result: nil, error: nil, exclusions: [])
+        #expect(data.text(cell, measure: "v1", language: .en) == "25.5%")
+        for damaged in [
+            #"{"value":"0.255","type":"decimal","status":"ok","format":{"kind":"bytes"}}"#,
+            #"{"value":"0.255","type":"decimal","status":"ok","format":{"kind":"number","decimals":9}}"#,
+        ] {
+            let read = try decode(damaged)
+            #expect(read.format == nil)
+            #expect(read.text(language: .en) == "0.255")
+        }
+        // The legacy fields the server fills say the same to older builds.
+        let legacy = try decode(#"{"value":12.5,"type":"number","unit":"percent","status":"ok","format":{"kind":"percent","base":"points"}}"#)
+        #expect(legacy.text(language: .en) == MeasureCell(value: .number(12.5), type: "number", unit: "percent", status: "ok").text(language: .en))
+    }
+
     /// An implied format never scales differently from none (#1008): a rate
     /// or a ratio of amounts implies no currency.
     @Test func impliedFormatsNeverRescale() {

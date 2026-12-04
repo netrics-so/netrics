@@ -112,6 +112,9 @@ export const dataDe: Catalog<typeof dataEn> = {
         valueNumber: "Wert {number}",
         field: "Feld",
         rows: "Zeilen",
+        numberFields: "Zahlen",
+        otherFields: "Andere Felder (nur zählen)",
+        fieldWithFormat: "{name} ({format})",
         aggregation: "Berechnung",
         ops: {
           sum: "Summe",
@@ -162,6 +165,11 @@ export const dataDe: Catalog<typeof dataEn> = {
 
       shownRows: "{shown} von {total} Gruppen werden angezeigt.",
       binding: "Veröffentlichte Kennzahl",
+      numberFormats: "Zahlenformat",
+      numberFormatsHelp:
+        "Wie dieses Widget seine Werte zeigt. Ohne eigenes Format wird ein Wert so gezeigt, wie seine Kennzahl oder Spalte formatiert ist.",
+      inheritedFormat: "Wie Kennzahl oder Spalte ({format})",
+      defaultFormat: "Wie Kennzahl oder Spalte",
       model: "Modell",
       missingModel: "Modell nicht verfügbar",
       publishedOnly:
@@ -466,6 +474,34 @@ export const dataDe: Catalog<typeof dataEn> = {
     append: "Zeilen anfügen",
     join: "Spalten zusammenführen",
     group: "Gruppieren und aggregieren",
+    format: "Format einer Spalte festlegen",
+    fieldFormat: {
+      label: "Format",
+      none: "Wie ihr Typ sie zeigt",
+      fromField: "Wie ihre Spalte sie zeigt",
+      kinds: {
+        number: "Zahl",
+        count: "Anzahl",
+        percentRatio: "Prozent eines Anteils (0,25 zeigt 25 %)",
+        percentPoints: "Prozent in Punkten (25 zeigt 25 %)",
+        currency: "Geldbetrag",
+        duration: "Dauer",
+      },
+      decimals: "Nachkommastellen",
+      decimalsAuto: "Automatisch",
+      currency: "Währung",
+      currencyFromField: "Aus ihrer Währungsspalte",
+      durationUnit: "Werte sind in",
+      units: {
+        ms: "Millisekunden",
+        s: "Sekunden",
+        min: "Minuten",
+        h: "Stunden",
+        d: "Tage",
+      },
+      formatHint:
+        "Ändert nur, wie Zahlen angezeigt werden, nie ihre Werte. Widgets können weiterhin ein eigenes wählen.",
+    },
     newName: "Neuer Name",
     formula: "Formel",
     formulaHelp:
@@ -747,6 +783,8 @@ export const dataDe: Catalog<typeof dataEn> = {
       },
     },
     errors: {
+      formatType:
+        "Ein Format lässt sich nur für eine Zahlenspalte festlegen. Wähle eine Spalte mit Zahlen.",
       grainUnsupported:
         "Eine Kennzahl dieses Widgets wird für jeden Wert eines Datums oder Zeitpunkts berechnet, den das Widget nach Woche, Monat oder Tag gruppiert. Gruppiere nach der Dimension selbst oder wähle eine andere Kennzahl.",
       grainInvalid:

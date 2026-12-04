@@ -46,6 +46,7 @@ import {
   ColumnSelect,
   WindowedMeasureFields,
 } from "./fields";
+import { FormatEditor } from "./format-editor";
 import {
   changeMeasureSiblings,
   isWindowedMeasure,
@@ -1481,6 +1482,18 @@ export function ModelEditor({
                   ))}
                 </fieldset>
               ) : null}
+              <FormatEditor
+                value={measure.format}
+                noneLabel={t("fieldFormat.fromField")}
+                hint={t("fieldFormat.formatHint")}
+                onChange={(format) => {
+                  const { format: _format, ...rest } = measure;
+                  changeMeasure(
+                    measure.id,
+                    format ? { ...rest, format } : (rest as ModelMeasure),
+                  );
+                }}
+              />
               {measure.kind === "aggregate" ? (
                 <>
                   <AggregateFields

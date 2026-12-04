@@ -10,6 +10,7 @@ import {
   type PreparationGraph,
   type AggregateDefinition,
   type DataType,
+  type FieldFormat,
 } from "@netrics/domain";
 import type { DataSource } from "@/lib/data-api";
 import { previewData, previewPreparation } from "@/lib/data-api";
@@ -34,6 +35,14 @@ import {
 import { useT } from "@/lib/i18n/client";
 import { ExpressionEditor } from "./expression-editor";
 import { AggregateFields, ColumnChecks, ColumnSelect } from "./fields";
+import { FormatEditor } from "./format-editor";
+
+/** Column types a format applies to (#959). */
+const FORMAT_TYPES: ReadonlySet<DataType> = new Set([
+  "integer",
+  "number",
+  "decimal",
+]);
 
 const operations = [
   "select",
@@ -46,6 +55,7 @@ const operations = [
   "append",
   "join",
   "group",
+  "format",
 ] as const;
 export function StepForm({
   workspaceId,
@@ -139,6 +149,9 @@ export function StepForm({
     [toNull, setToNull] = useState(
       initial?.type === "replace" && initial.to === null,
     );
+  const [format, setFormat] = useState<FieldFormat | null>(
+    initial?.type === "format" ? initial.format : null,
+  );
   const [keep, setKeep] = useState<"first" | "last">(
     initial?.type === "deduplicate" ? initial.keep : "first",
   );
@@ -438,6 +451,8 @@ export function StepForm({
             };
     } else if (operation === "deduplicate")
       node = { id, type: "deduplicate", input, keys, keep };
+    else if (operation === "format")
+      node = { id, type: "format", input, fieldId, format };
     else if (operation === "group")
       node = {
         id,
@@ -545,6 +560,13 @@ export function StepForm({
               setKeys(
                 e.target.value === "group" ? [] : fields.map((f) => f.id),
               );
+              if (e.target.value === "format") {
+                const numeric = fields.find((field) =>
+                  FORMAT_TYPES.has(field.type),
+                );
+                setFieldId(numeric?.id ?? "");
+                setFormat(numeric?.format ?? null);
+              }
               setError(null);
             }}
           >
@@ -595,6 +617,27 @@ export function StepForm({
             value={fieldId}
             onChange={setFieldId}
           />
+        ) : null}
+        {operation === "format" ? (
+          <>
+            <ColumnSelect
+              label={t("field")}
+              fields={fields.filter((field) => FORMAT_TYPES.has(field.type))}
+              value={fieldId}
+              onChange={(next) => {
+                setFieldId(next);
+                // Start from the format the column has.
+                setFormat(
+                  fields.find((field) => field.id === next)?.format ?? null,
+                );
+              }}
+            />
+            <FormatEditor
+              value={format}
+              onChange={setFormat}
+              hint={t("fieldFormat.formatHint")}
+            />
+          </>
         ) : null}
         {operation === "rename" ? (
           <div className="data-aggregations">

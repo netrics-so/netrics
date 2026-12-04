@@ -155,7 +155,8 @@ describe("tables a widget binds (#947)", () => {
     });
     expect(model.measures).toEqual([
       { id: "v1", name: "Amount" },
-      { id: "v2", name: "Orders" },
+      // A row count reads as a count (#959).
+      { id: "v2", name: "Orders", format: { kind: "count" } },
     ]);
     expect(model.dimensions.map((dimension) => dimension.id)).toEqual([
       "id",

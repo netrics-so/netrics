@@ -71,7 +71,7 @@ export function measureCellText(
     percentChange?: boolean;
     /**
      * The widget's, measure's or field's format; none: the cell reads as
-     * before formats existed, as on netrics TV (`MeasureWidgetData.text`).
+     * its unit or currency implies, as on netrics TV (`MeasureCell.text`).
      */
     format?: FieldFormat | null;
   },
@@ -367,9 +367,17 @@ export function MeasureWidgetView({
         no: t("false"),
         timeZone,
         single,
-        // No stored formats yet (#959): as without one, as on netrics TV.
       },
     );
+  /**
+   * The format a measure is shown with (#959, ADR 0032 §8): the widget's
+   * override, else the measure's or its field's (the catalogue's); as the
+   * server resolves each cell's for screens.
+   */
+  const measureFormat = (id: string): FieldFormat | null =>
+    widget.options.formats?.[id] ??
+    data?.metadata?.measures.find((measure) => measure.id === id)?.format ??
+    null;
   const percentChange = new Set(
     data?.metadata?.measures
       .filter((measure) => measure.percentChange)
@@ -387,8 +395,7 @@ export function MeasureWidgetView({
       timeZone,
       single,
       percentChange: percentChange.has(id),
-      // No stored formats yet (#959).
-      format: null,
+      format: measureFormat(id),
     });
   /** A dimension value as a filter button when the widget declares it. */
   const choice = (dimensionId: string, value: unknown, text: string) =>
@@ -612,7 +619,7 @@ export function MeasureWidgetView({
   const splitTotal = data?.totals?.length
     ? measureSplitTotalText(
         data.totals.map((cell) =>
-          format(cell.value, cell.type, cell.currency, cell.unit, true),
+          cellText(widget.binding.measureIds[0]!, cell, true),
         ),
       )
     : null;

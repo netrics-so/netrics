@@ -466,10 +466,11 @@ describe("review of #1014", () => {
         values: [{ op: "sum", fieldId: "amount" }],
       }),
     );
+    // Numbers first (#959).
     expect(options(select(pinned, "Field"))).toEqual([
       "Rows",
-      "Team",
       "Amount",
+      "Team",
     ]);
     expect(select(pinned, "Field")).toContain(
       '<option value="amount" selected="">Amount</option>',

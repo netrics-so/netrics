@@ -58,6 +58,35 @@ public struct MeasureCell: Codable, Sendable, Equatable {
     public var unit: String?
     public var currency: String?
     public var status: String
+    /// How the widget shows the cell (#959, ADR 0032 §8): the widget's
+    /// override, else the measure's or its field's format, resolved by the
+    /// server. Nil from servers before it, and when one is damaged or of a
+    /// kind this build does not know: the cell then reads by its unit.
+    public var format: FieldFormat? = nil
+
+    public init(
+        value: MeasureValue, type: String, unit: String? = nil, currency: String? = nil, status: String,
+        format: FieldFormat? = nil
+    ) {
+        self.value = value
+        self.type = type
+        self.unit = unit
+        self.currency = currency
+        self.status = status
+        self.format = format
+    }
+
+    private enum CodingKeys: String, CodingKey { case value, type, unit, currency, status, format }
+    /// As the synthesized decoding, except that `format` is read leniently.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        value = try c.decode(MeasureValue.self, forKey: .value)
+        type = try c.decode(String.self, forKey: .type)
+        unit = try c.decodeIfPresent(String.self, forKey: .unit)
+        currency = try c.decodeIfPresent(String.self, forKey: .currency)
+        status = try c.decode(String.self, forKey: .status)
+        format = c.lenient(FieldFormat.self, .format)
+    }
 
     /// A percent-change measure's ratio shows as the signed percentage compare
     /// widgets use ("+8.3%", "−60%"); with a format (#959), signed in the
@@ -66,6 +95,7 @@ public struct MeasureCell: Codable, Sendable, Equatable {
         language: ScreenLanguage, percentChange: Bool, timeZone: TimeZone = .current, single: Bool = false,
         format: FieldFormat? = nil
     ) -> String {
+        let format = format ?? self.format
         if percentChange, let format {
             let shown = shown(language: language, timeZone: timeZone, single: single, format: format)
             guard shown.numeric, Self.numericTypes.contains(type) else { return shown.text + shown.suffix }
@@ -92,7 +122,7 @@ public struct MeasureCell: Codable, Sendable, Equatable {
     public func text(
         language: ScreenLanguage, timeZone: TimeZone = .current, single: Bool = false, format: FieldFormat? = nil
     ) -> String {
-        let shown = shown(language: language, timeZone: timeZone, single: single, format: format)
+        let shown = shown(language: language, timeZone: timeZone, single: single, format: format ?? self.format)
         return shown.text + shown.suffix
     }
     /// The cell as shown (cellParts on the web): a number and what follows

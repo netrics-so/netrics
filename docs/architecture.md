@@ -488,6 +488,7 @@ keeps loading on every 0.2.x runtime.
 | 0.2.24 | Optional `configOptions`: a config field chosen in a picker (#891)   |
 | 0.2.25 | Optional `Resource.domains`: a resource's web domains (#987)         |
 | 0.2.26 | Optional `logo`: a static SVG in place of the initials tile (#965)   |
+| 0.2.27 | Optional dataset field `format`: how widgets show a number (#959)    |
 
 Since SDK 0.2.24 a manifest may name string config fields that are chosen
 from lists instead of typed (`configOptions`, per resource, at most

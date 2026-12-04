@@ -743,6 +743,13 @@
       "when": 1796427030189,
       "tag": "0105_rows_widget",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1796427090189,
+      "tag": "0106_schema_notify_screens",
+      "breakpoints": true
     }
   ]
 }

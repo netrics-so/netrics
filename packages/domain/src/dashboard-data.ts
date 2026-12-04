@@ -21,6 +21,7 @@ import type {
   ModelQueryOrder,
   SemanticModelDefinition,
 } from "./data-model.js";
+import type { FieldFormat } from "./field-format.js";
 import { isTimeGrain, TIME_GRAINS, type TimeGrain } from "./time-grain.js";
 
 export type DashboardFilterType = Exclude<DataType, "json">;
@@ -922,6 +923,8 @@ export interface MeasureTableOptions {
   view: DashboardMeasureView;
   order?: ModelQueryMeasureOrder;
   labels?: Record<string, string>;
+  /** Per measure id, how the widget shows it (#959). */
+  formats?: Record<string, FieldFormat>;
 }
 
 /**
@@ -951,16 +954,25 @@ export function measureOptionsForBinding<O extends MeasureTableOptions>(
   binding: Pick<ModelMeasureWidgetBinding, "measureIds" | "groupBy">,
   options: O,
 ): O {
-  const { order: _order, labels, ...rest } = options;
+  const { order: _order, labels, formats, ...rest } = options;
   const order = measureQueryOrder(binding, options);
   const shown = new Set([...binding.groupBy, ...binding.measureIds]);
   const kept = labels
     ? Object.fromEntries(Object.entries(labels).filter(([id]) => shown.has(id)))
     : {};
+  // A format override names one of the widget's measures (#959).
+  const keptFormats = formats
+    ? Object.fromEntries(
+        Object.entries(formats).filter(([id]) =>
+          binding.measureIds.includes(id),
+        ),
+      )
+    : {};
   return {
     ...rest,
     ...(order ? { order } : {}),
     ...(Object.keys(kept).length ? { labels: kept } : {}),
+    ...(Object.keys(keptFormats).length ? { formats: keptFormats } : {}),
   } as O;
 }
 

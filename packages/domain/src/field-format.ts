@@ -88,6 +88,43 @@ export function effectiveFormat(input: {
   return null;
 }
 
+/**
+ * A measure cell as widgets and screens receive it (#959, ADR 0032 §8):
+ * with its format, and, for clients that do not read formats (TV builds
+ * before it), the legacy fields that say the same where they can: a fixed
+ * currency as the cell's currency, percent in points as the unit
+ * "percent", a count as the unit "count". Values are never rewritten, and
+ * a unit or currency the cell has is kept (it says how to read the value).
+ */
+export function withCellFormat<
+  C extends {
+    type: string;
+    unit?: string | undefined;
+    currency?: string | undefined;
+  },
+>(
+  cell: C,
+  format: FieldFormat | null | undefined,
+): C & { format?: FieldFormat } {
+  if (!format || !NUMERIC_TYPES.has(cell.type)) return cell;
+  const next: C & { format?: FieldFormat } = { ...cell, format };
+  if (format.kind === "currency" && format.currency && !cell.currency) {
+    // Only where the unit names no money of its own, nor several parts.
+    const reading = unitReading(cell.unit, undefined);
+    if (
+      !/[/*]/.test(cell.unit ?? "") &&
+      (reading.kind === "plain" ||
+        (reading.kind === "money" && reading.currency === null))
+    )
+      next.currency = format.currency;
+  } else if (!cell.unit && !cell.currency) {
+    if (format.kind === "percent" && format.base === "points")
+      next.unit = "percent";
+    else if (format.kind === "count") next.unit = "count";
+  }
+  return next;
+}
+
 /** A measure cell as model queries return it. */
 export interface FormatCell {
   value: unknown;

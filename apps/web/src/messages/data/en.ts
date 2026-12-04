@@ -105,6 +105,9 @@ export const dataEn = {
         valueNumber: "Value {number}",
         field: "Field",
         rows: "Rows",
+        numberFields: "Numbers",
+        otherFields: "Other fields (count only)",
+        fieldWithFormat: "{name} ({format})",
         aggregation: "Aggregation",
         ops: {
           sum: "Sum",
@@ -155,6 +158,11 @@ export const dataEn = {
 
       shownRows: "Showing {shown} of {total} groups.",
       binding: "Published measure",
+      numberFormats: "Number format",
+      numberFormatsHelp:
+        "How this widget shows its values. Without its own, a value is shown as its measure or column is formatted.",
+      inheritedFormat: "As its measure or column ({format})",
+      defaultFormat: "As its measure or column",
       model: "Model",
       missingModel: "Model unavailable",
       publishedOnly:
@@ -461,6 +469,34 @@ export const dataEn = {
     append: "Append rows",
     join: "Merge columns",
     group: "Group and aggregate",
+    format: "Set a column's format",
+    fieldFormat: {
+      label: "Format",
+      none: "As its type shows it",
+      fromField: "As its column shows it",
+      kinds: {
+        number: "Number",
+        count: "Count",
+        percentRatio: "Percent of a ratio (0.25 shows 25%)",
+        percentPoints: "Percent in points (25 shows 25%)",
+        currency: "Amount of money",
+        duration: "Duration",
+      },
+      decimals: "Decimal places",
+      decimalsAuto: "Automatic",
+      currency: "Currency",
+      currencyFromField: "From its currency column",
+      durationUnit: "Values are in",
+      units: {
+        ms: "Milliseconds",
+        s: "Seconds",
+        min: "Minutes",
+        h: "Hours",
+        d: "Days",
+      },
+      formatHint:
+        "Only changes how numbers are shown, never their values. Widgets can still choose their own.",
+    },
     newName: "New name",
     formula: "Formula",
     formulaHelp:
@@ -737,6 +773,8 @@ export const dataEn = {
       },
     },
     errors: {
+      formatType:
+        "A format can only be set on a number column. Choose a column of numbers.",
       grainUnsupported:
         "A measure of this widget is calculated for each value of a date or time the widget groups by week, month or day. Group by that dimension itself, or choose another measure.",
       grainInvalid:

@@ -177,7 +177,9 @@ the filter bar has a table variant.
 - Storage: `dashboard_widgets_model_valid` allows a measure widget without
   `model_id` when its binding names a table.
 - Live screens (ADR 0031) are woken by the triggers that already exist on
-  data generations and preparations; no new trigger is needed for tables.
+  data generations and preparations, and (migration 0105, #959) by a new
+  schema version of a dataset or a renamed one (`data_schema_versions`,
+  `data_datasets`), so a changed field format reaches screens at once.
 
 ### 6. A failed refresh shows an error **[owner]**
 
@@ -242,6 +244,37 @@ ADR 0019.
   fields where it can (a fixed currency into `cell.currency`, percent
   points as unit `percent`, a count as unit `count`). Values are never
   rewritten.
+
+Implementation (F2, #959):
+
+- Stored on `DataField.format` (the dataset definition's JSON, so a manual
+  table's format is part of its next schema version; no column), on a
+  preparation's `format` step, on `ModelMeasure.format` (the model
+  definition) and in a measure widget's `options.formats` by measure id.
+- `modelMeasureFormat` (domain) gives a measure's format before a widget's
+  override: its own, else its field's through the aggregation
+  (`aggregateFormat`); a window or an earlier period's value reads as its
+  base measure, a formula and a percent change have none. Model widgets read
+  field formats from the published release's bindings, so a model picks up a
+  changed field format when it is published again; table-bound widgets read
+  the table's current fields.
+- The catalogue (`dashboardMeasureMetadataSchema`) has `type` and `format`
+  per measure and `format` per dimension. Each measure cell of dashboard
+  data and device payloads carries its resolved `format`
+  (`withCellFormat`: override, else measure or field), plus the legacy
+  fields where the cell has none: a fixed currency as `currency`, percent
+  in points as unit `percent`, a count as unit `count`. A ratio percent
+  cannot be said without rewriting the value, so older builds show it as a
+  plain number.
+- Without a format, amounts read in major units with their code on web and
+  TV alike (#1006): `EUR_minor` and `currency_minor/count` as `1.50 EUR`, a
+  ratio of amounts of one currency as a plain number, a rate with its words
+  (`300 clicks/EUR`, `200 JPY/EUR`). A unit of several operators names no
+  brackets and is never scaled (#1008). An implied format never scales
+  differently from none.
+- Pickers: `fieldFits(slot, field)` (values take numbers, a time axis days
+  and times, a currency column text) and `suggestedAggregation` (the
+  average of a percentage, else the sum of a number).
 
 **Note on ADR 0026 §1.** `format` becomes an optional, presentation-only
 field member like `role`: it never changes values, keys, storage or

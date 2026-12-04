@@ -18,6 +18,7 @@ import {
   type DataRow,
   type DataType,
 } from "./data-expression.js";
+import type { FieldFormat } from "./field-format.js";
 
 export interface DataProvenance {
   datasetId: string;
@@ -104,11 +105,57 @@ export type PreparationNode = { id: string } & (
       keys: string[];
       aggregates: AggregateDefinition[];
     }
+  | {
+      /**
+       * Presentation only (#959): sets a numeric field's format, or clears
+       * it (null). Values, types and units stay as they are.
+       */
+      type: "format";
+      input: string;
+      fieldId: string;
+      format: FieldFormat | null;
+    }
 );
 export interface PreparationGraph {
   version: 1;
   nodes: PreparationNode[];
   outputs: string[];
+}
+
+/** Field types a format applies to (#959). */
+export const FORMAT_FIELD_TYPES: ReadonlySet<DataType> = new Set([
+  "integer",
+  "number",
+  "decimal",
+]);
+const FORMAT_TYPES = FORMAT_FIELD_TYPES;
+
+/** Whether two formats say the same, both none included. */
+function sameFormat(
+  a: FieldFormat | undefined,
+  b: FieldFormat | undefined,
+): boolean {
+  if (!a || !b) return a === b;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...keys].every(
+    (key) =>
+      (a as Record<string, unknown>)[key] ===
+      (b as Record<string, unknown>)[key],
+  );
+}
+
+/**
+ * The format of a grouped field (#959, ADR 0032 §8): a sum, average,
+ * minimum, maximum or last value reads as its field; a count is a count;
+ * any and all are yes or no.
+ */
+export function aggregateFormat(
+  op: AggregateOperation,
+  format: FieldFormat | undefined,
+): FieldFormat | undefined {
+  if (op === "count" || op === "distinct_count") return { kind: "count" };
+  if (op === "any" || op === "all" || !format) return undefined;
+  return { ...format };
 }
 
 export function assertDataFields(fields: readonly DataField[]): void {
@@ -581,7 +628,7 @@ export function executePreparation(
             ...(previous ?? field),
             nullable: field.nullable || previous?.nullable === true,
           };
-          // Roles never fail an append: a disagreement drops the role.
+          // Roles and formats never fail an append: a disagreement drops them.
           if (previous && previous.role !== field.role) delete merged.role;
           // The most restrictive classification of the appended fields
           // (#948 review): a column personal in any input is personal.
@@ -593,6 +640,8 @@ export function executePreparation(
             if (classification)
               (merged as Classified).classification = classification;
           }
+          if (previous && !sameFormat(previous.format, field.format))
+            delete merged.format;
           fields.set(field.id, merged);
         }
       for (const field of fields.values())
@@ -753,10 +802,10 @@ export function executePreparation(
           dataFail("preparation_unit_cast_requires_calculation");
         // Reading the value pays its deferred rounding; the result is new.
         carried.delete(node.fieldId);
-        // A cast field is a new value: it keeps no presentation role.
+        // A cast field is a new value: it keeps no presentation role or format.
         output.fields = output.fields.map((f) => {
           if (f.id !== node.fieldId) return f;
-          const { role: _role, ...rest } = f;
+          const { role: _role, format: _format, ...rest } = f;
           return {
             ...rest,
             type: node.to,
@@ -841,6 +890,7 @@ export function executePreparation(
           const money =
             field?.currencyField &&
             !["count", "distinct_count", "any", "all"].includes(a.op);
+          const format = aggregateFormat(a.op, field?.format);
           output.fields.push({
             id: a.id,
             name: a.name,
@@ -848,6 +898,7 @@ export function executePreparation(
             nullable: true,
             ...(cell.unit ? { unit: cell.unit } : {}),
             ...(money ? { currencyField: a.id + ".currency" } : {}),
+            ...(format ? { format } : {}),
           });
           if (money)
             output.fields.push({
@@ -877,6 +928,15 @@ export function executePreparation(
           });
           output.rows.push(result);
         }
+      } else if (node.type === "format") {
+        const field = fieldOf(input, node.fieldId);
+        if (node.format !== null && !FORMAT_TYPES.has(field.type))
+          dataFail("preparation_format_type_invalid");
+        output.fields = output.fields.map((f) => {
+          if (f.id !== node.fieldId) return f;
+          const { format: _format, ...rest } = f;
+          return node.format ? { ...rest, format: { ...node.format } } : rest;
+        });
       } else return dataFail("preparation_operation_unknown");
     }
     validateDataTable(output, budget);
