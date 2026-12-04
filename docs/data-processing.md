@@ -752,7 +752,11 @@ ids are field ids. Saving records the type of every field the binding reads
 (`fieldTypes`); a field that later disappears or changes type fails with
 `table_field_changed`. Shared filters map to a table's field
 (`{ table, fieldId }`), and `dashboards/tables/values` lists a field's
-values for the filter bar. Devices receive the widget as any measure
+values for the Studio's filter editor. On a saved dashboard the filter bar
+reads `dashboards/:id/filters/:filterId/values`, for model and table
+mappings alike: only the values the dashboard's own widgets can show under
+their saved scopes and fixed values, which is what viewers may browse
+(#1007). Devices receive the widget as any measure
 widget, with a UUIDv5 `modelId` derived from the table, so released TV
 builds show it. Without a release a failed query shows the error state (a
 last-valid fallback is #995). Impact analysis and preparation deletion count

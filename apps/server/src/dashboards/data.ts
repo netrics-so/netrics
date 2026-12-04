@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 import {
@@ -15,6 +16,8 @@ import {
 } from "@netrics/contracts";
 import {
   dashboardModelQuery,
+  itemsModelQuery,
+  stateModelQuery,
   measureQueryOrder,
   measureSplitTotals,
   measurePeriodBinding,
@@ -35,6 +38,9 @@ import {
   DataProcessingError,
   DEFAULT_DATA_POLICY,
   type DataCell,
+  type DataExpression,
+  type DataFunction,
+  measureDependencies,
   type DataField,
   type SemanticModelDefinition,
   type DataPolicy,
@@ -92,6 +98,7 @@ import {
 import {
   checkTableMeasure,
   loadBoundTable,
+  tableFields,
   withQueryTimeout,
   tableMeasureMetadata,
   tableSourceRelease,
@@ -104,8 +111,8 @@ import {
   type FreshnessReader,
   type WidgetFreshnessResult,
 } from "./freshness.js";
-import { queryDashboardItems } from "./items.js";
-import { queryDashboardState } from "./state.js";
+import { queryDashboardItems, validateDashboardItems } from "./items.js";
+import { queryDashboardState, validateDashboardState } from "./state.js";
 import {
   modelSourceConnections,
   modelSourceDatasets,
@@ -1150,6 +1157,11 @@ export async function queryDashboardData(
   };
 }
 
+/**
+ * Any published model dimension's values (the Studio's filter editor):
+ * raw data, so the route asks for `data:preview` (ADR 0022); viewers read
+ * a saved dashboard's filter through dashboardFilterValues (#1007).
+ */
 export async function dashboardDimensionValues(
   tx: Transaction,
   workspaceId: string,
@@ -1216,18 +1228,531 @@ export function pinnedTableVersion(
 /** The most groups one widget's query lists for a filter's values. */
 export const FILTER_VALUES_PER_WIDGET = 1000;
 
+/** A value a widget can show for a filter, with its label, if any. */
+interface FilterValue {
+  value: unknown;
+  label?: string;
+}
+
 /**
- * A saved dashboard's shared filter's values for a viewer (#947, ADR 0022
- * §5), mapped to a table field: the union, over the saved widgets that
- * read that table, of each widget's own saved query (its version pin, its
- * filter, its period, its slide's scope and the dashboard's fixed values)
- * grouped by the filter's field, through the same path as the dashboard's
- * data (queryDashboardMeasure). Every filter is open (null), so no
- * viewer choice narrows the list; fixed values and scopes still apply.
- * At most FILTER_VALUES_PER_WIDGET values per widget; searched, sorted
- * and paged like a model dimension's. A filter without a table mapping is
- * `dashboard_filter_unknown`; a field of another type than the filter's
- * is `dashboard_filter_type_changed`.
+ * The requested filter's own mapping no longer matches the filter's type
+ * (or names nothing): the whole answer fails. A mismatch on another filter
+ * only leaves out the widgets it breaks (#1007 review).
+ */
+class FilterMappingTypeChanged extends DataServiceError {
+  constructor() {
+    super("dashboard_filter_type_changed");
+  }
+}
+
+const callOf = (
+  fn: DataFunction,
+  ...args: DataExpression[]
+): DataExpression => ({
+  kind: "call",
+  fn,
+  args,
+});
+
+function allOf(
+  ...parts: Array<DataExpression | undefined>
+): DataExpression | undefined {
+  const present = parts.filter((part) => part !== undefined);
+  return present.length > 1 ? callOf("and", ...present) : present[0];
+}
+
+/** A short stable id part for an internal measure or dimension. */
+const idPart = (text: string) =>
+  createHash("sha256").update(text).digest("hex").slice(0, 16);
+
+/**
+ * A search of a filter's values as a predicate (#1007 review): the value
+ * as text contains the search, case-insensitively, or so does its label
+ * (`labelId`, the label field as an internal dimension of the query). In
+ * the query, so a search reaches past the first FILTER_VALUES_PER_WIDGET
+ * groups, whatever the number of matching labels.
+ */
+function searchPredicate(
+  fieldId: string,
+  search: string,
+  labelId?: string,
+): DataExpression | undefined {
+  if (!search) return undefined;
+  const needle: DataExpression = {
+    kind: "literal",
+    type: "string",
+    value: search.toLowerCase(),
+  };
+  const contains = (id: string) =>
+    callOf(
+      "contains",
+      callOf("lower", callOf("to_string", { kind: "field", fieldId: id })),
+      needle,
+    );
+  return labelId
+    ? callOf("or", contains(fieldId), contains(labelId))
+    : contains(fieldId);
+}
+
+/** The field ids an expression reads. */
+function expressionFields(
+  expression: DataExpression | undefined,
+  into = new Set<string>(),
+): Set<string> {
+  if (expression?.kind === "field") into.add(expression.fieldId);
+  else if (expression?.kind === "call")
+    for (const arg of expression.args) expressionFields(arg, into);
+  return into;
+}
+
+/**
+ * What a model's measures count, sum or average, per dataset: the rows of
+ * each aggregate's dataset that its own filter keeps (through formulas and
+ * windowed measures, every level). Several aggregates on one dataset keep
+ * the rows any of them reads; one without a filter keeps every row.
+ */
+function measureDatasets(
+  definition: SemanticModelDefinition,
+  measureIds: readonly string[],
+): WidgetRows[] {
+  const byId = new Map(
+    definition.measures.map((measure) => [measure.id, measure]),
+  );
+  // Per dataset, its aggregates' filters; null once one reads every row.
+  const datasets = new Map<string, DataExpression[] | null>(),
+    seen = new Set<string>();
+  const visit = (id: string) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    const measure = byId.get(id);
+    if (!measure) throw new DataServiceError("model_measure_not_found");
+    if (measure.kind !== "aggregate") {
+      for (const dependency of measureDependencies(measure)) visit(dependency);
+      return;
+    }
+    const filters = datasets.get(measure.datasetId);
+    const own = measure.aggregate.filter;
+    if (!own) datasets.set(measure.datasetId, null);
+    else if (filters !== null)
+      datasets.set(measure.datasetId, [...(filters ?? []), own]);
+  };
+  for (const id of measureIds) visit(id);
+  return [...datasets].map(([datasetId, filters]) => ({
+    datasetId,
+    ...(filters?.length
+      ? {
+          filter: filters.length > 1 ? callOf("or", ...filters) : filters[0]!,
+        }
+      : {}),
+  }));
+}
+
+/** The rows of a dataset a widget reads: all, or those `filter` keeps. */
+interface WidgetRows {
+  datasetId: string;
+  filter?: DataExpression;
+}
+
+/**
+ * The values a model-bound widget (measure, latest items, state) can show
+ * for a dimension (#1007): the rows the widget reads (its measures'
+ * facts under their aggregates' own filters, an items widget's images, a
+ * state widget's states), counted per value of the dimension through the
+ * model's relationships, under the predicate its own query reads
+ * (`prepare`: its filter and period and, through `dashboardModelQuery`,
+ * the dashboard's fixed values and its slide's scope) and the search.
+ * Groups without rows are left out, so a value no row of the widget
+ * reaches is not offered. The query reads internal counts in place of the
+ * model's measures, and only the dimensions it names, so it stays within
+ * the model's limits; at most FILTER_VALUES_PER_WIDGET groups. `prepare`
+ * validates the saved binding against the current release first; a
+ * broken widget offers nothing.
+ */
+async function modelWidgetFilterValues(
+  tx: Transaction,
+  workspaceId: string,
+  modelId: string,
+  dimensionId: string,
+  filter: DashboardDataFilter,
+  search: string,
+  prepare: (
+    savepoint: Transaction,
+    definition: SemanticModelDefinition,
+  ) => Promise<{
+    rows: WidgetRows[];
+    predicate: DataExpression | undefined;
+  }>,
+  now: Date,
+  defaults: DataPolicy,
+): Promise<FilterValue[]> {
+  return tx.transaction(async (savepoint) => {
+    const release = await publishedModel(savepoint, workspaceId, modelId);
+    const dimension = release.definition.dimensions.find(
+      (dimension) => dimension.id === dimensionId,
+    );
+    if (
+      !dimension ||
+      release.metadata.dimensions.find(
+        (dimension) => dimension.id === dimensionId,
+      )?.type !== filter.type
+    )
+      throw new FilterMappingTypeChanged();
+    const { rows, predicate } = await prepare(savepoint, release.definition);
+    if (!rows.length) return [];
+    const { policy } = await resolveDataPolicy(
+      savepoint,
+      workspaceId,
+      defaults,
+    );
+    await savepoint.execute(
+      sql`select set_config('statement_timeout', ${String(policy.queryTimeoutMs ?? 0)}, true)`,
+    );
+    // A labelled dimension is searched by its label too: the label field
+    // as an internal dimension the search reads in the query.
+    const label =
+      search && dimension.labelFieldId
+        ? {
+            id: `__filter_label_${idPart(dimension.id)}`,
+            name: "label",
+            datasetId: dimension.datasetId,
+            fieldId: dimension.labelFieldId,
+          }
+        : undefined;
+    // One count per dataset and filter, named by them: queries of
+    // different widgets never share a snapshot under the same measure id.
+    const measures = rows.map(({ datasetId, filter }) => {
+      const id = `__filter_values_${idPart(JSON.stringify([datasetId, filter ?? null]))}`;
+      return {
+        id,
+        name: "rows",
+        kind: "aggregate" as const,
+        datasetId,
+        aggregate: {
+          id,
+          name: "rows",
+          op: "count" as const,
+          ...(filter ? { filter } : {}),
+        },
+      };
+    });
+    const where = allOf(
+      predicate,
+      searchPredicate(dimensionId, search, label?.id),
+    );
+    const named = expressionFields(where).add(dimensionId);
+    const result = await queryDataModel(
+      savepoint,
+      workspaceId,
+      modelId,
+      {
+        measureIds: measures.map((measure) => measure.id),
+        groupBy: [dimensionId],
+        limit: FILTER_VALUES_PER_WIDGET,
+        ...(where ? { filter: where } : {}),
+      },
+      now,
+      policy,
+      false,
+      undefined,
+      true,
+      // The counts in place of the model's measures, as a state query,
+      // and only the dimensions the query names.
+      (definition) => ({
+        ...definition,
+        dimensions: [
+          ...definition.dimensions.filter((dimension) =>
+            named.has(dimension.id),
+          ),
+          ...(label ? [label] : []),
+        ],
+        measures,
+      }),
+    );
+    return result.rows
+      .filter((row) =>
+        Object.values(row.measures).some(
+          (cell) => cell.value !== null && Number(cell.value) > 0,
+        ),
+      )
+      .map((row) => {
+        const label = row.dimensionLabels?.[dimensionId];
+        return {
+          value: row.dimensions[dimensionId] ?? null,
+          ...(label !== undefined ? { label } : {}),
+        };
+      });
+  });
+}
+
+/**
+ * The values one saved widget can show for a filter (#947, #1007), or null
+ * when it does not follow the filter (it excludes it, or no mapping of the
+ * filter names its source). Each widget reads under its own saved query,
+ * checked against its current model or table first: its source (and
+ * pinned version), its filter and period (a latest-items widget's timed
+ * items, a single state item), its slide's scope and the dashboard's fixed
+ * values; every viewer choice open; and the search.
+ */
+async function widgetFilterValues(
+  tx: Transaction,
+  workspaceId: string,
+  widget: DashboardWidgetRow,
+  filter: DashboardDataFilter,
+  filters: DashboardDataFilter[],
+  slideScope: SlideFilterScope,
+  search: string,
+  now: Date,
+  defaults: DataPolicy,
+): Promise<FilterValue[] | null> {
+  const open = Object.fromEntries(filters.map((filter) => [filter.id, null]));
+  const follows = (binding: {
+    exclusions: readonly DashboardFilterExclusion[];
+  }) =>
+    !binding.exclusions.some((exclusion) => exclusion.filterId === filter.id);
+  const dimensionOf = (definition: SemanticModelDefinition, id: string) => {
+    const dimension = definition.dimensions.find(
+      (dimension) => dimension.id === id,
+    );
+    if (!dimension) throw new DataServiceError("items_dimension_unknown");
+    return dimension.datasetId;
+  };
+  if (widget.type === "items") {
+    const binding = itemsWidgetBindingSchema.safeParse(
+      widget.modelBinding,
+    ).data;
+    const [dimensionId] = binding
+      ? filterMappingDimensions(filter, binding)
+      : [];
+    if (!binding || dimensionId === undefined || !follows(binding)) return null;
+    return modelWidgetFilterValues(
+      tx,
+      workspaceId,
+      binding.modelId,
+      dimensionId,
+      filter,
+      search,
+      async (savepoint, definition) => {
+        await validateDashboardItems(
+          savepoint,
+          workspaceId,
+          filters,
+          binding,
+          slideScope,
+        );
+        return {
+          // What the widget counts: its images' rows.
+          rows: [
+            { datasetId: dimensionOf(definition, binding.imageDimensionId) },
+          ],
+          predicate: itemsModelQuery(
+            definition,
+            filters,
+            open,
+            binding,
+            1,
+            {},
+            slideScope,
+          ).query.filter,
+        };
+      },
+      now,
+      defaults,
+    );
+  }
+  if (widget.type === "state") {
+    const binding = stateWidgetBindingSchema.safeParse(
+      widget.modelBinding,
+    ).data;
+    const [dimensionId] = binding
+      ? filterMappingDimensions(filter, binding)
+      : [];
+    if (!binding || dimensionId === undefined || !follows(binding)) return null;
+    const options = stateWidgetOptionsSchema.parse(widget.options);
+    return modelWidgetFilterValues(
+      tx,
+      workspaceId,
+      binding.modelId,
+      dimensionId,
+      filter,
+      search,
+      async (savepoint, definition) => {
+        await validateDashboardState(
+          savepoint,
+          workspaceId,
+          filters,
+          binding,
+          slideScope,
+        );
+        return {
+          // What the widget counts: its states' rows.
+          rows: [
+            { datasetId: dimensionOf(definition, binding.stateDimensionId) },
+          ],
+          predicate: stateModelQuery(
+            definition,
+            filters,
+            open,
+            binding,
+            options.layout === "single" ? options.item : null,
+            {},
+            slideScope,
+          ).query.filter,
+        };
+      },
+      now,
+      defaults,
+    );
+  }
+  if (widget.type !== "measure") return null;
+  const binding = measureWidgetBindingSchema.safeParse(
+    widget.modelBinding,
+  ).data;
+  const [dimensionId] = binding ? filterMappingDimensions(filter, binding) : [];
+  if (!binding || dimensionId === undefined || !follows(binding)) return null;
+  const options = measureWidgetOptionsSchema.parse(widget.options);
+  if (!isTableBinding(binding))
+    return modelWidgetFilterValues(
+      tx,
+      workspaceId,
+      binding.modelId,
+      dimensionId,
+      filter,
+      search,
+      async (savepoint, definition) => {
+        // The saved binding as a query would check it: its measures,
+        // grouping, view and mappings against the current release.
+        await validateDashboardMeasure(
+          savepoint,
+          workspaceId,
+          filters,
+          binding,
+          options,
+          slideScope,
+        );
+        // The widget's own period (#784), as queryDashboardMeasure reads it.
+        const windows = options.period
+          ? compareMeasureWindows(
+              options.period,
+              now,
+              options.periodTimeZone ??
+                (await findWorkspace(savepoint, workspaceId))?.timeZone ??
+                "UTC",
+            )
+          : null;
+        const scoped = windows
+          ? measurePeriodBinding(
+              binding,
+              definition.dimensions,
+              options.periodWindow === "previous"
+                ? windows.previous
+                : windows.current,
+            )
+          : binding;
+        return {
+          // What the widget's measures read: their facts' rows.
+          rows: measureDatasets(definition, binding.measureIds),
+          predicate: dashboardModelQuery(
+            filters,
+            open,
+            scoped,
+            FILTER_VALUES_PER_WIDGET,
+            "first",
+            {},
+            slideScope,
+          ).filter,
+        };
+      },
+      now,
+      defaults,
+    );
+  // A table-bound widget. The requested filter's field, at the version
+  // the widget pins, from the table's schema (under the query timeout):
+  // its own changed type fails the answer.
+  const { policy } = await resolveDataPolicy(tx, workspaceId, defaults);
+  const fields = await withQueryTimeout(tx, policy, (savepoint) =>
+    tableFields(savepoint, workspaceId, binding.table),
+  );
+  if (fields.find((field) => field.id === dimensionId)?.type !== filter.type)
+    throw new FilterMappingTypeChanged();
+  // The saved binding at its saved grain, as every query checks it (its
+  // values, grouping, field types, view and mappings); a broken one offers
+  // nothing.
+  await tx.transaction((savepoint) =>
+    validateDashboardMeasure(
+      savepoint,
+      workspaceId,
+      filters,
+      binding,
+      options,
+      slideScope,
+      { policy: defaults, now: () => now },
+    ),
+  );
+  // Then the filter's field with a row count, not the saved aggregates
+  // regrouped (a sum over several currencies would fail): under the
+  // widget's filter, period, slide scope and the dashboard's fixed values.
+  const data = await queryDashboardMeasure(
+    tx,
+    workspaceId,
+    {
+      id: widget.id,
+      binding: {
+        table: binding.table,
+        values: [{ op: "count" }],
+        groupBy: [dimensionId],
+        ...(binding.dateFieldId !== undefined
+          ? { dateFieldId: binding.dateFieldId }
+          : {}),
+        ...(allOf(binding.filter, searchPredicate(dimensionId, search))
+          ? {
+              filter: allOf(
+                binding.filter,
+                searchPredicate(dimensionId, search),
+              )!,
+            }
+          : {}),
+        exclusions: binding.exclusions,
+      },
+      options: {
+        view: "table",
+        limit: FILTER_VALUES_PER_WIDGET,
+        ...(options.period ? { period: options.period } : {}),
+        ...(options.periodTimeZone
+          ? { periodTimeZone: options.periodTimeZone }
+          : {}),
+        ...(options.periodWindow ? { periodWindow: options.periodWindow } : {}),
+      },
+    },
+    filters,
+    open,
+    now,
+    defaults,
+    "en",
+    {},
+    slideScope,
+  );
+  if (data.error !== null) throw new DataServiceError(data.error);
+  return (data.result?.rows ?? []).map((row) => ({
+    value: row.dimensions[dimensionId] ?? null,
+  }));
+}
+
+/**
+ * A saved dashboard's shared filter's values for a viewer (#947, #1007,
+ * ADR 0022 §5): the union, over the saved widgets that follow the filter
+ * (measure widgets on a model or a table, latest-items and state widgets),
+ * of what each widget's own saved query can show, grouped by the dimension
+ * or field the filter maps its source to (widgetFilterValues). Every
+ * filter is open (null), so no viewer choice narrows the list; fixed
+ * values and slide scopes still apply, so nothing outside the saved
+ * dashboard's scope is listed. The search applies in each widget's query
+ * (by value, or by a model dimension's label), which then lists at most
+ * FILTER_VALUES_PER_WIDGET values; sorted and paged like a model
+ * dimension's values, with labels when a model dimension has them. A
+ * widget that no longer matches its model or table offers nothing. A
+ * filter without a mapping is `dashboard_filter_unknown`; the filter's own
+ * mapping on a dimension or field of another type is
+ * `dashboard_filter_type_changed`.
  */
 export async function dashboardFilterValues(
   tx: Transaction,
@@ -1246,106 +1771,61 @@ export async function dashboardFilterValues(
 ) {
   const filters = dashboardDataFiltersSchema.parse(dashboard.dataFilters ?? []);
   const filter = filters.find((filter) => filter.id === filterId);
-  const mapping = filter?.mappings.find((mapping) => "table" in mapping);
-  if (!filter || !mapping || !("table" in mapping))
+  if (!filter || !filter.mappings.length)
     throw new DataServiceError("dashboard_filter_unknown", 404);
-  const open = Object.fromEntries(filters.map((filter) => [filter.id, null]));
-  const found = new Map<string, unknown>();
+  const found = new Map<string, FilterValue>();
   const errors: string[] = [];
   let read = 0;
   for (const slide of dashboard.slides)
     for (const widget of slide.widgets) {
-      if (widget.type !== "measure") continue;
-      const binding = measureWidgetBindingSchema.safeParse(
-        widget.modelBinding,
-      ).data;
-      if (
-        !binding ||
-        !isTableBinding(binding) ||
-        tableRefKey(binding.table.ref) !== tableRefKey(mapping.table) ||
-        // Only widgets that follow the filter offer its values: not one
-        // that excludes it, nor one it does not apply to.
-        binding.exclusions.some(
-          (exclusion) => exclusion.filterId === filterId,
-        ) ||
-        !filterMappingDimensions(filter, binding).length
-      )
-        continue;
-      const options = measureWidgetOptionsSchema.parse(widget.options);
-      const data = await queryDashboardMeasure(
-        tx,
-        workspaceId,
-        {
-          id: widget.id,
-          binding: {
-            table: binding.table,
-            values: [{ op: "count" }],
-            groupBy: [mapping.fieldId],
-            ...(binding.dateFieldId !== undefined
-              ? { dateFieldId: binding.dateFieldId }
-              : {}),
-            ...(binding.fieldTypes ? { fieldTypes: binding.fieldTypes } : {}),
-            ...(binding.filter ? { filter: binding.filter } : {}),
-            exclusions: binding.exclusions,
-          },
-          options: {
-            view: "table",
-            limit: FILTER_VALUES_PER_WIDGET,
-            ...(options.period ? { period: options.period } : {}),
-            ...(options.periodTimeZone
-              ? { periodTimeZone: options.periodTimeZone }
-              : {}),
-            ...(options.periodWindow
-              ? { periodWindow: options.periodWindow }
-              : {}),
-          },
-        },
-        filters,
-        open,
-        now,
-        defaults,
-        "en",
-        {},
-        slideScopeOf(slide),
-      );
-      read += 1;
-      if (data.error !== null) {
-        errors.push(data.error);
+      let shown: FilterValue[] | null;
+      try {
+        shown = await widgetFilterValues(
+          tx,
+          workspaceId,
+          widget,
+          filter,
+          filters,
+          slideScopeOf(slide),
+          input.search,
+          now,
+          defaults,
+        );
+      } catch (error) {
+        rethrowWorkspaceGone(error);
+        if (error instanceof FilterMappingTypeChanged) throw error;
+        read += 1;
+        errors.push(safeDataError(error));
         continue;
       }
-      const type = data.metadata?.dimensions.find(
-        (dimension) => dimension.id === mapping.fieldId,
-      )?.type;
-      if (type !== undefined && type !== filter.type)
-        throw new DataServiceError("dashboard_filter_type_changed");
-      for (const row of data.result?.rows ?? []) {
-        const value = row.dimensions[mapping.fieldId] ?? null;
-        found.set(JSON.stringify(value), value);
+      if (shown === null) continue;
+      read += 1;
+      for (const entry of shown) {
+        const key = JSON.stringify(entry.value);
+        if (!found.get(key)?.label) found.set(key, entry);
       }
     }
   // Every widget failed: say why rather than offering nothing.
   if (read > 0 && errors.length === read)
     throw new DataServiceError(errors[0]!);
-  const search = input.search.toLowerCase();
-  const values = [...found.values()]
-    .filter(
-      (value) =>
-        !search ||
-        String(value ?? "")
-          .toLowerCase()
-          .includes(search),
-    )
-    .sort((a, b) =>
-      a === null
-        ? b === null
-          ? 0
-          : 1
-        : b === null
-          ? -1
-          : compareDataValues(filter.type, a, b),
-    );
+  // Searched in each widget's query already.
+  const values = [...found.values()].sort(({ value: a }, { value: b }) =>
+    a === null
+      ? b === null
+        ? 0
+        : 1
+      : b === null
+        ? -1
+        : compareDataValues(filter.type, a, b),
+  );
+  const page = values.slice(input.offset, input.offset + input.limit);
   return {
-    values: values.slice(input.offset, input.offset + input.limit),
+    values: page.map((entry) => entry.value),
+    ...(page.some((entry) => entry.label !== undefined)
+      ? {
+          labels: page.map((entry) => entry.label ?? String(entry.value ?? "")),
+        }
+      : {}),
     total: values.length,
     offset: input.offset,
   };

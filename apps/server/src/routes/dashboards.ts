@@ -49,8 +49,8 @@ import {
   duplicateDashboardRequestSchema,
   replaceDashboardRequestSchema,
 } from "@netrics/contracts";
-import type { Database } from "@netrics/database";
-import { can, isTableBinding, type WorkspaceAction } from "@netrics/domain";
+import type { Database, Transaction } from "@netrics/database";
+import { can, type WorkspaceAction } from "@netrics/domain";
 import { DataServiceError } from "../data/service.js";
 
 import type { AuthService } from "../auth/index.js";
@@ -122,6 +122,31 @@ export function registerDashboardRoutes(
     return params.data.dashboardId;
   }
 
+  /**
+   * A saved dashboard's filter's values as its viewers may browse them
+   * (#947, #1007, ADR 0022 §5): only what the dashboard's own widgets that
+   * follow the filter show, under their saved scopes and fixed values.
+   */
+  async function savedFilterValues(
+    tx: Transaction,
+    workspaceId: string,
+    id: string,
+    filterId: string,
+    page: { search: string; offset: number; limit: number },
+  ) {
+    const dashboard = await findDashboard(tx, workspaceId, id);
+    if (!dashboard) throw new DataServiceError("dashboard_not_found", 404);
+    return dashboardFilterValues(
+      tx,
+      workspaceId,
+      dashboard,
+      filterId,
+      page,
+      deps.now?.() ?? new Date(),
+      deps.policy,
+    );
+  }
+
   void app.register(
     (scope, _opts, done) => {
       scope.addHook("onRequest", requireSession);
@@ -138,7 +163,10 @@ export function registerDashboardRoutes(
           }),
         },
         async (request, reply) => {
-          const access = await authorize(request, reply, "data:query");
+          // Any model dimension's values are raw data (ADR 0022: preview
+          // permission); viewers browse a saved dashboard's filter through
+          // dashboards/:id/filters/:filterId/values (#1007).
+          const access = await authorize(request, reply, "data:preview");
           if (!access) return;
           const params = z
             .object({
@@ -220,25 +248,70 @@ export function registerDashboardRoutes(
                     deps.now?.() ?? new Date(),
                     deps.policy,
                   );
-                // A viewer: the values the dashboard's own widgets on that
-                // table show, under their saved scopes (ADR 0022 §5).
-                const dashboard = await findDashboard(
+                // A viewer: as dashboards/:id/filters/:filterId/values.
+                return savedFilterValues(
                   tx,
                   access.workspaceId,
                   body.dashboardId,
-                );
-                if (!dashboard)
-                  throw new DataServiceError("dashboard_not_found", 404);
-                return dashboardFilterValues(
-                  tx,
-                  access.workspaceId,
-                  dashboard,
                   body.filterId,
                   page,
-                  deps.now?.() ?? new Date(),
-                  deps.policy,
                 );
               },
+              { isolationLevel: "repeatable read" },
+            );
+          } catch (error) {
+            rethrowWorkspaceGone(error);
+            return sendError(
+              reply,
+              error instanceof DataServiceError && error.status === 404
+                ? 404
+                : 400,
+              safeDataError(error),
+            );
+          }
+        },
+      );
+      scope.post(
+        "/workspaces/:workspaceId/dashboards/:dashboardId/filters/:filterId/values",
+        {
+          schema: routeSchema({
+            summary:
+              "Search a saved dashboard's shared filter values within its scope",
+            tags: ["dashboards"],
+            body: dashboardDimensionValuesInputSchema,
+            response: dashboardDimensionValuesResponseSchema,
+            errors: [400, 403, 404],
+          }),
+        },
+        async (request, reply) => {
+          const access = await authorize(request, reply, "data:query");
+          if (!access) return;
+          const params = z
+            .object({
+              dashboardId: z.uuid(),
+              filterId: z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$/),
+            })
+            .safeParse(request.params);
+          if (!params.success)
+            return sendError(reply, 404, "dashboard_not_found");
+          const body = parseBody(
+            dashboardDimensionValuesInputSchema,
+            request,
+            reply,
+          );
+          if (!body) return;
+          try {
+            return await withWorkspace(
+              deps.db,
+              { workspaceId: access.workspaceId, userId: access.callerId },
+              (tx) =>
+                savedFilterValues(
+                  tx,
+                  access.workspaceId,
+                  params.data.dashboardId,
+                  params.data.filterId,
+                  body,
+                ),
               { isolationLevel: "repeatable read" },
             );
           } catch (error) {
@@ -326,18 +399,14 @@ export function registerDashboardRoutes(
           }),
         },
         async (request, reply) => {
-          const access = await authorize(request, reply, "data:query");
+          // Unsaved widgets read whatever their bindings and filters name,
+          // a model's or a table's (ADR 0022: preview permission; #1007).
+          // Viewers read saved widgets through dashboards/:id/data, under
+          // the dashboard's fixed values and slide scopes.
+          const access = await authorize(request, reply, "data:preview");
           if (!access) return;
           const body = parseBody(dashboardMeasurePreviewSchema, request, reply);
           if (!body) return;
-          // An unsaved table binding reads raw table data (ADR 0022:
-          // preview permission); viewers read saved widgets through
-          // dashboards/:id/data.
-          if (
-            body.widgets.some((widget) => isTableBinding(widget.binding)) &&
-            !can(access.role, "data:preview")
-          )
-            return sendError(reply, 403, "forbidden");
           return withWorkspace(
             deps.db,
             { workspaceId: access.workspaceId, userId: access.callerId },

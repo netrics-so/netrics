@@ -556,8 +556,8 @@ export const dashboardDimensionValuesInputSchema = z.strictObject({
  * table as a table-bound widget reads it, searched and paged alike. Either
  * any table's field (`table`, `fieldId`: needs `data:preview`, as for
  * editing), or the table field a saved dashboard's filter maps to
- * (`dashboardId`, `filterId`: what viewers browse), read at the version a
- * widget of that dashboard pins.
+ * (`dashboardId`, `filterId`: what viewers browse, as
+ * `dashboards/:id/filters/:filterId/values` answers it, #1007).
  */
 export const dashboardTableValuesInputSchema = z.union([
   dashboardDimensionValuesInputSchema.extend({

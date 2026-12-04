@@ -45,15 +45,23 @@ describe("table filter values and saved dashboard data (#947)", () => {
     });
     expect(requests).toEqual([
       {
-        url: "/v1/workspaces/w/dashboards/tables/values",
-        body: {
-          dashboardId: "d",
-          filterId: "team",
-          search: "r",
-          offset: 0,
-          limit: 100,
-        },
+        url: "/v1/workspaces/w/dashboards/d/filters/team/values",
+        body: { search: "r", offset: 0, limit: 100 },
       },
+    ]);
+  });
+
+  it("asks a saved dashboard's filter for a model mapping too (#1007)", async () => {
+    stubFetch(values);
+    const model = { modelId: "m", dimensionId: "region" };
+    await loadDimensionValues("w", model, "", 0, {
+      dashboardId: "d",
+      filterId: "region",
+    });
+    await loadDimensionValues("w", model, "", 0, { filterId: "region" });
+    expect(requests.map((request) => request.url)).toEqual([
+      "/v1/workspaces/w/dashboards/d/filters/region/values",
+      "/v1/workspaces/w/dashboards/models/m/dimensions/region/values",
     ]);
   });
 
