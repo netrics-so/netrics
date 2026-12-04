@@ -394,6 +394,43 @@ private func hourlyDashboard(_ version: @escaping @Sendable () -> String) -> Han
         #expect(await r.client.state.dashboard?.version == "v2")
     }
 
+    @Test func doesNotWaitForAHeldLivePoll() async throws {
+        // A live server (#789): a request with `wait` and the current ETag
+        // is held until something changes (2.5 s here); one without is
+        // answered at once.
+        let version = Version("v1")
+        let r = RunningClient { _ in
+            [
+                dashboardRoute: { call in
+                    let current = version.value
+                    let headers = ["etag": "\"\(current)\"", "netrics-wait": "25"]
+                    if call.header("if-none-match") != "\"\(current)\"" {
+                        return json(dashboard(current), headers: headers)
+                    }
+                    if call.query?.contains("wait=") == true {
+                        try await Task.sleep(for: .milliseconds(2500))
+                    }
+                    return HTTPResponse(status: 304, headers: headers)
+                }
+            ]
+        }
+        r.run()
+        // The first answer, then a held poll under way.
+        #expect(await eventually { r.count(dashboardRoute) == 2 })
+        let started = ContinuousClock.now
+        await r.client.refreshNow()
+        #expect(ContinuousClock.now - started < .seconds(1))
+        let calls = r.api.callsTo(dashboardRoute)
+        #expect(calls.count == 3)
+        #expect(calls[2].query == nil)
+        #expect(calls[2].header("if-none-match") == "\"v1\"")
+        #expect(await r.client.state.live)
+        // And a change is on screen at once.
+        version.value = "v2"
+        await r.client.refreshNow()
+        #expect(await r.client.state.dashboard?.version == "v2")
+    }
+
     @Test func returnsAtOnceInTheBackgroundAndWithoutTheRunLoop() async throws {
         let r = RunningClient { _ in [dashboardRoute: hourlyDashboard { "v1" }] }
         // Not running: nothing to wake.

@@ -114,6 +114,7 @@ interface Call {
   search: string;
   headers: Headers;
   body: unknown;
+  signal?: AbortSignal;
   at: number;
 }
 
@@ -131,6 +132,7 @@ function fakeApi(routes: Record<string, Handler>) {
         search: url.search,
         headers: new Headers(init.headers),
         body: typeof init.body === "string" ? JSON.parse(init.body) : null,
+        ...(init.signal ? { signal: init.signal } : {}),
         at: Date.now(),
       };
       calls.push(call);
@@ -379,12 +381,76 @@ describe("kiosk live updates (#789)", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(kiosk.getState().live).toBe(true);
     up = false;
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(2001);
     const calls = api.callsTo("GET /v1/device/dashboard");
     expect(calls[1]!.search).toBe("?wait=10");
+    // The held request failed: one plain request at once, which fails too.
+    expect(calls[2]!.search).toBe("");
+    expect(calls).toHaveLength(3);
     expect(kiosk.getState().live).toBe(false);
     expect(kiosk.getState().offline).toBe(true);
   });
+
+  for (const cut of ["dropped", "504", "502", "timeout"] as const)
+    it(`polls plainly for a while when a proxy cuts held requests (${cut})`, async () => {
+      const { storage } = paired();
+      const api = fakeApi({
+        // A proxy that ends idle requests after 10 s: every held request
+        // whose dashboard did not change is cut.
+        "GET /v1/device/dashboard": async (call) => {
+          const headers = { etag: '"v1"', "netrics-wait": "25" };
+          if (call.headers.get("if-none-match") !== '"v1"') {
+            return json(dashboard("v1"), { headers });
+          }
+          if (!call.search.includes("wait=")) {
+            return reply(304, null, { etag: '"v1"' });
+          }
+          if (cut === "timeout") {
+            // Never answered: the kiosk's own request timeout ends it.
+            return new Promise<Response>((_resolve, reject) =>
+              call.signal?.addEventListener("abort", () =>
+                reject(new DOMException("aborted", "AbortError")),
+              ),
+            );
+          }
+          await new Promise((resolve) => setTimeout(resolve, 10_000));
+          if (cut === "dropped") throw new TypeError("fetch failed");
+          return json(
+            { error: "upstream" },
+            { status: cut === "504" ? 504 : 502 },
+          );
+        },
+      });
+      const kiosk = start({ fetch: api.fetch, storage });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(kiosk.getState().live).toBe(true);
+      const calls = () => api.callsTo("GET /v1/device/dashboard");
+      // The held request is cut; a plain one follows at once and works.
+      await vi.advanceTimersByTimeAsync(
+        2000 + (cut === "timeout" ? 15_000 + 25_000 : 10_000) + 1,
+      );
+      expect(calls().map((c) => c.search)).toEqual([
+        "?wait=25",
+        "?wait=25",
+        "",
+      ]);
+      expect(kiosk.getState().offline).toBe(false);
+      expect(kiosk.getState().live).toBe(false);
+      // Plain polls every refreshAfterSec during the cooldown…
+      await vi.advanceTimersByTimeAsync(9 * 60_000);
+      expect(
+        calls()
+          .slice(3)
+          .every((c) => c.search === ""),
+      ).toBe(true);
+      expect(calls().length).toBeGreaterThanOrEqual(11);
+      expect(kiosk.getState().offline).toBe(false);
+      // …then it asks for live updates again.
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      expect(calls().some((c, i) => i > 3 && c.search === "?wait=25")).toBe(
+        true,
+      );
+    });
 });
 
 describe("kiosk dashboard loop", () => {

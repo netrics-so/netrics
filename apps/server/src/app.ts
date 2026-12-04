@@ -352,7 +352,9 @@ export async function buildApp(
   });
   // One limit per device across the device and device image routes.
   const deviceLimiter = createDeviceRateLimiter(deps.deviceRateLimit);
+  const screenChanges = deps.screenChanges;
   registerImageRoutes(app, {
+    ...(screenChanges ? { screenChanges } : {}),
     deviceLimiter,
     authService,
     db,
@@ -363,7 +365,6 @@ export async function buildApp(
       ? { itemImagesMs: deps.deviceItemImagesMs }
       : {}),
   });
-  const screenChanges = deps.screenChanges;
   if (screenChanges) {
     // Waiting payload requests answer at once instead of holding the
     // shutdown for up to their wait.

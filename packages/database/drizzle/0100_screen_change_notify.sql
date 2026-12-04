@@ -18,20 +18,22 @@
 -- never the bulk data tables (observations, records, pages), whose syncs
 -- end with an update of connection_state, and never a table the payload
 -- build itself writes (query snapshots, prepared generations), which would
--- wake its own waiters.
+-- wake its own waiters. Installation-level tables (metric definitions,
+-- connectors, exchange rates) name no workspace; their changes arrive with
+-- the next request after the payload memo expires, as with plain polls.
 CREATE OR REPLACE FUNCTION notify_screens()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = public, pg_temp
 AS $$
 BEGIN
-  IF TG_OP = 'DELETE' THEN
+  -- Rows without a workspace (installation jobs) concern no screen.
+  IF TG_OP <> 'INSERT' AND OLD.workspace_id IS NOT NULL THEN
     PERFORM pg_notify('netrics_screens', OLD.workspace_id::text);
-  ELSE
+  END IF;
+  IF TG_OP <> 'DELETE' AND NEW.workspace_id IS NOT NULL
+    AND (TG_OP = 'INSERT' OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id) THEN
     PERFORM pg_notify('netrics_screens', NEW.workspace_id::text);
-    IF TG_OP = 'UPDATE' AND OLD.workspace_id IS DISTINCT FROM NEW.workspace_id THEN
-      PERFORM pg_notify('netrics_screens', OLD.workspace_id::text);
-    END IF;
   END IF;
   RETURN NULL;
 END;
@@ -101,6 +103,32 @@ CREATE TRIGGER "data_model_releases_notify_screens"
   AFTER INSERT ON "data_model_releases"
   FOR EACH ROW EXECUTE FUNCTION notify_screens();
 --> statement-breakpoint
+-- The data definitions a widget reads through: models, preparations and
+-- their versions, the workspace's data policy, custom API definitions.
+CREATE TRIGGER "data_models_notify_screens"
+  AFTER INSERT OR UPDATE OR DELETE ON "data_models"
+  FOR EACH ROW EXECUTE FUNCTION notify_screens();
+--> statement-breakpoint
+CREATE TRIGGER "data_preparations_notify_screens"
+  AFTER INSERT OR UPDATE OR DELETE ON "data_preparations"
+  FOR EACH ROW EXECUTE FUNCTION notify_screens();
+--> statement-breakpoint
+CREATE TRIGGER "data_preparation_versions_notify_screens"
+  AFTER INSERT OR UPDATE OR DELETE ON "data_preparation_versions"
+  FOR EACH ROW EXECUTE FUNCTION notify_screens();
+--> statement-breakpoint
+CREATE TRIGGER "data_workspace_policies_notify_screens"
+  AFTER INSERT OR UPDATE OR DELETE ON "data_workspace_policies"
+  FOR EACH ROW EXECUTE FUNCTION notify_screens();
+--> statement-breakpoint
+CREATE TRIGGER "custom_api_definitions_notify_screens"
+  AFTER INSERT OR UPDATE OR DELETE ON "custom_api_definitions"
+  FOR EACH ROW EXECUTE FUNCTION notify_screens();
+--> statement-breakpoint
+CREATE TRIGGER "custom_api_definition_versions_notify_screens"
+  AFTER INSERT OR UPDATE OR DELETE ON "custom_api_definition_versions"
+  FOR EACH ROW EXECUTE FUNCTION notify_screens();
+--> statement-breakpoint
 -- Data: a sync ends by recording its success or failure on the
 -- connection's state; a dataset refresh by publishing a generation.
 CREATE TRIGGER "connection_state_notify_screens"
@@ -109,7 +137,59 @@ CREATE TRIGGER "connection_state_notify_screens"
   WHEN (
     OLD.last_success_at IS DISTINCT FROM NEW.last_success_at
     OR OLD.auth_state IS DISTINCT FROM NEW.auth_state
+    OR OLD.auth_reason IS DISTINCT FROM NEW.auth_reason
     OR OLD.consecutive_failures IS DISTINCT FROM NEW.consecutive_failures
+    OR OLD.poll_interval_seconds IS DISTINCT FROM NEW.poll_interval_seconds
+    OR OLD.history_from IS DISTINCT FROM NEW.history_from
+  )
+  EXECUTE FUNCTION notify_screens();
+--> statement-breakpoint
+-- How far the numbers reach (ADR 0025): a stream's covered day and next
+-- expected time, not the time of each check.
+CREATE TRIGGER "connection_freshness_notify_screens_insert_delete"
+  AFTER INSERT OR DELETE ON "connection_freshness"
+  FOR EACH ROW EXECUTE FUNCTION notify_screens();
+--> statement-breakpoint
+CREATE TRIGGER "connection_freshness_notify_screens_update"
+  AFTER UPDATE ON "connection_freshness"
+  FOR EACH ROW
+  WHEN (
+    OLD.data_through IS DISTINCT FROM NEW.data_through
+    OR OLD.time_zone IS DISTINCT FROM NEW.time_zone
+    OR OLD.expected_from IS DISTINCT FROM NEW.expected_from
+    OR OLD.next_expected_at IS DISTINCT FROM NEW.next_expected_at
+  )
+  EXECUTE FUNCTION notify_screens();
+--> statement-breakpoint
+-- A connection starts or stops backfilling (a source shows "backfilling",
+-- freshness waits for the history): a backfill job queued, or one that
+-- leaves the active states (done, failed, deleted). Not the worker's
+-- claims, retries and continuations, which stay active.
+CREATE TRIGGER "jobs_notify_screens_insert"
+  AFTER INSERT ON "jobs"
+  FOR EACH ROW
+  WHEN (
+    NEW.kind = 'connection.backfill'
+    AND NEW.status IN ('pending', 'running', 'continuing')
+  )
+  EXECUTE FUNCTION notify_screens();
+--> statement-breakpoint
+CREATE TRIGGER "jobs_notify_screens_update"
+  AFTER UPDATE OF "status" ON "jobs"
+  FOR EACH ROW
+  WHEN (
+    NEW.kind = 'connection.backfill'
+    AND (OLD.status IN ('pending', 'running', 'continuing'))
+      IS DISTINCT FROM (NEW.status IN ('pending', 'running', 'continuing'))
+  )
+  EXECUTE FUNCTION notify_screens();
+--> statement-breakpoint
+CREATE TRIGGER "jobs_notify_screens_delete"
+  AFTER DELETE ON "jobs"
+  FOR EACH ROW
+  WHEN (
+    OLD.kind = 'connection.backfill'
+    AND OLD.status IN ('pending', 'running', 'continuing')
   )
   EXECUTE FUNCTION notify_screens();
 --> statement-breakpoint

@@ -46,7 +46,10 @@ import { formatFor } from "@netrics/domain";
  * `netrics-wait` header and answers as soon as the dashboard changes; the
  * kiosk then asks again at once. Without the header (an older server, or
  * one whose change feed is down) the kiosk polls every `refreshAfterSec`
- * as before.
+ * as before. A held request that fails the way a proxy cuts an idle one
+ * (a timeout, a dropped connection, 502 or 504) is retried at once without
+ * the wait; when that works the kiosk polls plainly for LIVE_COOLDOWN_MS,
+ * so a proxy with a short idle timeout never makes the screen look offline.
  */
 
 export const CREDENTIALS_KEY = "netrics.kiosk.credentials";
@@ -67,6 +70,12 @@ export const REQUEST_TIMEOUT_MS = 15 * 1000;
  * changing) is asked at most this often.
  */
 export const LIVE_MIN_CYCLE_MS = 2 * 1000;
+/**
+ * Live: after a held request was cut (a proxy that closes idle requests
+ * sooner than the wait) and a plain request worked, how long the kiosk
+ * polls plainly before it asks for live updates again.
+ */
+export const LIVE_COOLDOWN_MS = 10 * 60 * 1000;
 const DEFAULT_REFRESH_AFTER_SECONDS = 60;
 /** The payload schema with slides; 1 is the tile list. */
 export const SLIDES_SCHEMA = 2;
@@ -419,6 +428,20 @@ function parseCachedDashboard(
   return null;
 }
 
+/**
+ * Whether a held dashboard request failed the way a proxy cuts an idle
+ * one (#789): our own timeout, a dropped connection, or 502/504.
+ */
+export function cutByProxy(cause: unknown): boolean {
+  if (cause instanceof HttpError) {
+    return cause.status === 502 || cause.status === 504;
+  }
+  return (
+    cause instanceof TypeError ||
+    (cause as { name?: unknown } | null)?.name === "AbortError"
+  );
+}
+
 function errorMessage(cause: unknown): string {
   const text =
     cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause);
@@ -463,6 +486,10 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
   let loopTimer: unknown = null;
   let heartbeatTimer: unknown = null;
   let refreshing: Promise<RefreshOutcome> | null = null;
+  /** Live: the next dashboard request goes without a wait (#789). */
+  let plainRetry = false;
+  /** Live: no wait is asked for before this time, epoch ms. */
+  let liveCooldownUntil = 0;
   /** The schema to ask for; null until `/v1/server` has answered. */
   let schema: KioskSchema | null = null;
   /** Blob URLs of loaded images, by sha256. */
@@ -783,6 +810,8 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
   async function fetchDashboard(): Promise<void> {
     const at = epoch;
     const started = clock.now();
+    /** This request asked a live server to hold it (#789). */
+    let held = false;
     try {
       if (needsRefresh()) {
         const outcome = await refresh();
@@ -797,7 +826,14 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
       if (at !== epoch) {
         return;
       }
-      let response = await getDashboard(wanted);
+      // A wait only while the last answer granted one, or as a probe;
+      // none for a plain retry or during the cooldown.
+      const wait =
+        plainRetry || clock.now() < liveCooldownUntil
+          ? 0
+          : liveWaitSeconds(state.dashboard);
+      held = wait > 0 && state.live === true;
+      let response = await getDashboard(wanted, wait);
       if (at !== epoch) {
         return;
       }
@@ -810,7 +846,7 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
         if (outcome === "revoked") {
           return enterPairing();
         }
-        response = await getDashboard(wanted);
+        response = await getDashboard(wanted, wait);
         if (at !== epoch) {
           return;
         }
@@ -820,6 +856,14 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
         }
       }
       const now = clock.now();
+      if (response.ok || response.status === 304) {
+        if (plainRetry) {
+          // The plain request worked where the held one was cut: poll
+          // plainly for a while.
+          liveCooldownUntil = now + LIVE_COOLDOWN_MS;
+        }
+        plainRetry = false;
+      }
       const live = response.headers.has(DEVICE_DASHBOARD_WAIT_HEADER);
       // Granted a wait: ask again at once (it answers the next change).
       const next = (dashboard: KioskDashboard) =>
@@ -863,6 +907,14 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
       if (at !== epoch) {
         return;
       }
+      if (held && cutByProxy(cause)) {
+        // Perhaps a proxy that cuts idle requests: ask again at once,
+        // without the wait, before calling the screen offline.
+        plainRetry = true;
+        schedule(0, fetchDashboard);
+        return;
+      }
+      plainRetry = false;
       failures += 1;
       update({ offline: true, lastError: errorMessage(cause), live: false });
       schedule(backoffMs(failures), fetchDashboard);
@@ -897,17 +949,20 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
     }
   }
 
-  function getDashboard(wanted: KioskSchema): Promise<Response> {
+  function getDashboard(wanted: KioskSchema, wait: number): Promise<Response> {
     // ETags are per schema: only offer one for the schema asked for.
     const current = state.dashboard;
     const sameSchema =
       current !== null && dashboardSchemaOf(current) === wanted;
-    const wait = liveWaitSeconds(current);
-    return request(
-      wanted === 1
-        ? `/v1/device/dashboard?wait=${wait}`
+    const query = [
+      ...(wanted === 1
+        ? []
         : // What the kiosk draws beyond its schema (#784).
-          `/v1/device/dashboard?schema=${wanted}&features=measure_split,items,state&wait=${wait}`,
+          [`schema=${wanted}`, "features=measure_split,items,state"]),
+      ...(wait > 0 ? [`wait=${wait}`] : []),
+    ];
+    return request(
+      `/v1/device/dashboard${query.length > 0 ? `?${query.join("&")}` : ""}`,
       {
         headers: {
           authorization: `Bearer ${credentials?.accessToken ?? ""}`,

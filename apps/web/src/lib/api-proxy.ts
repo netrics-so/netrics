@@ -123,6 +123,9 @@ export async function proxyToApi(request: Request): Promise<Response> {
       client: request.headers,
       body,
       redirect: "manual",
+      // A browser that goes away (a closed kiosk during a held dashboard
+      // request, #789) ends the upstream request too.
+      signal: request.signal,
     });
   } catch {
     return errorResponse("api_unreachable", 502);

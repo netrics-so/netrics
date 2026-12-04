@@ -1,3 +1,5 @@
+import { request as httpRequest } from "node:http";
+
 import type { FastifyInstance, InjectOptions } from "fastify";
 import pino from "pino";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -53,6 +55,12 @@ let stranger: string;
 let workspaceId: string;
 let otherWorkspaceId: string;
 let clientCounter = 0;
+/** A server whose change feed and pool are traced (#789 review). */
+let tracedApp: FastifyInstance;
+let tracedDb: Database;
+let tracedUrl: string;
+/** Generation reads, waits and database statements, in order. */
+const trace: string[] = [];
 
 function call(
   target: FastifyInstance,
@@ -245,12 +253,40 @@ beforeAll(async () => {
   otherWorkspaceId = await newWorkspace(stranger);
   await live(changes);
   await live(tinyChanges);
+  const tracedInner = createScreenChanges(
+    postgresScreenChangeSource(testDb.appUrl),
+  );
+  const traced: ScreenChanges = {
+    isLive: () => tracedInner.isLive(),
+    generation: (id) => {
+      trace.push("generation");
+      return tracedInner.generation(id);
+    },
+    wait: (...args) => {
+      trace.push("wait");
+      return tracedInner.wait(...args);
+    },
+    close: () => tracedInner.close(),
+  };
+  tracedDb = createDatabase(testDb.appUrl, {
+    onQuery: (query) => trace.push(`sql:${query}`),
+  });
+  tracedApp = await buildApp(config, {
+    db: tracedDb,
+    authService,
+    checkDb: async () => true,
+    screenChanges: traced,
+  });
+  await live(tracedInner);
+  tracedUrl = await tracedApp.listen({ port: 0, host: "127.0.0.1" });
 }, TEST_DATABASE_SETUP_TIMEOUT_MS);
 
 afterAll(async () => {
   await app?.close();
   await pollingApp?.close();
   await tinyApp?.close();
+  await tracedApp?.close();
+  await tracedDb?.$client.end({ timeout: 5 }).catch(() => undefined);
   await db?.$client.end({ timeout: 5 }).catch(() => undefined);
   await tinyDb?.$client.end({ timeout: 5 }).catch(() => undefined);
   await admin?.end({ timeout: 5 }).catch(() => undefined);
@@ -465,6 +501,79 @@ describe("live screens", () => {
   });
 });
 
+describe("live screens: timing and generations (#789 review)", () => {
+  /** Holds every build of the payload for `ms`: the dashboards table locked. */
+  async function slowBuilds(ms: number) {
+    let resolveLocked = () => {};
+    const locked = new Promise<void>((resolve) => {
+      resolveLocked = resolve;
+    });
+    const held = admin.begin(async (tx) => {
+      await tx`lock table dashboards in access exclusive mode`;
+      resolveLocked();
+      await sleep(ms);
+    });
+    await locked;
+    // In an object: awaiting the function must not wait for the lock's end.
+    return { released: held };
+  }
+
+  it("takes the generation before the payload's transaction, never inside it", async () => {
+    const dashboard = await newDashboard(owner, workspaceId, "Snapshot wall");
+    const { token } = await pair(owner, workspaceId, dashboard.id);
+    trace.length = 0;
+    const response = await getDashboard(tracedApp, token);
+    expect(response.statusCode).toBe(200);
+    // The payload is built in a repeatable read transaction: its snapshot
+    // is taken inside. A generation read there could postdate a change
+    // the snapshot does not see, and key old data as current.
+    const begin = trace.findIndex((entry) =>
+      /^sql:set transaction isolation level repeatable read/i.test(entry),
+    );
+    expect(begin).toBeGreaterThan(0);
+    const end = trace.findIndex(
+      (entry, index) => index > begin && /^sql:(commit|rollback)/i.test(entry),
+    );
+    expect(end).toBeGreaterThan(begin);
+    expect(trace.slice(0, begin)).toContain("generation");
+    expect(trace.slice(begin, end)).not.toContain("generation");
+  });
+
+  it("counts the wait from the request's arrival, not from the end of a slow build", async () => {
+    const dashboard = await newDashboard(owner, workspaceId, "Slow wall");
+    const { token } = await pair(owner, workspaceId, dashboard.id);
+    const etag = await current(token);
+    const { released } = await slowBuilds(1500);
+    const [response, ms] = await timed(
+      getDashboard(app, token, { etag, wait: 2 }),
+    );
+    await released;
+    expect(response.statusCode).toBe(304);
+    // 2 s from arrival; the old code waited 2 s after a 1.5 s build.
+    expect(ms).toBeLessThan(2800);
+  });
+
+  it("never waits for a client that left during the first build", async () => {
+    const dashboard = await newDashboard(owner, workspaceId, "Gone wall");
+    const { token } = await pair(owner, workspaceId, dashboard.id);
+    const etag = await current(token);
+    trace.length = 0;
+    const { released } = await slowBuilds(1000);
+    // A client (or the proxy before it) that closes its connection.
+    const request = httpRequest(`${tracedUrl}/v1/device/dashboard?wait=20`, {
+      headers: { authorization: `Bearer ${token}`, "if-none-match": etag },
+    });
+    request.on("error", () => undefined);
+    request.end();
+    await sleep(300);
+    request.destroy();
+    await released;
+    // The build ends after the client left: no wait follows it.
+    await sleep(500);
+    expect(trace.filter((entry) => entry === "wait")).toEqual([]);
+  });
+});
+
 describe("change notifications (migration 0100)", () => {
   async function notified(
     write: () => Promise<unknown>,
@@ -526,6 +635,88 @@ describe("change notifications (migration 0100)", () => {
       await notified(
         () => admin`
           update connection_state set last_success_at = now()
+          where connection_id = ${connectionId}`,
+      ),
+    ).toBe(true);
+  });
+
+  it("notifies a backfill queued and ended, not the worker's claims (#789 review)", async () => {
+    const [connection] = await admin`
+      insert into connections (workspace_id, connector_id, name)
+      values (${workspaceId}, 'demo', 'Backfilled') returning id`;
+    const connectionId = connection!.id as string;
+    let jobId = "";
+    expect(
+      await notified(async () => {
+        const [job] = await admin`
+          insert into jobs (kind, workspace_id, connection_id, payload)
+          values ('connection.backfill', ${workspaceId}, ${connectionId}, '{}')
+          returning id`;
+        jobId = job!.id as string;
+      }),
+    ).toBe(true);
+    expect(
+      await notified(
+        () => admin`update jobs set status = 'running', locked_by = 'w1',
+          locked_at = now(), attempts = attempts + 1 where id = ${jobId}`,
+      ),
+    ).toBe(false);
+    expect(
+      await notified(
+        () => admin`update jobs set status = 'succeeded', locked_by = null
+          where id = ${jobId}`,
+      ),
+    ).toBe(true);
+    // Other kinds of job stay quiet.
+    expect(
+      await notified(
+        () => admin`insert into jobs (kind, workspace_id, connection_id, payload)
+          values ('connection.sync', ${workspaceId}, ${connectionId}, '{}')`,
+      ),
+    ).toBe(false);
+    // An installation job names no workspace: no notification, no error.
+    await admin`insert into jobs (kind, payload) values ('exchange_rates.refresh', '{}')`;
+  });
+
+  it("notifies the state a source widget shows: read history and interval", async () => {
+    const [connection] = await admin`
+      insert into connections (workspace_id, connector_id, name)
+      values (${workspaceId}, 'demo', 'History') returning id`;
+    const connectionId = connection!.id as string;
+    await admin`
+      insert into connection_state (connection_id, workspace_id, auth_state)
+      values (${connectionId}, ${workspaceId}, 'ok')`;
+    for (const change of [
+      () => admin`update connection_state set history_from = now()
+        where connection_id = ${connectionId}`,
+      () => admin`update connection_state set poll_interval_seconds = 900
+        where connection_id = ${connectionId}`,
+    ])
+      expect(await notified(change)).toBe(true);
+  });
+
+  it("notifies a stream's covered day, not each check", async () => {
+    const [connection] = await admin`
+      insert into connections (workspace_id, connector_id, name)
+      values (${workspaceId}, 'demo', 'Fresh') returning id`;
+    const connectionId = connection!.id as string;
+    expect(
+      await notified(
+        () => admin`insert into connection_freshness (workspace_id,
+            connection_id, stream, resource, data_through, time_zone, checked_at)
+          values (${workspaceId}, ${connectionId}, 'daily', '', '2026-12-01',
+            'UTC', now())`,
+      ),
+    ).toBe(true);
+    expect(
+      await notified(
+        () => admin`update connection_freshness set checked_at = now()
+          where connection_id = ${connectionId}`,
+      ),
+    ).toBe(false);
+    expect(
+      await notified(
+        () => admin`update connection_freshness set data_through = '2026-12-02'
           where connection_id = ${connectionId}`,
       ),
     ).toBe(true);

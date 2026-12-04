@@ -74,6 +74,17 @@ test("a Studio save reaches an open screen within seconds", async ({
     const name = page.locator("#slide-name");
     await expect(name).toHaveAccessibleName(studio.rail.name);
     await name.fill("Evening");
+    // Save only while the screen's held request is under way: a
+    // conditional dashboard request that asks to wait. That very request
+    // must deliver the edit (not the next one after it).
+    const held = await kiosk.waitForRequest(
+      (request) =>
+        request.url().includes("/v1/device/dashboard") &&
+        /[?&]wait=\d+/.test(request.url()) &&
+        request.headers()["if-none-match"] !== undefined,
+      { timeout: 30_000 },
+    );
+    const delivered = held.response();
     const saved = page.waitForResponse(
       (response) =>
         response.url().includes(`/dashboards/${dashboardId}`) &&
@@ -87,6 +98,13 @@ test("a Studio save reaches an open screen within seconds", async ({
       .click();
     expect((await saved).status()).toBe(200);
     const savedAt = Date.now();
+    // The held request answers the change: 200 with the new slide name,
+    // within a few seconds of the save.
+    const answer = (await delivered)!;
+    expect(answer.status()).toBe(200);
+    expect(answer.headers()["netrics-wait"]).toBeDefined();
+    expect(await answer.text()).toContain("Evening");
+    expect(Date.now() - savedAt).toBeLessThan(5000);
 
     // On screen within a few seconds; a poll would take up to a minute.
     await expect(header).toContainText("Evening", { timeout: 5000 });

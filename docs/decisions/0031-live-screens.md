@@ -37,8 +37,12 @@ to its usual conditional request. When the `If-None-Match` names the
 current version, the API holds the request for up to `wait` seconds (at
 most 25, `DEVICE_DASHBOARD_MAX_WAIT_SECONDS`), rebuilds the payload when its
 workspace changes, and answers 200 as soon as the version differs, else
-304 when the wait ends. A request whose ETag is not current is answered at
-once, as before. The device asks again at once (at most every 2 s).
+304 when the wait ends. The wait counts from the request's arrival, so a
+slow build never stretches the answer past it. A request whose ETag is not
+current is answered at once, as before. The device asks again at once (at
+most every 2 s). A client that goes away (watched from the request's
+start) ends its wait; the web app's `/v1` proxy passes the browser's
+cancellation on to the API.
 
 **Opt-in, confirmed by a header.** A granted wait is confirmed by the
 response header `netrics-wait: <seconds>`. Without it (a server before
@@ -54,25 +58,42 @@ two refreshes, #739) keeps its meaning, and at most 25 s, below the idle
 timeouts of common proxies. The device's request timeout grows by the
 wait.
 
+**A proxy that cuts sooner does not make screens look offline.** When a
+held request fails the way a proxy ends an idle one (a timeout, a dropped
+connection, 502 or 504), the device asks again at once without the wait.
+If that works it polls plainly for 10 minutes before it asks for live
+updates again; if it fails too, the screen is offline as before. Pull to
+refresh (iPhone, iPad) never waits: it asks without a wait, beside a held
+request under way.
+
 **Postgres LISTEN/NOTIFY as the change feed.** Migration 0100 adds
 `AFTER` row triggers that `pg_notify('netrics_screens', workspace_id)` on
 what a payload is built from:
 
 - dashboards, their slides, widgets, layouts and tiles (every Studio save),
-  themes, images, goals, projects, connections and published data models;
+  themes, images, goals, projects, connections;
+- the data definitions widgets read through: data models and their
+  releases, preparations and their versions, the workspace's data policy,
+  custom API definitions and their versions;
 - devices, only when their assignment, settings, scope, name or revocation
   change (never the heartbeat and last-seen columns every poll writes);
 - the workspace row (time zone, currency, screen language, deletion);
-- data: a sync's end on `connection_state` (last success, auth state,
-  failures; not the scheduler's planning columns), new dataset
-  generations, and a review hidden or shown.
+- data: a sync's end on `connection_state` (last success, auth state and
+  reason, failures, poll interval, read history; not the scheduler's
+  planning columns), a stream's covered day and next expected time in
+  `connection_freshness` (not each check's time), new dataset generations,
+  a review hidden or shown;
+- a backfill job of a connection queued, or leaving the active states
+  (a source shows "backfilling"), not the worker's claims and retries.
 
 Bulk data tables (observations, records, pages) carry no trigger: a sync
 writes them and then records its end. Tables the payload build writes
 itself (query snapshots, prepared generations) carry none either, so a
 build never wakes its own waiters. NOTIFY is delivered on commit to every
 listener, whatever process wrote, and identical notifications of one
-transaction are folded into one.
+transaction are folded into one. Installation-level tables (metric
+definitions, connectors, exchange rates) name no workspace; their changes
+arrive with the next request after the memo expires, as with plain polls.
 
 **One LISTEN connection per API process**, outside the request pool
 (`screen-changes.ts`), reconnected with backoff. Each replica listens, so
@@ -89,10 +110,14 @@ answer, never a wrong one: on every reconnect everything counts as
 changed, and while the listener is down no wait is granted. A forged
 notification can only cause a rebuild.
 
-**The payload memo follows changes.** Each workspace's change count is part
-of the memo's key, so a notified change is never answered from a payload
-computed before it; with several screens on one dashboard the memo still
-computes it once per change.
+**The memos follow changes.** Each workspace's change count is part of the
+payload memo's key and of the device item image memo's key, so a notified
+change is never answered from a payload, or an image permission, computed
+before it; with several screens on one dashboard the memo still computes
+it once per change. The count is read before the build's transaction
+takes its snapshot and is used both for the key and for the wait that
+follows: a change committed during the build then answers the wait at
+once instead of being keyed as seen.
 
 **Screens say so.** While waits are granted, the header shows "live
 updates" ("Live-Aktualisierung") where it counted down to the next poll.

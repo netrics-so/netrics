@@ -27,7 +27,11 @@ import Foundation
 // keeps its meaning). A server that grants it says so in the `netrics-wait`
 // header and answers as soon as the dashboard changes; the client then asks
 // again at once. Without the header (an older server, or one whose change
-// feed is down) it polls every `refreshAfterSec` as before.
+// feed is down) it polls every `refreshAfterSec` as before. A held request
+// that fails the way a proxy cuts an idle one (a timeout, a dropped
+// connection, 502 or 504) is retried at once without the wait; when that
+// works the client polls plainly for `liveCooldown`. Pull to refresh never
+// waits: it asks without a wait, beside a held request under way.
 //
 // Lifecycle (ADR 0021, section 3): `enterBackground()` stops the loop and
 // the heartbeat, with nothing sent until `enterForeground()`. On return the
@@ -135,6 +139,12 @@ public actor DeviceClient {
      * server that answers a granted wait at once is asked at most this often.
      */
     public static let liveMinCycle: TimeInterval = 2
+    /**
+     * Live: after a held request was cut (a proxy that closes idle requests
+     * sooner than the wait) and a plain one worked, how long the client
+     * polls plainly before it asks for live updates again.
+     */
+    public static let liveCooldown: TimeInterval = 10 * 60
     /** How often the server's dashboard schemas are checked again (an upgraded server). */
     public static let schemaRecheckInterval: TimeInterval = 6 * 60 * 60
     static let maxErrorLength = 500
@@ -206,6 +216,14 @@ public actor DeviceClient {
      * fails) waits its backoff as always.
      */
     private var pollWakeRequested = false
+    /** Live: the next dashboard request goes without a wait (#789). */
+    private var plainRetry = false
+    /** Live: no wait is asked for before this time. */
+    private var liveCooldownUntil: Date?
+    /** Dashboard requests under way that a live server may hold. */
+    private var heldPolls = 0
+    /** The poll loop's step under way answers `refreshNow()`: it never waits. */
+    private var stepAnswersRefresh = false
     private let sleep: @Sendable (Duration) async throws -> Void
 
     /** A wait of the run loop that a lifecycle change or a stop cuts short. */
@@ -308,6 +326,13 @@ public actor DeviceClient {
      */
     public func refreshNow() async {
         guard running, active, polling else { return }
+        if heldPolls > 0, state.phase == .paired {
+            // The poll under way is held by a live server until something
+            // changes (#789), so it does not answer this refresh: ask
+            // without a wait, beside it.
+            _ = await fetchDashboard(noWait: true)
+            return
+        }
         await withCheckedContinuation { continuation in
             refreshWaiters.append(continuation)
             if let pollWait { wake(pollWait) }
@@ -422,6 +447,7 @@ public actor DeviceClient {
             // Pull to refresh: these callers get the answer of this step.
             let answering = refreshWaiters
             refreshWaiters = []
+            stepAnswersRefresh = !answering.isEmpty
             // This step answers a wake asked for before it.
             pollWakeRequested = false
             let next = await tick()
@@ -780,8 +806,13 @@ public actor DeviceClient {
         return expiry.timeIntervalSince(now()) <= Self.refreshMargin
     }
 
-    private func fetchDashboard() async -> Duration? {
+    private func fetchDashboard(noWait: Bool = false) async -> Duration? {
         let at = epoch
+        /** This request asked a live server to hold it (#789). */
+        var held = false
+        // A refresh is answered at once; a plain retry and the cooldown
+        // ask without a wait too.
+        let answersRefresh = noWait || stepAnswersRefresh
         do {
             if needsRefresh() {
                 let outcome = try await refresh()
@@ -799,7 +830,12 @@ public actor DeviceClient {
             let started = now()
             let conditional = !pollUnconditionally
             let asked = unconditionalGeneration
-            var response = try await getDashboard(schema: schema, conditional: conditional)
+            let cooling = liveCooldownUntil.map { started < $0 } ?? false
+            let wait = answersRefresh || plainRetry || cooling ? 0 : liveWaitSeconds()
+            held = wait > 0 && state.live
+            if wait > 0 { heldPolls += 1 }
+            defer { if wait > 0 { heldPolls -= 1 } }
+            var response = try await getDashboard(schema: schema, conditional: conditional, wait: wait)
             guard at == epoch else { return superseded() }
             if response.status == 401 {
                 // Expired early or rotated elsewhere: one refresh, one retry.
@@ -809,7 +845,7 @@ public actor DeviceClient {
                     enterPairing()
                     return await startPairing()
                 }
-                response = try await getDashboard(schema: schema, conditional: conditional)
+                response = try await getDashboard(schema: schema, conditional: conditional, wait: wait)
                 guard at == epoch else { return superseded() }
                 if response.status == 401 {
                     // A fresh token refused: the device was revoked.
@@ -818,7 +854,18 @@ public actor DeviceClient {
                 }
             }
             let confirmedAt = now()
-            let live = response.header(Self.liveWaitHeader) != nil
+            if response.isSuccess || response.status == 304 {
+                if plainRetry {
+                    // The plain request worked where the held one was cut:
+                    // poll plainly for a while.
+                    liveCooldownUntil = confirmedAt.addingTimeInterval(Self.liveCooldown)
+                }
+                plainRetry = false
+            }
+            // A refresh's answer without a wait says nothing about live
+            // updates: the held poll beside it does.
+            let live =
+                wait == 0 && answersRefresh ? state.live : response.header(Self.liveWaitHeader) != nil
             // Granted a wait: ask again at once (it answers the next change).
             func next(_ payload: DashboardPayload) -> Duration {
                 guard live else { return refreshAfter(payload) }
@@ -867,6 +914,13 @@ public actor DeviceClient {
             return block()
         } catch {
             guard at == epoch else { return superseded() }
+            if held, Self.cutByProxy(error) {
+                // Perhaps a proxy that cuts idle requests: ask again at
+                // once, without the wait, before calling the screen offline.
+                plainRetry = true
+                return .zero
+            }
+            plainRetry = false
             failures += 1
             update {
                 $0.offline = true
@@ -874,6 +928,21 @@ public actor DeviceClient {
                 $0.live = false
             }
             return Self.backoff(failures: failures)
+        }
+    }
+
+    /**
+     * Whether a held dashboard request failed the way a proxy cuts an idle
+     * one (#789): a timeout, a dropped connection, or 502/504.
+     */
+    static func cutByProxy(_ error: any Error) -> Bool {
+        switch error {
+        case TransportError.timedOut, TransportError.unreachable:
+            return true
+        case let status as HTTPStatusError:
+            return status.status == 502 || status.status == 504
+        default:
+            return false
         }
     }
 
@@ -887,7 +956,7 @@ public actor DeviceClient {
         return Swift.max(0, Swift.min(Self.maxLiveWaitSeconds, refresh ?? Self.defaultRefreshAfterSeconds))
     }
 
-    private func getDashboard(schema: Int, conditional: Bool = true) async throws -> HTTPResponse {
+    private func getDashboard(schema: Int, conditional: Bool = true, wait: Int) async throws -> HTTPResponse {
         var headers = ["authorization": "Bearer \(credentials?.accessToken ?? "")"]
         // An ETag names one schema's answer: never offer it for the other.
         if conditional, let etag, let payload = state.payload, payload.schema == schema {
@@ -896,11 +965,9 @@ public actor DeviceClient {
         // `features`: what this build draws beyond its schema (#784); older
         // servers ignore it, and builds without it get those widgets simplified.
         // `wait`: live updates (#789); older servers ignore it and answer at once.
-        let wait = liveWaitSeconds()
-        let path =
-            schema == 1
-            ? "/v1/device/dashboard?wait=\(wait)"
-            : "/v1/device/dashboard?schema=\(schema)&features=\(Self.dashboardFeatures)&wait=\(wait)"
+        var query = schema == 1 ? [] : ["schema=\(schema)", "features=\(Self.dashboardFeatures)"]
+        if wait > 0 { query.append("wait=\(wait)") }
+        let path = "/v1/device/dashboard" + (query.isEmpty ? "" : "?" + query.joined(separator: "&"))
         return try await send(
             "GET", path, headers: headers,
             timeout: URLSessionTransport.requestTimeout + TimeInterval(wait))

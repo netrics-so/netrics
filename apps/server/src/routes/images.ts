@@ -15,6 +15,7 @@ import type { Database, ImageQuota, ImageRow } from "@netrics/database";
 import { can, type WorkspaceAction } from "@netrics/domain";
 
 import { createDeviceItemImages } from "../devices/item-images.js";
+import type { ScreenChanges } from "../devices/screen-changes.js";
 import type { AuthService } from "../auth/index.js";
 import {
   createDeviceImageService,
@@ -43,6 +44,8 @@ export interface ImageRouteDeps {
   itemImagesMs?: number;
   /** The device API's request limit, shared with the device routes (#829). */
   deviceLimiter?: DeviceRateLimiter;
+  /** Changes of workspaces (#789): part of the item image memo's key. */
+  screenChanges?: ScreenChanges;
 }
 
 const imageParamsSchema = z.object({ imageId: z.uuid() });
@@ -140,6 +143,12 @@ export function registerImageRoutes(
     db: deps.db,
     ...(deps.now ? { now: deps.now } : {}),
     ...(deps.dataPolicy ? { dataPolicy: deps.dataPolicy } : {}),
+    ...(deps.screenChanges
+      ? {
+          changeGeneration: (workspaceId: string) =>
+            deps.screenChanges!.generation(workspaceId),
+        }
+      : {}),
     ...(deps.itemImagesMs !== undefined
       ? { itemImages: createDeviceItemImages({ ttlMs: deps.itemImagesMs }) }
       : {}),

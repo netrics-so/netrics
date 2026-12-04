@@ -92,9 +92,61 @@ import Testing
         let calls = h.api.callsTo("GET /v1/device/dashboard")
         #expect(calls[1].query == "wait=10")
         #expect(calls[1].timeout == URLSessionTransport.requestTimeout + 10)
+        // The held request failed: one plain request at once, which fails too.
+        #expect(calls.count == 3)
+        #expect(calls[2].query == nil)
+        #expect(calls[2].timeout == URLSessionTransport.requestTimeout)
         let state = await h.state
         #expect(!state.live)
         #expect(state.offline)
+    }
+
+    enum Cut: CaseIterable, Sendable { case dropped, timedOut, gateway504, gateway502 }
+
+    @Test(arguments: Cut.allCases)
+    func pollsPlainlyForAWhileWhenAProxyCutsHeldRequests(_ cut: Cut) async {
+        let h = Harness(credentials: { credentialsFor("a", accessExpiresIn: 24 * 3600, clock: $0) }) { clock in
+            [
+                // A proxy that ends idle requests after 10 s: every held
+                // request whose dashboard did not change is cut.
+                "GET /v1/device/dashboard": { call in
+                    let headers = ["etag": "\"v1\"", "netrics-wait": "25"]
+                    if call.header("if-none-match") != "\"v1\"" {
+                        return json(dashboard("v1"), headers: headers)
+                    }
+                    guard call.query?.contains("wait=") == true else {
+                        return HTTPResponse(status: 304, headers: ["etag": "\"v1\""])
+                    }
+                    clock.advance(seconds: 10)
+                    switch cut {
+                    case .dropped: throw TransportError.unreachable("connection lost")
+                    case .timedOut: throw TransportError.timedOut
+                    case .gateway504: return jsonObject(["error": "upstream"], status: 504)
+                    case .gateway502: return jsonObject(["error": "upstream"], status: 502)
+                    }
+                }
+            ]
+        }
+        await h.start()
+        await h.advance(0)
+        #expect(await h.state.live)
+        await h.advance(12)
+        var calls = h.api.callsTo("GET /v1/device/dashboard")
+        #expect(calls.map(\.query) == ["wait=25", "wait=25", nil])
+        var state = await h.state
+        #expect(!state.offline)
+        #expect(!state.live)
+        // Plain polls every refreshAfterSec during the cooldown…
+        await h.advance(9 * 60)
+        calls = h.api.callsTo("GET /v1/device/dashboard")
+        #expect(calls.dropFirst(3).allSatisfy { $0.query == nil })
+        #expect(calls.count >= 11)
+        state = await h.state
+        #expect(!state.offline)
+        // …then it asks for live updates again.
+        await h.advance(2 * 60)
+        calls = h.api.callsTo("GET /v1/device/dashboard")
+        #expect(calls.dropFirst(3).contains { $0.query == "wait=25" })
     }
 
     @Test func saysLiveUpdatesOnlyWhileTheCountdownWouldShow() {

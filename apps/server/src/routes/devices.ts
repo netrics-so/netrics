@@ -34,7 +34,11 @@ import { can, type Locale, type WorkspaceAction } from "@netrics/domain";
 import type { AuthService } from "../auth/index.js";
 import type { CredentialKeyring } from "../credentials.js";
 import type { ScreenChanges } from "../devices/screen-changes.js";
-import { createDeviceService, type Result } from "../devices/service.js";
+import {
+  createDeviceService,
+  type DeviceDashboardPayload,
+  type Result,
+} from "../devices/service.js";
 import {
   parseBody,
   resolveAccess,
@@ -95,6 +99,26 @@ function unwrap<T>(result: Result<T>, reply: FastifyReply): T | null {
   return result.value;
 }
 
+/** The payload, or 304 when the request's ETag names its version. */
+function sendDashboard(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  dashboard: DeviceDashboardPayload,
+) {
+  const etag = `"${dashboard.version}"`;
+  // Private data: caches must ask again every time.
+  void reply.header("etag", etag).header("cache-control", "no-cache");
+  if (matchesEtag(request.headers["if-none-match"], etag)) {
+    return reply.code(304).send();
+  }
+  if (!("schema" in dashboard)) {
+    return deviceDashboardResponseSchema.parse(dashboard);
+  }
+  return dashboard.schema === 3
+    ? deviceDashboardV3ResponseSchema.parse(dashboard)
+    : deviceDashboardV2ResponseSchema.parse(dashboard);
+}
+
 export function registerDeviceRoutes(
   app: FastifyInstance,
   deps: DeviceRouteDeps,
@@ -105,12 +129,7 @@ export function registerDeviceRoutes(
     ...(deps.deviceLimiter ? { limiter: deps.deviceLimiter } : {}),
   });
   const changes = deps.screenChanges;
-  const devices = createDeviceService({
-    ...deps,
-    ...(changes
-      ? { changeGeneration: (id: string) => changes.generation(id) }
-      : {}),
-  });
+  const devices = createDeviceService(deps);
 
   async function authorize(
     request: FastifyRequest,
@@ -301,33 +320,50 @@ export function registerDeviceRoutes(
             query.schema === "3" ? 3 : query.schema === "2" ? 2 : 1;
           const features = deviceFeatures(query.features);
           const principal = request.device!;
-          const build = () =>
-            devices.dashboard(principal, request.log, schema, features);
-          // Live screens (#789): granted only while changes reach this
-          // process; otherwise the device polls as before.
-          const waitSeconds = Math.min(
-            Number(query.wait ?? 0),
-            DEVICE_DASHBOARD_MAX_WAIT_SECONDS,
-          );
-          const waiting = waitSeconds > 0 && changes?.isLive() === true;
-          // Taken before the build: a change during it is not missed.
-          let since = changes?.generation(principal.workspaceId) ?? "";
-          let dashboard = unwrap(await build(), reply);
-          if (!dashboard) {
-            return;
-          }
-          if (waiting && changes) {
-            void reply.header(
-              DEVICE_DASHBOARD_WAIT_HEADER,
-              String(waitSeconds),
+          // The wait's budget counts from the request's arrival, so a slow
+          // build never stretches the answer past the proxies' timeouts.
+          const arrivedAt = Date.now() - reply.elapsedTime;
+          // A client that goes away ends its wait; watched from the start,
+          // so one that leaves during the first build never waits at all.
+          const gone = new AbortController();
+          const onClose = () => gone.abort();
+          reply.raw.once("close", onClose);
+          const clientGone = () =>
+            gone.signal.aborted ||
+            reply.raw.destroyed ||
+            reply.raw.socket?.destroyed === true;
+          try {
+            // Live screens (#789): granted only while changes reach this
+            // process; otherwise the device polls as before.
+            const waitSeconds = Math.min(
+              Number(query.wait ?? 0),
+              DEVICE_DASHBOARD_MAX_WAIT_SECONDS,
             );
-            const deadline = Date.now() + waitSeconds * 1000;
-            // A client that goes away ends its wait.
-            const gone = new AbortController();
-            const onClose = () => gone.abort();
-            reply.raw.once("close", onClose);
-            try {
+            const waiting = waitSeconds > 0 && changes?.isLive() === true;
+            // Taken before each build's transaction (its snapshot): the
+            // build is memoized under it, and a change committed during the
+            // build makes the wait below answer at once.
+            let since = changes?.generation(principal.workspaceId) ?? "";
+            const build = () =>
+              devices.dashboard(
+                principal,
+                request.log,
+                schema,
+                features,
+                since,
+              );
+            let dashboard = unwrap(await build(), reply);
+            if (!dashboard) {
+              return;
+            }
+            if (waiting && changes) {
+              void reply.header(
+                DEVICE_DASHBOARD_WAIT_HEADER,
+                String(waitSeconds),
+              );
+              const deadline = arrivedAt + waitSeconds * 1000;
               while (
+                !clientGone() &&
                 matchesEtag(
                   request.headers["if-none-match"],
                   `"${dashboard.version}"`,
@@ -351,22 +387,11 @@ export function registerDeviceRoutes(
                 }
                 dashboard = next;
               }
-            } finally {
-              reply.raw.removeListener("close", onClose);
             }
+            return sendDashboard(request, reply, dashboard);
+          } finally {
+            reply.raw.removeListener("close", onClose);
           }
-          const etag = `"${dashboard.version}"`;
-          // Private data: caches must ask again every time.
-          void reply.header("etag", etag).header("cache-control", "no-cache");
-          if (matchesEtag(request.headers["if-none-match"], etag)) {
-            return reply.code(304).send();
-          }
-          if (!("schema" in dashboard)) {
-            return deviceDashboardResponseSchema.parse(dashboard);
-          }
-          return dashboard.schema === 3
-            ? deviceDashboardV3ResponseSchema.parse(dashboard)
-            : deviceDashboardV2ResponseSchema.parse(dashboard);
         },
       );
 

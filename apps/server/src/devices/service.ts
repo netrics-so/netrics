@@ -326,11 +326,6 @@ export interface DeviceServiceDeps {
    * (ADR 0025). Absent: no widget has `freshness`.
    */
   registry?: FreshnessManifests;
-  /**
-   * Changes of each workspace (#789): their generation is part of the
-   * payload memo's key, so a notified change is never answered from it.
-   */
-  changeGeneration?: (workspaceId: string) => string;
 }
 
 /** The device dashboard payload in schema 1, 2 or 3 (ADR 0015, ADR 0017). */
@@ -721,9 +716,9 @@ export function createDeviceService(deps: DeviceServiceDeps) {
      * schema 1, 2 (ADR 0015 section 7) or 3 (ADR 0017 section 9).
      * Computed inside the device's workspace transaction, and reused for
      * up to 30 s per (workspace, dashboard, dashboard version, schema,
-     * language), and only until a change of the workspace is notified
-     * (`changeGeneration`, #789). Schema 3 adds the device's settings after the reused part,
-     * so they are in its version without splitting the memo per device.
+     * language, change generation). Schema 3 adds the device's settings
+     * after the reused part, so they are in its version without splitting
+     * the memo per device.
      * Labels are in the workspace's screen language, else the instance
      * default (ADR 0016).
      */
@@ -733,6 +728,14 @@ export function createDeviceService(deps: DeviceServiceDeps) {
       schema: DeviceDashboardSchema = 1,
       /** What the client draws beyond its schema (`?features=`, #784). */
       features: ReadonlySet<DeviceFeature> = new Set(),
+      /**
+       * The workspace's change generation (#789, ScreenChanges), taken by
+       * the caller before this call: part of the memo key, so a change
+       * notified after it is never answered from a payload built before.
+       * Read before the transaction's snapshot, never inside it: a change
+       * that commits between the two would otherwise be keyed as seen.
+       */
+      generation = "",
     ): Promise<Result<DeviceDashboardPayload>> {
       const { workspaceId } = principal;
       return withWorkspace(
@@ -798,7 +801,7 @@ export function createDeviceService(deps: DeviceServiceDeps) {
             workspaceId,
             device.dashboardId,
             version,
-            deps.changeGeneration?.(workspaceId) ?? "",
+            generation,
             schema,
             locale,
             scopeKey(scope),

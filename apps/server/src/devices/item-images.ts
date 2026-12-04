@@ -86,14 +86,22 @@ export type DeviceItemImages = (
   deviceId: string,
   now: Date,
   dataPolicy?: DataPolicy,
+  /**
+   * The workspace's change generation (#789, ScreenChanges), taken before
+   * the transaction: part of the memo key, so the images of a payload a
+   * live screen was just sent are not answered from an older memo.
+   */
+  generation?: string,
 ) => Promise<ReadonlySet<string>>;
 
 /**
  * `deviceItemImageIds` with a short memo per device (#810): a screen loads
  * a payload's new item images in a burst, and each request would otherwise
  * rerun every items query of its dashboard. Keyed by the device, its
- * dashboard and that dashboard's version and the device's scope, so an edit
- * or a reassignment is seen at once; new records are seen after the TTL.
+ * dashboard and that dashboard's version, the device's scope and the
+ * workspace's change generation (#789), so an edit, a reassignment or a
+ * notified sync is seen at once; without a change feed, new records are
+ * seen after the TTL.
  * A revoked or unassigned device is never memoized and gets none. An
  * answer with a transiently failed items query is not memoized either
  * (#829): it must not hide the device's images for the whole TTL. A
@@ -108,7 +116,7 @@ export function createDeviceItemImages(
   const clock = options.clock ?? Date.now;
   const compute = options.compute ?? deviceItemImageIds;
   const memo = new Map<string, { at: number; ids: ReadonlySet<string> }>();
-  return async (tx, workspaceId, deviceId, now, dataPolicy) => {
+  return async (tx, workspaceId, deviceId, now, dataPolicy, generation) => {
     const device = await findDevice(tx, workspaceId, deviceId);
     if (!device || device.revokedAt || !device.dashboardId) return NONE;
     const version = await findDashboardVersion(
@@ -122,6 +130,7 @@ export function createDeviceItemImages(
       device.dashboardId,
       version,
       device.scope ?? null,
+      generation ?? "",
     ]);
     const at = clock();
     const hit = memo.get(key);
