@@ -115,6 +115,10 @@ once the server confirms it: a fresh one is adopted when its access token
 is accepted (`GET /v1/device/me`), a due one is rotated in place of the
 pair in memory, and one the server refuses (a sibling that a rotation
 ended) is never adopted; the client's own new pair is stored over it.
+When the server cannot tell (offline, an error), the working pair goes on
+in memory and the next refresh asks again. A client that rotated the
+stored pair goes on with that line, so it never presents it again, also
+when storage refuses the new pair.
 
 **One kiosk tab per browser** (owner decision 2026-12-04). A second
 `/kiosk` tab of the same browser does not run: it says that the screen is

@@ -17,21 +17,63 @@
 -- token stays valid until it expires, as after every rotation. Nullable:
 -- tokens of a pairing (no parent) do not need it.
 ALTER TABLE "principal_tokens" ADD COLUMN "refresh_id" uuid;--> statement-breakpoint
--- Pairs issued by earlier rotations: both rows were inserted by one
--- statement (one created_at) under the same parent, device and workspace.
--- Rows only gain the link; nothing is revoked.
+-- Pairs issued by earlier rotations. Rows only gain the link; nothing is
+-- revoked. created_at is the transaction's start time, so a rotation and a
+-- retry can share it; it does not tell pairs apart on its own.
+--
+-- Live access tokens first: by the earlier rule, a retry revoked every
+-- unused successor of a parent, access tokens included, and was reuse
+-- once a successor was rotated. So a parent has at most one successor
+-- refresh token that is live or rotated (not ended by a retry), and a live
+-- access token under that parent belongs to it.
 UPDATE principal_tokens a SET refresh_id = r.id
 FROM principal_tokens r
 WHERE a.kind = 'device'
   AND a.parent_id IS NOT NULL
   AND a.refresh_id IS NULL
+  AND a.revoked_at IS NULL
   AND 'device:read' = ANY (a.scopes)
   AND r.kind = 'device'
   AND 'device:refresh' = ANY (r.scopes)
   AND r.parent_id = a.parent_id
   AND r.workspace_id = a.workspace_id
   AND r.device_id = a.device_id
-  AND r.created_at = a.created_at;--> statement-breakpoint
+  AND (r.revoked_at IS NULL OR r.rotated_at IS NOT NULL)
+  AND NOT EXISTS (
+    SELECT 1 FROM principal_tokens o
+    WHERE o.kind = 'device'
+      AND 'device:refresh' = ANY (o.scopes)
+      AND o.parent_id = a.parent_id
+      AND o.workspace_id = a.workspace_id
+      AND o.device_id = a.device_id
+      AND (o.revoked_at IS NULL OR o.rotated_at IS NOT NULL)
+      AND o.id <> r.id
+  );--> statement-breakpoint
+-- Revoked access tokens (only for the record; nothing acts on them): by
+-- creation time, where that names one refresh token.
+UPDATE principal_tokens a SET refresh_id = r.id
+FROM principal_tokens r
+WHERE a.kind = 'device'
+  AND a.parent_id IS NOT NULL
+  AND a.refresh_id IS NULL
+  AND a.revoked_at IS NOT NULL
+  AND 'device:read' = ANY (a.scopes)
+  AND r.kind = 'device'
+  AND 'device:refresh' = ANY (r.scopes)
+  AND r.parent_id = a.parent_id
+  AND r.workspace_id = a.workspace_id
+  AND r.device_id = a.device_id
+  AND r.created_at = a.created_at
+  AND NOT EXISTS (
+    SELECT 1 FROM principal_tokens o
+    WHERE o.kind = 'device'
+      AND 'device:refresh' = ANY (o.scopes)
+      AND o.parent_id = a.parent_id
+      AND o.workspace_id = a.workspace_id
+      AND o.device_id = a.device_id
+      AND o.created_at = a.created_at
+      AND o.id <> r.id
+  );--> statement-breakpoint
 CREATE OR REPLACE FUNCTION rotate_device_refresh_token(
   p_refresh_hash text,
   p_new_access_hash text,
@@ -50,7 +92,6 @@ DECLARE
   -- the siblings of retries (#992).
   max_siblings constant integer := 5;
   t principal_tokens%ROWTYPE;
-  parent uuid;
   ws uuid;
   dev uuid;
   new_refresh_id uuid;
@@ -66,17 +107,17 @@ BEGIN
     RETURN QUERY SELECT 'invalid'::text, NULL::uuid, NULL::uuid, NULL::text;
     RETURN;
   END IF;
-  -- Locks are taken parent first, then the token (#992): a retry of the
-  -- parent locks the parent, and rotations of two siblings at once wait
-  -- for each other on their common parent instead of deadlocking. The
-  -- parent of a device token is a token of the same device.
-  SELECT p.parent_id, p.workspace_id, p.device_id INTO parent, ws, dev
+  -- One lock per device, taken before any token row (#992): every
+  -- exchange of a device's tokens, and revoke_device_tokens() below,
+  -- serialize on it. So a retry of a parent and the rotation of one of its
+  -- successors, two siblings rotated at once, or a rotation and the
+  -- device's revocation never lock token rows in opposite orders.
+  SELECT p.workspace_id, p.device_id INTO ws, dev
   FROM principal_tokens p
   WHERE p.token_hash = p_refresh_hash AND p.kind = 'device';
-  IF parent IS NOT NULL THEN
-    PERFORM 1 FROM principal_tokens p
-    WHERE p.id = parent AND p.workspace_id = ws AND p.device_id = dev
-    FOR UPDATE;
+  IF dev IS NOT NULL THEN
+    PERFORM pg_advisory_xact_lock(
+      hashtext('netrics.device_tokens'), hashtext(dev::text));
   END IF;
   -- Read again under the lock: a sibling rotated meanwhile may have ended
   -- this one.
@@ -156,5 +197,28 @@ BEGIN
     (new_refresh_id, 'device', t.name, p_new_refresh_hash, ARRAY['device:refresh'], t.workspace_id, t.device_id, p_refresh_expires_at, t.id, NULL),
     (gen_random_uuid(), 'device', t.name, p_new_access_hash, ARRAY['device:read'], t.workspace_id, t.device_id, p_access_expires_at, t.id, new_refresh_id);
   RETURN QUERY SELECT 'rotated'::text, t.device_id, t.workspace_id, t.name;
+END;
+$$;
+--> statement-breakpoint
+-- Revoking a device's tokens takes the same per-device lock as a token
+-- exchange first (#992), so it never deadlocks with a rotation that ends
+-- sibling pairs.
+CREATE OR REPLACE FUNCTION revoke_device_tokens(p_device_id uuid, p_workspace_id uuid)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  revoked integer;
+BEGIN
+  PERFORM pg_advisory_xact_lock(
+    hashtext('netrics.device_tokens'), hashtext(p_device_id::text));
+  UPDATE principal_tokens t SET revoked_at = now()
+  WHERE t.device_id = p_device_id
+    AND t.workspace_id = p_workspace_id
+    AND t.revoked_at IS NULL;
+  GET DIAGNOSTICS revoked = ROW_COUNT;
+  RETURN revoked;
 END;
 $$;

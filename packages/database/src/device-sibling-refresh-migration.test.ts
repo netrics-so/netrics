@@ -32,10 +32,11 @@ function lastBefore(): string {
 let testDb: TestDatabase;
 let owner: postgres.Sql;
 let deviceId: string;
+let tiedId: string;
 
 /** Hashes stand in for tokens: the function only ever sees hashes. */
-function rotate(refresh: string, next: string) {
-  return owner<{ status: string }[]>`
+function rotate(refresh: string, next: string, sql: postgres.Sql = owner) {
+  return sql<{ status: string }[]>`
     select status from rotate_device_refresh_token(
       ${`refresh-${refresh}`}, ${`access-${next}`}, now() + interval '1 hour',
       ${`refresh-${next}`}, now() + interval '90 days',
@@ -70,6 +71,30 @@ beforeAll(async () => {
   expect(await rotate("a", "b")).toBe("rotated");
   expect(await rotate("a", "c")).toBe("rotated");
   expect(await live("refresh-b")).toBe(false);
+
+  // A second device whose rotation and retry share one created_at (the
+  // transaction's start time): its pairs cannot be told apart by time.
+  const [tied] = await owner`
+    insert into devices (workspace_id, name)
+    values (${workspace!.id}, 'Tied') returning id`;
+  tiedId = tied!.id as string;
+  await owner`
+    insert into principal_tokens
+      (kind, name, token_hash, scopes, workspace_id, device_id, expires_at)
+    values
+      ('device', 'Tied', 'access-ta', array['device:read'], ${workspace!.id},
+        ${tiedId}, now() + interval '1 hour'),
+      ('device', 'Tied', 'refresh-ta', array['device:refresh'],
+        ${workspace!.id}, ${tiedId}, now() + interval '90 days')`;
+  await owner.begin(async (tx) => {
+    const sql = tx as unknown as postgres.Sql;
+    expect(await rotate("ta", "tb", sql)).toBe("rotated");
+    expect(await rotate("ta", "tc", sql)).toBe("rotated");
+  });
+  const [tie] = await owner<{ ties: number }[]>`
+    select count(distinct created_at)::int as ties from principal_tokens
+    where device_id = ${tiedId} and parent_id is not null`;
+  expect(tie!.ties).toBe(1);
 }, TEST_DATABASE_SETUP_TIMEOUT_MS);
 
 vi.setConfig({ testTimeout: TEST_DATABASE_SETUP_TIMEOUT_MS });
@@ -113,5 +138,18 @@ describe("the sibling refresh token migration", () => {
     // And `a` again is reuse now: c was rotated.
     expect(await rotate("a", "f")).toBe("reused");
     expect(await live("refresh-e")).toBe(false);
+
+    // The tied device: its live access token is linked to the one live
+    // refresh token (the earlier rule left one successor pair live), so
+    // rotating that refresh token keeps its own access token valid.
+    const [link] = await owner<{ refresh: string | null }[]>`
+      select r.token_hash as refresh
+      from principal_tokens a
+      left join principal_tokens r on r.id = a.refresh_id
+      where a.token_hash = 'access-tc'`;
+    expect(link).toEqual({ refresh: "refresh-tc" });
+    expect(await rotate("tc", "td")).toBe("rotated");
+    expect(await live("access-tc")).toBe(true);
+    expect(await live("refresh-td")).toBe(true);
   });
 });

@@ -468,6 +468,8 @@ describe("kiosk live updates (#789)", () => {
     refreshValid?: boolean;
     /** Another device's access token the dashboard accepts too. */
     otherAccess?: string;
+    /** An answer `GET /v1/device/me` gives instead (an outage). */
+    meStatus?: number;
   }) {
     let generation = 0;
     const names = "abcdefghijklmnopqrstuvwxyz";
@@ -595,9 +597,11 @@ describe("kiosk live updates (#789)", () => {
       "POST /v1/device/heartbeat": (call) =>
         reply(authorized(call) ? 204 : 401, null),
       "GET /v1/device/me": (call) =>
-        authorized(call)
-          ? json({ device: { id: PAIRING_ID, name: "Lobby" } })
-          : json({ error: "unauthorized" }, { status: 401 }),
+        options.meStatus !== undefined
+          ? json({ error: "unavailable" }, { status: options.meStatus })
+          : authorized(call)
+            ? json({ device: { id: PAIRING_ID, name: "Lobby" } })
+            : json({ error: "unauthorized" }, { status: 401 }),
       "POST /v1/device/pairings": () => pairingResponse(),
       // Approved at once: the pair `a`, due for rotation within a minute.
       "POST /v1/device/pairings/poll": () =>
@@ -1054,6 +1058,100 @@ describe("kiosk live updates (#789)", () => {
       expect(lastAuthorization(api)).toBe(`Bearer ${stored.accessToken}`);
     });
 
+    /**
+     * As above: the staying tab holds sibling `c`, storage the leaving
+     * tab's `b`, both due within the hour. `refusing` makes storage refuse
+     * the credentials (also after freeing the cached payload).
+     */
+    async function interleavedSiblings(
+      options: Parameters<typeof strictServer>[0],
+    ) {
+      const { data } = memoryStorage({
+        [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 60_000)),
+      });
+      const original = data.get(CREDENTIALS_KEY)!;
+      let interleaved = true;
+      const state = { refusing: false };
+      const tabOf = (): KioskStorage => ({
+        getItem: (key) =>
+          interleaved && key === CREDENTIALS_KEY
+            ? original
+            : (data.get(key) ?? null),
+        setItem: (key, value) => {
+          if (state.refusing && key === CREDENTIALS_KEY)
+            throw new Error("QuotaExceededError");
+          data.set(key, value);
+        },
+        removeItem: (key) => void data.delete(key),
+      });
+      const { api, server } = strictServer(options);
+      const leaving = createKioskClient({
+        fetch: api.fetch,
+        storage: tabOf(),
+        appVersion: "1.2.3",
+      });
+      leaving.start();
+      await vi.advanceTimersByTimeAsync(10);
+      leaving.stop();
+      const staying = start({ fetch: api.fetch, storage: tabOf() });
+      await vi.advanceTimersByTimeAsync(500);
+      interleaved = false;
+      expect(data.get(CREDENTIALS_KEY)).toContain("refresh-b");
+      return { data, api, server, staying, state };
+    }
+
+    it("never presents the rotated stored sibling again when storage refuses its successor", async () => {
+      const { data, server, staying, state } = await interleavedSiblings({
+        rotateMs: [200, 100],
+      });
+      // Near the hour the stored `b` is rotated into `d`, which storage
+      // refuses to take.
+      state.refusing = true;
+      while (server.rotations < 3) await vi.advanceTimersByTimeAsync(100);
+      await vi.advanceTimersByTimeAsync(1000);
+      state.refusing = false;
+      expect(data.get(CREDENTIALS_KEY)).toContain("refresh-b");
+      // The next rotation, an hour on, is `d`'s, stored over `b`; `b` is
+      // never presented again (that would be reuse after the window).
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+      expect(server.revoked).toBe(false);
+      expect(staying.getState().phase).toBe("paired");
+      expect(data.get(CREDENTIALS_KEY)).toContain(server.refresh);
+    });
+
+    it("stores over a dead pair written while it rotates the stored sibling", async () => {
+      const { data, api, server, staying } = await interleavedSiblings({
+        rotateMs: [200, 100, 1000],
+      });
+      // While the stored `b` is rotated, the leaving tab's view of `c`
+      // (which this rotation ends) lands in storage.
+      while (server.rotations < 3) await vi.advanceTimersByTimeAsync(100);
+      data.set(CREDENTIALS_KEY, JSON.stringify(credentialsFor("c")));
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(server.valid("refresh-c")).toBe(false);
+      expect(data.get(CREDENTIALS_KEY)).toContain("refresh-d");
+      expect(staying.getState().phase).toBe("paired");
+      expect(lastAuthorization(api)).toBe("Bearer access-d");
+    });
+
+    it("keeps its working pair when the server cannot confirm a stored one", async () => {
+      // The server is unreachable for /me (a 503): an unknown pair in
+      // storage is not adopted on that.
+      const { storage, data } = memoryStorage({
+        [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 60_000)),
+      });
+      const { api, server } = strictServer({ meStatus: 503 });
+      const kiosk = start({ fetch: api.fetch, storage });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(data.get(CREDENTIALS_KEY)).toContain("refresh-b");
+      // A pair the server never issued appears in storage.
+      data.set(CREDENTIALS_KEY, JSON.stringify(credentialsFor("unknown")));
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+      expect(server.revoked).toBe(false);
+      expect(kiosk.getState().phase).toBe("paired");
+      expect(lastAuthorization(api)).toBe(`Bearer access-c`);
+    });
+
     it("never adopts a stored pair its own rotation just ended", async () => {
       // The pair `b` is stored. Another tab retried `a` and got sibling
       // `c`; its late write lands while this tab rotates `b`, which ends
@@ -1229,6 +1327,11 @@ describe("kiosk dashboard loop", () => {
     const api = fakeApi({
       "POST /v1/device/token": () => json({ credentials: credentialsFor("x") }),
       "GET /v1/device/dashboard": () => json(dashboard("v1")),
+      // The server confirms the other tab's pair (#992).
+      "GET /v1/device/me": (call) =>
+        call.headers.get("authorization") === "Bearer access-other-tab"
+          ? json({ device: { id: PAIRING_ID, name: "Lobby" } })
+          : json({ error: "unauthorized" }, { status: 401 }),
     });
     start({ fetch: api.fetch, storage });
     await vi.advanceTimersByTimeAsync(0);

@@ -893,6 +893,71 @@ describe("device credentials", () => {
     expect(await deviceRevoked(other.device.id)).toBe(false);
   });
 
+  it("revokes a device while a sibling rotates, without a deadlock (#992)", async () => {
+    // Forced interleaving: a side transaction holds the last sibling's row,
+    // so its rotation waits halfway; the owner revokes the device
+    // meanwhile; then the row is let go. Without one lock order per device
+    // the revocation holds the earlier siblings the rotation must end, and
+    // the rotation holds the token the revocation needs: a deadlock and a
+    // 500.
+    const side = createRawSqlClient(testAdminUrl, { max: 2 });
+    try {
+      const first = await pair("Revoked TV");
+      const one = (await refresh(first.refreshToken)).credentials!;
+      await refresh(first.refreshToken);
+      const three = (await refresh(first.refreshToken)).credentials!;
+      const waiting = async (count: number) => {
+        for (let i = 0; i < 250; i += 1) {
+          const [row] = await side<{ waiting: number }[]>`
+            select count(distinct l.pid)::int as waiting
+            from pg_locks l join pg_stat_activity a on a.pid = l.pid
+            where not l.granted and a.datname = current_database()`;
+          if (row!.waiting >= count) return;
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        throw new Error(`fewer than ${count} sessions waiting`);
+      };
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      let held!: () => void;
+      const holding = new Promise<void>((resolve) => (held = resolve));
+      const holder = side.begin(async (tx) => {
+        await tx`
+          select 1 from principal_tokens
+          where token_hash = ${hashToken(three.refreshToken)} for update`;
+        held();
+        await released;
+      });
+      try {
+        await holding;
+        const rotating = refresh(three.refreshToken);
+        await waiting(1);
+        const revoking = call(
+          "POST",
+          `/v1/workspaces/${workspaceId}/devices/${first.device.id}/revoke`,
+          { cookie: owner },
+        );
+        await waiting(2);
+        release();
+        await holder;
+        const [rotated, revoked] = await Promise.all([rotating, revoking]);
+        expect([200, 401]).toContain(rotated.response.statusCode);
+        expect(revoked.statusCode).toBeLessThan(300);
+      } finally {
+        release();
+        await holder.catch(() => undefined);
+      }
+      expect(await deviceRevoked(first.device.id)).toBe(true);
+      const live = await admin`
+        select 1 from principal_tokens
+        where device_id = ${first.device.id} and revoked_at is null`;
+      expect(live).toHaveLength(0);
+      expect(await resolves(one.refreshToken)).toBe(false);
+    } finally {
+      await side.end({ timeout: 5 });
+    }
+  });
+
   it("rotates two siblings at once without a deadlock: one wins (#992)", async () => {
     for (let round = 0; round < 8; round += 1) {
       const first = await pair(`Twin TV ${round}`);

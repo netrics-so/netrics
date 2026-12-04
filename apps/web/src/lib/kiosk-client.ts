@@ -913,12 +913,13 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
         Date.parse(stored.accessTokenExpiresAt) - clock.now() >
         REFRESH_MARGIN_MS;
       if (fresh) {
-        if (own || (await accepted(stored.accessToken)) !== false) {
+        if (own || (await accepted(stored.accessToken)) === true) {
           adopt(stored);
           return own ? "ok" : "replaced";
         }
-        // Ended by a rotation of another sibling: this client's own pair
-        // goes on, and is stored over it below.
+        // Refused (ended by a rotation of another sibling), or the server
+        // cannot tell now: this client's working pair goes on, and is
+        // stored over it once refused.
       } else {
         // Due as well: the stored pair is rotated, not the one in memory,
         // so storage never keeps a pair this rotation ended. When the two
@@ -928,8 +929,11 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
           stored.refreshToken,
         );
         if (result !== "revoked") {
-          keep(result);
-          return own ? "ok" : "replaced";
+          // This client goes on with the stored line: storage holds its
+          // pair, also when it refuses the next one (#992).
+          adopt(stored);
+          const outcome = await settle(stored.refreshToken, result, false);
+          return outcome === "ok" && !own ? "replaced" : outcome;
         }
         // Refused (an ended sibling): this client's own pair goes on.
       }
@@ -946,6 +950,15 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
      */
     const expected = persisted ? presented : storedOwn;
     const result = await rotateOnce(presented, expected);
+    return settle(presented, result, memoryOnly);
+  }
+
+  /** Takes a rotation's result: the pair kept, stored or adopted. */
+  async function settle(
+    presented: string,
+    result: Rotation,
+    memoryOnly: boolean,
+  ): Promise<RefreshOutcome> {
     if (memoryOnly) {
       // Nothing of this pairing in storage: memory is the only copy.
       if (credentials?.refreshToken !== presented) return "failed";
@@ -964,22 +977,27 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
     // was written there, or it was cleared.
     const other = parseCredentials(read(CREDENTIALS_KEY));
     if (other && other.refreshToken !== presented) {
-      if (
-        result !== "revoked" &&
-        (await accepted(other.accessToken)) === false
-      ) {
-        // A pair the server ended, likely by this very rotation (a
-        // sibling): never adopted. The new pair goes over it (#992).
-        keep({
-          pair: result.pair,
-          stored: replaceStored(other.refreshToken, result.pair)
+      if (result === "revoked") {
+        adopt(other);
+        return "replaced";
+      }
+      // Adopted only when the server confirms it (#992).
+      const verdict = await accepted(other.accessToken);
+      if (verdict === true) {
+        adopt(other);
+        return "replaced";
+      }
+      // Refused: a pair the server ended, likely by this very rotation (a
+      // sibling); the new pair goes over it. Cannot tell: the working pair
+      // goes on in memory, and the next refresh asks again.
+      keep({
+        pair: result.pair,
+        stored:
+          verdict === false && replaceStored(other.refreshToken, result.pair)
             ? "stored"
             : "unwritable",
-        });
-        return "ok";
-      }
-      adopt(other);
-      return "replaced";
+      });
+      return "ok";
     }
     if (result === "revoked") {
       return credentials?.refreshToken === presented ? "revoked" : "failed";

@@ -71,11 +71,13 @@ access tokens (each access token names the refresh token issued with it),
 so one line of tokens continues. A rotated token has at most five refresh
 tokens (its successor and four siblings); one more retry counts as reuse.
 A sibling revoked this way is refused like any revoked token, without
-revoking the device. Locks are taken parent first, then the presented
-token, which is read again under the lock: a retry of the parent and the
-rotation of one of its successors serialize (a retry that comes after it
-is reuse), and two siblings rotated at once do not deadlock (the second
-finds itself ended and is refused). Every statement of the exchange is
+revoking the device. Every exchange of a device's tokens, and the
+revocation of all of them, first takes one lock per device (a transaction
+advisory lock on the device id), then reads the presented token again: a
+retry of the parent and the rotation of one of its successors serialize (a
+retry that comes after it is reuse), two siblings rotated at once do not
+deadlock (the second finds itself ended and is refused), and neither does
+a rotation beside the device's revocation. Every statement of the exchange is
 limited to the presented token's workspace and device.
 
 Security: this only widens what was already accepted as a retry (the same
