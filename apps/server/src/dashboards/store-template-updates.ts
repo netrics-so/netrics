@@ -12,7 +12,8 @@ import {
   type StoreTemplatePlan,
   type StoreTemplateScope,
   type StoreTemplateScopeRequest,
-  type DataImpact,
+  type StoreTemplateDraftsImpact,
+  type StoreTemplatePublishRequest,
   type StoreTemplatePublishResult,
   type StoreTemplateUpdate,
 } from "@netrics/contracts";
@@ -235,6 +236,17 @@ const storedDashboardsSchema = z.array(
   }),
 );
 type StoredDashboard = z.infer<typeof storedDashboardsSchema>[number];
+
+/**
+ * A publish-all step refused after its publish (#783): thrown inside the
+ * step's transaction so it rolls back, and answered as the step's result
+ * outside it.
+ */
+class StepRefused<T> extends Error {
+  constructor(readonly step: T) {
+    super("store_update_step_refused");
+  }
+}
 
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
@@ -2785,7 +2797,7 @@ export function createStoreTemplateUpdateService(deps: {
       actor: Actor & { role: WorkspaceRole },
       requestId: string,
       updateId: string,
-    ): Promise<DataImpact> {
+    ): Promise<StoreTemplateDraftsImpact> {
       const drafts = await withWorkspace(
         deps.db,
         { workspaceId: actor.workspaceId, userId: actor.callerId },
@@ -2802,16 +2814,48 @@ export function createStoreTemplateUpdateService(deps: {
             );
           if (!row || !(await installRow(tx, actor.workspaceId, requestId)))
             reject("store_template_update_not_found", 404);
-          return (await updateView(tx, actor.workspaceId, row)).drafts.filter(
-            (draft) => !draft.published,
-          );
+          const unpublished = (
+            await updateView(tx, actor.workspaceId, row)
+          ).drafts.filter((draft) => !draft.published);
+          // The records' versions now, before their impact is read: an
+          // edit after this is refused by the publish, never published
+          // unseen.
+          const versions = [];
+          for (const draft of unpublished) {
+            const table =
+              draft.kind === "preparation"
+                ? schema.dataPreparations
+                : schema.dataModels;
+            const [record] = await tx
+              .select({ version: table.version })
+              .from(table)
+              .where(
+                and(
+                  eq(table.workspaceId, actor.workspaceId),
+                  eq(table.id, draft.recordId),
+                ),
+              );
+            if (record)
+              versions.push({
+                recordId: draft.recordId,
+                version: record.version,
+              });
+          }
+          return { unpublished, versions };
         },
       );
-      if (!drafts.length) reject("store_update_nothing_to_publish", 409);
-      return createDataService(deps.db, now, policy).impactOfMany(
-        actor,
-        drafts.map((draft) => ({ kind: draft.kind, id: draft.recordId })),
-      );
+      if (!drafts.unpublished.length)
+        reject("store_update_nothing_to_publish", 409);
+      return {
+        impact: await createDataService(deps.db, now, policy).impactOfMany(
+          actor,
+          drafts.unpublished.map((draft) => ({
+            kind: draft.kind,
+            id: draft.recordId,
+          })),
+        ),
+        versions: drafts.versions,
+      };
     },
     /**
      * Publishes an open update's unpublished drafts (#783), stale ones
@@ -2831,7 +2875,16 @@ export function createStoreTemplateUpdateService(deps: {
       actor: Actor,
       requestId: string,
       updateId: string,
+      /**
+       * The record versions the owner confirmed the impact of
+       * (draftsImpact): a draft at another version now (edited since)
+       * stops the run as `store_update_draft_changed`, unpublished.
+       */
+      confirmed: StoreTemplatePublishRequest["versions"],
     ): Promise<StoreTemplatePublishResult> {
+      const confirmedVersion = new Map(
+        confirmed.map((entry) => [entry.recordId, entry.version]),
+      );
       const session = {
         workspaceId: actor.workspaceId,
         userId: actor.callerId,
@@ -2903,6 +2956,8 @@ export function createStoreTemplateUpdateService(deps: {
                     ),
                   );
                 if (!record) return failure("data_source_not_found");
+                if (confirmedVersion.get(draft.recordId) !== record.version)
+                  return failure("store_update_draft_changed");
                 // In this transaction, under the lock: a savepoint of its
                 // own, so a refused publish leaves the step's reads usable.
                 const data = createDataService(tx, now, policy);
@@ -2931,8 +2986,11 @@ export function createStoreTemplateUpdateService(deps: {
                 const after = (
                   await updateView(tx, actor.workspaceId, row)
                 ).drafts.find((d) => d.recordId === draft.recordId);
+                // Published, yet still reading earlier versions of its
+                // inputs: the whole step is rolled back (thrown), so no
+                // release the run reports as failed goes live.
                 if (!after?.published)
-                  return failure("store_update_draft_stale");
+                  throw new StepRefused(failure("store_update_draft_stale"));
                 return { kind: "published", draft };
               },
               { isolationLevel: "serializable" },
@@ -2946,7 +3004,10 @@ export function createStoreTemplateUpdateService(deps: {
         failed: StoreTemplatePublishResult["failed"] = null;
       // At most one step per draft: each publishes the next one.
       for (let index = 0; index < before.view.drafts.length; index++) {
-        const result = await step();
+        const result = await step().catch((error: unknown) => {
+          if (error instanceof StepRefused) return error.step;
+          throw error;
+        });
         if (result.kind === "done") break;
         if (result.kind === "failed") {
           failed = result.failed;

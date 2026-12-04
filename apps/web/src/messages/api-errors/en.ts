@@ -19,6 +19,8 @@ export const apiErrorsEn = {
     store_scope_invalid: "Choose an app from one of the selected connections.",
     store_links_stale:
       "The product links changed meanwhile. Reload the page and link again.",
+    store_update_draft_changed:
+      "It was edited after you confirmed publishing it, so it was not published. Publish all again to review what changed.",
     store_update_draft_stale:
       "Published, but it still reads earlier versions of the drafts above it (it restores an older version). Open it in data settings and publish it again.",
     store_update_nothing_to_publish: "Every draft of this update is published.",

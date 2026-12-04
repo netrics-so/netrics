@@ -16,8 +16,10 @@ import {
   type CustomApiVersionHistory,
   type CustomApiVersionResponse,
   IMAGE_NAME_HEADER,
-  dataImpactResponseSchema,
-  type DataImpact,
+  storeTemplateDraftsImpactSchema,
+  storeTemplatePublishRequestSchema,
+  type StoreTemplateDraftsImpact,
+  type StoreTemplatePublishRequest,
   storeTemplateApplyRequestSchema,
   storeTemplateCopyRequestSchema,
   storeTemplateDashboardErrorSchema,
@@ -2057,27 +2059,30 @@ export function readStoreTemplateDraftsImpact(
   requestId: string,
   updateId: string,
   template: TemplateKind = "stores",
-): Promise<DataImpact> {
+): Promise<StoreTemplateDraftsImpact> {
   return browserSend(
-    dataImpactResponseSchema,
+    storeTemplateDraftsImpactSchema,
     "GET",
     `${storesPath(workspaceId, template)}/installs/${requestId}/updates/${updateId}/impact`,
   );
 }
 /**
- * Publishes an applied update's data drafts in order (#783), stopping at
- * the first that fails (`failed`).
+ * Publishes an applied update's data drafts in order (#783), at the
+ * versions whose impact was confirmed, stopping at the first that fails
+ * (`failed`; store_update_draft_changed for a draft edited since).
  */
 export function publishStoreTemplateDrafts(
   workspaceId: string,
   requestId: string,
   updateId: string,
+  body: StoreTemplatePublishRequest,
   template: TemplateKind = "stores",
 ): Promise<StoreTemplatePublishResult> {
   return browserSend(
     storeTemplatePublishResultSchema,
     "POST",
     `${storesPath(workspaceId, template)}/installs/${requestId}/updates/${updateId}/publish`,
+    storeTemplatePublishRequestSchema.parse(body),
   );
 }
 /** Closes an applied update; its drafts stay as ordinary drafts. */

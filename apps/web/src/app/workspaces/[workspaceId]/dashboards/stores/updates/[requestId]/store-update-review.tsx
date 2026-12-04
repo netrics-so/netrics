@@ -250,16 +250,33 @@ export function StoreUpdateReview({
   async function publishAll() {
     const open = install.openUpdate;
     if (!open) return;
-    // One read on the server, against one graph, for all the drafts.
-    const confirmed = await impactConfirmation.ask(async () => ({
-      impact: await readStoreTemplateDraftsImpact(
+    // One read on the server, against one graph, for all the drafts, with
+    // the versions it was read for: only those are published.
+    let versions: { recordId: string; version: number }[] | null = null;
+    let loading: Promise<unknown> = Promise.resolve();
+    const confirmed = await impactConfirmation.ask(() => {
+      const load = readStoreTemplateDraftsImpact(
         workspaceId,
         requestId,
         open.id,
         template,
-      ),
-    }));
+      ).then((read) => {
+        versions = read.versions;
+        return { impact: read.impact };
+      });
+      loading = load;
+      return load;
+    });
     if (!confirmed) return;
+    // Publish stays enabled while the impact loads: confirmed early, the
+    // versions it is read for are still awaited.
+    await loading.catch(() => {});
+    // Nothing confirmed when the impact could not be read: never publish
+    // versions nobody saw.
+    if (versions === null) {
+      setError(t("progress.publishUnconfirmed"));
+      return;
+    }
     setPending("publishAll");
     setProblem(null);
     setError(null);
@@ -271,6 +288,7 @@ export function StoreUpdateReview({
         workspaceId,
         requestId,
         open.id,
+        { versions },
         template,
       );
     } catch (failure) {

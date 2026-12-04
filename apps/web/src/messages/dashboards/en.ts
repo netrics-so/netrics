@@ -520,6 +520,8 @@ export const dashboardsEn = {
       publishingAll: "Publishing…",
       publishAllName:
         "{count, plural, one {the draft of this update} other {the # drafts of this update}}",
+      publishUnconfirmed:
+        "What depends on the drafts could not be read, so nothing was published. Try again.",
       publishFailed:
         "Stopped at {name}: {error} The drafts above it are published. Fix it in data settings, then publish the rest.",
       noDrafts: "This update changes no data.",

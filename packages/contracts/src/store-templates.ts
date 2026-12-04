@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dataImpactResponseSchema } from "./data-processing.js";
 import { workspaceImageSchema } from "./images.js";
 const app = z.strictObject({
   connectionId: z.uuid(),
@@ -425,6 +426,27 @@ export const storeTemplatePublishResultSchema = z.object({
     })
     .nullable(),
 });
+/**
+ * The record versions of an update's unpublished drafts the owner saw the
+ * impact of (#783): publishing all sends them back, and a draft edited
+ * since stops the run (`failed.error` store_update_draft_changed).
+ */
+const draftVersionsSchema = z
+  .array(z.strictObject({ recordId: z.uuid(), version: z.number().int() }))
+  .max(1000);
+export const storeTemplateDraftsImpactSchema = z.object({
+  impact: dataImpactResponseSchema,
+  versions: draftVersionsSchema,
+});
+export type StoreTemplateDraftsImpact = z.infer<
+  typeof storeTemplateDraftsImpactSchema
+>;
+export const storeTemplatePublishRequestSchema = z.strictObject({
+  versions: draftVersionsSchema,
+});
+export type StoreTemplatePublishRequest = z.infer<
+  typeof storeTemplatePublishRequestSchema
+>;
 export type StoreTemplatePublishResult = z.infer<
   typeof storeTemplatePublishResultSchema
 >;

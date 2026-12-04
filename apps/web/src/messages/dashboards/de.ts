@@ -537,6 +537,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       publishingAll: "Wird veröffentlicht …",
       publishAllName:
         "{count, plural, one {den Entwurf dieses Updates} other {die # Entwürfe dieses Updates}}",
+      publishUnconfirmed:
+        "Was von den Entwürfen abhängt, konnte nicht gelesen werden, daher wurde nichts veröffentlicht. Versuche es erneut.",
       publishFailed:
         "Angehalten bei {name}: {error} Die Entwürfe darüber sind veröffentlicht. Behebe das Problem in den Dateneinstellungen und veröffentliche dann den Rest.",
       noDrafts: "Dieses Update ändert keine Daten.",

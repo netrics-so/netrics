@@ -1889,6 +1889,20 @@ async function publishDrafts(workspaceId: string, update: StoreTemplateUpdate) {
         draft.version,
       );
 }
+/** The record versions of an update's drafts as the impact dialog shows them. */
+async function confirmedVersions(
+  workspaceId: string,
+  requestId: string,
+  updateId: string,
+) {
+  return (
+    await updates(v2).draftsImpact(
+      { ...actor(workspaceId), role: "owner" },
+      requestId,
+      updateId,
+    )
+  ).versions;
+}
 /** An install with `template` applied (every choice the template's). */
 async function appliedUpdate(
   template: StoreTemplateDefinition = v2,
@@ -3416,11 +3430,13 @@ describe("store-template update routes", { timeout: TIMEOUT_MS }, () => {
     await owner`insert into memberships (workspace_id, user_id, role)
       values (${workspaceId}, ${user!.user_id as string}, 'editor'),
              (${workspaceId}, ${viewerUser!.user_id as string}, 'viewer')`;
+    const versions = await confirmedVersions(workspaceId, requestId, update.id);
     const publish = (workspace: string, cookie: string, id = update.id) =>
       updated.inject({
         method: "POST",
         url: `/v1/workspaces/${workspace}/dashboard-templates/stores/installs/${requestId}/updates/${id}/publish`,
         headers: { cookie },
+        payload: { versions },
       });
     expect((await publish(workspaceId, viewer)).statusCode).toBe(403);
     expect((await publish(strangerWorkspace, stranger)).statusCode).toBe(404);
@@ -4198,6 +4214,7 @@ describe("fewer steps for an update (#783)", { timeout: TIMEOUT_MS }, () => {
       actor(workspaceId),
       requestId,
       update.id,
+      await confirmedVersions(workspaceId, requestId, update.id),
     );
     expect(result.failed).toBeNull();
     expect(result.published).toBe(update.drafts.length);
@@ -4205,7 +4222,12 @@ describe("fewer steps for an update (#783)", { timeout: TIMEOUT_MS }, () => {
     expect(result.update.dashboards[0]!.ready).toBe(true);
     // Nothing left: a second call publishes nothing.
     expect(
-      await updates(v2).publishDrafts(actor(workspaceId), requestId, update.id),
+      await updates(v2).publishDrafts(
+        actor(workspaceId),
+        requestId,
+        update.id,
+        [],
+      ),
     ).toMatchObject({ published: 0, failed: null });
     const [audit] =
       await owner`select metadata from audit_events where workspace_id=${workspaceId} and action='store_template_update.drafts_published'`;
@@ -4228,6 +4250,7 @@ describe("fewer steps for an update (#783)", { timeout: TIMEOUT_MS }, () => {
       actor(workspaceId),
       requestId,
       update.id,
+      await confirmedVersions(workspaceId, requestId, update.id),
     );
     expect(result.published).toBe(1);
     expect(result.failed).toMatchObject({
@@ -4245,9 +4268,15 @@ describe("fewer steps for an update (#783)", { timeout: TIMEOUT_MS }, () => {
 
   it("publishes nothing of a closed update", async () => {
     const { workspaceId, requestId, update } = await appliedUpdate();
+    const versions = await confirmedVersions(workspaceId, requestId, update.id);
     await updates(v2).closeUpdate(actor(workspaceId), requestId, update.id);
     await expect(
-      updates(v2).publishDrafts(actor(workspaceId), requestId, update.id),
+      updates(v2).publishDrafts(
+        actor(workspaceId),
+        requestId,
+        update.id,
+        versions,
+      ),
     ).rejects.toMatchObject({ code: "store_update_closed", status: 409 });
   });
 });
@@ -4256,10 +4285,11 @@ describe("#783 review round 1", { timeout: TIMEOUT_MS }, () => {
   it("publishes nothing of an update closed while the run waits for the install", async () => {
     const { workspaceId, requestId, update } = await appliedUpdate();
     let run: Promise<unknown> | undefined;
+    const versions = await confirmedVersions(workspaceId, requestId, update.id);
     await owner.begin(async (sql) => {
       await sql`select pg_advisory_xact_lock(hashtext('netrics.store_template'),hashtext(${workspaceId + ":" + requestId}))`;
       run = updates(v2)
-        .publishDrafts(actor(workspaceId), requestId, update.id)
+        .publishDrafts(actor(workspaceId), requestId, update.id, versions)
         .catch((error: unknown) => error);
       // The run has read the update as open and waits for the lock.
       await new Promise((resolve) => setTimeout(resolve, 500));
@@ -4289,11 +4319,19 @@ describe("#783 review round 1", { timeout: TIMEOUT_MS }, () => {
       actor(workspaceId),
       requestId,
       update.id,
+      await confirmedVersions(workspaceId, requestId, update.id),
     );
     expect(result.failed).toMatchObject({
       recordId: model.recordId,
       error: "store_update_draft_stale",
     });
+    // The refused step is rolled back: the live release is the one before.
+    const [live] =
+      await owner`select published_version, version from data_models where id = ${model.recordId}`;
+    expect(live!.published_version).toBeLessThan(live!.version as number);
+    expect(
+      await owner`select version from data_model_releases where model_id = ${model.recordId} and version = ${live!.version as number}`,
+    ).toHaveLength(0);
     expect(result.published).toBe(
       update.drafts.filter((draft) => draft.kind === "preparation").length,
     );
@@ -4301,10 +4339,13 @@ describe("#783 review round 1", { timeout: TIMEOUT_MS }, () => {
 
   it("names what depends on all drafts once, without the drafts", async () => {
     const { workspaceId, requestId, update, installed } = await appliedUpdate();
-    const impact = await updates(v2).draftsImpact(
+    const { impact, versions } = await updates(v2).draftsImpact(
       { ...actor(workspaceId), role: "owner" },
       requestId,
       update.id,
+    );
+    expect(versions.map((entry) => entry.recordId).sort()).toEqual(
+      update.drafts.map((draft) => draft.recordId).sort(),
     );
     const ids = update.drafts.map((draft) => draft.recordId);
     expect(impact.preparations.some((p) => ids.includes(p.id))).toBe(false);
@@ -4553,5 +4594,44 @@ describe("#783 review round 2", { timeout: TIMEOUT_MS }, () => {
     } finally {
       await adminSetDataPolicy(db, t.workspaceId, {});
     }
+  });
+});
+
+describe("#783 final check", { timeout: TIMEOUT_MS }, () => {
+  it("publishes nothing edited after the impact was confirmed", async () => {
+    const { workspaceId, requestId, update } = await appliedUpdate();
+    const versions = await confirmedVersions(workspaceId, requestId, update.id);
+    // Another editor saves the first draft again after the dialog opened.
+    const [first] = update.drafts;
+    const data = createDataService(db, () => new Date(now));
+    const { preparation } = await data.getPreparation(
+      actor(workspaceId),
+      first!.recordId,
+    );
+    await data.savePreparation(
+      actor(workspaceId),
+      {
+        name: preparation.name + " (edited)",
+        graph: preparation.graph,
+        version: preparation.version,
+      },
+      first!.recordId,
+    );
+    const result = await updates(v2).publishDrafts(
+      actor(workspaceId),
+      requestId,
+      update.id,
+      versions,
+    );
+    expect(result).toMatchObject({
+      published: 0,
+      failed: {
+        recordId: first!.recordId,
+        error: "store_update_draft_changed",
+      },
+    });
+    const [row] =
+      await owner`select name, published_version, version from data_preparations where id = ${first!.recordId}`;
+    expect(row!.published_version).toBeLessThan(row!.version as number);
   });
 });

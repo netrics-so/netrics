@@ -3,13 +3,14 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { can, DataProcessingError } from "@netrics/domain";
 import {
-  dataImpactResponseSchema,
   storeTemplateApplyErrorSchema,
   storeTemplateApplyRequestSchema,
   storeTemplateCopyRequestSchema,
   storeTemplateDashboardErrorSchema,
   storeTemplateInstallListSchema,
   storeTemplatePlanSchema,
+  storeTemplateDraftsImpactSchema,
+  storeTemplatePublishRequestSchema,
   storeTemplatePublishResultSchema,
   storeTemplateUpdateSchema,
 } from "@netrics/contracts";
@@ -240,10 +241,11 @@ export function registerTemplateDashboardRoutes(
     `${path}/installs/:requestId/updates/:updateId/publish`,
     {
       schema: routeSchema({
-        summary: `Publish an applied ${label} update's data drafts in order, stopping at the first that fails`,
+        summary: `Publish an applied ${label} update's data drafts in order, at the versions confirmed, stopping at the first that fails`,
         tags: ["dashboards"],
+        body: storeTemplatePublishRequestSchema,
         response: storeTemplatePublishResultSchema,
-        errors: [403, 404, 409, 503],
+        errors: [400, 403, 404, 409, 503],
       }),
     },
     async (request, reply) => {
@@ -254,6 +256,12 @@ export function registerTemplateDashboardRoutes(
       const params = updateParamsSchema.safeParse(request.params);
       if (!params.success)
         return sendError(reply, 404, "store_template_update_not_found");
+      const input = parseBody(
+        storeTemplatePublishRequestSchema,
+        request,
+        reply,
+      );
+      if (!input) return;
       try {
         reply.header("cache-control", "no-store");
         return storeTemplatePublishResultSchema.parse(
@@ -261,6 +269,7 @@ export function registerTemplateDashboardRoutes(
             access,
             params.data.requestId,
             params.data.updateId,
+            input.versions,
           ),
         );
       } catch (error) {
@@ -275,7 +284,7 @@ export function registerTemplateDashboardRoutes(
       schema: routeSchema({
         summary: `List what depends on an applied ${label} update's unpublished drafts, each once, before publishing them all`,
         tags: ["dashboards"],
-        response: dataImpactResponseSchema,
+        response: storeTemplateDraftsImpactSchema,
         errors: [403, 404, 409, 503],
       }),
     },
@@ -289,7 +298,7 @@ export function registerTemplateDashboardRoutes(
         return sendError(reply, 404, "store_template_update_not_found");
       try {
         reply.header("cache-control", "no-store");
-        return dataImpactResponseSchema.parse(
+        return storeTemplateDraftsImpactSchema.parse(
           await updates.draftsImpact(
             access,
             params.data.requestId,

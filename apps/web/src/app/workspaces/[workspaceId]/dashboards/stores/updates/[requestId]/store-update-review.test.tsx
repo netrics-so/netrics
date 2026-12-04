@@ -973,6 +973,32 @@ describe("fewer steps for an update (#783)", () => {
     expect(html).toContain(`data?model=${MODEL}`);
   });
 
+  it.each([
+    ["en", "It was edited after you confirmed publishing it"],
+    [
+      "de",
+      "Es wurde bearbeitet, nachdem du das Veröffentlichen bestätigt hast",
+    ],
+  ] as const)(
+    "says a draft edited after the confirmation was not published (%s)",
+    (locale, text) => {
+      const html = progress(
+        {
+          canPublish: true,
+          publishFailure: {
+            key: "model:downloads",
+            kind: "model",
+            recordId: MODEL,
+            name: "App downloads",
+            error: "store_update_draft_changed",
+          },
+        },
+        locale,
+      );
+      expect(html).toContain(text);
+    },
+  );
+
   /** A dashboard record whose old slide goes, with two of its widgets. */
   const slidePlan: StoreTemplatePlan = {
     ...plan,
