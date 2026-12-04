@@ -8,6 +8,7 @@ import type {
   SyncResult,
 } from "@netrics/connector-sdk";
 
+import { RAILWAY_LOGO } from "../logos/index.js";
 import {
   RAILWAY_HOST,
   RailwayApiError,
@@ -135,10 +136,11 @@ const railwayDe: ManifestTranslation = {
 export const railwayManifest: ConnectorManifest = {
   id: "railway",
   version: "0.1.0",
-  // 0.2.21: per-request `timeoutMs` (#901 item 1).
-  sdkVersion: "^0.2.21",
+  // 0.2.21: per-request `timeoutMs` (#901 item 1); 0.2.26: `logo` (#965).
+  sdkVersion: "^0.2.26",
   category: "other",
   brandColor: "#0b0d0e",
+  logo: RAILWAY_LOGO,
   name: "Railway",
   description:
     "Deployments, the current state of every service and this month's estimated cost from Railway, per project.",

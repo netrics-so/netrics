@@ -135,6 +135,7 @@ function CatalogueCard({
         <ConnectorIcon
           name={connector.name}
           brandColor={connector.brandColor}
+          logo={connector.logo}
           size="large"
         />
         <div className="catalogue-card-title">
@@ -247,14 +248,14 @@ function CardActions({
       </span>
     );
   }
-  if (fix) {
-    return <span className="catalogue-actions">{fix}</span>;
-  }
+  // A broken connection is fixed, and another one added, from the same
+  // card: "Add another" whenever one exists, whatever its state (#966).
   if (!mode.canCreate) {
-    return null;
+    return fix ? <span className="catalogue-actions">{fix}</span> : null;
   }
   return (
     <span className="catalogue-actions">
+      {fix}
       <Link
         className={`catalogue-cta${primary ? " primary" : ""}`}
         href={`/workspaces/${workspaceId}/connections/new?connector=${encodeURIComponent(connector.id)}`}

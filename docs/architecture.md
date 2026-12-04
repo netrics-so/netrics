@@ -266,6 +266,11 @@ The manifest declares:
 - Optionally, translations of its texts (SDK 0.2.6, see below)
 - Optionally, a catalogue `category` (`seo`, `web`, `apps`, `ads`, `revenue`
   or `other`) and a `brandColor` (`#rrggbb`) for its icon tile (SDK 0.2.7)
+- Optionally, a `logo`: one static SVG for light backgrounds that the host
+  shows in place of the initials tile (SDK 0.2.26, #965). The SDK accepts
+  only shapes, gradients, clip paths and masks: no scripts, styles, links,
+  images or references outside the document. Bundled logos and their terms:
+  `packages/connectors/src/logos/LOGOS.md`
 
 `sync` receives a time range or cursor and returns normalized observations plus
 the next cursor. Connectors receive no direct database, queue, or internal API
@@ -482,6 +487,7 @@ keeps loading on every 0.2.x runtime.
 | 0.2.23 | Optional final `skipped`; a body failure's egress error has `status` |
 | 0.2.24 | Optional `configOptions`: a config field chosen in a picker (#891)   |
 | 0.2.25 | Optional `Resource.domains`: a resource's web domains (#987)         |
+| 0.2.26 | Optional `logo`: a static SVG in place of the initials tile (#965)   |
 
 Since SDK 0.2.24 a manifest may name string config fields that are chosen
 from lists instead of typed (`configOptions`, per resource, at most

@@ -15,6 +15,7 @@ import type {
   SyncResult,
 } from "@netrics/connector-sdk";
 
+import { VERCEL_LOGO } from "../logos/index.js";
 import {
   VercelApiError,
   createVercelClient,
@@ -150,10 +151,12 @@ export const vercelManifest: ConnectorManifest = {
   version: "0.2.0",
   // 0.2.21: per-request `timeoutMs` (#901 item 1, #914). 0.2.22:
   // SyncRequest.previousCursor, the history-reload cost baseline (#905, #925).
-  // 0.2.25: Resource.domains, the projects' domains (#987).
-  sdkVersion: "^0.2.25",
+  // 0.2.25: Resource.domains, the projects' domains (#987); 0.2.26:
+  // `logo` (#965).
+  sdkVersion: "^0.2.26",
   category: "web",
   brandColor: "#000000",
+  logo: VERCEL_LOGO,
   name: "Vercel",
   description:
     "Deployments, the production state and Web Analytics (visitors, page views, custom events) of your Vercel projects, plus this month's charges.",

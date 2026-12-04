@@ -7,6 +7,7 @@ import {
   type FreshnessStream,
 } from "./freshness.js";
 import { configuredHostPath } from "./hosts.js";
+import { logoSchema } from "./logo.js";
 import { parseRange } from "./semver.js";
 
 /**
@@ -419,6 +420,8 @@ export const connectorManifestSchema = z
     category: connectorCategorySchema.optional(),
     /** Icon tile colour, "#rrggbb" (SDK 0.2.7). */
     brandColor: brandColorSchema.optional(),
+    /** The provider's logo, a static SVG for light backgrounds (SDK 0.2.26, #965); see logo.ts. */
+    logo: logoSchema.optional(),
     url: z.url().optional(),
     docsUrl: z.url().optional(),
     authStrategies: z.array(authStrategySchema).min(1),

@@ -172,7 +172,15 @@ export function connectorInitials(name: string): string {
 }
 
 /**
- * The icon tile's colours: the brand colour behind white initials, or
+ * A connector logo's SVG as an image address (#965). An SVG in an `<img>`
+ * runs no script and loads nothing; the CSP allows `data:` images.
+ */
+export function logoDataUri(svg: string): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+/**
+ * The icon tile's colours:the brand colour behind white initials, or
  * near-black ones on light colours where white falls below the 3:1 WCAG
  * contrast for large bold text; a neutral chip tile without a brand colour.
  */

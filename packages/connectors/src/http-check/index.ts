@@ -8,6 +8,7 @@ import type {
   SyncResult,
 } from "@netrics/connector-sdk";
 
+import { HTTP_CHECK_LOGO } from "../logos/index.js";
 import {
   DEFAULT_EXPECTED_STATUS,
   HttpCheckConfigError,
@@ -199,10 +200,11 @@ const instantGauge = {
 export const httpCheckManifest: ConnectorManifest = {
   id: HTTP_CHECK_CONNECTOR_ID,
   version: "0.1.0",
-  // 0.2.25: Resource.domains, the checked hosts (#987).
-  sdkVersion: "^0.2.25",
+  // 0.2.25: Resource.domains, the checked hosts (#987); 0.2.26: `logo` (#965).
+  sdkVersion: "^0.2.26",
   category: "web",
   brandColor: "#0f766e",
+  logo: HTTP_CHECK_LOGO,
   name: "HTTP checks",
   description:
     "Requests your URLs every minute and records whether they are up, with status code and response time.",

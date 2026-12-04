@@ -209,7 +209,7 @@ describe("PostHog manifest", () => {
     ]);
     expect(posthogManifest.configuredHosts).toEqual(["host"]);
     expect(posthogManifest.supportsResourceSelection).toBe(true);
-    expect(posthogManifest.sdkVersion).toBe("^0.2.24");
+    expect(posthogManifest.sdkVersion).toBe("^0.2.26");
     // Saved insights are chosen in a picker, per project (#891).
     expect(posthogManifest.configOptions).toEqual([
       { key: "insights", per: "resource", maxSelected: 20 },

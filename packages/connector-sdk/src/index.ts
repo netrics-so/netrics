@@ -1,5 +1,6 @@
 export * from "./connector.js";
 export * from "./manifest.js";
+export * from "./logo.js";
 export * from "./semver.js";
 export * from "./transport.js";
 export * from "./version.js";

@@ -50,6 +50,25 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent);
 }
 
+/* A provider's logo (#965): drawn for light backgrounds, so its tile is
+   white whatever the surface around it, with a hairline to set it off. */
+.connector-icon--logo {
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 10%);
+  padding: 4px;
+}
+
+.connector-icon--large.connector-icon--logo {
+  padding: 6px;
+}
+
+.connector-icon--logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
 /* Connected strip: compact cards that wrap. */
 .source-strip {
   list-style: none;

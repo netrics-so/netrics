@@ -2314,6 +2314,7 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
             manifest.supportsResourceSelection ?? false,
           category: manifest.category ?? "other",
           brandColor: manifest.brandColor ?? null,
+          ...(manifest.logo ? { logo: manifest.logo } : {}),
           metrics: manifest.metrics
             .filter((metric) => metric.role !== "helper")
             .map((metric) => ({ key: metric.key, name: metric.name })),
