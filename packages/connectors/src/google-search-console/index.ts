@@ -143,7 +143,8 @@ const searchConsoleDe: ManifestTranslation = {
 export const searchConsoleManifest: ConnectorManifest = {
   id: PREFIX,
   version: "0.1.2",
-  sdkVersion: "^0.2.13",
+  // 0.2.25: Resource.domains, the properties' domains (#987).
+  sdkVersion: "^0.2.25",
   category: "seo",
   brandColor: "#4285f4",
   name: "Google Search Console",
@@ -500,6 +501,21 @@ export type SearchConsoleConnectorOptions = ClientOptions;
  * dimension). Every value is daily and stamped at UTC midnight of Search
  * Console's reporting date (ADR 0008).
  */
+/**
+ * A property's domain (#987): a domain property names it
+ * (`sc-domain:example.com`), a URL prefix property's is its host. None for
+ * a property of another form.
+ */
+export function propertyDomains(siteUrl: string): string[] {
+  if (siteUrl.startsWith("sc-domain:"))
+    return [siteUrl.slice("sc-domain:".length)];
+  try {
+    return [new URL(siteUrl).hostname];
+  } catch {
+    return [];
+  }
+}
+
 export function createSearchConsoleConnector(
   options: SearchConsoleConnectorOptions = {},
 ): Connector {
@@ -639,6 +655,9 @@ export function createSearchConsoleConnector(
           siteUrl: property.siteUrl,
           permissionLevel: property.permissionLevel,
         },
+        // The property's domain (#987): a domain property's name, a URL
+        // prefix property's host.
+        domains: propertyDomains(property.siteUrl),
       }));
     },
 

@@ -188,6 +188,8 @@ export interface AppStoreConnectClient {
    * request). Any status comes back as the response.
    */
   postJson(path: string, body: unknown): Promise<ConnectorResponse>;
+  /** The key's hourly requests left, as the last answer said (#987). */
+  remaining?(): number | undefined;
 }
 
 function urlOf(pathOrUrl: string, query: Query = {}): string {
@@ -243,6 +245,7 @@ export function createAppStoreConnectClient(
 
   return {
     request,
+    remaining: () => remaining,
     postJson(path, body) {
       return send(urlOf(path), {
         method: "POST",

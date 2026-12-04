@@ -492,6 +492,7 @@ describe("configuration", () => {
       name: "Site",
       kind: "check",
       metadata: { host: "up.example.com", method: "GET" },
+      domains: ["up.example.com"],
     });
     expect(f.calls).toEqual([]);
   });

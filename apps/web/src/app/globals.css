@@ -5961,6 +5961,28 @@ a.button.primary:hover {
   gap: 0.75rem;
   padding-left: 1.25rem;
 }
+/* A Developer Portfolio's products (#879): name and resources, actions. */
+.developer-products-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.developer-products-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+.developer-products-list li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.developer-products-list small {
+  display: block;
+}
 /* App identity (#708): icon and name above the product's settings. */
 .store-product-head {
   display: flex;

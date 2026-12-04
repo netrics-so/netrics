@@ -3,6 +3,7 @@ import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import {
   DEFAULT_LOCALE,
   localizedResourceNoun,
+  normalizeDomains,
   type ConnectorTranslations,
 } from "@netrics/domain";
 
@@ -94,6 +95,11 @@ export interface DiscoveredResourceName {
   id: string;
   name: string;
   kind: string;
+  /**
+   * The web domains discover reported (#987), normalized here
+   * (normalizeDomains). Absent: unknown, the stored ones stay; empty: none.
+   */
+  domains?: readonly string[];
 }
 
 /**
@@ -101,6 +107,9 @@ export interface DiscoveredResourceName {
  * unless discover only repeated the ID; resources missing from this discovery keep their last name, since their
  * observations stay. A row is keyed by its kind too (#394): an app, a
  * campaign and an ad group with one provider ID keep their own names.
+ *
+ * Domains (#987) are replaced by those a discovery reports, and kept when
+ * it reports none (the field absent).
  *
  * `provisional` (#782) records names learned outside the sync engine's
  * daily discovery (before the first sync finishes, or when the selection
@@ -131,33 +140,50 @@ export async function upsertConnectionResources(
   // Provider/account size is not a SQL parameter-count limit. Keep each
   // statement bounded while the caller's transaction remains atomic.
   for (let offset = 0; offset < resources.length; offset += 1000) {
-    await tx
-      .insert(schema.connectionResources)
-      .values(
-        resources.slice(offset, offset + 1000).map((resource) => ({
-          workspaceId: input.workspaceId,
-          connectionId: input.connectionId,
-          resourceId: resource.id,
-          name: resource.name,
-          kind: resource.kind,
-          discoveredAt: input.provisional ? NEVER_DISCOVERED : input.now,
-        })),
-      )
-      .onConflictDoUpdate({
-        target: [
-          schema.connectionResources.connectionId,
-          schema.connectionResources.resourceId,
-          schema.connectionResources.kind,
-        ],
-        set: {
-          // A discover that could only report the ID (#623: Google Play
-          // without the Reporting API) keeps the name an earlier one stored.
-          name: sql`case when excluded.name = excluded.resource_id then connection_resources.name else excluded.name end`,
-          discoveredAt: input.provisional
+    const chunk = resources.slice(offset, offset + 1000);
+    // Only a listing that names domains writes the column (#987): one
+    // that names none leaves it untouched.
+    const withDomains = chunk.some((resource) => resource.domains);
+    const discoveredAt = (
+      input.provisional ? NEVER_DISCOVERED : input.now
+    ).toISOString();
+    const rows = chunk.map(
+      (resource) =>
+        sql`(${input.connectionId}::uuid, ${input.workspaceId}::uuid, ${resource.id}, ${resource.name}, ${resource.kind}, ${discoveredAt}::timestamptz${
+          withDomains
+            ? sql`, ${
+                resource.domains
+                  ? sql`array(select jsonb_array_elements_text(${JSON.stringify(
+                      normalizeDomains(resource.domains),
+                    )}::jsonb))`
+                  : sql`null::text[]`
+              }`
+            : sql``
+        })`,
+    );
+    await tx.execute(sql`
+      insert into connection_resources
+        (connection_id, workspace_id, resource_id, name, kind, discovered_at${
+          withDomains ? sql`, domains` : sql``
+        })
+      values ${sql.join(rows, sql`, `)}
+      on conflict (connection_id, resource_id, kind) do update set
+        -- A discover that could only report the ID (#623: Google Play
+        -- without the Reporting API) keeps the name an earlier one stored.
+        name = case when excluded.name = excluded.resource_id
+          then connection_resources.name else excluded.name end,
+        discovered_at = ${
+          input.provisional
             ? sql`connection_resources.discovered_at`
-            : sql`excluded.discovered_at`,
-        },
-      });
+            : sql`excluded.discovered_at`
+        }${
+          // A resource the listing names no domains of (a provisional
+          // listing, a connector without them) keeps those an earlier
+          // discovery stored (#987).
+          withDomains
+            ? sql`, domains = coalesce(excluded.domains, connection_resources.domains)`
+            : sql``
+        }`);
   }
 }
 

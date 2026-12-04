@@ -80,6 +80,8 @@ const products: StoreTemplateProducts = {
     },
   ],
   tables: { products: null, mapping: null },
+  domains: {},
+  slides: {},
 };
 const selected = (html: string) =>
   [...html.matchAll(/<option[^>]*selected=""[^>]*>([^<]*)</g)].map(

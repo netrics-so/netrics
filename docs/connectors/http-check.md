@@ -240,3 +240,10 @@ no-cache`.
 - An interval longer than a minute per check, and checks from several
   regions (out of scope for milestone 13.1).
 - Plain http: the egress guard allows only https outside tests.
+
+## Domains (#987)
+
+Each check's domain is the checked URL's host, stored at discovery. It
+suggests the product a check belongs to in the Developer Portfolio's "Add a
+product" (a check on `status.example.com` goes with the website on
+`example.com`); a suggestion is never a link by itself.

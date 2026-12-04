@@ -49,6 +49,7 @@ export const dashboardsEn = {
     next: "Next",
     page: "Page {page} of {pages}",
     suggestion: "Link “{name}” across stores",
+    suggestionDomain: "Link “{name}” across stores (same website)",
     moreSuggestions: "More suggestions",
     review: "Review dashboard",
     edit: "Edit setup",
@@ -148,6 +149,7 @@ export const dashboardsEn = {
     websiteNone: "No website",
     websiteMissing: "Project no longer available",
     websiteSuggested: "Suggested: {name}, named like this app.",
+    websiteSuggestedDomain: "Suggested: {name}, on this app's website domain.",
     websiteUse: "Use it",
     websiteUseNamed: "Use {name} for {product}",
     websiteConnect:
@@ -206,6 +208,89 @@ export const dashboardsEn = {
     installing: "Creating…",
     omitted: "The dashboard is full: {names} show in the overview only.",
     open: "Open the dashboard",
+    installed: "Your developer portfolios",
+    installedHelp:
+      "Add a product to one of them: its app, website, services and checks get a slide.",
+    productsLink: "Products",
+    productsLinkNamed: "Products of {name}",
+  },
+  developerProducts: {
+    title: "Products",
+    titleNamed: "Products of {name}",
+    subtitle:
+      "A product is a workspace project with what belongs to it in each source: its app, website, services, server, analytics and health check. Each product gets its own slide.",
+    back: "Back to dashboards",
+    roleCannot:
+      "A workspace editor, admin or owner can change the products of a dashboard.",
+    products: "Products",
+    productsHelp:
+      "Each product has a slide. Change what belongs to it, rename it or unlink it here.",
+    none: "No products yet: add one to give it a slide.",
+    add: "Add a product",
+    edit: "Change",
+    editNamed: "Change {name}",
+    rename: "Rename",
+    renameNamed: "Rename {name}",
+    unlink: "Unlink",
+    unlinkNamed: "Unlink {name}",
+    archivedHint:
+      "This project is archived: its slide stays until you unlink it here. Restore the project in the workspace settings to change or rename it.",
+    addTitle: "Add a product",
+    editTitle: "Change {name}",
+    renameTitle: "Rename {name}",
+    renameHelp:
+      "Renames the workspace project, its slide and, where its apps are linked, the App Portfolio product.",
+    renameSave: "Rename",
+    project: "Project",
+    projectNew: "A new project",
+    projectExisting: "A project of this workspace",
+    projectName: "Name",
+    projectPick: "Project",
+    projectTaken:
+      "A project of that name exists: choose it under “A project of this workspace”.",
+    resources: "What belongs to it",
+    resourcesHelp:
+      "Pick one per source, or none. Suggestions come first from a matching website domain, then from a matching name; check each one.",
+    noResource: "None",
+    currentMembers: "As it is: {names}",
+    resourceIn: "{name} (now in {project})",
+    suggestedDomain: "Suggested: the same website domain.",
+    suggestedName: "Suggested: named like the product.",
+    alsoStores: "Link its apps as one product in the App Portfolio too",
+    saveHelp:
+      "Saving links them and prepares the updated dashboards when nothing in them needs a decision; you confirm once before they go on your screens.",
+    save: "Add product",
+    saveChanges: "Save changes",
+    cancel: "Cancel",
+    working: "Linking and updating the dashboards…",
+    stale:
+      "The products changed meanwhile (another tab, or the links table under Data). They are shown as they are now: check your choice and save again.",
+    doneTitle: "Done",
+    publishQuestion: "Publish and put the updated dashboards on your screens?",
+    publishQuestionNoSwap: "Publish the updated dashboards?",
+    publishImpact: "{install}: what publishing changes",
+    publishNothing:
+      "{install}: nothing to publish, only the dashboard changes.",
+    publishConfirm: "Publish and put them on my screens",
+    publishConfirmNoSwap: "Publish",
+    publishLater: "Not now",
+    outcome: {
+      linked: "Linked in the Developer Portfolio.",
+      store: "{install}: its apps are the product “{product}”.",
+      storeUnlinked: "{install}: its apps are unlinked.",
+      storeFailed: "{install}: the apps were not linked ({message}).",
+      upToDate: "{install}: the dashboard was already up to date.",
+      onScreens: "{install}: the updated dashboard is on your screens.",
+      copyReady:
+        "{install}: the updated dashboard is ready; put it on your screens from its update.",
+      ready:
+        "{install}: the update is prepared as drafts; nothing is published yet.",
+      drafts:
+        "{install}: the update touches a draft of yours that is not published; review it there.",
+      decisions: "{install}: the update needs a decision from you.",
+      stopped: "{install}: the update stopped before the end.",
+      review: "Open the update",
+    },
   },
   dashboardsPage: {
     meta: "{count, plural, =0 {No dashboards yet} one {# dashboard} other {# dashboards}}",

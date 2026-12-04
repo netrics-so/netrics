@@ -42,7 +42,11 @@ import {
   STORE_SOURCE_DATASETS,
   type StoreIconFetcher,
 } from "./store-template-service.js";
-import type { StoreAppIdentity, StoreConnectorId } from "./store-portfolio.js";
+import {
+  appSlideKey,
+  type StoreAppIdentity,
+  type StoreConnectorId,
+} from "./store-portfolio.js";
 
 /**
  * Product identity of a store-template install (#708): per product its
@@ -315,11 +319,18 @@ async function resourceCatalog(
   workspaceId: string,
   connectionIds: string[],
   queryRows: number | null,
-): Promise<{ connectionId: string; resourceId: string; name: string }[]> {
+): Promise<
+  {
+    connectionId: string;
+    resourceId: string;
+    name: string;
+    domains: string[];
+  }[]
+> {
   if (!connectionIds.length) return [];
   const rows = await tx.execute(sql`
     select distinct on (r.connection_id, r.resource_id)
-      r.connection_id, r.resource_id, r.name
+      r.connection_id, r.resource_id, r.name, r.domains
     from connection_resources r
     join connections c
       on c.workspace_id = ${workspaceId} and c.id = r.connection_id
@@ -347,6 +358,7 @@ async function resourceCatalog(
       connectionId: row.connection_id as string,
       resourceId: row.resource_id as string,
       name: row.name as string,
+      domains: (row.domains as string[] | null) ?? [],
     }))
     .sort(
       (a, b) =>
@@ -483,7 +495,18 @@ export async function readStoreProducts(
     if (!iconOf.has(key)) iconOf.set(key, icon);
   }
   const settingOf = new Map(settings.map((row) => [row.productId, row]));
-  const websites = await websiteChoices(tx, workspaceId, policy.queryRows);
+  // The apps' and websites' domains (#987), for suggestions by domain.
+  const domains: Record<string, string[]> = {};
+  for (const resource of resources)
+    if (resource.domains.length)
+      domains[`${resource.connectionId}:${resource.resourceId}`] =
+        resource.domains;
+  const websites = await websiteChoices(
+    tx,
+    workspaceId,
+    policy.queryRows,
+    domains,
+  );
   const projectName = new Map(
     websites.flatMap((website) =>
       website.projects.map((project) => [
@@ -561,6 +584,13 @@ export async function readStoreProducts(
       products: tables?.[0]!.generationId ?? null,
       mapping: tables?.[1]!.generationId ?? null,
     },
+    domains,
+    slides: Object.fromEntries(
+      products.map((product) => [
+        product.productId,
+        appSlideKey(product.productId),
+      ]),
+    ),
   };
 }
 
@@ -663,6 +693,8 @@ async function websiteChoices(
   tx: Transaction,
   workspaceId: string,
   queryRows: number | null,
+  /** Filled with each project's domains (#987), by resource key. */
+  domains?: Record<string, string[]>,
 ) {
   const vercel = await tx
     .select({
@@ -685,6 +717,11 @@ async function websiteChoices(
     vercel.map((connection) => connection.id),
     queryRows,
   );
+  if (domains)
+    for (const project of projects)
+      if (project.domains.length)
+        domains[`${project.connectionId}:${project.resourceId}`] =
+          project.domains;
   return vercel.map((connection) => {
     const named = new Map(
       projects
@@ -752,7 +789,8 @@ export function createStoreProductService(deps: {
     link(
       actor: Actor,
       requestId: string,
-      input: StoreTemplateLinksRequest,
+      input: Omit<StoreTemplateLinksRequest, "rename"> &
+        Partial<Pick<StoreTemplateLinksRequest, "rename">>,
     ): Promise<StoreTemplateProducts> {
       return withWorkspace(
         deps.db,
@@ -817,6 +855,18 @@ export function createStoreProductService(deps: {
             new Set(input.link.map((p) => p.productId)).size < input.link.length
           )
             reject("store_mapping_duplicate");
+          // A renamed product is one of the install's, or made here (#879).
+          const listed = new Set([
+            ...current.products.map((product) => product.productId),
+            ...input.link.map((product) => product.productId),
+          ]);
+          const renamed = new Set<string>();
+          for (const product of input.rename ?? []) {
+            if (!listed.has(product.productId)) reject("store_product_unknown");
+            if (renamed.has(product.productId))
+              reject("store_mapping_duplicate");
+            renamed.add(product.productId);
+          }
           // The workspace's own retention and row limits, as the products
           // were read with.
           const resolved = (
@@ -926,6 +976,7 @@ export function createStoreProductService(deps: {
             metadata: {
               linked: input.link.map((product) => product.productId),
               unlinked: input.unlink.length,
+              renamed: input.rename?.length ?? 0,
               apps: seen.size,
             },
           });
@@ -1294,7 +1345,8 @@ export function mappedProducts(
 export function applyLinks(
   productRows: readonly TableRow[],
   mappingRows: readonly TableRow[],
-  input: Pick<StoreTemplateLinksRequest, "link" | "unlink">,
+  input: Pick<StoreTemplateLinksRequest, "link" | "unlink"> &
+    Partial<Pick<StoreTemplateLinksRequest, "rename">>,
   /**
    * The install's in-scope app keys: a product's members are its apps
    * among them, the ones the owner saw. Rows of other apps stay.
@@ -1331,6 +1383,7 @@ export function applyLinks(
   /** Whether an app in scope still has a mapping row to the product. */
   const mapped = (productId: string) =>
     [...scope].some((key) => productOf.get(key) === productId);
+  const renames = input.rename ?? [];
   const done =
     input.link.every(
       (product) =>
@@ -1340,7 +1393,11 @@ export function applyLinks(
         [...productOf.values()].filter((id) => id === product.productId)
           .length === product.apps.length &&
         named.get(product.productId)?.product_name === product.name,
-    ) && input.unlink.every((product) => !mapped(product.productId));
+    ) &&
+    input.unlink.every((product) => !mapped(product.productId)) &&
+    renames.every(
+      (product) => named.get(product.productId)?.product_name === product.name,
+    );
   if (done)
     return {
       changed: false,
@@ -1360,6 +1417,11 @@ export function applyLinks(
       const now = members(product.productId),
         seen = new Set(product.apps.map(appKeyOf));
       return now.size !== seen.size || [...seen].some((key) => !now.has(key));
+    }) ||
+    // A product renamed since the owner saw its name (#879).
+    renames.some((product) => {
+      const now = text(named.get(product.productId)?.product_name);
+      return now !== null && now !== product.from && now !== product.name;
     });
   const linked = new Map(
     input.link.flatMap((product) =>
@@ -1404,6 +1466,19 @@ export function applyLinks(
       product_id: product,
       product_name: name,
     });
+  // A renamed product's row, merged in place (#879); added when it has none.
+  for (const rename of renames) {
+    if (made.has(rename.productId)) continue;
+    const index = products.findIndex(
+      (row) => text(row.product_id) === rename.productId,
+    );
+    if (index < 0)
+      products.push({
+        product_id: rename.productId,
+        product_name: rename.name,
+      });
+    else products[index] = { ...products[index], product_name: rename.name };
+  }
   const same = (a: readonly TableRow[], b: readonly TableRow[]) =>
     JSON.stringify(a) === JSON.stringify(b);
   return {

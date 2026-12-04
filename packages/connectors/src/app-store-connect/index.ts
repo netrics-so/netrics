@@ -19,8 +19,10 @@ import {
 
 import {
   APP_STORE_CONNECT_HOST,
+  MIN_REMAINING_REQUESTS,
   createAppStoreConnectClient,
   type AppStoreConnectClient,
+  type AscFetch,
 } from "./api.js";
 import {
   ANALYTICS_APPS_PER_PAGE,
@@ -31,7 +33,27 @@ import {
 } from "./analytics-sync.js";
 import { PACIFIC_TIME_ZONE, withBoundFreshness } from "../freshness.js";
 import { ANALYTICS_SOURCE_TYPES, OTHER_SOURCE } from "./analytics-report.js";
-import { ARTWORK_HOSTS, ITUNES_LOOKUP_HOST, appIcons } from "./icons.js";
+import {
+  ARTWORK_HOSTS,
+  ITUNES_LOOKUP_HOST,
+  appIcons,
+  budgetedFetch,
+  lookupSellerUrls,
+  lookupSupportUrls,
+  MAX_SUPPORT_URL_APPS,
+} from "./icons.js";
+
+/**
+ * The time the optional website lookups of one discovery may take (#987),
+ * well inside discovery's own 15 seconds.
+ */
+export const WEBSITE_LOOKUP_BUDGET_MS = 5_000;
+/** The host's time for one discovery (executeDiscover), from its start. */
+export const DISCOVER_TIME_MS = 15_000;
+/** Kept free at the end of discovery for the answer itself. */
+const DISCOVER_RESERVE_MS = 2_000;
+/** Less time than this left for the lookups: they are skipped. */
+export const MIN_WEBSITE_LOOKUP_MS = 3_000;
 import { checkKey, vendorNumberOf } from "./probes.js";
 import {
   LISTING_RATINGS_STREAM,
@@ -308,7 +330,8 @@ const appStoreConnectDe: ManifestTranslation = {
 export const appStoreConnectManifest: ConnectorManifest = {
   id: "app-store-connect",
   version: "0.1.5",
-  sdkVersion: "^0.2.13",
+  // 0.2.25: Resource.domains, the apps' seller and support websites (#987).
+  sdkVersion: "^0.2.25",
   category: "apps",
   brandColor: "#0d84ff",
   name: "App Store Connect",
@@ -675,6 +698,19 @@ export async function listApps(
   );
 }
 
+/** A seller URL's host as the app's domain (#987); none for no https URL. */
+function sellerDomains(url: string | undefined): string[] | undefined {
+  if (!url) return undefined;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:"
+      ? [parsed.hostname]
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function platformLabel(platforms: string[]): string {
   return platforms.length === 0
     ? "app"
@@ -900,10 +936,24 @@ export function createAppStoreConnectConnector(
     },
 
     async discover(context, runtime): Promise<Resource[]> {
-      const apps = await listApps(
-        createAppStoreConnectClient(runtime.fetch, token(context)),
+      // Discovery's own deadline runs from here (the host's 15 s): the
+      // optional lookups get what the listing leaves, never the list.
+      const started = now();
+      // One client, one rate-limit budget: the lookups' requests go through
+      // the listing's client, which knows what the key has left.
+      let route: AscFetch = runtime.fetch;
+      const client = createAppStoreConnectClient(
+        (url, init) => route(url, init),
+        token(context),
       );
-      return apps.map((app) => ({
+      const apps = await listApps(client);
+      const budget = Math.min(
+        WEBSITE_LOOKUP_BUDGET_MS,
+        started + DISCOVER_TIME_MS - DISCOVER_RESERVE_MS - now(),
+      );
+      const planned = Math.min(apps.length, MAX_SUPPORT_URL_APPS);
+      const left = client.remaining?.();
+      const resource = (app: (typeof apps)[number], domains?: string[]) => ({
         id: app.id,
         name: app.name,
         kind: platformLabel(app.platforms),
@@ -912,7 +962,56 @@ export function createAppStoreConnectConnector(
           ...(app.sku ? { sku: app.sku } : {}),
           platforms: app.platforms,
         },
-      }));
+        ...(domains ? { domains } : {}),
+      });
+      // Too little time or rate budget left: no lookups, the stored
+      // domains stay.
+      if (
+        budget < MIN_WEBSITE_LOOKUP_MS ||
+        (left !== undefined && left - planned < MIN_REMAINING_REQUESTS)
+      )
+        return apps.map((app) => resource(app));
+      // The apps' websites (#987): the seller URL from the public lookup
+      // in the rating storefront (without the key) and the support URL
+      // from App Store Connect, one request per app. Best effort, within
+      // their own time budget, so they never cost discovery its app list:
+      // an app is given domains only when both answered for it (a refresh
+      // that is authoritative); otherwise its stored domains stay.
+      const lookups = budgetedFetch(runtime.fetch, budget, now);
+      route = lookups;
+      const empty = {
+        urls: new Map<string, string>(),
+        checked: new Set<string>(),
+      };
+      let storefront: string | undefined;
+      try {
+        storefront = ratingStorefront(context.config);
+      } catch {
+        storefront = undefined;
+      }
+      const [sellers, support] = await Promise.all([
+        lookupSellerUrls(
+          lookups,
+          apps.map((app) => app.id),
+          storefront,
+        ).catch(() => empty),
+        lookupSupportUrls(
+          client,
+          apps.map((app) => app.id),
+        ).catch(() => empty),
+      ]);
+      return apps.map((app) => {
+        const domains =
+          sellers.checked.has(app.id) && support.checked.has(app.id)
+            ? [
+                ...new Set([
+                  ...(sellerDomains(sellers.urls.get(app.id)) ?? []),
+                  ...(sellerDomains(support.urls.get(app.id)) ?? []),
+                ]),
+              ]
+            : undefined;
+        return resource(app, domains);
+      });
     },
 
     /**

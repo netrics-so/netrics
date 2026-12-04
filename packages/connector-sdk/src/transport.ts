@@ -31,11 +31,24 @@ export const checkResultSchema = z.object({
 });
 export type CheckResult = z.infer<typeof checkResultSchema>;
 
+/** Domains one resource may report (SDK 0.2.25, #987). */
+export const RESOURCE_DOMAINS_MAX = 20;
+
 export const resourceSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   kind: z.string().min(1),
   metadata: opaqueRecordSchema.optional(),
+  /**
+   * Optional (SDK 0.2.25, #987): the web domains the resource answers on
+   * or names as its own, as host names ("example.com", "www.example.com"),
+   * for example a project's production domains or an app's seller website.
+   * The host keeps the valid ones, lowercased and without a leading
+   * "www.", and uses them to suggest which resources of different sources
+   * belong to one product. Absent: the connector does not know (the
+   * stored domains stay); an empty list: the resource has none.
+   */
+  domains: z.array(z.string().max(253)).max(RESOURCE_DOMAINS_MAX).optional(),
 });
 export type Resource = z.infer<typeof resourceSchema>;
 

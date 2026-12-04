@@ -56,7 +56,14 @@ export const storeTemplateOptionsSchema = z.object({
       name: z.string(),
       connectorId: z.enum(["app-store-connect", "google-play"]),
       setupPending: z.boolean(),
-      apps: z.array(z.object({ id: z.string(), name: z.string() })),
+      apps: z.array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          /** Its web domains (#987), for suggestions; absent: none known. */
+          domains: z.array(z.string()).optional(),
+        }),
+      ),
     }),
   ),
 });
@@ -109,6 +116,12 @@ export const storeTemplateUpdateSchema = z.object({
        * makes it stale.
        */
       stale: z.boolean(),
+      /**
+       * The update drafted over a draft of the customer's that was not
+       * published (#879), its own edit or a dependency redraft: reviewed
+       * on the update page, never published without it.
+       */
+      overDraft: z.boolean().optional(),
     }),
   ),
   dashboards: z.array(
@@ -378,6 +391,18 @@ export const storeTemplateProductsSchema = z.object({
    * refused when a table changed since (409 store_links_stale).
    */
   tables: tableGenerationsSchema,
+  /**
+   * The web domains discovery reported (#987) for the apps and website
+   * projects listed, by `<connectionId>:<resourceId>`; a resource without
+   * any is left out. Suggestions prefer a domain match over a name match.
+   */
+  domains: z.record(z.string(), z.array(z.string())).default({}),
+  /**
+   * Each product's app slide key in the dashboard (the update plan's
+   * `slide:<key>` refs, #879), so a client deciding the removals its
+   * change asked for never hashes.
+   */
+  slides: z.record(z.string(), z.string()).default({}),
 });
 export type StoreTemplateProducts = z.infer<typeof storeTemplateProductsSchema>;
 /**
@@ -489,7 +514,27 @@ export const storeTemplateLinksRequestSchema = z.strictObject({
     )
     .max(1000)
     .default([]),
+  /**
+   * Products renamed (#879): the Products row of the product gets the new
+   * name, merged with its other columns (a row is added for a product
+   * without one). `from` is the name the owner saw; a product named
+   * otherwise since answers 409 store_links_stale.
+   */
+  rename: z
+    .array(
+      z.strictObject({
+        productId: z.string().min(1).max(STORE_PRODUCT_ID_MAX),
+        from: z.string().max(1000),
+        name: z.string().trim().min(1).max(100),
+      }),
+    )
+    .max(100)
+    .default([]),
 });
 export type StoreTemplateLinksRequest = z.infer<
+  typeof storeTemplateLinksRequestSchema
+>;
+/** A link request as a client sends it: the lists may be left out. */
+export type StoreTemplateLinksInput = z.input<
   typeof storeTemplateLinksRequestSchema
 >;

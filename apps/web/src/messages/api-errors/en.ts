@@ -19,6 +19,12 @@ export const apiErrorsEn = {
     store_scope_invalid: "Choose an app from one of the selected connections.",
     store_links_stale:
       "The product links changed meanwhile. Reload the page and link again.",
+    developer_links_stale:
+      "The products changed meanwhile. Check them as they are now and save again.",
+    developer_resource_unknown:
+      "Choose a resource of one of this dashboard's sources.",
+    developer_link_invalid: "Each resource can be chosen only once.",
+    project_id_taken: "This project could not be created. Try again.",
     store_update_draft_changed:
       "It was edited after you confirmed publishing it, so it was not published. Publish all again to review what changed.",
     store_update_draft_stale:

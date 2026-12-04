@@ -149,7 +149,7 @@ describe("search console connector against recorded responses", () => {
     to: "2026-09-21T00:00:00.000Z",
   };
 
-  it("discovers verified properties, domain properties included", async () => {
+  it("discovers verified properties with their domains, domain properties included (#987)", async () => {
     const resources = await connector().discover(context(), recordedRuntime());
     expect(resources).toEqual([
       {
@@ -160,6 +160,7 @@ describe("search console connector against recorded responses", () => {
           siteUrl: "https://shop.example.com/",
           permissionLevel: "siteRestrictedUser",
         },
+        domains: ["shop.example.com"],
       },
       {
         id: "https://www.example.com/",
@@ -169,6 +170,7 @@ describe("search console connector against recorded responses", () => {
           siteUrl: "https://www.example.com/",
           permissionLevel: "siteFullUser",
         },
+        domains: ["www.example.com"],
       },
       {
         id: "sc-domain:example.com",
@@ -178,6 +180,7 @@ describe("search console connector against recorded responses", () => {
           siteUrl: "sc-domain:example.com",
           permissionLevel: "siteOwner",
         },
+        domains: ["example.com"],
       },
     ]);
   });

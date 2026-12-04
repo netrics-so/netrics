@@ -50,6 +50,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     next: "Weiter",
     page: "Seite {page} von {pages}",
     suggestion: "„{name}“ über Stores hinweg verknüpfen",
+    suggestionDomain:
+      "„{name}“ über Stores hinweg verknüpfen (gleiche Website)",
     moreSuggestions: "Weitere Vorschläge",
     review: "Dashboard prüfen",
     edit: "Einrichtung bearbeiten",
@@ -155,6 +157,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     websiteNone: "Keine Website",
     websiteMissing: "Projekt nicht mehr verfügbar",
     websiteSuggested: "Vorschlag: {name}, benannt wie diese App.",
+    websiteSuggestedDomain:
+      "Vorschlag: {name}, auf der Website-Domain dieser App.",
     websiteUse: "Übernehmen",
     websiteUseNamed: "{name} für {product} übernehmen",
     websiteConnect:
@@ -212,6 +216,91 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     installing: "Dashboard wird erstellt…",
     omitted: "Das Dashboard ist voll: {names} erscheinen nur in der Übersicht.",
     open: "Dashboard öffnen",
+    installed: "Deine Developer-Portfolios",
+    installedHelp:
+      "Füge einem davon ein Produkt hinzu: Seine App, Website, Dienste und Checks bekommen eine Folie.",
+    productsLink: "Produkte",
+    productsLinkNamed: "Produkte von {name}",
+  },
+  developerProducts: {
+    title: "Produkte",
+    titleNamed: "Produkte von {name}",
+    subtitle:
+      "Ein Produkt ist ein Projekt des Workspace mit dem, was in jeder Quelle dazugehört: App, Website, Dienste, Server, Analysen und Health-Check. Jedes Produkt bekommt eine eigene Folie.",
+    back: "Zurück zu den Dashboards",
+    roleCannot:
+      "Die Produkte eines Dashboards ändern können Bearbeiter, Admins und Inhaber des Workspace.",
+    products: "Produkte",
+    productsHelp:
+      "Jedes Produkt hat eine Folie. Hier änderst du, was dazugehört, benennst es um oder hebst die Verknüpfung auf.",
+    none: "Noch keine Produkte: Füge eines hinzu, damit es eine Folie bekommt.",
+    add: "Produkt hinzufügen",
+    edit: "Ändern",
+    editNamed: "{name} ändern",
+    rename: "Umbenennen",
+    renameNamed: "{name} umbenennen",
+    unlink: "Verknüpfung aufheben",
+    unlinkNamed: "Verknüpfung von {name} aufheben",
+    archivedHint:
+      "Dieses Projekt ist archiviert: Seine Folie bleibt, bis du die Verknüpfung hier aufhebst. Stelle das Projekt in den Workspace-Einstellungen wieder her, um es zu ändern oder umzubenennen.",
+    addTitle: "Produkt hinzufügen",
+    editTitle: "{name} ändern",
+    renameTitle: "{name} umbenennen",
+    renameHelp:
+      "Benennt das Projekt des Workspace um, seine Folie und, wo seine Apps verknüpft sind, das Produkt im App-Portfolio.",
+    renameSave: "Umbenennen",
+    project: "Projekt",
+    projectNew: "Ein neues Projekt",
+    projectExisting: "Ein Projekt dieses Workspace",
+    projectName: "Name",
+    projectPick: "Projekt",
+    projectTaken:
+      "Ein Projekt mit diesem Namen gibt es schon: Wähle es unter „Ein Projekt dieses Workspace“.",
+    resources: "Was dazugehört",
+    resourcesHelp:
+      "Wähle je Quelle eines oder keines. Vorschläge kommen zuerst von einer passenden Website-Domain, dann von einem passenden Namen; prüfe jeden.",
+    noResource: "Keines",
+    currentMembers: "Wie bisher: {names}",
+    resourceIn: "{name} (jetzt in {project})",
+    suggestedDomain: "Vorschlag: gleiche Website-Domain.",
+    suggestedName: "Vorschlag: benannt wie das Produkt.",
+    alsoStores: "Seine Apps auch im App-Portfolio als ein Produkt verknüpfen",
+    saveHelp:
+      "Speichern verknüpft sie und bereitet die aktualisierten Dashboards vor, wenn darin nichts zu entscheiden ist; bevor sie auf deine Bildschirme kommen, bestätigst du einmal.",
+    save: "Produkt hinzufügen",
+    saveChanges: "Änderungen speichern",
+    cancel: "Abbrechen",
+    working: "Verknüpfe und aktualisiere die Dashboards …",
+    stale:
+      "Die Produkte haben sich inzwischen geändert (in einem anderen Tab oder in der Verknüpfungstabelle unter Daten). Sie werden so gezeigt, wie sie jetzt sind: Prüfe deine Auswahl und speichere erneut.",
+    doneTitle: "Erledigt",
+    publishQuestion:
+      "Veröffentlichen und die aktualisierten Dashboards auf deine Bildschirme bringen?",
+    publishQuestionNoSwap: "Die aktualisierten Dashboards veröffentlichen?",
+    publishImpact: "{install}: Was das Veröffentlichen ändert",
+    publishNothing:
+      "{install}: Nichts zu veröffentlichen, nur das Dashboard ändert sich.",
+    publishConfirm: "Veröffentlichen und auf meine Bildschirme bringen",
+    publishConfirmNoSwap: "Veröffentlichen",
+    publishLater: "Jetzt nicht",
+    outcome: {
+      linked: "Im Developer-Portfolio verknüpft.",
+      store: "{install}: Seine Apps sind das Produkt „{product}“.",
+      storeUnlinked: "{install}: Die Verknüpfung seiner Apps ist aufgehoben.",
+      storeFailed: "{install}: Die Apps wurden nicht verknüpft ({message}).",
+      upToDate: "{install}: Das Dashboard war schon aktuell.",
+      onScreens:
+        "{install}: Das aktualisierte Dashboard ist auf deinen Bildschirmen.",
+      copyReady:
+        "{install}: Das aktualisierte Dashboard ist bereit; bring es über sein Update auf deine Bildschirme.",
+      ready:
+        "{install}: Das Update ist als Entwürfe vorbereitet; noch ist nichts veröffentlicht.",
+      drafts:
+        "{install}: Das Update betrifft einen unveröffentlichten Entwurf von dir; prüfe es dort.",
+      decisions: "{install}: Das Update braucht eine Entscheidung von dir.",
+      stopped: "{install}: Das Update hat vor dem Ende angehalten.",
+      review: "Update öffnen",
+    },
   },
   dashboardsPage: {
     meta: "{count, plural, =0 {Noch keine Dashboards} one {# Dashboard} other {# Dashboards}}",

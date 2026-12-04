@@ -166,7 +166,8 @@ export function PublishImpactDialog({
   );
 }
 
-function ImpactList({
+/** What depends on a publish, as the confirmation lists it. */
+export function ImpactList({
   impact,
   changedWidgetIds,
 }: {

@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import pino from "pino";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -184,5 +185,63 @@ describe("app picker names", () => {
     // A real new name still replaces the stored one.
     await store([{ id: "demo-site-1", name: "Puzzle Quest 2" }]);
     expect((await preview())[0]).toMatchObject({ name: "Puzzle Quest 2" });
+  });
+});
+
+describe("resource domains (#987)", () => {
+  async function domains() {
+    const rows = await withWorkspace(db, { workspaceId }, (tx) =>
+      tx.execute<{ resource_id: string; domains: string[] | null }>(
+        sql`select resource_id, domains from connection_resources
+          where workspace_id = ${workspaceId} and connection_id = ${connectionId}
+          order by resource_id`,
+      ),
+    );
+    return Object.fromEntries(
+      rows.map((row) => [row.resource_id, row.domains]),
+    );
+  }
+  function discover(
+    resources: { id: string; name: string; domains?: string[] }[],
+    provisional = false,
+  ) {
+    return withWorkspace(db, { workspaceId }, (tx) =>
+      upsertConnectionResources(tx, {
+        workspaceId,
+        connectionId,
+        resources: resources.map((resource) => ({ ...resource, kind: "site" })),
+        now: new Date(),
+        provisional,
+      }),
+    );
+  }
+
+  it("rows from before domains have none, and keep working", async () => {
+    // Stored by the tests above, before any discovery named domains.
+    expect(await domains()).toEqual({
+      "demo-site-1": null,
+      "demo-site-2": null,
+    });
+    expect(await preview()).toHaveLength(2);
+  });
+
+  it("stores the reported domains normalized, keeps them when none are reported, and clears them when an empty list is", async () => {
+    await discover([
+      {
+        id: "demo-site-1",
+        name: "Puzzle Quest 2",
+        domains: ["https://www.Puzzle.example/help", "10.0.0.1", "github.com"],
+      },
+    ]);
+    expect((await domains())["demo-site-1"]).toEqual(["puzzle.example"]);
+    // A provisional listing or a connector without domains: unknown.
+    await discover([{ id: "demo-site-1", name: "Puzzle Quest 2" }], true);
+    await discover([{ id: "demo-site-1", name: "Puzzle Quest 2" }]);
+    expect((await domains())["demo-site-1"]).toEqual(["puzzle.example"]);
+    // A discovery that says the resource has none.
+    await discover([
+      { id: "demo-site-1", name: "Puzzle Quest 2", domains: [] },
+    ]);
+    expect((await domains())["demo-site-1"]).toEqual([]);
   });
 });

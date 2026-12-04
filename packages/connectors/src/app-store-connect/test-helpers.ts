@@ -25,6 +25,13 @@ export interface FakeTeam {
    */
   role?: "sales" | "admin" | "developer" | "customer-support";
   /**
+   * The support URL of each app's newest App Store version (#987); "forbidden":
+   * the key may not read versions (403). Unset: no versions (404).
+   */
+  supportUrls?: Record<string, string> | "forbidden";
+  /** Apps whose versions request fails (500), for partial lookups. */
+  supportErrors?: string[];
+  /**
    * Customer review pages (#190) by request path, with `?cursor=<c>` for a
    * page reached through links.next. An app without pages has no reviews.
    */
@@ -83,6 +90,11 @@ export interface FakeAppStoreConnectOptions {
   }>;
   /** X-Rate-Limit user-hour-rem on every answer (default 3000). */
   remaining?: number;
+  /**
+   * How the public App Store lookup answers (#987): a body per request.
+   * Without it, a lookup request is refused like any unknown host.
+   */
+  lookup?: (url: URL) => unknown;
 }
 
 export interface FakeAppStoreConnect {
@@ -91,6 +103,8 @@ export interface FakeAppStoreConnect {
   requests: Array<{ url: URL; init: ConnectorFetchInit | undefined }>;
   /** Bodies of POST /v1/analyticsReportRequests. */
   created: unknown[];
+  /** Requests to the public App Store lookup, kept apart from the API's. */
+  lookups: URL[];
 }
 
 export function fixture(name: string): unknown {
@@ -207,6 +221,30 @@ export function createFakeAppStoreConnect(
       }
       return jsonResponse(200, pages[index] ?? { data: [] }, rate());
     }
+    const versions = /^\/v1\/apps\/(\d+)\/appStoreVersions$/.exec(url.pathname);
+    if (versions && init?.method === "GET") {
+      if (team.supportUrls === "forbidden")
+        return jsonResponse(403, fixture("error-forbidden-role"), rate());
+      if (team.supportErrors?.includes(versions[1]!))
+        return jsonResponse(500, fixture("error-unexpected"), rate());
+      const support = team.supportUrls?.[versions[1]!];
+      if (!support)
+        return jsonResponse(200, { data: [], included: [] }, rate());
+      return jsonResponse(
+        200,
+        {
+          data: [{ type: "appStoreVersions", id: `v-${versions[1]}` }],
+          included: [
+            {
+              type: "appStoreVersionLocalizations",
+              id: `l-${versions[1]}`,
+              attributes: { supportUrl: support },
+            },
+          ],
+        },
+        rate(),
+      );
+    }
     if (url.pathname === "/v1/salesReports" && init?.method === "GET") {
       if (team.agreementsMissing) {
         return jsonResponse(403, fixture("error-forbidden-agreements"), rate());
@@ -313,8 +351,15 @@ export function createFakeAppStoreConnect(
     );
   };
 
+  const lookups: URL[] = [];
   const fetch: ConnectorRuntime["fetch"] = async (raw, init) => {
     const url = new URL(raw);
+    if (url.hostname === "itunes.apple.com") {
+      lookups.push(url);
+      if (!options.lookup || init?.headers?.authorization !== undefined)
+        throw new Error(`fake App Store lookup refuses ${raw}`);
+      return jsonResponse(200, options.lookup(url));
+    }
     requests.push({ url, init });
     if (url.protocol === "https:" && url.hostname === SEGMENT_HOST) {
       // S3 answers a presigned link without any Authorization header.
@@ -355,6 +400,7 @@ export function createFakeAppStoreConnect(
   return {
     requests,
     created,
+    lookups,
     fetch,
     runtime: { signal: new AbortController().signal, fetch },
   };

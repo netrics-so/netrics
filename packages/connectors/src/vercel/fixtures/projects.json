@@ -11,7 +11,30 @@
         "id": "wa_fixture",
         "enabledAt": 1746092487152,
         "hasData": true
-      }
+      },
+      "targets": {
+        "production": {
+          "id": "dpl_fixtureReady00000000000000",
+          "alias": [
+            "fixture-site.example",
+            "www.fixture-site.example",
+            "fixture-site.vercel.app"
+          ],
+          "readyState": "READY",
+          "target": "production"
+        }
+      },
+      "alias": [
+        {
+          "domain": "fixture-site.example",
+          "target": "PRODUCTION"
+        },
+        {
+          "domain": "docs.fixture-site.example",
+          "target": "PRODUCTION"
+        },
+        { "unexpected": true }
+      ]
     }
   ],
   "pagination": {

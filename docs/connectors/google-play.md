@@ -262,3 +262,18 @@ publication currently copies retained records.
 Editable portfolio templates, confirmed Apple/Google identity mappings and
 provider status beside every dependent dashboard widget are separate 11E work;
 this connector alone does not complete that customer journey.
+
+## Domains (#987)
+
+Google Play apps have **no domain** in netrics: suggestions for them use the
+app's name (an App Store app and its website matched by domain still bring
+the Google Play app along by name).
+
+The listing's contact website is only readable through the Google Play
+Developer API's edits (`edits.details`), and reading it means opening an
+edit. Google allows one open edit per app and user: opening one discards
+an edit the same account already has open, such as a release being
+prepared in Play Console or by a CI pipeline. netrics will not risk that,
+so it does not ask for the `androidpublisher` scope and does not read the
+website. The public listing's structured data names the app and its
+rating, not the developer's website.

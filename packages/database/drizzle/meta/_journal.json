@@ -708,6 +708,13 @@
       "when": 1796365597332,
       "tag": "0100_screen_change_notify",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1796374110175,
+      "tag": "0101_resource_domains",
+      "breakpoints": true
     }
   ]
 }

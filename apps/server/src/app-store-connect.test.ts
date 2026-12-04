@@ -432,8 +432,12 @@ describe("App Store Connect connections", () => {
         .resources.map((resource) => resource.id);
     expect(await discovered(ids.a)).toEqual(["1000000002", "1000000001"]);
     expect(await discovered(ids.b)).toEqual(["2000000001"]);
+    // Each discovery lists the apps and reads their support URLs (#987),
+    // all with its own team's key.
     const issuers = asc.requests.slice(seen).map((request) => request.issuerId);
-    expect(issuers).toEqual([TEAM_A.issuerId, TEAM_B.issuerId]);
+    expect(
+      issuers.filter((issuer, index) => issuer !== issuers[index - 1]),
+    ).toEqual([TEAM_A.issuerId, TEAM_B.issuerId]);
   });
 
   it("previews draft settings with the stored team key without saving or importing", async () => {
@@ -765,6 +769,9 @@ describe("App Store Connect connections", () => {
       },
     });
     publicRating = 4.75;
+    // This sync's lookups (a preview in another storefront looked up the
+    // seller websites there, #987).
+    const asked = ratingRequests.length;
     await runSync(ids.a);
     const second = await query();
     expect(second.rows[0]?.measures.rating).toMatchObject({
@@ -776,14 +783,16 @@ describe("App Store Connect connections", () => {
       .parse((await call("GET", "/data/sources")).json())
       .sources.find((item) => item.id === datasetId);
     expect(current?.rowCount).toBe(1);
-    expect(ratingRequests.length).toBeGreaterThan(0);
+    expect(ratingRequests.length).toBeGreaterThan(asked);
     expect(
       ratingRequests.every((item) => item.headers?.authorization === undefined),
     ).toBe(true);
     expect(
-      ratingRequests.every(
-        (item) => new URL(item.url).searchParams.get("country") === "us",
-      ),
+      ratingRequests
+        .slice(asked)
+        .every(
+          (item) => new URL(item.url).searchParams.get("country") === "us",
+        ),
     ).toBe(true);
   });
 

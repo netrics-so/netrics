@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import type {
-  StoreTemplateLinksRequest,
+  StoreTemplateLinksInput,
   StoreTemplateProducts,
 } from "@netrics/contracts";
 import {
@@ -12,7 +12,8 @@ import {
   linkStoreTemplateProducts,
 } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { sameNameSuggestions } from "@/lib/product-links";
+import { randomUuid } from "@/lib/uuid";
+import { linkSuggestions } from "@/lib/product-links";
 
 type Product = StoreTemplateProducts["products"][number];
 /** Products per link request, and apps per product (its contract). */
@@ -39,7 +40,7 @@ export function linkRequest(
   products: StoreTemplateProducts,
   link: readonly { productId: string; apps: readonly App[] }[],
   unlink: readonly Pick<Product, "productId" | "apps">[] = [],
-): StoreTemplateLinksRequest {
+): StoreTemplateLinksInput {
   return {
     tables: products.tables,
     link: link.map(({ productId, apps }) => ({
@@ -102,7 +103,7 @@ export function StoreProductLinks({
   const productIdOf = (key: string) => {
     let productId = productIds.current.get(key);
     if (!productId) {
-      productId = "product:" + crypto.randomUUID();
+      productId = "product:" + randomUuid();
       productIds.current.set(key, productId);
     }
     return productId;
@@ -115,14 +116,26 @@ export function StoreProductLinks({
       accounts.get(app.connectionId) ?? app.connectionId
     }`;
   const groups = products.products.filter(isLinked);
-  const suggestions = sameNameSuggestions(
+  // Apps on the same website domain first, then of the same name (#987).
+  const suggested = linkSuggestions(
     products.products
       .filter((product) => !isLinked(product))
       .map((product) => {
         const app = product.apps[0]!;
-        return { ...app, key: appKey(app), source: app.connectorId };
+        return {
+          ...app,
+          key: appKey(app),
+          source: app.connectorId,
+          domains: products.domains[appKey(app)] ?? [],
+        };
       }),
     locale,
+  );
+  const suggestions = suggested.map((group) => group.resources);
+  const byDomain = new Set(
+    suggested
+      .filter((group) => group.by === "domain")
+      .map((group) => group.resources[0]!.key),
   );
   // A link request makes at most LINK_MAX products of at most LINK_MAX
   // apps each: a larger group cannot be ticked, and past that many
@@ -139,7 +152,7 @@ export function StoreProductLinks({
       </Link>
     </p>
   );
-  async function save(body: StoreTemplateLinksRequest) {
+  async function save(body: StoreTemplateLinksInput) {
     setPending(true);
     setError(null);
     setLinked(false);
@@ -231,7 +244,9 @@ export function StoreProductLinks({
                   }
                 />
                 <span>
-                  {t("suggestion", { name: group[0]!.name })}
+                  {t(byDomain.has(key) ? "suggestionDomain" : "suggestion", {
+                    name: group[0]!.name,
+                  })}
                   <small className="help">
                     {tooLarge
                       ? t("linkTooManyApps", {
