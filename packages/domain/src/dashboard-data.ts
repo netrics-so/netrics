@@ -89,6 +89,11 @@ export type TableMeasureOp = (typeof TABLE_MEASURE_OPS)[number];
 /** The most values a table-bound widget reads (`v1`…`v10`). */
 export const TABLE_MEASURE_VALUES_MAX = 10;
 /**
+ * The most distinct fields a table binding reads (its `fieldTypes`): as
+ * many as a dataset can declare (dataset contract v1, ADR 0026 section 1).
+ */
+export const TABLE_BINDING_FIELDS_MAX = 100;
+/**
  * A table a widget reads directly (#947, ADR 0032): a connector dataset or
  * a manual table, by its id, following its current generation or snapshot,
  * or a preparation's published output (`prepared:<id>:<output>`), following

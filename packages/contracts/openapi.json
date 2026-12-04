@@ -15316,28 +15316,51 @@
                                   "maxItems": 10,
                                   "type": "array",
                                   "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "op": {
-                                        "type": "string",
-                                        "enum": [
-                                          "sum",
-                                          "count",
-                                          "distinct_count",
-                                          "avg",
-                                          "min",
-                                          "max"
-                                        ]
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "op": {
+                                            "type": "string",
+                                            "enum": [
+                                              "count"
+                                            ]
+                                          },
+                                          "fieldId": {
+                                            "type": "string",
+                                            "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "op"
+                                        ],
+                                        "additionalProperties": false
                                       },
-                                      "fieldId": {
-                                        "type": "string",
-                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "op": {
+                                            "type": "string",
+                                            "enum": [
+                                              "sum",
+                                              "distinct_count",
+                                              "avg",
+                                              "min",
+                                              "max"
+                                            ]
+                                          },
+                                          "fieldId": {
+                                            "type": "string",
+                                            "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "op",
+                                          "fieldId"
+                                        ],
+                                        "additionalProperties": false
                                       }
-                                    },
-                                    "required": [
-                                      "op"
-                                    ],
-                                    "additionalProperties": false
+                                    ]
                                   }
                                 },
                                 "groupBy": {
@@ -20915,28 +20938,51 @@
                                             "maxItems": 10,
                                             "type": "array",
                                             "items": {
-                                              "type": "object",
-                                              "properties": {
-                                                "op": {
-                                                  "type": "string",
-                                                  "enum": [
-                                                    "sum",
-                                                    "count",
-                                                    "distinct_count",
-                                                    "avg",
-                                                    "min",
-                                                    "max"
-                                                  ]
+                                              "anyOf": [
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "op": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "count"
+                                                      ]
+                                                    },
+                                                    "fieldId": {
+                                                      "type": "string",
+                                                      "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "op"
+                                                  ],
+                                                  "additionalProperties": false
                                                 },
-                                                "fieldId": {
-                                                  "type": "string",
-                                                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "op": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "sum",
+                                                        "distinct_count",
+                                                        "avg",
+                                                        "min",
+                                                        "max"
+                                                      ]
+                                                    },
+                                                    "fieldId": {
+                                                      "type": "string",
+                                                      "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "op",
+                                                    "fieldId"
+                                                  ],
+                                                  "additionalProperties": false
                                                 }
-                                              },
-                                              "required": [
-                                                "op"
-                                              ],
-                                              "additionalProperties": false
+                                              ]
                                             }
                                           },
                                           "groupBy": {
@@ -24191,28 +24237,51 @@
                                                   "maxItems": 10,
                                                   "type": "array",
                                                   "items": {
-                                                    "type": "object",
-                                                    "properties": {
-                                                      "op": {
-                                                        "type": "string",
-                                                        "enum": [
-                                                          "sum",
-                                                          "count",
-                                                          "distinct_count",
-                                                          "avg",
-                                                          "min",
-                                                          "max"
-                                                        ]
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "op": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "count"
+                                                            ]
+                                                          },
+                                                          "fieldId": {
+                                                            "type": "string",
+                                                            "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "op"
+                                                        ],
+                                                        "additionalProperties": false
                                                       },
-                                                      "fieldId": {
-                                                        "type": "string",
-                                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                      {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "op": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "sum",
+                                                              "distinct_count",
+                                                              "avg",
+                                                              "min",
+                                                              "max"
+                                                            ]
+                                                          },
+                                                          "fieldId": {
+                                                            "type": "string",
+                                                            "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "op",
+                                                          "fieldId"
+                                                        ],
+                                                        "additionalProperties": false
                                                       }
-                                                    },
-                                                    "required": [
-                                                      "op"
-                                                    ],
-                                                    "additionalProperties": false
+                                                    ]
                                                   }
                                                 },
                                                 "groupBy": {
@@ -27814,28 +27883,51 @@
                                                   "maxItems": 10,
                                                   "type": "array",
                                                   "items": {
-                                                    "type": "object",
-                                                    "properties": {
-                                                      "op": {
-                                                        "type": "string",
-                                                        "enum": [
-                                                          "sum",
-                                                          "count",
-                                                          "distinct_count",
-                                                          "avg",
-                                                          "min",
-                                                          "max"
-                                                        ]
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "op": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "count"
+                                                            ]
+                                                          },
+                                                          "fieldId": {
+                                                            "type": "string",
+                                                            "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "op"
+                                                        ],
+                                                        "additionalProperties": false
                                                       },
-                                                      "fieldId": {
-                                                        "type": "string",
-                                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                      {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "op": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "sum",
+                                                              "distinct_count",
+                                                              "avg",
+                                                              "min",
+                                                              "max"
+                                                            ]
+                                                          },
+                                                          "fieldId": {
+                                                            "type": "string",
+                                                            "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "op",
+                                                          "fieldId"
+                                                        ],
+                                                        "additionalProperties": false
                                                       }
-                                                    },
-                                                    "required": [
-                                                      "op"
-                                                    ],
-                                                    "additionalProperties": false
+                                                    ]
                                                   }
                                                 },
                                                 "groupBy": {
@@ -31360,28 +31452,51 @@
                                             "maxItems": 10,
                                             "type": "array",
                                             "items": {
-                                              "type": "object",
-                                              "properties": {
-                                                "op": {
-                                                  "type": "string",
-                                                  "enum": [
-                                                    "sum",
-                                                    "count",
-                                                    "distinct_count",
-                                                    "avg",
-                                                    "min",
-                                                    "max"
-                                                  ]
+                                              "anyOf": [
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "op": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "count"
+                                                      ]
+                                                    },
+                                                    "fieldId": {
+                                                      "type": "string",
+                                                      "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "op"
+                                                  ],
+                                                  "additionalProperties": false
                                                 },
-                                                "fieldId": {
-                                                  "type": "string",
-                                                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "op": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "sum",
+                                                        "distinct_count",
+                                                        "avg",
+                                                        "min",
+                                                        "max"
+                                                      ]
+                                                    },
+                                                    "fieldId": {
+                                                      "type": "string",
+                                                      "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "op",
+                                                    "fieldId"
+                                                  ],
+                                                  "additionalProperties": false
                                                 }
-                                              },
-                                              "required": [
-                                                "op"
-                                              ],
-                                              "additionalProperties": false
+                                              ]
                                             }
                                           },
                                           "groupBy": {
@@ -34646,28 +34761,51 @@
                                                   "maxItems": 10,
                                                   "type": "array",
                                                   "items": {
-                                                    "type": "object",
-                                                    "properties": {
-                                                      "op": {
-                                                        "type": "string",
-                                                        "enum": [
-                                                          "sum",
-                                                          "count",
-                                                          "distinct_count",
-                                                          "avg",
-                                                          "min",
-                                                          "max"
-                                                        ]
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "op": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "count"
+                                                            ]
+                                                          },
+                                                          "fieldId": {
+                                                            "type": "string",
+                                                            "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "op"
+                                                        ],
+                                                        "additionalProperties": false
                                                       },
-                                                      "fieldId": {
-                                                        "type": "string",
-                                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                      {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "op": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "sum",
+                                                              "distinct_count",
+                                                              "avg",
+                                                              "min",
+                                                              "max"
+                                                            ]
+                                                          },
+                                                          "fieldId": {
+                                                            "type": "string",
+                                                            "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "op",
+                                                          "fieldId"
+                                                        ],
+                                                        "additionalProperties": false
                                                       }
-                                                    },
-                                                    "required": [
-                                                      "op"
-                                                    ],
-                                                    "additionalProperties": false
+                                                    ]
                                                   }
                                                 },
                                                 "groupBy": {
@@ -38425,28 +38563,51 @@
                                                   "maxItems": 10,
                                                   "type": "array",
                                                   "items": {
-                                                    "type": "object",
-                                                    "properties": {
-                                                      "op": {
-                                                        "type": "string",
-                                                        "enum": [
-                                                          "sum",
-                                                          "count",
-                                                          "distinct_count",
-                                                          "avg",
-                                                          "min",
-                                                          "max"
-                                                        ]
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "op": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "count"
+                                                            ]
+                                                          },
+                                                          "fieldId": {
+                                                            "type": "string",
+                                                            "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "op"
+                                                        ],
+                                                        "additionalProperties": false
                                                       },
-                                                      "fieldId": {
-                                                        "type": "string",
-                                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                      {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "op": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "sum",
+                                                              "distinct_count",
+                                                              "avg",
+                                                              "min",
+                                                              "max"
+                                                            ]
+                                                          },
+                                                          "fieldId": {
+                                                            "type": "string",
+                                                            "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "op",
+                                                          "fieldId"
+                                                        ],
+                                                        "additionalProperties": false
                                                       }
-                                                    },
-                                                    "required": [
-                                                      "op"
-                                                    ],
-                                                    "additionalProperties": false
+                                                    ]
                                                   }
                                                 },
                                                 "groupBy": {
@@ -119322,28 +119483,51 @@
                                                   "maxItems": 10,
                                                   "type": "array",
                                                   "items": {
-                                                    "type": "object",
-                                                    "properties": {
-                                                      "op": {
-                                                        "type": "string",
-                                                        "enum": [
-                                                          "sum",
-                                                          "count",
-                                                          "distinct_count",
-                                                          "avg",
-                                                          "min",
-                                                          "max"
-                                                        ]
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "op": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "count"
+                                                            ]
+                                                          },
+                                                          "fieldId": {
+                                                            "type": "string",
+                                                            "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "op"
+                                                        ],
+                                                        "additionalProperties": false
                                                       },
-                                                      "fieldId": {
-                                                        "type": "string",
-                                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                      {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "op": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "sum",
+                                                              "distinct_count",
+                                                              "avg",
+                                                              "min",
+                                                              "max"
+                                                            ]
+                                                          },
+                                                          "fieldId": {
+                                                            "type": "string",
+                                                            "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "op",
+                                                          "fieldId"
+                                                        ],
+                                                        "additionalProperties": false
                                                       }
-                                                    },
-                                                    "required": [
-                                                      "op"
-                                                    ],
-                                                    "additionalProperties": false
+                                                    ]
                                                   }
                                                 },
                                                 "groupBy": {

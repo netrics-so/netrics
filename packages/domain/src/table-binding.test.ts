@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { DataField } from "./data-expression.js";
+import type { DataExpression, DataField } from "./data-expression.js";
 import {
   dashboardModelQuery,
   filterMappingDimensions,
   measurePeriodBinding,
   measureQueryBinding,
   tableMeasureIds,
+  TABLE_BINDING_FIELDS_MAX,
   type DashboardDataFilter,
   type TableMeasureWidgetBinding,
 } from "./dashboard-data.js";
@@ -345,10 +346,12 @@ describe("table bindings (#947)", () => {
     });
     expect(tableBindingFieldIds(saved)).toEqual(["amount", "country", "paid"]);
     const fieldTypes = tableBindingFieldTypes(orders, saved);
+    // The amount's currency field too: its sum is read per currency.
     expect(fieldTypes).toEqual({
       amount: "decimal",
       country: "string",
       paid: "boolean",
+      currency: "string",
     });
     expect(() =>
       tableBindingFieldTypes(orders, { ...saved, groupBy: ["gone"] }),
@@ -416,5 +419,79 @@ describe("table bindings (#947)", () => {
       ),
     ).toThrow("dashboard_filter_not_applicable");
     expect(tableMeasureIds([{}, {}])).toEqual(["v1", "v2"]);
+  });
+
+  it("records the reporting field a period reads, and fails when it changes (review of #1001)", () => {
+    const saved = binding();
+    // Without a period the reporting field is not read.
+    expect(tableBindingFieldTypes(orders, saved)).toEqual({ items: "integer" });
+    const fieldTypes = tableBindingFieldTypes(orders, saved, { period: true });
+    expect(fieldTypes).toEqual({ items: "integer", day: "date" });
+    // A binding naming its date field records that one.
+    expect(
+      tableBindingFieldTypes(orders, binding({ dateFieldId: "shipped" }), {
+        period: true,
+      }),
+    ).toEqual({ items: "integer", shipped: "date" });
+    const stored = { ...saved, fieldTypes };
+    for (const changed of [
+      orders.fields.map((f) =>
+        f.id === "day" ? { ...f, type: "timestamp" as const } : f,
+      ),
+      orders.fields.filter((f) => f.id !== "day"),
+    ])
+      expect(() =>
+        tableModelDefinition({ ...orders, fields: changed }, stored),
+      ).toThrow("table_field_changed");
+  });
+
+  it("records the currency field of every amount it aggregates (review of #1001)", () => {
+    const saved = binding({ values: [{ op: "max", fieldId: "amount" }] });
+    const fieldTypes = tableBindingFieldTypes(orders, saved);
+    expect(fieldTypes).toEqual({ amount: "decimal", currency: "string" });
+    const retyped = orders.fields.map((f) =>
+      f.id === "currency" ? { ...f, type: "integer" as const } : f,
+    );
+    expect(() =>
+      tableModelDefinition(
+        { ...orders, fields: retyped },
+        { ...saved, fieldTypes },
+      ),
+    ).toThrow("table_field_changed");
+  });
+
+  it("reads at most TABLE_BINDING_FIELDS_MAX distinct fields (review of #1001)", () => {
+    const wide: BindableTable = {
+      id: DATASET,
+      name: "Wide",
+      fields: Array.from({ length: 101 }, (_, index) =>
+        field(`f${index}`, "integer"),
+      ),
+    };
+    const reading = (count: number) =>
+      binding({
+        values: [{ op: "count" }],
+        // Groups of 20 fields (a call's most arguments), within the
+        // expression node limit.
+        filter: {
+          kind: "call",
+          fn: "coalesce",
+          args: Array.from({ length: Math.ceil(count / 20) }, (_, group) => ({
+            kind: "call",
+            fn: "coalesce",
+            args: wide.fields
+              .slice(group * 20, Math.min(count, group * 20 + 20))
+              .map((f): DataExpression => ({ kind: "field", fieldId: f.id })),
+          })),
+        },
+      });
+    expect(
+      Object.keys(
+        tableBindingFieldTypes(wide, reading(TABLE_BINDING_FIELDS_MAX)),
+      ),
+    ).toHaveLength(TABLE_BINDING_FIELDS_MAX);
+    expect(() => tableBindingFieldTypes(wide, reading(101))).toThrow(
+      "table_binding_fields_invalid",
+    );
   });
 });

@@ -6,6 +6,7 @@ import {
   SERVICE_STATE_OVERRIDES_MAX,
   SERVICE_STATE_VALUE_MAX,
   SERVICE_STATES,
+  TABLE_BINDING_FIELDS_MAX,
   TABLE_MEASURE_OPS,
   TABLE_MEASURE_VALUES_MAX,
   TIME_GRAINS,
@@ -110,16 +111,14 @@ export const tableMeasureWidgetBindingSchema: z.ZodType<TableMeasureWidgetBindin
     }),
     values: z
       .array(
-        z
-          .strictObject({
-            op: z.enum(TABLE_MEASURE_OPS),
-            /** Absent only for `count`: it counts rows. */
-            fieldId: id.optional(),
-          })
-          .refine((value) => value.op === "count" || value.fieldId, {
-            message: "fieldId is required except for count",
-            path: ["fieldId"],
+        z.union([
+          /** A count of rows, or of a field's values that are not null. */
+          z.strictObject({ op: z.literal("count"), fieldId: id.optional() }),
+          z.strictObject({
+            op: z.enum(TABLE_MEASURE_OPS).exclude(["count"]),
+            fieldId: id,
           }),
+        ]),
       )
       .min(1)
       .max(TABLE_MEASURE_VALUES_MAX),
@@ -136,9 +135,10 @@ export const tableMeasureWidgetBindingSchema: z.ZodType<TableMeasureWidgetBindin
      */
     fieldTypes: z
       .record(id, z.enum(DATA_TYPES))
-      .refine((types) => Object.keys(types).length <= 50, {
-        message: "at most 50 fields",
-      })
+      .refine(
+        (types) => Object.keys(types).length <= TABLE_BINDING_FIELDS_MAX,
+        { message: `at most ${TABLE_BINDING_FIELDS_MAX} fields` },
+      )
       .optional(),
   });
 export const measureWidgetBindingSchema: z.ZodType<MeasureWidgetBinding> =

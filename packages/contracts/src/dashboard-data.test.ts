@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import {
   dashboardDataFilterSchema,
   dashboardDataResponseSchema,
@@ -8,6 +9,7 @@ import {
   itemsWidgetOptionsSchema,
   measureWidgetBindingSchema,
   stateWidgetOptionsSchema,
+  tableMeasureWidgetBindingSchema,
 } from "./dashboard-data.js";
 
 const binding = {
@@ -173,6 +175,49 @@ describe("table-bound measure widget contract (#947)", () => {
       { ...table, fieldTypes: { amount: "money" } },
     ])
       expect(measureWidgetBindingSchema.safeParse(invalid).success).toBe(false);
+  });
+  it("records as many field types as a table can have (review of #1001)", () => {
+    const types = (count: number) =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, index) => [`f${index}`, "integer"]),
+      );
+    expect(
+      measureWidgetBindingSchema.safeParse({ ...table, fieldTypes: types(100) })
+        .success,
+    ).toBe(true);
+    expect(
+      measureWidgetBindingSchema.safeParse({ ...table, fieldTypes: types(101) })
+        .success,
+    ).toBe(false);
+  });
+  it("says in its JSON schema that only a count may omit its field (review of #1001)", () => {
+    const schema = z.toJSONSchema(tableMeasureWidgetBindingSchema, {
+      io: "input",
+    }) as unknown as {
+      properties: {
+        values: {
+          items: {
+            anyOf: Array<{
+              properties: { op: { const?: string; enum?: string[] } };
+              required?: string[];
+            }>;
+          };
+        };
+      };
+    };
+    const branches = schema.properties.values.items.anyOf;
+    expect(
+      branches.map((branch) => [
+        branch.properties.op.const ?? branch.properties.op.enum,
+        branch.required,
+      ]),
+    ).toEqual([
+      ["count", ["op"]],
+      [
+        ["sum", "distinct_count", "avg", "min", "max"],
+        ["op", "fieldId"],
+      ],
+    ]);
   });
   it("maps a shared filter to a model's dimension or a table's field", () => {
     const filter = {

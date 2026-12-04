@@ -7,6 +7,7 @@ import type {
   SemanticModelDefinition,
 } from "./data-model.js";
 import {
+  TABLE_BINDING_FIELDS_MAX,
   TABLE_MEASURE_OPS,
   TABLE_MEASURE_VALUES_MAX,
   tableMeasureIds,
@@ -64,24 +65,56 @@ export function tableBindingFieldIds(
 }
 
 /**
+ * The date field a table binding's period reads: its `dateFieldId`, else
+ * the dataset's reporting field when that is a date.
+ */
+export function tableDateFieldId(
+  table: Pick<BindableTable, "fields" | "reportingFieldId">,
+  binding: Pick<TableMeasureWidgetBinding, "dateFieldId">,
+): string | undefined {
+  if (binding.dateFieldId !== undefined) return binding.dateFieldId;
+  const reporting = table.fields.find(
+    (field) => field.id === table.reportingFieldId,
+  );
+  return reporting?.type === "date" ? reporting.id : undefined;
+}
+
+/**
  * The types of the fields a table binding reads, as it is saved (#947):
- * what `tableModelDefinition` later checks the table's fields against. A
- * field the table does not have is refused (`table_field_not_found`).
+ * what `tableModelDefinition` later checks the table's fields against.
+ * Besides `tableBindingFieldIds`: the currency field each amount it
+ * aggregates reads its currency from, and with `period` (a widget's own
+ * period) the date field the period reads, the dataset's reporting field
+ * when the binding names none. A field the table does not have is refused
+ * (`table_field_not_found`), more than `TABLE_BINDING_FIELDS_MAX` fields
+ * too (`table_binding_fields_invalid`).
  */
 export function tableBindingFieldTypes(
-  table: Pick<BindableTable, "fields">,
+  table: Pick<BindableTable, "fields" | "reportingFieldId">,
   binding: Pick<
     TableMeasureWidgetBinding,
     "values" | "groupBy" | "dateFieldId" | "filter"
   >,
+  options: { period?: boolean } = {},
 ): Record<string, DataType> {
-  return Object.fromEntries(
-    tableBindingFieldIds(binding).map((id) => {
-      const field = table.fields.find((field) => field.id === id);
-      if (!field) dataFail("table_field_not_found", id);
-      return [id, field.type];
-    }),
-  );
+  const fieldOf = (id: string) => {
+    const field = table.fields.find((field) => field.id === id);
+    if (!field) dataFail("table_field_not_found", id);
+    return field;
+  };
+  const ids = new Set(tableBindingFieldIds(binding));
+  for (const value of binding.values) {
+    const currency =
+      value.fieldId === undefined
+        ? undefined
+        : fieldOf(value.fieldId).currencyField;
+    if (currency !== undefined) ids.add(currency);
+  }
+  const date = options.period ? tableDateFieldId(table, binding) : undefined;
+  if (date !== undefined) ids.add(date);
+  if (ids.size > TABLE_BINDING_FIELDS_MAX)
+    dataFail("table_binding_fields_invalid");
+  return Object.fromEntries([...ids].map((id) => [id, fieldOf(id).type]));
 }
 
 /**
@@ -168,12 +201,7 @@ export function tableModelDefinition(
   });
   for (const id of binding.groupBy) field(id);
   for (const id of Object.keys(binding.groupByGrain ?? {})) field(id);
-  const dateFieldId =
-    binding.dateFieldId ??
-    (table.reportingFieldId !== undefined &&
-    fields.get(table.reportingFieldId)?.type === "date"
-      ? table.reportingFieldId
-      : undefined);
+  const dateFieldId = tableDateFieldId(table, binding);
   if (dateFieldId !== undefined && field(dateFieldId).type !== "date")
     dataFail("table_binding_date_field_invalid", dateFieldId);
   const dimensions: ModelDimension[] = table.fields
