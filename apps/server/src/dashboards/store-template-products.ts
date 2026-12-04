@@ -1282,21 +1282,22 @@ export function mappedProducts(
  * A link change applied to the rows of an install's products and mapping
  * tables (#783), pure. Only the rows it concerns change: the mapping rows
  * of the apps it links (merged into the app's first row, other columns
- * kept) and of the products it unlinks, the Products row of each product it
- * makes (merged likewise) and of each product left without any mapping row.
+ * kept) and of the apps it unlinks, and the Products row of each product it
+ * makes (merged likewise). No Products row is ever deleted: one no app
+ * resolves to is listed nowhere (resolveStoreProducts, the preparations).
  * `changed` is false when the tables already hold the change (a repeated
  * request); `conflict` when the change no longer fits them (a new product
- * id taken, an unlinked product gone). A table it leaves alone is answered
- * as the same array. `productBefore` is an app's product before the change.
+ * id taken; an unlinked product whose apps in scope are not exactly the
+ * ones the owner saw). A table it leaves alone is answered as the same
+ * array. `productBefore` is an app's product before the change.
  */
 export function applyLinks(
   productRows: readonly TableRow[],
   mappingRows: readonly TableRow[],
   input: Pick<StoreTemplateLinksRequest, "link" | "unlink">,
   /**
-   * The app keys the owner reviewed (the install's in-scope apps): an
-   * unlink removes only their rows; a connection's rows outside it stay,
-   * and so does the Products row they still reference.
+   * The install's in-scope app keys: a product's members are its apps
+   * among them, the ones the owner saw. Rows of other apps stay.
    */
   scope: ReadonlySet<string>,
 ): {
@@ -1321,6 +1322,15 @@ export function applyLinks(
     const product = text(row.product_id);
     if (product !== null && !named.has(product)) named.set(product, row);
   }
+  /**
+   * A product's apps in scope now, as the owner sees them (the resolver's
+   * rule: an app without a mapping row is its own product).
+   */
+  const members = (productId: string) =>
+    new Set([...scope].filter((key) => productBefore(key) === productId));
+  /** Whether an app in scope still has a mapping row to the product. */
+  const mapped = (productId: string) =>
+    [...scope].some((key) => productOf.get(key) === productId);
   const done =
     input.link.every(
       (product) =>
@@ -1330,13 +1340,7 @@ export function applyLinks(
         [...productOf.values()].filter((id) => id === product.productId)
           .length === product.apps.length &&
         named.get(product.productId)?.product_name === product.name,
-    ) &&
-    input.unlink.every(
-      (id) =>
-        ![...productOf].some(
-          ([key, product]) => product === id && scope.has(key),
-        ),
-    );
+    ) && input.unlink.every((product) => !mapped(product.productId));
   if (done)
     return {
       changed: false,
@@ -1350,18 +1354,23 @@ export function applyLinks(
       (product) =>
         before.has(product.productId) || named.has(product.productId),
     ) ||
-    input.unlink.some(
-      (id) =>
-        ![...productOf].some(
-          ([key, product]) => product === id && scope.has(key),
-        ),
-    );
+    // The apps the owner saw, exactly: one added since (another tab
+    // brought a connection back) or gone is a change to review again.
+    input.unlink.some((product) => {
+      const now = members(product.productId),
+        seen = new Set(product.apps.map(appKeyOf));
+      return now.size !== seen.size || [...seen].some((key) => !now.has(key));
+    });
   const linked = new Map(
     input.link.flatMap((product) =>
       product.apps.map((app) => [appKeyOf(app), product.productId] as const),
     ),
   );
-  const unlinked = new Set(input.unlink);
+  const unlinked = new Set(
+    input.unlink.flatMap((product) =>
+      product.apps.map((app) => `${product.productId}\u0000${appKeyOf(app)}`),
+    ),
+  );
   const firstRow = new Map<string, TableRow>();
   const mapping: TableRow[] = [];
   for (const row of mappingRows) {
@@ -1373,32 +1382,21 @@ export function applyLinks(
     }
     if (
       product !== null &&
-      unlinked.has(product) &&
       key !== null &&
-      scope.has(key)
+      unlinked.has(`${product}\u0000${key}`)
     )
       continue;
     mapping.push(row);
   }
   for (const [key, product] of linked)
     mapping.push({ ...firstRow.get(key), app_key: key, product_id: product });
-  // Referenced after the change as the resolver reads the tables: by a
-  // mapping row, or as the product of an in-scope app without one (its
-  // own key: a Products row may name it).
-  const mappedAfter = mappedProducts(mapping);
-  const after = new Set([
-    ...referenced(mapping),
-    ...[...scope].filter((key) => !mappedAfter.has(key)),
-  ]);
   const made = new Map(
     input.link.map((product) => [product.productId, product.name]),
   );
+  // Only the rows of the products it makes are written; none is deleted.
   const products: TableRow[] = productRows.filter((row) => {
     const product = text(row.product_id);
-    return (
-      product === null ||
-      (!made.has(product) && !(before.has(product) && !after.has(product)))
-    );
+    return product === null || !made.has(product);
   });
   for (const [product, name] of made)
     products.push({

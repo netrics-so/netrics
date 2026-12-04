@@ -454,9 +454,12 @@ export type StoreTemplatePublishResult = z.infer<
  * Linking an install's apps into products (#783), the install wizard's
  * "Link the same product" step after install, as a change of the products
  * and mapping tables: `link` makes new products of apps (an app moves out
- * of the product it was in; a product left without apps goes), `unlink`
- * makes a product's apps their own products again. Every other row stays
- * as it is, other columns of a changed row included. `tables` are the
+ * of the product it was in), `unlink` makes the listed apps of a product
+ * their own products again: their mapping rows go, and only those. A
+ * product whose apps in the install are not exactly the ones listed (one
+ * added since) answers 409 store_links_stale. Products rows are never
+ * deleted: one no app resolves to is not listed anywhere. Every other row
+ * stays as it is, other columns of a changed row included. `tables` are the
  * snapshots the change was made on (StoreTemplateProducts.tables); a table
  * changed since answers 409 store_links_stale, unless it already holds the
  * change (a repeated request). A new product's id is the client's, so a
@@ -477,7 +480,13 @@ export const storeTemplateLinksRequestSchema = z.strictObject({
     .max(100)
     .default([]),
   unlink: z
-    .array(z.string().min(1).max(STORE_PRODUCT_ID_MAX))
+    .array(
+      z.strictObject({
+        productId: z.string().min(1).max(STORE_PRODUCT_ID_MAX),
+        /** The product's apps as the owner saw them. */
+        apps: z.array(app).min(1).max(1000),
+      }),
+    )
     .max(1000)
     .default([]),
 });

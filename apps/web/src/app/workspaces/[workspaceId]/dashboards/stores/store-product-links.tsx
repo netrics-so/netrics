@@ -30,13 +30,15 @@ export const isLinked = (product: Product) =>
 /**
  * A link change made on the tables `products` was read from: new products
  * of apps (`link`, each named after its first app, with the id the client
- * chose, so a retry links the same product) and products to unlink.
- * Nothing else is sent: the other products stay as they are.
+ * chose, so a retry links the same product) and products to unlink, each
+ * with the apps the owner saw in it (a product with others since is
+ * refused, to be reviewed again). Nothing else is sent: the other products
+ * stay as they are.
  */
 export function linkRequest(
   products: StoreTemplateProducts,
   link: readonly { productId: string; apps: readonly App[] }[],
-  unlink: readonly string[] = [],
+  unlink: readonly Pick<Product, "productId" | "apps">[] = [],
 ): StoreTemplateLinksRequest {
   return {
     tables: products.tables,
@@ -45,7 +47,10 @@ export function linkRequest(
       name: apps[0]!.name,
       apps: apps.map(({ connectionId, appId }) => ({ connectionId, appId })),
     })),
-    unlink: [...unlink],
+    unlink: unlink.map(({ productId, apps }) => ({
+      productId,
+      apps: apps.map(({ connectionId, appId }) => ({ connectionId, appId })),
+    })),
   };
 }
 
@@ -194,9 +199,7 @@ export function StoreProductLinks({
                 type="button"
                 disabled={busy || product.notEditable !== null}
                 aria-label={t("unlinkNamed", { name: product.name })}
-                onClick={() =>
-                  void save(linkRequest(products, [], [product.productId]))
-                }
+                onClick={() => void save(linkRequest(products, [], [product]))}
               >
                 {t("unlink")}
               </button>

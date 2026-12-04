@@ -987,20 +987,27 @@ describe("linking apps into products (#783)", { timeout: 20_000 }, () => {
     expect(
       next.products.find((product) => product.productId === moved),
     ).toMatchObject({ pricing: "paid" });
-    // Unlinking the group: its last app is its own product again.
+    // Unlinking the group: its last app is its own product again. Its
+    // Products row stays (no row is deleted); no app resolves to it, so it
+    // is listed nowhere.
     const unlinked = await t.service().link(t.by, t.request, {
       tables: next.tables,
       link: [],
-      unlink: [group],
+      unlink: [{ productId: group, apps: [t.app(t.ios, "1")] }],
     });
     expect(
       unlinked.products.find((product) => product.productId === group),
     ).toBeUndefined();
     expect(
-      (await t.table(t.productDatasetId)).some(
+      (await t.table(t.mappingDatasetId)).some(
         (row) => row.product_id === group,
       ),
     ).toBe(false);
+    expect(
+      (await t.table(t.productDatasetId)).some(
+        (row) => row.product_id === group,
+      ),
+    ).toBe(true);
   });
 
   it("leaves products it does not change alone, whatever their names", async () => {
@@ -1329,7 +1336,7 @@ describe(
       await t.service.link(t.by, t.request, {
         tables: read.tables,
         link: [],
-        unlink: [group],
+        unlink: [{ productId: group, apps: t.focus(group).apps }],
       });
       const mapping = await t.table(t.installed.mappingDatasetId);
       expect(mapping).toEqual([{ app_key: outside, product_id: group }]);
@@ -1378,7 +1385,15 @@ describe(
       const unlinked = await t.service.link(t.by, t.request, {
         tables: read.tables,
         link: [],
-        unlink: [ios],
+        unlink: [
+          {
+            productId: ios,
+            apps: [
+              { connectionId: t.ios, appId: "1" },
+              { connectionId: t.play, appId: "com.focus" },
+            ],
+          },
+        ],
       });
       // iOS Focus is still that product (its own key): its row stays.
       expect(await t.table(t.installed.productDatasetId)).toContainEqual({
@@ -1389,6 +1404,40 @@ describe(
         name: "Focus (named)",
         apps: [expect.objectContaining({ appId: "1" })],
       });
+    });
+
+    it("unlinks only the apps the owner saw, and asks again when one was added", async () => {
+      const t = await small();
+      const group = "product:" + randomUUID();
+      let read = await t.service.read(t.by, t.request);
+      read = await t.service.link(t.by, t.request, {
+        tables: read.tables,
+        link: [t.focus(group)],
+        unlink: [],
+      });
+      const seen = read.products.find((p) => p.productId === group)!.apps;
+      // Another tab adds Notes to the product meanwhile.
+      await t.addRows(t.installed.mappingDatasetId, [
+        { app_key: t.play + ":com.notes", product_id: group },
+      ]);
+      // On the current tables, but with the apps the owner saw: refused.
+      const current = await t.service.read(t.by, t.request);
+      await expect(
+        t.service.link(t.by, t.request, {
+          tables: current.tables,
+          link: [],
+          unlink: [
+            {
+              productId: group,
+              apps: seen.map(({ connectionId, appId }) => ({
+                connectionId,
+                appId,
+              })),
+            },
+          ],
+        }),
+      ).rejects.toMatchObject({ code: "store_links_stale", status: 409 });
+      expect(await t.table(t.installed.mappingDatasetId)).toHaveLength(3);
     });
 
     it("leaves the app alone while the dashboard on the screens is fixed to it", async () => {

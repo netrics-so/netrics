@@ -124,10 +124,19 @@ describe("linking the same product on the install page (#783)", () => {
       ],
       unlink: [],
     });
-    expect(linkRequest(products, [], ["product:focus"])).toEqual({
+    // Unlinking names the apps the owner saw in the product.
+    expect(linkRequest(products, [], [products.products[0]!])).toEqual({
       tables: { products: PRODUCTS_TABLE, mapping: MAPPING_TABLE },
       link: [],
-      unlink: ["product:focus"],
+      unlink: [
+        {
+          productId: "product:focus",
+          apps: [
+            { connectionId: APPLE, appId: "1" },
+            { connectionId: PLAY, appId: "com.focus" },
+          ],
+        },
+      ],
     });
   });
 
