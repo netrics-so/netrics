@@ -108411,6 +108411,11 @@
                               }
                             ]
                           },
+                          "logo": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 32768
+                          },
                           "metrics": {
                             "type": "array",
                             "items": {

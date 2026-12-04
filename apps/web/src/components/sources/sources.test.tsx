@@ -136,6 +136,33 @@ describe("ConnectedStrip", () => {
     expect(html).not.toContain("<img");
   });
 
+  it("shows a connector's logo where it has one, the tile otherwise (#965)", () => {
+    const logo =
+      '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>';
+    const connectors = CONNECTORS.map((connector) =>
+      connector.id === "vercel" ? { ...connector, logo } : connector,
+    );
+    const withLogo = renderI18n(
+      <ConnectedStrip
+        workspaceId="w"
+        connections={CONNECTIONS}
+        connectors={connectors}
+        now={NOW}
+      />,
+    );
+    const images = withLogo.match(/<img [^>]*>/g) ?? [];
+    expect(images).toHaveLength(1);
+    expect(images[0]).toContain(
+      `src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(logo)}"`,
+    );
+    expect(images[0]).toContain('alt=""');
+    expect(withLogo).toContain("connector-icon--logo");
+    // Vercel's tile gives way to the logo; the others keep theirs.
+    expect(withLogo).not.toContain("background:#000000");
+    expect(withLogo).toContain("background:#4285f4");
+    expect(withLogo).toMatch(/connector-icon--small"[^>]*>AS</);
+  });
+
   it("speaks German", () => {
     const de = renderI18n(
       <ConnectedStrip
@@ -235,6 +262,41 @@ describe("ConnectorCatalogue", () => {
     });
     expect(pick).toContain('href="/workspaces/w/custom-apis/new"');
     expect(pick).toContain('href="/workspaces/w/custom-apis"');
+  });
+
+  it("shows logos on the cards that have one, initials otherwise (#965)", () => {
+    const logo =
+      '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>';
+    const html = render({
+      connectors: CONNECTORS.map((connector) =>
+        connector.id === "google-search-console"
+          ? { ...connector, logo }
+          : connector,
+      ),
+    });
+    expect(html.match(/<img [^>]*>/g)).toHaveLength(1);
+    expect(html).toMatch(
+      /connector-icon--large connector-icon--logo"[^>]*><img [^>]*src="data:image\/svg\+xml/,
+    );
+    expect(html).toMatch(/connector-icon--large"[^>]*>VW</);
+    // Custom API keeps its neutral tile.
+    expect(html).toMatch(/background:var\(--chip\)[^>]*>CA</);
+    expect(render()).not.toContain("<img");
+  });
+
+  it("offers Add another next to Fix when a connection is broken (#966)", () => {
+    const html = render();
+    const card = html.slice(
+      html.indexOf("<h3>App Store Connect</h3>"),
+      html.indexOf("</article>", html.indexOf("<h3>App Store Connect</h3>")),
+    );
+    expect(card).toMatch(/catalogue-cta--fix[^>]*>Fix</);
+    expect(card).toContain(
+      'href="/workspaces/w/connections/new?connector=app-store-connect"',
+    );
+    expect(card).toMatch(
+      /aria-label="Add another App Store Connect connection"[^>]*>Add another</,
+    );
   });
 
   it("shows the card without actions to viewers", () => {

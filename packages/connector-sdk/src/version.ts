@@ -47,7 +47,9 @@ import { satisfiesRange } from "./semver.js";
 // from choices listed per resource (#891).
 // 0.2.25: optional Resource.domains, the web domains a discovered resource
 // answers on or names as its own (#987).
-export const SDK_VERSION = "0.2.25";
+// 0.2.26: the optional manifest field logo, a static SVG the host shows in
+// place of the initials tile (#965).
+export const SDK_VERSION = "0.2.26";
 
 /**
  * Validates a manifest against the contract schema and verifies that its

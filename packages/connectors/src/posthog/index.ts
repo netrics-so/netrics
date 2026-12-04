@@ -9,6 +9,7 @@ import type {
   SyncResult,
 } from "@netrics/connector-sdk";
 
+import { POSTHOG_LOGO } from "../logos/index.js";
 import {
   EU_HOST,
   PostHogApiError,
@@ -177,10 +178,11 @@ export const posthogManifest: ConnectorManifest = {
   id: "posthog",
   version: "0.1.0",
   // 0.2.21: per-request `timeoutMs` (#888, #901 item 1); 0.2.24: the
-  // insight picker, `configOptions` (#891).
-  sdkVersion: "^0.2.24",
+  // insight picker, `configOptions` (#891); 0.2.26: `logo` (#965).
+  sdkVersion: "^0.2.26",
   category: "web",
   brandColor: "#1d4aff",
+  logo: POSTHOG_LOGO,
   name: "PostHog",
   description:
     "Events, pageviews and active users per day from PostHog, per project, and the results of saved insights you choose.",

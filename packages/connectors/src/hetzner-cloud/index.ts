@@ -10,6 +10,7 @@ import {
   type SyncResult,
 } from "@netrics/connector-sdk";
 
+import { HETZNER_CLOUD_LOGO } from "../logos/index.js";
 import {
   CHECK_MAX_WAIT_MS,
   HETZNER_HOST,
@@ -171,10 +172,12 @@ export const hetznerCloudManifest: ConnectorManifest = {
   id: "hetzner-cloud",
   version: "0.1.0",
   // 0.2.21: per-request `timeoutMs` (#901 item 1); 0.2.22: the stored
-  // `previousCursor` a fresh backfill carries its last run from (#893, #914).
-  sdkVersion: "^0.2.22",
+  // `previousCursor` a fresh backfill carries its last run from (#893, #914);
+  // 0.2.26: `logo` (#965).
+  sdkVersion: "^0.2.26",
   category: "other",
   brandColor: "#d50c2d",
+  logo: HETZNER_CLOUD_LOGO,
   name: "Hetzner Cloud",
   description:
     "The state of every server, CPU, network and disk per hour, and an estimate of the monthly cost from a Hetzner Cloud project.",

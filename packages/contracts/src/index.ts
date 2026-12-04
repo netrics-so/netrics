@@ -572,6 +572,12 @@ export const connectorCatalogEntrySchema = z.object({
     .regex(/^#[0-9a-fA-F]{6}$/)
     .nullable(),
   /**
+   * The provider's logo (#965): one static SVG document for a light
+   * background, checked when the manifest loads (SDK 0.2.26, `logo`).
+   * Shown as an image in place of the initials tile; absent without one.
+   */
+  logo: z.string().min(1).max(32_768).optional(),
+  /**
    * The metrics a dashboard can show (helpers left out), in manifest order,
    * named in the caller's language: the catalogue's metric chips.
    */

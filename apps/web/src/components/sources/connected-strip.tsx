@@ -59,6 +59,7 @@ export function ConnectedStrip({
               <ConnectorIcon
                 name={connector?.name ?? connection.connectorName}
                 brandColor={connector?.brandColor ?? null}
+                logo={connector?.logo}
                 size="small"
               />
               <span className="source-chip-text">
