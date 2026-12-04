@@ -16,6 +16,10 @@ import {
   type CustomApiVersionHistory,
   type CustomApiVersionResponse,
   IMAGE_NAME_HEADER,
+  storeTemplateDraftsImpactSchema,
+  storeTemplatePublishRequestSchema,
+  type StoreTemplateDraftsImpact,
+  type StoreTemplatePublishRequest,
   storeTemplateApplyRequestSchema,
   storeTemplateCopyRequestSchema,
   storeTemplateDashboardErrorSchema,
@@ -23,6 +27,8 @@ import {
   storeTemplateOptionsSchema,
   storeTemplatePlanSchema,
   storeTemplateProductsRequestSchema,
+  storeTemplateLinksRequestSchema,
+  storeTemplatePublishResultSchema,
   storeTemplateProductsSchema,
   storeTemplateRequestSchema,
   storeTemplateResultSchema,
@@ -31,6 +37,8 @@ import {
   storeTemplateUpdateSchema,
   type StoreTemplateProducts,
   type StoreTemplateProductsRequest,
+  type StoreTemplateLinksRequest,
+  type StoreTemplatePublishResult,
   type StoreTemplateScope,
   type StoreTemplateScopeRequest,
   type StoreTemplateApplyRequest,
@@ -2024,6 +2032,57 @@ export function changeStoreTemplateScope(
     "PUT",
     `${storesPath(workspaceId)}/installs/${requestId}/scope`,
     storeTemplateScopeRequestSchema.parse(body),
+  );
+}
+/**
+ * Links the install's apps into products (#783): the products that group
+ * apps, as the mapping table should hold them; answers the products.
+ */
+export function linkStoreTemplateProducts(
+  workspaceId: string,
+  requestId: string,
+  body: StoreTemplateLinksRequest,
+): Promise<StoreTemplateProducts> {
+  return browserSend(
+    storeTemplateProductsSchema,
+    "PUT",
+    `${storesPath(workspaceId)}/installs/${requestId}/links`,
+    storeTemplateLinksRequestSchema.parse(body),
+  );
+}
+/**
+ * What depends on an applied update's unpublished drafts, each once (#783),
+ * read on the server against one graph.
+ */
+export function readStoreTemplateDraftsImpact(
+  workspaceId: string,
+  requestId: string,
+  updateId: string,
+  template: TemplateKind = "stores",
+): Promise<StoreTemplateDraftsImpact> {
+  return browserSend(
+    storeTemplateDraftsImpactSchema,
+    "GET",
+    `${storesPath(workspaceId, template)}/installs/${requestId}/updates/${updateId}/impact`,
+  );
+}
+/**
+ * Publishes an applied update's data drafts in order (#783), at the
+ * versions whose impact was confirmed, stopping at the first that fails
+ * (`failed`; store_update_draft_changed for a draft edited since).
+ */
+export function publishStoreTemplateDrafts(
+  workspaceId: string,
+  requestId: string,
+  updateId: string,
+  body: StoreTemplatePublishRequest,
+  template: TemplateKind = "stores",
+): Promise<StoreTemplatePublishResult> {
+  return browserSend(
+    storeTemplatePublishResultSchema,
+    "POST",
+    `${storesPath(workspaceId, template)}/installs/${requestId}/updates/${updateId}/publish`,
+    storeTemplatePublishRequestSchema.parse(body),
   );
 }
 /** Closes an applied update; its drafts stay as ordinary drafts. */

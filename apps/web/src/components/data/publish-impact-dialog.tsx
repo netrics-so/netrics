@@ -28,16 +28,22 @@ export interface ImpactCheck {
 /**
  * The publish confirmation's state: `ask(load)` opens the dialog while
  * `load` runs and settles true on Publish, false on Cancel (or Escape).
+ * With `requireImpact` (#783: publishing an update's drafts at the versions
+ * the impact was read for) Publish waits until the impact has loaded, and
+ * a failed load offers to try again, never to publish.
  */
-export function useImpactConfirmation(name: string) {
+export function useImpactConfirmation(
+  name: string,
+  options: { requireImpact?: boolean } = {},
+) {
   const [state, setState] = useState<{
     impact: DataImpact | "loading" | "failed";
     changedWidgetIds: ReadonlySet<string>;
     resolve: (confirmed: boolean) => void;
+    retry: () => void;
   } | null>(null);
   const ask = (load: () => Promise<ImpactCheck>) =>
     new Promise<boolean>((resolve) => {
-      setState({ impact: "loading", changedWidgetIds: new Set(), resolve });
       const settle = (next: {
         impact: DataImpact | "failed";
         changedWidgetIds?: readonly string[];
@@ -51,6 +57,20 @@ export function useImpactConfirmation(name: string) {
               }
             : current,
         );
+      const run = () => {
+        setState((current) =>
+          current?.resolve === resolve
+            ? { ...current, impact: "loading" }
+            : current,
+        );
+        load().then(settle, () => settle({ impact: "failed" }));
+      };
+      setState({
+        impact: "loading",
+        changedWidgetIds: new Set(),
+        resolve,
+        retry: run,
+      });
       load().then(settle, () => settle({ impact: "failed" }));
     });
   const answer = (confirmed: boolean) => {
@@ -64,6 +84,9 @@ export function useImpactConfirmation(name: string) {
       changedWidgetIds={state.changedWidgetIds}
       onConfirm={() => answer(true)}
       onCancel={() => answer(false)}
+      {...(options.requireImpact
+        ? { requireImpact: true, onRetry: state.retry }
+        : {})}
     />
   ) : null;
   return { ask, dialog };
@@ -80,12 +103,17 @@ export function PublishImpactDialog({
   changedWidgetIds = new Set(),
   onConfirm,
   onCancel,
+  requireImpact = false,
+  onRetry,
 }: {
   name: string;
   impact: DataImpact | "loading" | "failed";
   changedWidgetIds?: ReadonlySet<string>;
   onConfirm: () => void;
   onCancel: () => void;
+  /** Publish only once the impact has loaded (#783); a failure retries. */
+  requireImpact?: boolean;
+  onRetry?: () => void;
 }) {
   const t = useT("data.impact");
   const titleId = useId();
@@ -111,15 +139,25 @@ export function PublishImpactDialog({
         </p>
       ) : impact === "failed" ? (
         <p role="alert" className="notice">
-          {t("failed")}
+          {requireImpact ? t("failedRequired") : t("failed")}
         </p>
       ) : (
         <ImpactList impact={impact} changedWidgetIds={changedWidgetIds} />
       )}
       <div className="actions">
-        <button type="button" className="primary" onClick={onConfirm}>
+        <button
+          type="button"
+          className="primary"
+          onClick={onConfirm}
+          disabled={requireImpact && typeof impact === "string"}
+        >
           {t("confirm")}
         </button>
+        {requireImpact && impact === "failed" && onRetry ? (
+          <button type="button" onClick={onRetry}>
+            {t("retry")}
+          </button>
+        ) : null}
         <button type="button" onClick={onCancel}>
           {t("cancel")}
         </button>

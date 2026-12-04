@@ -1,6 +1,23 @@
 import { describe, expect, it } from "vitest";
 
-import { scopeNeedsUpdateFirst, type StoreInstall } from "./store-updates";
+import {
+  scopeNeedsUpdateFirst,
+  versionLine,
+  type StoreInstall,
+} from "./store-updates";
+
+describe("the versions an update page names (#783)", () => {
+  it("names an applied update's own versions", () => {
+    const install = { templateVersion: 5, latestVersion: 5 };
+    expect(versionLine(install, { fromVersion: 4, toVersion: 5 })).toEqual({
+      from: 4,
+      to: 5,
+    });
+    expect(versionLine({ templateVersion: 4, latestVersion: 5 }, null)).toEqual(
+      { from: 4, to: 5 },
+    );
+  });
+});
 
 const install = (values: Partial<StoreInstall>): StoreInstall => ({
   requestId: "00000000-0000-4000-8000-0000000000f1",

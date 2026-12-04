@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { SemanticModelDefinition } from "@netrics/domain";
 import {
   collectDataImpact,
+  mergeDataImpacts,
   redactDataImpact,
   type ImpactGraph,
 } from "./impact.js";
@@ -400,5 +401,72 @@ describe("redactDataImpact", () => {
       ...full,
       hidden: { preparations: 0, models: 0, dashboards: 0, screens: 0 },
     });
+  });
+});
+
+describe("one impact for several drafts (#783)", () => {
+  it("lists each dependent once, without the drafts, and counts hidden ones once", () => {
+    const widget = (id: string) => ({ id, type: "metric", title: null });
+    const base = {
+      measures: [],
+      changedMeasureIds: null,
+    };
+    const merged = mergeDataImpacts(
+      [
+        {
+          ...base,
+          target: { kind: "model", id: M1 },
+          preparations: [],
+          models: [],
+          dashboards: [
+            { id: D1, name: "Apps", widgets: [widget(W1)], viaFilter: false },
+          ],
+          screens: [{ id: LOBBY, name: "Lobby", dashboardId: D1 }],
+        },
+        {
+          ...base,
+          target: { kind: "preparation", id: P },
+          preparations: [{ id: Q, name: "Append" }],
+          models: [
+            {
+              id: M1,
+              name: "Downloads",
+              publishedVersion: 1,
+              pinnedVersion: 1,
+            },
+          ],
+          dashboards: [
+            {
+              id: D1,
+              name: "Apps",
+              widgets: [widget(W1), widget(W2)],
+              viaFilter: false,
+            },
+          ],
+          screens: [{ id: LOBBY, name: "Lobby", dashboardId: D1 }],
+        },
+      ],
+      new Set([P, M1]),
+    );
+    // A model is published too: its screens change at once, no "only
+    // after the model is published again" note (preparation target).
+    expect(merged.target).toEqual({ kind: "model", id: M1 });
+    expect(merged.models).toEqual([]);
+    expect(merged.preparations).toEqual([{ id: Q, name: "Append" }]);
+    expect(merged.dashboards).toEqual([
+      {
+        id: D1,
+        name: "Apps",
+        widgets: [widget(W1), widget(W2)],
+        viaFilter: false,
+      },
+    ]);
+    expect(
+      redactDataImpact(merged, {
+        data: true,
+        dashboards: false,
+        screens: false,
+      }).hidden,
+    ).toEqual({ preparations: 0, models: 0, dashboards: 1, screens: 1 });
   });
 });

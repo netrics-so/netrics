@@ -25,6 +25,9 @@ export const dataDe: Catalog<typeof dataEn> = {
       viaFilter: "Über einen gemeinsamen Filter",
       untitledWidget: "Widget ohne Titel",
       changed: "Geändert",
+      failedRequired:
+        "Was das verwendet, konnte nicht geprüft werden, daher kann es hier noch nicht veröffentlicht werden. Versuche es erneut.",
+      retry: "Erneut versuchen",
       confirm: "Veröffentlichen",
       cancel: "Abbrechen",
     },

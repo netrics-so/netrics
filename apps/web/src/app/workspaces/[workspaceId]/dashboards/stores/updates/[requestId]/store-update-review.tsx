@@ -6,11 +6,13 @@ import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 
 import type {
   StoreTemplatePlan,
+  StoreTemplatePublishResult,
   StoreTemplateUpdate,
 } from "@netrics/contracts";
 import type { Locale } from "@netrics/domain";
 
 import { useConfirmation, type Question } from "@/components/confirm-dialog";
+import { useImpactConfirmation } from "@/components/data/publish-impact-dialog";
 import { StoreUpdateSummary } from "@/components/store-update-summary";
 import {
   ApiError,
@@ -19,6 +21,8 @@ import {
   closeStoreTemplateUpdate,
   createStoreTemplateCopy,
   getStoreTemplatePlan,
+  publishStoreTemplateDrafts,
+  readStoreTemplateDraftsImpact,
   readStoreTemplateInstalls,
   swapBackStoreTemplateDashboard,
   swapStoreTemplateDashboard,
@@ -36,9 +40,11 @@ import {
   needsDecision,
   progressStep,
   recordChanges,
+  removalGroups,
   screensOn,
   stageOf,
   swapState,
+  versionLine,
   whyAsked,
   widgetNames,
   type Choice,
@@ -70,6 +76,7 @@ export function StoreUpdateReview({
   dashboardNames,
   canCopy,
   canSwap,
+  canPublish = false,
   template = "stores",
 }: {
   workspaceId: string;
@@ -84,6 +91,8 @@ export function StoreUpdateReview({
   canCopy: boolean;
   /** dashboards:update and devices:manage */
   canSwap: boolean;
+  /** data:publish: the drafts can be published from here in one step. */
+  canPublish?: boolean;
 }) {
   const t = useT("storeUpdate"),
     locale = useLocale(),
@@ -96,6 +105,7 @@ export function StoreUpdateReview({
     [error, setError] = useState<string | null>(null),
     [pending, setPending] = useState<string | null>(null),
     [problem, setProblem] = useState<Problem | null>(null),
+    [publishFailure, setPublishFailure] = useState<PublishFailure | null>(null),
     [announcement, setAnnouncement] = useState<Announcement | null>(null);
   // After a step succeeds, focus moves to the progress, which announces it.
   const focusTarget = useRef<HTMLDivElement>(null);
@@ -105,6 +115,13 @@ export function StoreUpdateReview({
   const stage = stageOf(install);
   const requestId = install.requestId;
   const confirmation = useConfirmation();
+  const unpublishedDrafts = (
+    install.openUpdate ?? install.lastUpdate
+  )?.drafts.filter((draft) => !draft.published);
+  const impactConfirmation = useImpactConfirmation(
+    t("progress.publishAllName", { count: unpublishedDrafts?.length ?? 0 }),
+    { requireImpact: true },
+  );
 
   async function reloadInstall() {
     const { installs } = await readStoreTemplateInstalls(workspaceId, template);
@@ -153,6 +170,20 @@ export function StoreUpdateReview({
         setPlan(null);
         await reloadInstall().catch(() => {});
         setAnnouncement("applied");
+        // Nothing to publish (an update for linked apps changes the
+        // dashboard only): the updated copy is made right away (#783).
+        const applied = result.update;
+        if (canCopy)
+          for (const entry of applied.dashboards.filter((e) => e.ready))
+            await act(entry.key, "copy", () =>
+              createStoreTemplateCopy(
+                workspaceId,
+                applied.id,
+                entry.key,
+                {},
+                template,
+              ),
+            );
       }
     } catch (failure) {
       if (failure instanceof ApiError && failure.code === "store_update_open")
@@ -189,6 +220,7 @@ export function StoreUpdateReview({
     setPending(`${action}:${key}`);
     setProblem(null);
     setError(null);
+    setPublishFailure(null);
     setAnnouncement(null);
     try {
       await run();
@@ -211,8 +243,77 @@ export function StoreUpdateReview({
       setPending(null);
     }
   }
+  /**
+   * "Publish all in order" (#783): one look at what depends on the drafts,
+   * then every draft published in order on the server, stopping at the
+   * first that fails; once all are published, the updated copies are made.
+   */
+  async function publishAll() {
+    const open = install.openUpdate;
+    if (!open) return;
+    // One read on the server, against one graph, for all the drafts, with
+    // the versions it was read for: only those are published.
+    let versions: { recordId: string; version: number }[] | null = null;
+    // Publish is enabled only once the impact and its versions have loaded
+    // (requireImpact): what is published is what was shown.
+    const confirmed = await impactConfirmation.ask(async () => {
+      const read = await readStoreTemplateDraftsImpact(
+        workspaceId,
+        requestId,
+        open.id,
+        template,
+      );
+      versions = read.versions;
+      return { impact: read.impact };
+    });
+    if (!confirmed || versions === null) return;
+    setPending("publishAll");
+    setProblem(null);
+    setError(null);
+    setPublishFailure(null);
+    setAnnouncement(null);
+    let result;
+    try {
+      result = await publishStoreTemplateDrafts(
+        workspaceId,
+        requestId,
+        open.id,
+        { versions },
+        template,
+      );
+    } catch (failure) {
+      setError(apiErrorMessage(failure, locale));
+      setPending(null);
+      return;
+    }
+    setPending(null);
+    // What was published shows at once, whatever follows (a copy refused).
+    setInstall((current) => ({
+      ...current,
+      openUpdate: result.update,
+      lastUpdate: result.update,
+    }));
+    if (result.failed) {
+      setPublishFailure(result.failed);
+      await reloadInstall().catch(() => {});
+      return;
+    }
+    const ready = canCopy
+      ? result.update.dashboards.filter((entry) => entry.ready)
+      : [];
+    if (!ready.length) {
+      await reloadInstall().catch(() => {});
+      setAnnouncement("published");
+      return;
+    }
+    for (const entry of ready)
+      await act(entry.key, "copy", () =>
+        createStoreTemplateCopy(workspaceId, open.id, entry.key, {}, template),
+      );
+  }
   const update = install.openUpdate ?? install.lastUpdate;
   const actions: DashboardActions = {
+    publishAll: () => void publishAll(),
     copy: (key, options) =>
       void act(key, "copy", () =>
         createStoreTemplateCopy(
@@ -259,17 +360,16 @@ export function StoreUpdateReview({
   if (stage === "unavailable")
     return <p className="notice">{t("unavailable")}</p>;
   if (stage === "upToDate") return <p className="notice">{t("upToDate")}</p>;
+  const versions = versionLine(install, stage === "review" ? null : update);
   return (
     <div className="store-update">
       {confirmation.dialog}
+      {impactConfirmation.dialog}
       <p className="store-update-versions muted">
-        {!install.newerVersion
+        {versions.from === versions.to
           ? // The same version, rebuilt for changed apps (#709).
-            t("appsChanged", { version: install.latestVersion })
-          : t("versions", {
-              from: install.templateVersion,
-              to: install.latestVersion,
-            })}
+            t("appsChanged", { version: versions.to })
+          : t("versions", versions)}
       </p>
       {error ? (
         <p className="error" role="alert">
@@ -280,23 +380,6 @@ export function StoreUpdateReview({
         <div ref={focusTarget} tabIndex={-1} className="store-update-focus">
           <StatusLine announcement={announcement} />
           <Steps current={1} />
-          {install.lastUpdate &&
-          install.lastUpdate.dashboards.some(
-            (entry) => entry.swappedAt !== null,
-          ) ? (
-            <ProgressView
-              workspaceId={workspaceId}
-              update={install.lastUpdate}
-              screens={screens}
-              dashboardNames={dashboardNames}
-              canCopy={canCopy}
-              canSwap={canSwap}
-              pending={pending}
-              problem={problem}
-              actions={actions}
-              previous
-            />
-          ) : null}
           {plan ? (
             <ReviewView
               plan={plan}
@@ -319,6 +402,28 @@ export function StoreUpdateReview({
           ) : (
             <p className="muted">{t("loading")}</p>
           )}
+          {install.lastUpdate &&
+          install.lastUpdate.dashboards.some(
+            (entry) => entry.swappedAt !== null,
+          ) ? (
+            // The previous update's finished steps never stand above the
+            // new review (#783): only its switch back, behind a disclosure.
+            <details className="store-update-previous">
+              <summary>{t("previousUpdate")}</summary>
+              <ProgressView
+                workspaceId={workspaceId}
+                update={install.lastUpdate}
+                screens={screens}
+                dashboardNames={dashboardNames}
+                canCopy={canCopy}
+                canSwap={canSwap}
+                pending={pending}
+                problem={problem}
+                actions={actions}
+                previous
+              />
+            </details>
+          ) : null}
         </div>
       ) : update ? (
         <ProgressView
@@ -330,8 +435,10 @@ export function StoreUpdateReview({
           dashboardNames={dashboardNames}
           canCopy={canCopy}
           canSwap={canSwap}
+          canPublish={canPublish}
           pending={pending}
           problem={problem}
+          publishFailure={publishFailure}
           actions={actions}
           closable={stage === "progress"}
         />
@@ -401,23 +508,30 @@ export function ReviewView({
   // In a change of apps a removed connection's preparation is one
   // acknowledgement, counted once (RecordRemoval).
   const whole = scopeChange ? plan.records.filter(isWholeRemoval) : [];
-  const inWhole = new Set(
-    whole.flatMap((record) => record.items.map((item) => item.ref)),
-  );
-  const missingRefs = missingDecisions(plan, decisions);
-  const missing = [
-    ...missingRefs.filter((ref) => !inWhole.has(ref)),
-    ...whole
-      .filter((record) =>
-        record.items.some((item) => missingRefs.includes(item.ref)),
-      )
-      .map((record) => record.key),
-  ];
-  const asked =
-    plan.records
+  const missingRefs = new Set(missingDecisions(plan, decisions));
+  // What the customer decides, once each: a conflicting item, a removal
+  // (a slide with its widgets, #783), a removed connection's preparation.
+  const removals = plan.records
+    .filter((record) => !whole.includes(record))
+    .flatMap(removalGroups);
+  const units = [
+    ...plan.records
+      .filter((record) => !whole.includes(record))
       .flatMap((record) => record.items)
-      .filter((item) => needsDecision(item) && !inWhole.has(item.ref)).length +
-    whole.length;
+      .filter((item) => item.outcome === "choose")
+      .map((item) => [item.ref]),
+    ...removals.map((group) => group.members.map((item) => item.ref)),
+    ...whole.map((record) => record.items.map((item) => item.ref)),
+  ];
+  const missing = units.filter((refs) =>
+    refs.some((ref) => missingRefs.has(ref)),
+  );
+  const asked = units.length;
+  /** "Remove all suggested" / "Keep all" (#783). */
+  const decideAll = (choice: "remove" | "keep") => {
+    for (const group of removals)
+      for (const item of group.members) onDecide(item.ref, choice);
+  };
   const scope = plan.records.reduce(
     (count, record) => count + groupItems(record).scope,
     0,
@@ -438,6 +552,31 @@ export function ReviewView({
         <p className="notice warning" role="status">
           {t("reloaded")}
         </p>
+      ) : null}
+      {removals.length > 1 ? (
+        <div
+          className="actions store-update-bulk"
+          role="group"
+          aria-label={t("bulk.label", { count: removals.length })}
+        >
+          <span className="muted">
+            {t("bulk.label", { count: removals.length })}
+          </span>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => decideAll("remove")}
+          >
+            {t("bulk.removeAll")}
+          </button>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => decideAll("keep")}
+          >
+            {t("bulk.keepAll")}
+          </button>
+        </div>
       ) : null}
       {plan.records.map((record) => (
         <RecordReview
@@ -538,17 +677,26 @@ function RecordReview({
       ) : null}
       {groups.removal.length ? (
         <ItemGroup title={t("groups.removal")}>
-          {groups.removal.map((item) => (
+          {removalGroups(record).map(({ lead, members }) => (
             <Decision
-              key={item.ref}
-              item={item}
+              key={lead.ref}
+              item={lead}
+              members={members}
               plan={plan}
               choices={[
                 ["remove", t("remove")],
                 ["keep", t("keep")],
               ]}
-              value={decisions[item.ref]}
-              onDecide={onDecide}
+              value={
+                members.every(
+                  (member) => decisions[member.ref] === decisions[lead.ref],
+                )
+                  ? decisions[lead.ref]
+                  : undefined
+              }
+              onDecide={(_, choice) => {
+                for (const member of members) onDecide(member.ref, choice);
+              }}
             />
           ))}
         </ItemGroup>
@@ -711,19 +859,27 @@ function ItemGroup({
 
 function Decision({
   item,
+  members = [item],
   plan,
   choices,
   value,
   onDecide,
 }: {
   item: PlanItem;
+  /**
+   * The items the choice applies to: a slide's widgets with the slide
+   * (#783), named under it. The item itself by default.
+   */
+  members?: PlanItem[];
   plan: StoreTemplatePlan;
   choices: [Choice, string][];
   value: Choice | undefined;
   onDecide: (ref: string, choice: Choice) => void;
 }) {
-  const t = useT("storeUpdate");
+  const t = useT("storeUpdate"),
+    locale = useLocale();
   const describe = useDescribe();
+  const along = members.filter((member) => member !== item);
   const why = whyAsked(item, plan);
   const ours =
     item.current === undefined
@@ -746,6 +902,20 @@ function Decision({
               : t("why.removedDatasetUnknown")
             : t(`why.${why.kind}`)}
         </p>
+        {along.length ? (
+          <p className="muted">
+            {t("withWidgets", {
+              count: along.length,
+              names: new Intl.ListFormat(locale, {
+                type: "conjunction",
+              }).format(
+                along.map((member) =>
+                  describe(itemSubject(member.ref, itemValue(member))),
+                ),
+              ),
+            })}
+          </p>
+        ) : null}
         {item.outcome === "choose" && ours !== theirs ? (
           <ul className="store-update-values">
             <li>{t("templateValue", { text: theirs })}</li>
@@ -871,7 +1041,8 @@ function useDescribe() {
 }
 
 /** A step that succeeded, announced to the customer. */
-type Announcement = "applied" | "copy" | "swap" | "swapBack" | "close";
+type Announcement =
+  "applied" | "published" | "copy" | "swap" | "swapBack" | "close";
 
 /** Always present, so screen readers announce the text once it is filled. */
 function StatusLine({ announcement }: { announcement: Announcement | null }) {
@@ -947,7 +1118,11 @@ type Problem = {
   /** Widget names of a store_update_unmergeable. */
   names: string[];
 };
+/** The draft "Publish all in order" stopped at (#783). */
+type PublishFailure = NonNullable<StoreTemplatePublishResult["failed"]>;
 type DashboardActions = {
+  /** Publishes every draft in order, after one impact confirmation. */
+  publishAll: () => void;
   copy: (
     key: string,
     options?: { replace?: boolean; discardCopyEdits?: boolean },
@@ -968,8 +1143,10 @@ export function ProgressView({
   dashboardNames,
   canCopy,
   canSwap,
+  canPublish = false,
   pending,
   problem,
+  publishFailure = null,
   actions,
   closable = false,
   previous = false,
@@ -982,8 +1159,12 @@ export function ProgressView({
   dashboardNames: Record<string, string>;
   canCopy: boolean;
   canSwap: boolean;
+  /** data:publish: "Publish all in order" (#783). */
+  canPublish?: boolean;
   pending: string | null;
   problem: Problem | null;
+  /** The draft "Publish all in order" stopped at. */
+  publishFailure?: PublishFailure | null;
   actions: DashboardActions;
   /** An open update can be stopped. */
   closable?: boolean;
@@ -994,7 +1175,8 @@ export function ProgressView({
   /** Takes focus after a step succeeds. */
   focusRef?: Ref<HTMLDivElement>;
 }) {
-  const t = useT("storeUpdate");
+  const t = useT("storeUpdate"),
+    locale = useLocale();
   const current = progressStep(update);
   const unpublished = update.drafts.some((draft) => !draft.published);
   return (
@@ -1043,14 +1225,44 @@ export function ProgressView({
                   </li>
                 ))}
               </ul>
+              {publishFailure ? (
+                <p className="error" role="alert">
+                  {t("progress.publishFailed", {
+                    name: publishFailure.name,
+                    error: apiErrorMessage(
+                      new ApiError(400, publishFailure.error),
+                      locale,
+                    ),
+                  })}{" "}
+                  <Link
+                    href={`/workspaces/${workspaceId}/data?${publishFailure.kind}=${encodeURIComponent(publishFailure.recordId)}`}
+                  >
+                    {t("progress.openDraft")}
+                  </Link>
+                </p>
+              ) : null}
               {unpublished ? (
-                <button
-                  type="button"
-                  onClick={actions.refresh}
-                  disabled={pending !== null}
-                >
-                  {t("progress.checkAgain")}
-                </button>
+                <div className="actions">
+                  {canPublish && closable ? (
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={actions.publishAll}
+                      disabled={pending !== null}
+                    >
+                      {pending === "publishAll"
+                        ? t("progress.publishingAll")
+                        : t("progress.publishAll")}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={actions.refresh}
+                    disabled={pending !== null}
+                  >
+                    {t("progress.checkAgain")}
+                  </button>
+                </div>
               ) : null}
             </>
           )}

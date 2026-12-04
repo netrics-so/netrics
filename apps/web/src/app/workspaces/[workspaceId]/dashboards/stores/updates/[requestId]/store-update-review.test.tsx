@@ -351,6 +351,7 @@ const applied = (
   ...overrides,
 });
 const noActions = {
+  publishAll: () => {},
   copy: () => {},
   swap: () => {},
   swapBack: () => {},
@@ -881,5 +882,186 @@ describe("template update review in customer language (#625)", () => {
     expect(html).toContain("Its data drafts stay as normal drafts.");
     expect(html).toContain('class="primary">Stop this update</button>');
     expect(html).toContain(">Cancel</button>");
+  });
+});
+
+describe("fewer steps for an update (#783)", () => {
+  const install = (values: Partial<StoreInstall>): StoreInstall => ({
+    requestId: REQUEST,
+    name: "App portfolio",
+    templateVersion: 5,
+    latestVersion: 5,
+    newerVersion: true,
+    updateAvailable: false,
+    summary: null,
+    error: null,
+    dashboardIds: [ORIGINAL],
+    modelIds: [],
+    preparationIds: [],
+    openUpdate: null,
+    lastUpdate: null,
+    ...values,
+  });
+  const page = (value: StoreInstall, canPublish = true) =>
+    renderI18n(
+      <StoreUpdateReview
+        workspaceId={W}
+        install={value}
+        screens={null}
+        dashboardNames={{}}
+        canCopy
+        canSwap
+        canPublish={canPublish}
+      />,
+    );
+
+  it("names the applied update's versions, never “5 → 5”", () => {
+    // Applied: the install's own version moved on, its dashboard did not.
+    const open = applied({ fromVersion: 4, toVersion: 5 });
+    const html = page(install({ openUpdate: open, lastUpdate: open }));
+    expect(html).toContain("Template version 4 → 5");
+    expect(html).not.toContain("5 → 5");
+  });
+
+  it("keeps the previous update's finished steps out of the new review", () => {
+    const html = page(
+      install({
+        templateVersion: 2,
+        latestVersion: 3,
+        updateAvailable: true,
+        summary: plan.summary,
+        lastUpdate: applied({
+          drafts: [],
+          dashboards: [
+            entry({ copyId: COPY, swappedAt: "2026-11-14T11:00:00.000Z" }),
+          ],
+        }),
+      }),
+    );
+    const previous = html.indexOf('<details class="store-update-previous">');
+    expect(previous).toBeGreaterThan(html.indexOf("Loading the update…"));
+    // Its steps only inside the disclosure, after the review.
+    expect(html.indexOf("Switch back</button>")).toBeGreaterThan(previous);
+    expect(html).toContain("Previous update: switch back or use it again");
+  });
+
+  it("offers to publish every draft in order, for those who may publish", () => {
+    const button = 'class="primary">Publish all in order</button>';
+    expect(progress({ canPublish: true })).toContain(button);
+    expect(progress({ canPublish: false })).not.toContain(button);
+    // A finished or stopped update publishes nothing from here.
+    expect(progress({ canPublish: true, closable: false })).not.toContain(
+      button,
+    );
+    expect(progress({ canPublish: true }, "de")).toContain(
+      "Alle der Reihe nach veröffentlichen",
+    );
+  });
+
+  it("says where publishing stopped, with the way to the draft", () => {
+    const html = progress({
+      canPublish: true,
+      publishFailure: {
+        key: "model:downloads",
+        kind: "model",
+        recordId: MODEL,
+        name: "App downloads",
+        error: "data_source_not_found",
+      },
+    });
+    expect(html).toContain("Stopped at App downloads:");
+    expect(html).toContain(`data?model=${MODEL}`);
+  });
+
+  it.each([
+    ["en", "It was edited after you confirmed publishing it"],
+    [
+      "de",
+      "Es wurde bearbeitet, nachdem du das Veröffentlichen bestätigt hast",
+    ],
+  ] as const)(
+    "says a draft edited after the confirmation was not published (%s)",
+    (locale, text) => {
+      const html = progress(
+        {
+          canPublish: true,
+          publishFailure: {
+            key: "model:downloads",
+            kind: "model",
+            recordId: MODEL,
+            name: "App downloads",
+            error: "store_update_draft_changed",
+          },
+        },
+        locale,
+      );
+      expect(html).toContain(text);
+    },
+  );
+
+  /** A dashboard record whose old slide goes, with two of its widgets. */
+  const slidePlan: StoreTemplatePlan = {
+    ...plan,
+    records: [
+      {
+        key: "dashboard:portfolio",
+        kind: "dashboard",
+        recordId: DASHBOARD,
+        name: "App portfolio",
+        hasUnpublishedDraft: false,
+        items: [
+          {
+            ref: "dashboard:portfolio#slide:app:a",
+            change: "removed",
+            outcome: "propose_removal",
+            original: { name: "Old app" },
+            current: { name: "Old app" },
+          },
+          ...["Downloads", "Ratings"].map((title) => ({
+            ref: `dashboard:portfolio#widget:app:a:${title}`,
+            change: "removed" as const,
+            outcome: "propose_removal" as const,
+            original: { slide: "slide:app:a", type: "measure", title },
+            current: { slide: "slide:app:a", type: "measure", title },
+          })),
+          {
+            ref: "dashboard:portfolio#widget:clock",
+            change: "removed",
+            outcome: "propose_removal",
+            original: { slide: "slide:0", type: "clock", title: "Clock" },
+            current: { slide: "slide:0", type: "clock", title: "Clock" },
+          },
+        ],
+      },
+    ],
+  };
+
+  it("decides a slide's widgets with the slide, and offers all at once", () => {
+    const html = review({ plan: slidePlan });
+    // The slide and the clock elsewhere: two decisions, not four.
+    expect(html).toContain("0 of 2 decided");
+    expect(html).toContain(
+      "Decided with its 2 widgets: Widget Downloads · Measure and Widget Ratings · Measure",
+    );
+    expect(html.match(/type="radio"/g)).toHaveLength(4);
+    expect(html).toContain(">Remove all suggested</button>");
+    expect(html).toContain(">Keep all</button>");
+    // Decided together: the slide's choice counts once it covers its
+    // widgets too.
+    const slideOnly = review({
+      plan: slidePlan,
+      decisions: { "dashboard:portfolio#slide:app:a": "remove" },
+    });
+    expect(slideOnly).toContain("0 of 2 decided");
+    const together = review({
+      plan: slidePlan,
+      decisions: Object.fromEntries(
+        slidePlan.records[0]!.items.map((item) => [item.ref, "keep"]),
+      ),
+    });
+    expect(together).toContain("2 of 2 decided");
+    expect(review({ plan: slidePlan }, "de")).toContain(
+      ">Alle vorgeschlagenen entfernen</button>",
+    );
   });
 });

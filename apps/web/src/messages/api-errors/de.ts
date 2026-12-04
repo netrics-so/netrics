@@ -17,6 +17,16 @@ export const apiErrorsDe: Catalog<typeof apiErrorsEn> = {
     state_dimensions_not_distinct: "Wähle für jeden Teil ein anderes Feld.",
     store_mapping_duplicate:
       "Jede App darf nur zu einem verknüpften Produkt gehören.",
+    store_links_stale:
+      "Die Produkt-Verknüpfungen wurden inzwischen geändert. Lade die Seite neu und verknüpfe erneut.",
+    store_update_draft_changed:
+      "Es wurde bearbeitet, nachdem du das Veröffentlichen bestätigt hast, und deshalb nicht veröffentlicht. Veröffentliche alle erneut, um die Änderungen zu prüfen.",
+    store_update_draft_stale:
+      "Veröffentlicht, liest aber noch frühere Versionen der Entwürfe darüber (es stellt eine ältere Version wieder her). Öffne es in den Dateneinstellungen und veröffentliche es erneut.",
+    store_update_nothing_to_publish:
+      "Alle Entwürfe dieses Updates sind veröffentlicht.",
+    store_links_fixed_app:
+      "Dieses Dashboard zeigt eine App: Bearbeite seine Produkt-Verknüpfungen in der Zuordnungstabelle.",
     store_scope_invalid:
       "Wähle eine App aus einer der ausgewählten Verbindungen.",
     store_website_invalid:

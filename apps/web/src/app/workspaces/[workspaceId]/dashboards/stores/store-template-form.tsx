@@ -17,6 +17,7 @@ import {
 } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/components/studio-editor/use-leave-guard";
+import { sameNameSuggestions } from "@/lib/product-links";
 import {
   applyReviewed,
   storeUpdatePath,
@@ -201,18 +202,11 @@ export function StoreTemplateForm({
       connectorId: fixedConnection.connectorId,
     });
   const assigned = new Set(groups.flatMap((group) => group.keys));
-  const matching = new Map<string, Choice[]>();
-  for (const app of apps) {
-    if (assigned.has(app.key)) continue;
-    const key = app.name.normalize("NFKC").trim().toLocaleLowerCase(locale);
-    const values = matching.get(key) ?? [];
-    values.push(app);
-    matching.set(key, values);
-  }
-  const suggestions = [...matching.values()].filter(
-    (values) =>
-      values.length > 1 &&
-      new Set(values.map((app) => app.connectorId)).size > 1,
+  const suggestions = sameNameSuggestions(
+    apps
+      .filter((app) => !assigned.has(app.key))
+      .map((app) => ({ ...app, source: app.connectorId })),
+    locale,
   );
   const visibleSuggestionPage = Math.min(
     suggestionPage,
@@ -585,15 +579,7 @@ export function StoreTemplateForm({
               </div>
             ) : null}
           </section>
-          {install ? (
-            <section className="card stack">
-              <h2>{t("mapping")}</h2>
-              <p className="muted">{t("editMapping")}</p>
-              <Link href={`/workspaces/${workspaceId}/data`}>
-                {t("editMappingLink")}
-              </Link>
-            </section>
-          ) : (
+          {install ? null : ( // Edit mode links products on its own (#783).
             <section className="card stack">
               <h2>{t("mapping")}</h2>
               <p className="muted">{t("mappingHelp")}</p>

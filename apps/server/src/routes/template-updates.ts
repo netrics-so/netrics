@@ -9,6 +9,9 @@ import {
   storeTemplateDashboardErrorSchema,
   storeTemplateInstallListSchema,
   storeTemplatePlanSchema,
+  storeTemplateDraftsImpactSchema,
+  storeTemplatePublishRequestSchema,
+  storeTemplatePublishResultSchema,
   storeTemplateUpdateSchema,
 } from "@netrics/contracts";
 import {
@@ -228,6 +231,80 @@ export function registerTemplateDashboardRoutes(
           params.data.updateId,
         );
         return reply.code(204).send();
+      } catch (error) {
+        rethrowWorkspaceGone(error);
+        return sendError(reply, ...failed(error));
+      }
+    },
+  );
+  scope.post(
+    `${path}/installs/:requestId/updates/:updateId/publish`,
+    {
+      schema: routeSchema({
+        summary: `Publish an applied ${label} update's data drafts in order, at the versions confirmed, stopping at the first that fails`,
+        tags: ["dashboards"],
+        body: storeTemplatePublishRequestSchema,
+        response: storeTemplatePublishResultSchema,
+        errors: [400, 403, 404, 409, 503],
+      }),
+    },
+    async (request, reply) => {
+      const access = await resolveAccess(deps.db, request, reply);
+      if (!access) return;
+      if (!can(access.role, "data:publish"))
+        return sendError(reply, 403, "forbidden");
+      const params = updateParamsSchema.safeParse(request.params);
+      if (!params.success)
+        return sendError(reply, 404, "store_template_update_not_found");
+      const input = parseBody(
+        storeTemplatePublishRequestSchema,
+        request,
+        reply,
+      );
+      if (!input) return;
+      try {
+        reply.header("cache-control", "no-store");
+        return storeTemplatePublishResultSchema.parse(
+          await updates.publishDrafts(
+            access,
+            params.data.requestId,
+            params.data.updateId,
+            input.versions,
+          ),
+        );
+      } catch (error) {
+        rethrowWorkspaceGone(error);
+        return sendError(reply, ...failed(error));
+      }
+    },
+  );
+  scope.get(
+    `${path}/installs/:requestId/updates/:updateId/impact`,
+    {
+      schema: routeSchema({
+        summary: `List what depends on an applied ${label} update's unpublished drafts, each once, before publishing them all`,
+        tags: ["dashboards"],
+        response: storeTemplateDraftsImpactSchema,
+        errors: [403, 404, 409, 503],
+      }),
+    },
+    async (request, reply) => {
+      const access = await resolveAccess(deps.db, request, reply);
+      if (!access) return;
+      if (!can(access.role, "data:edit"))
+        return sendError(reply, 403, "forbidden");
+      const params = updateParamsSchema.safeParse(request.params);
+      if (!params.success)
+        return sendError(reply, 404, "store_template_update_not_found");
+      try {
+        reply.header("cache-control", "no-store");
+        return storeTemplateDraftsImpactSchema.parse(
+          await updates.draftsImpact(
+            access,
+            params.data.requestId,
+            params.data.updateId,
+          ),
+        );
       } catch (error) {
         rethrowWorkspaceGone(error);
         return sendError(reply, ...failed(error));

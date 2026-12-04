@@ -1,8 +1,14 @@
 import { z } from "zod";
+import { dataImpactResponseSchema } from "./data-processing.js";
 import { workspaceImageSchema } from "./images.js";
 const app = z.strictObject({
   connectionId: z.uuid(),
   appId: z.string().trim().min(1).max(65536),
+});
+/** An install's products and mapping table snapshots (#783). */
+const tableGenerationsSchema = z.strictObject({
+  products: z.uuid().nullable(),
+  mapping: z.uuid().nullable(),
 });
 export const storeTemplateRequestSchema = z.strictObject({
   requestId: z.uuid(),
@@ -366,6 +372,12 @@ export const storeTemplateProductsSchema = z.object({
       projects: z.array(z.object({ id: z.string(), name: z.string() })),
     }),
   ),
+  /**
+   * The snapshots of the products and mapping tables these products were
+   * read from (null: none yet); a link (#783) sends them back, and is
+   * refused when a table changed since (409 store_links_stale).
+   */
+  tables: tableGenerationsSchema,
 });
 export type StoreTemplateProducts = z.infer<typeof storeTemplateProductsSchema>;
 /**
@@ -393,4 +405,91 @@ export const storeTemplateProductsRequestSchema = z.strictObject({
 });
 export type StoreTemplateProductsRequest = z.infer<
   typeof storeTemplateProductsRequestSchema
+>;
+/**
+ * Publishing an applied update's data drafts in one step (#783): in the
+ * order the update lists them (sources, appends, models), each as its own
+ * publish, stopping at the first that fails. `failed` is that draft and
+ * its error code (the drafts after it were not tried); null when every
+ * draft is published. `published` counts the drafts this call published.
+ */
+export const storeTemplatePublishResultSchema = z.object({
+  update: storeTemplateUpdateSchema,
+  published: z.number().int().nonnegative(),
+  failed: z
+    .object({
+      key: z.string(),
+      kind: z.enum(["preparation", "model"]),
+      recordId: z.uuid(),
+      name: z.string(),
+      error: z.string().min(1),
+    })
+    .nullable(),
+});
+/**
+ * The record versions of an update's unpublished drafts the owner saw the
+ * impact of (#783): publishing all sends them back, and a draft edited
+ * since stops the run (`failed.error` store_update_draft_changed).
+ */
+const draftVersionsSchema = z
+  .array(z.strictObject({ recordId: z.uuid(), version: z.number().int() }))
+  .max(1000);
+export const storeTemplateDraftsImpactSchema = z.object({
+  impact: dataImpactResponseSchema,
+  versions: draftVersionsSchema,
+});
+export type StoreTemplateDraftsImpact = z.infer<
+  typeof storeTemplateDraftsImpactSchema
+>;
+export const storeTemplatePublishRequestSchema = z.strictObject({
+  versions: draftVersionsSchema,
+});
+export type StoreTemplatePublishRequest = z.infer<
+  typeof storeTemplatePublishRequestSchema
+>;
+export type StoreTemplatePublishResult = z.infer<
+  typeof storeTemplatePublishResultSchema
+>;
+/**
+ * Linking an install's apps into products (#783), the install wizard's
+ * "Link the same product" step after install, as a change of the products
+ * and mapping tables: `link` makes new products of apps (an app moves out
+ * of the product it was in), `unlink` makes the listed apps of a product
+ * their own products again: their mapping rows go, and only those. A
+ * product whose apps in the install are not exactly the ones listed (one
+ * added since) answers 409 store_links_stale. Products rows are never
+ * deleted: one no app resolves to is not listed anywhere. Every other row
+ * stays as it is, other columns of a changed row included. `tables` are the
+ * snapshots the change was made on (StoreTemplateProducts.tables); a table
+ * changed since answers 409 store_links_stale, unless it already holds the
+ * change (a repeated request). A new product's id is the client's, so a
+ * retry links the same product; it takes the settings of its first app's
+ * current product. Each app at most once (400 store_mapping_duplicate),
+ * and one of the install's (400 store_product_unknown).
+ */
+export const storeTemplateLinksRequestSchema = z.strictObject({
+  tables: tableGenerationsSchema,
+  link: z
+    .array(
+      z.strictObject({
+        productId: z.string().regex(/^product:[0-9a-f-]{36}$/),
+        name: z.string().trim().min(1).max(100),
+        apps: z.array(app).min(1).max(100),
+      }),
+    )
+    .max(100)
+    .default([]),
+  unlink: z
+    .array(
+      z.strictObject({
+        productId: z.string().min(1).max(STORE_PRODUCT_ID_MAX),
+        /** The product's apps as the owner saw them. */
+        apps: z.array(app).min(1).max(1000),
+      }),
+    )
+    .max(1000)
+    .default([]),
+});
+export type StoreTemplateLinksRequest = z.infer<
+  typeof storeTemplateLinksRequestSchema
 >;

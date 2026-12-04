@@ -95,9 +95,32 @@ export const dashboardsEn = {
       "The app slides follow these apps and settings after a dashboard update.",
     editConnectionsHelp:
       "Your own changes to preparations, measures and widgets stay. What follows from the apps is regenerated: new connections arrive as drafts, removed ones are detached and kept.",
-    editMapping:
-      "Product links stay in the mapping table of this dashboard, in Data & measures.",
-    editMappingLink: "Edit product links in Data & measures",
+    editMappingLink: "Edit the mapping table in Data & measures",
+    links: "Link the same product across stores",
+    linksHelp:
+      "Apps keep separate identities until you link them. Apps with the same name in different stores are suggested and ticked; confirm the ones that belong together.",
+    linksNone: "No apps are linked yet.",
+    linksNoSuggestions: "No more apps with the same name in different stores.",
+    linkSuggestions: "Suggested links",
+    linkConfirm:
+      "{count, plural, =0 {Link the selected apps} one {Link # product} other {Link # products}}",
+    linking: "Linking…",
+    linked:
+      "Links saved. The app slides follow once you apply the dashboard update.",
+    linkedReview: "Review the dashboard update",
+    unlink: "Unlink",
+    unlinkNamed: "Unlink {name}",
+    linksFixedApp:
+      "This dashboard shows one app, so its product links stay as they are here. Edit them in the mapping table.",
+    linkTooManyApps:
+      "{count} apps with this name: link at most {max} at once in the mapping table.",
+    linksTooMany:
+      "{count} suggestions: the first {max} are linked now, the others after.",
+    linksStale:
+      "Someone changed these links meanwhile. They are shown as they are now; check them and link again.",
+    linksApplying: "Linking waits while the app change is applied.",
+    linksIdentityUnsaved:
+      "Save or discard the app identity changes below before linking.",
     reviewChanges: "Review changes",
     planning: "Comparing…",
     editReviewTitle: "What changes",
@@ -124,6 +147,9 @@ export const dashboardsEn = {
     website: "Website",
     websiteNone: "No website",
     websiteMissing: "Project no longer available",
+    websiteSuggested: "Suggested: {name}, named like this app.",
+    websiteUse: "Use it",
+    websiteUseNamed: "Use {name} for {product}",
     websiteConnect:
       "To show visitors per app, connect Vercel Web Analytics first.",
     identitySave: "Save app identity",
@@ -246,6 +272,16 @@ export const dashboardsEn = {
     archivedHint:
       "Originals kept while their updated copies are on your screens, so you can switch back. They are read-only.",
     switchBackLink: "Switch back",
+    copyChip: "Updated copy",
+    previousUpdate: "Previous update: switch back or use it again",
+    bulk: {
+      label:
+        "{count, plural, one {# part proposed for removal} other {# parts proposed for removal}}",
+      removeAll: "Remove all suggested",
+      keepAll: "Keep all",
+    },
+    withWidgets:
+      "{count, plural, one {Decided with its widget: {names}} other {Decided with its # widgets: {names}}}",
     title: "Update {name}",
     back: "Back to dashboards",
     roleCannot:
@@ -461,7 +497,8 @@ export const dashboardsEn = {
     loading: "Loading the update…",
     retry: "Try again",
     done: {
-      applied: "Applied as drafts. Publish them in data settings next.",
+      applied: "Applied as drafts. Publish them next.",
+      published: "Every draft is published.",
       copy: "Updated copy created. Compare it in Studio next.",
       swap: "Screens moved to the updated dashboard.",
       swapBack: "Screens moved back to your original.",
@@ -478,7 +515,13 @@ export const dashboardsEn = {
       confirmSwapBack:
         "{count, plural, =0 {Switch back to your original?} one {Move # screen ({screens}) back to your original?} other {Move # screens ({screens}) back to your original?}} The updated copy is archived, and you can use it again.",
       publishIntro:
-        "Open each draft in data settings, preview it and publish it there, in the order listed: each one reads the drafts above it. Before publishing, you see what depends on it.",
+        "Publish all drafts in the order listed, after one look at what depends on them; each one reads the drafts above it. Or open a draft in data settings to preview and publish it there.",
+      publishAll: "Publish all in order",
+      publishingAll: "Publishing…",
+      publishAllName:
+        "{count, plural, one {the draft of this update} other {the # drafts of this update}}",
+      publishFailed:
+        "Stopped at {name}: {error} The drafts above it are published. Fix it in data settings, then publish the rest.",
       noDrafts: "This update changes no data.",
       published: "Published",
       draft: "Draft, not published yet",

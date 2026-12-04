@@ -15,6 +15,7 @@ import {
 } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/components/studio-editor/use-leave-guard";
+import { suggestedWebsite } from "@/lib/product-links";
 
 type Product = StoreTemplateProducts["products"][number];
 type Choice = { pricing: StoreProductPricing; website: string };
@@ -169,6 +170,12 @@ export function StoreProductIdentity({
       setPending(null);
     }
   }
+  const projects = data.websites.flatMap((website) =>
+    website.projects.map((project) => ({
+      name: project.name,
+      value: `${website.connectionId}|${project.id}`,
+    })),
+  );
   // Apps without an icon although one can be fetched: the fetch at
   // install or update failed (#740).
   const iconsMissing = data.products.filter(
@@ -195,6 +202,8 @@ export function StoreProductIdentity({
       ) : null}
       {data.products.map((product, index) => {
         const choice = choiceOf(product);
+        // A project named like the product, one click to choose (#783).
+        const suggestion = suggestedWebsite(product.name, projects, locale);
         const projectKnown =
           !choice.website ||
           data.websites.some((website) =>
@@ -314,6 +323,25 @@ export function StoreProductIdentity({
                   </optgroup>
                 ))}
               </select>
+              {suggestion && !choice.website && !product.notEditable ? (
+                <p className="help">
+                  {t("websiteSuggested", { name: suggestion.name })}{" "}
+                  <button
+                    type="button"
+                    className="link-button"
+                    disabled={busy}
+                    aria-label={t("websiteUseNamed", {
+                      name: suggestion.name,
+                      product: product.name,
+                    })}
+                    onClick={() =>
+                      choose(product, { website: suggestion.value })
+                    }
+                  >
+                    {t("websiteUse")}
+                  </button>
+                </p>
+              ) : null}
             </div>
           </div>
         );

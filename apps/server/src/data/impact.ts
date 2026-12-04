@@ -290,6 +290,76 @@ export function collectDataUsers(
   };
 }
 
+/**
+ * What depends on several targets published in one step (#783), as one
+ * impact: each dependent once, without the targets themselves (`own`, what
+ * is being published), dashboards with their widgets merged. The target
+ * named is a model one when the batch publishes a model (its screens
+ * change at once), else a preparation one. Redact the result once.
+ */
+export function mergeDataImpacts(
+  impacts: readonly Collected[],
+  own: ReadonlySet<string>,
+): Collected {
+  if (!impacts.length) throw new Error("no impacts to merge");
+  const unique = <T>(items: T[], key: (item: T) => string) => [
+    ...new Map(items.map((item) => [key(item), item])).values(),
+  ];
+  const dashboards = new Map<string, Collected["dashboards"][number]>();
+  for (const dashboard of impacts.flatMap((impact) => impact.dashboards)) {
+    const known = dashboards.get(dashboard.id);
+    dashboards.set(
+      dashboard.id,
+      known
+        ? {
+            ...known,
+            widgets: unique(
+              [...known.widgets, ...dashboard.widgets],
+              (widget) => widget.id,
+            ),
+            viaFilter: known.viaFilter && dashboard.viaFilter,
+          }
+        : dashboard,
+    );
+  }
+  const changed = impacts.flatMap((impact) => impact.changedMeasureIds ?? []);
+  return {
+    // A preparation-only batch keeps its "until the model is published
+    // again" note; a batch that publishes a model changes its dashboards
+    // and screens at once, so it is named by a model (no such note).
+    target: (
+      impacts.find((impact) => impact.target.kind !== "preparation") ??
+      impacts[0]!
+    ).target,
+    preparations: unique(
+      impacts.flatMap((impact) => impact.preparations),
+      (p) => p.id,
+    )
+      .filter((p) => !own.has(p.id))
+      .sort(byName),
+    models: unique(
+      impacts.flatMap((impact) => impact.models),
+      (m) => m.id,
+    )
+      .filter((m) => !own.has(m.id))
+      .sort(byName),
+    measures: unique(
+      impacts.flatMap((impact) => impact.measures),
+      (m) => `${m.modelId}:${m.id}`,
+    ),
+    dashboards: [...dashboards.values()].sort(byName),
+    screens: unique(
+      impacts.flatMap((impact) => impact.screens),
+      (s) => s.id,
+    ).sort(byName),
+    changedMeasureIds: impacts.some(
+      (impact) => impact.changedMeasureIds !== null,
+    )
+      ? [...new Set(changed)]
+      : null,
+  };
+}
+
 /** Empties the lists the caller may not open, counting them in `hidden` instead. */
 export function redactDataImpact(
   impact: Collected,
