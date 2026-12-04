@@ -30,6 +30,7 @@ import {
 import {
   dashboardDimensionValues,
   dashboardTableValues,
+  dashboardFilterTable,
   queryDashboardData,
   dashboardProductApps,
   queryDashboardMeasure,
@@ -49,7 +50,13 @@ import {
   replaceDashboardRequestSchema,
 } from "@netrics/contracts";
 import type { Database } from "@netrics/database";
-import { can, type WorkspaceAction } from "@netrics/domain";
+import {
+  can,
+  isTableBinding,
+  type TableBindingRef,
+  type WorkspaceAction,
+} from "@netrics/domain";
+import { DataServiceError } from "../data/service.js";
 
 import type { AuthService } from "../auth/index.js";
 import {
@@ -182,7 +189,7 @@ export function registerDashboardRoutes(
             tags: ["dashboards"],
             body: dashboardTableValuesInputSchema,
             response: dashboardDimensionValuesResponseSchema,
-            errors: [400, 403],
+            errors: [400, 403, 404],
           }),
         },
         async (request, reply) => {
@@ -194,26 +201,56 @@ export function registerDashboardRoutes(
             reply,
           );
           if (!body) return;
-          const { table, fieldId, ...page } = body;
+          // Any table's field is raw data (ADR 0022: preview permission);
+          // a saved dashboard's filter reads only the field it maps to.
+          if ("table" in body && !can(access.role, "data:preview"))
+            return sendError(reply, 403, "forbidden");
           try {
             return await withWorkspace(
               deps.db,
               { workspaceId: access.workspaceId, userId: access.callerId },
-              (tx) =>
-                dashboardTableValues(
+              async (tx) => {
+                let lookup: { table: TableBindingRef; fieldId: string };
+                if ("table" in body) lookup = body;
+                else {
+                  const dashboard = await findDashboard(
+                    tx,
+                    access.workspaceId,
+                    body.dashboardId,
+                  );
+                  if (!dashboard)
+                    throw new DataServiceError("dashboard_not_found", 404);
+                  lookup = dashboardFilterTable(
+                    dashboard.slides,
+                    dashboard.dataFilters,
+                    body.filterId,
+                  );
+                }
+                return dashboardTableValues(
                   tx,
                   access.workspaceId,
-                  table,
-                  fieldId,
-                  page,
+                  lookup.table,
+                  lookup.fieldId,
+                  {
+                    search: body.search,
+                    offset: body.offset,
+                    limit: body.limit,
+                  },
                   deps.now?.() ?? new Date(),
                   deps.policy,
-                ),
+                );
+              },
               { isolationLevel: "repeatable read" },
             );
           } catch (error) {
             rethrowWorkspaceGone(error);
-            return sendError(reply, 400, safeDataError(error));
+            return sendError(
+              reply,
+              error instanceof DataServiceError && error.status === 404
+                ? 404
+                : 400,
+              safeDataError(error),
+            );
           }
         },
       );
@@ -294,6 +331,14 @@ export function registerDashboardRoutes(
           if (!access) return;
           const body = parseBody(dashboardMeasurePreviewSchema, request, reply);
           if (!body) return;
+          // An unsaved table binding reads raw table data (ADR 0022:
+          // preview permission); viewers read saved widgets through
+          // dashboards/:id/data.
+          if (
+            body.widgets.some((widget) => isTableBinding(widget.binding)) &&
+            !can(access.role, "data:preview")
+          )
+            return sendError(reply, 403, "forbidden");
           return withWorkspace(
             deps.db,
             { workspaceId: access.workspaceId, userId: access.callerId },

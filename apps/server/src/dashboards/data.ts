@@ -91,6 +91,7 @@ import {
 import {
   checkTableMeasure,
   loadBoundTable,
+  withQueryTimeout,
   tableMeasureMetadata,
   tableSourceRelease,
 } from "./table-measure.js";
@@ -391,22 +392,30 @@ export async function validateDashboardMeasure(
 }> {
   if (isTableBinding(input)) {
     // A table binding (#947) is checked against the table's current fields
-    // and stores the types of the fields it reads (ADR 0032 §3): saving
-    // re-authors it, so the types it was saved against before do not count.
-    const { fieldTypes: _saved, ...edited } = input;
+    // and stores the types of the fields it reads (ADR 0032 §3). The types
+    // it was saved against stay for every field it still reads, so a save
+    // that changes something else (options, scope, filters) keeps a
+    // changed field's error instead of accepting the new type; the Studio
+    // re-authors a field by dropping its type.
+    const { fieldTypes: saved = {}, ...edited } = input;
     const { policy } = await resolveDataPolicy(
       tx,
       workspaceId,
       inputs.policy ?? DEFAULT_DATA_POLICY,
     );
-    const loader = createTableLoader(
-      tx,
-      workspaceId,
-      inputs.now?.() ?? new Date(),
-      policy,
-      tableBindingDependencies(edited.table),
+    // The table loads under the query timeout, as a query reads it.
+    const { table, built } = await withQueryTimeout(tx, policy, (savepoint) =>
+      loadBoundTable(
+        createTableLoader(
+          savepoint,
+          workspaceId,
+          inputs.now?.() ?? new Date(),
+          policy,
+          tableBindingDependencies(edited.table),
+        ),
+        edited,
+      ),
     );
-    const { table, built } = await loadBoundTable(loader, edited);
     const binding = checkTableMeasure(
       filters,
       edited,
@@ -415,6 +424,12 @@ export async function validateDashboardMeasure(
       table,
       built,
     );
+    const fieldTypes = tableBindingFieldTypes(table, binding, {
+      period: options.period !== undefined,
+    });
+    for (const [id, type] of Object.entries(saved))
+      if (Object.hasOwn(fieldTypes, id) && fieldTypes[id] !== type)
+        throw new DataServiceError("table_field_changed");
     return {
       metadata: tableMeasureMetadata(
         table,
@@ -422,10 +437,7 @@ export async function validateDashboardMeasure(
         binding,
         measureUnits(built.definition, { [table.id]: [...table.fields] }),
       ),
-      binding: {
-        ...binding,
-        fieldTypes: tableBindingFieldTypes(table, binding),
-      },
+      binding: { ...binding, fieldTypes },
     };
   }
   validateMeasureView(options.view, input);
@@ -1177,6 +1189,47 @@ export async function dashboardDimensionValues(
  * as a table-bound widget reads it (its pinned preparation version, if
  * any), searched and paged like a model dimension's.
  */
+/**
+ * The table field a saved dashboard's shared filter maps to (#947), for a
+ * viewer browsing its values: its first table mapping, read at the version
+ * a measure widget of the dashboard pins for that table (the first such
+ * widget, in slide order), else the latest. A filter without a table
+ * mapping is `dashboard_filter_unknown`.
+ */
+export function dashboardFilterTable(
+  slides: readonly { widgets: readonly DashboardWidgetRow[] }[],
+  rawFilters: unknown,
+  filterId: string,
+): { table: TableBindingRef; fieldId: string } {
+  const filter = dashboardDataFiltersSchema
+    .parse(rawFilters ?? [])
+    .find((filter) => filter.id === filterId);
+  const mapping = filter?.mappings.find((mapping) => "table" in mapping);
+  if (!mapping || !("table" in mapping))
+    throw new DataServiceError("dashboard_filter_unknown", 404);
+  const version = slides
+    .flatMap((slide) => slide.widgets)
+    .flatMap((widget) => {
+      if (widget.type !== "measure") return [];
+      const binding = measureWidgetBindingSchema.safeParse(
+        widget.modelBinding,
+      ).data;
+      return binding &&
+        isTableBinding(binding) &&
+        binding.table.ref === mapping.table &&
+        binding.table.version !== undefined
+        ? [binding.table.version]
+        : [];
+    })[0];
+  return {
+    table: {
+      ref: mapping.table,
+      ...(version !== undefined ? { version } : {}),
+    },
+    fieldId: mapping.fieldId,
+  };
+}
+
 export async function dashboardTableValues(
   tx: Transaction,
   workspaceId: string,
@@ -1186,8 +1239,11 @@ export async function dashboardTableValues(
   now: Date,
   defaults = DEFAULT_DATA_POLICY,
 ) {
-  if (!tableBindingRefKind(binding.ref))
-    throw new DataServiceError("table_binding_source_unsupported");
+  const kind = tableBindingRefKind(binding.ref);
+  if (!kind) throw new DataServiceError("table_binding_source_unsupported");
+  // Only a preparation's output has versions to pin (ADR 0032 §2).
+  if (binding.version !== undefined && kind !== "prepared")
+    throw new DataServiceError("table_binding_version_unsupported");
   const { policy } = await resolveDataPolicy(tx, workspaceId, defaults);
   await tx.execute(
     sql`select set_config('statement_timeout', ${String(policy.queryTimeoutMs ?? 0)}, true)`,

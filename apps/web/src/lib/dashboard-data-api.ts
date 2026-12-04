@@ -32,6 +32,23 @@ export const loadPublishedModels = (
     "GET",
     `/v1/workspaces/${workspaceId}/dashboards/published-models${projectQueryString(query)}`,
   );
+/**
+ * A saved dashboard's widget data with the viewer's filter choices: what
+ * viewers read, under `data:query` (#947 review). Unsaved widgets go
+ * through `previewDashboardMeasures`, which a table binding needs
+ * `data:preview` for.
+ */
+export const loadSavedDashboardData = (
+  workspaceId: string,
+  dashboardId: string,
+  values: Record<string, DashboardFilterValue>,
+) =>
+  browserSend(
+    dashboardDataResponseSchema,
+    "POST",
+    `/v1/workspaces/${workspaceId}/dashboards/${dashboardId}/data`,
+    { values },
+  );
 export const previewDashboardMeasures = (
   workspaceId: string,
   filters: DashboardDataFilter[],
@@ -110,6 +127,8 @@ export const loadDimensionValues = (
   mapping: DashboardFilterMapping,
   search: string,
   offset = 0,
+  /** Where a table mapping's values come from (#947 review). */
+  from?: FilterValuesFrom,
 ) =>
   "modelId" in mapping
     ? browserSend(
@@ -123,10 +142,53 @@ export const loadDimensionValues = (
         "POST",
         `/v1/workspaces/${workspaceId}/dashboards/tables/values`,
         {
-          table: { ref: mapping.table },
-          fieldId: mapping.fieldId,
+          ...(from?.dashboardId !== undefined
+            ? { dashboardId: from.dashboardId, filterId: from.filterId }
+            : {
+                table: {
+                  ref: mapping.table,
+                  ...(from?.versions?.[mapping.table] !== undefined
+                    ? { version: from.versions[mapping.table] }
+                    : {}),
+                },
+                fieldId: mapping.fieldId,
+              }),
           search,
           offset,
           limit: 100,
         },
       );
+
+/**
+ * Where a shared filter's table values are read (#947 review): a saved
+ * dashboard's filter (`dashboardId`; viewers may), else the table itself
+ * (editors), at the version a widget of the document pins (`versions`, by
+ * table ref).
+ */
+export interface FilterValuesFrom {
+  dashboardId?: string;
+  filterId: string;
+  versions?: Readonly<Record<string, number>>;
+}
+/** The preparation versions the document's table-bound widgets pin, by ref. */
+export function pinnedTableVersions(
+  slides: readonly { widgets: readonly unknown[] }[],
+): Record<string, number> {
+  const versions: Record<string, number> = {};
+  for (const widget of slides.flatMap((slide) => slide.widgets)) {
+    const binding = (widget as { type?: string; binding?: unknown }).binding;
+    if (
+      (widget as { type?: string }).type !== "measure" ||
+      !binding ||
+      typeof binding !== "object" ||
+      !("table" in binding)
+    )
+      continue;
+    const { ref, version } = (
+      binding as { table: { ref: string; version?: number } }
+    ).table;
+    if (version !== undefined && !Object.hasOwn(versions, ref))
+      versions[ref] = version;
+  }
+  return versions;
+}

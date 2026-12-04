@@ -15,6 +15,7 @@ import {
   type SemanticModelDefinition,
   measureQueryBinding,
   isTableBinding,
+  tableBindingRefKind,
 } from "@netrics/domain";
 import { schema, type Transaction } from "@netrics/database";
 
@@ -61,6 +62,11 @@ export interface ImpactGraph {
     type: string;
     title: string | null;
     table: string;
+    /**
+     * A pinned preparation version's own pins (its dependencies): what the
+     * widget reads besides its preparation, as a model release's pins.
+     */
+    pins?: string[];
   }>;
   /** Shared filters mapped to a table's field (#947), by data source id. */
   filterTables?: Array<{ dashboardId: string; table: string }>;
@@ -90,9 +96,23 @@ function stable(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/** The preparation a table ref reads, if it is a preparation's output. */
+/**
+ * The preparation a table ref reads, if it is a preparation's output; its
+ * id in lower case, as the database stores ids (a ref may spell a UUID in
+ * upper case).
+ */
 function tablePreparation(ref: string): string | undefined {
-  return ref.startsWith("prepared:") ? ref.split(":")[1] : undefined;
+  return ref.startsWith("prepared:")
+    ? ref.split(":")[1]?.toLowerCase()
+    : undefined;
+}
+/** Every preparation a table-bound widget reads: its own and its pins. */
+function tablePreparations(widget: {
+  table: string;
+  pins?: readonly string[];
+}): string[] {
+  const own = tablePreparation(widget.table);
+  return [...(own === undefined ? [] : [own]), ...(widget.pins ?? [])];
 }
 
 /** Preparation ids a model definition reads directly. */
@@ -217,12 +237,10 @@ export function collectDataImpact(
     widgets.set(widget.dashboardId, list);
   }
   // Widgets bound directly to a preparation's output (#947).
-  const readsReached = (table: string) => {
-    const preparation = tablePreparation(table);
-    return preparation !== undefined && reach.has(preparation);
-  };
+  const readsReached = (read: { table: string; pins?: readonly string[] }) =>
+    tablePreparations(read).some((preparation) => reach.has(preparation));
   for (const widget of graph.tableWidgets ?? []) {
-    if (!readsReached(widget.table)) continue;
+    if (!readsReached(widget)) continue;
     const list = widgets.get(widget.dashboardId) ?? [];
     list.push({ id: widget.id, type: widget.type, title: widget.title });
     widgets.set(widget.dashboardId, list);
@@ -233,9 +251,9 @@ export function collectDataImpact(
     for (const { dashboardId, modelId } of graph.filterModels)
       if (affected.has(modelId) && !widgets.has(dashboardId))
         viaFilter.add(dashboardId);
-  for (const { dashboardId, table } of graph.filterTables ?? [])
-    if (readsReached(table) && !widgets.has(dashboardId))
-      viaFilter.add(dashboardId);
+  for (const filter of graph.filterTables ?? [])
+    if (readsReached(filter) && !widgets.has(filter.dashboardId))
+      viaFilter.add(filter.dashboardId);
   const dashboards = graph.dashboards
     .filter((d) => widgets.has(d.id) || viaFilter.has(d.id))
     .map((d) => ({
@@ -317,12 +335,14 @@ export function collectDataUsers(
     for (const { dashboardId, modelId } of graph.filterModels)
       if (modelId === target.id) bound.add(dashboardId);
   } else {
-    // A widget or shared filter bound to one of its outputs (#947).
-    for (const { dashboardId, table } of [
+    // A widget or shared filter bound to one of its outputs (#947), or to
+    // a pinned version of a preparation that reads it.
+    for (const read of [
       ...(graph.tableWidgets ?? []),
       ...(graph.filterTables ?? []),
     ])
-      if (tablePreparation(table) === target.id) bound.add(dashboardId);
+      if (tablePreparations(read).includes(target.id.toLowerCase()))
+        bound.add(read.dashboardId);
   }
   const dashboards = graph.dashboards
     .filter((d) => bound.has(d.id))
@@ -555,6 +575,44 @@ export async function loadImpactGraph(
         isNotNull(device.dashboardId),
       ),
     );
+  // Table-bound widgets (#947), with the pins of a pinned preparation
+  // version: deleting a preparation it depends on would break them.
+  const tableWidgets: NonNullable<ImpactGraph["tableWidgets"]> = [];
+  for (const row of widgetRows) {
+    if (row.modelId || row.type !== "measure") continue;
+    const parsed = measureWidgetBindingSchema.safeParse(row.binding);
+    if (!parsed.success || !isTableBinding(parsed.data)) continue;
+    const { ref, version } = parsed.data.table;
+    const preparation = tablePreparation(ref);
+    let pinned: string[] = [];
+    if (
+      preparation !== undefined &&
+      version !== undefined &&
+      tableBindingRefKind(ref) === "prepared"
+    ) {
+      const [published] = await tx
+        .select({ dependencies: prepVersion.dependencies })
+        .from(prepVersion)
+        .where(
+          and(
+            eq(prepVersion.workspaceId, workspaceId),
+            eq(prepVersion.preparationId, preparation),
+            eq(prepVersion.version, version),
+          ),
+        );
+      pinned = Object.keys(pins(published?.dependencies)).map((id) =>
+        id.toLowerCase(),
+      );
+    }
+    tableWidgets.push({
+      id: row.id,
+      dashboardId: row.dashboardId,
+      type: row.type,
+      title: row.title,
+      table: ref,
+      ...(pinned.length ? { pins: pinned } : {}),
+    });
+  }
   return {
     preparations: preparationRows.map((row) => {
       const graph = preparationGraphSchema.safeParse(row.graph);
@@ -606,21 +664,7 @@ export async function loadImpactGraph(
           ]
         : [];
     }),
-    tableWidgets: widgetRows.flatMap((row) => {
-      if (row.modelId || row.type !== "measure") return [];
-      const parsed = measureWidgetBindingSchema.safeParse(row.binding);
-      return parsed.success && isTableBinding(parsed.data)
-        ? [
-            {
-              id: row.id,
-              dashboardId: row.dashboardId,
-              type: row.type,
-              title: row.title,
-              table: parsed.data.table.ref,
-            },
-          ]
-        : [];
-    }),
+    tableWidgets,
     filterTables: dashboardRows.flatMap((row) => {
       const filters = dashboardDataFiltersSchema.safeParse(row.dataFilters);
       return filters.success

@@ -129,7 +129,21 @@ the filter bar has a table variant.
   from the table ref, the table's name as `modelName`, and only the
   widget's own measures and grouped fields, so released TV builds decode
   and render table-bound widgets unchanged and the payload stays small.
-- Impact analysis counts table-bound widgets as dependents of their table.
+- Impact analysis and preparation deletes count table-bound widgets and
+  table mappings as dependents of their preparation, and of every
+  preparation a pinned version reads. A dashboard save with a table binding
+  or mapping takes ROW EXCLUSIVE on data_preparations before its checks;
+  a preparation delete takes SHARE ROW EXCLUSIVE before its snapshot, as
+  for models and their mappings.
+- Authorization (ADR 0022: preview is not implied by a dashboard result):
+  an unsaved table binding (`dashboards/data/preview`) and a lookup of any
+  table field's values (`dashboards/tables/values` with `table`) need
+  `data:preview`. Viewers read saved widgets through `dashboards/:id/data`
+  and browse only the field a saved dashboard's filter maps to
+  (`dashboards/tables/values` with `dashboardId` and `filterId`), at the
+  version a widget of that dashboard pins.
+- Table-bound dashboards bypass the legacy payload cache like model-bound
+  ones.
 - Storage: `dashboard_widgets_model_valid` allows a measure widget without
   `model_id` when its binding names a table.
 - Live screens (ADR 0031) are woken by the triggers that already exist on

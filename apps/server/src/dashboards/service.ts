@@ -111,7 +111,10 @@ import {
 } from "@netrics/domain";
 
 import { resolveThemeTokens } from "../themes/service.js";
-import { lockModelsForMappings } from "../data/service.js";
+import {
+  lockModelsForMappings,
+  lockPreparationsForTables,
+} from "../data/service.js";
 import { compareBindingProblem } from "./compare-measure.js";
 import { validateDashboardItems } from "./items.js";
 import { validateDashboardState } from "./state.js";
@@ -1332,6 +1335,24 @@ async function validateDataBindings(
     // entirely before or after these checks (#671).
     if (filters.some((filter) => filter.mappings.length))
       await lockModelsForMappings(tx);
+    // Table bindings and table mappings name preparations' outputs without
+    // a foreign key: a preparation delete likewise runs entirely before or
+    // after this save (#947).
+    if (
+      filters.some((filter) =>
+        filter.mappings.some((mapping) => "table" in mapping),
+      ) ||
+      slides.some((slide) =>
+        slide.widgets.some(
+          (widget) =>
+            widget.type === "measure" &&
+            typeof widget.modelBinding === "object" &&
+            widget.modelBinding !== null &&
+            "table" in widget.modelBinding,
+        ),
+      )
+    )
+      await lockPreparationsForTables(tx);
     const storedFilters = new Map(
       (stored ? dashboardDataFiltersSchema.parse(stored.dataFilters) : []).map(
         (filter) => [filter.id, filter],

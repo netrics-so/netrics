@@ -675,3 +675,142 @@ describe("the model delete lock (#671)", () => {
     expect(await count("data_models", "id", m)).toBe(1);
   });
 });
+
+/** A dashboard whose measure widget reads a preparation's output directly. */
+const tableBody = (name: string, ref: string, version?: number) => ({
+  name,
+  slides: [
+    {
+      widgets: [
+        {
+          type: "measure",
+          x: 0,
+          y: 0,
+          w: 6,
+          h: 3,
+          binding: {
+            table: { ref, ...(version === undefined ? {} : { version }) },
+            values: [{ op: "count" }],
+            groupBy: [],
+          },
+          options: { view: "value", limit: 20 },
+        },
+      ],
+    },
+  ],
+});
+
+describe("deleting a preparation a table-bound widget reads (#947)", () => {
+  it("waits for a save in flight and then names the widget it wrote", async () => {
+    const p = await preparation(owner, "Raced table", await source(owner));
+    const other = await preparation(owner, "Other table", await source(owner));
+    const saved = await call(
+      "POST",
+      "/dashboards",
+      owner,
+      tableBody("Table board", `prepared:${other}:kept`),
+    );
+    expect(saved.statusCode, saved.body).toBe(200);
+    const board = saved.json().dashboard.id as string;
+    // The save holds the lock it takes before checking table bindings and
+    // writes the binding after the delete started.
+    const deleted = await whileHolding(
+      (sql) => sql`lock table data_preparations in row exclusive mode`,
+      () => call("DELETE", `/data/preparations/${p}`, owner),
+      (sql) => sql`update dashboard_widgets
+        set model_binding = replace(model_binding::text, ${other}, ${p})::jsonb
+        where dashboard_id = ${board}`,
+    );
+    expect(inUse(deleted).dashboards).toEqual([
+      { id: board, name: "Table board" },
+    ]);
+    expect(await count("data_preparations", "id", p)).toBe(1);
+  });
+
+  it("makes a save wait for a delete in flight", async () => {
+    const p = await preparation(owner, "Going table", await source(owner));
+    // The save answers only once the delete's lock is released.
+    let answered = 0,
+      released = 0;
+    const saved = await whileHolding(
+      (sql) => sql`lock table data_preparations in share row exclusive mode`,
+      () =>
+        call(
+          "POST",
+          "/dashboards",
+          owner,
+          tableBody("Waited", `prepared:${p}:kept`),
+        ).then((response) => {
+          answered = Date.now();
+          return response;
+        }),
+      async () => {
+        released = Date.now();
+      },
+    );
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect(answered).toBeGreaterThanOrEqual(released);
+  });
+
+  it("keeps a preparation that a pinned version of another one reads", async () => {
+    const upstream = await preparation(owner, "Upstream", await source(owner));
+    const pinned = await preparation(
+      owner,
+      "Pinned",
+      `prepared:${upstream}:kept`,
+    );
+    // Version 2 reads a plain source instead: only version 1 reads upstream.
+    const graph = (
+      await call("GET", `/data/preparations/${pinned}`, owner)
+    ).json().preparation.graph as {
+      nodes: Array<{ id: string; datasetId?: string }>;
+    };
+    const plain = await source(owner);
+    const draft = await call("PUT", `/data/preparations/${pinned}`, owner, {
+      name: "Pinned",
+      version: 1,
+      graph: {
+        ...graph,
+        nodes: graph.nodes.map((node) =>
+          node.id === "source" ? { ...node, datasetId: plain } : node,
+        ),
+      },
+    });
+    expect(draft.statusCode, draft.body).toBe(200);
+    const published = await call(
+      "POST",
+      `/data/preparations/${pinned}/publish`,
+      owner,
+      { version: 2 },
+    );
+    expect(published.statusCode, published.body).toBe(200);
+    const saved = await call(
+      "POST",
+      "/dashboards",
+      owner,
+      tableBody("Pinned board", `prepared:${pinned}:kept`, 1),
+    );
+    expect(saved.statusCode, saved.body).toBe(200);
+    const deleted = await call(
+      "DELETE",
+      `/data/preparations/${upstream}`,
+      owner,
+    );
+    expect(inUse(deleted).dashboards).toEqual([
+      { id: saved.json().dashboard.id, name: "Pinned board" },
+    ]);
+    // An upper-case spelling of the same preparation counts too.
+    const shouted = await call(
+      "POST",
+      "/dashboards",
+      owner,
+      tableBody("Shouted board", `prepared:${pinned.toUpperCase()}:kept`),
+    );
+    expect(shouted.statusCode, shouted.body).toBe(200);
+    expect(
+      inUse(await call("DELETE", `/data/preparations/${pinned}`, owner))
+        .dashboards.map((d) => d.name)
+        .sort(),
+    ).toEqual(["Pinned board", "Shouted board"]);
+  });
+});

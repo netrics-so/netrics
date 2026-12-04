@@ -127,6 +127,31 @@ export const MODEL_DELETE_LOCK = {
 export async function lockModelsForMappings(tx: Transaction) {
   await tx.execute(sql`lock table ${schema.dataModels} in row exclusive mode`);
 }
+/**
+ * Deleting a preparation waits for every transaction writing
+ * data_preparations, and holds off new ones, before its snapshot, as a
+ * model delete does (MODEL_DELETE_LOCK): a dashboard save that binds a
+ * widget or maps a shared filter to a table (#947), which has no foreign
+ * key, takes ROW EXCLUSIVE on data_preparations first
+ * (lockPreparationsForTables). The delete then sees every such binding
+ * saved before it, and a save after it finds the preparation gone.
+ */
+export const PREPARATION_DELETE_LOCK = {
+  tables: [schema.dataPreparations],
+  mode: "share row exclusive",
+  timeoutMs: 1_000,
+} satisfies TableLocks;
+/**
+ * Takes ROW EXCLUSIVE on data_preparations, the lock every preparation
+ * write takes, so a concurrent preparation delete (PREPARATION_DELETE_LOCK)
+ * runs entirely before or after the caller's table bindings are checked
+ * and written (#947).
+ */
+export async function lockPreparationsForTables(tx: Transaction) {
+  await tx.execute(
+    sql`lock table ${schema.dataPreparations} in row exclusive mode`,
+  );
+}
 /** A preparation or model to delete is still used (409 data_in_use, #671). */
 export class DataInUseError extends DataServiceError {
   constructor(readonly usedBy: DataUsers) {
@@ -2309,7 +2334,7 @@ export function createDataService(
       },
       db,
       "serializable",
-      kind === "model" ? MODEL_DELETE_LOCK : undefined,
+      kind === "model" ? MODEL_DELETE_LOCK : PREPARATION_DELETE_LOCK,
     );
   return {
     listSources,

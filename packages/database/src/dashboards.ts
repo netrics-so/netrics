@@ -8,6 +8,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  or,
   sql,
 } from "drizzle-orm";
 
@@ -801,7 +802,9 @@ export async function deleteDashboard(
 /**
  * A cheap cache dependency check, scoped on top of RLS: whether a widget
  * reads a model, a measure widget or a compare widget bound to measures
- * (#507). Exactly those name a model.
+ * (#507), or a measure widget bound directly to a table (#947), the one
+ * measure widget that names no model. Those bypass the legacy payload
+ * cache.
  */
 export async function dashboardHasModelWidgets(
   tx: Transaction,
@@ -815,7 +818,10 @@ export async function dashboardHasModelWidgets(
       and(
         eq(schema.dashboardWidgets.workspaceId, workspaceId),
         eq(schema.dashboardWidgets.dashboardId, dashboardId),
-        isNotNull(schema.dashboardWidgets.modelId),
+        or(
+          isNotNull(schema.dashboardWidgets.modelId),
+          eq(schema.dashboardWidgets.type, "measure"),
+        ),
       ),
     )
     .limit(1);

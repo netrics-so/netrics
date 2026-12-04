@@ -426,31 +426,36 @@ async function journey(
   // refresh here; the widgets' data gets one, as a connector's synced
   // dataset gives it, and the control widget loses its freshness (#769).
   let injected = 0;
-  await page.route("**/dashboards/data/preview", async (route) => {
-    const response = await route.fetch();
-    if (!response.ok()) return route.fulfill({ response });
-    const body = (await response.json()) as {
-      widgets: {
-        widgetId: string;
-        freshness?: { nextCheckAt?: string };
-        result?: { receivedAt?: string | null } | null;
-      }[];
-    };
-    for (const widget of body.widgets) {
-      if (widget.result) {
-        widget.result.receivedAt = new Date(now - 72 * HOUR).toISOString();
-        injected += 1;
+  // A saved dashboard reads its data through its own route (#947 review);
+  // the Studio previews.
+  await page.route(
+    /\/dashboards\/(data\/preview|[0-9a-f-]{36}\/data)$/,
+    async (route) => {
+      const response = await route.fetch();
+      if (!response.ok()) return route.fulfill({ response });
+      const body = (await response.json()) as {
+        widgets: {
+          widgetId: string;
+          freshness?: { nextCheckAt?: string };
+          result?: { receivedAt?: string | null } | null;
+        }[];
+      };
+      for (const widget of body.widgets) {
+        if (widget.result) {
+          widget.result.receivedAt = new Date(now - 72 * HOUR).toISOString();
+          injected += 1;
+        }
+        if (widget.widgetId === control) delete widget.freshness;
+        // The next sync is scheduled by the real clock; on the browser's it
+        // is 40 minutes ahead.
+        else if (widget.freshness?.nextCheckAt)
+          widget.freshness.nextCheckAt = new Date(
+            CLOCK + 40 * MINUTE,
+          ).toISOString();
       }
-      if (widget.widgetId === control) delete widget.freshness;
-      // The next sync is scheduled by the real clock; on the browser's it
-      // is 40 minutes ahead.
-      else if (widget.freshness?.nextCheckAt)
-        widget.freshness.nextCheckAt = new Date(
-          CLOCK + 40 * MINUTE,
-        ).toISOString();
-    }
-    await route.fulfill({ response, json: body });
-  });
+      await route.fulfill({ response, json: body });
+    },
+  );
 
   // Naming the day never costs a part a tile shows with the plain wording,
   // as the browser draws it (not as the fit estimates it): each measure

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { z } from "zod";
 import {
   sourceDatasetSchema,
@@ -20,13 +20,18 @@ import {
   type BindableTable,
   type DashboardDataFilter,
   type DataField,
+  type DataPolicy,
   type DataType,
   type SlideFilterScope,
   type TableBindingRef,
   type TableMeasureWidgetBinding,
 } from "@netrics/domain";
 import { schema, type Transaction } from "@netrics/database";
-import { DataServiceError, type DataLoader } from "../data/service.js";
+import {
+  currentGeneration,
+  DataServiceError,
+  type DataLoader,
+} from "../data/service.js";
 import type { ModelRelease } from "./model-sources.js";
 
 /**
@@ -113,6 +118,9 @@ export async function tableFields(
 ): Promise<DataField[]> {
   const kind = tableBindingRefKind(table.ref);
   if (kind === "dataset") {
+    // The schema of the generation widgets read, as the data loader reads
+    // it; the latest registered one only while none was published.
+    const generation = await currentGeneration(tx, workspaceId, table.ref);
     const [version] = await tx
       .select({ definition: schema.dataSchemaVersions.definition })
       .from(schema.dataSchemaVersions)
@@ -127,6 +135,9 @@ export async function tableFields(
         and(
           eq(schema.dataSchemaVersions.workspaceId, workspaceId),
           eq(schema.dataSchemaVersions.datasetId, table.ref),
+          ...(generation
+            ? [eq(schema.dataSchemaVersions.version, generation.schemaVersion)]
+            : []),
         ),
       )
       .orderBy(desc(schema.dataSchemaVersions.version))
@@ -168,6 +179,34 @@ export async function tableFields(
     return fields;
   }
   throw new DataServiceError("table_binding_source_unsupported");
+}
+
+/**
+ * Runs `read` in a savepoint under the policy's query timeout
+ * (`statement_timeout`, transaction-local), and puts the previous timeout
+ * back afterwards, whether `read` succeeded or not: a save reads a bound
+ * table as a query does (#947).
+ */
+export async function withQueryTimeout<T>(
+  tx: Transaction,
+  policy: Pick<DataPolicy, "queryTimeoutMs">,
+  read: (savepoint: Transaction) => Promise<T>,
+): Promise<T> {
+  const [{ timeout } = { timeout: "0" }] = await tx.execute<{
+    timeout: string;
+  }>(sql`select current_setting('statement_timeout') as timeout`);
+  try {
+    return await tx.transaction(async (savepoint) => {
+      await savepoint.execute(
+        sql`select set_config('statement_timeout', ${String(policy.queryTimeoutMs ?? 0)}, true)`,
+      );
+      return read(savepoint);
+    });
+  } finally {
+    await tx.execute(
+      sql`select set_config('statement_timeout', ${timeout}, true)`,
+    );
+  }
 }
 
 /**
