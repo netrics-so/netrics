@@ -118,42 +118,71 @@ const NUMERIC_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The money in a unit (#959): the currency whose minor units the value is
- * in ("currency_minor": the cell's, "EUR_minor": EUR), also as the
- * numerator of an amount per unit ("EUR_minor/count", spend per item, as
- * compare widgets read it). An amount per amount ("EUR_minor/EUR_minor")
- * is a plain number, no money (`perAmount`).
+ * The money in a unit (#959), as compare widgets read it
+ * (`operandOf`, apps/server/src/dashboards/compare-measure.ts):
+ * - `minor`: the currency whose minor units the value is in
+ *   ("currency_minor": the cell's, "EUR_minor": EUR), also as the numerator
+ *   of an amount per unit ("EUR_minor/count", spend per item);
+ * - `perAmount`: an amount per amount ("EUR_minor/EUR_minor",
+ *   "currency/currency_minor"), a plain number once `shift` (the powers of
+ *   ten between the numerator's scale and the denominator's) is applied:
+ *   1 EUR per 100 cents is 0.01 and reads 1. A unit per amount ("clicks/currency")
+ *   is no money and keeps its unit.
  */
 export function unitAmount(
   unit: string | undefined,
   currency: string | undefined,
-): { minor: string | null; perAmount: boolean } {
+): { minor: string | null; perAmount: boolean; shift: number } {
   const [base = "", per] = unit?.split("/") ?? [];
   const isAmount = (part: string) =>
     part.startsWith("currency") || amountCurrency(part) !== null;
-  if (per !== undefined && isAmount(per))
-    return { minor: null, perAmount: true };
+  if (per !== undefined && isAmount(per)) {
+    if (!isAmount(base)) return { minor: null, perAmount: false, shift: 0 };
+    // Major units ("currency") of the cell's currency are 10^exponent minor ones.
+    const scale = (part: string) =>
+      part === "currency" && currency ? currencyExponent(currency) : 0;
+    return { minor: null, perAmount: true, shift: scale(base) - scale(per) };
+  }
   return {
     minor: base === "currency_minor" ? currency || null : amountCurrency(base),
     perAmount: false,
+    shift: 0,
   };
 }
+
+/**
+ * A cell as shown: a number and what follows it ("12.5" and "%"), or text
+ * (a day, yes or no, a label, "—").
+ */
+type CellParts =
+  { number: string; suffix: string } | { text: string; suffix?: string };
 
 /** A measure cell as shown. */
 export function formatMeasureCell(
   cell: FormatCell,
   options: FormatCellOptions,
 ): string {
-  const text = cellText(cell, options);
-  if (!options.signed || text === "—" || !NUMERIC_TYPES.has(cell.type))
-    return text;
-  if (text.startsWith("-")) return `−${text.slice(1)}`;
-  return `${/[1-9]/.test(text) ? "+" : "±"}${text}`;
+  const parts = cellParts(cell, options);
+  if ("text" in parts) return parts.text + (parts.suffix ?? "");
+  return (
+    (options.signed && NUMERIC_TYPES.has(cell.type)
+      ? signedNumber(parts.number)
+      : parts.number) + parts.suffix
+  );
 }
 
-function cellText(cell: FormatCell, options: FormatCellOptions): string {
+/**
+ * A change's sign, taken from the number as shown: "+" above zero, "−"
+ * below, "±" where it reads as zero ("-0.00" reads ±0.00).
+ */
+function signedNumber(number: string): string {
+  if (!/[1-9]/.test(number)) return `±${number.replace(/^-/, "")}`;
+  return number.startsWith("-") ? `−${number.slice(1)}` : `+${number}`;
+}
+
+function cellParts(cell: FormatCell, options: FormatCellOptions): CellParts {
   const { type, unit, value } = cell;
-  if (value === null || value === undefined) return "—";
+  if (value === null || value === undefined) return { text: "—" };
   // A NaN or infinity is no value to show, with a format or without.
   if (
     typeof value === "number"
@@ -162,7 +191,7 @@ function cellText(cell: FormatCell, options: FormatCellOptions): string {
         NUMERIC_TYPES.has(type) &&
         NOT_FINITE.test(value)
   )
-    return "—";
+    return { text: "—" };
   const format = options.format ?? null;
   const single = options.single ?? false;
   // Formats are for numbers: yes/no, days, times and text (a label that
@@ -177,7 +206,7 @@ function cellText(cell: FormatCell, options: FormatCellOptions): string {
   if (typeof value === "number") text = plainDecimalText(value);
   else if (typeof value === "string" && PLAIN_DECIMAL.test(value))
     text = shiftDecimalText(value, 0);
-  else return String(value);
+  else return { text: String(value) };
   // The amount's currency: the cell's, a single-currency unit's
   // ("EUR_minor", "EUR_minor/count"), else a fixed one; an amount per amount
   // has none.
@@ -186,11 +215,14 @@ function cellText(cell: FormatCell, options: FormatCellOptions): string {
   const currency = amount.perAmount
     ? undefined
     : cell.currency || amount.minor || fixed || undefined;
-  // Minor units in major ones, on the digits: only the display rounds.
+  // Minor units in major ones, and an amount per amount in the same scale
+  // above and below, on the digits: only the display rounds.
   const minor = amount.minor;
   const raw = minor
     ? trimDecimalText(shiftDecimalText(text, -currencyExponent(minor)))
-    : text;
+    : amount.shift
+      ? trimDecimalText(shiftDecimalText(text, amount.shift))
+      : text;
   const decimals = clampDecimals(
     format.kind === "count" || format.kind === "duration"
       ? undefined
@@ -204,30 +236,39 @@ function cellText(cell: FormatCell, options: FormatCellOptions): string {
     (single ? MEASURE_VALUE_FRACTION_DIGITS : undefined);
   switch (format.kind) {
     case "number":
-      // Money and money per money name no unit words ("EUR_minor/count").
-      return (
-        decimalText(raw, locale, decimals, loose) +
-        (amount.minor || amount.perAmount
-          ? ""
-          : measureUnitSuffix(unit, locale))
-      );
+      // Money and money per money name no unit words ("EUR_minor/count");
+      // other units keep theirs ("clicks/currency").
+      return {
+        number: decimalText(raw, locale, decimals, loose),
+        suffix:
+          amount.minor || amount.perAmount
+            ? ""
+            : measureUnitSuffix(unit, locale),
+      };
     case "count":
-      return decimalText(raw, locale, 0, undefined);
+      return { number: decimalText(raw, locale, 0, undefined), suffix: "" };
     case "percent": {
       const points = format.base === "ratio" ? shiftDecimalText(raw, 2) : raw;
-      return `${decimalText(points, locale, decimals, loose)}%`;
+      return {
+        number: decimalText(points, locale, decimals, loose),
+        suffix: "%",
+      };
     }
     case "currency": {
-      if (!currency) return decimalText(raw, locale, decimals, loose);
+      if (!currency)
+        return {
+          number: decimalText(raw, locale, decimals, loose),
+          suffix: "",
+        };
       // Money keeps its minor digits unless decimals are fixed.
       const amount =
         decimals === undefined
           ? groupedDecimalText(raw, locale, currencyExponent(currency))
           : decimalText(raw, locale, decimals, undefined);
-      return `${amount} ${currency}`;
+      return { number: amount, suffix: ` ${currency}` };
     }
     case "duration":
-      return durationText(raw, format.unit, locale);
+      return { number: durationText(raw, format.unit, locale), suffix: "" };
   }
 }
 
@@ -267,21 +308,21 @@ function unformattedCell(
   locale: string,
   options: FormatCellOptions,
   single: boolean,
-): string {
+): CellParts {
   const { type, unit, currency } = cell;
   const value = majorAmount(cell.value, unit, currency);
-  if (value === null || value === undefined) return "—";
-  if (type === "boolean") return value ? options.yes : options.no;
+  if (value === null || value === undefined) return { text: "—" };
+  if (type === "boolean") return { text: value ? options.yes : options.no };
   // Days and timestamps as people read them; the viewer's time zone for times.
   const date = formatDataDate(value, type, locale, options.timeZone);
-  if (date !== null) return date;
+  if (date !== null) return { text: date };
   // A unit with a display precision (ratings) is rounded, and so is a single
   // value without one; the value stays exact.
   const fractionDigits =
     (unit ? MEASURE_UNIT_FRACTION_DIGITS[unit] : undefined) ??
     (single && !currency ? MEASURE_VALUE_FRACTION_DIGITS : undefined);
   // Decimal strings must never pass through Number, including beyond IEEE-754 precision.
-  let text: string;
+  let text: string | undefined;
   if (
     (typeof value === "string" ||
       (typeof value === "number" && Number.isSafeInteger(value))) &&
@@ -297,17 +338,15 @@ function unformattedCell(
       locale,
       currency ? currencyExponent(currency) : 0,
     );
-  } else
-    text =
-      typeof value === "number"
-        ? new Intl.NumberFormat(locale, {
-            maximumFractionDigits: fractionDigits ?? 18,
-          }).format(value)
-        : String(value);
+  } else if (typeof value === "number")
+    text = new Intl.NumberFormat(locale, {
+      maximumFractionDigits: fractionDigits ?? 18,
+    }).format(value);
   // Its currency, or its unit's word (#835): "%", "★", "downloads", "°C".
-  return currency
-    ? `${text} ${currency}`
-    : text + measureUnitSuffix(unit, locale);
+  const suffix = currency ? ` ${currency}` : measureUnitSuffix(unit, locale);
+  // Other text keeps them too, as before formats existed; it has no sign.
+  if (text === undefined) return { text: String(value), suffix };
+  return { number: text, suffix };
 }
 
 /**

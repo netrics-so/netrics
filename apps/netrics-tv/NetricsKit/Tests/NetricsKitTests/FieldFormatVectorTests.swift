@@ -25,19 +25,35 @@ import Testing
         let cases = try #require(root["cases"] as? [[String: Any]])
         var kinds = Set<String>()
         for c in cases {
-            let formatObject = try #require(c["format"] as? [String: Any])
-            kinds.insert(try #require(formatObject["kind"] as? String))
-            let format = try JSONDecoder().decode(
-                FieldFormat.self, from: JSONSerialization.data(withJSONObject: formatObject))
             let cell = try Self.cell(c)
             let single = c["single"] as? Bool ?? false
             // A signed case is a percent-change measure, as the widget shows it.
             let percentChange = c["signed"] as? Bool ?? false
+            let utc = TimeZone(identifier: "UTC")!
+            guard let formatObject = c["format"] as? [String: Any] else {
+                // No format stored: the widget's own entry point, as on the web.
+                let data = MeasureWidgetData(
+                    scope: nil,
+                    metadata: MeasureMetadata(
+                        modelId: "m", modelName: "Model",
+                        measures: [MeasureNamedField(id: "v", name: "Value", percentChange: percentChange)],
+                        dimensions: []),
+                    result: nil, error: nil, exclusions: [])
+                for language in [ScreenLanguage.en, .de] {
+                    #expect(
+                        data.text(cell, measure: "v", language: language, timeZone: utc, single: single)
+                            == c[language.rawValue] as? String, "\(c)")
+                }
+                continue
+            }
+            kinds.insert(try #require(formatObject["kind"] as? String))
+            let format = try JSONDecoder().decode(
+                FieldFormat.self, from: JSONSerialization.data(withJSONObject: formatObject))
             for language in [ScreenLanguage.en, .de] {
                 #expect(
                     cell.text(
-                        language: language, percentChange: percentChange, timeZone: TimeZone(identifier: "UTC")!,
-                        single: single, format: format)
+                        language: language, percentChange: percentChange, timeZone: utc, single: single,
+                        format: format)
                         == c[language.rawValue] as? String, "\(c)")
             }
         }

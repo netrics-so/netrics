@@ -67,7 +67,9 @@ public struct MeasureCell: Codable, Sendable, Equatable {
         format: FieldFormat? = nil
     ) -> String {
         if percentChange, let format {
-            return signed(text(language: language, timeZone: timeZone, single: single, format: format))
+            let shown = shown(language: language, timeZone: timeZone, single: single, format: format)
+            guard shown.numeric, Self.numericTypes.contains(type) else { return shown.text + shown.suffix }
+            return Self.signedNumber(shown.text) + shown.suffix
         }
         guard percentChange, let ratio = value.chartNumber else {
             return text(language: language, timeZone: timeZone, single: single, format: format)
@@ -90,18 +92,29 @@ public struct MeasureCell: Codable, Sendable, Equatable {
     public func text(
         language: ScreenLanguage, timeZone: TimeZone = .current, single: Bool = false, format: FieldFormat? = nil
     ) -> String {
+        let shown = shown(language: language, timeZone: timeZone, single: single, format: format)
+        return shown.text + shown.suffix
+    }
+    /// The cell as shown (cellParts on the web): a number and what follows
+    /// it ("12.5", "%"), or text (a day, yes or no, a label, "—"), which
+    /// takes no sign.
+    func shown(language: ScreenLanguage, timeZone: TimeZone, single: Bool, format: FieldFormat?) -> (
+        text: String, suffix: String, numeric: Bool
+    ) {
         // A NaN or infinity is no value to show, with a format or without.
-        if isNonFinite { return "—" }
+        if isNonFinite { return ("—", "", false) }
         // Formats are for numbers: yes/no, days, times and text (a label that
         // looks like a number, "01234") read as without one.
         if let format, Self.numericTypes.contains(type), !format.isImplied(by: self) {
             return formattedText(format, language: language, single: single)
         }
         switch value {
-        case .null: return "—"
-        case .boolean: return value.text(language: language)
+        case .null: return ("—", "", false)
+        case .boolean: return (value.text(language: language), "", false)
         case .text(let text):
-            if let date = DataFormat.date(text, type: type, language: language, timeZone: timeZone) { return date }
+            if let date = DataFormat.date(text, type: type, language: language, timeZone: timeZone) {
+                return (date, "", false)
+            }
         case .number: break
         }
         let fractionDigits =
@@ -118,10 +131,11 @@ public struct MeasureCell: Codable, Sendable, Equatable {
                 .number.locale(language.numberLocale).precision(.fractionLength(0...(fractionDigits ?? 18)))
                     .rounded(rule: .toNearestOrAwayFromZero))
         } else {
-            text = value.text(language: language)
+            // Other text keeps its currency or unit too, as before formats existed.
+            return (value.text(language: language), currency.map { " \($0)" } ?? DataFormat.unitSuffix(unit, language: language), false)
         }
-        if let currency { return "\(text) \(currency)" }
-        return text + DataFormat.unitSuffix(unit, language: language)
+        if let currency { return (text, " \(currency)", true) }
+        return (text, DataFormat.unitSuffix(unit, language: language), true)
     }
     /// The value as a plain decimal string ("-1234.5"), minor units shifted to
     /// major ones; nil when it is none (text, or a number beyond exact integers).

@@ -1136,7 +1136,7 @@ describe("field format vectors, shared with tvOS (#959)", () => {
     ),
   ) as {
     cases: Array<{
-      format: FieldFormat;
+      format?: FieldFormat;
       value: unknown;
       type: string;
       unit?: string;
@@ -1148,9 +1148,9 @@ describe("field format vectors, shared with tvOS (#959)", () => {
     }>;
   };
   it("covers every kind", () => {
-    expect(new Set(vectors.cases.map((c) => c.format.kind))).toEqual(
-      new Set(["number", "count", "percent", "currency", "duration"]),
-    );
+    expect(
+      new Set(vectors.cases.flatMap((c) => (c.format ? [c.format.kind] : []))),
+    ).toEqual(new Set(["number", "count", "percent", "currency", "duration"]));
   });
   it.each(vectors.cases)(
     "$format.kind $value $type $unit $currency single=$single signed=$signed",

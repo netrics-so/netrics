@@ -108,8 +108,11 @@ describe("formatMeasureCell with a format", () => {
         new URL("../test-vectors/field-formats.json", import.meta.url),
         "utf8",
       ),
-    ) as { cases: Array<{ format: FieldFormat }> };
-    expect(new Set(vectors.cases.map((c) => c.format.kind)).size).toBe(5);
+    ) as { cases: Array<{ format?: FieldFormat }> };
+    expect(
+      new Set(vectors.cases.flatMap((c) => (c.format ? [c.format.kind] : [])))
+        .size,
+    ).toBe(5);
   });
 });
 

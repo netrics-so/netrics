@@ -24,7 +24,6 @@ import { useViewerTimeZone } from "@/lib/viewer-time-zone";
 import { contentBox, type ScreenPlacement } from "@/lib/studio-render";
 import { useNow } from "./clock-widget";
 import {
-  effectiveFormat,
   formatMeasureCell,
   measureInteractionDimension,
   type FieldFormat,
@@ -68,7 +67,10 @@ export function measureCellText(
     timeZone: string;
     single?: boolean;
     percentChange?: boolean;
-    /** The widget's, measure's or field's format; none: implied. */
+    /**
+     * The widget's, measure's or field's format; none: the cell reads as
+     * before formats existed, as on netrics TV (`MeasureWidgetData.text`).
+     */
     format?: FieldFormat | null;
   },
 ): string {
@@ -85,7 +87,7 @@ export function measureCellText(
       timeZone: options.timeZone,
       single: options.single ?? false,
       signed: options.percentChange ?? false,
-      format: options.format ?? effectiveFormat({ unit, currency }),
+      format: options.format ?? null,
     },
   );
 }
@@ -362,8 +364,7 @@ export function MeasureWidgetView({
         no: t("false"),
         timeZone,
         single,
-        // No stored formats yet (#959): what the unit or currency implies.
-        format: effectiveFormat({ unit, currency }),
+        // No stored formats yet (#959): as without one, as on netrics TV.
       },
     );
   const percentChange = new Set(
