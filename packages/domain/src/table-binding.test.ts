@@ -570,3 +570,150 @@ describe("table bindings (#947)", () => {
     ).toEqual([]);
   });
 });
+
+describe("amounts read with their currency (review 3 of #1001)", () => {
+  const SALES = "00000000-0000-4000-8000-0000000000d4";
+  const money = (id: string, currencyField: string): DataField => ({
+    ...field(id, "decimal", { currencyField, scale: 2 }),
+  });
+  const sales = {
+    fields: [
+      money("price", "price_currency"),
+      money("fee", "fee_currency"),
+      field("price_currency", "string"),
+      field("fee_currency", "string"),
+      field("units", "integer"),
+    ],
+    rows: [
+      {
+        price: "10.00",
+        fee: "10.00",
+        price_currency: "EUR",
+        fee_currency: "USD",
+        units: 1,
+      },
+      {
+        price: "10.00",
+        fee: "2.00",
+        price_currency: "USD",
+        fee_currency: "USD",
+        units: 2,
+      },
+      {
+        price: "10.00",
+        fee: "1.00",
+        price_currency: "EUR",
+        fee_currency: "EUR",
+        units: 4,
+      },
+    ],
+  };
+  // A model as models are written today: two amounts, no currency
+  // dimension.
+  const model = {
+    version: 1 as const,
+    datasets: [SALES],
+    relationships: [],
+    dimensions: ["price", "fee"].map((id) => ({
+      id,
+      name: id,
+      datasetId: SALES,
+      fieldId: id,
+    })),
+    measures: [
+      {
+        id: "units",
+        name: "Units",
+        kind: "aggregate" as const,
+        datasetId: SALES,
+        aggregate: {
+          id: "units",
+          name: "Units",
+          op: "sum" as const,
+          fieldId: "units",
+        },
+      },
+    ],
+  };
+  const tables = new Map([[SALES, sales]]);
+
+  it("still refuses to compare amounts of two currency columns", () => {
+    expect(() =>
+      querySemanticModel(model, tables, {
+        measureIds: ["units"],
+        groupBy: [],
+        filter: {
+          kind: "call",
+          fn: "eq",
+          args: [
+            { kind: "field", fieldId: "price" },
+            { kind: "field", fieldId: "fee" },
+          ],
+        },
+      }),
+    ).toThrow(/expression_units_incompatible|data_currency_invalid/);
+  });
+
+  it("filters an amount over populated rows, with each row's currency", () => {
+    const result = querySemanticModel(model, tables, {
+      measureIds: ["units"],
+      groupBy: [],
+      filter: {
+        kind: "call",
+        fn: "not",
+        args: [
+          {
+            kind: "call",
+            fn: "is_null",
+            args: [{ kind: "field", fieldId: "price" }],
+          },
+        ],
+      },
+    });
+    expect(result.rows[0]?.measures.units?.value).toBe("7");
+  });
+
+  it("keeps 10 EUR and 10 USD apart when grouped by an amount", () => {
+    const result = querySemanticModel(model, tables, {
+      measureIds: ["units"],
+      groupBy: ["price"],
+    });
+    expect(
+      result.rows.map((row) => [
+        row.dimensions,
+        row.dimensionLabels?.price,
+        row.measures.units?.value,
+      ]),
+    ).toEqual([
+      [{ price: "10.00" }, "10.00 EUR", "5"],
+      [{ price: "10.00" }, "10.00 USD", "2"],
+    ]);
+  });
+});
+
+describe("the table as loaded names the definition (review 3 of #1001)", () => {
+  it("accepts a ref in another case and pins the loaded id", () => {
+    const ref = `prepared:${PREPARATION}:orders`;
+    const built = tableModelDefinition(
+      { ...orders, id: ref },
+      binding({
+        table: {
+          ref: `prepared:${PREPARATION.toUpperCase()}:orders`,
+          version: 2,
+        },
+      }),
+    );
+    expect(built.definition.datasets).toEqual([ref]);
+    expect(built.dependencies).toEqual({ prepared: { [PREPARATION]: 2 } });
+    expect(
+      new Set(built.definition.dimensions.map((d) => d.datasetId)),
+    ).toEqual(new Set([ref]));
+    // Another output name is another table.
+    expect(() =>
+      tableModelDefinition(
+        { ...orders, id: ref },
+        binding({ table: { ref: `prepared:${PREPARATION}:Orders` } }),
+      ),
+    ).toThrow("table_binding_source_mismatch");
+  });
+});

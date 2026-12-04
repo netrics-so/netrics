@@ -8,6 +8,7 @@ import type {
 } from "./data-model.js";
 import {
   TABLE_BINDING_FIELDS_MAX,
+  tableRefKey,
   TABLE_MEASURE_OPS,
   TABLE_MEASURE_VALUES_MAX,
   tableMeasureIds,
@@ -163,10 +164,14 @@ export function tableModelDefinition(
   measureIds: string[];
   dependencies: { prepared: Record<string, number> };
 } {
-  const { ref, version } = binding.table;
-  const kind = tableBindingRefKind(ref);
-  if (!kind) dataFail("table_binding_source_unsupported", ref);
-  if (table.id !== ref) dataFail("table_binding_source_mismatch", ref);
+  const { ref: requested, version } = binding.table;
+  const kind = tableBindingRefKind(requested);
+  if (!kind) dataFail("table_binding_source_unsupported", requested);
+  // One table whatever case its UUID is spelled in; the definition and
+  // the pin name it as loaded (its catalogue id).
+  if (tableRefKey(table.id) !== tableRefKey(requested))
+    dataFail("table_binding_source_mismatch", requested);
+  const ref = table.id;
   if (version !== undefined) {
     if (kind !== "prepared") dataFail("table_binding_version_unsupported");
     if (!Number.isSafeInteger(version) || version < 1)

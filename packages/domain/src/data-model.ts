@@ -842,41 +842,58 @@ export function querySemanticModel(
     ...query.groupBy,
     ...(query.filter ? [...references(query.filter)] : []),
   ]);
-  // An amount's currency travels with it (#947 review): a dimension of the
-  // field holding its currency is projected too, so a filter or grouping
-  // reading the amount reads each row's currency. Without one the amount
-  // is projected without its currency field.
-  const currencyDimension = (d: ModelDimension) => {
-    const currencyField = field(d.datasetId, d.fieldId).currencyField;
-    return currencyField === undefined
-      ? undefined
-      : [...dimensions.values()].find(
-          (other) =>
-            other.datasetId === d.datasetId && other.fieldId === currencyField,
-        );
-  };
-  for (const id of [...required]) {
-    const d = dimensions.get(id);
-    const companion = d && currencyDimension(d);
-    if (companion) required.add(companion.id);
-  }
   const dimensionFields: DataField[] = [];
+  // An amount's currency (#947 review): each row's currency column is read
+  // with the amount, as an internal field (no dimension, never in the
+  // result), one per dataset and currency column, so the amount keeps its
+  // currency context and its currency is validated as in the dataset.
+  const currencyOf = new Map<string, { key: string; fieldId: string }>();
   for (const id of required) {
     const d = dimensions.get(id);
     if (!d) dataFail("model_dimension_not_found", id);
-    const { currencyField: _currency, ...f } = field(d.datasetId, d.fieldId);
+    const f = field(d.datasetId, d.fieldId);
     if (f.type === "json") dataFail("model_dimension_json_unsupported");
     if (f.type === "date" && !d.timeAlignment)
       dataFail("model_date_alignment_required");
-    const companion = currencyDimension(d);
+    const currency =
+      f.currencyField === undefined
+        ? undefined
+        : {
+            key: `#currency:${d.datasetId}:${f.currencyField}`,
+            fieldId: f.currencyField,
+          };
+    if (currency) {
+      currencyOf.set(id, currency);
+      if (!dimensionFields.some((field) => field.id === currency.key))
+        dimensionFields.push({
+          id: currency.key,
+          name: currency.fieldId,
+          type: "string",
+          nullable: true,
+        });
+    }
     dimensionFields.push({
       ...f,
       id: d.id,
       name: d.name,
       nullable: true,
-      ...(companion ? { currencyField: companion.id } : {}),
+      ...(currency ? { currencyField: currency.key } : {}),
     });
   }
+  /**
+   * What a group is told apart by: its dimensions, and the currency of an
+   * amount it is grouped by, so 10 EUR and 10 USD stay apart.
+   */
+  const groupIdentity = (ids: readonly string[]) => [
+    ...ids,
+    ...new Set(
+      ids.flatMap((id) => {
+        const currency = currencyOf.get(id);
+        return currency ? [currency.key] : [];
+      }),
+    ),
+  ];
+  const groupKeys = groupIdentity(query.groupBy);
   // Time grains (#838): a grouped date or timestamp read as the first day of
   // its day, week or month. Groups are keyed, ordered and returned by that
   // date; `dimensionFields` keeps the dimension's own type for filters.
@@ -1043,7 +1060,9 @@ export function querySemanticModel(
       lowest: range.from === null ? null : addCivilDays(range.from, -lookback),
       grouped,
       rangeDays,
-      partitionBy: query.groupBy.filter((id) => id !== dimensionId),
+      partitionBy: groupIdentity(
+        query.groupBy.filter((id) => id !== dimensionId),
+      ),
       ...(compiled ? { residual: compiled } : {}),
     };
   }
@@ -1125,6 +1144,9 @@ export function querySemanticModel(
           );
         }
         values[id] = current?.[d.fieldId] ?? null;
+        const currency = currencyOf.get(id);
+        if (currency)
+          values[currency.key] = current?.[currency.fieldId] ?? null;
       }
       // The row's values as its group shows them (#838): bucketed once,
       // and only for a row no filter or window bound has excluded.
@@ -1174,11 +1196,11 @@ export function querySemanticModel(
       } else if (filter && filter.evaluate(values, budget).value !== true)
         continue;
       else shown = groupedValues(values);
-      const group = dataKey(groupFields, shown, query.groupBy);
+      const group = dataKey(groupFields, shown, groupKeys);
       if (!groupValues.has(group))
         groupValues.set(
           group,
-          Object.fromEntries(query.groupBy.map((id) => [id, shown[id]])),
+          Object.fromEntries(groupKeys.map((id) => [id, shown[id]])),
         );
       if (windowPlan) continue;
       const members = groups.get(group) ?? [];
@@ -1621,11 +1643,21 @@ export function querySemanticModel(
               [dimension.fieldId],
             ),
           );
-        return label === undefined ? [] : [[id, label]];
+        if (label !== undefined) return [[id, label]];
+        // A grouped amount is named with its currency (#947 review).
+        const currency = currencyOf.get(id);
+        const code = currency ? values[currency.key] : undefined;
+        return typeof code === "string" && values[id] !== null
+          ? [[id, `${String(values[id])} ${code}`]]
+          : [];
       }),
     );
     results.push({
-      dimensions: values,
+      // Without the internal currency fields.
+      dimensions:
+        groupKeys.length === query.groupBy.length
+          ? values
+          : Object.fromEntries(query.groupBy.map((id) => [id, values[id]])),
       ...(rankOf ? { rank: rankOf.get(key)! } : {}),
       ...(Object.keys(labels).length ? { dimensionLabels: labels } : {}),
       measures: Object.fromEntries(
