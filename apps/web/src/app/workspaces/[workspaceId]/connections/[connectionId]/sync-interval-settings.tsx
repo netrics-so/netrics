@@ -79,6 +79,8 @@ export function SyncIntervalSettings({
     <form
       className="stack sync-interval-settings"
       onSubmit={onSubmit}
+      // The bounds are checked here, with the reason in the viewer's language.
+      noValidate
       data-testid="sync-interval-settings"
     >
       <p className="muted">{t("intro")}</p>

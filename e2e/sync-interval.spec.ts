@@ -82,11 +82,9 @@ test("an editor changes a connection's sync interval and the next sync moves", a
   );
 
   // Back to the default: the next sync comes in again.
-  await card
-    .getByLabel(t.syncInterval.label)
-    .selectOption({
-      label: de ? "Standard (5 Minuten)" : "Default (5 minutes)",
-    });
+  await card.getByLabel(t.syncInterval.label).selectOption({
+    label: de ? "Standard (5 Minuten)" : "Default (5 minutes)",
+  });
   await card.getByRole("button", { name: t.syncInterval.save }).click();
   await expect(interval).toHaveText(
     de ? "alle 5 Minuten (Standard)" : "every 5 minutes (default)",
