@@ -7,6 +7,7 @@ import type {
 } from "@netrics/contracts";
 import {
   allowedTimeGrains,
+  filterMappingDimensions,
   formatDataFormula,
   measureBindingGrains,
   measureFixedGrainDimensions,
@@ -15,6 +16,7 @@ import {
   parseDataFormula,
   TIME_GRAINS,
   type DashboardDataFilter,
+  type ModelMeasureWidgetBinding,
   type TimeGrain,
 } from "@netrics/domain";
 import { dataErrorKey } from "@/lib/data-editing";
@@ -23,6 +25,19 @@ import type { StudioAction } from "@/lib/studio-document";
 import { FilterExclusions } from "./shared-filters";
 
 type CatalogModel = PublishedModelCatalog["models"][number];
+/**
+ * A measure widget bound to a published model: what these fields edit. A
+ * table-bound widget (#947) gets its own fields.
+ */
+export type ModelMeasureWidget = Omit<
+  Extract<DashboardWidget, { type: "measure" }>,
+  "binding"
+> & { binding: ModelMeasureWidgetBinding };
+export function isModelMeasureWidget(
+  widget: DashboardWidget,
+): widget is ModelMeasureWidget {
+  return widget.type === "measure" && "modelId" in widget.binding;
+}
 /** Rolling windows and day/week comparisons have one value per date, which
  * no filter reduces to one. An ordinary grain on a date can be fixed by the
  * widget filter, so it does not count. */
@@ -115,9 +130,10 @@ export function groupByForView(
  * that its measures allow, so adding a rolling measure resets a week or
  * month on its date instead of leaving a widget the server refuses.
  */
-export function bindingWithGrains<
-  B extends Extract<DashboardWidget, { type: "measure" }>["binding"],
->(binding: B, model: CatalogModel | undefined): B {
+export function bindingWithGrains<B extends ModelMeasureWidgetBinding>(
+  binding: B,
+  model: CatalogModel | undefined,
+): B {
   return measureBindingGrains(
     binding,
     model && {
@@ -140,9 +156,7 @@ export function bindingWithGrains<
  * on the one a declared click-to-filter reads its value from, which cannot
  * be bucketed. A date is its own day and has no grain to start with.
  */
-export function bindingWithStartingGrains<
-  B extends Extract<DashboardWidget, { type: "measure" }>["binding"],
->(
+export function bindingWithStartingGrains<B extends ModelMeasureWidgetBinding>(
   binding: B,
   previous: readonly string[],
   model: CatalogModel | undefined,
@@ -150,11 +164,13 @@ export function bindingWithStartingGrains<
 ): B {
   if (!model) return binding;
   const fixed = measureFixedGrainDimensions(model.measures, binding.measureIds);
-  const mappings =
-    filters
-      .find((filter) => filter.id === binding.interaction?.filterId)
-      ?.mappings.filter((mapping) => mapping.modelId === binding.modelId) ?? [];
-  const clicked = mappings.length === 1 ? mappings[0]!.dimensionId : undefined;
+  const interaction = filters.find(
+    (filter) => filter.id === binding.interaction?.filterId,
+  );
+  const mappings = interaction
+    ? filterMappingDimensions(interaction, binding)
+    : [];
+  const clicked = mappings.length === 1 ? mappings[0] : undefined;
   const starting = model.dimensions.filter(
     (dimension) =>
       dimension.type === "timestamp" &&
@@ -191,10 +207,7 @@ export function valueViewMeasureId(
  * view can show (`groupByForView`), and the options that still name them.
  */
 export function patchForView(
-  widget: Pick<
-    Extract<DashboardWidget, { type: "measure" }>,
-    "binding" | "options"
-  >,
+  widget: Pick<ModelMeasureWidget, "binding" | "options">,
   view: MeasureView,
   model: CatalogModel | undefined,
   filters: readonly DashboardDataFilter[] = [],
@@ -237,7 +250,7 @@ export function MeasureFields({
   filterDraft,
   onFilterDraftChange,
 }: {
-  widget: Extract<DashboardWidget, { type: "measure" }>;
+  widget: ModelMeasureWidget;
   models: PublishedModelCatalog["models"];
   filters: DashboardDataFilter[];
   dispatch: (action: StudioAction) => void;
@@ -686,11 +699,9 @@ function InteractionField({
   filters,
   update,
 }: {
-  widget: Extract<DashboardWidget, { type: "measure" }>;
+  widget: ModelMeasureWidget;
   filters: DashboardDataFilter[];
-  update: (
-    patch: Partial<Extract<DashboardWidget, { type: "measure" }>["binding"]>,
-  ) => void;
+  update: (patch: Partial<ModelMeasureWidgetBinding>) => void;
 }) {
   const t = useT("data.dashboard"),
     id = useId();

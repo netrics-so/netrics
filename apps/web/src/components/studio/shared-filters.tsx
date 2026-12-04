@@ -12,6 +12,7 @@ import {
   formatDataDate,
   type DashboardDataFilter,
   type DashboardFilterValue,
+  isModelFilterMapping,
 } from "@netrics/domain";
 import { loadDimensionValues } from "@/lib/dashboard-data-api";
 import { enteredValue } from "@/lib/data-editing";
@@ -65,7 +66,9 @@ export function DashboardFilterInput({
   const [labelCache, setLabelCache] = useState<Record<string, string>>({});
   const searchRef = useRef<HTMLInputElement>(null),
     focusSearch = useRef(false);
-  const mapping = filter.mappings[0];
+  // Values are browsed through a model's dimension; table mappings (#947)
+  // are not browsed yet.
+  const mapping = filter.mappings.find(isModelFilterMapping);
   // "Browse values" only expands the list (#624); focus then moves to its
   // search field, since the button that had it is gone.
   useEffect(() => {
@@ -449,7 +452,9 @@ function CompactFilter({
       setLabels((current) => ({ ...current, ...next })),
     [],
   );
-  const mapping = filter.mappings[0];
+  // Values are browsed through a model's dimension; table mappings (#947)
+  // are not browsed yet.
+  const mapping = filter.mappings.find(isModelFilterMapping);
   const selectedKey = JSON.stringify(
     value?.kind === "values" ? value.values : [],
   );

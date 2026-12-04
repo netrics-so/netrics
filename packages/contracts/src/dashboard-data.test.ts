@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  dashboardDataFilterSchema,
   dashboardDataResponseSchema,
   dashboardMeasurePreviewSchema,
   itemsWidgetBindingSchema,
@@ -120,5 +121,82 @@ describe("state widget options (#900)", () => {
       false,
     );
     expect(stateWidgetOptionsSchema.parse({}).item).toBeNull();
+  });
+});
+
+describe("table-bound measure widget contract (#947)", () => {
+  const table = {
+    table: { ref: "00000000-0000-4000-8000-0000000000a1" },
+    values: [{ op: "sum", fieldId: "amount" }, { op: "count" }],
+    groupBy: ["country"],
+  };
+  it("accepts a table binding next to model bindings", () => {
+    expect(measureWidgetBindingSchema.parse(table)).toEqual({
+      ...table,
+      exclusions: [],
+    });
+    const pinned = {
+      ...table,
+      table: {
+        ref: "prepared:00000000-0000-4000-8000-0000000000b2:out",
+        version: 3,
+      },
+      dateFieldId: "day",
+      groupByGrain: { day: "week" },
+      fieldTypes: { amount: "decimal", country: "string" },
+    };
+    expect(measureWidgetBindingSchema.parse(pinned)).toEqual({
+      ...pinned,
+      exclusions: [],
+    });
+    // Model bindings parse unchanged.
+    expect(measureWidgetBindingSchema.parse(binding)).toEqual({
+      ...binding,
+      exclusions: [],
+    });
+  });
+  it("refuses incomplete or mixed table bindings", () => {
+    for (const invalid of [
+      { ...table, values: [] },
+      {
+        ...table,
+        values: Array.from({ length: 11 }, () => ({ op: "count" })),
+      },
+      { ...table, values: [{ op: "sum" }] },
+      { ...table, values: [{ op: "last", fieldId: "amount" }] },
+      { ...table, values: [{ op: "count", fieldId: "amount", extra: 1 }] },
+      { ...table, groupBy: ["a", "b", "c", "d"] },
+      { ...table, table: { ref: "" } },
+      { ...table, table: { ref: "x", version: 0 } },
+      { ...table, modelId: binding.modelId },
+      { ...table, measureIds: ["v1"] },
+      { ...table, fieldTypes: { amount: "money" } },
+    ])
+      expect(measureWidgetBindingSchema.safeParse(invalid).success).toBe(false);
+  });
+  it("maps a shared filter to a model's dimension or a table's field", () => {
+    const filter = {
+      id: "country",
+      name: "Country",
+      type: "string",
+      mode: "values",
+      mappings: [
+        { modelId: binding.modelId, dimensionId: "territory" },
+        { table: "00000000-0000-4000-8000-0000000000a1", fieldId: "country" },
+      ],
+      defaultValue: null,
+    };
+    expect(dashboardDataFilterSchema.parse(filter).mappings).toEqual(
+      filter.mappings,
+    );
+    for (const mapping of [
+      { table: "x" },
+      { table: "x", fieldId: "country", dimensionId: "country" },
+      { modelId: binding.modelId, fieldId: "country" },
+    ])
+      expect(
+        dashboardDataFilterSchema.safeParse({ ...filter, mappings: [mapping] })
+          .success,
+      ).toBe(false);
   });
 });

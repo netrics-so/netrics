@@ -1,5 +1,9 @@
 import type { PublishedModelCatalog } from "@netrics/contracts";
-import type { DashboardDataFilter, ItemsWidgetBinding } from "@netrics/domain";
+import {
+  filterMappingDimensions,
+  type DashboardDataFilter,
+  type ItemsWidgetBinding,
+} from "@netrics/domain";
 
 type CatalogModel = PublishedModelCatalog["models"][number];
 
@@ -42,9 +46,7 @@ export function itemsBindingFor(
   if (!image || !time) return null;
   const filtered = new Set(
     filters.flatMap((filter) =>
-      filter.mappings
-        .filter((mapping) => mapping.modelId === model.modelId)
-        .map((mapping) => mapping.dimensionId),
+      filterMappingDimensions(filter, { modelId: model.modelId }),
     ),
   );
   const strings = model.dimensions.filter(

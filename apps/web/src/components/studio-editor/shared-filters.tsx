@@ -1,10 +1,12 @@
 "use client";
 import { useId } from "react";
 import type { PublishedModelCatalog } from "@netrics/contracts";
-import type {
-  DashboardDataFilter,
-  DashboardFilterExclusion,
-  DashboardFilterValue,
+import {
+  filterMappingDimensions,
+  isModelFilterMapping,
+  type DashboardDataFilter,
+  type DashboardFilterExclusion,
+  type DashboardFilterValue,
 } from "@netrics/domain";
 import { newDataId } from "@/lib/data-editing";
 import { useT } from "@/lib/i18n/client";
@@ -197,16 +199,14 @@ export function SharedFilterEditor({
                 </label>
                 <select
                   id={`${id}-${filter.id}-${model.modelId}`}
-                  value={
-                    filter.mappings.find(
-                      (mapping) => mapping.modelId === model.modelId,
-                    )?.dimensionId ?? ""
-                  }
+                  value={filterMappingDimensions(filter, model)[0] ?? ""}
                   onChange={(event) =>
                     update(filter.id, {
                       mappings: [
                         ...filter.mappings.filter(
-                          (mapping) => mapping.modelId !== model.modelId,
+                          (mapping) =>
+                            !isModelFilterMapping(mapping) ||
+                            mapping.modelId !== model.modelId,
                         ),
                         ...(event.target.value
                           ? [

@@ -37,6 +37,7 @@ import {
   measureSampleSuffix,
   sourcesLabel,
   type ScreenFormat,
+  measureQueryBinding,
 } from "@netrics/domain";
 
 import {
@@ -459,9 +460,14 @@ export function StudioEditor({
       sourceCount: Object.keys(connections).length,
       columnsOf: (entry: DashboardWidget) => {
         if (entry.type !== "measure") return null;
-        const model = catalog.models.find(
-          (candidate) => candidate.modelId === entry.binding.modelId,
-        );
+        // A table-bound widget (#947) has no catalogue model.
+        const binding = measureQueryBinding(entry.binding);
+        const model =
+          "modelId" in binding
+            ? catalog.models.find(
+                (candidate) => candidate.modelId === binding.modelId,
+              )
+            : undefined;
         if (!model) return null;
         const names = new Map(
           [...model.dimensions, ...model.measures].map((field) => [
@@ -469,16 +475,20 @@ export function StudioEditor({
             field.name,
           ]),
         );
-        return [...entry.binding.groupBy, ...entry.binding.measureIds].map(
+        return [...binding.groupBy, ...binding.measureIds].map(
           (id) => entry.options.labels?.[id] ?? names.get(id) ?? id,
         );
       },
       valueSuffixOf: (entry: DashboardWidget) => {
         if (entry.type !== "measure") return "";
+        const binding = measureQueryBinding(entry.binding);
         const unit = catalog.models
-          .find((candidate) => candidate.modelId === entry.binding.modelId)
+          .find(
+            (candidate) =>
+              "modelId" in binding && candidate.modelId === binding.modelId,
+          )
           ?.measures.find(
-            (measure) => measure.id === entry.binding.measureIds[0],
+            (measure) => measure.id === binding.measureIds[0],
           )?.unit;
         return measureSampleSuffix(unit, locale);
       },

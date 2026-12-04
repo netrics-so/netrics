@@ -17,7 +17,9 @@ export function draftProductModels(
   return [
     ...new Set(
       (filters ?? []).flatMap((filter) =>
-        filter.mappings.map((mapping) => mapping.modelId),
+        filter.mappings.flatMap((mapping) =>
+          "modelId" in mapping ? [mapping.modelId] : [],
+        ),
       ),
     ),
   ].sort();

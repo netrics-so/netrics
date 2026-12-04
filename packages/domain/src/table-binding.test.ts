@@ -1,0 +1,420 @@
+import { describe, expect, it } from "vitest";
+import type { DataField } from "./data-expression.js";
+import {
+  dashboardModelQuery,
+  filterMappingDimensions,
+  measurePeriodBinding,
+  measureQueryBinding,
+  tableMeasureIds,
+  type DashboardDataFilter,
+  type TableMeasureWidgetBinding,
+} from "./dashboard-data.js";
+import { querySemanticModel } from "./data-model.js";
+import { aggregateAcceptsField } from "./data-preparation.js";
+import {
+  tableBindingFieldIds,
+  tableBindingFieldTypes,
+  tableBindingRefKind,
+  tableModelDefinition,
+  type BindableTable,
+} from "./table-binding.js";
+
+const DATASET = "00000000-0000-4000-8000-0000000000a1";
+const PREPARATION = "00000000-0000-4000-8000-0000000000b2";
+const field = (
+  id: string,
+  type: DataField["type"],
+  extra: Partial<DataField> = {},
+): DataField => ({
+  id,
+  name: id[0]!.toUpperCase() + id.slice(1),
+  type,
+  nullable: true,
+  ...extra,
+});
+const orders: BindableTable = {
+  id: DATASET,
+  name: "Orders",
+  fields: [
+    field("day", "date"),
+    field("shipped", "date"),
+    field("placed_at", "timestamp"),
+    field("country", "string"),
+    field("amount", "decimal", { currencyField: "currency", scale: 2 }),
+    field("currency", "string"),
+    field("items", "integer"),
+    field("paid", "boolean"),
+    field("raw", "json"),
+  ],
+  reportingFieldId: "day",
+};
+const binding = (
+  patch: Partial<TableMeasureWidgetBinding> = {},
+): TableMeasureWidgetBinding => ({
+  table: { ref: DATASET },
+  values: [{ op: "sum", fieldId: "items" }],
+  groupBy: [],
+  exclusions: [],
+  ...patch,
+});
+const rows = [
+  {
+    day: "2026-12-01",
+    shipped: "2026-12-02",
+    placed_at: "2026-12-01T10:00:00Z",
+    country: "DE",
+    amount: "10.50",
+    currency: "EUR",
+    items: 2,
+    paid: true,
+    raw: null,
+  },
+  {
+    day: "2026-12-01",
+    shipped: null,
+    placed_at: "2026-12-01T11:00:00Z",
+    country: "FR",
+    amount: "4.00",
+    currency: "EUR",
+    items: 1,
+    paid: false,
+    raw: null,
+  },
+  {
+    day: "2026-12-02",
+    shipped: null,
+    placed_at: "2026-12-02T09:00:00Z",
+    country: "DE",
+    amount: "7.25",
+    currency: "EUR",
+    items: 3,
+    paid: true,
+    raw: null,
+  },
+];
+const tables = new Map([
+  [DATASET, { fields: orders.fields as DataField[], rows }],
+]);
+
+describe("table bindings (#947)", () => {
+  it("names table kinds a widget can bind, and refuses the others", () => {
+    expect(tableBindingRefKind(DATASET)).toBe("dataset");
+    expect(tableBindingRefKind(`prepared:${PREPARATION}:orders`)).toBe(
+      "prepared",
+    );
+    for (const ref of [
+      `observation:${DATASET}:${PREPARATION}`,
+      `resources:${DATASET}`,
+      `prepared:${PREPARATION}`,
+      `prepared:not-a-uuid:orders`,
+      "orders",
+    ])
+      expect(tableBindingRefKind(ref)).toBeNull();
+    expect(() =>
+      tableModelDefinition(
+        { ...orders, id: `resources:${DATASET}` },
+        binding({ table: { ref: `resources:${DATASET}` } }),
+      ),
+    ).toThrow("table_binding_source_unsupported");
+    expect(() =>
+      tableModelDefinition(orders, binding({ table: { ref: PREPARATION } })),
+    ).toThrow("table_binding_source_mismatch");
+  });
+
+  it("builds a single-table model: positional measures, one dimension per field", () => {
+    const built = tableModelDefinition(
+      orders,
+      binding({
+        values: [
+          { op: "sum", fieldId: "amount" },
+          { op: "count" },
+          { op: "distinct_count", fieldId: "country" },
+        ],
+        groupBy: ["country"],
+      }),
+    );
+    expect(built.measureIds).toEqual(["v1", "v2", "v3"]);
+    expect(built.dependencies).toEqual({ prepared: {} });
+    expect(built.definition.datasets).toEqual([DATASET]);
+    expect(built.definition.relationships).toEqual([]);
+    expect(built.definition.measures).toEqual([
+      {
+        id: "v1",
+        name: "Amount",
+        kind: "aggregate",
+        datasetId: DATASET,
+        aggregate: { id: "v1", name: "Amount", op: "sum", fieldId: "amount" },
+      },
+      {
+        id: "v2",
+        name: "Orders",
+        kind: "aggregate",
+        datasetId: DATASET,
+        aggregate: { id: "v2", name: "Orders", op: "count" },
+      },
+      {
+        id: "v3",
+        name: "Country",
+        kind: "aggregate",
+        datasetId: DATASET,
+        aggregate: {
+          id: "v3",
+          name: "Country",
+          op: "distinct_count",
+          fieldId: "country",
+        },
+      },
+    ]);
+    // Dimension ids are field ids; JSON fields are no dimension.
+    expect(built.definition.dimensions.map((d) => d.id)).toEqual([
+      "day",
+      "shipped",
+      "placed_at",
+      "country",
+      "amount",
+      "currency",
+      "items",
+      "paid",
+    ]);
+    // It runs through the semantic query engine as any model does.
+    const result = querySemanticModel(built.definition, tables, {
+      measureIds: built.measureIds,
+      groupBy: ["country"],
+    });
+    expect(
+      result.rows.map((row) => [
+        row.dimensions.country,
+        row.measures.v1?.value,
+        row.measures.v1?.currency,
+        row.measures.v2?.value,
+        row.measures.v3?.value,
+      ]),
+    ).toEqual([
+      ["DE", "17.75", "EUR", 2, 1],
+      ["FR", "4", "EUR", 1, 1],
+    ]);
+  });
+
+  it("offers exactly the aggregations aggregateAcceptsField allows per field type", () => {
+    const ops = [
+      "sum",
+      "count",
+      "distinct_count",
+      "avg",
+      "min",
+      "max",
+    ] as const;
+    for (const f of orders.fields)
+      for (const op of ops) {
+        const build = () =>
+          tableModelDefinition(
+            orders,
+            binding({ values: [{ op, fieldId: f.id }] }),
+          );
+        if (aggregateAcceptsField(op, f.type)) expect(build).not.toThrow();
+        else expect(build).toThrow("table_binding_aggregate_unsupported");
+      }
+    // Sums and averages read numbers only; JSON only counts.
+    expect(() =>
+      tableModelDefinition(
+        orders,
+        binding({ values: [{ op: "avg", fieldId: "country" }] }),
+      ),
+    ).toThrow("table_binding_aggregate_unsupported");
+    expect(() =>
+      tableModelDefinition(
+        orders,
+        binding({ values: [{ op: "max", fieldId: "raw" }] }),
+      ),
+    ).toThrow("table_binding_aggregate_unsupported");
+    expect(() =>
+      tableModelDefinition(orders, binding({ values: [{ op: "sum" }] })),
+    ).toThrow("aggregate_field_required");
+    expect(() =>
+      tableModelDefinition(
+        orders,
+        binding({ values: [{ op: "last" as "max", fieldId: "items" }] }),
+      ),
+    ).toThrow("table_binding_aggregate_unsupported");
+    expect(() => tableModelDefinition(orders, binding({ values: [] }))).toThrow(
+      "table_binding_values_invalid",
+    );
+    expect(() =>
+      tableModelDefinition(
+        orders,
+        binding({
+          values: Array.from({ length: 11 }, () => ({ op: "count" as const })),
+        }),
+      ),
+    ).toThrow("table_binding_values_invalid");
+  });
+
+  it("refuses fields the table does not have", () => {
+    expect(() =>
+      tableModelDefinition(
+        orders,
+        binding({ values: [{ op: "sum", fieldId: "gone" }] }),
+      ),
+    ).toThrow("table_field_not_found");
+    expect(() =>
+      tableModelDefinition(orders, binding({ groupBy: ["gone"] })),
+    ).toThrow("table_field_not_found");
+    expect(() =>
+      tableModelDefinition(orders, binding({ dateFieldId: "gone" })),
+    ).toThrow("table_field_not_found");
+  });
+
+  it("makes the date field the reporting date, by default the dataset's reporting field", () => {
+    const alignment = (built: ReturnType<typeof tableModelDefinition>) =>
+      Object.fromEntries(
+        built.definition.dimensions.map((d) => [d.id, d.timeAlignment]),
+      );
+    expect(alignment(tableModelDefinition(orders, binding()))).toMatchObject({
+      day: "reporting_date",
+      shipped: "instant",
+      placed_at: undefined,
+    });
+    expect(
+      alignment(
+        tableModelDefinition(orders, binding({ dateFieldId: "shipped" })),
+      ),
+    ).toMatchObject({ day: "instant", shipped: "reporting_date" });
+    // A timestamp reporting field gives no period; dates stay groupable.
+    const stamped = { ...orders, reportingFieldId: "placed_at" };
+    expect(
+      Object.values(alignment(tableModelDefinition(stamped, binding()))),
+    ).not.toContain("reporting_date");
+    expect(() =>
+      tableModelDefinition(orders, binding({ dateFieldId: "placed_at" })),
+    ).toThrow("table_binding_date_field_invalid");
+    // The widget's own period reads it, as a model's reporting date.
+    const built = tableModelDefinition(orders, binding());
+    const query = measureQueryBinding(binding());
+    const period = measurePeriodBinding(query, built.definition.dimensions, {
+      from: "2026-12-02",
+      to: "2026-12-02",
+    });
+    const result = querySemanticModel(built.definition, tables, {
+      measureIds: built.measureIds,
+      groupBy: [],
+      ...(period.filter ? { filter: period.filter } : {}),
+    });
+    expect(result.rows[0]?.measures.v1?.value).toBe("3");
+    // Every date dimension can be grouped and filtered.
+    expect(() =>
+      querySemanticModel(built.definition, tables, {
+        measureIds: built.measureIds,
+        groupBy: ["shipped"],
+      }),
+    ).not.toThrow();
+  });
+
+  it("pins a preparation output's version into its dependencies", () => {
+    const ref = `prepared:${PREPARATION}:orders`;
+    const prepared = { ...orders, id: ref };
+    expect(
+      tableModelDefinition(prepared, binding({ table: { ref, version: 4 } }))
+        .dependencies,
+    ).toEqual({ prepared: { [PREPARATION]: 4 } });
+    expect(
+      tableModelDefinition(prepared, binding({ table: { ref } })).dependencies,
+    ).toEqual({ prepared: {} });
+    expect(() =>
+      tableModelDefinition(
+        orders,
+        binding({ table: { ref: DATASET, version: 2 } }),
+      ),
+    ).toThrow("table_binding_version_unsupported");
+    expect(() =>
+      tableModelDefinition(prepared, binding({ table: { ref, version: 0 } })),
+    ).toThrow("table_binding_version_invalid");
+  });
+
+  it("records the field types it reads and refuses a field that changed", () => {
+    const saved = binding({
+      values: [{ op: "sum", fieldId: "amount" }, { op: "count" }],
+      groupBy: ["country"],
+      filter: {
+        kind: "call",
+        fn: "eq",
+        args: [
+          { kind: "field", fieldId: "paid" },
+          { kind: "literal", type: "boolean", value: true },
+        ],
+      },
+    });
+    expect(tableBindingFieldIds(saved)).toEqual(["amount", "country", "paid"]);
+    const fieldTypes = tableBindingFieldTypes(orders, saved);
+    expect(fieldTypes).toEqual({
+      amount: "decimal",
+      country: "string",
+      paid: "boolean",
+    });
+    expect(() =>
+      tableBindingFieldTypes(orders, { ...saved, groupBy: ["gone"] }),
+    ).toThrow("table_field_not_found");
+    const stored = { ...saved, fieldTypes };
+    expect(() => tableModelDefinition(orders, stored)).not.toThrow();
+    const retyped = {
+      ...orders,
+      fields: orders.fields.map((f) =>
+        f.id === "amount" ? { ...f, type: "string" as const } : f,
+      ),
+    };
+    expect(() => tableModelDefinition(retyped, stored)).toThrow(
+      "table_field_changed",
+    );
+    const removed = {
+      ...orders,
+      fields: orders.fields.filter((f) => f.id !== "country"),
+    };
+    expect(() => tableModelDefinition(removed, stored)).toThrow(
+      "table_field_changed",
+    );
+  });
+
+  it("applies shared filters through table mappings", () => {
+    const filters: DashboardDataFilter[] = [
+      {
+        id: "country",
+        name: "Country",
+        type: "string",
+        mode: "values",
+        mappings: [
+          {
+            modelId: "00000000-0000-4000-8000-0000000000c3",
+            dimensionId: "territory",
+          },
+          { table: DATASET, fieldId: "country" },
+        ],
+        defaultValue: { kind: "values", values: ["FR"] },
+      },
+    ];
+    const query = measureQueryBinding(binding());
+    expect(query).toEqual({
+      table: { ref: DATASET },
+      measureIds: ["v1"],
+      groupBy: [],
+      exclusions: [],
+    });
+    expect(filterMappingDimensions(filters[0]!, query)).toEqual(["country"]);
+    const built = tableModelDefinition(orders, binding());
+    const result = querySemanticModel(
+      built.definition,
+      tables,
+      dashboardModelQuery(filters, {}, query),
+    );
+    expect(result.rows[0]?.measures.v1?.value).toBe("1");
+    // Another table's mapping does not apply: the filter needs an exclusion.
+    expect(() =>
+      dashboardModelQuery(
+        filters,
+        {},
+        measureQueryBinding(
+          binding({ table: { ref: `prepared:${PREPARATION}:orders` } }),
+        ),
+      ),
+    ).toThrow("dashboard_filter_not_applicable");
+    expect(tableMeasureIds([{}, {}])).toEqual(["v1", "v2"]);
+  });
+});

@@ -10,6 +10,7 @@ import {
   slideLayoutProblem,
   STUDIO_LIMITS,
   type DataTable,
+  measureQueryBinding,
 } from "@netrics/domain";
 
 import { createDefaultRegistry } from "../connectors.js";
@@ -462,9 +463,11 @@ describe("Developer Portfolio template", () => {
     )!;
     for (const widget of widgets)
       if ("binding" in widget && widget.binding)
-        expect(filter.mappings.map((mapping) => mapping.modelId)).toContain(
-          (widget.binding as { modelId: string }).modelId,
-        );
+        expect(
+          filter.mappings.map(
+            (mapping) => "modelId" in mapping && mapping.modelId,
+          ),
+        ).toContain((widget.binding as { modelId: string }).modelId);
   });
 
   it("keeps within the Studio's limits and names the projects left out", () => {
@@ -555,7 +558,9 @@ describe("Developer Portfolio template", () => {
 
   it("shows the usage the installed sources fill", () => {
     const measures = (connections: DeveloperSource[], title: string) =>
-      byTitle(overviewOf(connections), title)?.binding.measureIds;
+      ((b) => b && measureQueryBinding(b).measureIds)(
+        byTitle(overviewOf(connections), title)?.binding,
+      );
     // Search Console only: its clicks of its newest finalized day, dated;
     // no usage of yesterday, which it has not reported yet.
     expect(measures([ALL[5]!], "Search clicks, newest day")).toEqual([

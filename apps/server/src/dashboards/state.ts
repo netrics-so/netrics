@@ -102,7 +102,7 @@ export async function validateDashboardState(
   ].filter((id): id is string => id !== undefined);
   if (new Set(named).size !== named.length)
     throw new DataServiceError("state_dimensions_not_distinct");
-  checkFilterMappings(filters, binding.modelId, model.metadata.dimensions);
+  checkFilterMappings(filters, binding, model.metadata.dimensions);
   // The shape and filter paths against the published schema, without rows.
   const { model: definition, query } = stateModelQuery(
     model.definition,

@@ -170,7 +170,7 @@ async function seedInstall(
     const [row] =
       await owner`insert into dashboard_widgets (slide_id, dashboard_id, workspace_id, type, x, y, w, h, title, model_id, model_binding, options)
       values (${slide!.id}, ${dashboardId}, ${workspace}, 'measure', ${widget.x}, ${widget.y}, ${widget.w}, ${widget.h}, ${widget.title ?? null},
-        ${widget.binding.modelId}, ${owner.json(widget.binding as never)}, ${owner.json(widget.options as never)}) returning id`;
+        ${(widget.binding as { modelId: string }).modelId}, ${owner.json(widget.binding as never)}, ${owner.json(widget.options as never)}) returning id`;
     widgetIds.push(row!.id as string);
   }
   const requestId = randomUUID();

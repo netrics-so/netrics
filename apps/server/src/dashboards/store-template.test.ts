@@ -34,6 +34,7 @@ import {
   slideFormatWarnings,
   slideLayoutFor,
   slideLayoutProblem,
+  measureQueryBinding,
 } from "@netrics/domain";
 import { apple, google } from "./test-helpers.js";
 import {
@@ -515,7 +516,7 @@ describe("version 4: an overview and one slide per app (#709)", () => {
     expect(
       paid.widgets.map((widget) => [
         widget.type === "measure"
-          ? `measure:${widget.binding.measureIds[0]}:${widget.options.view}`
+          ? `measure:${measureQueryBinding(widget.binding).measureIds[0]}:${widget.options.view}`
           : widget.type === "review"
             ? "review"
             : `${widget.type}:${(widget as { metricKey: string }).metricKey}`,
@@ -561,7 +562,7 @@ describe("version 4: an overview and one slide per app (#709)", () => {
     const ratings = paid.widgets[0]!;
     if (ratings.type !== "measure") throw new Error("not a measure");
     expect(ratings.options.labels).toMatchObject({ rating: "★" });
-    expect(ratings.binding.measureIds).toEqual(["rating"]);
+    expect(measureQueryBinding(ratings.binding).measureIds).toEqual(["rating"]);
     const play = paid.widgets[1]!;
     if (play.type !== "measure") throw new Error("not a measure");
     expect(play.binding.filter).toEqual({
@@ -591,11 +592,11 @@ describe("version 4: an overview and one slide per app (#709)", () => {
         const ratings = shown.widgets.find(
           (widget) =>
             widget.type === "measure" &&
-            widget.binding.measureIds[0] === "rating",
+            measureQueryBinding(widget.binding).measureIds[0] === "rating",
         )!;
         if (ratings.type !== "measure") throw new Error("not a measure");
         const columns = storeTableColumns(
-          ratings.binding,
+          measureQueryBinding(ratings.binding),
           locale,
           ratings.options.labels,
         );
@@ -996,7 +997,7 @@ describe("version 4: an overview and one slide per app (#709)", () => {
               columns:
                 widget.type === "measure"
                   ? storeTableColumns(
-                      widget.binding,
+                      measureQueryBinding(widget.binding),
                       locale,
                       widget.options.labels,
                     )
@@ -1141,7 +1142,7 @@ describe("version 5: the model tables fit their tiles (#768)", () => {
               columns:
                 widget.type === "measure"
                   ? storeTableColumns(
-                      widget.binding,
+                      measureQueryBinding(widget.binding),
                       locale,
                       widget.options.labels,
                     )
@@ -1207,7 +1208,7 @@ describe("version 5: the model tables fit their tiles (#768)", () => {
     );
     expect(
       tables.map((widget) => [
-        widget.binding.measureIds[0],
+        measureQueryBinding(widget.binding).measureIds[0],
         widget.options.view,
         widget.options.limit,
         widget.options.order ?? null,
@@ -1219,7 +1220,10 @@ describe("version 5: the model tables fit their tiles (#768)", () => {
     ]);
     // The overview's ratings: the rating and its count, as on app slides
     // (six columns leave no row in a third of the width).
-    expect(tables[2]!.binding.measureIds).toEqual(["rating", "rating_count"]);
+    expect(measureQueryBinding(tables[2]!.binding).measureIds).toEqual([
+      "rating",
+      "rating_count",
+    ]);
     // An app's ratings rank by their count too.
     expect(
       focus!.widgets.find((widget) => widget.type === "measure")?.options,
@@ -1228,7 +1232,9 @@ describe("version 5: the model tables fit their tiles (#768)", () => {
     // where a row fits at every theme font scale; its downloads stay on top.
     expect(
       timer!.widgets.map((widget) => [
-        widget.type === "measure" ? widget.binding.measureIds[0] : widget.type,
+        widget.type === "measure"
+          ? measureQueryBinding(widget.binding).measureIds[0]
+          : widget.type,
         widget.x,
         widget.y,
         widget.w,

@@ -67,6 +67,7 @@ import {
   DataProcessingError,
   type DeviceFilterScope,
   type Locale,
+  measureQueryBinding,
 } from "@netrics/domain";
 
 import { generatePrincipalToken, generateToken, hashToken } from "../tokens.js";
@@ -225,7 +226,9 @@ export function validateScope(
         dashboardModelQuery(
           filters.data,
           {},
-          measureWidgetBindingSchema.parse(widget.modelBinding),
+          measureQueryBinding(
+            measureWidgetBindingSchema.parse(widget.modelBinding),
+          ),
           1,
           "first",
           values,

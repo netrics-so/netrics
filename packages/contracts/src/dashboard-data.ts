@@ -6,16 +6,21 @@ import {
   SERVICE_STATE_OVERRIDES_MAX,
   SERVICE_STATE_VALUE_MAX,
   SERVICE_STATES,
+  TABLE_MEASURE_OPS,
+  TABLE_MEASURE_VALUES_MAX,
   TIME_GRAINS,
   type DashboardDataFilter,
   type DashboardFilterValue,
   type ItemsWidgetBinding,
   type MeasureWidgetBinding,
+  type ModelMeasureWidgetBinding,
   type StateWidgetBinding,
+  type TableMeasureWidgetBinding,
 } from "@netrics/domain";
 import { CUSTOM_API_IMAGE_NEWEST_MAX } from "./images.js";
 import {
   dataExpressionSchema,
+  dataSourceIdSchema,
   modelMeasureCellSchema,
   modelQueryResponseSchema,
 } from "./data-processing.js";
@@ -46,8 +51,18 @@ export const dashboardDataFilterSchema: z.ZodType<
   name: z.string().trim().min(1).max(100),
   type: z.enum(DATA_TYPES).exclude(["json"]),
   mode: z.enum(["values", "range"]),
+  /**
+   * Where the filter applies: a published model's dimension, or a field of
+   * a table widgets are bound to directly (#947, ADR 0032), by its data
+   * source id.
+   */
   mappings: z
-    .array(z.strictObject({ modelId: z.uuid(), dimensionId: id }))
+    .array(
+      z.union([
+        z.strictObject({ modelId: z.uuid(), dimensionId: id }),
+        z.strictObject({ table: dataSourceIdSchema, fieldId: id }),
+      ]),
+    )
     .max(100),
   defaultValue: dashboardFilterValueSchema,
   fixedValue: dashboardFilterValueSchema.optional(),
@@ -59,24 +74,75 @@ export const dashboardFilterExclusionSchema = z.strictObject({
   filterId: id,
   reason: z.string().trim().min(1).max(200),
 });
-export const measureWidgetBindingSchema: z.ZodType<MeasureWidgetBinding> =
+const measureBindingShape = {
+  groupBy: z.array(id).max(3),
+  /**
+   * Per grouped date or timestamp dimension, the calendar bucket it is
+   * grouped into (#838, ADR 0028): day, ISO week (Monday) or month. The
+   * group's value is the bucket's first day, a date; a timestamp's day
+   * is its day in the workspace time zone.
+   */
+  groupByGrain: z.record(id, z.enum(TIME_GRAINS)).optional(),
+  filter: dataExpressionSchema.optional(),
+  exclusions: z.array(dashboardFilterExclusionSchema).max(30).default([]),
+  /** Selecting a category, point or row value sets this shared filter.
+   * Browser-only; device payloads never include it. */
+  interaction: z.strictObject({ filterId: id }).optional(),
+};
+export const modelMeasureWidgetBindingSchema: z.ZodType<ModelMeasureWidgetBinding> =
   z.strictObject({
     modelId: z.uuid(),
     measureIds: z.array(id).min(1).max(10),
-    groupBy: z.array(id).max(3),
-    /**
-     * Per grouped date or timestamp dimension, the calendar bucket it is
-     * grouped into (#838, ADR 0028): day, ISO week (Monday) or month. The
-     * group's value is the bucket's first day, a date; a timestamp's day
-     * is its day in the workspace time zone.
-     */
-    groupByGrain: z.record(id, z.enum(TIME_GRAINS)).optional(),
-    filter: dataExpressionSchema.optional(),
-    exclusions: z.array(dashboardFilterExclusionSchema).max(30).default([]),
-    /** Selecting a category, point or row value sets this shared filter.
-     * Browser-only; device payloads never include it. */
-    interaction: z.strictObject({ filterId: id }).optional(),
+    ...measureBindingShape,
   });
+/**
+ * A measure widget bound directly to a table (#947, ADR 0032): one
+ * aggregate per value (measure ids `v1`…`v10` by position), grouped by
+ * the table's fields (dimension ids are field ids). Connector datasets and
+ * manual tables follow their current data; a preparation's output follows
+ * its latest published version unless `version` pins one.
+ */
+export const tableMeasureWidgetBindingSchema: z.ZodType<TableMeasureWidgetBinding> =
+  z.strictObject({
+    table: z.strictObject({
+      ref: dataSourceIdSchema,
+      version: z.number().int().positive().optional(),
+    }),
+    values: z
+      .array(
+        z
+          .strictObject({
+            op: z.enum(TABLE_MEASURE_OPS),
+            /** Absent only for `count`: it counts rows. */
+            fieldId: id.optional(),
+          })
+          .refine((value) => value.op === "count" || value.fieldId, {
+            message: "fieldId is required except for count",
+            path: ["fieldId"],
+          }),
+      )
+      .min(1)
+      .max(TABLE_MEASURE_VALUES_MAX),
+    ...measureBindingShape,
+    /**
+     * The date field a widget's own period reads (its reporting date);
+     * absent: the dataset's reporting field, when it is a date.
+     */
+    dateFieldId: id.optional(),
+    /**
+     * The types of the fields the binding reads, as saved (set by the
+     * server): a field that disappears or changes type fails with
+     * `table_field_changed`.
+     */
+    fieldTypes: z
+      .record(id, z.enum(DATA_TYPES))
+      .refine((types) => Object.keys(types).length <= 50, {
+        message: "at most 50 fields",
+      })
+      .optional(),
+  });
+export const measureWidgetBindingSchema: z.ZodType<MeasureWidgetBinding> =
+  z.union([modelMeasureWidgetBindingSchema, tableMeasureWidgetBindingSchema]);
 export const measureWidgetOptionsSchema = z.object({
   view: z.enum(DASHBOARD_MEASURE_VIEWS).default("value"),
   limit: z.number().int().min(1).max(1000).default(20),

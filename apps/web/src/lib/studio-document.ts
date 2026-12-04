@@ -27,6 +27,8 @@ import {
   type ScreenFormat,
   type StudioPlacement,
   type WidgetType,
+  filterMappingDimensions,
+  measureQueryBinding,
 } from "@netrics/domain";
 
 import { webTranslator } from "./i18n/catalogs";
@@ -599,9 +601,7 @@ export function documentProblems(
             ((widget.type !== "measure" &&
               widget.type !== "items" &&
               widget.type !== "state") ||
-              !filter.mappings.some(
-                (mapping) => mapping.modelId === widget.binding.modelId,
-              ))) ||
+              !filterMappingDimensions(filter, widget.binding).length)) ||
             (excluded && (!excluded.reason.trim() || filter.fixedValue)))
         )
           at(
@@ -616,7 +616,7 @@ export function documentProblems(
         try {
           measureInteractionDimension(
             document.settings.dataFilters ?? [],
-            widget.binding,
+            measureQueryBinding(widget.binding),
             widget.options.view,
           );
         } catch {

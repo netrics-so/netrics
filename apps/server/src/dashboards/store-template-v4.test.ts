@@ -21,6 +21,7 @@ import {
   DEFAULT_DATA_POLICY,
   measureOptionsForBinding,
   type DataRow,
+  measureQueryBinding,
 } from "@netrics/domain";
 import { queryDashboardData } from "./data.js";
 import { createFreshnessReader } from "./freshness.js";
@@ -182,7 +183,7 @@ async function readDashboard(id: string) {
 const shape = (slide: Awaited<ReturnType<typeof readDashboard>>["slides"][0]) =>
   slide.widgets.map((widget) =>
     widget.type === "measure"
-      ? `measure:${widget.binding.measureIds.join("+")}`
+      ? `measure:${measureQueryBinding(widget.binding).measureIds.join("+")}`
       : widget.type === "review"
         ? `review:${widget.dimensions.resource}`
         : "metricKey" in widget
@@ -410,7 +411,7 @@ describe("App Portfolio version 4", { timeout: TIMEOUT_MS }, () => {
     const downloads = v3.slides[0]!.widgets.find(
       (widget) =>
         widget.type === "measure" &&
-        widget.binding.measureIds[0] === "downloads",
+        measureQueryBinding(widget.binding).measureIds[0] === "downloads",
     )!;
     await owner`update dashboard_widgets set title = 'My downloads'
       where workspace_id = ${workspaceId} and id = ${downloads.id}`;
@@ -455,7 +456,12 @@ describe("App Portfolio version 4", { timeout: TIMEOUT_MS }, () => {
     const tables = (slide: (typeof v4.slides)[number]) =>
       slide.widgets.flatMap((widget) =>
         widget.type === "measure" && widget.options.view === "table"
-          ? [[widget.binding.measureIds[0], widget.options.limit]]
+          ? [
+              [
+                measureQueryBinding(widget.binding).measureIds[0],
+                widget.options.limit,
+              ],
+            ]
           : [],
       );
     // Version 4 asks for twenty rows in a four-row tile: flagged.
@@ -697,7 +703,9 @@ describe("App Portfolio version 4", { timeout: TIMEOUT_MS }, () => {
               widgets: slide.widgets.map((widget) => {
                 if (
                   widget.type !== "measure" ||
-                  !widget.binding.measureIds.includes("rating_count")
+                  !measureQueryBinding(widget.binding).measureIds.includes(
+                    "rating_count",
+                  )
                 )
                   return widget;
                 const binding = { ...widget.binding, measureIds: ["rating"] };

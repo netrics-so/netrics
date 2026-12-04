@@ -3,7 +3,9 @@
 Status: accepted (2026-10-04, owner decision; #312). Amends
 [ADR 0015](./0015-dashboard-studio.md) sections 2 and 8, and
 [ADR 0014](./0014-app-store-connect-signed-keys.md) decision 2 (review
-data). Section 15 (state widget, #875) added 2026-11-24.
+data). Section 15 (state widget, #875) added 2026-11-24. Section 2 is
+amended by [ADR 0032](./0032-table-bindings-rows-widget-field-formats.md)
+for the `rows` type, which is sent only to clients that ask for it.
 
 ## Context
 

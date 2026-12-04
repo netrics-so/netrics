@@ -14829,23 +14829,46 @@
                           "maxItems": 100,
                           "type": "array",
                           "items": {
-                            "type": "object",
-                            "properties": {
-                              "modelId": {
-                                "type": "string",
-                                "format": "uuid",
-                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "modelId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "dimensionId": {
+                                    "type": "string",
+                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                  }
+                                },
+                                "required": [
+                                  "modelId",
+                                  "dimensionId"
+                                ],
+                                "additionalProperties": false
                               },
-                              "dimensionId": {
-                                "type": "string",
-                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "table": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 240
+                                  },
+                                  "fieldId": {
+                                    "type": "string",
+                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                  }
+                                },
+                                "required": [
+                                  "table",
+                                  "fieldId"
+                                ],
+                                "additionalProperties": false
                               }
-                            },
-                            "required": [
-                              "modelId",
-                              "dimensionId"
-                            ],
-                            "additionalProperties": false
+                            ]
                           }
                         },
                         "defaultValue": {
@@ -15177,92 +15200,242 @@
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                         },
                         "binding": {
-                          "type": "object",
-                          "properties": {
-                            "modelId": {
-                              "type": "string",
-                              "format": "uuid",
-                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                            },
-                            "measureIds": {
-                              "minItems": 1,
-                              "maxItems": 10,
-                              "type": "array",
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                              }
-                            },
-                            "groupBy": {
-                              "maxItems": 3,
-                              "type": "array",
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                              }
-                            },
-                            "groupByGrain": {
+                          "anyOf": [
+                            {
                               "type": "object",
-                              "propertyNames": {
-                                "type": "string",
-                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                              },
-                              "additionalProperties": {
-                                "type": "string",
-                                "enum": [
-                                  "day",
-                                  "week",
-                                  "month"
-                                ]
-                              }
-                            },
-                            "filter": {
-                              "$ref": "#/components/schemas/DataExpressionDepth16Input"
-                            },
-                            "exclusions": {
-                              "default": [],
-                              "maxItems": 30,
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "properties": {
-                                  "filterId": {
+                              "properties": {
+                                "modelId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "measureIds": {
+                                  "minItems": 1,
+                                  "maxItems": 10,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                  }
+                                },
+                                "groupBy": {
+                                  "maxItems": 3,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                  }
+                                },
+                                "groupByGrain": {
+                                  "type": "object",
+                                  "propertyNames": {
                                     "type": "string",
                                     "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
                                   },
-                                  "reason": {
+                                  "additionalProperties": {
                                     "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 200
+                                    "enum": [
+                                      "day",
+                                      "week",
+                                      "month"
+                                    ]
                                   }
                                 },
-                                "required": [
-                                  "filterId",
-                                  "reason"
-                                ],
-                                "additionalProperties": false
-                              }
-                            },
-                            "interaction": {
-                              "type": "object",
-                              "properties": {
-                                "filterId": {
-                                  "type": "string",
-                                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                "filter": {
+                                  "$ref": "#/components/schemas/DataExpressionDepth16Input"
+                                },
+                                "exclusions": {
+                                  "default": [],
+                                  "maxItems": 30,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "filterId": {
+                                        "type": "string",
+                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                      },
+                                      "reason": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    },
+                                    "required": [
+                                      "filterId",
+                                      "reason"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "interaction": {
+                                  "type": "object",
+                                  "properties": {
+                                    "filterId": {
+                                      "type": "string",
+                                      "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                    }
+                                  },
+                                  "required": [
+                                    "filterId"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
-                                "filterId"
+                                "modelId",
+                                "measureIds",
+                                "groupBy"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "table": {
+                                  "type": "object",
+                                  "properties": {
+                                    "ref": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 240
+                                    },
+                                    "version": {
+                                      "type": "integer",
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "ref"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "values": {
+                                  "minItems": 1,
+                                  "maxItems": 10,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "op": {
+                                        "type": "string",
+                                        "enum": [
+                                          "sum",
+                                          "count",
+                                          "distinct_count",
+                                          "avg",
+                                          "min",
+                                          "max"
+                                        ]
+                                      },
+                                      "fieldId": {
+                                        "type": "string",
+                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                      }
+                                    },
+                                    "required": [
+                                      "op"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "groupBy": {
+                                  "maxItems": 3,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                  }
+                                },
+                                "groupByGrain": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string",
+                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                  },
+                                  "additionalProperties": {
+                                    "type": "string",
+                                    "enum": [
+                                      "day",
+                                      "week",
+                                      "month"
+                                    ]
+                                  }
+                                },
+                                "filter": {
+                                  "$ref": "#/components/schemas/DataExpressionDepth16Input"
+                                },
+                                "exclusions": {
+                                  "default": [],
+                                  "maxItems": 30,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "filterId": {
+                                        "type": "string",
+                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                      },
+                                      "reason": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    },
+                                    "required": [
+                                      "filterId",
+                                      "reason"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "interaction": {
+                                  "type": "object",
+                                  "properties": {
+                                    "filterId": {
+                                      "type": "string",
+                                      "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                    }
+                                  },
+                                  "required": [
+                                    "filterId"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "dateFieldId": {
+                                  "type": "string",
+                                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                },
+                                "fieldTypes": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string",
+                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                  },
+                                  "additionalProperties": {
+                                    "type": "string",
+                                    "enum": [
+                                      "string",
+                                      "boolean",
+                                      "integer",
+                                      "number",
+                                      "decimal",
+                                      "date",
+                                      "timestamp",
+                                      "json"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "table",
+                                "values",
+                                "groupBy"
                               ],
                               "additionalProperties": false
                             }
-                          },
-                          "required": [
-                            "modelId",
-                            "measureIds",
-                            "groupBy"
-                          ],
-                          "additionalProperties": false
+                          ]
                         },
                         "options": {
                           "type": "object",
@@ -20044,23 +20217,46 @@
                               "maxItems": 100,
                               "type": "array",
                               "items": {
-                                "type": "object",
-                                "properties": {
-                                  "modelId": {
-                                    "type": "string",
-                                    "format": "uuid",
-                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "modelId": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      "dimensionId": {
+                                        "type": "string",
+                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                      }
+                                    },
+                                    "required": [
+                                      "modelId",
+                                      "dimensionId"
+                                    ],
+                                    "additionalProperties": false
                                   },
-                                  "dimensionId": {
-                                    "type": "string",
-                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "table": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 240
+                                      },
+                                      "fieldId": {
+                                        "type": "string",
+                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                      }
+                                    },
+                                    "required": [
+                                      "table",
+                                      "fieldId"
+                                    ],
+                                    "additionalProperties": false
                                   }
-                                },
-                                "required": [
-                                  "modelId",
-                                  "dimensionId"
-                                ],
-                                "additionalProperties": false
+                                ]
                               }
                             },
                             "defaultValue": {
@@ -20603,92 +20799,242 @@
                                     ]
                                   },
                                   "binding": {
-                                    "type": "object",
-                                    "properties": {
-                                      "modelId": {
-                                        "type": "string",
-                                        "format": "uuid",
-                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                      },
-                                      "measureIds": {
-                                        "minItems": 1,
-                                        "maxItems": 10,
-                                        "type": "array",
-                                        "items": {
-                                          "type": "string",
-                                          "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                                        }
-                                      },
-                                      "groupBy": {
-                                        "maxItems": 3,
-                                        "type": "array",
-                                        "items": {
-                                          "type": "string",
-                                          "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                                        }
-                                      },
-                                      "groupByGrain": {
+                                    "anyOf": [
+                                      {
                                         "type": "object",
-                                        "propertyNames": {
-                                          "type": "string",
-                                          "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                                        },
-                                        "additionalProperties": {
-                                          "type": "string",
-                                          "enum": [
-                                            "day",
-                                            "week",
-                                            "month"
-                                          ]
-                                        }
-                                      },
-                                      "filter": {
-                                        "$ref": "#/components/schemas/DataExpressionDepth16Input"
-                                      },
-                                      "exclusions": {
-                                        "default": [],
-                                        "maxItems": 30,
-                                        "type": "array",
-                                        "items": {
-                                          "type": "object",
-                                          "properties": {
-                                            "filterId": {
+                                        "properties": {
+                                          "modelId": {
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                          },
+                                          "measureIds": {
+                                            "minItems": 1,
+                                            "maxItems": 10,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                            }
+                                          },
+                                          "groupBy": {
+                                            "maxItems": 3,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                            }
+                                          },
+                                          "groupByGrain": {
+                                            "type": "object",
+                                            "propertyNames": {
                                               "type": "string",
                                               "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
                                             },
-                                            "reason": {
+                                            "additionalProperties": {
                                               "type": "string",
-                                              "minLength": 1,
-                                              "maxLength": 200
+                                              "enum": [
+                                                "day",
+                                                "week",
+                                                "month"
+                                              ]
                                             }
                                           },
-                                          "required": [
-                                            "filterId",
-                                            "reason"
-                                          ],
-                                          "additionalProperties": false
-                                        }
-                                      },
-                                      "interaction": {
-                                        "type": "object",
-                                        "properties": {
-                                          "filterId": {
-                                            "type": "string",
-                                            "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                          "filter": {
+                                            "$ref": "#/components/schemas/DataExpressionDepth16Input"
+                                          },
+                                          "exclusions": {
+                                            "default": [],
+                                            "maxItems": 30,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "filterId": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                },
+                                                "reason": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 200
+                                                }
+                                              },
+                                              "required": [
+                                                "filterId",
+                                                "reason"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "interaction": {
+                                            "type": "object",
+                                            "properties": {
+                                              "filterId": {
+                                                "type": "string",
+                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                              }
+                                            },
+                                            "required": [
+                                              "filterId"
+                                            ],
+                                            "additionalProperties": false
                                           }
                                         },
                                         "required": [
-                                          "filterId"
+                                          "modelId",
+                                          "measureIds",
+                                          "groupBy"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "table": {
+                                            "type": "object",
+                                            "properties": {
+                                              "ref": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 240
+                                              },
+                                              "version": {
+                                                "type": "integer",
+                                                "exclusiveMinimum": 0,
+                                                "maximum": 9007199254740991
+                                              }
+                                            },
+                                            "required": [
+                                              "ref"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          "values": {
+                                            "minItems": 1,
+                                            "maxItems": 10,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "op": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "sum",
+                                                    "count",
+                                                    "distinct_count",
+                                                    "avg",
+                                                    "min",
+                                                    "max"
+                                                  ]
+                                                },
+                                                "fieldId": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                }
+                                              },
+                                              "required": [
+                                                "op"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "groupBy": {
+                                            "maxItems": 3,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                            }
+                                          },
+                                          "groupByGrain": {
+                                            "type": "object",
+                                            "propertyNames": {
+                                              "type": "string",
+                                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                            },
+                                            "additionalProperties": {
+                                              "type": "string",
+                                              "enum": [
+                                                "day",
+                                                "week",
+                                                "month"
+                                              ]
+                                            }
+                                          },
+                                          "filter": {
+                                            "$ref": "#/components/schemas/DataExpressionDepth16Input"
+                                          },
+                                          "exclusions": {
+                                            "default": [],
+                                            "maxItems": 30,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "filterId": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                },
+                                                "reason": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 200
+                                                }
+                                              },
+                                              "required": [
+                                                "filterId",
+                                                "reason"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "interaction": {
+                                            "type": "object",
+                                            "properties": {
+                                              "filterId": {
+                                                "type": "string",
+                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                              }
+                                            },
+                                            "required": [
+                                              "filterId"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          "dateFieldId": {
+                                            "type": "string",
+                                            "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                          },
+                                          "fieldTypes": {
+                                            "type": "object",
+                                            "propertyNames": {
+                                              "type": "string",
+                                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                            },
+                                            "additionalProperties": {
+                                              "type": "string",
+                                              "enum": [
+                                                "string",
+                                                "boolean",
+                                                "integer",
+                                                "number",
+                                                "decimal",
+                                                "date",
+                                                "timestamp",
+                                                "json"
+                                              ]
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "table",
+                                          "values",
+                                          "groupBy"
                                         ],
                                         "additionalProperties": false
                                       }
-                                    },
-                                    "required": [
-                                      "modelId",
-                                      "measureIds",
-                                      "groupBy"
-                                    ],
-                                    "additionalProperties": false
+                                    ]
                                   },
                                   "options": {
                                     "default": {},
@@ -23134,23 +23480,46 @@
                                     "maxItems": 100,
                                     "type": "array",
                                     "items": {
-                                      "type": "object",
-                                      "properties": {
-                                        "modelId": {
-                                          "type": "string",
-                                          "format": "uuid",
-                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "modelId": {
+                                              "type": "string",
+                                              "format": "uuid",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            "dimensionId": {
+                                              "type": "string",
+                                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                            }
+                                          },
+                                          "required": [
+                                            "modelId",
+                                            "dimensionId"
+                                          ],
+                                          "additionalProperties": false
                                         },
-                                        "dimensionId": {
-                                          "type": "string",
-                                          "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "table": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 240
+                                            },
+                                            "fieldId": {
+                                              "type": "string",
+                                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                            }
+                                          },
+                                          "required": [
+                                            "table",
+                                            "fieldId"
+                                          ],
+                                          "additionalProperties": false
                                         }
-                                      },
-                                      "required": [
-                                        "modelId",
-                                        "dimensionId"
-                                      ],
-                                      "additionalProperties": false
+                                      ]
                                     }
                                   },
                                   "defaultValue": {
@@ -23705,93 +24074,244 @@
                                           ]
                                         },
                                         "binding": {
-                                          "type": "object",
-                                          "properties": {
-                                            "modelId": {
-                                              "type": "string",
-                                              "format": "uuid",
-                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                            },
-                                            "measureIds": {
-                                              "minItems": 1,
-                                              "maxItems": 10,
-                                              "type": "array",
-                                              "items": {
-                                                "type": "string",
-                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                                              }
-                                            },
-                                            "groupBy": {
-                                              "maxItems": 3,
-                                              "type": "array",
-                                              "items": {
-                                                "type": "string",
-                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                                              }
-                                            },
-                                            "groupByGrain": {
+                                          "anyOf": [
+                                            {
                                               "type": "object",
-                                              "propertyNames": {
-                                                "type": "string",
-                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                                              },
-                                              "additionalProperties": {
-                                                "type": "string",
-                                                "enum": [
-                                                  "day",
-                                                  "week",
-                                                  "month"
-                                                ]
-                                              }
-                                            },
-                                            "filter": {
-                                              "$ref": "#/components/schemas/DataExpressionDepth16"
-                                            },
-                                            "exclusions": {
-                                              "default": [],
-                                              "maxItems": 30,
-                                              "type": "array",
-                                              "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                  "filterId": {
+                                              "properties": {
+                                                "modelId": {
+                                                  "type": "string",
+                                                  "format": "uuid",
+                                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                },
+                                                "measureIds": {
+                                                  "minItems": 1,
+                                                  "maxItems": 10,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  }
+                                                },
+                                                "groupBy": {
+                                                  "maxItems": 3,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  }
+                                                },
+                                                "groupByGrain": {
+                                                  "type": "object",
+                                                  "propertyNames": {
                                                     "type": "string",
                                                     "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
                                                   },
-                                                  "reason": {
+                                                  "additionalProperties": {
                                                     "type": "string",
-                                                    "minLength": 1,
-                                                    "maxLength": 200
+                                                    "enum": [
+                                                      "day",
+                                                      "week",
+                                                      "month"
+                                                    ]
                                                   }
                                                 },
-                                                "required": [
-                                                  "filterId",
-                                                  "reason"
-                                                ],
-                                                "additionalProperties": false
-                                              }
-                                            },
-                                            "interaction": {
-                                              "type": "object",
-                                              "properties": {
-                                                "filterId": {
-                                                  "type": "string",
-                                                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                "filter": {
+                                                  "$ref": "#/components/schemas/DataExpressionDepth16"
+                                                },
+                                                "exclusions": {
+                                                  "default": [],
+                                                  "maxItems": 30,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "filterId": {
+                                                        "type": "string",
+                                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                      },
+                                                      "reason": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 200
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "filterId",
+                                                      "reason"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "interaction": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "filterId": {
+                                                      "type": "string",
+                                                      "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "filterId"
+                                                  ],
+                                                  "additionalProperties": false
                                                 }
                                               },
                                               "required": [
-                                                "filterId"
+                                                "modelId",
+                                                "measureIds",
+                                                "groupBy",
+                                                "exclusions"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "table": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "ref": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 240
+                                                    },
+                                                    "version": {
+                                                      "type": "integer",
+                                                      "exclusiveMinimum": 0,
+                                                      "maximum": 9007199254740991
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "ref"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "values": {
+                                                  "minItems": 1,
+                                                  "maxItems": 10,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "op": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "sum",
+                                                          "count",
+                                                          "distinct_count",
+                                                          "avg",
+                                                          "min",
+                                                          "max"
+                                                        ]
+                                                      },
+                                                      "fieldId": {
+                                                        "type": "string",
+                                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "op"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "groupBy": {
+                                                  "maxItems": 3,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  }
+                                                },
+                                                "groupByGrain": {
+                                                  "type": "object",
+                                                  "propertyNames": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  },
+                                                  "additionalProperties": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "day",
+                                                      "week",
+                                                      "month"
+                                                    ]
+                                                  }
+                                                },
+                                                "filter": {
+                                                  "$ref": "#/components/schemas/DataExpressionDepth16"
+                                                },
+                                                "exclusions": {
+                                                  "default": [],
+                                                  "maxItems": 30,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "filterId": {
+                                                        "type": "string",
+                                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                      },
+                                                      "reason": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 200
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "filterId",
+                                                      "reason"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "interaction": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "filterId": {
+                                                      "type": "string",
+                                                      "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "filterId"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "dateFieldId": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                },
+                                                "fieldTypes": {
+                                                  "type": "object",
+                                                  "propertyNames": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  },
+                                                  "additionalProperties": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "string",
+                                                      "boolean",
+                                                      "integer",
+                                                      "number",
+                                                      "decimal",
+                                                      "date",
+                                                      "timestamp",
+                                                      "json"
+                                                    ]
+                                                  }
+                                                }
+                                              },
+                                              "required": [
+                                                "table",
+                                                "values",
+                                                "groupBy",
+                                                "exclusions"
                                               ],
                                               "additionalProperties": false
                                             }
-                                          },
-                                          "required": [
-                                            "modelId",
-                                            "measureIds",
-                                            "groupBy",
-                                            "exclusions"
-                                          ],
-                                          "additionalProperties": false
+                                          ]
                                         },
                                         "options": {
                                           "type": "object",
@@ -26583,23 +27103,46 @@
                                     "maxItems": 100,
                                     "type": "array",
                                     "items": {
-                                      "type": "object",
-                                      "properties": {
-                                        "modelId": {
-                                          "type": "string",
-                                          "format": "uuid",
-                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "modelId": {
+                                              "type": "string",
+                                              "format": "uuid",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            "dimensionId": {
+                                              "type": "string",
+                                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                            }
+                                          },
+                                          "required": [
+                                            "modelId",
+                                            "dimensionId"
+                                          ],
+                                          "additionalProperties": false
                                         },
-                                        "dimensionId": {
-                                          "type": "string",
-                                          "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "table": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 240
+                                            },
+                                            "fieldId": {
+                                              "type": "string",
+                                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                            }
+                                          },
+                                          "required": [
+                                            "table",
+                                            "fieldId"
+                                          ],
+                                          "additionalProperties": false
                                         }
-                                      },
-                                      "required": [
-                                        "modelId",
-                                        "dimensionId"
-                                      ],
-                                      "additionalProperties": false
+                                      ]
                                     }
                                   },
                                   "defaultValue": {
@@ -27154,93 +27697,244 @@
                                           ]
                                         },
                                         "binding": {
-                                          "type": "object",
-                                          "properties": {
-                                            "modelId": {
-                                              "type": "string",
-                                              "format": "uuid",
-                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                            },
-                                            "measureIds": {
-                                              "minItems": 1,
-                                              "maxItems": 10,
-                                              "type": "array",
-                                              "items": {
-                                                "type": "string",
-                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                                              }
-                                            },
-                                            "groupBy": {
-                                              "maxItems": 3,
-                                              "type": "array",
-                                              "items": {
-                                                "type": "string",
-                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                                              }
-                                            },
-                                            "groupByGrain": {
+                                          "anyOf": [
+                                            {
                                               "type": "object",
-                                              "propertyNames": {
-                                                "type": "string",
-                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                                              },
-                                              "additionalProperties": {
-                                                "type": "string",
-                                                "enum": [
-                                                  "day",
-                                                  "week",
-                                                  "month"
-                                                ]
-                                              }
-                                            },
-                                            "filter": {
-                                              "$ref": "#/components/schemas/DataExpressionDepth16"
-                                            },
-                                            "exclusions": {
-                                              "default": [],
-                                              "maxItems": 30,
-                                              "type": "array",
-                                              "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                  "filterId": {
+                                              "properties": {
+                                                "modelId": {
+                                                  "type": "string",
+                                                  "format": "uuid",
+                                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                },
+                                                "measureIds": {
+                                                  "minItems": 1,
+                                                  "maxItems": 10,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  }
+                                                },
+                                                "groupBy": {
+                                                  "maxItems": 3,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  }
+                                                },
+                                                "groupByGrain": {
+                                                  "type": "object",
+                                                  "propertyNames": {
                                                     "type": "string",
                                                     "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
                                                   },
-                                                  "reason": {
+                                                  "additionalProperties": {
                                                     "type": "string",
-                                                    "minLength": 1,
-                                                    "maxLength": 200
+                                                    "enum": [
+                                                      "day",
+                                                      "week",
+                                                      "month"
+                                                    ]
                                                   }
                                                 },
-                                                "required": [
-                                                  "filterId",
-                                                  "reason"
-                                                ],
-                                                "additionalProperties": false
-                                              }
-                                            },
-                                            "interaction": {
-                                              "type": "object",
-                                              "properties": {
-                                                "filterId": {
-                                                  "type": "string",
-                                                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                "filter": {
+                                                  "$ref": "#/components/schemas/DataExpressionDepth16"
+                                                },
+                                                "exclusions": {
+                                                  "default": [],
+                                                  "maxItems": 30,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "filterId": {
+                                                        "type": "string",
+                                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                      },
+                                                      "reason": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 200
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "filterId",
+                                                      "reason"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "interaction": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "filterId": {
+                                                      "type": "string",
+                                                      "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "filterId"
+                                                  ],
+                                                  "additionalProperties": false
                                                 }
                                               },
                                               "required": [
-                                                "filterId"
+                                                "modelId",
+                                                "measureIds",
+                                                "groupBy",
+                                                "exclusions"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "table": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "ref": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 240
+                                                    },
+                                                    "version": {
+                                                      "type": "integer",
+                                                      "exclusiveMinimum": 0,
+                                                      "maximum": 9007199254740991
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "ref"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "values": {
+                                                  "minItems": 1,
+                                                  "maxItems": 10,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "op": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "sum",
+                                                          "count",
+                                                          "distinct_count",
+                                                          "avg",
+                                                          "min",
+                                                          "max"
+                                                        ]
+                                                      },
+                                                      "fieldId": {
+                                                        "type": "string",
+                                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "op"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "groupBy": {
+                                                  "maxItems": 3,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  }
+                                                },
+                                                "groupByGrain": {
+                                                  "type": "object",
+                                                  "propertyNames": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  },
+                                                  "additionalProperties": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "day",
+                                                      "week",
+                                                      "month"
+                                                    ]
+                                                  }
+                                                },
+                                                "filter": {
+                                                  "$ref": "#/components/schemas/DataExpressionDepth16"
+                                                },
+                                                "exclusions": {
+                                                  "default": [],
+                                                  "maxItems": 30,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "filterId": {
+                                                        "type": "string",
+                                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                      },
+                                                      "reason": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 200
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "filterId",
+                                                      "reason"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "interaction": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "filterId": {
+                                                      "type": "string",
+                                                      "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "filterId"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "dateFieldId": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                },
+                                                "fieldTypes": {
+                                                  "type": "object",
+                                                  "propertyNames": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  },
+                                                  "additionalProperties": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "string",
+                                                      "boolean",
+                                                      "integer",
+                                                      "number",
+                                                      "decimal",
+                                                      "date",
+                                                      "timestamp",
+                                                      "json"
+                                                    ]
+                                                  }
+                                                }
+                                              },
+                                              "required": [
+                                                "table",
+                                                "values",
+                                                "groupBy",
+                                                "exclusions"
                                               ],
                                               "additionalProperties": false
                                             }
-                                          },
-                                          "required": [
-                                            "modelId",
-                                            "measureIds",
-                                            "groupBy",
-                                            "exclusions"
-                                          ],
-                                          "additionalProperties": false
+                                          ]
                                         },
                                         "options": {
                                           "type": "object",
@@ -29968,23 +30662,46 @@
                               "maxItems": 100,
                               "type": "array",
                               "items": {
-                                "type": "object",
-                                "properties": {
-                                  "modelId": {
-                                    "type": "string",
-                                    "format": "uuid",
-                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "modelId": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      "dimensionId": {
+                                        "type": "string",
+                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                      }
+                                    },
+                                    "required": [
+                                      "modelId",
+                                      "dimensionId"
+                                    ],
+                                    "additionalProperties": false
                                   },
-                                  "dimensionId": {
-                                    "type": "string",
-                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "table": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 240
+                                      },
+                                      "fieldId": {
+                                        "type": "string",
+                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                      }
+                                    },
+                                    "required": [
+                                      "table",
+                                      "fieldId"
+                                    ],
+                                    "additionalProperties": false
                                   }
-                                },
-                                "required": [
-                                  "modelId",
-                                  "dimensionId"
-                                ],
-                                "additionalProperties": false
+                                ]
                               }
                             },
                             "defaultValue": {
@@ -30527,92 +31244,242 @@
                                     ]
                                   },
                                   "binding": {
-                                    "type": "object",
-                                    "properties": {
-                                      "modelId": {
-                                        "type": "string",
-                                        "format": "uuid",
-                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                      },
-                                      "measureIds": {
-                                        "minItems": 1,
-                                        "maxItems": 10,
-                                        "type": "array",
-                                        "items": {
-                                          "type": "string",
-                                          "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                                        }
-                                      },
-                                      "groupBy": {
-                                        "maxItems": 3,
-                                        "type": "array",
-                                        "items": {
-                                          "type": "string",
-                                          "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                                        }
-                                      },
-                                      "groupByGrain": {
+                                    "anyOf": [
+                                      {
                                         "type": "object",
-                                        "propertyNames": {
-                                          "type": "string",
-                                          "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                                        },
-                                        "additionalProperties": {
-                                          "type": "string",
-                                          "enum": [
-                                            "day",
-                                            "week",
-                                            "month"
-                                          ]
-                                        }
-                                      },
-                                      "filter": {
-                                        "$ref": "#/components/schemas/DataExpressionDepth16Input"
-                                      },
-                                      "exclusions": {
-                                        "default": [],
-                                        "maxItems": 30,
-                                        "type": "array",
-                                        "items": {
-                                          "type": "object",
-                                          "properties": {
-                                            "filterId": {
+                                        "properties": {
+                                          "modelId": {
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                          },
+                                          "measureIds": {
+                                            "minItems": 1,
+                                            "maxItems": 10,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                            }
+                                          },
+                                          "groupBy": {
+                                            "maxItems": 3,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                            }
+                                          },
+                                          "groupByGrain": {
+                                            "type": "object",
+                                            "propertyNames": {
                                               "type": "string",
                                               "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
                                             },
-                                            "reason": {
+                                            "additionalProperties": {
                                               "type": "string",
-                                              "minLength": 1,
-                                              "maxLength": 200
+                                              "enum": [
+                                                "day",
+                                                "week",
+                                                "month"
+                                              ]
                                             }
                                           },
-                                          "required": [
-                                            "filterId",
-                                            "reason"
-                                          ],
-                                          "additionalProperties": false
-                                        }
-                                      },
-                                      "interaction": {
-                                        "type": "object",
-                                        "properties": {
-                                          "filterId": {
-                                            "type": "string",
-                                            "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                          "filter": {
+                                            "$ref": "#/components/schemas/DataExpressionDepth16Input"
+                                          },
+                                          "exclusions": {
+                                            "default": [],
+                                            "maxItems": 30,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "filterId": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                },
+                                                "reason": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 200
+                                                }
+                                              },
+                                              "required": [
+                                                "filterId",
+                                                "reason"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "interaction": {
+                                            "type": "object",
+                                            "properties": {
+                                              "filterId": {
+                                                "type": "string",
+                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                              }
+                                            },
+                                            "required": [
+                                              "filterId"
+                                            ],
+                                            "additionalProperties": false
                                           }
                                         },
                                         "required": [
-                                          "filterId"
+                                          "modelId",
+                                          "measureIds",
+                                          "groupBy"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "table": {
+                                            "type": "object",
+                                            "properties": {
+                                              "ref": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 240
+                                              },
+                                              "version": {
+                                                "type": "integer",
+                                                "exclusiveMinimum": 0,
+                                                "maximum": 9007199254740991
+                                              }
+                                            },
+                                            "required": [
+                                              "ref"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          "values": {
+                                            "minItems": 1,
+                                            "maxItems": 10,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "op": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "sum",
+                                                    "count",
+                                                    "distinct_count",
+                                                    "avg",
+                                                    "min",
+                                                    "max"
+                                                  ]
+                                                },
+                                                "fieldId": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                }
+                                              },
+                                              "required": [
+                                                "op"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "groupBy": {
+                                            "maxItems": 3,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                            }
+                                          },
+                                          "groupByGrain": {
+                                            "type": "object",
+                                            "propertyNames": {
+                                              "type": "string",
+                                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                            },
+                                            "additionalProperties": {
+                                              "type": "string",
+                                              "enum": [
+                                                "day",
+                                                "week",
+                                                "month"
+                                              ]
+                                            }
+                                          },
+                                          "filter": {
+                                            "$ref": "#/components/schemas/DataExpressionDepth16Input"
+                                          },
+                                          "exclusions": {
+                                            "default": [],
+                                            "maxItems": 30,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "filterId": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                },
+                                                "reason": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 200
+                                                }
+                                              },
+                                              "required": [
+                                                "filterId",
+                                                "reason"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "interaction": {
+                                            "type": "object",
+                                            "properties": {
+                                              "filterId": {
+                                                "type": "string",
+                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                              }
+                                            },
+                                            "required": [
+                                              "filterId"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          "dateFieldId": {
+                                            "type": "string",
+                                            "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                          },
+                                          "fieldTypes": {
+                                            "type": "object",
+                                            "propertyNames": {
+                                              "type": "string",
+                                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                            },
+                                            "additionalProperties": {
+                                              "type": "string",
+                                              "enum": [
+                                                "string",
+                                                "boolean",
+                                                "integer",
+                                                "number",
+                                                "decimal",
+                                                "date",
+                                                "timestamp",
+                                                "json"
+                                              ]
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "table",
+                                          "values",
+                                          "groupBy"
                                         ],
                                         "additionalProperties": false
                                       }
-                                    },
-                                    "required": [
-                                      "modelId",
-                                      "measureIds",
-                                      "groupBy"
-                                    ],
-                                    "additionalProperties": false
+                                    ]
                                   },
                                   "options": {
                                     "default": {},
@@ -33068,23 +33935,46 @@
                                     "maxItems": 100,
                                     "type": "array",
                                     "items": {
-                                      "type": "object",
-                                      "properties": {
-                                        "modelId": {
-                                          "type": "string",
-                                          "format": "uuid",
-                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "modelId": {
+                                              "type": "string",
+                                              "format": "uuid",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            "dimensionId": {
+                                              "type": "string",
+                                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                            }
+                                          },
+                                          "required": [
+                                            "modelId",
+                                            "dimensionId"
+                                          ],
+                                          "additionalProperties": false
                                         },
-                                        "dimensionId": {
-                                          "type": "string",
-                                          "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "table": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 240
+                                            },
+                                            "fieldId": {
+                                              "type": "string",
+                                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                            }
+                                          },
+                                          "required": [
+                                            "table",
+                                            "fieldId"
+                                          ],
+                                          "additionalProperties": false
                                         }
-                                      },
-                                      "required": [
-                                        "modelId",
-                                        "dimensionId"
-                                      ],
-                                      "additionalProperties": false
+                                      ]
                                     }
                                   },
                                   "defaultValue": {
@@ -33639,93 +34529,244 @@
                                           ]
                                         },
                                         "binding": {
-                                          "type": "object",
-                                          "properties": {
-                                            "modelId": {
-                                              "type": "string",
-                                              "format": "uuid",
-                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                            },
-                                            "measureIds": {
-                                              "minItems": 1,
-                                              "maxItems": 10,
-                                              "type": "array",
-                                              "items": {
-                                                "type": "string",
-                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                                              }
-                                            },
-                                            "groupBy": {
-                                              "maxItems": 3,
-                                              "type": "array",
-                                              "items": {
-                                                "type": "string",
-                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                                              }
-                                            },
-                                            "groupByGrain": {
+                                          "anyOf": [
+                                            {
                                               "type": "object",
-                                              "propertyNames": {
-                                                "type": "string",
-                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                                              },
-                                              "additionalProperties": {
-                                                "type": "string",
-                                                "enum": [
-                                                  "day",
-                                                  "week",
-                                                  "month"
-                                                ]
-                                              }
-                                            },
-                                            "filter": {
-                                              "$ref": "#/components/schemas/DataExpressionDepth16"
-                                            },
-                                            "exclusions": {
-                                              "default": [],
-                                              "maxItems": 30,
-                                              "type": "array",
-                                              "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                  "filterId": {
+                                              "properties": {
+                                                "modelId": {
+                                                  "type": "string",
+                                                  "format": "uuid",
+                                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                },
+                                                "measureIds": {
+                                                  "minItems": 1,
+                                                  "maxItems": 10,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  }
+                                                },
+                                                "groupBy": {
+                                                  "maxItems": 3,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  }
+                                                },
+                                                "groupByGrain": {
+                                                  "type": "object",
+                                                  "propertyNames": {
                                                     "type": "string",
                                                     "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
                                                   },
-                                                  "reason": {
+                                                  "additionalProperties": {
                                                     "type": "string",
-                                                    "minLength": 1,
-                                                    "maxLength": 200
+                                                    "enum": [
+                                                      "day",
+                                                      "week",
+                                                      "month"
+                                                    ]
                                                   }
                                                 },
-                                                "required": [
-                                                  "filterId",
-                                                  "reason"
-                                                ],
-                                                "additionalProperties": false
-                                              }
-                                            },
-                                            "interaction": {
-                                              "type": "object",
-                                              "properties": {
-                                                "filterId": {
-                                                  "type": "string",
-                                                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                "filter": {
+                                                  "$ref": "#/components/schemas/DataExpressionDepth16"
+                                                },
+                                                "exclusions": {
+                                                  "default": [],
+                                                  "maxItems": 30,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "filterId": {
+                                                        "type": "string",
+                                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                      },
+                                                      "reason": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 200
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "filterId",
+                                                      "reason"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "interaction": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "filterId": {
+                                                      "type": "string",
+                                                      "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "filterId"
+                                                  ],
+                                                  "additionalProperties": false
                                                 }
                                               },
                                               "required": [
-                                                "filterId"
+                                                "modelId",
+                                                "measureIds",
+                                                "groupBy",
+                                                "exclusions"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "table": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "ref": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 240
+                                                    },
+                                                    "version": {
+                                                      "type": "integer",
+                                                      "exclusiveMinimum": 0,
+                                                      "maximum": 9007199254740991
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "ref"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "values": {
+                                                  "minItems": 1,
+                                                  "maxItems": 10,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "op": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "sum",
+                                                          "count",
+                                                          "distinct_count",
+                                                          "avg",
+                                                          "min",
+                                                          "max"
+                                                        ]
+                                                      },
+                                                      "fieldId": {
+                                                        "type": "string",
+                                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "op"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "groupBy": {
+                                                  "maxItems": 3,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  }
+                                                },
+                                                "groupByGrain": {
+                                                  "type": "object",
+                                                  "propertyNames": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  },
+                                                  "additionalProperties": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "day",
+                                                      "week",
+                                                      "month"
+                                                    ]
+                                                  }
+                                                },
+                                                "filter": {
+                                                  "$ref": "#/components/schemas/DataExpressionDepth16"
+                                                },
+                                                "exclusions": {
+                                                  "default": [],
+                                                  "maxItems": 30,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "filterId": {
+                                                        "type": "string",
+                                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                      },
+                                                      "reason": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 200
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "filterId",
+                                                      "reason"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "interaction": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "filterId": {
+                                                      "type": "string",
+                                                      "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "filterId"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "dateFieldId": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                },
+                                                "fieldTypes": {
+                                                  "type": "object",
+                                                  "propertyNames": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  },
+                                                  "additionalProperties": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "string",
+                                                      "boolean",
+                                                      "integer",
+                                                      "number",
+                                                      "decimal",
+                                                      "date",
+                                                      "timestamp",
+                                                      "json"
+                                                    ]
+                                                  }
+                                                }
+                                              },
+                                              "required": [
+                                                "table",
+                                                "values",
+                                                "groupBy",
+                                                "exclusions"
                                               ],
                                               "additionalProperties": false
                                             }
-                                          },
-                                          "required": [
-                                            "modelId",
-                                            "measureIds",
-                                            "groupBy",
-                                            "exclusions"
-                                          ],
-                                          "additionalProperties": false
+                                          ]
                                         },
                                         "options": {
                                           "type": "object",
@@ -36673,23 +37714,46 @@
                                     "maxItems": 100,
                                     "type": "array",
                                     "items": {
-                                      "type": "object",
-                                      "properties": {
-                                        "modelId": {
-                                          "type": "string",
-                                          "format": "uuid",
-                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "modelId": {
+                                              "type": "string",
+                                              "format": "uuid",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            "dimensionId": {
+                                              "type": "string",
+                                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                            }
+                                          },
+                                          "required": [
+                                            "modelId",
+                                            "dimensionId"
+                                          ],
+                                          "additionalProperties": false
                                         },
-                                        "dimensionId": {
-                                          "type": "string",
-                                          "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "table": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 240
+                                            },
+                                            "fieldId": {
+                                              "type": "string",
+                                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                            }
+                                          },
+                                          "required": [
+                                            "table",
+                                            "fieldId"
+                                          ],
+                                          "additionalProperties": false
                                         }
-                                      },
-                                      "required": [
-                                        "modelId",
-                                        "dimensionId"
-                                      ],
-                                      "additionalProperties": false
+                                      ]
                                     }
                                   },
                                   "defaultValue": {
@@ -37244,93 +38308,244 @@
                                           ]
                                         },
                                         "binding": {
-                                          "type": "object",
-                                          "properties": {
-                                            "modelId": {
-                                              "type": "string",
-                                              "format": "uuid",
-                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                            },
-                                            "measureIds": {
-                                              "minItems": 1,
-                                              "maxItems": 10,
-                                              "type": "array",
-                                              "items": {
-                                                "type": "string",
-                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                                              }
-                                            },
-                                            "groupBy": {
-                                              "maxItems": 3,
-                                              "type": "array",
-                                              "items": {
-                                                "type": "string",
-                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                                              }
-                                            },
-                                            "groupByGrain": {
+                                          "anyOf": [
+                                            {
                                               "type": "object",
-                                              "propertyNames": {
-                                                "type": "string",
-                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                                              },
-                                              "additionalProperties": {
-                                                "type": "string",
-                                                "enum": [
-                                                  "day",
-                                                  "week",
-                                                  "month"
-                                                ]
-                                              }
-                                            },
-                                            "filter": {
-                                              "$ref": "#/components/schemas/DataExpressionDepth16"
-                                            },
-                                            "exclusions": {
-                                              "default": [],
-                                              "maxItems": 30,
-                                              "type": "array",
-                                              "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                  "filterId": {
+                                              "properties": {
+                                                "modelId": {
+                                                  "type": "string",
+                                                  "format": "uuid",
+                                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                },
+                                                "measureIds": {
+                                                  "minItems": 1,
+                                                  "maxItems": 10,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  }
+                                                },
+                                                "groupBy": {
+                                                  "maxItems": 3,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  }
+                                                },
+                                                "groupByGrain": {
+                                                  "type": "object",
+                                                  "propertyNames": {
                                                     "type": "string",
                                                     "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
                                                   },
-                                                  "reason": {
+                                                  "additionalProperties": {
                                                     "type": "string",
-                                                    "minLength": 1,
-                                                    "maxLength": 200
+                                                    "enum": [
+                                                      "day",
+                                                      "week",
+                                                      "month"
+                                                    ]
                                                   }
                                                 },
-                                                "required": [
-                                                  "filterId",
-                                                  "reason"
-                                                ],
-                                                "additionalProperties": false
-                                              }
-                                            },
-                                            "interaction": {
-                                              "type": "object",
-                                              "properties": {
-                                                "filterId": {
-                                                  "type": "string",
-                                                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                "filter": {
+                                                  "$ref": "#/components/schemas/DataExpressionDepth16"
+                                                },
+                                                "exclusions": {
+                                                  "default": [],
+                                                  "maxItems": 30,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "filterId": {
+                                                        "type": "string",
+                                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                      },
+                                                      "reason": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 200
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "filterId",
+                                                      "reason"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "interaction": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "filterId": {
+                                                      "type": "string",
+                                                      "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "filterId"
+                                                  ],
+                                                  "additionalProperties": false
                                                 }
                                               },
                                               "required": [
-                                                "filterId"
+                                                "modelId",
+                                                "measureIds",
+                                                "groupBy",
+                                                "exclusions"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "table": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "ref": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 240
+                                                    },
+                                                    "version": {
+                                                      "type": "integer",
+                                                      "exclusiveMinimum": 0,
+                                                      "maximum": 9007199254740991
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "ref"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "values": {
+                                                  "minItems": 1,
+                                                  "maxItems": 10,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "op": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "sum",
+                                                          "count",
+                                                          "distinct_count",
+                                                          "avg",
+                                                          "min",
+                                                          "max"
+                                                        ]
+                                                      },
+                                                      "fieldId": {
+                                                        "type": "string",
+                                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "op"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "groupBy": {
+                                                  "maxItems": 3,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  }
+                                                },
+                                                "groupByGrain": {
+                                                  "type": "object",
+                                                  "propertyNames": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  },
+                                                  "additionalProperties": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "day",
+                                                      "week",
+                                                      "month"
+                                                    ]
+                                                  }
+                                                },
+                                                "filter": {
+                                                  "$ref": "#/components/schemas/DataExpressionDepth16"
+                                                },
+                                                "exclusions": {
+                                                  "default": [],
+                                                  "maxItems": 30,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "filterId": {
+                                                        "type": "string",
+                                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                      },
+                                                      "reason": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 200
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "filterId",
+                                                      "reason"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "interaction": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "filterId": {
+                                                      "type": "string",
+                                                      "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "filterId"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "dateFieldId": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                },
+                                                "fieldTypes": {
+                                                  "type": "object",
+                                                  "propertyNames": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  },
+                                                  "additionalProperties": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "string",
+                                                      "boolean",
+                                                      "integer",
+                                                      "number",
+                                                      "decimal",
+                                                      "date",
+                                                      "timestamp",
+                                                      "json"
+                                                    ]
+                                                  }
+                                                }
+                                              },
+                                              "required": [
+                                                "table",
+                                                "values",
+                                                "groupBy",
+                                                "exclusions"
                                               ],
                                               "additionalProperties": false
                                             }
-                                          },
-                                          "required": [
-                                            "modelId",
-                                            "measureIds",
-                                            "groupBy",
-                                            "exclusions"
-                                          ],
-                                          "additionalProperties": false
+                                          ]
                                         },
                                         "options": {
                                           "type": "object",
@@ -117396,23 +118611,46 @@
                                     "maxItems": 100,
                                     "type": "array",
                                     "items": {
-                                      "type": "object",
-                                      "properties": {
-                                        "modelId": {
-                                          "type": "string",
-                                          "format": "uuid",
-                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "modelId": {
+                                              "type": "string",
+                                              "format": "uuid",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            "dimensionId": {
+                                              "type": "string",
+                                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                            }
+                                          },
+                                          "required": [
+                                            "modelId",
+                                            "dimensionId"
+                                          ],
+                                          "additionalProperties": false
                                         },
-                                        "dimensionId": {
-                                          "type": "string",
-                                          "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "table": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 240
+                                            },
+                                            "fieldId": {
+                                              "type": "string",
+                                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                            }
+                                          },
+                                          "required": [
+                                            "table",
+                                            "fieldId"
+                                          ],
+                                          "additionalProperties": false
                                         }
-                                      },
-                                      "required": [
-                                        "modelId",
-                                        "dimensionId"
-                                      ],
-                                      "additionalProperties": false
+                                      ]
                                     }
                                   },
                                   "defaultValue": {
@@ -117967,93 +119205,244 @@
                                           ]
                                         },
                                         "binding": {
-                                          "type": "object",
-                                          "properties": {
-                                            "modelId": {
-                                              "type": "string",
-                                              "format": "uuid",
-                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                            },
-                                            "measureIds": {
-                                              "minItems": 1,
-                                              "maxItems": 10,
-                                              "type": "array",
-                                              "items": {
-                                                "type": "string",
-                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                                              }
-                                            },
-                                            "groupBy": {
-                                              "maxItems": 3,
-                                              "type": "array",
-                                              "items": {
-                                                "type": "string",
-                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                                              }
-                                            },
-                                            "groupByGrain": {
+                                          "anyOf": [
+                                            {
                                               "type": "object",
-                                              "propertyNames": {
-                                                "type": "string",
-                                                "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
-                                              },
-                                              "additionalProperties": {
-                                                "type": "string",
-                                                "enum": [
-                                                  "day",
-                                                  "week",
-                                                  "month"
-                                                ]
-                                              }
-                                            },
-                                            "filter": {
-                                              "$ref": "#/components/schemas/DataExpressionDepth16"
-                                            },
-                                            "exclusions": {
-                                              "default": [],
-                                              "maxItems": 30,
-                                              "type": "array",
-                                              "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                  "filterId": {
+                                              "properties": {
+                                                "modelId": {
+                                                  "type": "string",
+                                                  "format": "uuid",
+                                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                },
+                                                "measureIds": {
+                                                  "minItems": 1,
+                                                  "maxItems": 10,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  }
+                                                },
+                                                "groupBy": {
+                                                  "maxItems": 3,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  }
+                                                },
+                                                "groupByGrain": {
+                                                  "type": "object",
+                                                  "propertyNames": {
                                                     "type": "string",
                                                     "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
                                                   },
-                                                  "reason": {
+                                                  "additionalProperties": {
                                                     "type": "string",
-                                                    "minLength": 1,
-                                                    "maxLength": 200
+                                                    "enum": [
+                                                      "day",
+                                                      "week",
+                                                      "month"
+                                                    ]
                                                   }
                                                 },
-                                                "required": [
-                                                  "filterId",
-                                                  "reason"
-                                                ],
-                                                "additionalProperties": false
-                                              }
-                                            },
-                                            "interaction": {
-                                              "type": "object",
-                                              "properties": {
-                                                "filterId": {
-                                                  "type": "string",
-                                                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                "filter": {
+                                                  "$ref": "#/components/schemas/DataExpressionDepth16"
+                                                },
+                                                "exclusions": {
+                                                  "default": [],
+                                                  "maxItems": 30,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "filterId": {
+                                                        "type": "string",
+                                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                      },
+                                                      "reason": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 200
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "filterId",
+                                                      "reason"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "interaction": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "filterId": {
+                                                      "type": "string",
+                                                      "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "filterId"
+                                                  ],
+                                                  "additionalProperties": false
                                                 }
                                               },
                                               "required": [
-                                                "filterId"
+                                                "modelId",
+                                                "measureIds",
+                                                "groupBy",
+                                                "exclusions"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "table": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "ref": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 240
+                                                    },
+                                                    "version": {
+                                                      "type": "integer",
+                                                      "exclusiveMinimum": 0,
+                                                      "maximum": 9007199254740991
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "ref"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "values": {
+                                                  "minItems": 1,
+                                                  "maxItems": 10,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "op": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "sum",
+                                                          "count",
+                                                          "distinct_count",
+                                                          "avg",
+                                                          "min",
+                                                          "max"
+                                                        ]
+                                                      },
+                                                      "fieldId": {
+                                                        "type": "string",
+                                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "op"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "groupBy": {
+                                                  "maxItems": 3,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  }
+                                                },
+                                                "groupByGrain": {
+                                                  "type": "object",
+                                                  "propertyNames": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  },
+                                                  "additionalProperties": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "day",
+                                                      "week",
+                                                      "month"
+                                                    ]
+                                                  }
+                                                },
+                                                "filter": {
+                                                  "$ref": "#/components/schemas/DataExpressionDepth16"
+                                                },
+                                                "exclusions": {
+                                                  "default": [],
+                                                  "maxItems": 30,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "filterId": {
+                                                        "type": "string",
+                                                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                      },
+                                                      "reason": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 200
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "filterId",
+                                                      "reason"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "interaction": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "filterId": {
+                                                      "type": "string",
+                                                      "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "filterId"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "dateFieldId": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                },
+                                                "fieldTypes": {
+                                                  "type": "object",
+                                                  "propertyNames": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                                  },
+                                                  "additionalProperties": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "string",
+                                                      "boolean",
+                                                      "integer",
+                                                      "number",
+                                                      "decimal",
+                                                      "date",
+                                                      "timestamp",
+                                                      "json"
+                                                    ]
+                                                  }
+                                                }
+                                              },
+                                              "required": [
+                                                "table",
+                                                "values",
+                                                "groupBy",
+                                                "exclusions"
                                               ],
                                               "additionalProperties": false
                                             }
-                                          },
-                                          "required": [
-                                            "modelId",
-                                            "measureIds",
-                                            "groupBy",
-                                            "exclusions"
-                                          ],
-                                          "additionalProperties": false
+                                          ]
                                         },
                                         "options": {
                                           "type": "object",
