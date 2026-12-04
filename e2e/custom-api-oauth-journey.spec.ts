@@ -159,6 +159,41 @@ test("a member connects a custom API with OAuth (client credentials)", async ({
 });
 
 /**
+ * On a self-hosted instance served over plain HTTP (#993), the browser has
+ * no navigator.clipboard and no crypto.randomUUID. The journeys run on
+ * localhost, a secure context, so the page loses both before it starts.
+ * Copying the redirect URL still works from the keyboard, and focus stays
+ * on Copy, so Tab goes on to the next control.
+ */
+test("the OAuth redirect URL copies from the keyboard on a plain-HTTP origin", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const c = labels(locale);
+  await page.addInitScript(() => {
+    delete (Navigator.prototype as { clipboard?: unknown }).clipboard;
+    delete (Crypto.prototype as { randomUUID?: unknown }).randomUUID;
+  });
+  await oauthLogin(page, locale, "oauth_authorization_code");
+  expect(
+    await page.evaluate(
+      () => !("clipboard" in navigator) && !("randomUUID" in crypto),
+    ),
+  ).toBe(true);
+
+  const copy = page.getByRole("button", { name: c.login.copy, exact: true });
+  await copy.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("button", { name: c.login.copied, exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: c.login.signIn, exact: true }),
+  ).toBeFocused();
+});
+
+/**
  * A custom OAuth connection waiting for its first sign-in (#808 review):
  * no generic setup card, token field or "not in the deployed bundle";
  * the login panel is the one place to sign in.

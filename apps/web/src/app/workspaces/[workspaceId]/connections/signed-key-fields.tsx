@@ -15,6 +15,7 @@ import {
   type SignedKeyStrategy,
 } from "@/lib/signed-key";
 import { apiErrorMessage, generateKeyPair } from "@/lib/api";
+import { copyText } from "@/lib/clipboard";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useViewerTimeZone } from "@/lib/viewer-time-zone";
 
@@ -460,12 +461,7 @@ function GeneratedKeyPairField({
     if (!pair) {
       return;
     }
-    try {
-      await navigator.clipboard.writeText(pair.publicKey);
-      setCopied("copied");
-    } catch {
-      setCopied("failed");
-    }
+    setCopied((await copyText(pair.publicKey)) ? "copied" : "failed");
   }
 
   if (mode === "existing") {

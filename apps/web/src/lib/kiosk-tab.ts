@@ -3,6 +3,7 @@ import {
   type KioskClock,
   type KioskStorage,
 } from "./kiosk-client";
+import { randomUuid } from "./uuid";
 
 /**
  * One kiosk tab per browser (#988, owner decision 2026-12-04): a second
@@ -344,13 +345,11 @@ export function runWhenOwner(
 
 /**
  * A new id for this page load. Not kept across reloads: a duplicated tab
- * would copy it. `crypto.randomUUID` needs a secure context, which a plain
- * HTTP kiosk on a local network is not.
+ * would copy it. randomUuid also works on a plain HTTP kiosk on a local
+ * network, which is not a secure context.
  */
 export function newTabId(): string {
-  return typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  return randomUuid();
 }
 
 /** The browser's channel between tabs, where there is one. */

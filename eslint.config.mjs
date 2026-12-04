@@ -167,6 +167,67 @@ function intlLocaleRestrictions() {
   ];
 }
 
+/**
+ * navigator.clipboard needs a secure context, which a self-hosted instance
+ * on plain HTTP is not (#993). Reached as navigator, window.navigator or
+ * globalThis.navigator, read or destructured.
+ */
+const noNavigatorClipboard = {
+  meta: {
+    type: "problem",
+    messages: {
+      clipboard:
+        "navigator.clipboard needs a secure context, which plain-HTTP self-hosting is not (#993). Copy with copyText() from apps/web/src/lib/clipboard.",
+    },
+    schema: [],
+  },
+  create(context) {
+    const unwrap = (node) =>
+      node &&
+      ["TSNonNullExpression", "TSAsExpression", "ChainExpression"].includes(
+        node.type,
+      )
+        ? unwrap(node.expression)
+        : node;
+    const named = (node, computed, name) =>
+      computed
+        ? node.type === "Literal" && node.value === name
+        : node.type === "Identifier" && node.name === name;
+    const isNavigator = (raw) => {
+      const node = unwrap(raw);
+      if (!node) return false;
+      if (node.type === "Identifier") return node.name === "navigator";
+      return (
+        node.type === "MemberExpression" &&
+        named(node.property, node.computed, "navigator")
+      );
+    };
+    return {
+      MemberExpression(node) {
+        if (
+          named(node.property, node.computed, "clipboard") &&
+          isNavigator(node.object)
+        )
+          context.report({ node, messageId: "clipboard" });
+      },
+      VariableDeclarator(node) {
+        if (node.id.type !== "ObjectPattern" || !isNavigator(node.init)) return;
+        for (const property of node.id.properties)
+          if (
+            property.type === "Property" &&
+            named(property.key, property.computed, "clipboard")
+          )
+            context.report({ node: property, messageId: "clipboard" });
+      },
+    };
+  },
+};
+
+const netricsPlugin = {
+  meta: { name: "netrics" },
+  rules: { "no-navigator-clipboard": noNavigatorClipboard },
+};
+
 const layering = [
   ...Object.entries(PACKAGE_LAYERS).map(([name, allowed]) => ({
     files: [`packages/${name}/**/*.{ts,tsx}`],
@@ -261,6 +322,40 @@ const layering = [
   {
     files: ["apps/web/src/**/*.{ts,tsx}"],
     rules: { "no-alert": "error" },
+  },
+  // A self-hosted instance served over plain HTTP is not a secure context
+  // (#993): the browser has no crypto.randomUUID, crypto.subtle or
+  // navigator.clipboard there. Browser code makes ids with randomUuid and
+  // copies with copyText, which fall back. Server-only files (route
+  // handlers, the proxy) and tests run in Node and may use them.
+  {
+    files: ["apps/web/src/**/*.{ts,tsx}"],
+    ignores: [
+      "apps/web/src/lib/uuid.ts",
+      "apps/web/src/lib/clipboard.ts",
+      "apps/web/src/**/route.ts",
+      "apps/web/src/proxy.ts",
+      "apps/web/src/**/*.test.{ts,tsx}",
+    ],
+    plugins: { netrics: netricsPlugin },
+    rules: {
+      "no-restricted-properties": [
+        "error",
+        {
+          property: "randomUUID",
+          message:
+            "Needs a secure context, which plain-HTTP self-hosting is not (#993). Make ids with randomUuid() from apps/web/src/lib/uuid.",
+        },
+        {
+          property: "subtle",
+          message:
+            "crypto.subtle needs a secure context, which plain-HTTP self-hosting is not (#993). Make ids with randomUuid() from apps/web/src/lib/uuid; hash and sign on the server.",
+        },
+      ],
+      // no-restricted-properties matches only a plain `navigator` object,
+      // not window.navigator or globalThis.navigator.
+      "netrics/no-navigator-clipboard": "error",
+    },
   },
   // Runtime tests exercise the real demo connector as a fixture.
   {

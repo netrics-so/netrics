@@ -6,6 +6,7 @@ import type { CustomApiAuth } from "@netrics/contracts";
 
 import { credentialNames } from "@/lib/custom-api-builder";
 import { getCustomOAuthInfo } from "@/lib/custom-api";
+import { copyText } from "@/lib/clipboard";
 import { useT } from "@/lib/i18n/client";
 
 import type { StepProps } from "./step-props";
@@ -506,7 +507,7 @@ export function OAuthSignIn({
   const [redirectUri, setRedirectUri] = useState<string | null | undefined>(
     given,
   );
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"copied" | "failed" | null>(null);
   useEffect(() => {
     if (given !== undefined) return;
     let live = true;
@@ -526,13 +527,19 @@ export function OAuthSignIn({
           <button
             type="button"
             onClick={() => {
-              void navigator.clipboard?.writeText(redirectUri).then(() => {
-                setCopied(true);
-              });
+              void copyText(redirectUri).then((done) =>
+                setCopied(done ? "copied" : "failed"),
+              );
             }}
           >
-            {copied ? t("copied") : t("copy")}
+            {copied === "copied" ? t("copied") : t("copy")}
           </button>
+          {copied === "failed" ? (
+            <span className="muted" role="status">
+              {" "}
+              {t("copyFailed")}
+            </span>
+          ) : null}
         </p>
       ) : redirectUri === null ? (
         <p className="muted">{t("oauthUnavailable")}</p>

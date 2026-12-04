@@ -8,6 +8,7 @@ import {
 } from "@netrics/contracts";
 import { apiErrorMessage, installDeveloperTemplate } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { randomUuid } from "@/lib/uuid";
 
 /**
  * Installing the Developer Portfolio (#876): a name and the sources to
@@ -36,7 +37,7 @@ export function DeveloperTemplateForm({
       .filter((connection) => !connection.setupPending)
       .map((connection) => connection.id),
   );
-  const [requestId] = useState(() => crypto.randomUUID());
+  const [requestId] = useState(() => randomUuid());
   const [pending, setPending] = useState(false),
     [error, setError] = useState<string | null>(null),
     [omitted, setOmitted] = useState<{

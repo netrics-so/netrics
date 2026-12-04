@@ -29,6 +29,7 @@ import type {
 import { browserSend, ApiError, readError } from "./api";
 import { referenceRecordPages } from "./data-editing";
 import { apiFetch } from "./api-fetch";
+import { randomUuid } from "./uuid";
 import { projectQueryString } from "./project-scope";
 
 export type DataSource = z.infer<typeof dataSourceViewSchema>;
@@ -380,7 +381,7 @@ export async function saveReferencePages(
 ) {
   const { manualDatasetPageResponseSchema } =
     await import("@netrics/contracts");
-  const refreshId = crypto.randomUUID();
+  const refreshId = randomUuid();
   let offset = 0,
     page = 0,
     datasetId = input.datasetId;

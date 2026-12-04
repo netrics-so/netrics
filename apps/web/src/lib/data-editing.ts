@@ -8,9 +8,10 @@ import {
 } from "@netrics/domain";
 import { ApiError } from "./api";
 import { ZodError } from "zod";
+import { randomUuid } from "./uuid";
 
 export const newDataId = () =>
-  "f_" + crypto.randomUUID().replaceAll("-", "").slice(0, 16);
+  "f_" + randomUuid().replaceAll("-", "").slice(0, 16);
 /** Keep only ancestors when previewing a step, so later draft errors cannot hide it. */
 export function preparationAt(
   graph: PreparationGraph,

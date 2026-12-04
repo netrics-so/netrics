@@ -94,6 +94,7 @@ export const customApiEn = {
       oauthUnavailable: "The redirect URL is not available yet.",
       copy: "Copy",
       copied: "Copied",
+      copyFailed: "Could not copy. Select the URL and copy it yourself.",
       signIn: "Sign in",
       signInFirst: "Save the client ID and secret, then sign in.",
       oauthChangeWarning:

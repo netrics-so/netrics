@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DeveloperTemplateOptions } from "@netrics/contracts";
 
 import { renderI18n } from "@/lib/i18n/test-render";
@@ -119,5 +119,37 @@ describe("Developer Portfolio form (#876)", () => {
         />,
       ),
     ).toContain("This workspace has no projects yet");
+  });
+});
+
+// A self-hosted instance on plain HTTP is not a secure context: no
+// crypto.randomUUID, no crypto.subtle (#993).
+describe("Developer Portfolio form on a plain-HTTP origin (#993)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+  const render = () =>
+    renderI18n(
+      <DeveloperTemplateForm
+        workspaceId={W}
+        projectId={null}
+        options={options}
+      />,
+    );
+
+  it("opens with only crypto.getRandomValues", () => {
+    const { getRandomValues } = globalThis.crypto;
+    vi.stubGlobal("crypto", {
+      getRandomValues: getRandomValues.bind(globalThis.crypto),
+    });
+    expect(render()).toContain("Create dashboard");
+  });
+
+  it("opens without any Web Crypto", () => {
+    vi.stubGlobal("crypto", undefined);
+    const random = vi.spyOn(Math, "random");
+    expect(render()).toContain("Create dashboard");
+    expect(random).toHaveBeenCalled();
   });
 });
