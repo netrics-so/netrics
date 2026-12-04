@@ -14,6 +14,7 @@ import {
   type KioskStorage,
 } from "./kiosk-client";
 import {
+  HANDOFF_TIMEOUT_MS,
   OWNER_CONFIRM_MS,
   OWNER_HEARTBEAT_MS,
   OWNER_KEY,
@@ -78,10 +79,16 @@ function browser() {
   return { data, storageOf, tab };
 }
 
-/** A tab's ownership as it was last reported. */
+/**
+ * A tab's ownership as it was last reported. Like `runWhenOwner` with
+ * nothing to settle: a tab that stops releases the kiosk at once.
+ */
 function started(tab: KioskTab) {
   const seen: boolean[] = [];
-  tab.start((owner) => seen.push(owner));
+  tab.start((owner) => {
+    if (seen.at(-1) === true && !owner) queueMicrotask(() => tab.released());
+    seen.push(owner);
+  });
   return { seen, owner: () => seen.at(-1) ?? null };
 }
 
@@ -109,11 +116,12 @@ describe("kiosk tab ownership", () => {
     expect(first.owner()).toBe(true);
     expect(second.owner()).toBe(false);
 
-    // "Use this tab": the second runs, the first stops at once.
+    // "Use this tab": the first stops at once and releases the kiosk,
+    // and then the second runs.
     secondTab.takeOver();
-    expect(second.owner()).toBe(true);
     await vi.advanceTimersByTimeAsync(0);
     expect(first.owner()).toBe(false);
+    expect(second.owner()).toBe(true);
     await vi.advanceTimersByTimeAsync(5 * OWNER_STALE_MS);
     expect(first.owner()).toBe(false);
     expect(second.owner()).toBe(true);
@@ -147,8 +155,51 @@ describe("kiosk tab ownership", () => {
     c.data.set(OWNER_KEY, JSON.stringify({ tab: "gone", at: Date.now() }));
     const third = started(c.tab("three"));
     expect(third.owner()).toBe(false);
+    // Claimed once stale, run once no rotation of it can be under way.
     await vi.advanceTimersByTimeAsync(OWNER_STALE_MS + 2 * OWNER_HEARTBEAT_MS);
+    expect(third.owner()).toBe(false);
+    await vi.advanceTimersByTimeAsync(HANDOFF_TIMEOUT_MS);
     expect(third.owner()).toBe(true);
+  });
+
+  it("tells both of two tabs opened at once, the waiting one too (#990)", async () => {
+    const b = browser();
+    const one = started(b.tab("one"));
+    // The second tab read the record before the first one's write reached
+    // it (two processes): both claim, the later write wins.
+    const lagging = b.storageOf("two");
+    let first = true;
+    const twoTab = createKioskTab({
+      storage: {
+        ...lagging,
+        getItem: (key) => {
+          if (key === OWNER_KEY && first) {
+            first = false;
+            return null;
+          }
+          return lagging.getItem(key);
+        },
+      },
+      id: "two",
+    });
+    const two = started(twoTab);
+    await vi.advanceTimersByTimeAsync(OWNER_CONFIRM_MS);
+    // Neither stays undecided ("Loading" for ever).
+    expect(one.owner()).not.toBeNull();
+    expect(two.owner()).not.toBeNull();
+    expect([one.owner(), two.owner()].filter(Boolean)).toHaveLength(1);
+  });
+
+  it("frees a claim not yet confirmed on stop: Strict Mode's remount runs (#990)", async () => {
+    const b = browser();
+    // React Strict Mode: the effect runs, is cleaned up at once, and runs
+    // again, each time with a new tab instance of the same page.
+    const mounted = b.tab("mount-1");
+    started(mounted);
+    mounted.stop();
+    const remounted = started(b.tab("mount-2"));
+    await vi.advanceTimersByTimeAsync(OWNER_CONFIRM_MS);
+    expect(remounted.owner()).toBe(true);
   });
 
   it("runs only one of two tabs opened at once", async () => {
@@ -203,6 +254,103 @@ describe("only the owner tab runs the kiosk", () => {
     await vi.advanceTimersByTimeAsync(60_000);
     // The second tab never made a client, so it sent nothing.
     expect(clients.two).toHaveLength(0);
+    stopOne();
+    stopTwo();
+  });
+});
+
+describe("the handoff during a token rotation (#990)", () => {
+  it("lets the old tab's rotation finish before the new tab runs", async () => {
+    const b = browser();
+    // A pairing due for rotation, and a server that answers slowly and
+    // holds to the rotation rule: a second rotation of the same refresh
+    // token would revoke the first one's pair.
+    b.data.set(
+      CREDENTIALS_KEY,
+      JSON.stringify({
+        accessToken: "access-a",
+        accessTokenExpiresAt: new Date(Date.now() + 60_000).toISOString(),
+        refreshToken: "refresh-a",
+        refreshTokenExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      } satisfies DeviceCredentials),
+    );
+    const presented: string[] = [];
+    let current = { access: "access-a", refresh: "refresh-a" };
+    const fetchMock = (async (
+      input: RequestInfo | URL,
+      init: RequestInit = {},
+    ) => {
+      const path = new URL(String(input), "http://kiosk.test").pathname;
+      if (path === "/v1/device/token") {
+        const token = (
+          JSON.parse(String(init.body)) as { refreshToken: string }
+        ).refreshToken;
+        presented.push(token);
+        const valid = token === current.refresh;
+        const next = {
+          accessToken: `access-${presented.length + 1}`,
+          accessTokenExpiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+          refreshToken: `refresh-${presented.length + 1}`,
+          refreshTokenExpiresAt: new Date(
+            Date.now() + 86_400_000,
+          ).toISOString(),
+        };
+        if (valid)
+          current = { access: next.accessToken, refresh: next.refreshToken };
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        return valid
+          ? Response.json({ credentials: next })
+          : Response.json({ error: "unauthorized" }, { status: 401 });
+      }
+      if (path === "/v1/device/dashboard") {
+        const ok =
+          new Headers(init.headers).get("authorization") ===
+          `Bearer ${current.access}`;
+        return ok
+          ? Response.json({
+              version: "v1",
+              refreshAfterSec: 60,
+              timeZone: "UTC",
+              dashboard: null,
+              tiles: [],
+            })
+          : Response.json({ error: "unauthorized" }, { status: 401 });
+      }
+      return new Response(null, { status: 204 });
+    }) as typeof fetch;
+    const clients: Record<string, KioskClient[]> = { one: [], two: [] };
+    const tabs: Record<string, KioskTab> = {};
+    const run = (id: string) => {
+      tabs[id] = b.tab(id);
+      return runWhenOwner(tabs[id]!, () => {
+        const client = createKioskClient({
+          fetch: fetchMock,
+          storage: b.storageOf(id),
+          appVersion: "1.2.3",
+        });
+        clients[id]!.push(client);
+        client.start();
+        return async () => {
+          client.stop();
+          await client.settle();
+        };
+      });
+    };
+    const stopOne = run("one");
+    await vi.advanceTimersByTimeAsync(OWNER_CONFIRM_MS + 100);
+    // The first tab is rotating; the second takes over meanwhile.
+    expect(presented).toEqual(["refresh-a"]);
+    const stopTwo = run("two");
+    tabs.two!.takeOver();
+    await vi.advanceTimersByTimeAsync(5_000);
+    // The second ran only after the rotation stored its pair: it never
+    // presented the retired refresh token.
+    expect(clients.two).toHaveLength(1);
+    expect(presented).toEqual(["refresh-a"]);
+    expect(JSON.parse(b.data.get(CREDENTIALS_KEY)!).refreshToken).toBe(
+      "refresh-2",
+    );
+    expect(clients.two![0]!.getState().phase).toBe("paired");
     stopOne();
     stopTwo();
   });

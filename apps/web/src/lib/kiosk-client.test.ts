@@ -690,6 +690,60 @@ describe("kiosk live updates (#789)", () => {
     ).toBe("Bearer access-z");
   });
 
+  it("keeps the successor in memory when storage refuses it (#990)", async () => {
+    // Storage still holds the old pair, but refuses the new one (quota).
+    const { storage, data } = memoryStorage({
+      [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 60_000)),
+    });
+    const refusing = {
+      ...storage,
+      setItem: (key: string, value: string) => {
+        if (key === CREDENTIALS_KEY) throw new Error("QuotaExceededError");
+        storage.setItem(key, value);
+      },
+    };
+    const { api, server } = strictServer({});
+    start({ fetch: api.fetch, storage: refusing });
+    await vi.advanceTimersByTimeAsync(30_000);
+    // The only valid pair is used, and never rotated twice.
+    expect(server.rotations).toBe(1);
+    expect(server.revoked).toBe(false);
+    expect(
+      api
+        .callsTo("GET /v1/device/dashboard")
+        .at(-1)
+        ?.headers.get("authorization"),
+    ).toBe("Bearer access-b");
+    expect(data.get(CREDENTIALS_KEY)).toContain("refresh-a");
+  });
+
+  it("does not revoke an unrelated pairing found while unpairing (#990)", async () => {
+    const { storage, data } = paired();
+    const { api, server } = strictServer({
+      accessValid: false,
+      rotateMs: 1000,
+      otherAccess: "access-z",
+    });
+    const kiosk = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(100);
+    const unpaired = kiosk.unpair();
+    // Meanwhile another pairing of this browser took storage.
+    const other = JSON.stringify(credentialsFor("z"));
+    data.set(CREDENTIALS_KEY, other);
+    await vi.advanceTimersByTimeAsync(1000);
+    await unpaired;
+    const revokes = api.callsTo("POST /v1/device/me/revoke");
+    expect(
+      revokes.some(
+        (call) => call.headers.get("authorization") === "Bearer access-z",
+      ),
+    ).toBe(false);
+    // Its own pair forgotten; the other pairing kept as it is.
+    expect(data.get(CREDENTIALS_KEY)).toBe(other);
+    expect(kiosk.getState().phase).toBe("pairing");
+    expect(server.revoked).toBe(false);
+  });
+
   it("does not store a late rotation over another pairing (#990)", async () => {
     const { storage, data } = memoryStorage({
       [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 60_000)),
@@ -712,7 +766,9 @@ describe("kiosk live updates (#789)", () => {
     expect(written.some((value) => value.includes("refresh-b"))).toBe(false);
   });
 
-  it("keeps a rotation that completes after the kiosk stopped (#990)", async () => {
+  // Component teardown (`stop()`, as on unmount), not a closed page: the
+  // rotation's own promise goes on and stores its pair.
+  it("keeps a rotation that completes after the client was stopped (teardown, #990)", async () => {
     const { storage, data } = memoryStorage({
       [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 60_000)),
     });

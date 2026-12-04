@@ -735,6 +735,17 @@ describe("held request helpers (#990)", () => {
     ).toBe("in time");
   });
 
+  it("answers a rebuild that fails after the deadline as late, not as an error (#990)", async () => {
+    const failed = Promise.reject(new Error("the pool is gone"));
+    await expect(
+      beforeDeadline(failed, Date.now() - 1),
+    ).resolves.toBeUndefined();
+    // In time, a failure is the request's failure as before.
+    await expect(
+      beforeDeadline(Promise.reject(new Error("bad")), Date.now() + 1_000),
+    ).rejects.toThrow("bad");
+  });
+
   it("gives a device's hold to the latest arrival only, by arrival order", () => {
     const holds = new Map<string, DeviceHold>();
     // The same clock reading (the old estimate of arrival): only the

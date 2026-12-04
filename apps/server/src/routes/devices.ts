@@ -114,6 +114,10 @@ export async function beforeDeadline<T>(
     const value = await Promise.race([work, late]);
     // Settled together with the deadline: past it, the result is late too.
     return Date.now() > deadline ? undefined : value;
+  } catch (error) {
+    // So is a failure (#990): answered as a late result, never a 500.
+    if (Date.now() > deadline || signal?.aborted) return undefined;
+    throw error;
   } finally {
     clearTimeout(timer);
     if (onAbort) signal?.removeEventListener("abort", onAbort);
