@@ -3,7 +3,6 @@ import { useEffect, useId, useState } from "react";
 import {
   DATA_TYPES,
   DataProcessingError,
-  canonicalJson,
   parseDataFormula,
   formatDataFormula,
   type DataField,
@@ -26,6 +25,7 @@ import {
   buildAppendStep,
   PreparationStepFailureShown,
   stepDraft,
+  preparationKey,
 } from "@/lib/preparation-editing";
 import {
   resolveExpressionDraft,
@@ -496,10 +496,13 @@ export function StepForm({
     !(operation === "append" && matchColumns && loadingAppend)
       ? stepDraft(buildStep)
       : null;
-  const draftKey = draftNodes ? canonicalJson(draftNodes) : null;
+  // The nodes go out as built: an append's column mappings keep their
+  // order, which is the order of its columns (#950).
+  const draftKey = draftNodes ? preparationKey(draftNodes) : null;
   useEffect(() => {
-    onDraft?.(draftKey ? (JSON.parse(draftKey) as PreparationNode[]) : null);
-    // Only a changed draft is reported; onDraft can change on every render.
+    onDraft?.(draftNodes);
+    // Only a changed draft is reported (draftKey stands for draftNodes);
+    // onDraft can change on every render.
   }, [draftKey]);
   async function submit(event: React.FormEvent) {
     event.preventDefault();

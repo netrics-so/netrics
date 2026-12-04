@@ -75,8 +75,11 @@ test("the preview follows a step as it is edited, with row count and paging", as
   await page
     .getByRole("combobox", { name: t.operation })
     .selectOption({ label: t.filter });
-  // Incomplete: nothing is asked of the server, and the sample stays.
+  // Incomplete: nothing is asked of the server, and the sample stays;
+  // Preview has no step to show either.
+  const previewButton = page.getByRole("button", { name: t.preview, ...exact });
   await expect(page.getByText(t.stepIncomplete)).toBeVisible();
+  await expect(previewButton).toBeDisabled();
   const condition = page.getByRole("group", {
     name: fill(t.builder.condition, { number: 1 }),
   });
@@ -91,6 +94,18 @@ test("the preview follows a step as it is edited, with row count and paging", as
   await expect(pager.getByRole("status")).toHaveText(rowsText(30));
   await expect(preview.getByRole("row")).toHaveCount(31);
   await expect(page.getByText(t.stepIncomplete)).toBeHidden();
+  await expect(previewButton).toBeEnabled();
+  // Paging follows the rows shown: with the literal cleared (nothing newer
+  // to preview), Next pages the filtered rows on screen.
+  await literal.fill("9");
+  await expect(pager.getByRole("status")).toHaveText(range(1, 100, 140));
+  await literal.fill("");
+  await expect(page.getByText(t.stepIncomplete)).toBeVisible();
+  await next.click();
+  await expect(pager.getByRole("status")).toHaveText(range(101, 140, 140));
+  await expect(preview.getByRole("row")).toHaveCount(41);
+  await previous.click();
+  await expect(pager.getByRole("status")).toHaveText(range(1, 100, 140));
   // Typed key by key, a new value previews once, after the pause.
   const before = previews.length;
   await literal.fill("");
@@ -100,13 +115,16 @@ test("the preview follows a step as it is edited, with row count and paging", as
   expect(previews.length - before).toBe(1);
 
   // 3. Switched off, edits wait for the Preview button; the choice stays.
+  // Switched off within the pause after an edit, that edit is not sent.
   const auto = page.getByRole("checkbox", { name: t.autoPreview });
   await expect(auto).toBeChecked();
-  await auto.uncheck();
+  const beforeOff = previews.length;
   await literal.fill("99");
+  await auto.uncheck();
   await page.waitForTimeout(1_000);
+  expect(previews.length).toBe(beforeOff);
   await expect(pager.getByRole("status")).toHaveText(rowsText(10));
-  await page.getByRole("button", { name: t.preview, ...exact }).click();
+  await previewButton.click();
   await expect(pager.getByRole("status")).toHaveText(rowsText(50));
   await expect(preview.getByRole("row")).toHaveCount(51);
 
@@ -154,6 +172,68 @@ test("the preview follows a step as it is edited, with row count and paging", as
   await expect(pager.getByRole("status")).toHaveText(rowsText(10));
   await page.getByRole("button", { name: t.cancel, ...exact }).click();
   await expect(pager.getByRole("status")).toHaveText(rowsText(50));
+
+  // 6. A sample that previews again is current: the note that the last
+  // check failed goes with the failed sample. Country to a number, stopping
+  // on what does not convert, is refused; empty values instead preview.
+  const addStep = page.getByRole("button", { name: t.addStep });
+  const operation = page.getByRole("combobox", { name: t.operation });
+  const onError = page.getByRole("combobox", { name: t.onError });
+  await addStep.click();
+  await operation.selectOption({ label: t.cast });
+  await page
+    .getByRole("combobox", { name: t.field, ...exact })
+    .selectOption({ label: "Country" });
+  await page
+    .getByRole("combobox", { name: t.type, ...exact })
+    .selectOption({ label: t.types.decimal });
+  await onError.selectOption({ label: t.reject });
+  await page.getByRole("button", { name: t.applyStep }).click();
+  await expect(failed).toHaveCount(1);
+  await expect(page.getByText(t.sampleOutdated)).toBeVisible();
+  await onError.selectOption({ label: t.useNull });
+  await expect(failed).toHaveCount(0);
+  await expect(page.getByText(t.sampleOutdated)).toBeHidden();
+  await expect(pager.getByRole("status")).toHaveText(rowsText(50));
+  await page.getByRole("button", { name: t.cancel, ...exact }).click();
+
+  // 7. A calculated column, edited as a formula: the summary under the
+  // sample describes the rows shown, and the refreshed rows leave the view
+  // on the formula being typed.
+  const b = t.builder;
+  await addStep.click();
+  await operation.selectOption({ label: t.calculate });
+  await page.getByRole("textbox", { name: t.newName }).fill("Germany");
+  await page
+    .getByRole("combobox", { name: b.kind })
+    .selectOption({ label: b.kinds.boolean });
+  await page
+    .getByRole("combobox", { name: b.column, ...exact })
+    .selectOption({ label: "Country" });
+  await page
+    .getByRole("combobox", { name: b.operator })
+    .selectOption({ label: b.operators.eq });
+  await page.getByRole("textbox", { name: b.literal }).fill("DE");
+  await page.getByRole("button", { name: t.applyStep }).click();
+  await expect(page.getByRole("button", { name: t.applyStep })).toBeHidden();
+  const summary = page.locator(".data-formula-summary");
+  await expect(summary).toHaveText('EQ([Country], "DE")');
+  await page.getByRole("button", { name: t.editStep }).click();
+  await page.getByRole("radio", { name: t.formula }).check();
+  const formula = page.getByRole("combobox", { name: b.newValue });
+  await expect(formula).toHaveValue('EQ([Country], "DE")');
+  // A short window: the formula is in view, the sample's columns are not.
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await formula.scrollIntoViewIfNeeded();
+  const column = preview.getByRole("columnheader", { name: /^Germany/ });
+  await expect(column).not.toBeInViewport();
+  await formula.fill('EQ([Country], "AT")');
+  await expect(summary).toHaveText('EQ([Country], "AT")');
+  await expect(formula).toBeInViewport();
+  await expect(column).not.toBeInViewport();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByRole("button", { name: t.cancel, ...exact }).click();
+  await expect(summary).toHaveText('EQ([Country], "DE")');
   await auto.uncheck();
 
   // Another page of this browser starts with the switch off.

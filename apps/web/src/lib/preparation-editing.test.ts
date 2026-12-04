@@ -21,6 +21,7 @@ import {
   preparationStepStates,
   preparationStepFailure,
   stepDraft,
+  preparationKey,
   preparationFieldName,
   preparationChangeFailure,
   preparationChangeRejection,
@@ -861,5 +862,40 @@ describe("a step form's draft for the automatic preview (#950)", () => {
         filter,
       ]),
     ).toBeNull();
+  });
+});
+
+describe("the key of a step's preview (#950)", () => {
+  const append = (mapping: Record<string, string>): PreparationNode => ({
+    id: "all",
+    type: "append",
+    inputs: ["eu", "us"],
+    columnMappings: { us: mapping },
+  });
+  it("changes with the order of an append's column mapping, the order of its columns", () => {
+    expect(
+      preparationKey([append({ day: "day", revenue: "revenue" })]),
+    ).not.toBe(preparationKey([append({ revenue: "revenue", day: "day" })]));
+  });
+  it("ignores the order of other keys, and of the mapped inputs", () => {
+    expect(
+      preparationKey({
+        nodes: [{ type: "select", id: "s", input: "src", fields: ["a"] }],
+      }),
+    ).toBe(
+      preparationKey({
+        nodes: [{ id: "s", input: "src", type: "select", fields: ["a"] }],
+      }),
+    );
+    const both = (first: "eu" | "us") => ({
+      id: "all",
+      type: "append",
+      inputs: ["eu", "us"],
+      columnMappings:
+        first === "eu"
+          ? { eu: { day: "day" }, us: { date: "day" } }
+          : { us: { date: "day" }, eu: { day: "day" } },
+    });
+    expect(preparationKey([both("eu")])).toBe(preparationKey([both("us")]));
   });
 });

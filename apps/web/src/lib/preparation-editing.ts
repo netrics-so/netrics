@@ -1,6 +1,7 @@
 import {
   CAST_FAILURE_CODES,
   DataProcessingError,
+  canonicalJson,
   type PreparationGraph,
   type PreparationNode,
 } from "@netrics/domain";
@@ -470,4 +471,35 @@ export function stepDraft(
   } catch {
     return null;
   }
+}
+
+/**
+ * A key for steps or a graph that changes exactly when their preview can
+ * (#950): key order is ignored, except in an append's column mappings,
+ * whose order is the order of the appended columns.
+ */
+export function preparationKey(value: unknown): string {
+  return canonicalJson(orderedMappings(value));
+}
+function orderedMappings(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(orderedMappings);
+  if (!value || typeof value !== "object") return value;
+  const record = value as Record<string, unknown>;
+  if (
+    record.type === "append" &&
+    record.columnMappings &&
+    typeof record.columnMappings === "object"
+  )
+    return {
+      ...record,
+      columnMappings: Object.fromEntries(
+        Object.entries(record.columnMappings).map(([input, mapping]) => [
+          input,
+          Object.entries(mapping as Record<string, string>),
+        ]),
+      ),
+    };
+  return Object.fromEntries(
+    Object.entries(record).map(([key, item]) => [key, orderedMappings(item)]),
+  );
 }
