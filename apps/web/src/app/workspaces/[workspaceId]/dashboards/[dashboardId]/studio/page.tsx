@@ -9,6 +9,7 @@ import {
   getDashboard,
   getWorkspace,
   listConnections,
+  listConnectors,
   listDashboards,
   listDevices,
   listGoals,
@@ -75,6 +76,7 @@ export default async function StudioPage({ params }: StudioPageProps) {
     conversion,
     { goals },
     storeInstalls,
+    { connectors },
   ] = await Promise.all([
     listWorkspaceMetrics(forwarded, workspaceId),
     listConnections(forwarded, workspaceId),
@@ -88,7 +90,12 @@ export default async function StudioPage({ params }: StudioPageProps) {
     listGoals(forwarded, workspaceId),
     // Store-template updates (11E) are an extra: the Studio works without.
     listTemplateInstalls(forwarded, workspaceId),
+    // Logos next to a table's connection (#947); the Studio works without.
+    listConnectors(forwarded).catch(() => ({ connectors: [] })),
   ]);
+  const connectorsById = new Map(
+    connectors.map((connector) => [connector.id, connector]),
+  );
   const updateNote = studioUpdateNote(storeInstalls, dashboardResult.dashboard);
   const byId: Record<string, StudioConnection> = Object.fromEntries(
     connections.map((connection) => [
@@ -99,6 +106,17 @@ export default async function StudioPage({ params }: StudioPageProps) {
         setupPending: connection.setupPending,
         connectorId: connection.connectorId,
         projectId: connection.projectId,
+        ...(connectorsById.has(connection.connectorId)
+          ? {
+              connector: {
+                name: connectorsById.get(connection.connectorId)!.name,
+                brandColor:
+                  connectorsById.get(connection.connectorId)!.brandColor ??
+                  null,
+                logo: connectorsById.get(connection.connectorId)!.logo ?? null,
+              },
+            }
+          : {}),
       },
     ]),
   );

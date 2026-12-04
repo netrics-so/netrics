@@ -77,6 +77,68 @@ export const dataDe: Catalog<typeof dataEn> = {
       applyBeforeSave:
         "Übernimm oder verwirf den offenen Widget-Filter, bevor du das Dashboard speicherst.",
       discardFilter: "Filteränderungen verwerfen",
+      filterTableProblem:
+        "{name}: Ordne den Filter {filter} einem Feld dieser Tabelle zu oder begründe, warum er hier nicht gilt.",
+      /** A measure widget bound directly to a table (#947, ADR 0032). */
+      table: {
+        legend: "Tabellenwerte",
+        source: "Datenquelle",
+        models: "Veröffentlichte Modelle",
+        datasets: "Connector-Daten",
+        manual: "Manuelle Tabellen",
+        prepared: "Aufbereitungen",
+        missing: "Tabelle nicht verfügbar",
+        tablesFailed:
+          "Tabellen konnten nicht geladen werden. Veröffentlichte Modelle stehen weiter zur Wahl.",
+        tooManyRows: "{name} (zu viele Zeilen)",
+        tooManyRowsHelp:
+          "Tabellen mit mehr Zeilen, als eine Abfrage lesen darf, lassen sich nicht direkt anzeigen. Bereite zuerst eine kleinere Tabelle auf.",
+        connection: "Verbindung: {name}.",
+        kindManual: "Manuelle Tabelle.",
+        kindPrepared: "Ausgabe einer Aufbereitung.",
+        readsDirectly:
+          "Liest die Tabelle direkt: Connector-Daten wie zuletzt importiert, manuelle Tabellen wie zuletzt gespeichert, Aufbereitungen wie veröffentlicht.",
+        editData: "Tabellen und Aufbereitungen bearbeiten",
+        version: "Version",
+        followLatest:
+          "Neueste veröffentlichte Version (jetzt Version {version})",
+        pinned: "Version {version}",
+        pinnedAt: "Version {version}, veröffentlicht am {date}",
+        versionHelp:
+          "Eine festgelegte Version zeigt weiter dieselben Zeilen, wenn die Aufbereitung erneut veröffentlicht wird.",
+        versionsFailed:
+          "Veröffentlichte Versionen konnten nicht geladen werden. Ohne festgelegte Version folgt das Widget der neuesten.",
+        values: "Werte",
+        valueNumber: "Wert {number}",
+        field: "Feld",
+        rows: "Zeilen",
+        aggregation: "Berechnung",
+        ops: {
+          sum: "Summe",
+          avg: "Durchschnitt",
+          min: "Minimum",
+          max: "Maximum",
+          count: "Anzahl",
+          distinct_count: "Anzahl verschiedener Werte",
+        },
+        addValue: "Wert hinzufügen",
+        removeValue: "Wert {number} entfernen",
+        valuesHelp:
+          "Jeder Wert heißt wie sein Feld, eine Zeilenanzahl wie ihre Tabelle. Eine Tabelle zeigt bis zu 10 Werte, ein einzelner Wert oder ein Diagramm den ersten.",
+        period: "Eigener Zeitraum",
+        periodFilters: "Wie die Filter des Dashboards",
+        dateField: "Datum für den Zeitraum",
+        dateFieldDefault: "Berichtsdatum: {name}",
+        dateFieldNone: "Kein Datumsfeld",
+        periodHelp:
+          "Ein Zeitraum liest ein Datumsfeld der Tabelle. Nur Datumsfelder stehen zur Wahl.",
+        periodNeedsDate:
+          "Wähle ein Datumsfeld: Diese Tabelle hat kein Berichtsdatum, das der Zeitraum lesen kann.",
+        mappings: "Gemeinsame Filter auf dieser Tabelle",
+        mappingsHelp:
+          "Wähle das Feld, das jeder Filter eingrenzt. Ein Filter ohne Feld muss für dieses Widget mit Begründung ausgeschaltet werden.",
+        mapTables: "Felder in jeder Tabelle",
+      },
       filterProblem:
         "{name}: Ordne den Filter {filter} diesem Modell zu oder begründe, warum er hier nicht gilt.",
       slideScopeConflict:

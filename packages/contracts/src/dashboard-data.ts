@@ -497,7 +497,22 @@ export const dashboardDataResponseSchema = z.object({
   values: dashboardFilterValuesSchema,
 });
 export const publishedModelCatalogSchema = z.object({
-  models: z.array(dashboardMeasureMetadataSchema),
+  models: z.array(
+    dashboardMeasureMetadataSchema.extend({
+      dimensions: z.array(
+        dashboardMeasureMetadataSchema.shape.dimensions.element.extend({
+          /**
+           * The table and field the dimension reads (#947): the Studio
+           * proposes a shared filter's table mapping when a widget binds
+           * that table (ADR 0032 §4). Schema metadata of this catalogue
+           * only: widget data and device payloads never carry it.
+           */
+          datasetId: dataSourceIdSchema.optional(),
+          fieldId: id.optional(),
+        }),
+      ),
+    }),
+  ),
 });
 export const dashboardMeasurePreviewSchema = z.strictObject({
   filters: dashboardDataFiltersSchema,

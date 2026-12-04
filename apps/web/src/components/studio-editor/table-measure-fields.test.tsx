@@ -1,0 +1,442 @@
+import { describe, expect, it } from "vitest";
+import type { PublishedModelCatalog } from "@netrics/contracts";
+import type {
+  DashboardDataFilter,
+  TableMeasureWidgetBinding,
+} from "@netrics/domain";
+import { renderI18n } from "@/lib/i18n/test-render";
+import type { BindableTable, TableMeasureWidget } from "@/lib/studio-tables";
+import { MeasureFields, type ModelMeasureWidget } from "./measure-fields";
+import {
+  TableFilterMappings,
+  TableMeasureFields,
+  TableVersionField,
+} from "./table-measure-fields";
+
+const DATASET = "00000000-0000-4000-8000-0000000000aa";
+const CONNECTION = "00000000-0000-4000-8000-0000000000cc";
+const PREPARED = "prepared:00000000-0000-4000-8000-0000000000dd:kept";
+const table = (
+  overrides: Partial<BindableTable> & Pick<BindableTable, "id" | "name">,
+): BindableTable => ({
+  kind: "manual",
+  fields: [],
+  generationId: null,
+  rowCount: 1,
+  schemaVersion: 1,
+  aggregated: false,
+  expiresAt: null,
+  connectionId: null,
+  ...overrides,
+});
+const tables: BindableTable[] = [
+  table({
+    id: DATASET,
+    name: "Orders",
+    kind: "source",
+    connectionId: CONNECTION,
+    reportingFieldId: "ordered_on",
+    fields: [
+      { id: "id", name: "ID", type: "string", nullable: false },
+      { id: "amount", name: "Amount", type: "number", nullable: false },
+      { id: "ordered_on", name: "Ordered on", type: "date", nullable: false },
+      { id: "country", name: "Country", type: "string", nullable: true },
+    ],
+  }),
+  table({
+    id: "00000000-0000-4000-8000-0000000000ab",
+    name: "Events",
+    kind: "source",
+    connectionId: CONNECTION,
+    rowLimitExceeded: true,
+  }),
+  table({
+    id: "00000000-0000-4000-8000-0000000000ac",
+    name: "Targets",
+    fields: [{ id: "goal", name: "Goal", type: "integer", nullable: false }],
+  }),
+  table({
+    id: PREPARED,
+    name: "Teams",
+    kind: "prepared",
+    schemaVersion: 3,
+    fields: [{ id: "team", name: "Team", type: "string", nullable: false }],
+  }),
+];
+const models: PublishedModelCatalog["models"] = [
+  {
+    modelId: "00000000-0000-4000-8000-000000000010",
+    modelName: "Sales",
+    measures: [{ id: "revenue", name: "Revenue" }],
+    dimensions: [{ id: "day", name: "Day", type: "date" }],
+  },
+];
+const connections = {
+  [CONNECTION]: {
+    name: "Shop EU",
+    state: {} as never,
+    connector: {
+      name: "Shopify",
+      brandColor: "#95bf47",
+      logo: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    },
+  },
+};
+const widget = (
+  binding: Partial<TableMeasureWidgetBinding> = {},
+  view: "value" | "table" | "bar" | "line" = "value",
+): TableMeasureWidget => ({
+  type: "measure",
+  id: "00000000-0000-4000-8000-000000000020",
+  x: 0,
+  y: 0,
+  w: 6,
+  h: 3,
+  title: null,
+  binding: {
+    table: { ref: DATASET },
+    values: [{ op: "sum", fieldId: "amount" }],
+    groupBy: [],
+    exclusions: [],
+    ...binding,
+  },
+  options: { view, limit: 20 },
+});
+const render = (
+  entry: TableMeasureWidget,
+  locale: "en" | "de" = "en",
+  filters: DashboardDataFilter[] = [],
+) =>
+  renderI18n(
+    <TableMeasureFields
+      widget={entry}
+      models={models}
+      tables={tables}
+      connections={connections}
+      filters={filters}
+      dispatch={() => {}}
+      workspaceId="workspace"
+      versions={[
+        { version: 3, createdAt: "2026-12-02T10:00:00.000Z" },
+        { version: 1, createdAt: "2026-11-20T10:00:00.000Z" },
+      ]}
+    />,
+    locale,
+  );
+/** A select's markup by its label. */
+const select = (html: string, label: string) => {
+  const id = html.match(
+    new RegExp(`<label for="([^"]+)">${label}</label>`),
+  )?.[1];
+  return id
+    ? (html.match(new RegExp(`<select id="${id}"[^>]*>.*?</select>`))?.[0] ??
+        "")
+    : "";
+};
+const options = (markup: string) =>
+  [...markup.matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map(
+    (match) => match[1],
+  );
+
+describe("the widget source picker (#947)", () => {
+  it("lists tables next to models, grouped, with connection names", () => {
+    const html = render(widget());
+    const picker = select(html, "Data source");
+    expect(picker).toContain('<optgroup label="Published models">');
+    expect(picker).toContain('<optgroup label="Connector data">');
+    expect(picker).toContain('<optgroup label="Manual tables">');
+    expect(picker).toContain('<optgroup label="Preparations">');
+    expect(options(picker)).toEqual([
+      "Sales",
+      "Events · Shop EU (too many rows)",
+      "Orders · Shop EU",
+      "Targets",
+      "Teams",
+    ]);
+    // The bound table is chosen; refs are matched case-insensitively.
+    expect(picker).toContain(
+      `<option value="table:${DATASET}" selected="">Orders · Shop EU</option>`,
+    );
+    expect(
+      select(
+        render(widget({ table: { ref: DATASET.toUpperCase() } })),
+        "Data source",
+      ),
+    ).toContain(`<option value="table:${DATASET}" selected="">`);
+  });
+
+  it("lists a table over the row budget disabled, and says why", () => {
+    const html = render(widget());
+    expect(select(html, "Data source")).toMatch(
+      /<option value="table:[^"]*ab" disabled="">Events · Shop EU \(too many rows\)<\/option>/,
+    );
+    expect(html).toContain(
+      "Tables with more rows than a query may read cannot be shown directly. Prepare a smaller table first.",
+    );
+    expect(render(widget(), "de")).toContain(
+      "Events · Shop EU (zu viele Zeilen)",
+    );
+  });
+
+  it("shows the connection with its connector's logo", () => {
+    const html = render(widget());
+    expect(html).toContain("connector-icon--logo");
+    expect(html).toContain("Connection: Shop EU.");
+    expect(
+      render(
+        widget({ table: { ref: tables[2]!.id }, values: [{ op: "count" }] }),
+      ),
+    ).toContain("Manual table.");
+  });
+
+  it("offers tables in a model-bound widget's picker too", () => {
+    const html = renderI18n(
+      <MeasureFields
+        widget={
+          {
+            ...widget(),
+            binding: {
+              modelId: models[0]!.modelId,
+              measureIds: ["revenue"],
+              groupBy: [],
+              exclusions: [],
+            },
+          } as ModelMeasureWidget
+        }
+        models={models}
+        tables={tables}
+        connections={connections}
+        filters={[]}
+        dispatch={() => {}}
+        workspaceId="workspace"
+      />,
+    );
+    const picker = select(html, "Data source");
+    expect(picker).toContain(
+      `<option value="model:${models[0]!.modelId}" selected="">Sales</option>`,
+    );
+    expect(options(picker)).toContain("Orders · Shop EU");
+  });
+
+  it("keeps an unavailable table visible", () => {
+    expect(
+      options(
+        select(
+          render(widget({ table: { ref: "prepared:gone:out" } })),
+          "Data source",
+        ),
+      )[0],
+    ).toBe("Table unavailable");
+  });
+});
+
+describe("a table's values (#947)", () => {
+  it("offers the aggregations the field's type allows", () => {
+    const number = render(widget());
+    expect(options(select(number, "Aggregation"))).toEqual([
+      "Sum",
+      "Average",
+      "Minimum",
+      "Maximum",
+      "Count",
+      "Distinct count",
+    ]);
+    const text = render(
+      widget({ values: [{ op: "count", fieldId: "country" }] }),
+    );
+    expect(options(select(text, "Aggregation"))).toEqual([
+      "Minimum",
+      "Maximum",
+      "Count",
+      "Distinct count",
+    ]);
+    const date = render(
+      widget({ values: [{ op: "max", fieldId: "ordered_on" }] }),
+    );
+    expect(options(select(date, "Aggregation"))).not.toContain("Sum");
+    expect(options(select(date, "Aggregation"))).toContain("Maximum");
+    // Without a field, rows are counted.
+    const rows = render(widget({ values: [{ op: "count" }] }));
+    expect(options(select(rows, "Aggregation"))).toEqual(["Count"]);
+    expect(select(rows, "Field")).toContain(
+      '<option value="" selected="">Rows</option>',
+    );
+    expect(options(select(render(widget(), "de"), "Berechnung"))).toEqual([
+      "Summe",
+      "Durchschnitt",
+      "Minimum",
+      "Maximum",
+      "Anzahl",
+      "Anzahl verschiedener Werte",
+    ]);
+  });
+
+  it("adds values in a table only, and removes all but the last", () => {
+    expect(render(widget())).not.toContain("Add value");
+    const two = render(
+      widget(
+        { values: [{ op: "sum", fieldId: "amount" }, { op: "count" }] },
+        "table",
+      ),
+    );
+    expect(two).toContain("Add value");
+    expect(two).toContain("Remove value 1");
+    expect(two).toContain("Remove value 2");
+    expect(render(widget({}, "table"))).not.toContain("Remove value 1");
+  });
+
+  it("groups by fields with a time grain on dates", () => {
+    const html = render(
+      widget(
+        { groupBy: ["ordered_on"], groupByGrain: { ordered_on: "month" } },
+        "bar",
+      ),
+    );
+    expect(html).toMatch(
+      /<input type="radio"[^>]*checked=""[^>]*\/>Ordered on/,
+    );
+    expect(html).toContain('aria-label="Ordered on: one group per"');
+    expect(html).toContain('<option value="month" selected="">Month</option>');
+  });
+
+  it("reads its period from the reporting date unless it names another", () => {
+    const html = render(widget());
+    expect(options(select(html, "Date for the period"))).toEqual([
+      "Reporting date: Ordered on",
+      "Ordered on",
+    ]);
+    // A table without a reporting date needs one for its period.
+    const manual = renderI18n(
+      <TableMeasureFields
+        widget={{
+          ...widget({
+            table: { ref: tables[2]!.id },
+            values: [{ op: "sum", fieldId: "goal" }],
+          }),
+          options: { view: "value", limit: 20, period: "this_month" },
+        }}
+        models={models}
+        tables={tables}
+        filters={[]}
+        dispatch={() => {}}
+        workspaceId="workspace"
+      />,
+    );
+    expect(options(select(manual, "Date for the period"))).toEqual([
+      "No date field",
+    ]);
+    expect(manual).toContain(
+      "Choose a date field: this table declares no reporting date for the period to read.",
+    );
+  });
+});
+
+describe("a preparation's version (#947)", () => {
+  it("follows the latest published version unless one is pinned", () => {
+    const latest = render(
+      widget({ table: { ref: PREPARED }, values: [{ op: "count" }] }),
+    );
+    const version = select(latest, "Version");
+    expect(options(version)).toEqual([
+      "Follow latest published (now version 3)",
+      "Version 3, published Dec 2, 2026",
+      "Version 1, published Nov 20, 2026",
+    ]);
+    expect(version).toContain('<option value="" selected="">');
+    const pinned = render(
+      widget({
+        table: { ref: PREPARED, version: 1 },
+        values: [{ op: "count" }],
+      }),
+      "de",
+    );
+    expect(select(pinned, "Version")).toContain(
+      '<option value="1" selected="">Version 1, veröffentlicht am 20.11.2026</option>',
+    );
+    // Other tables have no versions.
+    expect(render(widget())).not.toContain(">Version<");
+  });
+
+  it("keeps a pinned version that is not listed", () => {
+    const html = renderI18n(
+      <TableVersionField
+        id="v"
+        latest={3}
+        pinned={2}
+        versions={null}
+        onChange={() => {}}
+      />,
+    );
+    expect(options(html)).toEqual([
+      "Follow latest published (now version 3)",
+      "Version 2",
+    ]);
+    expect(html).toContain('<option value="2" selected="">');
+  });
+});
+
+describe("shared filters on a table (#947, ADR 0032 §4)", () => {
+  const filters: DashboardDataFilter[] = [
+    {
+      id: "country",
+      name: "Country",
+      type: "string",
+      mode: "values",
+      mappings: [{ table: DATASET.toUpperCase(), fieldId: "country" }],
+      defaultValue: null,
+    },
+    {
+      id: "day",
+      name: "Day",
+      type: "date",
+      mode: "range",
+      mappings: [],
+      defaultValue: null,
+    },
+  ];
+  it("shows each filter's field, of its type, and flags unmapped ones", () => {
+    const html = renderI18n(
+      <TableFilterMappings
+        id="m"
+        table={tables[0]!}
+        filters={filters}
+        exclusions={[]}
+        onChange={() => {}}
+      />,
+    );
+    const country = select(html, "Country");
+    expect(options(country)).toEqual(["Not mapped", "ID", "Country"]);
+    expect(country).toContain('<option value="country" selected="">');
+    expect(country).not.toContain("aria-invalid");
+    const day = select(html, "Day");
+    expect(options(day)).toEqual(["Not mapped", "Ordered on"]);
+    expect(day).toContain('aria-invalid="true"');
+    // An exclusion is the other answer.
+    expect(
+      select(
+        renderI18n(
+          <TableFilterMappings
+            id="m"
+            table={tables[0]!}
+            filters={filters}
+            exclusions={[{ filterId: "day" }]}
+            onChange={() => {}}
+          />,
+        ),
+        "Day",
+      ),
+    ).not.toContain("aria-invalid");
+  });
+
+  it("is part of the table fields, in both languages", () => {
+    expect(render(widget(), "en", filters)).toContain(
+      "Shared filters on this table",
+    );
+    expect(render(widget(), "de", filters)).toContain(
+      "Gemeinsame Filter auf dieser Tabelle",
+    );
+    expect(render(widget(), "en", [])).not.toContain(
+      "Shared filters on this table",
+    );
+  });
+});

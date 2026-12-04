@@ -762,6 +762,16 @@ builds show it. Without a release a failed query shows the error state (a
 last-valid fallback is #995). Impact analysis and preparation deletion count
 widgets and filters bound to a preparation's output.
 
+In the Studio the widget's data source lists these tables next to the
+published models (`GET data/sources`; a table over the query row budget is
+listed but disabled). A table's fields offer only the aggregations its type
+allows, a preparation's output can follow its latest published version or
+pin one, and choosing a field again drops its saved type so the next save
+records it. Binding a table proposes a shared filter's mapping where the
+filter's model dimension reads exactly that dataset and field (the
+published-models catalogue names them); any other filter is mapped to a
+field or excluded with a reason, as for models.
+
 Saving a compare widget as a reusable measure,
 advanced device-specific scope controls and remaining authoring/history work
 stay in [#443](https://github.com/netrics-so/netrics/issues/443) and the other

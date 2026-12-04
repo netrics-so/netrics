@@ -245,6 +245,11 @@ export interface StudioConnection {
   connectorId?: string;
   /** Its project, for the metric picker's project scope (#573). */
   projectId?: string | null;
+  /**
+   * Its connector's name, brand colour and logo (#965), for the icon next
+   * to its tables in the widget source picker (#947).
+   */
+  connector?: { name: string; brandColor: string | null; logo?: string | null };
 }
 
 /** What live widgets read besides their own settings. */

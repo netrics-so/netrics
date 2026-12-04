@@ -4,6 +4,7 @@ import type { PublishedModelCatalog } from "@netrics/contracts";
 import {
   filterMappingDimensions,
   isModelFilterMapping,
+  tableRefKey,
   type DashboardDataFilter,
   type DashboardFilterExclusion,
   type DashboardFilterValue,
@@ -11,6 +12,7 @@ import {
 import { newDataId } from "@/lib/data-editing";
 import type { FilterValuesFrom } from "@/lib/dashboard-data-api";
 import { useT } from "@/lib/i18n/client";
+import type { BindableTable } from "@/lib/studio-tables";
 import { DashboardFilterInput } from "@/components/studio/shared-filters";
 export function FilterExclusions({
   filters,
@@ -84,6 +86,7 @@ export function SharedFilterEditor({
   valuesFrom,
   filters,
   models,
+  tables = [],
   onChange,
 }: {
   workspaceId?: string;
@@ -91,6 +94,8 @@ export function SharedFilterEditor({
   valuesFrom?: Omit<FilterValuesFrom, "filterId">;
   filters: DashboardDataFilter[];
   models: PublishedModelCatalog["models"];
+  /** The tables the dashboard's widgets bind directly (#947). */
+  tables?: readonly Pick<BindableTable, "id" | "name" | "fields">[];
   onChange: (value: DashboardDataFilter[]) => void;
 }) {
   const t = useT("data.dashboard"),
@@ -102,19 +107,44 @@ export function SharedFilterEditor({
       ),
     );
   }
+  // A new filter starts on a model's first dimension, else on a bound
+  // table's first field (#947).
+  const firstModel = models.find((model) =>
+      model.dimensions.some((dimension) => dimension.type !== "json"),
+    ),
+    firstTable = tables.find((table) =>
+      table.fields.some((field) => field.type !== "json"),
+    );
   function add() {
-    const model = models.find((model) => model.dimensions.length),
-      dimension = model?.dimensions[0];
-    if (!model || !dimension || dimension.type === "json") return;
-    const type = dimension.type;
+    const start = firstModel
+      ? {
+          field: firstModel.dimensions.find(
+            (dimension) => dimension.type !== "json",
+          )!,
+          mapping: (fieldId: string) => ({
+            modelId: firstModel.modelId,
+            dimensionId: fieldId,
+          }),
+        }
+      : firstTable
+        ? {
+            field: firstTable.fields.find((field) => field.type !== "json")!,
+            mapping: (fieldId: string) => ({
+              table: firstTable.id,
+              fieldId,
+            }),
+          }
+        : null;
+    if (!start || start.field.type === "json") return;
+    const type = start.field.type;
     onChange([
       ...filters,
       {
         id: newDataId(),
-        name: dimension.name,
+        name: start.field.name,
         type,
         mode: type === "date" || type === "timestamp" ? "range" : "values",
-        mappings: [{ modelId: model.modelId, dimensionId: dimension.id }],
+        mappings: [start.mapping(start.field.id)],
         defaultValue: null,
       },
     ]);
@@ -236,6 +266,57 @@ export function SharedFilterEditor({
               </div>
             ))}
           </fieldset>
+          {tables.length ? (
+            <fieldset>
+              <legend>{t("table.mapTables")}</legend>
+              {tables.map((table) => {
+                const key = tableRefKey(table.id);
+                return (
+                  <div className="field" key={key}>
+                    <label htmlFor={`${id}-${filter.id}-table-${key}`}>
+                      {table.name}
+                    </label>
+                    <select
+                      id={`${id}-${filter.id}-table-${key}`}
+                      value={
+                        filterMappingDimensions(filter, {
+                          table: { ref: table.id },
+                        })[0] ?? ""
+                      }
+                      onChange={(event) =>
+                        update(filter.id, {
+                          mappings: [
+                            ...filter.mappings.filter(
+                              (mapping) =>
+                                isModelFilterMapping(mapping) ||
+                                tableRefKey(mapping.table) !== key,
+                            ),
+                            ...(event.target.value
+                              ? [
+                                  {
+                                    table: table.id,
+                                    fieldId: event.target.value,
+                                  },
+                                ]
+                              : []),
+                          ],
+                        })
+                      }
+                    >
+                      <option value="">{t("notMapped")}</option>
+                      {table.fields
+                        .filter((field) => field.type === filter.type)
+                        .map((field) => (
+                          <option key={field.id} value={field.id}>
+                            {field.name}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                );
+              })}
+            </fieldset>
+          ) : null}
           <fieldset>
             <legend>{t("defaultValue")}</legend>
             <DashboardFilterInput
@@ -272,11 +353,7 @@ export function SharedFilterEditor({
           </button>
         </fieldset>
       ))}
-      <button
-        type="button"
-        disabled={!models.some((model) => model.dimensions.length)}
-        onClick={add}
-      >
+      <button type="button" disabled={!firstModel && !firstTable} onClick={add}>
         {t("addFilter")}
       </button>
     </section>

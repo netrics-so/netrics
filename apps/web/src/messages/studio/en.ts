@@ -475,7 +475,7 @@ export const studioEn = {
       help: "Shows whether services, servers, deployments or checks are up: problems first, every state as a word and an icon.",
     },
     newWidget: {
-      noModels: "Publish a model in Data & measures first.",
+      noModels: "Publish a model or add a table in Data & measures first.",
       noImageModels:
         "Publish a model with an image field first, for example from a custom API.",
       noStateModels:

@@ -483,7 +483,8 @@ export const studioDe: Catalog<typeof studioEn> = {
       help: "Zeigt, ob Dienste, Server, Deployments oder Checks laufen: Probleme zuerst, jeder Status als Wort und Symbol.",
     },
     newWidget: {
-      noModels: "Veröffentliche zuerst ein Modell unter Daten & Kennzahlen.",
+      noModels:
+        "Veröffentliche zuerst ein Modell oder lege eine Tabelle unter Daten & Kennzahlen an.",
       noImageModels:
         "Veröffentliche zuerst ein Modell mit einem Bildfeld, zum Beispiel aus einer eigenen API.",
       noStateModels:

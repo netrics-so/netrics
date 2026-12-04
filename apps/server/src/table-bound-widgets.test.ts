@@ -2,13 +2,19 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   dashboardDataResponseSchema,
   dashboardResponseSchema,
+  dataSourcesResponseSchema,
   deviceDashboardV2ResponseSchema,
   deviceDashboardV3ResponseSchema,
   preparationResponseSchema,
+  publishedModelCatalogSchema,
 } from "@netrics/contracts";
 
 import { sql } from "drizzle-orm";
-import { dashboardHasModelWidgets, withWorkspace } from "@netrics/database";
+import {
+  adminSetDataPolicy,
+  dashboardHasModelWidgets,
+  withWorkspace,
+} from "@netrics/database";
 import {
   tableModelId,
   tableSourceRelease,
@@ -1278,6 +1284,78 @@ describe("table-bound measure widgets (#947)", () => {
       values: ["blue", "red"],
       total: 2,
       offset: 0,
+    });
+  });
+
+  it("lists what the Studio's table picker needs (T3)", async () => {
+    // A table that declares its reporting field, over the row budget below.
+    const manual = await f.call("POST", "/data/manual", {
+      definition: {
+        key: "visits",
+        name: "Visits",
+        version: 1,
+        mode: "snapshot",
+        grain: "one visit",
+        keyFields: ["id"],
+        reportingField: "day",
+        fields: [
+          {
+            id: "id",
+            name: "ID",
+            type: "string",
+            nullable: false,
+            classification: "internal",
+          },
+          {
+            id: "day",
+            name: "Day",
+            type: "date",
+            nullable: false,
+            classification: "internal",
+          },
+        ],
+      },
+      records: ["a", "b", "c"].map((id, index) => ({
+        values: { id, day: `2026-11-0${index + 1}` },
+      })),
+    });
+    expect(manual.statusCode, manual.body).toBe(200);
+    const visits = manual.json().datasetId as string;
+    const listed = async () =>
+      new Map(
+        dataSourcesResponseSchema
+          .parse((await f.call("GET", "/data/sources")).json())
+          .sources.map((source) => [source.id, source]),
+      );
+    const before = await listed();
+    expect(before.get(visits)).toMatchObject({ reportingFieldId: "day" });
+    expect(before.get(visits)?.rowLimitExceeded).toBeUndefined();
+    expect(before.get(f.datasetId)?.reportingFieldId).toBeUndefined();
+    await adminSetDataPolicy(f.db, f.workspaceId, { queryRows: 2 });
+    try {
+      // Listed, but no widget can read more rows than a query loads.
+      expect((await listed()).get(visits)).toMatchObject({
+        rowCount: 3,
+        rowLimitExceeded: true,
+      });
+    } finally {
+      await adminSetDataPolicy(f.db, f.workspaceId, {});
+    }
+    // The catalogue names the table and field behind each dimension, for
+    // the Studio's shared filter proposals (ADR 0032 §4).
+    const catalog = publishedModelCatalogSchema.parse(
+      (await f.call("GET", "/dashboards/published-models")).json(),
+    );
+    expect(
+      catalog.models
+        .find((model) => model.modelId === f.modelId)
+        ?.dimensions.find((dimension) => dimension.id === "team"),
+    ).toEqual({
+      id: "team",
+      name: "team",
+      type: "string",
+      datasetId: f.datasetId,
+      fieldId: "team",
     });
   });
 
