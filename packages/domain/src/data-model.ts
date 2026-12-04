@@ -880,20 +880,6 @@ export function querySemanticModel(
       ...(currency ? { currencyField: currency.key } : {}),
     });
   }
-  /**
-   * What a group is told apart by: its dimensions, and the currency of an
-   * amount it is grouped by, so 10 EUR and 10 USD stay apart.
-   */
-  const groupIdentity = (ids: readonly string[]) => [
-    ...ids,
-    ...new Set(
-      ids.flatMap((id) => {
-        const currency = currencyOf.get(id);
-        return currency ? [currency.key] : [];
-      }),
-    ),
-  ];
-  const groupKeys = groupIdentity(query.groupBy);
   // Time grains (#838): a grouped date or timestamp read as the first day of
   // its day, week or month. Groups are keyed, ordered and returned by that
   // date; `dimensionFields` keeps the dimension's own type for filters.
@@ -1060,9 +1046,7 @@ export function querySemanticModel(
       lowest: range.from === null ? null : addCivilDays(range.from, -lookback),
       grouped,
       rangeDays,
-      partitionBy: groupIdentity(
-        query.groupBy.filter((id) => id !== dimensionId),
-      ),
+      partitionBy: query.groupBy.filter((id) => id !== dimensionId),
       ...(compiled ? { residual: compiled } : {}),
     };
   }
@@ -1196,11 +1180,11 @@ export function querySemanticModel(
       } else if (filter && filter.evaluate(values, budget).value !== true)
         continue;
       else shown = groupedValues(values);
-      const group = dataKey(groupFields, shown, groupKeys);
+      const group = dataKey(groupFields, shown, query.groupBy);
       if (!groupValues.has(group))
         groupValues.set(
           group,
-          Object.fromEntries(groupKeys.map((id) => [id, shown[id]])),
+          Object.fromEntries(query.groupBy.map((id) => [id, shown[id]])),
         );
       if (windowPlan) continue;
       const members = groups.get(group) ?? [];
@@ -1643,21 +1627,11 @@ export function querySemanticModel(
               [dimension.fieldId],
             ),
           );
-        if (label !== undefined) return [[id, label]];
-        // A grouped amount is named with its currency (#947 review).
-        const currency = currencyOf.get(id);
-        const code = currency ? values[currency.key] : undefined;
-        return typeof code === "string" && values[id] !== null
-          ? [[id, `${String(values[id])} ${code}`]]
-          : [];
+        return label === undefined ? [] : [[id, label]];
       }),
     );
     results.push({
-      // Without the internal currency fields.
-      dimensions:
-        groupKeys.length === query.groupBy.length
-          ? values
-          : Object.fromEntries(query.groupBy.map((id) => [id, values[id]])),
+      dimensions: values,
       ...(rankOf ? { rank: rankOf.get(key)! } : {}),
       ...(Object.keys(labels).length ? { dimensionLabels: labels } : {}),
       measures: Object.fromEntries(

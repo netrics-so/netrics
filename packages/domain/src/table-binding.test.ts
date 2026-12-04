@@ -673,7 +673,7 @@ describe("amounts read with their currency (review 3 of #1001)", () => {
     expect(result.rows[0]?.measures.units?.value).toBe("7");
   });
 
-  it("keeps 10 EUR and 10 USD apart when grouped by an amount", () => {
+  it("groups by an amount as before: by its value alone (review 4 of #1001)", () => {
     const result = querySemanticModel(model, tables, {
       measureIds: ["units"],
       groupBy: ["price"],
@@ -684,10 +684,7 @@ describe("amounts read with their currency (review 3 of #1001)", () => {
         row.dimensionLabels?.price,
         row.measures.units?.value,
       ]),
-    ).toEqual([
-      [{ price: "10.00" }, "10.00 EUR", "5"],
-      [{ price: "10.00" }, "10.00 USD", "2"],
-    ]);
+    ).toEqual([[{ price: "10.00" }, undefined, "7"]]);
   });
 });
 
