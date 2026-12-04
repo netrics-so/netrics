@@ -13,6 +13,7 @@ import type {
 import { RESOURCE_ICON_MAX_BYTES } from "@netrics/connector-sdk";
 import { z } from "zod";
 
+import { GOOGLE_PLAY_LOGO } from "../logos/index.js";
 import {
   accessibleApps,
   bucketName,
@@ -91,9 +92,11 @@ const de: ManifestTranslation = {
 export const googlePlayManifest: ConnectorManifest = {
   id: "google-play",
   version: "0.1.1",
-  sdkVersion: "^0.2.13",
+  // 0.2.26: `logo` (#965).
+  sdkVersion: "^0.2.26",
   category: "apps",
   brandColor: "#34a853",
+  logo: GOOGLE_PLAY_LOGO,
   name: "Google Play",
   description:
     "Install reports, exact earnings lines including fees and refunds, and the rating from Play Console rating reports. App names and artwork come from the public Play Store listing. Connect several apps with one Google account.",

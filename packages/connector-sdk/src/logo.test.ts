@@ -87,6 +87,33 @@ describe("connector logos (SDK 0.2.26, #965)", () => {
     expect(() => connectorManifestSchema.parse(manifest(svg))).toThrow();
   });
 
+  // #965 review: values are matched whole, not searched for `url(`.
+  it.each([
+    ["a CSS-escaped url()", `<path fill="u\\72l(https://x.test/a)" d="M0 0"/>`],
+    ["an escaped url() in a mask", `<g mask="\\75rl(https://x.test/m)"/>`],
+    ["a quoted url()", `<path fill="url('https://x.test/a')" d="M0 0"/>`],
+    ["two references", `<path fill="url(#a) url(#b)" d="M0 0"/>`],
+    [
+      "a function in a plain value",
+      `<path fill="image(https://x.test/a)" d="M0 0"/>`,
+    ],
+    ["url() in a plain attribute", `<rect width="url(#a)"/>`],
+    ["a non-numeric transform", `<g transform="url(#a)"/>`],
+    ["an id that is not a name", `<g id="a b"/>`],
+    ["a repeated attribute", `<path d="M0 0" d="M1 1"/>`],
+    ["a repeated fill", `<g fill="#000" fill="url(#a)"/>`],
+  ])("refuses %s", (_, inner) => {
+    expect(logoProblems(`<svg ${NS}>${inner}</svg>`)).not.toEqual([]);
+  });
+
+  it("accepts whitespace inside url(#id) and numeric transforms", () => {
+    expect(
+      logoProblems(
+        `<svg ${NS}><g transform="translate(1 2) scale(.5)" clip-path=" url( #a ) "><path stroke="url(#b-1)" d="M0 0"/></g></svg>`,
+      ),
+    ).toEqual([]);
+  });
+
   it("refuses a logo over the size limit", () => {
     const svg = `<svg ${NS}><path d="${"M0 0".repeat(LOGO_MAX_LENGTH)}"/></svg>`;
     expect(logoProblems(svg)).toEqual([

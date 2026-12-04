@@ -90,8 +90,46 @@ const TAG =
   /^<(\/?)([A-Za-z][A-Za-z0-9]*)((?:\s+[A-Za-z][A-Za-z0-9:-]*\s*=\s*"[^"<>&]*")*)\s*(\/?)>/;
 const ATTRIBUTE = /([A-Za-z][A-Za-z0-9:-]*)\s*=\s*"([^"]*)"/g;
 const TEXT = /^[^<&]+/;
-/** Any `url(` that is not a reference to an element of the same document. */
-const FOREIGN_URL = /url\(\s*(?!#[A-Za-z0-9_-]+\s*\))/i;
+/**
+ * Attributes that may hold a reference, `url(#id)`, to an element of the
+ * same document: only that whole value, or a plain one, passes.
+ */
+const REFERENCE_ATTRIBUTES = new Set(["fill", "stroke", "clip-path", "mask"]);
+const LOCAL_REFERENCE = /^\s*url\(\s*#[A-Za-z_][A-Za-z0-9_.-]*\s*\)\s*$/;
+/** Transforms are lists of numeric functions: `translate(1 2) scale(2)`. */
+const TRANSFORM =
+  /^\s*(?:(?:matrix|translate|scale|rotate|skewX|skewY)\s*\([\s0-9.,eE+-]*\)[\s,]*)*$/;
+/** Everything else: numbers, names, colours, path data. No functions. */
+const PLAIN = /^[A-Za-z0-9\s#%.,:/+-]*$/;
+const SAFE_ID = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
+
+/**
+ * What is wrong with an allowed attribute's value, if anything. Values are
+ * matched whole against what each attribute may hold (#965 review), so no
+ * spelling of an outside reference passes: no `url(` but a whole
+ * `url(#id)`, no CSS escapes (`\`), quotes or other functions.
+ */
+function valueProblem(attribute: string, value: string): string | null {
+  if (attribute === "xmlns") {
+    return value === SVG_NAMESPACE
+      ? null
+      : `logo's xmlns is not ${SVG_NAMESPACE}`;
+  }
+  if (attribute === "id") {
+    return SAFE_ID.test(value) ? null : "logo has an id that is not a name";
+  }
+  if (REFERENCE_ATTRIBUTES.has(attribute) && LOCAL_REFERENCE.test(value)) {
+    return null;
+  }
+  if (attribute === "transform" || attribute === "gradientTransform") {
+    return TRANSFORM.test(value)
+      ? null
+      : `logo's ${attribute} is not a list of transforms`;
+  }
+  return PLAIN.test(value) && !/url/i.test(value)
+    ? null
+    : `logo's ${attribute} is neither a plain value nor url(#id)`;
+}
 
 /**
  * What keeps an SVG from being a logo, or an empty list when it is one.
@@ -151,14 +189,21 @@ export function logoProblems(svg: string): string[] {
       roots += 1;
       if (name !== "svg") problems.push("logo's root element is not <svg>");
     }
+    // Malformed XML is refused before the allowlist (#965 review): a
+    // repeated attribute is an XML error browsers may read either way.
+    const seen = new Set<string>();
     for (const [, attribute, value] of attributes.matchAll(ATTRIBUTE)) {
+      if (seen.has(attribute!)) {
+        problems.push(`logo repeats the attribute ${attribute} on <${name}>`);
+        continue;
+      }
+      seen.add(attribute!);
       if (!ATTRIBUTES.has(attribute!)) {
         problems.push(`logo uses the attribute ${attribute}`);
-      } else if (FOREIGN_URL.test(value!)) {
-        problems.push(`logo's ${attribute} refers outside the document`);
-      } else if (attribute === "xmlns" && value !== SVG_NAMESPACE) {
-        problems.push(`logo's xmlns is not ${SVG_NAMESPACE}`);
+        continue;
       }
+      const problem = valueProblem(attribute!, value!);
+      if (problem) problems.push(problem);
     }
     if (stack.length === 0 && !/\sxmlns\s*=/.test(attributes)) {
       problems.push(`logo's <svg> has no xmlns="${SVG_NAMESPACE}"`);

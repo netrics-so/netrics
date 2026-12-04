@@ -1,0 +1,52 @@
+@netrics/connectors: third-party notices for the connector logos
+
+The connector manifests embed provider logos (src/logos, #965). Sources,
+retrieval dates and usage terms per logo: src/logos/LOGOS.md in the netrics
+repository (https://github.com/netrics-so/netrics). The AGPL licence of
+this package does not cover these marks. Each logo is shown only to name
+the service a connector reads from; no provider endorses, sponsors or is
+affiliated with netrics.
+
+Trademarks and attributions
+---------------------------
+
+Vercel and related marks are trademarks of Vercel, Inc. or its affiliates
+in the US and other countries. Logo: Vercel brand assets,
+https://vercel.com/geist/brands. Used with permission held by the netrics
+project.
+
+Google Search Console and Google Play are trademarks of Google LLC. Logos:
+Google's own published assets (see LOGOS.md). Used with permission held by
+the netrics project.
+
+PostHog and the PostHog logo are trademarks of PostHog, Inc., used under
+the PostHog logo guidelines, https://brand.posthog.com/logo#using-the-logo.
+
+Railway is a trademark of Railway Corporation. Logo: Simple Icons
+(https://simpleicons.org), CC0 1.0.
+
+Hetzner is a trademark of Hetzner Online GmbH. Logo: Simple Icons
+(https://simpleicons.org), CC0 1.0. Source of the mark: Hetzner Online GmbH,
+https://www.hetzner.com/pressroom/.
+
+Lucide (icon of the HTTP checks connector: "activity")
+------------------------------------------------------
+
+https://lucide.dev, lucide-static 1.77.0, icons/activity.svg (stroke colour
+set, licence comment and class attribute removed).
+
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.

@@ -304,7 +304,8 @@ describe("GET /v1/connectors", () => {
     // A logo where the manifest has one (#965), else none: the tile.
     expect(byId.get("posthog")?.logo).toMatch(/^<svg [^>]*xmlns=/);
     expect(byId.get("demo")).not.toHaveProperty("logo");
-    expect(byId.get("google-search-console")).not.toHaveProperty("logo");
+    expect(byId.get("google-search-console")?.logo).toMatch(/^<svg /);
+    expect(byId.get("app-store-connect")).not.toHaveProperty("logo");
     // Helper metrics (inputs for derived values) are not offered as chips.
     const gsc = byId.get("google-search-console")!;
     expect(gsc.metrics.length).toBeLessThan(gsc.metricsCount);

@@ -1,9 +1,21 @@
 /**
  * Connector logos (#965), the manifests' `logo`: each is the SVG file of the
  * same name in this folder, word for word (logos.test.ts checks it). Where
- * each comes from and on what terms: LOGOS.md. Providers whose terms do not
- * allow their logo in a third-party product keep the initials tile.
+ * each comes from and on what terms: LOGOS.md, and the notices that ship
+ * with the package: NOTICE. Connectors without a logo keep the initials tile.
  */
+
+/** vercel.svg */
+export const VERCEL_LOGO =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="115" height="100" fill="none" viewBox="0 0 115 100"><path fill="black" fill-rule="evenodd" d="M57.5 0 115 100H0z" clip-rule="evenodd"/></svg>';
+
+/** google-search-console.svg */
+export const GOOGLE_SEARCH_CONSOLE_LOGO =
+  '<svg width="40" height="40" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg"><g clip-path="url(#a)"><path d="M11.081 30.527l-4.72 4.721a.933.933 0 0 1-1.317 0l-.292-.292a.933.933 0 0 1 0-1.316l4.72-4.721a.933.933 0 0 1 1.318 0l.291.291a.93.93 0 0 1 0 1.317z" fill="#FBBC04"/><path d="M23.75 32.5h6.042a6.04 6.04 0 0 0 6.041-6.042v-16.25a6.04 6.04 0 0 0-6.041-6.041 6.04 6.04 0 0 0-6.042 6.041V32.5z" fill="#4285F4"/><path d="M13.75 32.5a6.04 6.04 0 0 0 6.042-6.042 6.04 6.04 0 0 0-6.042-6.041 6.04 6.04 0 0 0-6.042 6.041A6.04 6.04 0 0 0 13.75 32.5z" fill="#FBBC04"/><path d="M27.97 32.5h-5.887a6.04 6.04 0 0 1-6.041-6.042v-7.916a6.04 6.04 0 0 1 6.041-6.042 6.04 6.04 0 0 1 6.042 6.042v13.804a.154.154 0 0 1-.154.154z" fill="#34A853"/><path d="M28.125 32.346V18.542a6.042 6.042 0 0 0-4.375-5.807V32.5h4.22a.154.154 0 0 0 .155-.154z" fill="#1967D2"/><path d="M19.792 26.575a6.04 6.04 0 0 0-3.75-5.59v5.59c0 1.72.72 3.273 1.875 4.373a6.024 6.024 0 0 0 1.875-4.373z" fill="#EA4335"/></g><defs><clipPath id="a"><path fill="#fff" d="M0 0h40v40H0z"/></clipPath></defs></svg>';
+
+/** google-play.svg */
+export const GOOGLE_PLAY_LOGO =
+  '<svg width="32" height="32" viewBox="4.5 2 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="m19.541 17.2812-13.416 14.0591c.001.003.001.006.002.009.412 1.526 1.823 2.6509 3.5 2.6509.67 0 1.299-.179 1.838-.493l.043-.0249 15.101-8.6031z" fill="#ea4335"/><path d="m33.1124 14.8884-.013-.008-6.52-3.732-7.345 6.454 7.373 7.278 6.483-3.697c1.137-.606 1.909-1.789 1.909-3.154 0-1.355-.761-2.532-1.887-3.141z" fill="#fbbc04"/><path d="m6.123 4.6582c-.081.294-.123.602-.123.921v24.842c.013.357.042.628.124.92l13.877-13.699z" fill="#4285f4"/><path d="m19.641 18 6.941-6.852-15.082-8.637c-.548-.324-1.188-.511-1.872-.511-1.676 0-3.09 1.126-3.502 2.655 0 0-.001.002-.001.004z" fill="#34a853"/></svg>';
 
 /** posthog.svg */
 export const POSTHOG_LOGO =
@@ -23,6 +35,9 @@ export const HTTP_CHECK_LOGO =
 
 /** Each logo by its file name, for the test. */
 export const LOGO_FILES: Readonly<Record<string, string>> = {
+  "vercel.svg": VERCEL_LOGO,
+  "google-search-console.svg": GOOGLE_SEARCH_CONSOLE_LOGO,
+  "google-play.svg": GOOGLE_PLAY_LOGO,
   "posthog.svg": POSTHOG_LOGO,
   "railway.svg": RAILWAY_LOGO,
   "hetzner-cloud.svg": HETZNER_CLOUD_LOGO,

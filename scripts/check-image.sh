@@ -5,7 +5,8 @@
 #
 #   scripts/check-image.sh <image>
 #
-# 1. Node runs, as the unprivileged node user, with its license alongside.
+# 1. Node runs, as the unprivileged node user, with its license alongside;
+#    the connectors ship with their NOTICE (logo terms and licences, #965).
 # 2. No npm: the runtime stage is plain Alpine plus the Node binary.
 # 3. The Node runtime has every security release of its major line that is
 #    out for more than 3 days (time for the official node image to catch
@@ -29,6 +30,12 @@ echo "${image}: Node ${version}, user ${user}"
 [ "$user" = node ] || fail "runs as ${user}, not node"
 docker run --rm --entrypoint sh "$image" -c 'test -s /usr/local/share/licenses/node/LICENSE' ||
   fail "ships the Node binary without its license"
+# The server image ships the connectors, and with them the provider logos
+# whose terms and licences (Lucide ISC, trademark attributions) must travel
+# with the code (#965).
+docker run --rm --entrypoint sh "$image" -c \
+  'test ! -e /app/dist/healthcheck.js || test -s /app/node_modules/@netrics/connectors/NOTICE' ||
+  fail "ships the connectors without their NOTICE"
 
 if docker run --rm --entrypoint sh "$image" -c \
   'command -v npm || command -v npx || test -d /usr/local/lib/node_modules'; then

@@ -13,6 +13,7 @@ import type {
 import { z } from "zod";
 
 import { PACIFIC_TIME_ZONE, boundFreshness } from "../freshness.js";
+import { GOOGLE_SEARCH_CONSOLE_LOGO } from "../logos/index.js";
 import {
   SearchConsoleApiError,
   createSearchConsoleClient,
@@ -143,10 +144,12 @@ const searchConsoleDe: ManifestTranslation = {
 export const searchConsoleManifest: ConnectorManifest = {
   id: PREFIX,
   version: "0.1.2",
-  // 0.2.25: Resource.domains, the properties' domains (#987).
-  sdkVersion: "^0.2.25",
+  // 0.2.25: Resource.domains, the properties' domains (#987); 0.2.26:
+  // `logo` (#965).
+  sdkVersion: "^0.2.26",
   category: "seo",
   brandColor: "#4285f4",
+  logo: GOOGLE_SEARCH_CONSOLE_LOGO,
   name: "Google Search Console",
   description:
     "Clicks, impressions, click-through rate and average position in Google Search, per Search Console property.",

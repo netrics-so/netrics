@@ -6,6 +6,7 @@
   "type": "module",
   "files": [
     "dist",
+    "NOTICE",
     "!dist/**/*.test.*",
     "!dist/**/test-db.*",
     "!dist/**/test-helpers.*",
