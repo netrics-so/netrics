@@ -40,7 +40,15 @@ workspace changes, and answers 200 as soon as the version differs, else
 304 when the wait ends. The wait counts from the request's arrival, so a
 slow build never stretches the answer past it, and a change with less
 than a second of the wait left ends the hold with 304 instead of a
-rebuild (the next request, at once, builds it). A request whose ETag is not
+rebuild (the next request, at once, builds it); a rebuild that runs past
+the wait is left to the next request too, and the held one answers 304 in
+time. Each device holds one wait per API process: a request about to wait
+ends the one before, by the order requests arrived in (an older request
+never ends a newer one, and one that does not wait ends none), so stale
+requests of one device never each rebuild on every change; an ended
+request answers at once, also during a rebuild, and without
+`netrics-wait`, so two clients of one device fall back to plain polling
+instead of evicting each other. A request whose ETag is not
 current is answered at once, as before. The device asks again at once (at
 most every 2 s). A client that goes away (watched from the request's
 start) ends its wait; the web app's `/v1` proxy passes the browser's
@@ -75,7 +83,44 @@ is answered.
 and the return to the foreground end a held request under way, and the
 same step asks again at once without a wait, then sends its heartbeat; a
 refresh asked while the step refreshes its token or reads the server info
-is answered by that step, without a wait.
+is answered by that step, without a wait. So is a return to the foreground
+during that refresh or check, and the retry after a 401 goes through the
+same dispatch, so a refresh or a return can end its wait as well. Ending
+the run loop ends a held request with it, without a retry. The kiosk ends
+only its dashboard requests on stop and unpair, never the token refresh the
+unpair's revocation needs. Its token rotation is not tied to the loops: a
+rotation under way completes and stores its new pair before it resolves,
+as long as storage still holds the pair it rotated, also after the client
+was stopped (component teardown), and unpair waits for it and revokes with
+the newest pair. A storage that refuses the new pair while still holding
+the old one leaves the new pair in memory. Unpair revokes nothing of an
+unrelated pairing it finds in storage meanwhile, and leaves that pairing
+there; it forgets only its own. A
+pairing the browser refused to store lives in memory, and so do its
+rotated pairs. A pairing found in storage that replaced the one rotated is
+adopted, never wiped. A refresh token is presented once: a kiosk that
+remounts joins the rotation under way.
+
+**One kiosk tab per browser** (owner decision 2026-12-04). A second
+`/kiosk` tab of the same browser does not run: it says that the screen is
+already open in another tab and offers "Use this tab", after which the
+other tab says the same and stops. Only the tab that owns the kiosk runs
+loops, token rotations and dashboard requests, so tabs never rotate the
+device's tokens against each other. Ownership is a record in localStorage
+that the owner renews every 2 s; other tabs hear of a takeover through the
+`storage` event and a BroadcastChannel, a record not renewed for 10 s (a
+frozen tab) may be claimed, a tab that stops removes its record (also one
+not yet confirmed, so a React Strict Mode remount runs), and a claim is
+confirmed after 300 ms so two tabs opened at once do not both run; both
+are told the outcome. This works on plain HTTP origins too, where Web
+Locks are not available, so no Web Lock is used.
+
+A takeover is a handoff: the tab taken from stops its loops, lets a token
+rotation under way finish and store its pair, then writes a release for the
+new tab (in storage and on the channel). The new tab runs once it sees the
+release, or 17 s after the old tab's last heartbeat (longer than a token
+request may take) when that tab is frozen or gone. So the new tab never
+presents a refresh token the old one is rotating.
 
 **Postgres LISTEN/NOTIFY as the change feed.** Migration 0100 adds
 `AFTER` row triggers that `pg_notify('netrics_screens', workspace_id)` on

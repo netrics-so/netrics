@@ -229,10 +229,22 @@ public actor DeviceClient {
     private var heldRequest: Task<HTTPResponse, any Error>?
     /** `refreshNow()` ended the held request: the step asks again without a wait. */
     private var heldInterrupted = false
+    /**
+     * Whether the last dashboard request sent asked for a wait (#990): a
+     * failure is read as a proxy cutting a held request only then, also
+     * when a refresh replaced the held request with a plain one that fails.
+     */
+    private var lastDispatchWaited = false
     /** `refreshNow()` callers the poll loop's step under way answers. */
     private var stepWaiters: [CheckedContinuation<Void, Never>] = []
     /** The step under way answers a refresh or a return to the foreground: no wait. */
     private var stepNoWait = false
+    /**
+     * A return to the foreground not yet answered (#988): the next
+     * dashboard request goes without a wait, even when the return came
+     * during the step's token refresh or schema check.
+     */
+    private var foregroundPending = false
     private let sleep: @Sendable (Duration) async throws -> Void
 
     /** A wait of the run loop that a lifecycle change or a stop cuts short. */
@@ -369,6 +381,7 @@ public actor DeviceClient {
         // A held poll from before the background (#789) would hold the
         // return's poll and heartbeat: end it, and its step asks again
         // without a wait.
+        foregroundPending = true
         if let heldRequest {
             heldInterrupted = true
             heldRequest.cancel()
@@ -852,14 +865,13 @@ public actor DeviceClient {
             let conditional = !pollUnconditionally
             let asked = unconditionalGeneration
             let cooling = liveCooldownUntil.map { started < $0 } ?? false
-            // A refresh asked during this step (its token or schema check)
-            // is answered by it: no wait then either.
-            if !refreshWaiters.isEmpty {
-                stepWaiters += refreshWaiters
-                refreshWaiters = []
-                stepNoWait = true
-            }
-            let wait = stepNoWait || plainRetry || outage || cooling ? 0 : liveWaitSeconds()
+            // This step's own: set by the loop for a refresh or a return,
+            // and by what came in since (never left over for later steps).
+            // Consumed first, always: a pending return must not survive
+            // into the next step because this one skips its wait anyway.
+            let pendingNoWait = consumeNoWaitEvents()
+            var noWait = stepNoWait || pendingNoWait
+            let wait = noWait || plainRetry || outage || cooling ? 0 : liveWaitSeconds()
             // Whether a server may hold it: it asks for a wait, even before
             // any answer granted one (a cached ETag after a restart).
             held = wait > 0
@@ -869,7 +881,7 @@ public actor DeviceClient {
             if sent.interrupted { held = false }
             // Answered at once for a refresh or a return: says nothing
             // about live updates; the next held request does.
-            let keepLive = sent.interrupted || (wait == 0 && stepNoWait)
+            var keepLive = sent.interrupted || (wait == 0 && noWait)
             guard at == epoch else { return superseded() }
             if response.status == 401 {
                 // Expired early or rotated elsewhere: one refresh, one retry.
@@ -879,7 +891,23 @@ public actor DeviceClient {
                     enterPairing()
                     return await startPairing()
                 }
-                response = try await getDashboard(schema: schema, conditional: conditional, wait: sent.interrupted ? 0 : wait)
+                // Through the same dispatch and the same decision, so a
+                // refresh or a return during the token exchange is answered
+                // without a wait too (#988, #990).
+                let retryNoWait = consumeNoWaitEvents()
+                noWait = noWait || retryNoWait
+                let retryWait = sent.interrupted || noWait ? 0 : wait
+                if retryWait == 0 && noWait { keepLive = true }
+                // Whether a server may hold the retry: its own wait decides
+                // (a plain retry that fails is no proxy cut, #990).
+                held = retryWait > 0
+                let retried = try await sendDashboard(
+                    schema: schema, conditional: conditional, wait: retryWait)
+                response = retried.response
+                if retried.interrupted {
+                    held = false
+                    keepLive = true
+                }
                 guard at == epoch else { return superseded() }
                 if response.status == 401 {
                     // A fresh token refused: the device was revoked.
@@ -946,7 +974,7 @@ public actor DeviceClient {
             return block()
         } catch {
             guard at == epoch else { return superseded() }
-            if held, Self.cutByProxy(error) {
+            if held, lastDispatchWaited, Self.cutByProxy(error) {
                 // Perhaps a proxy that cuts idle requests: ask again at
                 // once, without the wait, before calling the screen offline.
                 plainRetry = true
@@ -991,6 +1019,26 @@ public actor DeviceClient {
     }
 
     /**
+     * Whether the dashboard request about to be sent goes without a wait
+     * (#988, #990): it takes over the refreshes asked for since the step
+     * began (it answers them) and a return to the foreground. Called right
+     * before each dispatch, the first and the retry after a 401.
+     */
+    private func consumeNoWaitEvents() -> Bool {
+        var noWait = false
+        if !refreshWaiters.isEmpty {
+            stepWaiters += refreshWaiters
+            refreshWaiters = []
+            noWait = true
+        }
+        if foregroundPending {
+            foregroundPending = false
+            noWait = true
+        }
+        return noWait
+    }
+
+    /**
      * The dashboard request. One with a wait runs as `heldRequest`, which
      * `refreshNow()` may end; the request is then sent again at once
      * without the wait, so one dashboard request is under way at a time.
@@ -999,17 +1047,29 @@ public actor DeviceClient {
         -> (response: HTTPResponse, interrupted: Bool)
     {
         guard wait > 0 else {
+            lastDispatchWaited = false
             return (try await getDashboard(schema: schema, conditional: conditional, wait: 0), false)
         }
+        lastDispatchWaited = true
         heldInterrupted = false
         let task = Task { try await self.getDashboard(schema: schema, conditional: conditional, wait: wait) }
         heldRequest = task
         defer { heldRequest = nil }
         do {
-            return (try await task.value, false)
+            // Cancelling the caller (the run loop's task) ends it too (#988).
+            return (
+                try await withTaskCancellationHandler {
+                    try await task.value
+                } onCancel: {
+                    task.cancel()
+                }, false
+            )
         } catch {
-            guard heldInterrupted else { throw error }
+            // Ended by a refresh or a return: ask again without the wait;
+            // never while shutting down.
+            guard heldInterrupted, running, !Task.isCancelled else { throw error }
             heldInterrupted = false
+            lastDispatchWaited = false
             return (try await getDashboard(schema: schema, conditional: conditional, wait: 0), true)
         }
     }

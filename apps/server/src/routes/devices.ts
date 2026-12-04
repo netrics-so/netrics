@@ -86,6 +86,82 @@ const deviceParamsSchema = z.object({ deviceId: z.uuid() });
  */
 export const LIVE_REBUILD_MIN_MS = 1000;
 
+/**
+ * `work`'s value, or undefined once `deadline` (epoch ms) passed first or
+ * `signal` aborted (#988): a held request never answers after its wait,
+ * and one that was superseded or whose client left ends at once. A late
+ * result or failure is dropped; the work itself runs to its end (a
+ * transaction is not cut).
+ */
+export async function beforeDeadline<T>(
+  work: Promise<T>,
+  deadline: number,
+  signal?: AbortSignal,
+): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(
+      () => resolve(undefined),
+      Math.max(0, deadline - Date.now()),
+    );
+    onAbort = () => resolve(undefined);
+    if (signal?.aborted) resolve(undefined);
+    else signal?.addEventListener("abort", onAbort, { once: true });
+  });
+  work.catch(() => undefined);
+  try {
+    const value = await Promise.race([work, late]);
+    // Settled together with the deadline: past it, the result is late too.
+    return Date.now() > deadline ? undefined : value;
+  } catch (error) {
+    // So is a failure (#990): answered as a late result, never a 500.
+    if (Date.now() > deadline || signal?.aborted) return undefined;
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    if (onAbort) signal?.removeEventListener("abort", onAbort);
+  }
+}
+
+/**
+ * A device's held request: its place in the order requests arrived in
+ * (`requestSequence`), how to end it, and whether a later one ended it.
+ */
+export interface DeviceHold {
+  sequence: number;
+  end: AbortController;
+  superseded?: boolean;
+}
+
+/**
+ * Takes a device's hold for a request about to wait (#988): one held
+ * request per device and process, the latest arrival wins. A request
+ * that arrived before the current holder does not wait (false); otherwise
+ * the holder is ended, marked superseded, and this request holds.
+ */
+export function claimHold(
+  holds: Map<string, DeviceHold>,
+  deviceId: string,
+  hold: DeviceHold,
+): boolean {
+  const current = holds.get(deviceId);
+  if (current && current !== hold) {
+    if (current.sequence > hold.sequence) return false;
+    current.superseded = true;
+    current.end.abort();
+  }
+  holds.set(deviceId, hold);
+  return true;
+}
+
+/**
+ * The order device requests arrived in (#990): a number per request, taken
+ * when it arrives (an onRequest hook), before anything asynchronous.
+ */
+const requestSequence = new WeakMap<object, number>();
+let lastSequence = 0;
+
 /** Whether an If-None-Match header names this entity tag. */
 export function matchesEtag(header: string | undefined, etag: string): boolean {
   if (!header) {
@@ -135,6 +211,12 @@ export function registerDeviceRoutes(
     ...(deps.deviceLimiter ? { limiter: deps.deviceLimiter } : {}),
   });
   const changes = deps.screenChanges;
+  /**
+   * The held request of each device in this process (#988): a new one ends
+   * the one before, so one device never holds several waits that each
+   * rebuild on every change of its workspace.
+   */
+  const heldByDevice = new Map<string, DeviceHold>();
   const devices = createDeviceService(deps);
 
   async function authorize(
@@ -270,6 +352,11 @@ export function registerDeviceRoutes(
   // Device API: device access tokens only (ADR 0011).
   void app.register(
     (scope, _opts, done) => {
+      // First, before the device check: the order of arrival (#990).
+      scope.addHook("onRequest", async (request) => {
+        lastSequence += 1;
+        requestSequence.set(request, lastSequence);
+      });
       scope.addHook("onRequest", requireDevice);
 
       scope.get(
@@ -368,6 +455,10 @@ export function registerDeviceRoutes(
                 String(waitSeconds),
               );
               const deadline = arrivedAt + waitSeconds * 1000;
+              const hold: DeviceHold = {
+                sequence: requestSequence.get(request) ?? 0,
+                end: gone,
+              };
               while (
                 !clientGone() &&
                 matchesEtag(
@@ -377,6 +468,12 @@ export function registerDeviceRoutes(
               ) {
                 const left = deadline - Date.now();
                 if (left <= 0) break;
+                // Only a request that waits takes the device's hold, and
+                // only from one that arrived before it.
+                if (!claimHold(heldByDevice, principal.deviceId, hold)) {
+                  hold.superseded = true;
+                  break;
+                }
                 const outcome = await changes.wait(
                   principal.workspaceId,
                   since,
@@ -390,16 +487,33 @@ export function registerDeviceRoutes(
                 // No pool connection was held while waiting; the rebuild
                 // takes one as any poll does (the device's workspace, RLS).
                 since = changes.generation(principal.workspaceId);
-                const next = unwrap(await build(), reply);
+                // Within the wait (#988): a rebuild that ends after it is
+                // left to the next request, and this one answers 304.
+                const rebuilt = await beforeDeadline(
+                  build(),
+                  deadline,
+                  gone.signal,
+                );
+                if (rebuilt === undefined) break;
+                const next = unwrap(rebuilt, reply);
                 if (!next) {
                   return;
                 }
                 dashboard = next;
               }
+              // Ended for a later request of the device, or refused one: no
+              // `netrics-wait`, so this client polls at its usual interval
+              // instead of evicting the other on every live cycle (#990).
+              if (hold.superseded) {
+                reply.removeHeader(DEVICE_DASHBOARD_WAIT_HEADER);
+              }
             }
             return sendDashboard(request, reply, dashboard);
           } finally {
             reply.raw.removeListener("close", onClose);
+            if (heldByDevice.get(principal.deviceId)?.end === gone) {
+              heldByDevice.delete(principal.deviceId);
+            }
           }
         },
       );

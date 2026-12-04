@@ -188,6 +188,59 @@ export interface KioskClientOptions {
   schemas?: readonly KioskSchema[];
 }
 
+/**
+ * A rotation's result (#990): the new pair, and whether it was stored over
+ * the pair it rotated; or the refresh token was refused.
+ */
+type Rotation =
+  | {
+      pair: DeviceCredentials;
+      /**
+       * stored: over the pair it rotated. unwritable: storage still holds
+       * that pair but refused the new one (memory keeps it). moved:
+       * storage holds another pairing now, or none.
+       */
+      stored: "stored" | "unwritable" | "moved";
+    }
+  | "revoked";
+
+/**
+ * Rotations under way in this tab, per storage and presented refresh token
+ * (#990): a kiosk that remounts while its predecessor rotates joins that
+ * rotation instead of presenting the same refresh token a second time.
+ * The server would treat a second rotation as a retry and revoke the first
+ * one's pair, and whichever pair is stored last may be the revoked one.
+ */
+/**
+ * Which pair each rotation in this tab produced, per storage (#990): a pair
+ * found in storage is this pairing's own successor only when one of its
+ * rotations produced it; any other is an unrelated pairing.
+ */
+const successorsByStorage = new WeakMap<KioskStorage, Map<string, string>>();
+
+function successorsOf(storage: KioskStorage): Map<string, string> {
+  let successors = successorsByStorage.get(storage);
+  if (!successors) {
+    successors = new Map();
+    successorsByStorage.set(storage, successors);
+  }
+  return successors;
+}
+
+const rotationsByStorage = new WeakMap<
+  KioskStorage,
+  Map<string, Promise<Rotation>>
+>();
+
+function rotationsOf(storage: KioskStorage): Map<string, Promise<Rotation>> {
+  let rotations = rotationsByStorage.get(storage);
+  if (!rotations) {
+    rotations = new Map();
+    rotationsByStorage.set(storage, rotations);
+  }
+  return rotations;
+}
+
 export interface KioskClient {
   start(): void;
   stop(): void;
@@ -197,6 +250,11 @@ export interface KioskClient {
    * on an older server (404), only the local state goes.
    */
   unpair(): Promise<void>;
+  /**
+   * Resolves once a token rotation under way has stored its pair (#990),
+   * at most a token request's timeout: the handoff to another tab.
+   */
+  settle(): Promise<void>;
   getState(): KioskState;
 }
 
@@ -206,7 +264,12 @@ interface CachedDashboard {
   updatedAt: number;
 }
 
-type RefreshOutcome = "ok" | "revoked" | "failed";
+/**
+ * ok: this pairing's tokens are current. replaced: storage held another
+ * pairing, which the kiosk now uses (#990). revoked: the refresh token was
+ * refused. failed: nothing changed.
+ */
+type RefreshOutcome = "ok" | "replaced" | "revoked" | "failed";
 
 const systemClock: KioskClock = {
   now: () => Date.now(),
@@ -474,6 +537,11 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
     lastError: null,
   };
   let credentials: DeviceCredentials | null = null;
+  /**
+   * Whether `credentials` are in storage (#990); false when the browser
+   * refused to store them, and the pairing lives in memory only.
+   */
+  let persisted = false;
   let etag: string | null = null;
   let pairingSecret: { pairingId: string; pollSecret: string } | null = null;
   let pollIntervalMs = 5000;
@@ -496,8 +564,12 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
    * request per attempt.
    */
   let outage = false;
-  /** Requests under way: stop and unpair end them (a held one waits 25 s). */
-  const inflight = new Set<AbortController>();
+  /**
+   * Dashboard requests under way: stop and unpair end them (a held one
+   * waits 25 s). Never the token refresh or the revocation: unpair needs
+   * them (#988).
+   */
+  const dashboardRequests = new Set<AbortController>();
   /** The schema to ask for; null until `/v1/server` has answered. */
   let schema: KioskSchema | null = null;
   /** Blob URLs of loaded images, by sha256. */
@@ -519,11 +591,33 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
       return null;
     }
   }
-  function write(key: string, value: string) {
+  /**
+   * The stored pair's refresh token (null without one), or unreadable
+   * storage (`ok: false`): rotations compare and set against it.
+   */
+  function storedRefreshToken():
+    | { ok: true; token: string | null }
+    | {
+        ok: false;
+      } {
+    try {
+      return {
+        ok: true,
+        token:
+          parseCredentials(storage.getItem(CREDENTIALS_KEY))?.refreshToken ??
+          null,
+      };
+    } catch {
+      return { ok: false };
+    }
+  }
+  function write(key: string, value: string): boolean {
     try {
       storage.setItem(key, value);
+      return true;
     } catch {
       // See above.
+      return false;
     }
   }
   function remove(key: string) {
@@ -562,7 +656,9 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
     },
   ): Promise<Response> {
     const controller = new AbortController();
-    inflight.add(controller);
+    // Only dashboard requests (they carry `waitMs`) can be ended early.
+    const endable = init.waitMs !== undefined;
+    if (endable) dashboardRequests.add(controller);
     const timer = clock.setTimeout(
       () => controller.abort(),
       REQUEST_TIMEOUT_MS + (init.waitMs ?? 0),
@@ -584,25 +680,34 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
       });
     } finally {
       clock.clearTimeout(timer);
-      inflight.delete(controller);
+      if (endable) dashboardRequests.delete(controller);
     }
   }
 
-  /** Ends every request under way (stop, unpair): none outlives them. */
-  function abortRequests() {
-    for (const controller of inflight) controller.abort();
-    inflight.clear();
+  /**
+   * Ends the dashboard requests under way (stop, unpair): a held one would
+   * outlive the screen by up to its wait. A token refresh under way is left
+   * to finish: unpair revokes with the tokens it brings.
+   */
+  function abortDashboardRequests() {
+    for (const controller of dashboardRequests) controller.abort();
+    dashboardRequests.clear();
   }
 
   // ── Pairing ────────────────────────────────────────────────────────────
 
-  function enterPairing() {
+  /**
+   * Shows a new code. `keepStored`: storage holds another pairing, which
+   * stays (#990); only this client's own pair is forgotten.
+   */
+  function enterPairing(keepStored = false) {
     epoch += 1;
     stopTimers();
     credentials = null;
+    persisted = false;
     etag = null;
     pairingSecret = null;
-    remove(CREDENTIALS_KEY);
+    if (!keepStored) remove(CREDENTIALS_KEY);
     remove(DASHBOARD_KEY);
     failures = 0;
     releaseImages();
@@ -712,7 +817,7 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
   function persistCredentials(next: DeviceCredentials) {
     // Stored before first use: a crash after the server rotated the pair
     // must not leave only the retired refresh token behind.
-    write(CREDENTIALS_KEY, JSON.stringify(next));
+    persisted = write(CREDENTIALS_KEY, JSON.stringify(next));
     credentials = next;
   }
 
@@ -751,8 +856,15 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
     return refreshing;
   }
 
+  /**
+   * Rotates the token pair. Not tied to the loops (#990): a rotation under
+   * way always completes and stores its new pair, also after `stop()` or
+   * during `unpair()`, as long as the pair it rotated is still this
+   * screen's (no new pairing, no unpair that cleared it). Otherwise the
+   * server's new pair would be lost and the retired refresh token kept,
+   * whose next use revokes the device.
+   */
   async function doRefresh(): Promise<RefreshOutcome> {
-    const at = epoch;
     // Another tab may have rotated the pair already: use its tokens rather
     // than presenting a retired refresh token.
     const stored = parseCredentials(read(CREDENTIALS_KEY));
@@ -762,19 +874,69 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
       stored.refreshToken !== credentials.refreshToken &&
       Date.parse(stored.accessTokenExpiresAt) - clock.now() > REFRESH_MARGIN_MS
     ) {
+      const own =
+        successorsOf(storage).get(credentials.refreshToken) ===
+        stored.refreshToken;
       credentials = stored;
-      return "ok";
+      persisted = true;
+      return own ? "ok" : "replaced";
     }
     if (!credentials) {
       return "revoked";
     }
+    const presented = credentials.refreshToken;
+    /** The pair being rotated lives in memory only (storage refused it). */
+    const memoryOnly = !persisted;
+    // One rotation per refresh token in this tab: a kiosk that remounts
+    // joins the one under way (#990).
+    const rotations = rotationsOf(storage);
+    let rotation = rotations.get(presented);
+    if (!rotation) {
+      rotation = rotate(presented).finally(() => {
+        if (rotations.get(presented) === rotation) rotations.delete(presented);
+      });
+      rotations.set(presented, rotation);
+    }
+    const result = await rotation;
+    if (memoryOnly) {
+      // Nothing of this pairing in storage: memory is the only copy.
+      if (credentials?.refreshToken !== presented) return "failed";
+      if (result === "revoked") return "revoked";
+      credentials = result.pair;
+      persisted = result.stored === "stored";
+      return "ok";
+    }
+    if (result !== "revoked" && result.stored !== "moved") {
+      // Stored, or storage refused it while still holding the old pair:
+      // the successor is the only valid pair, kept in memory then (#990).
+      credentials = result.pair;
+      persisted = result.stored === "stored";
+      return "ok";
+    }
+    // Storage no longer holds the pair this rotation started from: another
+    // pairing replaced it (adopted, never wiped), or it was cleared.
+    const other = parseCredentials(read(CREDENTIALS_KEY));
+    if (other && other.refreshToken !== presented) {
+      credentials = other;
+      persisted = true;
+      return "replaced";
+    }
+    if (result === "revoked") {
+      return credentials?.refreshToken === presented ? "revoked" : "failed";
+    }
+    return "failed";
+  }
+
+  /**
+   * Presents `presented` to the server and stores the new pair before the
+   * rotation resolves (#990), only over the pair it rotated (compare and
+   * set against storage): a pairing replaced or cleared meanwhile stays.
+   */
+  async function rotate(presented: string): Promise<Rotation> {
     const response = await request("/v1/device/token", {
       method: "POST",
-      body: { refreshToken: credentials.refreshToken },
+      body: { refreshToken: presented },
     });
-    if (at !== epoch) {
-      return "failed";
-    }
     if (response.status === 401) {
       return "revoked";
     }
@@ -784,11 +946,17 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
     const body = (await response.json()) as {
       credentials: DeviceCredentials;
     };
-    if (at !== epoch) {
-      return "failed";
+    successorsOf(storage).set(presented, body.credentials.refreshToken);
+    const saved = storedRefreshToken();
+    if (!saved.ok || saved.token !== presented) {
+      return { pair: body.credentials, stored: "moved" };
     }
-    persistCredentials(body.credentials);
-    return "ok";
+    return {
+      pair: body.credentials,
+      stored: write(CREDENTIALS_KEY, JSON.stringify(body.credentials))
+        ? "stored"
+        : "unwritable",
+    };
   }
 
   /**
@@ -796,19 +964,32 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
    * due and once after a 401. Best effort: 204 (revoked), 401 (revoked
    * already), 404 (an older server) and every failure end the same way.
    */
-  async function revokeOnServer(): Promise<void> {
+  /**
+   * Returns "foreign" when storage turned out to hold an unrelated pairing
+   * meanwhile (#990): that device is not this screen's to revoke.
+   */
+  async function revokeOnServer(): Promise<"foreign" | void> {
     const send = () =>
       request("/v1/device/me/revoke", {
         method: "POST",
         headers: { authorization: `Bearer ${credentials?.accessToken ?? ""}` },
       });
     try {
-      if (needsRefresh() && (await refresh()) === "revoked") {
-        return;
+      // A rotation under way first: revoke with the newest pair (#990).
+      const rotating = refreshing?.catch((): RefreshOutcome => "failed");
+      const first = rotating ? await rotating : "ok";
+      if (first === "revoked") return;
+      if (first === "replaced") return "foreign";
+      if (needsRefresh()) {
+        const outcome = await refresh();
+        if (outcome === "revoked") return;
+        if (outcome === "replaced") return "foreign";
       }
       const response = await send();
-      if (response.status === 401 && (await refresh()) === "ok") {
-        await send();
+      if (response.status === 401) {
+        const outcome = await refresh();
+        if (outcome === "replaced") return "foreign";
+        if (outcome === "ok") await send();
       }
     } catch {
       // Offline: unpair locally only.
@@ -1181,6 +1362,7 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
       epoch += 1;
       startedAt = clock.now();
       credentials = parseCredentials(read(CREDENTIALS_KEY));
+      persisted = credentials !== null;
       if (!credentials) {
         enterPairing();
         return;
@@ -1209,24 +1391,26 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
       running = false;
       epoch += 1;
       stopTimers();
-      abortRequests();
+      abortDashboardRequests();
       releaseImages();
     },
     async unpair() {
       // The loops stop first; nothing else acts while the device is revoked.
       epoch += 1;
       stopTimers();
-      abortRequests();
-      if (credentials) {
-        await revokeOnServer();
-      }
+      abortDashboardRequests();
+      // Another pairing in storage is not this screen's: kept as it is.
+      const foreign = credentials
+        ? (await revokeOnServer()) === "foreign"
+        : false;
       if (running) {
-        enterPairing();
+        enterPairing(foreign);
       } else {
         epoch += 1;
         credentials = null;
+        persisted = false;
         etag = null;
-        remove(CREDENTIALS_KEY);
+        if (!foreign) remove(CREDENTIALS_KEY);
         remove(DASHBOARD_KEY);
         releaseImages();
         void imageCache?.prune(new Set()).catch(() => undefined);
@@ -1240,6 +1424,9 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
           lastError: null,
         });
       }
+    },
+    async settle() {
+      await refreshing?.catch(() => undefined);
     },
     getState() {
       return state;

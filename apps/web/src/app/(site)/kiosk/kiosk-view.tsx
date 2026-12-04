@@ -37,6 +37,14 @@ import {
   type KioskState,
 } from "@/lib/kiosk-client";
 import { browserImageCache } from "@/lib/kiosk-image-cache";
+import {
+  browserTabChannel,
+  createKioskTab,
+  newTabId,
+  runWhenOwner,
+  watchBrowserStorage,
+  type KioskTab,
+} from "@/lib/kiosk-tab";
 import type { ScreenSize } from "@/lib/screen-view";
 import { themeStyle } from "@/lib/studio-theme";
 import { pairingAddress } from "@/lib/pairing-address";
@@ -86,8 +94,13 @@ export function kioskLocale(state: KioskState, pageLocale: Locale): Locale {
   return pageLocale;
 }
 
+/** Whether this tab runs the kiosk (#988): unknown until it is settled. */
+export type KioskTabState = "unknown" | "owner" | "elsewhere";
+
 export function KioskView({ appVersion }: { appVersion: string }) {
   const [state, setState] = useState<KioskState>(INITIAL);
+  const [tabState, setTabState] = useState<KioskTabState>("unknown");
+  const tab = useRef<KioskTab | null>(null);
   const locale = kioskLocale(state, useLocale());
 
   useEffect(() => {
@@ -99,31 +112,91 @@ export function KioskView({ appVersion }: { appVersion: string }) {
   const shown = useRef(kioskShown(state.dashboard));
   shown.current = kioskShown(state.dashboard);
 
+  // One kiosk tab per browser (#988): only the tab that owns the kiosk
+  // runs the client; another one waits until it takes over.
   useEffect(() => {
-    const client = createKioskClient({
-      fetch: window.fetch.bind(window),
-      storage: browserStorage() ?? memoryStorage,
-      appVersion,
-      onChange: setState,
-      imageCache: browserImageCache(),
-      // Schema 3: formats, custom layouts and device settings (#277).
-      schemas: [1, 2, 3],
-      screen: () =>
-        kioskScreen(
-          window.innerWidth,
-          window.innerHeight,
-          window.devicePixelRatio,
-          shown.current,
-        ),
+    const storage = browserStorage() ?? memoryStorage;
+    const channel = browserTabChannel();
+    const owned = createKioskTab({
+      storage,
+      id: newTabId(),
+      channel,
+      watch: watchBrowserStorage,
     });
-    client.start();
-    return () => client.stop();
+    tab.current = owned;
+    const stop = runWhenOwner(
+      owned,
+      () => {
+        const client = createKioskClient({
+          fetch: window.fetch.bind(window),
+          storage,
+          appVersion,
+          onChange: setState,
+          imageCache: browserImageCache(),
+          // Schema 3: formats, custom layouts and device settings (#277).
+          schemas: [1, 2, 3],
+          screen: () =>
+            kioskScreen(
+              window.innerWidth,
+              window.innerHeight,
+              window.devicePixelRatio,
+              shown.current,
+            ),
+        });
+        client.start();
+        return async () => {
+          client.stop();
+          // Nothing of the screen stays in a tab that gave it up.
+          setState(INITIAL);
+          // A token rotation under way stores its pair before the other
+          // tab runs (#990).
+          await client.settle();
+        };
+      },
+      (owner) => setTabState(owner ? "owner" : "elsewhere"),
+    );
+    // A closed or reloaded tab frees the kiosk at once.
+    window.addEventListener("pagehide", stop);
+    // Back from the browser's page cache, the kiosk starts afresh.
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
+    window.addEventListener("pageshow", restored);
+    return () => {
+      window.removeEventListener("pagehide", stop);
+      window.removeEventListener("pageshow", restored);
+      stop();
+      channel?.close();
+      tab.current = null;
+    };
   }, [appVersion]);
 
   return (
     <I18nProvider locale={locale} messages={WEB_CATALOGS[locale]}>
-      <KioskScreen state={state} />
+      {tabState === "elsewhere" ? (
+        <OtherTabScreen onTakeOver={() => tab.current?.takeOver()} />
+      ) : (
+        <KioskScreen state={state} />
+      )}
     </I18nProvider>
+  );
+}
+
+/**
+ * A second tab of the kiosk (#988): it does not run, and offers to take
+ * over, after which the other tab shows this and stops.
+ */
+export function OtherTabScreen({ onTakeOver }: { onTakeOver: () => void }) {
+  const t = useT("screen.kiosk");
+  return (
+    <div className="kiosk-message">
+      <h1 className="kiosk-title">{t("otherTab")}</h1>
+      <p className="kiosk-text">
+        <button type="button" className="button primary" onClick={onTakeOver}>
+          {t("useThisTab")}
+        </button>
+      </p>
+    </div>
   );
 }
 

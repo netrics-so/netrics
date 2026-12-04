@@ -88,6 +88,11 @@ final class RunningClient {
         task = Task { await client.run() }
     }
 
+    /** Cancels `run()`'s task, as the app does when its scene goes away. */
+    func cancelRun() {
+        task?.cancel()
+    }
+
     deinit {
         task?.cancel()
     }
@@ -451,9 +456,12 @@ private func hourlyDashboard(_ version: @escaping @Sendable () -> String) -> Han
         let started = ContinuousClock.now
         await r.client.refreshNow()
         #expect(ContinuousClock.now - started < .seconds(1))
+        // The first three calls (the live loop may already have sent a
+        // fourth under the fast clock, #988): the answer, the held poll and
+        // the refresh's request without a wait.
         let calls = r.api.callsTo(dashboardRoute)
-        #expect(calls.count == 3)
-        #expect(calls[2].query == nil)
+        #expect(calls.count >= 3)
+        #expect(calls.prefix(3).map { $0.query == nil } == [false, false, true])
         #expect(calls[2].header("if-none-match") == "\"v1\"")
         #expect(await r.client.state.live)
         // The held request was ended, not left to answer later: one
@@ -464,6 +472,173 @@ private func hourlyDashboard(_ version: @escaping @Sendable () -> String) -> Han
         version.value = "v2"
         await r.client.refreshNow()
         #expect(await r.client.state.dashboard?.version == "v2")
+    }
+
+    @Test func endsTheWaitOfTheRetryAfterA401() async throws {
+        // The first request is refused (an access token rotated elsewhere);
+        // its retry with the new token is held by a live server. A refresh
+        // ends that wait too (#988).
+        let r = RunningClient(
+            cached: CachedDashboard(etag: "\"v1\"", payload: dashboard("v1"), updatedAt: T0)
+        ) { clock in
+            [
+                tokenRoute: { _ in
+                    json(RefreshDeviceTokenResponse(credentials: credentialsFor("new", at: clock.now)))
+                },
+                dashboardRoute: { call in
+                    if call.header("authorization") == "Bearer access-a" {
+                        return jsonObject(["error": "unauthorized"], status: 401)
+                    }
+                    return try await heldWhenAsked()(call)
+                },
+            ]
+        }
+        r.run()
+        #expect(await eventually { r.count(dashboardRoute) == 2 })
+        let started = ContinuousClock.now
+        await r.client.refreshNow()
+        #expect(ContinuousClock.now - started < .seconds(2))
+        let calls = r.api.callsTo(dashboardRoute)
+        #expect(calls.count >= 3)
+        #expect(calls.prefix(3).map { $0.query == nil } == [false, false, true])
+    }
+
+    @Test func answersARefreshAskedDuringTheTokenExchangeAfterA401WithoutWaiting() async throws {
+        // The first request is refused; while the step exchanges its token,
+        // a pull comes in. The retry answers it without a wait (#990).
+        let r = RunningClient(
+            cached: CachedDashboard(etag: "\"v1\"", payload: dashboard("v1"), updatedAt: T0)
+        ) { clock in
+            [
+                tokenRoute: { _ in
+                    try await Task.sleep(for: .milliseconds(400))
+                    return json(RefreshDeviceTokenResponse(credentials: credentialsFor("new", at: clock.now)))
+                },
+                dashboardRoute: { call in
+                    if call.header("authorization") == "Bearer access-a" {
+                        return jsonObject(["error": "unauthorized"], status: 401)
+                    }
+                    return try await heldWhenAsked()(call)
+                },
+            ]
+        }
+        r.run()
+        #expect(await eventually { r.count(tokenRoute) == 1 })
+        let started = ContinuousClock.now
+        await r.client.refreshNow()
+        #expect(ContinuousClock.now - started < .seconds(2))
+        let calls = r.api.callsTo(dashboardRoute)
+        #expect(calls.count >= 2)
+        #expect(calls.dropFirst().first.map { $0.query == nil } == true)
+    }
+
+    @Test func aReturnSkipsTheWaitOnceEvenWhenTheStepSkipsItAnyway() async throws {
+        // The return's own step goes without a wait; the pending return
+        // must be used up by it, not leak into the next step (#990).
+        let r = RunningClient { _ in [dashboardRoute: heldWhenAsked()] }
+        r.run()
+        #expect(await eventually { r.count(dashboardRoute) >= 2 })
+        await r.client.enterBackground()
+        let before = r.count(dashboardRoute)
+        await r.client.enterForeground()
+        #expect(await eventually(timeout: .seconds(2)) { r.count(dashboardRoute) >= before + 3 })
+        let after = r.api.callsTo(dashboardRoute).dropFirst(before).prefix(3).map(\.query)
+        #expect(after.contains("wait=25"))
+    }
+
+    @Test func aFailingPlainReplacementOfAHeldPollIsNoProxyCut() async throws {
+        // A refresh ends the held poll; the plain request that replaces it
+        // times out. That is an outage, not a proxy cutting a held request:
+        // no 10-minute fallback to plain polls follows (#990).
+        let plainCalls = Counter()
+        let r = RunningClient { _ in
+            [
+                dashboardRoute: { call in
+                    let headers = ["etag": "\"v1\"", "netrics-wait": "25"]
+                    if call.header("if-none-match") != "\"v1\"" {
+                        return json(dashboard("v1"), headers: headers)
+                    }
+                    if call.query?.contains("wait=") == true {
+                        try await Task.sleep(for: .seconds(3))
+                        return HTTPResponse(status: 304, headers: headers)
+                    }
+                    plainCalls.increment()
+                    if plainCalls.value == 1 { throw TransportError.timedOut }
+                    return HTTPResponse(status: 304, headers: headers)
+                }
+            ]
+        }
+        r.run()
+        #expect(await eventually { r.count(dashboardRoute) == 2 })
+        await r.client.refreshNow()
+        let failedAt = r.count(dashboardRoute)
+        // Live again within moments (a 5 s backoff, then a held poll), not
+        // after the 10-minute fallback (0.6 s here).
+        #expect(
+            await eventually(timeout: .milliseconds(300)) {
+                r.api.callsTo(dashboardRoute).dropFirst(failedAt).contains { $0.query == "wait=25" }
+            })
+    }
+
+        @Test func pollsWithoutWaitingWhenTheReturnComesDuringTheTokenRefresh() async throws {
+        // The token is due: the step refreshes it first (slowly), and the
+        // app leaves and returns meanwhile. Its dashboard request answers
+        // the return without a wait, and the heartbeat follows (#988).
+        let r = RunningClient(
+            accessExpiresIn: 60,
+            cached: CachedDashboard(etag: "\"v1\"", payload: dashboard("v1"), updatedAt: T0)
+        ) { clock in
+            [
+                tokenRoute: { _ in
+                    try await Task.sleep(for: .milliseconds(400))
+                    return json(RefreshDeviceTokenResponse(credentials: credentialsFor("new", at: clock.now)))
+                },
+                dashboardRoute: heldWhenAsked(),
+            ]
+        }
+        r.run()
+        #expect(await eventually { r.count(tokenRoute) == 1 })
+        await r.client.enterBackground()
+        let beats = r.count(heartbeatRoute)
+        await r.client.enterForeground()
+        let started = ContinuousClock.now
+        // The step's poll, then the return's heartbeat, at once.
+        #expect(
+            await eventually(timeout: .seconds(2)) {
+                r.count(dashboardRoute) >= 1 && r.count(heartbeatRoute) > beats
+            })
+        #expect(ContinuousClock.now - started < .seconds(2))
+        #expect(r.api.callsTo(dashboardRoute).first.map { $0.query == nil } == true)
+    }
+
+    @Test func cancellingTheRunEndsAHeldPollWithoutAPlainRetry() async throws {
+        let ended = Counter()
+        let r = RunningClient { _ in
+            [
+                dashboardRoute: { call in
+                    if call.header("if-none-match") != "\"v1\"" {
+                        return json(dashboard("v1"), headers: ["etag": "\"v1\"", "netrics-wait": "25"])
+                    }
+                    if call.query?.contains("wait=") == true {
+                        do {
+                            try await Task.sleep(for: .seconds(3))
+                        } catch {
+                            ended.increment()
+                            throw error
+                        }
+                    }
+                    return HTTPResponse(status: 304, headers: ["etag": "\"v1\""])
+                }
+            ]
+        }
+        r.run()
+        #expect(await eventually { r.count(dashboardRoute) == 2 })
+        r.cancelRun()
+        // The held request ends with the run (#988), and nothing follows it.
+        #expect(await eventually(timeout: .seconds(1)) { ended.value == 1 })
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(r.count(dashboardRoute) == 2)
+        #expect(await !r.client.isRunning)
     }
 
     @Test func answersARefreshAskedDuringTheTokenRefreshWithoutWaiting() async throws {

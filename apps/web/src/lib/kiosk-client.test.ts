@@ -450,6 +450,350 @@ describe("kiosk live updates (#789)", () => {
       expect(held[0]!.aborted).toBe(true);
     });
 
+  /**
+   * A device API that holds to rotation (ADR 0011), strictly: a rotation
+   * retires the pair it was given, a retired refresh token presented again
+   * revokes the device, and only the current access token is accepted.
+   */
+  function strictServer(options: {
+    /** Whether `access-a` is accepted before any rotation. */
+    accessValid?: boolean;
+    /** How long each rotation's answer takes, in the order they come. */
+    rotateMs?: number | number[];
+    /** Whether `refresh-a` is accepted (false: refused, as revoked). */
+    refreshValid?: boolean;
+    /** Another device's access token the dashboard accepts too. */
+    otherAccess?: string;
+  }) {
+    let generation = 0;
+    const names = "abcdefgh";
+    const server = {
+      access: options.accessValid === false ? null : "access-a",
+      refresh: options.refreshValid === false ? "none" : "refresh-a",
+      /** Retired refresh tokens: when, and the pair that replaced them. */
+      retired: new Map<string, { at: number; successor: string }>(),
+      revoked: false,
+      /** The token exchanges the server answered. */
+      rotations: 0,
+      /** Token exchanges whose request the client ended (#990). */
+      abandoned: 0,
+    };
+    const authorized = (call: Call) =>
+      (options.otherAccess !== undefined &&
+        call.headers.get("authorization") ===
+          `Bearer ${options.otherAccess}`) ||
+      (!server.revoked &&
+        server.access !== null &&
+        call.headers.get("authorization") === `Bearer ${server.access}`);
+    const issue = () => {
+      generation += 1;
+      const next = credentialsFor(names[generation]!);
+      server.refresh = next.refreshToken;
+      server.access = next.accessToken;
+      return next;
+    };
+    /** The rotation rule (ADR 0011, migration 0094), as the server keeps it. */
+    const exchange = (presented: string) => {
+      const retired = server.retired.get(presented);
+      if (retired) {
+        // A retry within 5 minutes while its successor is current: that
+        // successor is revoked and a new pair issued. Any other reuse
+        // revokes the device.
+        if (
+          Date.now() - retired.at <= 300_000 &&
+          retired.successor === server.refresh
+        ) {
+          server.retired.set(presented, { at: retired.at, successor: "" });
+          const next = issue();
+          server.retired.set(presented, {
+            at: retired.at,
+            successor: next.refreshToken,
+          });
+          return next;
+        }
+        server.revoked = true;
+      }
+      if (server.revoked || presented !== server.refresh) return null;
+      const next = issue();
+      server.retired.set(presented, {
+        at: Date.now(),
+        successor: next.refreshToken,
+      });
+      return next;
+    };
+    let exchanges = 0;
+    const api = fakeApi({
+      // Rotated on arrival, answered after the network's delay; a request
+      // the client ends gets no answer.
+      "POST /v1/device/token": (call) => {
+        const delays = options.rotateMs ?? 0;
+        const delay = Array.isArray(delays) ? (delays[exchanges] ?? 0) : delays;
+        exchanges += 1;
+        const presented = (call.body as { refreshToken: string }).refreshToken;
+        const next = exchange(presented);
+        server.rotations += 1;
+        return new Promise<Response>((resolve, reject) => {
+          call.signal?.addEventListener("abort", () => {
+            server.abandoned += 1;
+            reject(new DOMException("aborted", "AbortError"));
+          });
+          setTimeout(
+            () =>
+              resolve(
+                next
+                  ? json({ credentials: next })
+                  : json({ error: "unauthorized" }, { status: 401 }),
+              ),
+            delay,
+          );
+        });
+      },
+      "GET /v1/device/dashboard": (call) =>
+        authorized(call)
+          ? json(dashboard("v1"), { headers: { etag: '"v1"' } })
+          : json({ error: "unauthorized" }, { status: 401 }),
+      "POST /v1/device/me/revoke": (call) => {
+        if (!authorized(call)) {
+          return json({ error: "unauthorized" }, { status: 401 });
+        }
+        server.revoked = true;
+        return reply(204, null);
+      },
+      "POST /v1/device/heartbeat": (call) =>
+        reply(authorized(call) ? 204 : 401, null),
+      "POST /v1/device/pairings": () => pairingResponse(),
+      // Approved at once: the pair `a`, due for rotation within a minute.
+      "POST /v1/device/pairings/poll": () =>
+        json({
+          status: "approved",
+          device: { id: PAIRING_ID, name: "Lobby" },
+          credentials: credentialsFor("a", 60_000),
+        }),
+    });
+    return { api, server };
+  }
+
+  it("revokes on unpair during a token refresh (#988)", async () => {
+    // The access token is due: the dashboard step refreshes it first, and
+    // the user unpairs while that refresh is under way.
+    const { storage } = memoryStorage({
+      [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 60_000)),
+    });
+    const { api, server } = strictServer({ rotateMs: 1000 });
+    const kiosk = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(api.callsTo("POST /v1/device/token")).toHaveLength(1);
+    const unpaired = kiosk.unpair();
+    await vi.advanceTimersByTimeAsync(1000);
+    await unpaired;
+    expect(server.revoked).toBe(true);
+    expect(server.abandoned).toBe(0);
+    expect(kiosk.getState().phase).toBe("pairing");
+  });
+
+  it("revokes with the rotated pair when a 401 started the rotation (#990)", async () => {
+    // Not due, but refused (rotated elsewhere, expired early): the
+    // dashboard step rotates, and the user unpairs meanwhile.
+    const { storage } = paired();
+    const { api, server } = strictServer({
+      accessValid: false,
+      rotateMs: 1000,
+    });
+    const kiosk = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(api.callsTo("POST /v1/device/token")).toHaveLength(1);
+    const unpaired = kiosk.unpair();
+    await vi.advanceTimersByTimeAsync(1000);
+    await unpaired;
+    expect(server.revoked).toBe(true);
+    const revokes = api.callsTo("POST /v1/device/me/revoke");
+    expect(revokes.at(-1)!.headers.get("authorization")).toBe(
+      "Bearer access-b",
+    );
+  });
+
+  it("joins a rotation under way when the kiosk remounts (#990)", async () => {
+    const { storage, data } = memoryStorage({
+      [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 60_000)),
+    });
+    // The first rotation's answer is slow; a second one would be quick.
+    const { api, server } = strictServer({ rotateMs: [1000, 100] });
+    const first = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(100);
+    first.stop();
+    // Remounted before the rotation answered: the same refresh token.
+    const second = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(api.callsTo("POST /v1/device/token")).toHaveLength(1);
+    expect(
+      (JSON.parse(data.get(CREDENTIALS_KEY)!) as DeviceCredentials)
+        .refreshToken,
+    ).toBe(server.refresh);
+    expect(second.getState().phase).toBe("paired");
+    // An hour later the next rotation works: the stored pair is current.
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(server.revoked).toBe(false);
+    expect(server.rotations).toBe(2);
+    expect(second.getState().phase).toBe("paired");
+    expect(server.abandoned).toBe(0);
+  });
+
+  it("keeps rotating a pairing the browser would not store (#990)", async () => {
+    // Storage refuses the credentials (quota, a locked-down browser): the
+    // pairing lives in memory, and so must every rotated pair.
+    const { storage, data } = memoryStorage();
+    const refusing = {
+      ...storage,
+      setItem: (key: string, value: string) => {
+        if (key === CREDENTIALS_KEY) throw new Error("QuotaExceededError");
+        storage.setItem(key, value);
+      },
+    };
+    const { api, server } = strictServer({});
+    start({ fetch: api.fetch, storage: refusing });
+    // Pairs (the first poll after 5 s), then rotates the due pair once.
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(data.has(CREDENTIALS_KEY)).toBe(false);
+    expect(server.rotations).toBe(1);
+    expect(server.revoked).toBe(false);
+    expect(
+      api
+        .callsTo("GET /v1/device/dashboard")
+        .at(-1)
+        ?.headers.get("authorization"),
+    ).toBe("Bearer access-b");
+  });
+
+  it("adopts another pairing found in storage instead of wiping it (#990)", async () => {
+    // A 401 starts a rotation; meanwhile another tab paired this browser
+    // anew (`z`), and the old pair's refresh token is refused.
+    const { storage, data } = paired();
+    const { api } = strictServer({
+      accessValid: false,
+      refreshValid: false,
+      rotateMs: 1000,
+      otherAccess: "access-z",
+    });
+    const kiosk = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(100);
+    const other = JSON.stringify(credentialsFor("z"));
+    data.set(CREDENTIALS_KEY, other);
+    await vi.advanceTimersByTimeAsync(1000);
+    // Never wiped: the screen goes on with that pairing.
+    expect(data.get(CREDENTIALS_KEY)).toBe(other);
+    expect(kiosk.getState().phase).toBe("paired");
+    expect(
+      api
+        .callsTo("GET /v1/device/dashboard")
+        .at(-1)
+        ?.headers.get("authorization"),
+    ).toBe("Bearer access-z");
+  });
+
+  it("keeps the successor in memory when storage refuses it (#990)", async () => {
+    // Storage still holds the old pair, but refuses the new one (quota).
+    const { storage, data } = memoryStorage({
+      [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 60_000)),
+    });
+    const refusing = {
+      ...storage,
+      setItem: (key: string, value: string) => {
+        if (key === CREDENTIALS_KEY) throw new Error("QuotaExceededError");
+        storage.setItem(key, value);
+      },
+    };
+    const { api, server } = strictServer({});
+    start({ fetch: api.fetch, storage: refusing });
+    await vi.advanceTimersByTimeAsync(30_000);
+    // The only valid pair is used, and never rotated twice.
+    expect(server.rotations).toBe(1);
+    expect(server.revoked).toBe(false);
+    expect(
+      api
+        .callsTo("GET /v1/device/dashboard")
+        .at(-1)
+        ?.headers.get("authorization"),
+    ).toBe("Bearer access-b");
+    expect(data.get(CREDENTIALS_KEY)).toContain("refresh-a");
+  });
+
+  it("does not revoke an unrelated pairing found while unpairing (#990)", async () => {
+    const { storage, data } = paired();
+    const { api, server } = strictServer({
+      accessValid: false,
+      rotateMs: 1000,
+      otherAccess: "access-z",
+    });
+    const kiosk = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(100);
+    const unpaired = kiosk.unpair();
+    // Meanwhile another pairing of this browser took storage.
+    const other = JSON.stringify(credentialsFor("z"));
+    data.set(CREDENTIALS_KEY, other);
+    await vi.advanceTimersByTimeAsync(1000);
+    await unpaired;
+    const revokes = api.callsTo("POST /v1/device/me/revoke");
+    expect(
+      revokes.some(
+        (call) => call.headers.get("authorization") === "Bearer access-z",
+      ),
+    ).toBe(false);
+    // Its own pair forgotten; the other pairing kept as it is.
+    expect(data.get(CREDENTIALS_KEY)).toBe(other);
+    expect(kiosk.getState().phase).toBe("pairing");
+    expect(server.revoked).toBe(false);
+  });
+
+  it("does not store a late rotation over another pairing (#990)", async () => {
+    const { storage, data } = memoryStorage({
+      [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 60_000)),
+    });
+    const { api } = strictServer({ rotateMs: 1000 });
+    const written: string[] = [];
+    const watched = {
+      ...storage,
+      setItem: (key: string, value: string) => {
+        if (key === CREDENTIALS_KEY) written.push(value);
+        storage.setItem(key, value);
+      },
+    };
+    start({ fetch: api.fetch, storage: watched });
+    await vi.advanceTimersByTimeAsync(100);
+    // Meanwhile another tab paired this browser anew.
+    data.set(CREDENTIALS_KEY, JSON.stringify(credentialsFor("z")));
+    await vi.advanceTimersByTimeAsync(1000);
+    // The late pair of the old pairing is never written over it.
+    expect(written.some((value) => value.includes("refresh-b"))).toBe(false);
+  });
+
+  // Component teardown (`stop()`, as on unmount), not a closed page: the
+  // rotation's own promise goes on and stores its pair.
+  it("keeps a rotation that completes after the client was stopped (teardown, #990)", async () => {
+    const { storage, data } = memoryStorage({
+      [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 60_000)),
+    });
+    const { api, server } = strictServer({ rotateMs: 1000 });
+    const first = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(api.callsTo("POST /v1/device/token")).toHaveLength(1);
+    // The page closes while the server rotates the pair.
+    first.stop();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(
+      (JSON.parse(data.get(CREDENTIALS_KEY)!) as DeviceCredentials)
+        .refreshToken,
+    ).toBe("refresh-b");
+    // Opened again later: the stored pair is the current one, so the
+    // screen stays paired and the device is not revoked as a token reuse.
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+    const second = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(server.revoked).toBe(false);
+    expect(server.abandoned).toBe(0);
+    expect(second.getState().phase).toBe("paired");
+    expect(second.getState().dashboard?.version).toBe("v1");
+  });
+
   for (const cut of ["dropped", "504", "502", "timeout"] as const)
     it(`polls plainly for a while when a proxy cuts held requests (${cut})`, async () => {
       const { storage } = paired();

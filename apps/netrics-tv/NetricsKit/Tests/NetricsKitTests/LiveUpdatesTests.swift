@@ -128,6 +128,75 @@ import Testing
         #expect(await !h.state.offline)
     }
 
+    @Test func aReturnToTheForegroundSkipsTheWaitOfOneRequestOnly() async {
+        // Driven by `tick()` directly, without the run loop (#990).
+        let h = Harness(credentials: { credentialsFor("a", accessExpiresIn: 24 * 3600, clock: $0) }) { clock in
+            [
+                "GET /v1/device/dashboard": { call in
+                    let headers = ["etag": "\"v1\"", "netrics-wait": "25"]
+                    if call.header("if-none-match") != "\"v1\"" {
+                        return json(dashboard("v1"), headers: headers)
+                    }
+                    if call.query?.contains("wait=") == true { clock.advance(seconds: 25) }
+                    return HTTPResponse(status: 304, headers: headers)
+                }
+            ]
+        }
+        await h.start()
+        await h.advance(0)
+        await h.client.enterBackground()
+        await h.client.enterForeground()
+        await h.advance(2)
+        await h.advance(30)
+        let queries = h.api.callsTo("GET /v1/device/dashboard").map(\.query)
+        #expect(queries.count >= 3)
+        // The first answer, the return's request without a wait, then
+        // waits again.
+        #expect(Array(queries.prefix(3)) == ["wait=25", nil, "wait=25"])
+    }
+
+    @Test func aPlainRetryAfterA401ThatFailsIsNoProxyCut() async {
+        // The first request is refused; the app returns from the background
+        // during the token exchange, so the retry goes without a wait. It
+        // fails with 504: an outage, not a proxy cutting a held request,
+        // so live updates come back with the next answer (#990).
+        final class Box: @unchecked Sendable { var client: DeviceClient? }
+        let box = Box()
+        let gateway = Mutex(true)
+        let h = Harness(
+            credentials: { credentialsFor("a", accessExpiresIn: 24 * 3600, clock: $0) },
+            cached: CachedDashboard(etag: "\"v1\"", payload: dashboard("v1"), updatedAt: T0)
+        ) { clock in
+            [
+                "POST /v1/device/token": { _ in
+                    await box.client?.enterBackground()
+                    await box.client?.enterForeground()
+                    return json(RefreshDeviceTokenResponse(credentials: credentialsFor("b", clock: clock)))
+                },
+                "GET /v1/device/dashboard": { call in
+                    if call.header("authorization") == "Bearer access-a" {
+                        return jsonObject(["error": "unauthorized"], status: 401)
+                    }
+                    if gateway.withLock({ let first = $0; $0 = false; return first }) {
+                        return jsonObject(["error": "upstream"], status: 504)
+                    }
+                    let headers = ["etag": "\"v1\"", "netrics-wait": "25"]
+                    if call.query?.contains("wait=") == true { clock.advance(seconds: 25) }
+                    return HTTPResponse(status: 304, headers: headers)
+                },
+            ]
+        }
+        box.client = h.client
+        await h.start()
+        await h.advance(60)
+        let queries = h.api.callsTo("GET /v1/device/dashboard").map(\.query)
+        // 401 (asked to wait), the plain retry (504), then plain requests
+        // only until the API answers, then waits again: no 10-minute
+        // fallback to plain polls.
+        #expect(queries.prefix(2) == ["wait=25", nil])
+        #expect(queries.dropFirst(2).contains("wait=25"))
+    }
+
     enum Cut: CaseIterable, Sendable { case dropped, timedOut, gateway504, gateway502 }
 
     @Test(arguments: Cut.allCases)

@@ -22,6 +22,8 @@ export const screenDe: Catalog<typeof screenEn> = {
       noSlides: "Dieses Dashboard hat keine Folien zum Anzeigen.",
       noTiles: "Dieses Dashboard hat noch keine Kacheln.",
       tileFailed: "Diese Kachel konnte nicht geladen werden.",
+      otherTab: "Dieser Bildschirm ist bereits in einem anderen Tab geöffnet",
+      useThisTab: "Diesen Tab verwenden",
     },
     tv: {
       allHidden:
