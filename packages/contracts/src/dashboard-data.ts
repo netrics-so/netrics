@@ -551,6 +551,18 @@ export const dashboardDimensionValuesInputSchema = z.strictObject({
     .default(0),
   limit: z.number().int().min(1).max(1000).default(100),
 });
+/**
+ * A table field's values for a shared filter mapped to it (#947): the
+ * table as a table-bound widget reads it, searched and paged alike.
+ */
+export const dashboardTableValuesInputSchema =
+  dashboardDimensionValuesInputSchema.extend({
+    table: z.strictObject({
+      ref: dataSourceIdSchema,
+      version: z.number().int().positive().optional(),
+    }),
+    fieldId: id,
+  });
 export const dashboardDimensionValuesResponseSchema = z.object({
   values: z.array(scalar).max(1000),
   labels: z.array(z.string()).max(1000).optional(),

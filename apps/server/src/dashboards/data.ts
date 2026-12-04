@@ -47,6 +47,16 @@ import {
   type SlideFilterScope,
   filterMappingDimensions,
   isTableBinding,
+  measureQueryBinding,
+  tableBindingDependencies,
+  tableBindingFieldTypes,
+  tableBindingRefKind,
+  type DataTable,
+  type ModelDimension,
+  type TableBindingRef,
+  type ModelMeasureWidgetBinding,
+  type ModelQuery,
+  type TableMeasureWidgetBinding,
   followsSlideScopeResource,
   measureResultDimensions,
   measureBindingGrains,
@@ -71,9 +81,19 @@ import {
 } from "@netrics/database";
 import {
   createDataLoader,
+  createTableLoader,
   queryDataModel,
+  queryDataTable,
   DataServiceError,
+  type DataLoader,
+  type DataModelQueryResult,
 } from "../data/service.js";
+import {
+  checkTableMeasure,
+  loadBoundTable,
+  tableMeasureMetadata,
+  tableSourceRelease,
+} from "./table-measure.js";
 import {
   mappedProductApps,
   sourceFreshnessDependencies,
@@ -362,14 +382,52 @@ export async function validateDashboardMeasure(
   /** The scope of the widget's slide (#707): a range there can give a
    * window its period. */
   slideScope: SlideFilterScope = {},
+  /** The deployment's policy and clock, for loading a bound table. */
+  inputs: ProductScopeInputs = {},
 ): Promise<{
-  metadata: Awaited<ReturnType<typeof publishedModel>>["metadata"];
+  metadata: MeasureMetadata;
   /** The binding as it is stored. */
   binding: MeasureWidgetBinding;
 }> {
-  // Table bindings (#947) are not served yet.
-  if (isTableBinding(input))
-    throw new DataServiceError("dashboard_table_binding_unsupported");
+  if (isTableBinding(input)) {
+    // A table binding (#947) is checked against the table's current fields
+    // and stores the types of the fields it reads (ADR 0032 §3): saving
+    // re-authors it, so the types it was saved against before do not count.
+    const { fieldTypes: _saved, ...edited } = input;
+    const { policy } = await resolveDataPolicy(
+      tx,
+      workspaceId,
+      inputs.policy ?? DEFAULT_DATA_POLICY,
+    );
+    const loader = createTableLoader(
+      tx,
+      workspaceId,
+      inputs.now?.() ?? new Date(),
+      policy,
+      tableBindingDependencies(edited.table),
+    );
+    const { table, built } = await loadBoundTable(loader, edited);
+    const binding = checkTableMeasure(
+      filters,
+      edited,
+      options,
+      slideScope,
+      table,
+      built,
+    );
+    return {
+      metadata: tableMeasureMetadata(
+        table,
+        built,
+        binding,
+        measureUnits(built.definition, { [table.id]: [...table.fields] }),
+      ),
+      binding: {
+        ...binding,
+        fieldTypes: tableBindingFieldTypes(table, binding),
+      },
+    };
+  }
   validateMeasureView(options.view, input);
   const model = await publishedModel(tx, workspaceId, input.modelId);
   // Time grains in their one stored form (#838): "day" on a date is none.
@@ -605,6 +663,107 @@ export function slideScopedWidgets(
 }
 const exclusionsSchema = dashboardFilterExclusionSchema.array();
 
+/**
+ * What a measure widget reads and how its query runs: a published model
+ * (`modelMeasureTarget`) or a table (`tableMeasureTarget`, #947). `release`
+ * names its sources before anything is loaded, for its source health and
+ * freshness; `prepare` validates the binding and returns the metadata,
+ * the definition its query runs on and the query's runner.
+ */
+interface MeasureTarget {
+  release: ModelRelease;
+  prepare: (
+    policy: DataPolicy,
+    filters: readonly DashboardDataFilter[],
+    options: MeasureWidgetOptions,
+    slideScope: SlideFilterScope,
+  ) => Promise<{
+    metadata: MeasureMetadata;
+    definition: SemanticModelDefinition;
+    run: (
+      query: Omit<ModelQuery, "now">,
+      policy: DataPolicy,
+    ) => Promise<DataModelQueryResult>;
+  }>;
+}
+type MeasureMetadata = NonNullable<DashboardWidgetData["metadata"]>;
+
+/**
+ * A table-bound widget (#947): its sources from the binding alone, then,
+ * under the query policy, one load of the table that builds its model,
+ * checks the binding (as on save, with the field types it was saved
+ * against: `table_field_changed`) and runs the query. No release, so a
+ * failure shows the error state (ADR 0032 §6; #995).
+ */
+async function tableMeasureTarget(
+  tx: Transaction,
+  workspaceId: string,
+  binding: TableMeasureWidgetBinding,
+  now: Date,
+): Promise<MeasureTarget> {
+  return {
+    release: await tableSourceRelease(tx, workspaceId, binding.table),
+    prepare: async (policy, filters, options, slideScope) => {
+      const loader = createTableLoader(
+        tx,
+        workspaceId,
+        now,
+        policy,
+        tableBindingDependencies(binding.table),
+      );
+      const { table, built } = await loadBoundTable(loader, binding);
+      const checked = checkTableMeasure(
+        filters,
+        binding,
+        options,
+        slideScope,
+        table,
+        built,
+      );
+      return {
+        metadata: tableMeasureMetadata(
+          table,
+          built,
+          checked,
+          measureUnits(built.definition, { [table.id]: [...table.fields] }),
+        ),
+        definition: built.definition,
+        run: (query) =>
+          queryDataTable(tx, workspaceId, loader, built.definition, query, now),
+      };
+    },
+  };
+}
+
+async function modelMeasureTarget(
+  tx: Transaction,
+  workspaceId: string,
+  filters: DashboardDataFilter[],
+  binding: ModelMeasureWidgetBinding,
+  options: MeasureWidgetOptions,
+  slideScope: SlideFilterScope,
+  now: Date,
+): Promise<MeasureTarget> {
+  const { metadata } = await validateDashboardMeasure(
+    tx,
+    workspaceId,
+    filters,
+    binding,
+    options,
+    slideScope,
+  );
+  const release = await publishedModel(tx, workspaceId, binding.modelId);
+  return {
+    release,
+    prepare: async () => ({
+      metadata,
+      definition: release.definition,
+      run: (query, policy) =>
+        queryDataModel(tx, workspaceId, binding.modelId, query, now, policy),
+    }),
+  };
+}
+
 export async function queryDashboardMeasure(
   tx: Transaction,
   workspaceId: string,
@@ -635,28 +794,26 @@ export async function queryDashboardMeasure(
     input.binding.exclusions,
   );
   try {
-    if (isTableBinding(bound))
-      throw new DataServiceError("dashboard_table_binding_unsupported");
     return await tx.transaction(async (savepoint) => {
-      const { metadata } = await validateDashboardMeasure(
-        savepoint,
-        workspaceId,
-        filters,
-        bound,
-        input.options,
-        slideScope,
-      );
-      // One resolution of the model's sources for its warnings and its
-      // freshness, so both name the same connections (#721).
-      const release = await publishedModel(
-        savepoint,
-        workspaceId,
-        bound.modelId,
-      );
+      // What the widget reads: a published model, or a table directly
+      // through its in-memory single-table model (#947, ADR 0032). One
+      // resolution of its sources for its warnings and its freshness, so
+      // both name the same connections (#721).
+      const target = isTableBinding(bound)
+        ? await tableMeasureTarget(savepoint, workspaceId, bound, now)
+        : await modelMeasureTarget(
+            savepoint,
+            workspaceId,
+            filters,
+            bound,
+            input.options,
+            slideScope,
+            now,
+          );
       const sources = await modelSourceDatasets(
         savepoint,
         workspaceId,
-        release,
+        target.release,
       );
       sourceHealth = await modelSourceHealth(savepoint, workspaceId, sources);
       if (freshnessReader)
@@ -687,6 +844,13 @@ export async function queryDashboardMeasure(
       await savepoint.execute(
         sql`select set_config('statement_timeout', ${String(policy.queryTimeoutMs ?? 0)}, true)`,
       );
+      const { metadata, definition, run } = await target.prepare(
+        policy,
+        filters,
+        input.options,
+        slideScope,
+      );
+      const queried = measureQueryBinding(bound);
       // The widget's own period (#784): the workspace's days, as
       // connection widgets read theirs.
       const windows = input.options.period
@@ -701,14 +865,14 @@ export async function queryDashboardMeasure(
         : null;
       const binding = windows
         ? measurePeriodBinding(
-            bound,
-            release.definition.dimensions,
+            queried,
+            definition.dimensions,
             // "previous": the period just before (#876: yesterday).
             input.options.periodWindow === "previous"
               ? windows.previous
               : windows.current,
           )
-        : bound;
+        : queried;
       const query = dashboardModelQuery(
         filters,
         values,
@@ -717,21 +881,14 @@ export async function queryDashboardMeasure(
         measureViewWindow(
           input.options.view,
           metadata.dimensions.find(
-            (dimension) => dimension.id === bound.groupBy[0],
+            (dimension) => dimension.id === queried.groupBy[0],
           )?.type,
         ),
         deviceScope,
         slideScope,
-        measureQueryOrder(bound, input.options),
+        measureQueryOrder(queried, input.options),
       );
-      const result = await queryDataModel(
-        savepoint,
-        workspaceId,
-        bound.modelId,
-        query,
-        now,
-        policy,
-      );
+      const result = await run(query, policy);
       if (input.options.view === "bar" || input.options.view === "line") {
         const currencies = new Set(
           result.rows.flatMap((row) =>
@@ -823,12 +980,12 @@ export async function queryDashboardMeasure(
         });
       // A value view with a grouping: its total with the split (#784).
       const totals =
-        input.options.view === "value" && bound.groupBy.length
+        input.options.view === "value" && queried.groupBy.length
           ? measureSplitTotals(
-              release.definition.measures.find(
-                (measure) => measure.id === bound.measureIds[0],
+              definition.measures.find(
+                (measure) => measure.id === queried.measureIds[0],
               ),
-              bound.measureIds[0]!,
+              queried.measureIds[0]!,
               result,
             )
           : undefined;
@@ -1012,11 +1169,63 @@ export async function dashboardDimensionValues(
     throw new DataServiceError("data_model_schema_changed", 409);
   if (field.type === "json")
     throw new DataServiceError("model_dimension_json_unsupported");
-  const labels = dimensionValueLabels(dimension, table, loader.budget);
+  return distinctValues(dimension, table, field, input, loader.budget);
+}
+
+/**
+ * A table field's values for a shared filter's choices (#947): the table
+ * as a table-bound widget reads it (its pinned preparation version, if
+ * any), searched and paged like a model dimension's.
+ */
+export async function dashboardTableValues(
+  tx: Transaction,
+  workspaceId: string,
+  binding: TableBindingRef,
+  fieldId: string,
+  input: { search: string; offset: number; limit: number },
+  now: Date,
+  defaults = DEFAULT_DATA_POLICY,
+) {
+  if (!tableBindingRefKind(binding.ref))
+    throw new DataServiceError("table_binding_source_unsupported");
+  const { policy } = await resolveDataPolicy(tx, workspaceId, defaults);
+  await tx.execute(
+    sql`select set_config('statement_timeout', ${String(policy.queryTimeoutMs ?? 0)}, true)`,
+  );
+  const loader = createTableLoader(
+    tx,
+    workspaceId,
+    now,
+    policy,
+    tableBindingDependencies(binding),
+  );
+  const table = await loader.load(binding.ref);
+  const field = table.fields.find((field) => field.id === fieldId);
+  if (!field) throw new DataServiceError("table_field_not_found", 404);
+  if (field.type === "json")
+    throw new DataServiceError("model_dimension_json_unsupported");
+  return distinctValues(
+    { id: fieldId, name: field.name, datasetId: binding.ref, fieldId },
+    table,
+    field,
+    input,
+    loader.budget,
+  );
+}
+
+/** A dimension's distinct values (and labels), searched, sorted and paged. */
+function distinctValues(
+  dimension: ModelDimension,
+  table: DataTable,
+  field: DataField,
+  input: { search: string; offset: number; limit: number },
+  budget: DataLoader["budget"],
+) {
+  const labels = dimensionValueLabels(dimension, table, budget);
   const unique = new Map<string, { value: unknown; label: string }>(),
     search = input.search.toLowerCase();
   for (const row of table.rows) {
-    loader.budget.tick();
+    budget.tick();
     const value = row[dimension.fieldId] ?? null;
     const label =
       labels.get(dataKey(table.fields, row, [dimension.fieldId])) ??

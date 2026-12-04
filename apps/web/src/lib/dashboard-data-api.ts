@@ -13,6 +13,7 @@ import type {
   CompareFormat,
   CompareMeasureBinding,
   DashboardDataFilter,
+  DashboardFilterMapping,
   DashboardFilterValue,
   ItemsWidgetBinding,
   MeasureWidgetBinding,
@@ -100,16 +101,32 @@ export const readCompareMeasures = (
     { widgets },
   );
 
+/**
+ * A shared filter's choices through one of its mappings: a model's
+ * dimension, or a table's field (#947).
+ */
 export const loadDimensionValues = (
   workspaceId: string,
-  modelId: string,
-  dimensionId: string,
+  mapping: DashboardFilterMapping,
   search: string,
   offset = 0,
 ) =>
-  browserSend(
-    dashboardDimensionValuesResponseSchema,
-    "POST",
-    `/v1/workspaces/${workspaceId}/dashboards/models/${modelId}/dimensions/${dimensionId}/values`,
-    { search, offset, limit: 100 },
-  );
+  "modelId" in mapping
+    ? browserSend(
+        dashboardDimensionValuesResponseSchema,
+        "POST",
+        `/v1/workspaces/${workspaceId}/dashboards/models/${mapping.modelId}/dimensions/${mapping.dimensionId}/values`,
+        { search, offset, limit: 100 },
+      )
+    : browserSend(
+        dashboardDimensionValuesResponseSchema,
+        "POST",
+        `/v1/workspaces/${workspaceId}/dashboards/tables/values`,
+        {
+          table: { ref: mapping.table },
+          fieldId: mapping.fieldId,
+          search,
+          offset,
+          limit: 100,
+        },
+      );

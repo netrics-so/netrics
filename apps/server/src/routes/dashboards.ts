@@ -7,6 +7,7 @@ import { DEFAULT_DATA_POLICY, type DataPolicy } from "@netrics/domain";
 import {
   dashboardDimensionValuesInputSchema,
   dashboardDimensionValuesResponseSchema,
+  dashboardTableValuesInputSchema,
   dashboardDataQuerySchema,
   dashboardDataResponseSchema,
   dashboardMeasurePreviewSchema,
@@ -28,6 +29,7 @@ import {
 } from "../dashboards/freshness.js";
 import {
   dashboardDimensionValues,
+  dashboardTableValues,
   queryDashboardData,
   dashboardProductApps,
   queryDashboardMeasure,
@@ -172,6 +174,49 @@ export function registerDashboardRoutes(
           }
         },
       );
+      scope.post(
+        "/workspaces/:workspaceId/dashboards/tables/values",
+        {
+          schema: routeSchema({
+            summary: "Search a table field's values for a shared filter",
+            tags: ["dashboards"],
+            body: dashboardTableValuesInputSchema,
+            response: dashboardDimensionValuesResponseSchema,
+            errors: [400, 403],
+          }),
+        },
+        async (request, reply) => {
+          const access = await authorize(request, reply, "data:query");
+          if (!access) return;
+          const body = parseBody(
+            dashboardTableValuesInputSchema,
+            request,
+            reply,
+          );
+          if (!body) return;
+          const { table, fieldId, ...page } = body;
+          try {
+            return await withWorkspace(
+              deps.db,
+              { workspaceId: access.workspaceId, userId: access.callerId },
+              (tx) =>
+                dashboardTableValues(
+                  tx,
+                  access.workspaceId,
+                  table,
+                  fieldId,
+                  page,
+                  deps.now?.() ?? new Date(),
+                  deps.policy,
+                ),
+              { isolationLevel: "repeatable read" },
+            );
+          } catch (error) {
+            rethrowWorkspaceGone(error);
+            return sendError(reply, 400, safeDataError(error));
+          }
+        },
+      );
       scope.get(
         "/workspaces/:workspaceId/dashboards/published-models",
         {
@@ -237,7 +282,7 @@ export function registerDashboardRoutes(
         "/workspaces/:workspaceId/dashboards/data/preview",
         {
           schema: routeSchema({
-            summary: "Query unsaved widgets against published models",
+            summary: "Query unsaved widgets against published models or tables",
             tags: ["dashboards"],
             body: dashboardMeasurePreviewSchema,
             response: dashboardDataResponseSchema,

@@ -97,6 +97,27 @@ import Testing
                 == "9,007,199,254,740,993.12 EUR")
         #expect(WidgetDetail.make(widget, now: Date(timeIntervalSince1970: 2_000_000_000))?.items.isEmpty == true)
     }
+    /// A widget bound directly to a table (#947, ADR 0032) as the server sends
+    /// it: positional measure ids, a UUIDv5 model id, no release. Released
+    /// builds decode it like any measure widget.
+    @Test func decodesTableBoundMeasureWidgets() throws {
+        let json =
+            #"{"id":"measure-2","type":"measure","x":0,"y":0,"w":6,"h":4,"label":"Photos per team","measureIds":["v1"],"groupBy":["team"],"options":{"view":"table","limit":20},"data":{"sourceHealth":[],"scope":[],"status":"ok","widgetId":"measure-2","metadata":{"modelId":"5d1f6c3a-0b8e-5f4c-9a1d-2e3f4a5b6c7d","modelName":"Photos","measures":[{"id":"v1","name":"Photos"}],"dimensions":[{"id":"team","name":"team","type":"string"}]},"result":{"rows":[{"dimensions":{"team":"blue"},"measures":{"v1":{"value":3,"type":"integer","status":"ok"}}},{"dimensions":{"team":"red"},"measures":{"v1":{"value":3,"type":"integer","status":"ok"}}}],"totalRows":2,"offset":0,"provenance":[{"datasetId":"8c2f0a6e-1d3b-4e5f-9a7c-0b1d2e3f4a5b","generationId":"generation-1"}],"warnings":[],"receivedAt":null,"expiresAt":null,"releaseId":null,"stale":false},"error":null,"exclusions":[]}}"#
+        let widget = try JSONDecoder().decode(DeviceWidget.self, from: Data(json.utf8))
+        guard case .measure(let ids, let groups, let options, let data) = widget.content else {
+            Issue.record("measure widget")
+            return
+        }
+        #expect(ids == ["v1"])
+        #expect(groups == ["team"])
+        #expect(options.view == "table")
+        #expect(data.metadata?.modelId == "5d1f6c3a-0b8e-5f4c-9a1d-2e3f4a5b6c7d")
+        #expect(data.result?.rows.count == 2)
+        #expect(data.result?.rows[1].dimensions["team"] == .text("red"))
+        #expect(data.result?.rows[1].measures["v1"]?.value == .number(3))
+        let cached = try JSONDecoder().decode(DeviceWidget.self, from: JSONEncoder().encode(widget))
+        #expect(cached == widget)
+    }
     @Test func retainsLabelsPendingInputsAndSourceActionsInOfflinePayloads() throws {
         let json = #"{"sourceHealth":[{"connectionId":"c","name":"Store account","status":"needs_reauthorization","lastSuccessAt":null}],"result":{"pendingSources":["waiting"],"rows":[{"dimensions":{"app":"stable-id"},"dimensionLabels":{"app":"Friendly app"},"measures":{"total":{"value":"1.20","type":"decimal","status":"partial"}}}],"warnings":["data_source_pending"],"provenance":[],"stale":false},"exclusions":[]}"#
         let data = try JSONDecoder().decode(MeasureWidgetData.self, from: Data(json.utf8))

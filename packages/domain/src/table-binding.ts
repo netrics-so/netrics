@@ -12,6 +12,7 @@ import {
   TABLE_MEASURE_OPS,
   TABLE_MEASURE_VALUES_MAX,
   tableMeasureIds,
+  type TableBindingRef,
   type TableMeasureWidgetBinding,
 } from "./dashboard-data.js";
 
@@ -232,7 +233,6 @@ export function tableModelDefinition(
           ? { timeAlignment: "instant" as const }
           : {}),
     }));
-  const preparation = kind === "prepared" ? ref.split(":")[1]! : undefined;
   return {
     definition: {
       version: 1,
@@ -242,11 +242,23 @@ export function tableModelDefinition(
       measures,
     },
     measureIds,
-    dependencies: {
-      prepared:
-        preparation !== undefined && version !== undefined
-          ? { [preparation]: version }
-          : {},
-    },
+    dependencies: tableBindingDependencies(binding.table),
+  };
+}
+
+/**
+ * The dependencies a table binding's loader reads its table with: a
+ * preparation output's pinned version, else none (the latest published
+ * version, the current generation or snapshot).
+ */
+export function tableBindingDependencies(
+  table: Pick<TableBindingRef, "ref" | "version">,
+): { prepared: Record<string, number> } {
+  return {
+    prepared:
+      table.version !== undefined &&
+      tableBindingRefKind(table.ref) === "prepared"
+        ? { [table.ref.split(":")[1]!]: table.version }
+        : {},
   };
 }

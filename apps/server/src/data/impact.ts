@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, or } from "drizzle-orm";
 import {
   compareMeasureBindingSchema,
   dashboardDataFiltersSchema,
@@ -14,6 +14,7 @@ import {
   measureDependencies,
   type SemanticModelDefinition,
   measureQueryBinding,
+  isTableBinding,
 } from "@netrics/domain";
 import { schema, type Transaction } from "@netrics/database";
 
@@ -49,6 +50,20 @@ export interface ImpactGraph {
     measureIds: string[];
   }>;
   filterModels: Array<{ dashboardId: string; modelId: string }>;
+  /**
+   * Measure widgets bound directly to a table (#947), by its data source
+   * id: a preparation output's (`prepared:<id>:<output>`) depend on that
+   * preparation.
+   */
+  tableWidgets?: Array<{
+    id: string;
+    dashboardId: string;
+    type: string;
+    title: string | null;
+    table: string;
+  }>;
+  /** Shared filters mapped to a table's field (#947), by data source id. */
+  filterTables?: Array<{ dashboardId: string; table: string }>;
   dashboards: Array<{ id: string; name: string }>;
   /** non-revoked devices with a dashboard */
   devices: Array<{ id: string; name: string; dashboardId: string }>;
@@ -73,6 +88,11 @@ function stable(value: unknown): string {
       "}"
     );
   return JSON.stringify(value);
+}
+
+/** The preparation a table ref reads, if it is a preparation's output. */
+function tablePreparation(ref: string): string | undefined {
+  return ref.startsWith("prepared:") ? ref.split(":")[1] : undefined;
 }
 
 /** Preparation ids a model definition reads directly. */
@@ -130,9 +150,11 @@ export function collectDataImpact(
   let changedMeasureIds: string[] | null = null;
   /** Affected model id → the measure ids that matter (null: all of them). */
   const affected = new Map<string, Set<string> | null>();
+  /** The preparations a preparation target reaches, itself included. */
+  const reach = new Set<string>();
 
   if (target.kind === "preparation") {
-    const reach = new Set<string>([target.id]);
+    reach.add(target.id);
     const queue = [target.id];
     while (queue.length) {
       const current = queue.shift()!;
@@ -194,12 +216,26 @@ export function collectDataImpact(
     list.push({ id: widget.id, type: widget.type, title: widget.title });
     widgets.set(widget.dashboardId, list);
   }
+  // Widgets bound directly to a preparation's output (#947).
+  const readsReached = (table: string) => {
+    const preparation = tablePreparation(table);
+    return preparation !== undefined && reach.has(preparation);
+  };
+  for (const widget of graph.tableWidgets ?? []) {
+    if (!readsReached(widget.table)) continue;
+    const list = widgets.get(widget.dashboardId) ?? [];
+    list.push({ id: widget.id, type: widget.type, title: widget.title });
+    widgets.set(widget.dashboardId, list);
+  }
   const viaFilter = new Set<string>();
   // A filter mapping reads the model's dimensions, never a measure.
   if (target.kind !== "measure")
     for (const { dashboardId, modelId } of graph.filterModels)
       if (affected.has(modelId) && !widgets.has(dashboardId))
         viaFilter.add(dashboardId);
+  for (const { dashboardId, table } of graph.filterTables ?? [])
+    if (readsReached(table) && !widgets.has(dashboardId))
+      viaFilter.add(dashboardId);
   const dashboards = graph.dashboards
     .filter((d) => widgets.has(d.id) || viaFilter.has(d.id))
     .map((d) => ({
@@ -280,6 +316,13 @@ export function collectDataUsers(
       if (widget.modelId === target.id) bound.add(widget.dashboardId);
     for (const { dashboardId, modelId } of graph.filterModels)
       if (modelId === target.id) bound.add(dashboardId);
+  } else {
+    // A widget or shared filter bound to one of its outputs (#947).
+    for (const { dashboardId, table } of [
+      ...(graph.tableWidgets ?? []),
+      ...(graph.filterTables ?? []),
+    ])
+      if (tablePreparation(table) === target.id) bound.add(dashboardId);
   }
   const dashboards = graph.dashboards
     .filter((d) => bound.has(d.id))
@@ -483,7 +526,13 @@ export async function loadImpactGraph(
       binding: widget.modelBinding,
     })
     .from(widget)
-    .where(and(eq(widget.workspaceId, workspaceId), isNotNull(widget.modelId)));
+    .where(
+      and(
+        eq(widget.workspaceId, workspaceId),
+        // A measure widget bound to a table has no model (#947).
+        or(isNotNull(widget.modelId), eq(widget.type, "measure")),
+      ),
+    );
   const dashboardRows = await tx
     .select({
       id: dashboard.id,
@@ -555,6 +604,33 @@ export async function loadImpactGraph(
               measureIds,
             },
           ]
+        : [];
+    }),
+    tableWidgets: widgetRows.flatMap((row) => {
+      if (row.modelId || row.type !== "measure") return [];
+      const parsed = measureWidgetBindingSchema.safeParse(row.binding);
+      return parsed.success && isTableBinding(parsed.data)
+        ? [
+            {
+              id: row.id,
+              dashboardId: row.dashboardId,
+              type: row.type,
+              title: row.title,
+              table: parsed.data.table.ref,
+            },
+          ]
+        : [];
+    }),
+    filterTables: dashboardRows.flatMap((row) => {
+      const filters = dashboardDataFiltersSchema.safeParse(row.dataFilters);
+      return filters.success
+        ? filters.data.flatMap((filter) =>
+            filter.mappings.flatMap((mapping) =>
+              "table" in mapping
+                ? [{ dashboardId: row.id, table: mapping.table }]
+                : [],
+            ),
+          )
         : [];
     }),
     filterModels: dashboardRows.flatMap((row) => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { SemanticModelDefinition } from "@netrics/domain";
 import {
   collectDataImpact,
+  collectDataUsers,
   mergeDataImpacts,
   redactDataImpact,
   type ImpactGraph,
@@ -146,6 +147,52 @@ const graph: ImpactGraph = {
 };
 
 describe("collectDataImpact", () => {
+  it("counts widgets and filters bound directly to a preparation's output (#947)", () => {
+    const tables: ImpactGraph = {
+      ...graph,
+      widgets: [],
+      filterModels: [],
+      tableWidgets: [
+        {
+          id: W3,
+          dashboardId: D3,
+          type: "measure",
+          title: "Sales table",
+          table: "prepared:" + Q + ":out",
+        },
+        {
+          id: W2,
+          dashboardId: D1,
+          type: "measure",
+          title: "Elsewhere",
+          table: "prepared:" + R + ":out",
+        },
+      ],
+      filterTables: [{ dashboardId: D2, table: "prepared:" + Q + ":out" }],
+    };
+    // P feeds Q, which the widget reads: a dependent through the chain.
+    const impact = collectDataImpact(tables, { kind: "preparation", id: P });
+    expect(
+      impact.dashboards.map((d) => [d.id, d.viaFilter, d.widgets]),
+    ).toEqual([
+      [D2, true, []],
+      [D3, false, [{ id: W3, type: "measure", title: "Sales table" }]],
+    ]);
+    // A model's impact never counts them.
+    expect(
+      collectDataImpact(tables, { kind: "model", id: M1 }).dashboards,
+    ).toEqual([]);
+    // They keep the preparation they read from being deleted.
+    expect(
+      collectDataUsers(tables, { kind: "preparation", id: Q }).dashboards.map(
+        (d) => d.id,
+      ),
+    ).toEqual([D2, D3]);
+    expect(
+      collectDataUsers(tables, { kind: "preparation", id: P }).dashboards,
+    ).toEqual([]);
+  });
+
   it("follows preparations transitively and reports the pinned version", () => {
     const impact = collectDataImpact(graph, { kind: "preparation", id: P });
     expect(impact.preparations).toEqual([{ id: Q, name: "Clean sales" }]);

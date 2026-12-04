@@ -11,6 +11,7 @@ import {
   validateDashboardMeasure,
   safeDataError,
 } from "./data.js";
+import { tableFields } from "./table-measure.js";
 import { scopeProducts } from "./freshness.js";
 import { publishedReleases } from "./model-sources.js";
 import {
@@ -1369,9 +1370,6 @@ async function validateDataBindings(
         return fail(400, "dashboard_filter_mapping_invalid");
       const previous = storedFilters.get(filter.id);
       for (const mapping of filter.mappings) {
-        // Table mappings (#947) are not served yet.
-        if (!("modelId" in mapping))
-          return fail(400, "dashboard_table_binding_unsupported");
         if (
           previous?.type === filter.type &&
           previous.mappings.some(
@@ -1379,12 +1377,18 @@ async function validateDataBindings(
           )
         )
           continue;
-        const model = await publishedModel(tx, workspaceId, mapping.modelId);
-        if (
-          model.metadata.dimensions.find(
-            (dimension) => dimension.id === mapping.dimensionId,
-          )?.type !== filter.type
-        )
+        // A table's field (#947), as its schema declares it.
+        const type =
+          "modelId" in mapping
+            ? (
+                await publishedModel(tx, workspaceId, mapping.modelId)
+              ).metadata.dimensions.find(
+                (dimension) => dimension.id === mapping.dimensionId,
+              )?.type
+            : (await tableFields(tx, workspaceId, { ref: mapping.table })).find(
+                (field) => field.id === mapping.fieldId,
+              )?.type;
+        if (type !== filter.type)
           return fail(400, "dashboard_filter_type_changed");
       }
     }
@@ -1446,6 +1450,7 @@ async function validateDataBindings(
                 binding,
                 options,
                 scope,
+                inputs,
               )
             ).binding;
           } catch (error) {

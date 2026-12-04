@@ -1068,6 +1068,9 @@ export function createDataLoader(
       { graph: PreparationGraph; outputId: string }
     >(seed?.preparedSources),
     views = new Map<string, SourceView>(seed?.views),
+    // A dataset's declared reporting field (ADR 0026 section 4): the date a
+    // table-bound widget's period reads by default (#947).
+    reportingFields = new Map<string, string>(seed?.reportingFields),
     visiting = new Set<string>();
   const dependencies: Dependencies = {
     prepared: { ...(options.dependencies?.prepared ?? {}) },
@@ -1111,6 +1114,7 @@ export function createDataLoader(
     shareable(id)?.set(id, {
       table,
       view: views.get(id)!,
+      reportingField: reportingFields.get(id),
       generationId: generations[id],
       warnings: [
         ...(table.pendingSources?.length ? ["data_source_pending"] : []),
@@ -1136,6 +1140,7 @@ export function createDataLoader(
         historyIncompleteSources.add(id);
       if (shared.generationId) generations[id] = shared.generationId;
       views.set(id, shared.view);
+      if (shared.reportingField) reportingFields.set(id, shared.reportingField);
       bindings[id] = shared.table.fields;
       tables.set(id, shared.table);
       return shared.table;
@@ -1413,6 +1418,8 @@ export function createDataLoader(
           .limit(1);
         if (!version) fail("data_schema_not_found", 409);
         const definition = sourceDatasetSchema.parse(version.definition);
+        if (definition.reportingField)
+          reportingFields.set(id, definition.reportingField);
         const pending: DataTable = {
           fields: definition.fields.map((field) => ({ ...field })),
           rows: [],
@@ -1452,6 +1459,8 @@ export function createDataLoader(
         );
       if (!version) fail("data_schema_not_found", 409);
       const definition = sourceDatasetSchema.parse(version.definition);
+      if (definition.reportingField)
+        reportingFields.set(id, definition.reportingField);
       const recordQuery = tx
         .select()
         .from(schema.dataRecords)
@@ -1534,6 +1543,7 @@ export function createDataLoader(
     tables,
     preparedSources,
     views,
+    reportingFields,
     dependencies,
     generations,
     bindings,
@@ -1551,6 +1561,7 @@ interface LoaderState {
     { graph: PreparationGraph; outputId: string }
   >;
   views: ReadonlyMap<string, SourceView>;
+  reportingFields?: ReadonlyMap<string, string>;
   generations: Readonly<Record<string, string>>;
   bindings: Readonly<Record<string, DataField[]>>;
   warnings: ReadonlySet<string>;
@@ -1563,6 +1574,7 @@ export interface SharedLoads {
     {
       table: DataTable;
       view: SourceView;
+      reportingField?: string | undefined;
       generationId: string | undefined;
       warnings: string[];
     }
@@ -3581,6 +3593,129 @@ export interface DeferredPageAdmission {
   admit?: (tx: Transaction) => Promise<DataModelQueryResult>;
 }
 
+export type DataLoader = ReturnType<typeof createDataLoader>;
+
+/**
+ * One evaluation of a semantic model definition over the inputs `loader`
+ * has loaded: what a published model's query runs, and a table-bound
+ * widget's in-memory model (#947). The result carries the inputs'
+ * received time, expiry and warnings.
+ */
+async function evaluateDefinition(
+  tx: Transaction,
+  workspaceId: string,
+  now: Date,
+  loader: DataLoader,
+  definition: SemanticModelDefinition,
+  query: Omit<ModelQuery, "now">,
+  releaseId: string | null,
+) {
+  const result = querySemanticModel(
+    definition,
+    loader.tables,
+    { ...query, now: now.toISOString() },
+    loader.budget,
+  );
+  const retainedInputs = result.provenance.filter(
+    (source) =>
+      !source.datasetId.startsWith("resources:") &&
+      !source.datasetId.startsWith("prepared:"),
+  );
+  const rawGenerations = retainedInputs
+    .map((source) => source.generationId)
+    .filter((id) => z.uuid().safeParse(id).success);
+  const stamps = rawGenerations.length
+    ? await tx
+        .select({ at: schema.dataGenerations.createdAt })
+        .from(schema.dataGenerations)
+        .where(
+          and(
+            eq(schema.dataGenerations.workspaceId, workspaceId),
+            inArray(schema.dataGenerations.id, rawGenerations),
+          ),
+        )
+    : [];
+  const receivedAt =
+    !result.pendingSources?.length &&
+    stamps.length === retainedInputs.length &&
+    stamps.length
+      ? new Date(
+          Math.min(...stamps.map((stamp) => stamp.at.getTime())),
+        ).toISOString()
+      : null;
+  const expiries = [...loader.tables.values()]
+    .flatMap((table) => (table.expiresAt ? [table.expiresAt] : []))
+    .sort();
+  return {
+    loader,
+    result: {
+      ...result,
+      receivedAt,
+      expiresAt: expiries[0] ?? null,
+      releaseId,
+      stale: false,
+      warnings: [
+        ...new Set(
+          [...loader.warnings]
+            .filter(
+              (warning) =>
+                warning !== "data_source_pending" ||
+                result.pendingSources?.length,
+            )
+            .concat(result.warnings),
+        ),
+      ],
+    },
+  };
+}
+
+/**
+ * A loader for a table-bound widget's table (#947): what a model query's
+ * loader is, with the binding's pinned preparation version as its
+ * dependencies.
+ */
+export function createTableLoader(
+  tx: Transaction,
+  workspaceId: string,
+  now: Date,
+  policy: DataPolicy,
+  dependencies: Dependencies,
+): DataLoader {
+  return createDataLoader(tx, workspaceId, now, {
+    policy,
+    allowPendingResults: true,
+    dependencies,
+  });
+}
+
+/**
+ * Queries a definition the caller supplies instead of a published release:
+ * a table-bound widget's in-memory single-table model (#947, ADR 0032),
+ * over the table `loader` has loaded (`createTableLoader`). Without a
+ * release there are no snapshots, no last-valid fallback (a failure is
+ * returned as is; #995) and no pinned pages.
+ */
+export async function queryDataTable(
+  tx: Transaction,
+  workspaceId: string,
+  loader: DataLoader,
+  definition: SemanticModelDefinition,
+  query: Omit<ModelQuery, "now">,
+  now: Date,
+): Promise<DataModelQueryResult> {
+  return (
+    await evaluateDefinition(
+      tx,
+      workspaceId,
+      now,
+      loader,
+      definition,
+      { ...query, ...(await grainTimeZone(tx, workspaceId, query)) },
+      null,
+    )
+  ).result;
+}
+
 /**
  * Internal query entry for authorized workspace transactions. Pinned paging
  * additionally requires a trusted principal identity, never a request field.
@@ -3710,63 +3845,15 @@ export async function queryDataModel(
         loader,
         definition,
       );
-    const result = querySemanticModel(
-      definition,
-      loader.tables,
-      { ...executionQuery, now: now.toISOString() },
-      loader.budget,
-    );
-    const retainedInputs = result.provenance.filter(
-      (source) =>
-        !source.datasetId.startsWith("resources:") &&
-        !source.datasetId.startsWith("prepared:"),
-    );
-    const rawGenerations = retainedInputs
-      .map((source) => source.generationId)
-      .filter((id) => z.uuid().safeParse(id).success);
-    const stamps = rawGenerations.length
-      ? await tx
-          .select({ at: schema.dataGenerations.createdAt })
-          .from(schema.dataGenerations)
-          .where(
-            and(
-              eq(schema.dataGenerations.workspaceId, workspaceId),
-              inArray(schema.dataGenerations.id, rawGenerations),
-            ),
-          )
-      : [];
-    const receivedAt =
-      !result.pendingSources?.length &&
-      stamps.length === retainedInputs.length &&
-      stamps.length
-        ? new Date(
-            Math.min(...stamps.map((stamp) => stamp.at.getTime())),
-          ).toISOString()
-        : null;
-    const expiries = [...loader.tables.values()]
-      .flatMap((table) => (table.expiresAt ? [table.expiresAt] : []))
-      .sort();
-    return {
+    return evaluateDefinition(
+      tx,
+      workspaceId,
+      now,
       loader,
-      result: {
-        ...result,
-        receivedAt,
-        expiresAt: expiries[0] ?? null,
-        releaseId: release?.id ?? null,
-        stale: false,
-        warnings: [
-          ...new Set(
-            [...loader.warnings]
-              .filter(
-                (warning) =>
-                  warning !== "data_source_pending" ||
-                  result.pendingSources?.length,
-              )
-              .concat(result.warnings),
-          ),
-        ],
-      },
-    };
+      definition,
+      executionQuery,
+      release?.id ?? null,
+    );
   };
   const pageResult = (
     result: Awaited<ReturnType<typeof evaluate>>["result"],

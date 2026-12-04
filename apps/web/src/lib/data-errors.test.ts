@@ -33,6 +33,11 @@ describe("data error keys", () => {
       "interaction",
     );
   });
+  it("says a table-bound widget's field is gone or changed (#947)", () => {
+    expect(dataErrorCodeKey("table_field_changed")).toBe("field");
+    expect(dataErrorCodeKey("table_field_not_found")).toBe("field");
+    expect(dataErrorCodeKey("data_model_schema_changed")).toBe("field");
+  });
   it("says a widget's own period needs a reporting date (#784)", () => {
     expect(dataErrorCodeKey("dashboard_measure_period_unsupported")).toBe(
       "periodUnsupported",

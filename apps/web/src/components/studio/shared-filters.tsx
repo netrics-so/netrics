@@ -12,7 +12,6 @@ import {
   formatDataDate,
   type DashboardDataFilter,
   type DashboardFilterValue,
-  isModelFilterMapping,
 } from "@netrics/domain";
 import { loadDimensionValues } from "@/lib/dashboard-data-api";
 import { enteredValue } from "@/lib/data-editing";
@@ -66,9 +65,8 @@ export function DashboardFilterInput({
   const [labelCache, setLabelCache] = useState<Record<string, string>>({});
   const searchRef = useRef<HTMLInputElement>(null),
     focusSearch = useRef(false);
-  // Values are browsed through a model's dimension; table mappings (#947)
-  // are not browsed yet.
-  const mapping = filter.mappings.find(isModelFilterMapping);
+  const mapping = filter.mappings[0];
+  const mappingKey = JSON.stringify(mapping ?? null);
   // "Browse values" only expands the list (#624); focus then moves to its
   // search field, since the button that had it is gone.
   useEffect(() => {
@@ -79,7 +77,7 @@ export function DashboardFilterInput({
   }, [browse]);
   useEffect(() => {
     setLabelCache({});
-  }, [mapping?.modelId, mapping?.dimensionId]);
+  }, [mappingKey]);
   useEffect(() => {
     if (!browse || !workspaceId || !mapping || filter.mode !== "values") return;
     let alive = true;
@@ -87,13 +85,7 @@ export function DashboardFilterInput({
     setChoicesError(false);
     setChoicesLoading(true);
     const timer = setTimeout(() => {
-      loadDimensionValues(
-        workspaceId,
-        mapping.modelId,
-        mapping.dimensionId,
-        search,
-        offset,
-      )
+      loadDimensionValues(workspaceId, mapping, search, offset)
         .then((response) => {
           if (alive) {
             setChoices(response);
@@ -132,8 +124,7 @@ export function DashboardFilterInput({
   }, [
     browse,
     workspaceId,
-    mapping?.modelId,
-    mapping?.dimensionId,
+    mappingKey,
     filter.mode,
     search,
     offset,
@@ -452,9 +443,8 @@ function CompactFilter({
       setLabels((current) => ({ ...current, ...next })),
     [],
   );
-  // Values are browsed through a model's dimension; table mappings (#947)
-  // are not browsed yet.
-  const mapping = filter.mappings.find(isModelFilterMapping);
+  const mapping = filter.mappings[0];
+  const mappingKey = JSON.stringify(mapping ?? null);
   const selectedKey = JSON.stringify(
     value?.kind === "values" ? value.values : [],
   );
@@ -469,8 +459,7 @@ function CompactFilter({
             if (value === null) return {};
             const response = await loadDimensionValues(
               workspaceId,
-              mapping.modelId,
-              mapping.dimensionId,
+              mapping,
               String(value),
             );
             const index = response.values.findIndex(
@@ -491,13 +480,7 @@ function CompactFilter({
     return () => {
       alive = false;
     };
-  }, [
-    workspaceId,
-    mapping?.modelId,
-    mapping?.dimensionId,
-    selectedKey,
-    receiveLabels,
-  ]);
+  }, [workspaceId, mappingKey, selectedKey, receiveLabels]);
   const label =
     value === null
       ? t("allValues")
