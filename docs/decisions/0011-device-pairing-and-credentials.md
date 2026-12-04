@@ -1,6 +1,8 @@
 # 0011 — Device pairing and credentials
 
-Status: accepted (2026-09-28, milestone 06, #55/#56)
+Status: accepted (2026-09-28, milestone 06, #55/#56). Amended 2026-12-04
+by #992: a retry keeps the earlier successor pair and issues a sibling pair
+(Rotation).
 
 ## Context
 
@@ -54,11 +56,38 @@ them.
 **Rotation.** Each refresh returns a new pair and retires the refresh token
 it was given. TVs lose responses on bad networks, so a retired token may come
 back once more as a retry: within 5 minutes, while none of its successors has
-been used. The retry revokes the unused successors and issues a new pair.
-Any other return of a retired token means someone else holds a copy: every
-token of the device is revoked, the device is marked revoked, and the event
-is audited. The token row is locked during the exchange, so concurrent
-refreshes of one token serialize.
+been used. Any other return of a retired token means someone else holds a
+copy: every token of the device is revoked, the device is marked revoked,
+and the event is audited. The token row is locked during the exchange, so
+concurrent refreshes of one token serialize.
+
+**Sibling pairs** (amended 2026-12-04, #992). A retry issues a sibling
+pair and keeps the earlier successors valid; it no longer revokes them.
+Two browser tabs that share one stored pair (or a closing tab and the next
+one) may both rotate the same refresh token; whichever pair their shared
+storage keeps last must work, or the screen has to pair again. When any
+sibling refresh token is rotated, the other siblings are revoked with their
+access tokens (each access token names the refresh token issued with it),
+so one line of tokens continues. A rotated token has at most five refresh
+tokens (its successor and four siblings); one more retry counts as reuse.
+A sibling revoked this way is refused like any revoked token, without
+revoking the device. Every exchange of a device's tokens, and the
+revocation of all of them, first takes one lock per device (a transaction
+advisory lock on the device id), then reads the presented token again: a
+retry of the parent and the rotation of one of its successors serialize (a
+retry that comes after it is reuse), two siblings rotated at once do not
+deadlock (the second finds itself ended and is refused), and neither does
+a rotation beside the device's revocation. Every statement of the exchange is
+limited to the presented token's workspace and device.
+
+Security: this only widens what was already accepted as a retry (the same
+token, within 5 minutes, before any of its successors was used). Whoever
+could retry could already get a valid pair; before, it was the only live
+one, now the earlier successors stay live beside it until one line is
+rotated and the others end. Their access tokens live an hour at most, as
+any rotated pair's does. Reuse after the window, or after any successor
+was rotated, still revokes the device, and the cap bounds the pairs one
+copied token can mint inside the window.
 
 The application role still cannot touch `principal_tokens`. It issues and
 revokes device tokens through SECURITY DEFINER functions that check the

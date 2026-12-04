@@ -571,12 +571,19 @@ private func hourlyDashboard(_ version: @escaping @Sendable () -> String) -> Han
         r.run()
         #expect(await eventually { r.count(dashboardRoute) == 2 })
         await r.client.refreshNow()
-        let failedAt = r.count(dashboardRoute)
         // Live again within moments (a 5 s backoff, then a held poll), not
-        // after the 10-minute fallback (0.6 s here).
+        // after the 10-minute fallback (0.6 s here). Anchored on the failed
+        // request itself: at 1000× the backoff may be over, and the held
+        // poll sent, before refreshNow() returns (#992).
         #expect(
             await eventually(timeout: .milliseconds(300)) {
-                r.api.callsTo(dashboardRoute).dropFirst(failedAt).contains { $0.query == "wait=25" }
+                let calls = r.api.callsTo(dashboardRoute)
+                guard
+                    let failed = calls.firstIndex(where: {
+                        $0.query == nil && $0.header("if-none-match") == "\"v1\""
+                    })
+                else { return false }
+                return calls[(failed + 1)...].contains { $0.query == "wait=25" }
             })
     }
 

@@ -144,13 +144,12 @@ export function KioskView({ appVersion }: { appVersion: string }) {
             ),
         });
         client.start();
-        return async () => {
+        return () => {
+          // A token rotation under way still completes and stores its
+          // pair (#990); the other tab runs meanwhile (#992).
           client.stop();
           // Nothing of the screen stays in a tab that gave it up.
           setState(INITIAL);
-          // A token rotation under way stores its pair before the other
-          // tab runs (#990).
-          await client.settle();
         };
       },
       (owner) => setTabState(owner ? "owner" : "elsewhere"),

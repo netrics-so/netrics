@@ -93,34 +93,59 @@ rotation under way completes and stores its new pair before it resolves,
 as long as storage still holds the pair it rotated, also after the client
 was stopped (component teardown), and unpair waits for it and revokes with
 the newest pair. A storage that refuses the new pair while still holding
-the old one leaves the new pair in memory. Unpair revokes nothing of an
+the old one, or cannot be read at that moment, leaves the new pair in
+memory; a full storage first gives up the cached payload to make room. A
+later rotation stores its pair over the last one of the pairing that was
+stored, so a reload finds a working pair. Unpair revokes nothing of an
 unrelated pairing it finds in storage meanwhile, and leaves that pairing
-there; it forgets only its own. A
+there; it forgets only its own, checked when it removes it. A
 pairing the browser refused to store lives in memory, and so do its
 rotated pairs. A pairing found in storage that replaced the one rotated is
-adopted, never wiped. A refresh token is presented once: a kiosk that
-remounts joins the rotation under way.
+adopted, never wiped. A kiosk that remounts joins the rotation under way.
+
+**Repeated rotations are safe on the server** (#992, ADR 0011 amended).
+Two tabs, or a closing tab and the next one, may still present the same
+refresh token. Within the 5-minute retry window the server answers the
+repeat with a sibling pair and keeps the earlier one valid, so whichever
+pair the shared storage keeps works; the first sibling rotated ends the
+others. The compare-and-set on storage is a read and a write, not atomic
+across tabs, so the stored pair and the one in memory can be two siblings.
+A pair in storage that this client did not put there is therefore used only
+once the server confirms it: a fresh one is adopted when its access token
+is accepted (`GET /v1/device/me`), a due one is rotated in place of the
+pair in memory, and one the server refuses (a sibling that a rotation
+ended) is never adopted; the client's own new pair is stored over it.
+Only a definitive answer (200 or 401) leads to an adoption or a rotation:
+when the server cannot tell (offline, a timeout, 429, 5xx) before a
+rotation, nothing is rotated, the screen keeps its pair and cached payload
+and asks again after a backoff; after a rotation, the new pair goes on in
+memory. A client that rotated the
+stored pair goes on with that line, so it never presents it again, also
+when storage refuses the new pair.
 
 **One kiosk tab per browser** (owner decision 2026-12-04). A second
 `/kiosk` tab of the same browser does not run: it says that the screen is
 already open in another tab and offers "Use this tab", after which the
 other tab says the same and stops. Only the tab that owns the kiosk runs
-loops, token rotations and dashboard requests, so tabs never rotate the
-device's tokens against each other. Ownership is a record in localStorage
+loops, token rotations and dashboard requests, so tabs do not poll and
+rotate side by side. Ownership is a record in localStorage
 that the owner renews every 2 s; other tabs hear of a takeover through the
 `storage` event and a BroadcastChannel, a record not renewed for 10 s (a
 frozen tab) may be claimed, a tab that stops removes its record (also one
 not yet confirmed, so a React Strict Mode remount runs), and a claim is
 confirmed after 300 ms so two tabs opened at once do not both run; both
-are told the outcome. This works on plain HTTP origins too, where Web
-Locks are not available, so no Web Lock is used.
+are told the outcome. A full storage gives up the cached payload for the
+record, so tabs do not all run (the payload is handed to the screen that
+starts in that tab, so it still shows offline); "Use this tab" does nothing while another
+tab's record can be read but not replaced. This works on plain HTTP origins too, where
+Web Locks are not available, so no Web Lock is used.
 
-A takeover is a handoff: the tab taken from stops its loops, lets a token
-rotation under way finish and store its pair, then writes a release for the
-new tab (in storage and on the channel). The new tab runs once it sees the
-release, or 17 s after the old tab's last heartbeat (longer than a token
-request may take) when that tab is frozen or gone. So the new tab never
-presents a refresh token the old one is rotating.
+A takeover runs the new tab at once and stops the old one (#992). A token
+rotation the old tab had under way still completes and stores its pair if
+storage holds the pair it rotated; the new tab may present the same token
+meanwhile, which the server's sibling rule makes safe. The handoff of
+#990, in which the new tab waited for the old one's rotation or 17 s, is
+gone.
 
 **Postgres LISTEN/NOTIFY as the change feed.** Migration 0100 adds
 `AFTER` row triggers that `pg_notify('netrics_screens', workspace_id)` on

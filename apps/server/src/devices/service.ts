@@ -99,7 +99,8 @@ export const ACCESS_TOKEN_TTL_MS = 60 * 60 * 1000;
 export const REFRESH_TOKEN_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 /**
  * How long a rotated refresh token may come back as a retry (the device
- * lost the response) before it counts as reuse.
+ * lost the response, or two browser tabs rotated it) before it counts as
+ * reuse. A retry issues a sibling pair and keeps the earlier ones (#992).
  */
 export const REFRESH_RETRY_WINDOW_SECONDS = 5 * 60;
 /** Expired pairings and failed approvals are deleted after a day. */
@@ -644,7 +645,8 @@ export function createDeviceService(deps: DeviceServiceDeps) {
 
     /**
      * Exchanges a refresh token for a new pair. A refresh token that comes
-     * back after it was replaced revokes the device (ADR 0011).
+     * back after it was replaced revokes the device, unless it is a retry:
+     * then a sibling pair is issued (ADR 0011, #992).
      */
     async refresh(refreshToken: string): Promise<Result<DeviceCredentials>> {
       const at = now();
