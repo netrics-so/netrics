@@ -205,12 +205,28 @@ test("publishes every draft of an update in order in one step", async ({
       body: JSON.stringify({ error: "data_operation_failed" }),
     }),
   );
+  // Publish waits for the impact (held here): what is published is what
+  // was shown.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const impactRoute = "**/updates/*/impact";
+  await page.route(impactRoute, async (route) => {
+    await held;
+    await route.continue();
+  });
   await page.getByRole("button", { name: u.progress.publishAll }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
-  await dialog
-    .getByRole("button", { name: data.impact.confirm, exact: true })
-    .click();
+  const confirm = dialog.getByRole("button", {
+    name: data.impact.confirm,
+    exact: true,
+  });
+  await expect(dialog.getByText(data.impact.loading)).toBeVisible();
+  await expect(confirm).toBeDisabled();
+  release();
+  await expect(confirm).toBeEnabled();
+  await page.unroute(impactRoute);
+  await confirm.click();
   const publishStep = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: u.steps.publish }) });

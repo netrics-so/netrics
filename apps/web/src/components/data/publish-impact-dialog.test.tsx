@@ -216,3 +216,34 @@ describe("publishAfterConfirmation", () => {
     expect(s.publish).not.toHaveBeenCalled();
   });
 });
+
+describe("publishing only what was shown (#783)", () => {
+  const strict = (
+    impact: DataImpact | "loading" | "failed",
+    locale: "en" | "de" = "en",
+  ) =>
+    renderI18n(
+      <PublishImpactDialog
+        name="the drafts"
+        impact={impact}
+        onConfirm={noop}
+        onCancel={noop}
+        requireImpact
+        onRetry={noop}
+      />,
+      locale,
+    );
+  const publish = (html: string) =>
+    html.slice(html.lastIndexOf("<button", html.indexOf(">Publish</button>")));
+  it("keeps Publish disabled while the impact loads, and retries a failed load", () => {
+    expect(publish(strict("loading"))).toMatch(/^<button[^>]*disabled=""/);
+    const failed = strict("failed");
+    expect(publish(failed)).toMatch(/^<button[^>]*disabled=""/);
+    expect(failed).toContain(">Try again</button>");
+    expect(failed).toContain("so it can’t be published from here yet");
+    expect(publish(strict(impactWithHidden))).not.toMatch(
+      /^<button[^>]*disabled=""/,
+    );
+    expect(strict("failed", "de")).toContain(">Erneut versuchen</button>");
+  });
+});

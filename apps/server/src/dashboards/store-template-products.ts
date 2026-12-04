@@ -257,13 +257,7 @@ export function resolveStoreProducts(input: {
     if (typeof id === "string" && !names.has(id))
       names.set(id, typeof name === "string" ? name : null);
   }
-  const mapped = new Map<string, string>();
-  for (const row of input.mapping) {
-    const key = row.app_key,
-      product = row.product_id;
-    if (typeof key === "string" && typeof product === "string")
-      if (!mapped.has(key)) mapped.set(key, product);
-  }
+  const mapped = mappedProducts(input.mapping);
   const apps = new Map<string, ProductApp>();
   for (const app of input.apps)
     if (input.connectors.has(app.connectionId) && app.appId !== "__unmapped")
@@ -1263,6 +1257,28 @@ const appKeyOf = (app: { connectionId: string; appId: string }) =>
 const text = (value: unknown) => (typeof value === "string" ? value : null);
 
 /**
+ * Each app key's product as the preparations and resolveStoreProducts read
+ * the mapping table: its first row's product id. An app without a row is
+ * its own product (its key), which callers apply.
+ */
+export function mappedProducts(
+  rows: readonly Record<string, unknown>[],
+): Map<string, string> {
+  const products = new Map<string, string>();
+  for (const row of rows) {
+    const key = row.app_key,
+      product = row.product_id;
+    if (
+      typeof key === "string" &&
+      typeof product === "string" &&
+      !products.has(key)
+    )
+      products.set(key, product);
+  }
+  return products;
+}
+
+/**
  * A link change applied to the rows of an install's products and mapping
  * tables (#783), pure. Only the rows it concerns change: the mapping rows
  * of the apps it links (merged into the app's first row, other columns
@@ -1290,13 +1306,7 @@ export function applyLinks(
   mapping: readonly TableRow[];
   productBefore: (appKey: string) => string;
 } {
-  const productOf = new Map<string, string>();
-  for (const row of mappingRows) {
-    const key = text(row.app_key),
-      product = text(row.product_id);
-    if (key !== null && product !== null && !productOf.has(key))
-      productOf.set(key, product);
-  }
+  const productOf = mappedProducts(mappingRows);
   const productBefore = (key: string) => productOf.get(key) ?? key;
   const referenced = (rows: readonly TableRow[]) =>
     new Set(
@@ -1372,7 +1382,14 @@ export function applyLinks(
   }
   for (const [key, product] of linked)
     mapping.push({ ...firstRow.get(key), app_key: key, product_id: product });
-  const after = referenced(mapping);
+  // Referenced after the change as the resolver reads the tables: by a
+  // mapping row, or as the product of an in-scope app without one (its
+  // own key: a Products row may name it).
+  const mappedAfter = mappedProducts(mapping);
+  const after = new Set([
+    ...referenced(mapping),
+    ...[...scope].filter((key) => !mappedAfter.has(key)),
+  ]);
   const made = new Map(
     input.link.map((product) => [product.productId, product.name]),
   );

@@ -120,6 +120,7 @@ export function StoreUpdateReview({
   )?.drafts.filter((draft) => !draft.published);
   const impactConfirmation = useImpactConfirmation(
     t("progress.publishAllName", { count: unpublishedDrafts?.length ?? 0 }),
+    { requireImpact: true },
   );
 
   async function reloadInstall() {
@@ -253,30 +254,19 @@ export function StoreUpdateReview({
     // One read on the server, against one graph, for all the drafts, with
     // the versions it was read for: only those are published.
     let versions: { recordId: string; version: number }[] | null = null;
-    let loading: Promise<unknown> = Promise.resolve();
-    const confirmed = await impactConfirmation.ask(() => {
-      const load = readStoreTemplateDraftsImpact(
+    // Publish is enabled only once the impact and its versions have loaded
+    // (requireImpact): what is published is what was shown.
+    const confirmed = await impactConfirmation.ask(async () => {
+      const read = await readStoreTemplateDraftsImpact(
         workspaceId,
         requestId,
         open.id,
         template,
-      ).then((read) => {
-        versions = read.versions;
-        return { impact: read.impact };
-      });
-      loading = load;
-      return load;
+      );
+      versions = read.versions;
+      return { impact: read.impact };
     });
-    if (!confirmed) return;
-    // Publish stays enabled while the impact loads: confirmed early, the
-    // versions it is read for are still awaited.
-    await loading.catch(() => {});
-    // Nothing confirmed when the impact could not be read: never publish
-    // versions nobody saw.
-    if (versions === null) {
-      setError(t("progress.publishUnconfirmed"));
-      return;
-    }
+    if (!confirmed || versions === null) return;
     setPending("publishAll");
     setProblem(null);
     setError(null);

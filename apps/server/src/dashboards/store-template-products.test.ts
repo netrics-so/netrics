@@ -1360,6 +1360,37 @@ describe(
       ).toMatchObject({ pricing: "auto" });
     });
 
+    it("keeps the Products row of an app that is its own product after an unlink", async () => {
+      const t = await small();
+      const ios = t.ios + ":1";
+      // The owner named iOS Focus's own product, and mapped Play Focus to
+      // it: one product of two apps, keyed by the iOS app.
+      await t.addRows(t.installed.productDatasetId, [
+        { product_id: ios, product_name: "Focus (named)" },
+      ]);
+      await t.addRows(t.installed.mappingDatasetId, [
+        { app_key: t.play + ":com.focus", product_id: ios },
+      ]);
+      const read = await t.service.read(t.by, t.request);
+      expect(read.products.find((p) => p.productId === ios)?.apps).toHaveLength(
+        2,
+      );
+      const unlinked = await t.service.link(t.by, t.request, {
+        tables: read.tables,
+        link: [],
+        unlink: [ios],
+      });
+      // iOS Focus is still that product (its own key): its row stays.
+      expect(await t.table(t.installed.productDatasetId)).toContainEqual({
+        product_id: ios,
+        product_name: "Focus (named)",
+      });
+      expect(unlinked.products.find((p) => p.productId === ios)).toMatchObject({
+        name: "Focus (named)",
+        apps: [expect.objectContaining({ appId: "1" })],
+      });
+    });
+
     it("leaves the app alone while the dashboard on the screens is fixed to it", async () => {
       const t = await small({ appScope: true });
       // The apps change to all of them; the updated copy is not swapped in

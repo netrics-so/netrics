@@ -20,6 +20,9 @@ export const dataEn = {
       viaFilter: "Through a shared filter",
       untitledWidget: "Untitled widget",
       changed: "Changed",
+      failedRequired:
+        "Could not check what uses this, so it can’t be published from here yet. Try again.",
+      retry: "Try again",
       confirm: "Publish",
       cancel: "Cancel",
     },
