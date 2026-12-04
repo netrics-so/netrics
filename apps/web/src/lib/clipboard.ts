@@ -20,6 +20,10 @@ export async function copyText(text: string): Promise<boolean> {
 
 function copyWithCommand(text: string): boolean {
   if (typeof document === "undefined") return false;
+  // Selecting the field moves focus to it, and removing it leaves focus on
+  // the page body: give focus back to the button that asked, so keyboard
+  // users carry on from there.
+  const focused = document.activeElement;
   const field = document.createElement("textarea");
   field.value = text;
   field.setAttribute("readonly", "");
@@ -33,5 +37,6 @@ function copyWithCommand(text: string): boolean {
     return false;
   } finally {
     field.remove();
+    (focused as HTMLElement | null)?.focus?.();
   }
 }

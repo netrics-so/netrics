@@ -167,6 +167,67 @@ function intlLocaleRestrictions() {
   ];
 }
 
+/**
+ * navigator.clipboard needs a secure context, which a self-hosted instance
+ * on plain HTTP is not (#993). Reached as navigator, window.navigator or
+ * globalThis.navigator, read or destructured.
+ */
+const noNavigatorClipboard = {
+  meta: {
+    type: "problem",
+    messages: {
+      clipboard:
+        "navigator.clipboard needs a secure context, which plain-HTTP self-hosting is not (#993). Copy with copyText() from apps/web/src/lib/clipboard.",
+    },
+    schema: [],
+  },
+  create(context) {
+    const unwrap = (node) =>
+      node &&
+      ["TSNonNullExpression", "TSAsExpression", "ChainExpression"].includes(
+        node.type,
+      )
+        ? unwrap(node.expression)
+        : node;
+    const named = (node, computed, name) =>
+      computed
+        ? node.type === "Literal" && node.value === name
+        : node.type === "Identifier" && node.name === name;
+    const isNavigator = (raw) => {
+      const node = unwrap(raw);
+      if (!node) return false;
+      if (node.type === "Identifier") return node.name === "navigator";
+      return (
+        node.type === "MemberExpression" &&
+        named(node.property, node.computed, "navigator")
+      );
+    };
+    return {
+      MemberExpression(node) {
+        if (
+          named(node.property, node.computed, "clipboard") &&
+          isNavigator(node.object)
+        )
+          context.report({ node, messageId: "clipboard" });
+      },
+      VariableDeclarator(node) {
+        if (node.id.type !== "ObjectPattern" || !isNavigator(node.init)) return;
+        for (const property of node.id.properties)
+          if (
+            property.type === "Property" &&
+            named(property.key, property.computed, "clipboard")
+          )
+            context.report({ node: property, messageId: "clipboard" });
+      },
+    };
+  },
+};
+
+const netricsPlugin = {
+  meta: { name: "netrics" },
+  rules: { "no-navigator-clipboard": noNavigatorClipboard },
+};
+
 const layering = [
   ...Object.entries(PACKAGE_LAYERS).map(([name, allowed]) => ({
     files: [`packages/${name}/**/*.{ts,tsx}`],
@@ -276,6 +337,7 @@ const layering = [
       "apps/web/src/proxy.ts",
       "apps/web/src/**/*.test.{ts,tsx}",
     ],
+    plugins: { netrics: netricsPlugin },
     rules: {
       "no-restricted-properties": [
         "error",
@@ -289,13 +351,10 @@ const layering = [
           message:
             "crypto.subtle needs a secure context, which plain-HTTP self-hosting is not (#993). Make ids with randomUuid() from apps/web/src/lib/uuid; hash and sign on the server.",
         },
-        {
-          object: "navigator",
-          property: "clipboard",
-          message:
-            "Needs a secure context, which plain-HTTP self-hosting is not (#993). Copy with copyText() from apps/web/src/lib/clipboard.",
-        },
       ],
+      // no-restricted-properties matches only a plain `navigator` object,
+      // not window.navigator or globalThis.navigator.
+      "netrics/no-navigator-clipboard": "error",
     },
   },
   // Runtime tests exercise the real demo connector as a fixture.

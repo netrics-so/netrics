@@ -169,7 +169,9 @@ describe("secure-context-only browser APIs (#993)", () => {
   const restricted = async (filePath: string, source: string) => {
     const [result] = await eslint.lintText(source, { filePath });
     return (result?.messages ?? []).filter(
-      (message) => message.ruleId === "no-restricted-properties",
+      (message) =>
+        message.ruleId === "no-restricted-properties" ||
+        message.ruleId === "netrics/no-navigator-clipboard",
     );
   };
 
@@ -179,6 +181,11 @@ describe("secure-context-only browser APIs (#993)", () => {
     "export const { randomUUID } = crypto;\n",
     "export const digest = () => window.crypto.subtle;\n",
     'export const copy = () => navigator.clipboard.writeText("x");\n',
+    'export const copy = () => window.navigator.clipboard.writeText("x");\n',
+    'export const copy = () => globalThis.navigator.clipboard.writeText("x");\n',
+    'export const copy = () => navigator?.clipboard?.writeText("x");\n',
+    'export const copy = () => window.navigator["clipboard"];\n',
+    "export const { clipboard } = window.navigator;\n",
   ])("rejects in browser code: %s", async (source) => {
     for (const filePath of [
       "apps/web/src/lib/x.ts",
@@ -205,4 +212,25 @@ describe("secure-context-only browser APIs (#993)", () => {
       ),
     ).toEqual([]);
   });
+
+  it("allows a clipboard that is not the browser's", async () => {
+    expect(
+      await restricted(
+        "apps/web/src/components/x.tsx",
+        "declare const widgets: { clipboard: string | null };\nexport const c = widgets.clipboard;\n",
+      ),
+    ).toEqual([]);
+  });
+
+  it.each(["apps/web/src/lib/clipboard.ts", "apps/web/src/lib/x.test.ts"])(
+    "allows the clipboard where copyText lives and in tests: %s",
+    async (filePath) => {
+      expect(
+        await restricted(
+          filePath,
+          'export const copy = () => window.navigator.clipboard.writeText("x");\n',
+        ),
+      ).toEqual([]);
+    },
+  );
 });
