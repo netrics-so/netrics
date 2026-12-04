@@ -198,6 +198,11 @@ export interface SlideHeaderInfo {
    * refresh where there is room (TV mode, kiosk, Play; not the Studio).
    */
   refresh?: RefreshCycle | null;
+  /**
+   * The screen gets changes as they happen (#789): "live updates" in
+   * place of the countdown, which no longer says when the next one comes.
+   */
+  live?: boolean;
 }
 
 /** True while the browser reports no network (the header's marker). */
@@ -366,14 +371,20 @@ function SlideHeader({
   const wrap = fit.maxNameLines > 1;
   const slideName =
     header.slideName && fit.showSlideName ? header.slideName : null;
+  const shown = {
+    name: header.name,
+    slideName,
+    pageLabel: header.pageLabel ?? null,
+  };
+  const showLive =
+    header.live === true &&
+    !header.offline &&
+    countdownFits(fit, shown, tPlayer("live"));
   const showCountdown =
+    !showLive &&
     header.refresh != null &&
     !header.offline &&
-    countdownFits(
-      fit,
-      { name: header.name, slideName, pageLabel: header.pageLabel ?? null },
-      tPlayer("nextRefresh", { seconds: 88 }),
-    );
+    countdownFits(fit, shown, tPlayer("nextRefresh", { seconds: 88 }));
   return (
     <header
       className="studio-header"
@@ -425,6 +436,14 @@ function SlideHeader({
         className="studio-header-meta"
         style={{ fontSize: u(HEADER_META), gap: u(HEADER_META_GAP) }}
       >
+        {showLive ? (
+          <span
+            className="studio-refresh studio-refresh--live"
+            style={{ fontSize: u(COUNTDOWN_TEXT) }}
+          >
+            {tPlayer("live")}
+          </span>
+        ) : null}
         {showCountdown && header.refresh ? (
           <RefreshCountdownView cycle={header.refresh} />
         ) : null}

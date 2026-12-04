@@ -144,6 +144,8 @@ export const screenEn = {
     /** What a playing screen shows around its slides (ADR 0018, section 5). */
     player: {
       nextRefresh: "next refresh in {seconds} s",
+      /** In place of the countdown when changes arrive as they happen (#789). */
+      live: "live updates",
       position: "{number} / {count}",
       next: "next: {name}",
     },

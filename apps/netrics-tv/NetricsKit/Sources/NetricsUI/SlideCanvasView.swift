@@ -302,8 +302,14 @@ struct SlideHeaderView: View {
         let cycle = RefreshCountdown.cycle(
             updatedAt: state.updatedAt, offline: state.offline, refreshAfterSec: payload.refreshAfterSec, now: now,
             pollingSince: state.pollingSince)
+        // "live updates" instead while the server answers changes at once (#789).
+        let liveText = KitStrings.text(.liveUpdates, env.language)
+        let showLive =
+            RefreshCountdown.showsLive(live: state.live, cycle: cycle)
+            && RefreshCountdown.fits(
+                fit, name: name, slideName: slideName, pageLabel: pageLabel, sample: liveText)
         let showCountdown =
-            cycle != nil
+            !showLive && cycle != nil
             && RefreshCountdown.fits(
                 fit, name: name, slideName: slideName, pageLabel: pageLabel,
                 sample: RefreshCountdown.sample(env.language))
@@ -347,6 +353,13 @@ struct SlideHeaderView: View {
             }
             Spacer(minLength: env.pt(StudioHeaderMetrics.clockSpace))
             HStack(spacing: env.pt(RefreshCountdown.metaGap)) {
+                if showLive {
+                    Text(liveText)
+                        .font(env.font(RefreshCountdown.textSize))
+                        .foregroundStyle(colors.muted)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
                 if showCountdown, let cycle {
                     RefreshCountdownView(since: cycle.since, every: cycle.every, env: env)
                 }

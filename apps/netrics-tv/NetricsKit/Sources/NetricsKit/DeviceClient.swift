@@ -22,6 +22,13 @@ import Foundation
 // how long to wait before the following one. `run()` loops over it with
 // real sleeps; tests call `tick()` with a manual clock.
 //
+// Live (#789, ADR 0031): every dashboard request asks the server to wait
+// for a change (`?wait=`, at most `refreshAfterSec`, so the offline rule
+// keeps its meaning). A server that grants it says so in the `netrics-wait`
+// header and answers as soon as the dashboard changes; the client then asks
+// again at once. Without the header (an older server, or one whose change
+// feed is down) it polls every `refreshAfterSec` as before.
+//
 // Lifecycle (ADR 0021, section 3): `enterBackground()` stops the loop and
 // the heartbeat, with nothing sent until `enterForeground()`. On return the
 // last dashboard is still on screen (an app iOS ended in the background
@@ -67,6 +74,11 @@ public struct DeviceState: Sendable, Equatable {
     /** The latest request failed; the screen shows the last known state. */
     public var offline = false
     public var lastError: String?
+    /**
+     * The server waits for changes and answers them at once (#789): the
+     * header says "live updates" instead of counting down to the next poll.
+     */
+    public var live = false
     public var device: DeviceSummary?
     /** The server's version from its info (#737, shown in the settings); nil until read. */
     public var serverVersion: String?
@@ -114,6 +126,15 @@ public actor DeviceClient {
     public static let backoffMin: Duration = .seconds(5)
     public static let backoffMax: Duration = .seconds(60)
     static let defaultRefreshAfterSeconds = 60
+    /** The longest wait the server grants (`DEVICE_DASHBOARD_MAX_WAIT_SECONDS`, #789). */
+    public static let maxLiveWaitSeconds = 25
+    /** The response header that confirms a wait (`DEVICE_DASHBOARD_WAIT_HEADER`). */
+    static let liveWaitHeader = "netrics-wait"
+    /**
+     * Live: the shortest time from one dashboard request to the next, so a
+     * server that answers a granted wait at once is asked at most this often.
+     */
+    public static let liveMinCycle: TimeInterval = 2
     /** How often the server's dashboard schemas are checked again (an upgraded server). */
     public static let schemaRecheckInterval: TimeInterval = 6 * 60 * 60
     static let maxErrorLength = 500
@@ -549,7 +570,8 @@ public actor DeviceClient {
     // MARK: HTTP
 
     private func send(
-        _ method: String, _ path: String, body: (any Encodable)? = nil, headers: [String: String] = [:]
+        _ method: String, _ path: String, body: (any Encodable)? = nil, headers: [String: String] = [:],
+        timeout: TimeInterval? = nil
     ) async throws -> HTTPResponse {
         let url = server.endpoint(path)
         try server.policy.validate(url)
@@ -560,7 +582,8 @@ public actor DeviceClient {
             data = try JSONEncoder().encode(body)
         }
         allHeaders.merge(headers) { _, new in new }
-        return try await transport.send(HTTPRequest(url: url, method: method, headers: allHeaders, body: data))
+        return try await transport.send(
+            HTTPRequest(url: url, method: method, headers: allHeaders, body: data, timeout: timeout))
     }
 
     private func decode<Value: Decodable>(_ type: Value.Type, _ response: HTTPResponse, _ what: String) throws -> Value {
@@ -773,6 +796,7 @@ public actor DeviceClient {
                 guard at == epoch else { return superseded() }
             }
             let schema = requestSchema()
+            let started = now()
             let conditional = !pollUnconditionally
             let asked = unconditionalGeneration
             var response = try await getDashboard(schema: schema, conditional: conditional)
@@ -794,6 +818,13 @@ public actor DeviceClient {
                 }
             }
             let confirmedAt = now()
+            let live = response.header(Self.liveWaitHeader) != nil
+            // Granted a wait: ask again at once (it answers the next change).
+            func next(_ payload: DashboardPayload) -> Duration {
+                guard live else { return refreshAfter(payload) }
+                let left = Self.liveMinCycle - confirmedAt.timeIntervalSince(started)
+                return .milliseconds(Int((Swift.max(left, 0) * 1000).rounded(.up)))
+            }
             if response.isSuccess || response.status == 304, unconditionalGeneration == asked {
                 // Answered, and no new mismatch came in meanwhile: back to conditional polls.
                 pollUnconditionally = false
@@ -804,10 +835,11 @@ public actor DeviceClient {
                     $0.updatedAt = confirmedAt
                     $0.offline = false
                     $0.lastError = nil
+                    $0.live = live
                 }
                 cache.save(CachedDashboard(etag: etag, payload: payload, updatedAt: confirmedAt))
                 await syncImages(payload, epoch: at)
-                return refreshAfter(payload)
+                return next(payload)
             }
             guard response.isSuccess else { throw HTTPStatusError(status: response.status) }
             // An older server ignores ?schema=2 and answers schema 1: read
@@ -827,9 +859,10 @@ public actor DeviceClient {
                 $0.updatedAt = confirmedAt
                 $0.offline = false
                 $0.lastError = nil
+                $0.live = live
             }
             await syncImages(payload, epoch: at)
-            return refreshAfter(payload)
+            return next(payload)
         } catch TransportError.certificateChanged {
             return block()
         } catch {
@@ -838,9 +871,20 @@ public actor DeviceClient {
             update {
                 $0.offline = true
                 $0.lastError = describe(error)
+                $0.live = false
             }
             return Self.backoff(failures: failures)
         }
+    }
+
+    /**
+     * How long the server may hold a dashboard request (#789): at most its
+     * cap, and at most one refresh, so a held request never looks like a
+     * stalled poll (`PollHealth`).
+     */
+    func liveWaitSeconds() -> Int {
+        let refresh = state.payload.map { $0.refreshAfterSec > 0 ? $0.refreshAfterSec : Self.defaultRefreshAfterSeconds }
+        return Swift.max(0, Swift.min(Self.maxLiveWaitSeconds, refresh ?? Self.defaultRefreshAfterSeconds))
     }
 
     private func getDashboard(schema: Int, conditional: Bool = true) async throws -> HTTPResponse {
@@ -851,10 +895,15 @@ public actor DeviceClient {
         }
         // `features`: what this build draws beyond its schema (#784); older
         // servers ignore it, and builds without it get those widgets simplified.
+        // `wait`: live updates (#789); older servers ignore it and answer at once.
+        let wait = liveWaitSeconds()
         let path =
             schema == 1
-            ? "/v1/device/dashboard" : "/v1/device/dashboard?schema=\(schema)&features=\(Self.dashboardFeatures)"
-        return try await send("GET", path, headers: headers)
+            ? "/v1/device/dashboard?wait=\(wait)"
+            : "/v1/device/dashboard?schema=\(schema)&features=\(Self.dashboardFeatures)&wait=\(wait)"
+        return try await send(
+            "GET", path, headers: headers,
+            timeout: URLSessionTransport.requestTimeout + TimeInterval(wait))
     }
 
     /**

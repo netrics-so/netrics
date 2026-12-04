@@ -90424,7 +90424,7 @@
     },
     "/v1/device/dashboard": {
       "get": {
-        "summary": "The device's dashboard: schema 1 (tiles) by default, schema 2 (slides, widgets, theme, images in the 16:9 layout) with ?schema=2, schema 3 (primary and custom layouts per screen format, device rotation and display mode) with ?schema=3, each when server info lists it; ?features=items adds latest-items widgets and ?features=state state widgets (others get a text in their place); ETags are per schema and features: send If-None-Match with the last ETag to get 304 when nothing changed",
+        "summary": "The device's dashboard: schema 1 (tiles) by default, schema 2 (slides, widgets, theme, images in the 16:9 layout) with ?schema=2, schema 3 (primary and custom layouts per screen format, device rotation and display mode) with ?schema=3, each when server info lists it; ?features=items adds latest-items widgets and ?features=state state widgets (others get a text in their place); ETags are per schema and features: send If-None-Match with the last ETag to get 304 when nothing changed; with ?wait=<seconds> (at most 25) as well, the request waits for a change and answers 200 as soon as there is one, else 304 when the wait ends (live screens): a granted wait is confirmed by the netrics-wait response header",
         "tags": [
           "devices"
         ],
@@ -90449,6 +90449,15 @@
             },
             "in": "query",
             "name": "features",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,4}$"
+            },
+            "in": "query",
+            "name": "wait",
             "required": false
           }
         ],

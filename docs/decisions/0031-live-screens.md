@@ -1,0 +1,127 @@
+# 0031 — Live screens: a waiting payload request woken by Postgres NOTIFY
+
+Status: accepted (2026-12-04;
+[#789](https://github.com/netrics-so/netrics/issues/789), milestone 13.2).
+
+Extends ADR 0007 (device read model), ADR 0011 (device credentials) and
+ADR 0015 section 7 (payload versions and ETags).
+
+## Context
+
+A paired screen (the Apple TV, iPad and iPhone app, the browser kiosk)
+polls `GET /v1/device/dashboard` every `refreshAfterSec` (60 s) with
+`If-None-Match`, and the API keeps a computed payload for up to 30 s
+(`payload-cache.ts`). A Studio save, a reassignment or a finished sync
+therefore reaches the screen after up to a minute and a half. The owner
+wants a change on the screen within a few seconds.
+
+Constraints:
+
+- Released TV builds must keep working, unchanged.
+- The API runs as several replicas behind proxies: Caddy for self-hosters,
+  the hosted service's platform proxy, and the web app's same-origin `/v1`
+  proxy for the browser kiosk. Idle connections are cut after about 30 to
+  60 s on some of them.
+- A screen must never hold a database pool connection while nothing
+  happens; the pool is sized for requests (postgres.js default 10).
+- Tenant isolation stays as it is: every payload is built in the device's
+  workspace transaction (RLS and explicit `workspace_id` predicates), with
+  the device's own credentials.
+- Changes come from every process: the API (Studio, devices, settings),
+  the worker (syncs, dataset generations) and migrations.
+
+## Decision
+
+**A long poll on the existing endpoint.** The device adds `?wait=<seconds>`
+to its usual conditional request. When the `If-None-Match` names the
+current version, the API holds the request for up to `wait` seconds (at
+most 25, `DEVICE_DASHBOARD_MAX_WAIT_SECONDS`), rebuilds the payload when its
+workspace changes, and answers 200 as soon as the version differs, else
+304 when the wait ends. A request whose ETag is not current is answered at
+once, as before. The device asks again at once (at most every 2 s).
+
+**Opt-in, confirmed by a header.** A granted wait is confirmed by the
+response header `netrics-wait: <seconds>`. Without it (a server before
+this change ignores the unknown parameter; a server whose change feed is
+down grants none) the device keeps polling every `refreshAfterSec`. A
+request without `wait`, or with `wait=0`, behaves exactly as before: old
+builds see no difference. No new endpoint, no `DEVICE_API_VERSION` bump,
+no payload schema change.
+
+**The wait never exceeds one refresh.** The device asks for at most
+`refreshAfterSec`, so the screens' offline rule (no confirmed answer for
+two refreshes, #739) keeps its meaning, and at most 25 s, below the idle
+timeouts of common proxies. The device's request timeout grows by the
+wait.
+
+**Postgres LISTEN/NOTIFY as the change feed.** Migration 0100 adds
+`AFTER` row triggers that `pg_notify('netrics_screens', workspace_id)` on
+what a payload is built from:
+
+- dashboards, their slides, widgets, layouts and tiles (every Studio save),
+  themes, images, goals, projects, connections and published data models;
+- devices, only when their assignment, settings, scope, name or revocation
+  change (never the heartbeat and last-seen columns every poll writes);
+- the workspace row (time zone, currency, screen language, deletion);
+- data: a sync's end on `connection_state` (last success, auth state,
+  failures; not the scheduler's planning columns), new dataset
+  generations, and a review hidden or shown.
+
+Bulk data tables (observations, records, pages) carry no trigger: a sync
+writes them and then records its end. Tables the payload build writes
+itself (query snapshots, prepared generations) carry none either, so a
+build never wakes its own waiters. NOTIFY is delivered on commit to every
+listener, whatever process wrote, and identical notifications of one
+transaction are folded into one.
+
+**One LISTEN connection per API process**, outside the request pool
+(`screen-changes.ts`), reconnected with backoff. Each replica listens, so
+each learns of every change. A waiting request holds no pool connection:
+it waits on an in-process promise and takes a pool connection only to
+build the payload, as any poll does. Changes of one workspace within 200
+ms wake its waiters once.
+
+**A notification is a hint.** It carries only a workspace id. The woken
+request rebuilds the payload in the device's workspace transaction under
+its own credentials and answers only when the version changed; a revoked
+device gets 401. A lost notification (the connection dropped) costs a late
+answer, never a wrong one: on every reconnect everything counts as
+changed, and while the listener is down no wait is granted. A forged
+notification can only cause a rebuild.
+
+**The payload memo follows changes.** Each workspace's change count is part
+of the memo's key, so a notified change is never answered from a payload
+computed before it; with several screens on one dashboard the memo still
+computes it once per change.
+
+**Screens say so.** While waits are granted, the header shows "live
+updates" ("Live-Aktualisierung") where it counted down to the next poll.
+
+## Alternatives
+
+- **Server-sent events or WebSockets:** a second transport on every client,
+  proxy configuration for self-hosters (Caddy buffering, idle timeouts),
+  and a stream the old builds cannot use. The long poll needs none of it
+  and reuses the endpoint, ETags and credentials.
+- **A cheap "changed since version X" endpoint** next to the payload: two
+  requests per change instead of one, and a second contract to keep.
+- **In-process events** (an emitter fired by the API's own writes): misses
+  the worker's syncs and every other replica.
+- **App-level `pg_notify` calls** at each write: easy to miss a write
+  path, and any future one; triggers cover every writer, including old API
+  versions during a rollout.
+- **Polling the database for a change counter:** a query per waiting
+  screen per second, the cost the feature should not add.
+
+## Consequences
+
+- Each API process holds one more database connection (the listener).
+  Self-hosters with a tight `max_connections` count one per API replica.
+- Screens send a request about every 25 s instead of every 60 s. Each
+  starts with a build, usually from the memo, and most are held and end in 304. The device request limit (#829) allows this by far.
+- Shutting down ends waiting requests at once (304), so a deploy is not
+  held up by them.
+- New tables a payload reads need a trigger in a migration. Without one,
+  their changes still arrive, as with plain polls: with the workspace's
+  next notified change, or with the next request after the memo expired
+  (within about a minute).

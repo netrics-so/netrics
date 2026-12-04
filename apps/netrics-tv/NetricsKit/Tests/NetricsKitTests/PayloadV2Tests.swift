@@ -184,7 +184,7 @@ import Testing
         await h.start()
         await h.advance(0)
         let request = try #require(h.api.callsTo("GET /v1/device/dashboard").first)
-        #expect(request.query == "schema=2&features=measure_split,items,state")
+        #expect(request.query == "schema=2&features=measure_split,items,state&wait=25")
         let state = await h.state
         #expect(state.dashboardV2?.version == "v2-1")
         #expect(state.dashboard == nil)
@@ -201,7 +201,7 @@ import Testing
         await h.start()
         await h.advance(0)
         let request = try #require(h.api.callsTo("GET /v1/device/dashboard").first)
-        #expect(request.query == nil)
+        #expect(request.query == "wait=25")
         #expect(await h.state.dashboard?.version == "v1")
     }
 
@@ -230,7 +230,7 @@ import Testing
         await h.start()
         await h.advance(60)
         // Schema 1 until the server's info answers; asked again each poll.
-        #expect(h.api.callsTo("GET /v1/device/dashboard").map(\.query) == [nil, nil])
+        #expect(h.api.callsTo("GET /v1/device/dashboard").map(\.query) == ["wait=25", "wait=25"])
         #expect(h.api.callsTo("GET /v1/server").count == 2)
         let state = await h.state
         #expect(state.offline == false)
@@ -249,7 +249,7 @@ import Testing
         await h.start()
         await h.advance(0)
         let request = try #require(h.api.callsTo("GET /v1/device/dashboard").first)
-        #expect(request.query == "schema=2&features=measure_split,items,state")
+        #expect(request.query == "schema=2&features=measure_split,items,state&wait=25")
         #expect(request.header("if-none-match") == "\"v2-1\"")
         #expect(await h.state.dashboardV2?.version == "v2-1")
     }
@@ -268,7 +268,7 @@ import Testing
         let requests = h.api.callsTo("GET /v1/device/dashboard")
         #expect(requests.count == 2)
         // The schema 1 ETag is not offered for schema 2 …
-        #expect(requests[0].query == "schema=2&features=measure_split,items,state")
+        #expect(requests[0].query == "schema=2&features=measure_split,items,state&wait=25")
         #expect(requests[0].header("if-none-match") == nil)
         // … and the schema 2 one is used from then on.
         #expect(requests[1].header("if-none-match") == "\"v2-1\"")
@@ -285,7 +285,7 @@ import Testing
         await h.start()
         await h.advance(60)
         let requests = h.api.callsTo("GET /v1/device/dashboard")
-        #expect(requests.map(\.query) == ["schema=2&features=measure_split,items,state", nil])
+        #expect(requests.map(\.query) == ["schema=2&features=measure_split,items,state&wait=25", "wait=25"])
         #expect(requests[1].header("if-none-match") == "\"v1\"")
         #expect(await h.state.dashboard?.version == "v1")
     }

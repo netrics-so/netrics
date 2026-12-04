@@ -298,6 +298,95 @@ describe("kiosk pairing", () => {
   });
 });
 
+describe("kiosk live updates (#789)", () => {
+  function paired() {
+    return memoryStorage({
+      [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 24 * 3600 * 1000)),
+    });
+  }
+
+  it("asks again as soon as a granted wait ends, and says it is live", async () => {
+    const { storage } = paired();
+    let version = "v1";
+    const api = fakeApi({
+      // The server holds the request for 25 s unless the dashboard changed.
+      "GET /v1/device/dashboard": async (call) => {
+        const headers = { etag: `"${version}"`, "netrics-wait": "25" };
+        if (call.headers.get("if-none-match") !== `"${version}"`) {
+          return json(dashboard(version), { headers });
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25_000));
+        return reply(304, null, headers);
+      },
+    });
+    const kiosk = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kiosk.getState().dashboard?.version).toBe("v1");
+    expect(kiosk.getState().live).toBe(true);
+    const calls = () => api.callsTo("GET /v1/device/dashboard");
+    expect(calls()[0]!.search).toBe("?wait=25");
+
+    // Not a minute later: right away (the minimum cycle), with the ETag.
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(calls()).toHaveLength(2);
+    expect(calls()[1]!.at - T0).toBe(2000);
+    expect(calls()[1]!.headers.get("if-none-match")).toBe('"v1"');
+
+    // The held request ends with 304 after 25 s; the next follows at once.
+    await vi.advanceTimersByTimeAsync(25_001);
+    expect(calls()).toHaveLength(3);
+    // (A timer of 0 ms fires 1 ms later under fake timers.)
+    expect(calls()[2]!.at - T0).toBeLessThanOrEqual(27_001);
+    expect(kiosk.getState().updatedAt).toBe(T0 + 27_000);
+    expect(kiosk.getState().offline).toBe(false);
+
+    // A change answers the next request with the new payload.
+    version = "v2";
+    await vi.advanceTimersByTimeAsync(26_000);
+    expect(kiosk.getState().dashboard?.version).toBe("v2");
+  });
+
+  it("polls every refreshAfterSec when the server does not confirm the wait", async () => {
+    const { storage } = paired();
+    const api = fakeApi({
+      // An older server: it ignores ?wait= and answers at once.
+      "GET /v1/device/dashboard": (call) =>
+        call.headers.get("if-none-match") === '"v1"'
+          ? reply(304, null, { etag: '"v1"' })
+          : json(dashboard("v1"), { headers: { etag: '"v1"' } }),
+    });
+    const kiosk = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(api.callsTo("GET /v1/device/dashboard")).toHaveLength(1);
+    expect(kiosk.getState().live).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(api.callsTo("GET /v1/device/dashboard")).toHaveLength(2);
+  });
+
+  it("waits at most one refresh, and stops being live when a request fails", async () => {
+    const { storage } = paired();
+    let up = true;
+    const api = fakeApi({
+      "GET /v1/device/dashboard": () => {
+        if (!up) throw new TypeError("fetch failed");
+        return json(
+          { ...dashboard("v1"), refreshAfterSec: 10 },
+          { headers: { etag: '"v1"', "netrics-wait": "10" } },
+        );
+      },
+    });
+    const kiosk = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kiosk.getState().live).toBe(true);
+    up = false;
+    await vi.advanceTimersByTimeAsync(2000);
+    const calls = api.callsTo("GET /v1/device/dashboard");
+    expect(calls[1]!.search).toBe("?wait=10");
+    expect(kiosk.getState().live).toBe(false);
+    expect(kiosk.getState().offline).toBe(true);
+  });
+});
+
 describe("kiosk dashboard loop", () => {
   it("sends the ETag and keeps the payload on 304", async () => {
     const { storage } = memoryStorage({
@@ -922,7 +1011,7 @@ describe("kiosk payload schema", () => {
       .map(([input]) => String(input))
       .find((input) => input.startsWith("/v1/device/dashboard"));
     expect(url).toBe(
-      "/v1/device/dashboard?schema=2&features=measure_split,items,state",
+      "/v1/device/dashboard?schema=2&features=measure_split,items,state&wait=25",
     );
     expect(request!.headers.get("authorization")).toBe("Bearer access-a");
     const state = kiosk.getState().dashboard!;
@@ -948,7 +1037,7 @@ describe("kiosk payload schema", () => {
     const kiosk = startWith({ fetch: fetchSpy, storage });
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(urls).toContain("/v1/device/dashboard");
+    expect(urls).toContain("/v1/device/dashboard?wait=25");
     expect(urls.some((url) => url.includes("schema="))).toBe(false);
     const state = kiosk.getState().dashboard!;
     expect(isSlidesDashboard(state)).toBe(false);
@@ -985,7 +1074,7 @@ describe("kiosk payload schema", () => {
     expect(
       urls.filter((url) => url.startsWith("/v1/device/dashboard")),
     ).toEqual([
-      "/v1/device/dashboard?schema=2&features=measure_split,items,state",
+      "/v1/device/dashboard?schema=2&features=measure_split,items,state&wait=25",
     ]);
     // Same schema: the ETag is offered and the screen keeps its slides.
     expect(
@@ -1061,7 +1150,7 @@ describe("kiosk payload schema 3 (#277)", () => {
     const kiosk = startWith({ fetch: api.fetch, storage });
     await vi.advanceTimersByTimeAsync(0);
     expect(dashboardUrls(api)).toEqual([
-      "/v1/device/dashboard?schema=2&features=measure_split,items,state",
+      "/v1/device/dashboard?schema=2&features=measure_split,items,state&wait=25",
     ]);
     expect(isSlidesDashboard(kiosk.getState().dashboard!)).toBe(true);
   });
@@ -1076,7 +1165,7 @@ describe("kiosk payload schema 3 (#277)", () => {
     });
     await vi.advanceTimersByTimeAsync(0);
     expect(dashboardUrls(api)).toEqual([
-      "/v1/device/dashboard?schema=3&features=measure_split,items,state",
+      "/v1/device/dashboard?schema=3&features=measure_split,items,state&wait=25",
     ]);
     const payload = kiosk.getState().dashboard!;
     expect(isFormatsDashboard(payload)).toBe(true);
@@ -1105,7 +1194,7 @@ describe("kiosk payload schema 3 (#277)", () => {
     });
     await vi.advanceTimersByTimeAsync(0);
     expect(dashboardUrls(api)).toEqual([
-      "/v1/device/dashboard?schema=2&features=measure_split,items,state",
+      "/v1/device/dashboard?schema=2&features=measure_split,items,state&wait=25",
     ]);
     expect(isSlidesDashboard(kiosk.getState().dashboard!)).toBe(true);
   });
@@ -1129,7 +1218,7 @@ describe("kiosk payload schema 3 (#277)", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(kiosk.getState().dashboard).toBeNull();
     // Nor is its ETag offered for another schema.
-    expect(dashboardUrls(api)).toEqual(["/v1/device/dashboard"]);
+    expect(dashboardUrls(api)).toEqual(["/v1/device/dashboard?wait=25"]);
     expect(
       api
         .callsTo("GET /v1/device/dashboard")[0]

@@ -57,6 +57,7 @@ import {
   type DeviceRateLimit,
 } from "./routes/device-rate-limit.js";
 import { registerDeviceRoutes } from "./routes/devices.js";
+import type { ScreenChanges } from "./devices/screen-changes.js";
 import { registerImageRoutes } from "./routes/images.js";
 import { registerTemplateRoutes } from "./routes/templates.js";
 import { registerInvitationRoutes } from "./routes/invitations.js";
@@ -94,6 +95,12 @@ export interface AppDeps {
   signedKeys?: SignedKeyProviders;
   /** Tests: capture the app's logs. */
   logger?: FastifyBaseLogger;
+  /**
+   * Changes of workspaces as the database notifies them (#789): payload
+   * requests may wait for one. Ended when the app closes. Without it,
+   * screens poll.
+   */
+  screenChanges?: ScreenChanges;
   /** Reuse of computed device payloads (default 30 s); tests pass 0. */
   devicePayloadCacheMs?: number;
   /** How long a device's item image ids are reused (#810); tests set 0. */
@@ -356,7 +363,16 @@ export async function buildApp(
       ? { itemImagesMs: deps.deviceItemImagesMs }
       : {}),
   });
+  const screenChanges = deps.screenChanges;
+  if (screenChanges) {
+    // Waiting payload requests answer at once instead of holding the
+    // shutdown for up to their wait.
+    app.addHook("preClose", async () => {
+      await screenChanges.close();
+    });
+  }
   registerDeviceRoutes(app, {
+    ...(screenChanges ? { screenChanges } : {}),
     deviceLimiter,
     dataPolicy: config.dataPolicy,
     authService,

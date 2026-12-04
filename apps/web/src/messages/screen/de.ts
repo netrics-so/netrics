@@ -123,6 +123,7 @@ export const screenDe: Catalog<typeof screenEn> = {
     },
     player: {
       nextRefresh: "nächste Aktualisierung in {seconds} s",
+      live: "Live-Aktualisierung",
       position: "{number} / {count}",
       next: "als Nächstes: {name}",
     },

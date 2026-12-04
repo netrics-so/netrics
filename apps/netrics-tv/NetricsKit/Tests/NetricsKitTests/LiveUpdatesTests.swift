@@ -1,0 +1,108 @@
+import Foundation
+import Synchronization
+import Testing
+
+@testable import NetricsKit
+
+// Live screens (#789, ADR 0031): the dashboard request asks the server to
+// wait for a change; a server that grants it (the `netrics-wait` header)
+// is asked again at once, any other every `refreshAfterSec` as before.
+
+@Suite struct LiveUpdatesTests {
+    @Test func asksAgainAtOnceWhenTheServerGrantsAWait() async throws {
+        let version = Mutex("v1")
+        let h = Harness(credentials: { credentialsFor("a", accessExpiresIn: 24 * 3600, clock: $0) }) { clock in
+            [
+                // Holds the request 25 s unless the dashboard changed.
+                "GET /v1/device/dashboard": { call in
+                    let current = version.withLock { $0 }
+                    let headers = ["etag": "\"\(current)\"", "netrics-wait": "25"]
+                    if call.header("if-none-match") != "\"\(current)\"" {
+                        return json(dashboard(current), headers: headers)
+                    }
+                    clock.advance(seconds: 25)
+                    return HTTPResponse(status: 304, headers: headers)
+                }
+            ]
+        }
+        await h.start()
+        await h.advance(0)
+        var state = await h.state
+        #expect(state.dashboard?.version == "v1")
+        #expect(state.live)
+        let first = try #require(h.api.callsTo("GET /v1/device/dashboard").first)
+        #expect(first.query == "wait=25")
+        // The request may be held: the transport waits that much longer.
+        #expect(first.timeout == URLSessionTransport.requestTimeout + 25)
+
+        // Not a minute later: after the minimum cycle, with the ETag.
+        await h.advance(2)
+        var calls = h.api.callsTo("GET /v1/device/dashboard")
+        #expect(calls.map(\.at) == [0, 2])
+        #expect(calls[1].header("if-none-match") == "\"v1\"")
+        // Held until 27 s, then the next one at once.
+        await h.advance(25)
+        calls = h.api.callsTo("GET /v1/device/dashboard")
+        #expect(calls.map(\.at).prefix(3) == [0, 2, 27])
+        state = await h.state
+        #expect(!state.offline)
+        #expect(state.live)
+
+        version.withLock { $0 = "v2" }
+        await h.advance(30)
+        #expect(await h.state.dashboard?.version == "v2")
+    }
+
+    @Test func pollsEveryRefreshWhenTheServerDoesNotConfirmTheWait() async {
+        // An older server: it ignores ?wait= and answers at once.
+        let h = Harness(credentials: { credentialsFor("a", accessExpiresIn: 24 * 3600, clock: $0) }) { _ in
+            [
+                "GET /v1/device/dashboard": { call in
+                    call.header("if-none-match") == "\"v1\""
+                        ? HTTPResponse(status: 304, headers: ["etag": "\"v1\""])
+                        : json(dashboard("v1"), headers: ["etag": "\"v1\""])
+                }
+            ]
+        }
+        await h.start()
+        await h.advance(59)
+        #expect(h.api.callsTo("GET /v1/device/dashboard").count == 1)
+        #expect(await !h.state.live)
+        await h.advance(1)
+        #expect(h.api.callsTo("GET /v1/device/dashboard").map(\.at) == [0, 60])
+    }
+
+    @Test func waitsAtMostOneRefreshAndStopsBeingLiveOnAFailure() async {
+        let up = Mutex(true)
+        let h = Harness(credentials: { credentialsFor("a", accessExpiresIn: 24 * 3600, clock: $0) }) { _ in
+            [
+                "GET /v1/device/dashboard": { _ in
+                    guard up.withLock({ $0 }) else { throw TransportError.unreachable("fetch failed") }
+                    var payload = dashboard("v1")
+                    payload.refreshAfterSec = 10
+                    return json(payload, headers: ["etag": "\"v1\"", "netrics-wait": "10"])
+                }
+            ]
+        }
+        await h.start()
+        await h.advance(0)
+        #expect(await h.state.live)
+        up.withLock { $0 = false }
+        await h.advance(2)
+        let calls = h.api.callsTo("GET /v1/device/dashboard")
+        #expect(calls[1].query == "wait=10")
+        #expect(calls[1].timeout == URLSessionTransport.requestTimeout + 10)
+        let state = await h.state
+        #expect(!state.live)
+        #expect(state.offline)
+    }
+
+    @Test func saysLiveUpdatesOnlyWhileTheCountdownWouldShow() {
+        let cycle = RefreshCountdown.cycle(updatedAt: T0, offline: false, refreshAfterSec: 60)
+        #expect(RefreshCountdown.showsLive(live: true, cycle: cycle))
+        #expect(!RefreshCountdown.showsLive(live: false, cycle: cycle))
+        #expect(!RefreshCountdown.showsLive(live: true, cycle: nil))
+        #expect(KitStrings.text(.liveUpdates, .en) == "live updates")
+        #expect(KitStrings.text(.liveUpdates, .de) == "Live-Aktualisierung")
+    }
+}

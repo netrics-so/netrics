@@ -34,6 +34,8 @@ struct Call: Sendable {
     var body: Data?
     /** Seconds since T0. */
     var at: TimeInterval
+    /** The request's own timeout, when it sets one (#789). */
+    var timeout: TimeInterval? = nil
 
     func header(_ name: String) -> String? {
         headers.first { $0.key.lowercased() == name.lowercased() }?.value
@@ -71,7 +73,7 @@ final class FakeAPI: HTTPTransport {
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         let call = Call(
             method: request.method, path: request.url.path(), query: request.url.query(), headers: request.headers,
-            body: request.body, at: clock.now.timeIntervalSince(T0))
+            body: request.body, at: clock.now.timeIntervalSince(T0), timeout: request.timeout)
         recorded.withLock { $0.append(call) }
         guard let handler = routes.withLock({ $0["\(call.method) \(call.path)"] }) else {
             throw TransportError.unreachable("no route \(call.method) \(call.path)")

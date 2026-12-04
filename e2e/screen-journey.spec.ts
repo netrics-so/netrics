@@ -86,6 +86,14 @@ test("a paired browser screen plays offline and changes only on publish or swap"
   try {
     const kiosk = await kioskContext.newPage();
     await kiosk.clock.install();
+    // This journey drives the plain poll: its requests go without `wait`,
+    // as from a client that does not ask for live updates (#789; the live
+    // path is live-screen-journey), so the API answers them at once.
+    await kiosk.route("**/v1/device/dashboard*", (route) => {
+      const url = new URL(route.request().url());
+      url.searchParams.delete("wait");
+      return route.continue({ url: url.toString() });
+    });
     await kiosk.goto("/kiosk");
     const code = (await kiosk.getByLabel(k.pairingCode).textContent())!.trim();
 

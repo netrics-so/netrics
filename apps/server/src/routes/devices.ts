@@ -5,7 +5,9 @@ import { deviceFeatures } from "../devices/measure-compat.js";
 
 import {
   DEVICE_API_VERSION,
+  DEVICE_DASHBOARD_MAX_WAIT_SECONDS,
   DEVICE_DASHBOARD_SCHEMAS,
+  DEVICE_DASHBOARD_WAIT_HEADER,
   approveDeviceRequestSchema,
   createPairingRequestSchema,
   createPairingResponseSchema,
@@ -31,6 +33,7 @@ import { can, type Locale, type WorkspaceAction } from "@netrics/domain";
 
 import type { AuthService } from "../auth/index.js";
 import type { CredentialKeyring } from "../credentials.js";
+import type { ScreenChanges } from "../devices/screen-changes.js";
 import { createDeviceService, type Result } from "../devices/service.js";
 import {
   parseBody,
@@ -64,6 +67,11 @@ export interface DeviceRouteDeps {
   registry?: FreshnessManifests;
   /** The device API's request limit, shared with the image routes (#829). */
   deviceLimiter?: DeviceRateLimiter;
+  /**
+   * Changes of workspaces as the database notifies them (#789): without
+   * it, payload requests never wait.
+   */
+  screenChanges?: ScreenChanges;
 }
 
 const deviceParamsSchema = z.object({ deviceId: z.uuid() });
@@ -96,7 +104,13 @@ export function registerDeviceRoutes(
     db: deps.db,
     ...(deps.deviceLimiter ? { limiter: deps.deviceLimiter } : {}),
   });
-  const devices = createDeviceService(deps);
+  const changes = deps.screenChanges;
+  const devices = createDeviceService({
+    ...deps,
+    ...(changes
+      ? { changeGeneration: (id: string) => changes.generation(id) }
+      : {}),
+  });
 
   async function authorize(
     request: FastifyRequest,
@@ -265,7 +279,11 @@ export function registerDeviceRoutes(
               "latest-items widgets and ?features=state state widgets " +
               "(others get a text in their place); " +
               "ETags are per schema and features: send If-None-Match with " +
-              "the last ETag to get 304 when nothing changed",
+              "the last ETag to get 304 when nothing changed; with " +
+              "?wait=<seconds> (at most 25) as well, the request waits for " +
+              "a change and answers 200 as soon as there is one, else 304 " +
+              "when the wait ends (live screens): a granted wait is " +
+              "confirmed by the netrics-wait response header",
             tags: ["devices"],
             querystring: deviceDashboardQuerySchema,
             response: z.union([
@@ -281,17 +299,61 @@ export function registerDeviceRoutes(
           const query = deviceDashboardQuerySchema.parse(request.query);
           const schema =
             query.schema === "3" ? 3 : query.schema === "2" ? 2 : 1;
-          const dashboard = unwrap(
-            await devices.dashboard(
-              request.device!,
-              request.log,
-              schema,
-              deviceFeatures(query.features),
-            ),
-            reply,
+          const features = deviceFeatures(query.features);
+          const principal = request.device!;
+          const build = () =>
+            devices.dashboard(principal, request.log, schema, features);
+          // Live screens (#789): granted only while changes reach this
+          // process; otherwise the device polls as before.
+          const waitSeconds = Math.min(
+            Number(query.wait ?? 0),
+            DEVICE_DASHBOARD_MAX_WAIT_SECONDS,
           );
+          const waiting = waitSeconds > 0 && changes?.isLive() === true;
+          // Taken before the build: a change during it is not missed.
+          let since = changes?.generation(principal.workspaceId) ?? "";
+          let dashboard = unwrap(await build(), reply);
           if (!dashboard) {
             return;
+          }
+          if (waiting && changes) {
+            void reply.header(
+              DEVICE_DASHBOARD_WAIT_HEADER,
+              String(waitSeconds),
+            );
+            const deadline = Date.now() + waitSeconds * 1000;
+            // A client that goes away ends its wait.
+            const gone = new AbortController();
+            const onClose = () => gone.abort();
+            reply.raw.once("close", onClose);
+            try {
+              while (
+                matchesEtag(
+                  request.headers["if-none-match"],
+                  `"${dashboard.version}"`,
+                )
+              ) {
+                const left = deadline - Date.now();
+                if (left <= 0) break;
+                const outcome = await changes.wait(
+                  principal.workspaceId,
+                  since,
+                  left,
+                  gone.signal,
+                );
+                if (outcome !== "changed") break;
+                // No pool connection was held while waiting; the rebuild
+                // takes one as any poll does (the device's workspace, RLS).
+                since = changes.generation(principal.workspaceId);
+                const next = unwrap(await build(), reply);
+                if (!next) {
+                  return;
+                }
+                dashboard = next;
+              }
+            } finally {
+              reply.raw.removeListener("close", onClose);
+            }
           }
           const etag = `"${dashboard.version}"`;
           // Private data: caches must ask again every time.
