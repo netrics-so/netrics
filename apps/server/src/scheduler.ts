@@ -78,7 +78,8 @@ export interface SchedulerTickResult {
  *
  * Runs as netrics_scheduler and reads ONLY connection_state (the scheduler
  * role has no grant on connections; poll_interval_seconds is denormalized
- * onto connection_state at connection-creation time).
+ * onto connection_state at connection-creation time and whenever the
+ * connection's sync interval changes, #962).
  */
 export async function runSchedulerTick(
   schedulerDb: Database,

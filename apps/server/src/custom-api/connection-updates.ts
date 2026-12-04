@@ -682,7 +682,9 @@ export function createCustomApiConnectionUpdateService(deps: {
             await deleteConnectionOAuth(tx, actor.workspaceId, connectionId);
           }
 
+          // A connection with an interval of its own (#962) keeps it.
           const scheduleChanged =
+            existing.row.syncIntervalSeconds === null &&
             from.defaults.refreshMinutes !== to.defaults.refreshMinutes;
           await tx
             .update(schema.connections)
@@ -772,6 +774,7 @@ export function createCustomApiConnectionUpdateService(deps: {
               updated!,
               null,
               actor.locale,
+              deps.limits.minRefreshMinutes,
             ),
           };
         },

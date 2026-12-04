@@ -1,5 +1,7 @@
 import { and, desc, eq, gte, inArray, lte, max, ne, sql } from "drizzle-orm";
 
+import { nextDueAfterIntervalChange } from "@netrics/domain";
+
 import type { Transaction } from "./context.js";
 import * as schema from "./schema.js";
 import { projectFilterSql, type ProjectFilter } from "./project-filter.js";
@@ -263,6 +265,11 @@ export interface NewConnection {
   /** Initial poll interval (the connector's minimum refresh interval). */
   pollIntervalSeconds: number;
   /**
+   * The interval chosen at creation (#962), stored as the connection's own:
+   * it then stays when the default changes. Absent follows the default.
+   */
+  syncIntervalSeconds?: number | null;
+  /**
    * A connection created by an OAuth callback that still needs its config
    * (ADR 0012): not scheduled until setup is finished.
    */
@@ -307,6 +314,7 @@ export async function insertConnection(
       projectId: input.projectId,
       setupPending: input.setupPending ?? false,
       status: input.status ?? "active",
+      syncIntervalSeconds: input.syncIntervalSeconds ?? null,
       ...(input.customApi
         ? {
             customApiDefinitionVersionId: input.customApi.definitionVersionId,
@@ -369,6 +377,8 @@ export interface ConnectionChanges {
   projectId?: string | null;
   /** A custom-api connection's environment (milestone 13). */
   customApiEnvironmentId?: string;
+  /** The connection's own sync interval (#962); null follows the default. */
+  syncIntervalSeconds?: number | null;
 }
 
 /**
@@ -444,6 +454,42 @@ export async function resetConnectionAuth(
       consecutiveFailures: 0,
       ...(options.schedule === false ? {} : { nextDueAt: new Date() }),
     })
+    .where(stateScope(workspaceId, connectionId))
+    .returning();
+  return state ?? null;
+}
+
+/**
+ * Sets the connection's effective sync interval (#962) and moves its next
+ * sync with it (nextDueAfterIntervalChange). The state row is locked
+ * first, so a scheduler tick that advances next_due_at meanwhile is
+ * either before (and seen) or after (and plans with the new interval).
+ * Returns the state, or null without one.
+ */
+export async function setConnectionPollInterval(
+  tx: Transaction,
+  workspaceId: string,
+  connectionId: string,
+  seconds: number,
+  now: Date = new Date(),
+): Promise<ConnectionStateRow | null> {
+  const [current] = await tx
+    .select()
+    .from(schema.connectionState)
+    .where(stateScope(workspaceId, connectionId))
+    .for("update");
+  if (!current) return null;
+  if (current.pollIntervalSeconds === seconds) return current;
+  const nextDueAt = nextDueAfterIntervalChange({
+    now,
+    nextDueAt: current.nextDueAt,
+    lastSuccessAt: current.lastSuccessAt,
+    oldSeconds: current.pollIntervalSeconds,
+    newSeconds: seconds,
+  });
+  const [state] = await tx
+    .update(schema.connectionState)
+    .set({ pollIntervalSeconds: seconds, nextDueAt })
     .where(stateScope(workspaceId, connectionId))
     .returning();
   return state ?? null;

@@ -347,7 +347,9 @@ export const workspaceEn = {
       consecutiveFailures: "Consecutive failures",
       lastSuccess: "Last success",
       nextSync: "Next sync due",
-      pollInterval: "Poll interval",
+      pollInterval: "Sync interval",
+      intervalDefault: "{interval} (default)",
+      intervalChosen: "{interval} (set for this connection)",
       providerAccount: "{provider} account",
       connectedAs: "Connected as {email}",
       connected: "Connected",
@@ -748,6 +750,21 @@ export const workspaceEn = {
       failedReadOnly:
         "The history is incomplete: the last attempt to load it did not finish, so earlier days may be missing.",
       availableAgain: "History can be reloaded again {when}.",
+    },
+    syncInterval: {
+      title: "Sync interval",
+      intro:
+        "How often netrics checks this connection for new data. A shorter interval brings new numbers sooner and uses more of the provider’s request limit.",
+      label: "Sync every",
+      defaultOption: "Default ({interval})",
+      customOption: "Custom",
+      minutes: "Minutes",
+      bounds: "Between {min} and {max}.",
+      save: "Save sync interval",
+      saved: "Saved. Next sync due: {next}.",
+      tooShort: "This connection syncs every {min} at the most.",
+      tooLong: "The longest interval is {max}.",
+      wholeMinutes: "Enter whole minutes.",
     },
     retention: {
       title: "Data retention",

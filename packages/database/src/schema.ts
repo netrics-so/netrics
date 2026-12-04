@@ -513,6 +513,11 @@ export const connections = pgTable(
     // connection runs (milestone 13); both null for bundled connectors.
     customApiDefinitionVersionId: uuid("custom_api_definition_version_id"),
     customApiEnvironmentId: text("custom_api_environment_id"),
+    // The sync interval a person chose for this connection (#962), in
+    // seconds; null follows the connector's default (a custom API's
+    // definition). The effective value is denormalized onto
+    // connection_state.poll_interval_seconds, which the scheduler reads.
+    syncIntervalSeconds: integer("sync_interval_seconds"),
     // 'draft': a custom API builder's test connection (milestone 13, #806):
     // never scheduled, hidden from every connection path, no pin, deleted by
     // prune_draft_connections 24 hours after it was last touched.
@@ -555,6 +560,10 @@ export const connections = pgTable(
     check(
       "connections_custom_api_pin",
       sql`case when ${table.status} = 'draft' then ${table.customApiDefinitionVersionId} is null and ${table.customApiEnvironmentId} is null else (${table.connectorId} = 'custom-api') = (${table.customApiDefinitionVersionId} is not null) and (${table.customApiDefinitionVersionId} is null) = (${table.customApiEnvironmentId} is null) end`,
+    ),
+    check(
+      "connections_sync_interval_positive",
+      sql`${table.syncIntervalSeconds} is null or ${table.syncIntervalSeconds} > 0`,
     ),
     check(
       "connections_status_valid",
@@ -604,8 +613,9 @@ export const connectionState = pgTable(
     lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
     nextDueAt: timestamp("next_due_at", { withTimezone: true }),
     // Denormalized from the connector manifest's minRefreshIntervalSeconds by
-    // the API at connection-creation time: the scheduler plans due syncs from
-    // connection_state alone (it has no grant on connections, so manifest
+    // the API at connection-creation time, or the connection's own interval
+    // (connections.sync_interval_seconds, #962): the scheduler plans due
+    // syncs from connection_state alone (it has no grant on connections, so manifest
     // lookups are impossible by design). See migration 0006.
     pollIntervalSeconds: integer("poll_interval_seconds")
       .notNull()

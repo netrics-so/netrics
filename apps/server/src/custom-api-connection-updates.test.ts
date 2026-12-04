@@ -364,6 +364,34 @@ describe("custom API connection updates", () => {
     );
   });
 
+  it("keeps an interval chosen for the connection when the definition's changes (#962)", async () => {
+    const definition = await define(doc("bearer"));
+    const chosen = await connect(definition.id, LOGINS.bearer);
+    const following = await connect(definition.id, LOGINS.bearer);
+    const patched = await t.call("PATCH", ws(`/connections/${chosen}`), owner, {
+      syncIntervalSeconds: 1800,
+    });
+    expect(patched.statusCode, patched.body).toBe(200);
+    const next = withField(doc("bearer"));
+    await save(definition.id, {
+      ...next,
+      defaults: { ...next.defaults, refreshMinutes: 240 },
+    });
+    const kept = await applied(chosen, await plan(chosen));
+    expect(kept.state.pollIntervalSeconds).toBe(1800);
+    expect(kept.syncInterval).toMatchObject({
+      chosenSeconds: 1800,
+      defaultSeconds: 240 * 60,
+    });
+    const moved = await applied(following, await plan(following));
+    expect(moved.state.pollIntervalSeconds).toBe(240 * 60);
+    expect(moved.syncInterval).toMatchObject({
+      chosenSeconds: null,
+      defaultSeconds: 240 * 60,
+      minSeconds: 15 * 60,
+    });
+  });
+
   it("lists the issues of a malformed apply body (#834 review)", async () => {
     const definition = await define(doc("bearer"));
     const id = await connect(definition.id, LOGINS.bearer);

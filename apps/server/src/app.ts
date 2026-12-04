@@ -285,6 +285,7 @@ export async function buildApp(
   const connectorCallDeps = {
     customApiPrivateHosts: config.customApiPrivateHosts,
     connectorPrivateHosts: config.connectorPrivateHosts,
+    customApiMinRefreshMinutes: config.customApi.minRefreshMinutes,
     ...(deps.executeOptions ? { executeOptions: deps.executeOptions } : {}),
   };
   const iconConnections = createConnectionService({

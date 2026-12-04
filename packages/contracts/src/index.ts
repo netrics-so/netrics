@@ -1216,6 +1216,23 @@ export const signedKeyPairResponseSchema = z.object({
 });
 export type SignedKeyPairResponse = z.infer<typeof signedKeyPairResponseSchema>;
 
+/**
+ * What a connection's sync interval may be (#962), in seconds: never below
+ * the connector's minimum nor the instance minimum (custom APIs), at most
+ * 7 days.
+ */
+export const connectionSyncIntervalSchema = z.object({
+  /** The interval chosen for this connection; null follows the default. */
+  chosenSeconds: z.number().int().positive().nullable(),
+  /** The connector's (a custom API's definition) interval. */
+  defaultSeconds: z.number().int().positive(),
+  minSeconds: z.number().int().positive(),
+  maxSeconds: z.number().int().positive(),
+});
+export type ConnectionSyncInterval = z.infer<
+  typeof connectionSyncIntervalSchema
+>;
+
 export const connectionDetailSchema = connectionSchema.extend({
   config: connectionConfigSchema,
   /** The stored signed key's non-secret fields; null for other connections. */
@@ -1225,6 +1242,12 @@ export const connectionDetailSchema = connectionSchema.extend({
    * bundled connectors and when its definition cannot be read.
    */
   customApiRequests: z.array(connectionCustomApiRequestSchema).nullable(),
+  /**
+   * The connection's sync interval (#962): the effective one is
+   * state.pollIntervalSeconds. Absent from an API deployed before its web
+   * app.
+   */
+  syncInterval: connectionSyncIntervalSchema.optional(),
 });
 export type ConnectionDetail = z.infer<typeof connectionDetailSchema>;
 
@@ -1447,6 +1470,15 @@ export const updateConnectionRequestSchema = z.object({
    * definition has any).
    */
   customApiEnvironmentId: z.string().min(1).max(40).optional(),
+  /**
+   * The connection's sync interval in seconds (#962); null returns to the
+   * connector's default. 400 sync_interval_too_short below the connector's
+   * or the instance minimum (connection.syncInterval.minSeconds),
+   * sync_interval_too_long above its maximum. The next sync moves with it:
+   * a shorter interval brings it in (due now at the earliest, one sync), a
+   * longer one pushes it out.
+   */
+  syncIntervalSeconds: z.number().int().positive().nullable().optional(),
   /**
    * Custom API connections: the values of every secret variable (input
    * only). Required with a new environment when the definition has secret

@@ -19,6 +19,7 @@ import { AppStoreReviewsPanel } from "./app-store-reviews-panel";
 import { AddAdAccountPanel } from "./add-ad-account-panel";
 import { SignedKeyPanel } from "./signed-key-panel";
 import { RetentionSettings } from "./retention-settings";
+import { SyncIntervalSettings } from "./sync-interval-settings";
 import { ConnectionProject } from "./connection-project";
 import { ConnectionFreshness } from "./connection-freshness";
 import { ConnectionItemImages } from "./connection-item-images";
@@ -90,6 +91,7 @@ export default async function ConnectionDetailPage({
   const ads = await getT("connections.appleAds");
   const health = await getT("health");
   const retentionT = await getT("connections.retention");
+  const syncIntervalT = await getT("connections.syncInterval");
   const historyT = await getT("connections.history");
   const loginT = await getT("customApi.connectionLogin");
   const updateT = await getT("customApi.update");
@@ -418,8 +420,20 @@ export default async function ConnectionDetailPage({
         </div>
         <div className="row">
           <span className="label">{t("pollInterval")}</span>
-          <span className="value">
-            {intervalLabel(connection.state.pollIntervalSeconds, locale)}
+          <span className="value" data-testid="sync-interval-value">
+            {connection.syncInterval
+              ? t(
+                  connection.syncInterval.chosenSeconds === null
+                    ? "intervalDefault"
+                    : "intervalChosen",
+                  {
+                    interval: intervalLabel(
+                      connection.state.pollIntervalSeconds,
+                      locale,
+                    ),
+                  },
+                )
+              : intervalLabel(connection.state.pollIntervalSeconds, locale)}
           </span>
         </div>
         {oauth ? (
@@ -706,6 +720,17 @@ export default async function ConnectionDetailPage({
       !storeConnection &&
       !searchConsole ? (
         <SyncedProjectsReadOnly selection={detail.resourceSelection} />
+      ) : null}
+
+      {canUpdate && !connection.setupPending && connection.syncInterval ? (
+        <div className="card" id="sync-interval">
+          <h2>{syncIntervalT("title")}</h2>
+          <SyncIntervalSettings
+            workspaceId={workspaceId}
+            connectionId={connection.id}
+            syncInterval={connection.syncInterval}
+          />
+        </div>
       ) : null}
 
       {retention ? (

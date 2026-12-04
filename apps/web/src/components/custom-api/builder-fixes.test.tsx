@@ -330,6 +330,8 @@ describe("custom API builder review fixes", () => {
       config: { account_id: "42" },
       projectId: null,
       credentials: { clientId: "c2", clientSecret: "secret-2" },
+      // The interval as the form has it now (#962): here the default.
+      syncIntervalSeconds: null,
     });
   });
 

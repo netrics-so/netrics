@@ -435,6 +435,9 @@ export const customApiEn = {
       submit: "Connect",
       submitting: "Connecting…",
       signInNext: "After connecting you sign in at the provider.",
+      refresh: "Sync every",
+      refreshDefault: "Definition default ({interval})",
+      refreshHelp: "You can change it later on the connection’s page.",
     },
     viewer: {
       readOnly:

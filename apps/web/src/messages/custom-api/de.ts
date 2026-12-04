@@ -446,6 +446,9 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       submit: "Verbinden",
       submitting: "Wird verbunden …",
       signInNext: "Nach dem Verbinden meldest du dich beim Anbieter an.",
+      refresh: "Synchronisieren alle",
+      refreshDefault: "Standard der Definition ({interval})",
+      refreshHelp: "Du kannst es später auf der Seite der Verbindung ändern.",
     },
     viewer: {
       readOnly:
