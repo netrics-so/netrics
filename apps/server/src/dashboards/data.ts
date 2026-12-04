@@ -1262,7 +1262,13 @@ export async function dashboardFilterValues(
       if (
         !binding ||
         !isTableBinding(binding) ||
-        tableRefKey(binding.table.ref) !== tableRefKey(mapping.table)
+        tableRefKey(binding.table.ref) !== tableRefKey(mapping.table) ||
+        // Only widgets that follow the filter offer its values: not one
+        // that excludes it, nor one it does not apply to.
+        binding.exclusions.some(
+          (exclusion) => exclusion.filterId === filterId,
+        ) ||
+        !filterMappingDimensions(filter, binding).length
       )
         continue;
       const options = measureWidgetOptionsSchema.parse(widget.options);
@@ -1376,13 +1382,15 @@ export async function dashboardTableValues(
     policy,
     tableBindingDependencies(binding),
   );
-  const table = await loader.load(binding.ref);
+  // One spelling of the ref, as the pin and loadBoundTable name it.
+  const ref = tableRefKey(binding.ref);
+  const table = await loader.load(ref);
   const field = table.fields.find((field) => field.id === fieldId);
   if (!field) throw new DataServiceError("table_field_not_found", 404);
   if (field.type === "json")
     throw new DataServiceError("model_dimension_json_unsupported");
   return distinctValues(
-    { id: fieldId, name: field.name, datasetId: binding.ref, fieldId },
+    { id: fieldId, name: field.name, datasetId: ref, fieldId },
     table,
     field,
     input,

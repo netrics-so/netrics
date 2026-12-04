@@ -1195,6 +1195,75 @@ describe("table-bound measure widgets (#947)", () => {
     ).toBe("dashboard_filter_type_changed");
   });
 
+  it("offers values only from widgets that follow the filter (review 4 of #1002)", async () => {
+    const viewer = await member("viewer");
+    const saved = await f.call("POST", "/dashboards", {
+      name: "Red slide",
+      settings: {
+        dataFilters: [teamFilter([{ table: f.datasetId, fieldId: "team" }])],
+      },
+      slides: [
+        {
+          scope: { team: { kind: "values", values: ["red"] } },
+          widgets: [
+            {
+              type: "measure",
+              x: 0,
+              y: 0,
+              w: 6,
+              h: 4,
+              binding: byTeam(),
+              options: { view: "table", limit: 20 },
+            },
+            // The total of every team: it excludes the team filter.
+            {
+              type: "measure",
+              x: 6,
+              y: 0,
+              w: 6,
+              h: 4,
+              binding: {
+                ...byTeam(),
+                groupBy: [],
+                exclusions: [{ filterId: "team", reason: "All teams" }],
+              },
+              options: { view: "value", limit: 20 },
+            },
+          ],
+        },
+      ],
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const values = await f.call(
+      "POST",
+      "/dashboards/tables/values",
+      {
+        dashboardId: dashboardResponseSchema.parse(saved.json()).dashboard.id,
+        filterId: "team",
+      },
+      viewer,
+    );
+    expect(values.statusCode, values.body).toBe(200);
+    expect(values.json()).toEqual({ values: ["red"], total: 1, offset: 0 });
+  });
+
+  it("reads a pinned version for a ref spelled in upper case (review 4 of #1002)", async () => {
+    // Version 2 of "Photo teams" keeps the red team only; version 1 both.
+    const values = await f.call("POST", "/dashboards/tables/values", {
+      table: {
+        ref: `prepared:${preparationId.toUpperCase()}:kept`,
+        version: 1,
+      },
+      fieldId: "team",
+    });
+    expect(values.statusCode, values.body).toBe(200);
+    expect(values.json()).toEqual({
+      values: ["blue", "red"],
+      total: 2,
+      offset: 0,
+    });
+  });
+
   it("wakes waiting screens when its table gets new rows", async () => {
     const notified: string[] = [];
     const listener = await f.admin.listen("netrics_screens", (payload) => {
