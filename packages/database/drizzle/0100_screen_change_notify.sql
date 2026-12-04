@@ -197,6 +197,32 @@ CREATE TRIGGER "data_generations_notify_screens"
   AFTER INSERT ON "data_generations"
   FOR EACH ROW EXECUTE FUNCTION notify_screens();
 --> statement-breakpoint
+-- Written after a sync recorded its success, so not covered by it: the
+-- names of a connection's resources (tile labels; not the time of each
+-- discovery), and a custom API's item image mappings (not each sighting).
+CREATE TRIGGER "connection_resources_notify_screens_insert_delete"
+  AFTER INSERT OR DELETE ON "connection_resources"
+  FOR EACH ROW EXECUTE FUNCTION notify_screens();
+--> statement-breakpoint
+CREATE TRIGGER "connection_resources_notify_screens_update"
+  AFTER UPDATE ON "connection_resources"
+  FOR EACH ROW
+  WHEN (
+    OLD.name IS DISTINCT FROM NEW.name
+    OR OLD.kind IS DISTINCT FROM NEW.kind
+  )
+  EXECUTE FUNCTION notify_screens();
+--> statement-breakpoint
+CREATE TRIGGER "custom_api_item_images_notify_screens_insert_delete"
+  AFTER INSERT OR DELETE ON "custom_api_item_images"
+  FOR EACH ROW EXECUTE FUNCTION notify_screens();
+--> statement-breakpoint
+CREATE TRIGGER "custom_api_item_images_notify_screens_update"
+  AFTER UPDATE ON "custom_api_item_images"
+  FOR EACH ROW
+  WHEN (OLD.image_id IS DISTINCT FROM NEW.image_id)
+  EXECUTE FUNCTION notify_screens();
+--> statement-breakpoint
 -- A review hidden or shown again (ingestion arrives with its sync).
 CREATE TRIGGER "app_reviews_notify_screens"
   AFTER UPDATE ON "app_reviews"

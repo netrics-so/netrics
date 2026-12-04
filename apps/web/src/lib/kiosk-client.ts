@@ -490,6 +490,14 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
   let plainRetry = false;
   /** Live: no wait is asked for before this time, epoch ms. */
   let liveCooldownUntil = 0;
+  /**
+   * Live: the API is unreachable (a plain request failed too); requests go
+   * without a wait until one is answered, so an outage costs no extra
+   * request per attempt.
+   */
+  let outage = false;
+  /** Requests under way: stop and unpair end them (a held one waits 25 s). */
+  const inflight = new Set<AbortController>();
   /** The schema to ask for; null until `/v1/server` has answered. */
   let schema: KioskSchema | null = null;
   /** Blob URLs of loaded images, by sha256. */
@@ -554,6 +562,7 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
     },
   ): Promise<Response> {
     const controller = new AbortController();
+    inflight.add(controller);
     const timer = clock.setTimeout(
       () => controller.abort(),
       REQUEST_TIMEOUT_MS + (init.waitMs ?? 0),
@@ -575,7 +584,14 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
       });
     } finally {
       clock.clearTimeout(timer);
+      inflight.delete(controller);
     }
+  }
+
+  /** Ends every request under way (stop, unpair): none outlives them. */
+  function abortRequests() {
+    for (const controller of inflight) controller.abort();
+    inflight.clear();
   }
 
   // ── Pairing ────────────────────────────────────────────────────────────
@@ -826,13 +842,14 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
       if (at !== epoch) {
         return;
       }
-      // A wait only while the last answer granted one, or as a probe;
-      // none for a plain retry or during the cooldown.
+      // None for a plain retry, during an outage or the cooldown.
       const wait =
-        plainRetry || clock.now() < liveCooldownUntil
+        plainRetry || outage || clock.now() < liveCooldownUntil
           ? 0
           : liveWaitSeconds(state.dashboard);
-      held = wait > 0 && state.live === true;
+      // Whether the server may hold this request: it asks for a wait, even
+      // before any answer granted one (a cached ETag after a restart).
+      held = wait > 0;
       let response = await getDashboard(wanted, wait);
       if (at !== epoch) {
         return;
@@ -863,6 +880,7 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
           liveCooldownUntil = now + LIVE_COOLDOWN_MS;
         }
         plainRetry = false;
+        outage = false;
       }
       const live = response.headers.has(DEVICE_DASHBOARD_WAIT_HEADER);
       // Granted a wait: ask again at once (it answers the next change).
@@ -914,6 +932,8 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
         schedule(0, fetchDashboard);
         return;
       }
+      // Not a proxy then: the API is away. Ask plainly until it answers.
+      outage = true;
       plainRetry = false;
       failures += 1;
       update({ offline: true, lastError: errorMessage(cause), live: false });
@@ -1189,12 +1209,14 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
       running = false;
       epoch += 1;
       stopTimers();
+      abortRequests();
       releaseImages();
     },
     async unpair() {
       // The loops stop first; nothing else acts while the device is revoked.
       epoch += 1;
       stopTimers();
+      abortRequests();
       if (credentials) {
         await revokeOnServer();
       }

@@ -391,6 +391,65 @@ describe("kiosk live updates (#789)", () => {
     expect(kiosk.getState().offline).toBe(true);
   });
 
+  it("falls back to plain polls when the first request after a restart is cut", async () => {
+    // A cached current ETag: the server holds the very first request,
+    // before any answer said the screen is live.
+    const { storage } = memoryStorage({
+      [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 24 * 3600 * 1000)),
+      [DASHBOARD_KEY]: JSON.stringify({
+        etag: '"v1"',
+        payload: dashboard("v1"),
+        updatedAt: T0 - 60_000,
+      }),
+    });
+    const api = fakeApi({
+      "GET /v1/device/dashboard": async (call) => {
+        if (!call.search.includes("wait=")) {
+          return reply(304, null, { etag: '"v1"' });
+        }
+        // A proxy that cuts idle requests after 10 s.
+        await new Promise((resolve) => setTimeout(resolve, 10_000));
+        throw new TypeError("fetch failed");
+      },
+    });
+    const kiosk = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(10_001);
+    expect(
+      api.callsTo("GET /v1/device/dashboard").map((call) => call.search),
+    ).toEqual(["?wait=25", ""]);
+    expect(kiosk.getState().offline).toBe(false);
+    // Plain polls from then on: never offline on an unchanged dashboard.
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(kiosk.getState().offline).toBe(false);
+    expect(kiosk.getState().updatedAt).toBeGreaterThan(T0 + 4 * 60_000);
+  });
+
+  for (const end of ["stop", "unpair"] as const)
+    it(`ends a held request on ${end}`, async () => {
+      const { storage } = paired();
+      const held: AbortSignal[] = [];
+      const api = fakeApi({
+        "GET /v1/device/dashboard": (call) => {
+          if (call.headers.get("if-none-match") !== '"v1"') {
+            return json(dashboard("v1"), {
+              headers: { etag: '"v1"', "netrics-wait": "25" },
+            });
+          }
+          held.push(call.signal!);
+          return new Promise<Response>(() => undefined);
+        },
+        "POST /v1/device/me/revoke": () => reply(204, null),
+        "POST /v1/device/pairings": () => pairingResponse(),
+      });
+      const kiosk = start({ fetch: api.fetch, storage });
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(held).toHaveLength(1);
+      expect(held[0]!.aborted).toBe(false);
+      if (end === "stop") kiosk.stop();
+      else await kiosk.unpair();
+      expect(held[0]!.aborted).toBe(true);
+    });
+
   for (const cut of ["dropped", "504", "502", "timeout"] as const)
     it(`polls plainly for a while when a proxy cuts held requests (${cut})`, async () => {
       const { storage } = paired();
@@ -602,7 +661,9 @@ describe("kiosk dashboard loop", () => {
     expect(before?.version).toBe("v2");
 
     mode = "down";
-    await vi.advanceTimersByTimeAsync(60_000);
+    // The poll asks for a wait (#789): a failure is retried once at once
+    // without it, then the screen is offline.
+    await vi.advanceTimersByTimeAsync(60_001);
     expect(kiosk.getState().offline).toBe(true);
     expect(kiosk.getState().dashboard).toBe(before);
     expect(kiosk.getState().updatedAt).toBe(T0);
@@ -612,8 +673,12 @@ describe("kiosk dashboard loop", () => {
     const failuresAt = () =>
       api.callsTo("GET /v1/device/dashboard").map((call) => call.at - T0);
     await vi.advanceTimersByTimeAsync(5000 + 10_000 + 20_000);
-    // 60 s (down), then 5 s, 10 s and 20 s later (502s).
-    expect(failuresAt()).toEqual([0, 60_000, 65_000, 75_000, 95_000]);
+    // 60 s (down, and its plain retry), then 5 s, 10 s and 20 s later
+    // (502s): plain requests only while the API is away.
+    expect(failuresAt()).toEqual([0, 60_000, 60_001, 65_001, 75_001, 95_001]);
+    expect(
+      api.callsTo("GET /v1/device/dashboard").map((call) => call.search),
+    ).toEqual(["?wait=25", "?wait=25", "", "", "", ""]);
     expect(kiosk.getState().offline).toBe(true);
     expect(kiosk.getState().dashboard).toBe(before);
 
@@ -621,7 +686,7 @@ describe("kiosk dashboard loop", () => {
     await vi.advanceTimersByTimeAsync(40_000);
     expect(kiosk.getState().offline).toBe(false);
     expect(kiosk.getState().lastError).toBeNull();
-    expect(kiosk.getState().updatedAt).toBe(T0 + 135_000);
+    expect(kiosk.getState().updatedAt).toBe(T0 + 135_001);
     expect(seen).toBeGreaterThan(0);
   });
 
@@ -1283,8 +1348,12 @@ describe("kiosk payload schema 3 (#277)", () => {
     const kiosk = startWith({ fetch: api.fetch, storage });
     await vi.advanceTimersByTimeAsync(0);
     expect(kiosk.getState().dashboard).toBeNull();
-    // Nor is its ETag offered for another schema.
-    expect(dashboardUrls(api)).toEqual(["/v1/device/dashboard?wait=25"]);
+    // Nor is its ETag offered for another schema. (The failed request
+    // asked for a wait: it is retried at once without one, #789.)
+    expect(dashboardUrls(api)).toEqual([
+      "/v1/device/dashboard?wait=25",
+      "/v1/device/dashboard",
+    ]);
     expect(
       api
         .callsTo("GET /v1/device/dashboard")[0]

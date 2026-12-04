@@ -80,6 +80,12 @@ export interface DeviceRouteDeps {
 
 const deviceParamsSchema = z.object({ deviceId: z.uuid() });
 
+/**
+ * A held request rebuilds after a change only with at least this much of
+ * its wait left (#789), so the answer stays within the wait.
+ */
+export const LIVE_REBUILD_MIN_MS = 1000;
+
 /** Whether an If-None-Match header names this entity tag. */
 export function matchesEtag(header: string | undefined, etag: string): boolean {
   if (!header) {
@@ -378,6 +384,9 @@ export function registerDeviceRoutes(
                   gone.signal,
                 );
                 if (outcome !== "changed") break;
+                // Too little of the budget left for a rebuild: end the hold
+                // with 304; the next request (at once) builds the change.
+                if (deadline - Date.now() < LIVE_REBUILD_MIN_MS) break;
                 // No pool connection was held while waiting; the rebuild
                 // takes one as any poll does (the device's workspace, RLS).
                 since = changes.generation(principal.workspaceId);

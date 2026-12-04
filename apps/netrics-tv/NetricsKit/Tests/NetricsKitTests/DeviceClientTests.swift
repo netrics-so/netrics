@@ -373,8 +373,11 @@ import Testing
 
         mode.withLock { $0 = .error }
         await h.advance(5 + 10 + 20)
-        // 60 s (down), then 5 s, 10 s and 20 s later (502s).
-        #expect(h.api.callsTo("GET /v1/device/dashboard").map(\.at) == [0, 60, 65, 75, 95])
+        // 60 s (down, and at once its retry without the wait, #789), then
+        // 5 s, 10 s and 20 s later (502s): plain requests while the API is away.
+        #expect(h.api.callsTo("GET /v1/device/dashboard").map(\.at) == [0, 60, 60, 65, 75, 95])
+        #expect(
+            h.api.callsTo("GET /v1/device/dashboard").map(\.query) == ["wait=25", "wait=25", nil, nil, nil, nil])
         state = await h.state
         #expect(state.offline)
         #expect(state.dashboard == before)

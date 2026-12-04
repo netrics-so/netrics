@@ -30,8 +30,11 @@ import Foundation
 // feed is down) it polls every `refreshAfterSec` as before. A held request
 // that fails the way a proxy cuts an idle one (a timeout, a dropped
 // connection, 502 or 504) is retried at once without the wait; when that
-// works the client polls plainly for `liveCooldown`. Pull to refresh never
-// waits: it asks without a wait, beside a held request under way.
+// works the client polls plainly for `liveCooldown`; when it fails too, the
+// API is away and requests go plainly until one is answered. One dashboard
+// request is under way at a time: pull to refresh ends a held one and the
+// same step asks again without a wait, and so does the first step after
+// a return to the foreground.
 //
 // Lifecycle (ADR 0021, section 3): `enterBackground()` stops the loop and
 // the heartbeat, with nothing sent until `enterForeground()`. On return the
@@ -220,10 +223,16 @@ public actor DeviceClient {
     private var plainRetry = false
     /** Live: no wait is asked for before this time. */
     private var liveCooldownUntil: Date?
-    /** Dashboard requests under way that a live server may hold. */
-    private var heldPolls = 0
-    /** The poll loop's step under way answers `refreshNow()`: it never waits. */
-    private var stepAnswersRefresh = false
+    /** Live: the API is away (a plain request failed too); no wait until it answers. */
+    private var outage = false
+    /** The held dashboard request under way, which `refreshNow()` may end. */
+    private var heldRequest: Task<HTTPResponse, any Error>?
+    /** `refreshNow()` ended the held request: the step asks again without a wait. */
+    private var heldInterrupted = false
+    /** `refreshNow()` callers the poll loop's step under way answers. */
+    private var stepWaiters: [CheckedContinuation<Void, Never>] = []
+    /** The step under way answers a refresh or a return to the foreground: no wait. */
+    private var stepNoWait = false
     private let sleep: @Sendable (Duration) async throws -> Void
 
     /** A wait of the run loop that a lifecycle change or a stop cuts short. */
@@ -326,22 +335,25 @@ public actor DeviceClient {
      */
     public func refreshNow() async {
         guard running, active, polling else { return }
-        if heldPolls > 0, state.phase == .paired {
-            // The poll under way is held by a live server until something
-            // changes (#789), so it does not answer this refresh: ask
-            // without a wait, beside it.
-            _ = await fetchDashboard(noWait: true)
-            return
-        }
         await withCheckedContinuation { continuation in
-            refreshWaiters.append(continuation)
-            if let pollWait { wake(pollWait) }
+            if let heldRequest {
+                // A live server holds the poll under way until something
+                // changes (#789): end it, and the same step asks again
+                // without a wait and answers this refresh.
+                stepWaiters.append(continuation)
+                heldInterrupted = true
+                heldRequest.cancel()
+            } else {
+                refreshWaiters.append(continuation)
+                if let pollWait { wake(pollWait) }
+            }
         }
     }
 
     private func finishRefreshes() {
-        let waiting = refreshWaiters
+        let waiting = refreshWaiters + stepWaiters
         refreshWaiters = []
+        stepWaiters = []
         for continuation in waiting { continuation.resume() }
     }
 
@@ -354,6 +366,13 @@ public actor DeviceClient {
         guard !active else { return }
         active = true
         lifecycleGeneration += 1
+        // A held poll from before the background (#789) would hold the
+        // return's poll and heartbeat: end it, and its step asks again
+        // without a wait.
+        if let heldRequest {
+            heldInterrupted = true
+            heldRequest.cancel()
+        }
         wakeWaiters()
     }
 
@@ -445,13 +464,18 @@ public actor DeviceClient {
                 continue
             }
             // Pull to refresh: these callers get the answer of this step.
-            let answering = refreshWaiters
+            stepWaiters = refreshWaiters
             refreshWaiters = []
-            stepAnswersRefresh = !answering.isEmpty
+            // A refresh, or the return to the foreground (its heartbeat
+            // follows the step), is answered at once: no wait.
+            stepNoWait = !stepWaiters.isEmpty || heartbeatDue
             // This step answers a wake asked for before it.
             pollWakeRequested = false
             let next = await tick()
-            for continuation in answering { continuation.resume() }
+            let answered = stepWaiters
+            stepWaiters = []
+            stepNoWait = false
+            for continuation in answered { continuation.resume() }
             guard let delay = next else {
                 finishRefreshes()
                 return
@@ -806,13 +830,10 @@ public actor DeviceClient {
         return expiry.timeIntervalSince(now()) <= Self.refreshMargin
     }
 
-    private func fetchDashboard(noWait: Bool = false) async -> Duration? {
+    private func fetchDashboard() async -> Duration? {
         let at = epoch
-        /** This request asked a live server to hold it (#789). */
+        /** This request asked for a wait, so a live server may hold it (#789). */
         var held = false
-        // A refresh is answered at once; a plain retry and the cooldown
-        // ask without a wait too.
-        let answersRefresh = noWait || stepAnswersRefresh
         do {
             if needsRefresh() {
                 let outcome = try await refresh()
@@ -831,11 +852,24 @@ public actor DeviceClient {
             let conditional = !pollUnconditionally
             let asked = unconditionalGeneration
             let cooling = liveCooldownUntil.map { started < $0 } ?? false
-            let wait = answersRefresh || plainRetry || cooling ? 0 : liveWaitSeconds()
-            held = wait > 0 && state.live
-            if wait > 0 { heldPolls += 1 }
-            defer { if wait > 0 { heldPolls -= 1 } }
-            var response = try await getDashboard(schema: schema, conditional: conditional, wait: wait)
+            // A refresh asked during this step (its token or schema check)
+            // is answered by it: no wait then either.
+            if !refreshWaiters.isEmpty {
+                stepWaiters += refreshWaiters
+                refreshWaiters = []
+                stepNoWait = true
+            }
+            let wait = stepNoWait || plainRetry || outage || cooling ? 0 : liveWaitSeconds()
+            // Whether a server may hold it: it asks for a wait, even before
+            // any answer granted one (a cached ETag after a restart).
+            held = wait > 0
+            let sent = try await sendDashboard(schema: schema, conditional: conditional, wait: wait)
+            var response = sent.response
+            // Answered without the wait it asked for (a refresh ended it).
+            if sent.interrupted { held = false }
+            // Answered at once for a refresh or a return: says nothing
+            // about live updates; the next held request does.
+            let keepLive = sent.interrupted || (wait == 0 && stepNoWait)
             guard at == epoch else { return superseded() }
             if response.status == 401 {
                 // Expired early or rotated elsewhere: one refresh, one retry.
@@ -845,7 +879,7 @@ public actor DeviceClient {
                     enterPairing()
                     return await startPairing()
                 }
-                response = try await getDashboard(schema: schema, conditional: conditional, wait: wait)
+                response = try await getDashboard(schema: schema, conditional: conditional, wait: sent.interrupted ? 0 : wait)
                 guard at == epoch else { return superseded() }
                 if response.status == 401 {
                     // A fresh token refused: the device was revoked.
@@ -861,11 +895,9 @@ public actor DeviceClient {
                     liveCooldownUntil = confirmedAt.addingTimeInterval(Self.liveCooldown)
                 }
                 plainRetry = false
+                outage = false
             }
-            // A refresh's answer without a wait says nothing about live
-            // updates: the held poll beside it does.
-            let live =
-                wait == 0 && answersRefresh ? state.live : response.header(Self.liveWaitHeader) != nil
+            let live = keepLive ? state.live : response.header(Self.liveWaitHeader) != nil
             // Granted a wait: ask again at once (it answers the next change).
             func next(_ payload: DashboardPayload) -> Duration {
                 guard live else { return refreshAfter(payload) }
@@ -920,6 +952,8 @@ public actor DeviceClient {
                 plainRetry = true
                 return .zero
             }
+            // Not a proxy then: the API is away. Ask plainly until it answers.
+            outage = true
             plainRetry = false
             failures += 1
             update {
@@ -954,6 +988,30 @@ public actor DeviceClient {
     func liveWaitSeconds() -> Int {
         let refresh = state.payload.map { $0.refreshAfterSec > 0 ? $0.refreshAfterSec : Self.defaultRefreshAfterSeconds }
         return Swift.max(0, Swift.min(Self.maxLiveWaitSeconds, refresh ?? Self.defaultRefreshAfterSeconds))
+    }
+
+    /**
+     * The dashboard request. One with a wait runs as `heldRequest`, which
+     * `refreshNow()` may end; the request is then sent again at once
+     * without the wait, so one dashboard request is under way at a time.
+     */
+    private func sendDashboard(schema: Int, conditional: Bool, wait: Int) async throws
+        -> (response: HTTPResponse, interrupted: Bool)
+    {
+        guard wait > 0 else {
+            return (try await getDashboard(schema: schema, conditional: conditional, wait: 0), false)
+        }
+        heldInterrupted = false
+        let task = Task { try await self.getDashboard(schema: schema, conditional: conditional, wait: wait) }
+        heldRequest = task
+        defer { heldRequest = nil }
+        do {
+            return (try await task.value, false)
+        } catch {
+            guard heldInterrupted else { throw error }
+            heldInterrupted = false
+            return (try await getDashboard(schema: schema, conditional: conditional, wait: 0), true)
+        }
     }
 
     private func getDashboard(schema: Int, conditional: Bool = true, wait: Int) async throws -> HTTPResponse {

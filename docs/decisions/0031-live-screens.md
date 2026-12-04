@@ -38,11 +38,14 @@ current version, the API holds the request for up to `wait` seconds (at
 most 25, `DEVICE_DASHBOARD_MAX_WAIT_SECONDS`), rebuilds the payload when its
 workspace changes, and answers 200 as soon as the version differs, else
 304 when the wait ends. The wait counts from the request's arrival, so a
-slow build never stretches the answer past it. A request whose ETag is not
+slow build never stretches the answer past it, and a change with less
+than a second of the wait left ends the hold with 304 instead of a
+rebuild (the next request, at once, builds it). A request whose ETag is not
 current is answered at once, as before. The device asks again at once (at
 most every 2 s). A client that goes away (watched from the request's
 start) ends its wait; the web app's `/v1` proxy passes the browser's
-cancellation on to the API.
+cancellation on to the API, and the kiosk ends its requests when it stops
+or unpairs.
 
 **Opt-in, confirmed by a header.** A granted wait is confirmed by the
 response header `netrics-wait: <seconds>`. Without it (a server before
@@ -59,12 +62,20 @@ timeouts of common proxies. The device's request timeout grows by the
 wait.
 
 **A proxy that cuts sooner does not make screens look offline.** When a
-held request fails the way a proxy ends an idle one (a timeout, a dropped
-connection, 502 or 504), the device asks again at once without the wait.
-If that works it polls plainly for 10 minutes before it asks for live
-updates again; if it fails too, the screen is offline as before. Pull to
-refresh (iPhone, iPad) never waits: it asks without a wait, beside a held
-request under way.
+request that asked for a wait fails the way a proxy ends an idle one (a
+timeout, a dropped connection, 502 or 504), the device asks again at once
+without the wait. That holds from the first request on: with a cached
+current ETag the server holds it before any answer said the screen is
+live. If the plain request works the device polls plainly for 10 minutes
+before it asks for live updates again; if it fails too, the API is away:
+the screen is offline as before, and requests go without a wait until one
+is answered.
+
+**One dashboard request at a time (apps).** Pull to refresh (iPhone, iPad)
+and the return to the foreground end a held request under way, and the
+same step asks again at once without a wait, then sends its heartbeat; a
+refresh asked while the step refreshes its token or reads the server info
+is answered by that step, without a wait.
 
 **Postgres LISTEN/NOTIFY as the change feed.** Migration 0100 adds
 `AFTER` row triggers that `pg_notify('netrics_screens', workspace_id)` on
@@ -83,6 +94,9 @@ what a payload is built from:
   planning columns), a stream's covered day and next expected time in
   `connection_freshness` (not each check's time), new dataset generations,
   a review hidden or shown;
+- what a sync writes after it recorded its success: resource names (tile
+  labels; not each discovery's time) and a custom API's item image
+  mappings (not each sighting);
 - a backfill job of a connection queued, or leaving the active states
   (a source shows "backfilling"), not the worker's claims and retries.
 

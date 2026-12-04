@@ -101,6 +101,33 @@ import Testing
         #expect(state.offline)
     }
 
+    @Test func fallsBackToPlainPollsWhenTheFirstRequestAfterARestartIsCut() async {
+        // A cached current ETag: the server holds the very first request,
+        // before any answer said the screen is live.
+        let h = Harness(
+            credentials: { credentialsFor("a", accessExpiresIn: 24 * 3600, clock: $0) },
+            cached: CachedDashboard(etag: "\"v1\"", payload: dashboard("v1"), updatedAt: T0.addingTimeInterval(-60))
+        ) { clock in
+            [
+                "GET /v1/device/dashboard": { call in
+                    guard call.query?.contains("wait=") == true else {
+                        return HTTPResponse(status: 304, headers: ["etag": "\"v1\""])
+                    }
+                    // A proxy that cuts idle requests after 10 s.
+                    clock.advance(seconds: 10)
+                    throw TransportError.unreachable("connection lost")
+                }
+            ]
+        }
+        await h.start()
+        await h.advance(10)
+        #expect(h.api.callsTo("GET /v1/device/dashboard").map(\.query) == ["wait=25", nil])
+        #expect(await !h.state.offline)
+        // Plain polls from then on: never offline on an unchanged dashboard.
+        await h.advance(5 * 60)
+        #expect(await !h.state.offline)
+    }
+
     enum Cut: CaseIterable, Sendable { case dropped, timedOut, gateway504, gateway502 }
 
     @Test(arguments: Cut.allCases)

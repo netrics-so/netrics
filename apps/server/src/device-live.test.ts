@@ -553,6 +553,22 @@ describe("live screens: timing and generations (#789 review)", () => {
     expect(ms).toBeLessThan(2800);
   });
 
+  it("ends the hold with 304 when a change comes too late to rebuild within the wait", async () => {
+    const dashboard = await newDashboard(owner, workspaceId, "Late wall");
+    const { token } = await pair(owner, workspaceId, dashboard.id);
+    const etag = await current(token);
+    const waiting = timed(getDashboard(app, token, { etag, wait: 3 }));
+    // Woken with about 0.5 s left (the change settles for 0.2 s).
+    await sleep(2300);
+    await rename(owner, workspaceId, dashboard, "Late wall, renamed");
+    const [response, ms] = await waiting;
+    expect(response.statusCode).toBe(304);
+    expect(ms).toBeLessThan(3200);
+    // The next request (the client asks again at once) has the change.
+    const next = await getDashboard(app, token, { etag, wait: 3 });
+    expect(next.statusCode).toBe(200);
+  });
+
   it("never waits for a client that left during the first build", async () => {
     const dashboard = await newDashboard(owner, workspaceId, "Gone wall");
     const { token } = await pair(owner, workspaceId, dashboard.id);
@@ -693,6 +709,54 @@ describe("change notifications (migration 0100)", () => {
         where connection_id = ${connectionId}`,
     ])
       expect(await notified(change)).toBe(true);
+  });
+
+  it("notifies resource names and item image mappings written after a sync's end", async () => {
+    const [connection] = await admin`
+      insert into connections (workspace_id, connector_id, name)
+      values (${workspaceId}, 'demo', 'Named') returning id`;
+    const connectionId = connection!.id as string;
+    expect(
+      await notified(
+        () => admin`insert into connection_resources (connection_id,
+            workspace_id, resource_id, name, kind)
+          values (${connectionId}, ${workspaceId}, 'app-1', 'Wurfel', 'app')`,
+      ),
+    ).toBe(true);
+    expect(
+      await notified(
+        () => admin`update connection_resources set discovered_at = now()
+          where connection_id = ${connectionId}`,
+      ),
+    ).toBe(false);
+    expect(
+      await notified(
+        () => admin`update connection_resources set name = 'Wurfel Pro'
+          where connection_id = ${connectionId}`,
+      ),
+    ).toBe(true);
+
+    const png = Buffer.from("png");
+    const [image] = await admin`
+      insert into workspace_images (workspace_id, name, content_type, bytes,
+        width, height, sha256, content, origin)
+      values (${workspaceId}, 'item', 'image/png', ${png.length}, 1, 1,
+        ${"a".repeat(64)}, ${png}, 'custom_api')
+      returning id`;
+    const urlHash = "b".repeat(64);
+    expect(
+      await notified(
+        () => admin`insert into custom_api_item_images (workspace_id,
+            url_sha256, image_id, last_seen_at)
+          values (${workspaceId}, ${urlHash}, ${image!.id as string}, now())`,
+      ),
+    ).toBe(true);
+    expect(
+      await notified(
+        () => admin`update custom_api_item_images set last_seen_at = now()
+          where url_sha256 = ${urlHash}`,
+      ),
+    ).toBe(false);
   });
 
   it("notifies a stream's covered day, not each check", async () => {
