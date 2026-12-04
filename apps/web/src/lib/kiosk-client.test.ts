@@ -11,6 +11,7 @@ import { BUILTIN_THEMES, STUDIO_MIN_WIDGET_SIZE } from "@netrics/domain";
 import {
   CREDENTIALS_KEY,
   DASHBOARD_KEY,
+  ROTATION_LOCK,
   backoffMs,
   createKioskClient,
   dashboardSchemaOf,
@@ -458,37 +459,88 @@ describe("kiosk live updates (#789)", () => {
   function strictServer(options: {
     /** Whether `access-a` is accepted before any rotation. */
     accessValid?: boolean;
-    /** How long a rotation takes. */
-    rotateMs?: number;
+    /** How long each rotation's answer takes, in the order they come. */
+    rotateMs?: number | number[];
   }) {
     let generation = 0;
     const names = "abcdefgh";
     const server = {
       access: options.accessValid === false ? null : "access-a",
       refresh: "refresh-a",
-      retired: new Set<string>(),
+      /** Retired refresh tokens: when, and the pair that replaced them. */
+      retired: new Map<string, { at: number; successor: string }>(),
       revoked: false,
+      /** The token exchanges the server answered. */
+      rotations: 0,
+      /** Token exchanges whose request the client ended (#990). */
+      abandoned: 0,
     };
     const authorized = (call: Call) =>
       !server.revoked &&
       server.access !== null &&
       call.headers.get("authorization") === `Bearer ${server.access}`;
-    const api = fakeApi({
-      "POST /v1/device/token": async (call) => {
-        await new Promise((resolve) =>
-          setTimeout(resolve, options.rotateMs ?? 0),
-        );
-        const presented = (call.body as { refreshToken: string }).refreshToken;
-        if (server.retired.has(presented)) server.revoked = true;
-        if (server.revoked || presented !== server.refresh) {
-          return json({ error: "unauthorized" }, { status: 401 });
+    const issue = () => {
+      generation += 1;
+      const next = credentialsFor(names[generation]!);
+      server.refresh = next.refreshToken;
+      server.access = next.accessToken;
+      return next;
+    };
+    /** The rotation rule (ADR 0011, migration 0094), as the server keeps it. */
+    const exchange = (presented: string) => {
+      const retired = server.retired.get(presented);
+      if (retired) {
+        // A retry within 5 minutes while its successor is current: that
+        // successor is revoked and a new pair issued. Any other reuse
+        // revokes the device.
+        if (
+          Date.now() - retired.at <= 300_000 &&
+          retired.successor === server.refresh
+        ) {
+          server.retired.set(presented, { at: retired.at, successor: "" });
+          const next = issue();
+          server.retired.set(presented, {
+            at: retired.at,
+            successor: next.refreshToken,
+          });
+          return next;
         }
-        generation += 1;
-        const next = credentialsFor(names[generation]!);
-        server.retired.add(server.refresh);
-        server.refresh = next.refreshToken;
-        server.access = next.accessToken;
-        return json({ credentials: next });
+        server.revoked = true;
+      }
+      if (server.revoked || presented !== server.refresh) return null;
+      const next = issue();
+      server.retired.set(presented, {
+        at: Date.now(),
+        successor: next.refreshToken,
+      });
+      return next;
+    };
+    let exchanges = 0;
+    const api = fakeApi({
+      // Rotated on arrival, answered after the network's delay; a request
+      // the client ends gets no answer.
+      "POST /v1/device/token": (call) => {
+        const delays = options.rotateMs ?? 0;
+        const delay = Array.isArray(delays) ? (delays[exchanges] ?? 0) : delays;
+        exchanges += 1;
+        const presented = (call.body as { refreshToken: string }).refreshToken;
+        const next = exchange(presented);
+        server.rotations += 1;
+        return new Promise<Response>((resolve, reject) => {
+          call.signal?.addEventListener("abort", () => {
+            server.abandoned += 1;
+            reject(new DOMException("aborted", "AbortError"));
+          });
+          setTimeout(
+            () =>
+              resolve(
+                next
+                  ? json({ credentials: next })
+                  : json({ error: "unauthorized" }, { status: 401 }),
+              ),
+            delay,
+          );
+        });
       },
       "GET /v1/device/dashboard": (call) =>
         authorized(call)
@@ -522,6 +574,7 @@ describe("kiosk live updates (#789)", () => {
     await vi.advanceTimersByTimeAsync(1000);
     await unpaired;
     expect(server.revoked).toBe(true);
+    expect(server.abandoned).toBe(0);
     expect(kiosk.getState().phase).toBe("pairing");
   });
 
@@ -546,6 +599,91 @@ describe("kiosk live updates (#789)", () => {
     );
   });
 
+  it("joins a rotation under way when the kiosk remounts (#990)", async () => {
+    const { storage, data } = memoryStorage({
+      [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 60_000)),
+    });
+    // The first rotation's answer is slow; a second one would be quick.
+    const { api, server } = strictServer({ rotateMs: [1000, 100] });
+    const first = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(100);
+    first.stop();
+    // Remounted before the rotation answered: the same refresh token.
+    const second = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(api.callsTo("POST /v1/device/token")).toHaveLength(1);
+    expect(
+      (JSON.parse(data.get(CREDENTIALS_KEY)!) as DeviceCredentials)
+        .refreshToken,
+    ).toBe(server.refresh);
+    expect(second.getState().phase).toBe("paired");
+    // An hour later the next rotation works: the stored pair is current.
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(server.revoked).toBe(false);
+    expect(server.rotations).toBe(2);
+    expect(second.getState().phase).toBe("paired");
+    expect(server.abandoned).toBe(0);
+  });
+
+  it("rotates under the tabs' lock and uses another tab's rotation (#990)", async () => {
+    const { storage, data } = memoryStorage({
+      [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 60_000)),
+    });
+    const { api } = strictServer({});
+    const locked: string[] = [];
+    const locks = {
+      // While this tab waited for the lock, another tab rotated the pair.
+      request: (async (name: string, callback: () => Promise<unknown>) => {
+        locked.push(name);
+        const rotated = await api.fetch("/v1/device/token", {
+          method: "POST",
+          body: JSON.stringify({ refreshToken: "refresh-a" }),
+        });
+        const body = (await rotated.json()) as {
+          credentials: DeviceCredentials;
+        };
+        data.set(CREDENTIALS_KEY, JSON.stringify(body.credentials));
+        return callback();
+      }) as unknown as LockManager["request"],
+    };
+    client = createKioskClient({
+      fetch: api.fetch,
+      storage,
+      locks,
+      appVersion: "1.2.3",
+    });
+    client.start();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(locked).toEqual([ROTATION_LOCK]);
+    // No second rotation of the same refresh token: the other tab's pair.
+    expect(api.callsTo("POST /v1/device/token")).toHaveLength(1);
+    expect(
+      api.callsTo("GET /v1/device/dashboard")[0]?.headers.get("authorization"),
+    ).toBe("Bearer access-b");
+  });
+
+  it("does not store a late rotation over another pairing (#990)", async () => {
+    const { storage, data } = memoryStorage({
+      [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 60_000)),
+    });
+    const { api } = strictServer({ rotateMs: 1000 });
+    const written: string[] = [];
+    const watched = {
+      ...storage,
+      setItem: (key: string, value: string) => {
+        if (key === CREDENTIALS_KEY) written.push(value);
+        storage.setItem(key, value);
+      },
+    };
+    start({ fetch: api.fetch, storage: watched });
+    await vi.advanceTimersByTimeAsync(100);
+    // Meanwhile another tab paired this browser anew.
+    data.set(CREDENTIALS_KEY, JSON.stringify(credentialsFor("z")));
+    await vi.advanceTimersByTimeAsync(1000);
+    // The late pair of the old pairing is never written over it.
+    expect(written.some((value) => value.includes("refresh-b"))).toBe(false);
+  });
+
   it("keeps a rotation that completes after the kiosk stopped (#990)", async () => {
     const { storage, data } = memoryStorage({
       [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 60_000)),
@@ -567,6 +705,7 @@ describe("kiosk live updates (#789)", () => {
     const second = start({ fetch: api.fetch, storage });
     await vi.advanceTimersByTimeAsync(1000);
     expect(server.revoked).toBe(false);
+    expect(server.abandoned).toBe(0);
     expect(second.getState().phase).toBe("paired");
     expect(second.getState().dashboard?.version).toBe("v1");
   });

@@ -111,24 +111,30 @@ export async function beforeDeadline<T>(
   });
   work.catch(() => undefined);
   try {
-    return await Promise.race([work, late]);
+    const value = await Promise.race([work, late]);
+    // Settled together with the deadline: past it, the result is late too.
+    return Date.now() > deadline ? undefined : value;
   } finally {
     clearTimeout(timer);
     if (onAbort) signal?.removeEventListener("abort", onAbort);
   }
 }
 
-/** A device's held request: when it arrived, and how to end it. */
+/**
+ * A device's held request: its place in the order requests arrived in
+ * (`requestSequence`), how to end it, and whether a later one ended it.
+ */
 export interface DeviceHold {
-  arrivedAt: number;
+  sequence: number;
   end: AbortController;
+  superseded?: boolean;
 }
 
 /**
  * Takes a device's hold for a request about to wait (#988): one held
  * request per device and process, the latest arrival wins. A request
  * that arrived before the current holder does not wait (false); otherwise
- * the holder is ended and this request holds.
+ * the holder is ended, marked superseded, and this request holds.
  */
 export function claimHold(
   holds: Map<string, DeviceHold>,
@@ -137,12 +143,20 @@ export function claimHold(
 ): boolean {
   const current = holds.get(deviceId);
   if (current && current !== hold) {
-    if (current.arrivedAt > hold.arrivedAt) return false;
+    if (current.sequence > hold.sequence) return false;
+    current.superseded = true;
     current.end.abort();
   }
   holds.set(deviceId, hold);
   return true;
 }
+
+/**
+ * The order device requests arrived in (#990): a number per request, taken
+ * when it arrives (an onRequest hook), before anything asynchronous.
+ */
+const requestSequence = new WeakMap<object, number>();
+let lastSequence = 0;
 
 /** Whether an If-None-Match header names this entity tag. */
 export function matchesEtag(header: string | undefined, etag: string): boolean {
@@ -334,6 +348,11 @@ export function registerDeviceRoutes(
   // Device API: device access tokens only (ADR 0011).
   void app.register(
     (scope, _opts, done) => {
+      // First, before the device check: the order of arrival (#990).
+      scope.addHook("onRequest", async (request) => {
+        lastSequence += 1;
+        requestSequence.set(request, lastSequence);
+      });
       scope.addHook("onRequest", requireDevice);
 
       scope.get(
@@ -432,7 +451,10 @@ export function registerDeviceRoutes(
                 String(waitSeconds),
               );
               const deadline = arrivedAt + waitSeconds * 1000;
-              const hold: DeviceHold = { arrivedAt, end: gone };
+              const hold: DeviceHold = {
+                sequence: requestSequence.get(request) ?? 0,
+                end: gone,
+              };
               while (
                 !clientGone() &&
                 matchesEtag(
@@ -444,7 +466,10 @@ export function registerDeviceRoutes(
                 if (left <= 0) break;
                 // Only a request that waits takes the device's hold, and
                 // only from one that arrived before it.
-                if (!claimHold(heldByDevice, principal.deviceId, hold)) break;
+                if (!claimHold(heldByDevice, principal.deviceId, hold)) {
+                  hold.superseded = true;
+                  break;
+                }
                 const outcome = await changes.wait(
                   principal.workspaceId,
                   since,
@@ -471,6 +496,12 @@ export function registerDeviceRoutes(
                   return;
                 }
                 dashboard = next;
+              }
+              // Ended for a later request of the device, or refused one: no
+              // `netrics-wait`, so this client polls at its usual interval
+              // instead of evicting the other on every live cycle (#990).
+              if (hold.superseded) {
+                reply.removeHeader(DEVICE_DASHBOARD_WAIT_HEADER);
               }
             }
             return sendDashboard(request, reply, dashboard);

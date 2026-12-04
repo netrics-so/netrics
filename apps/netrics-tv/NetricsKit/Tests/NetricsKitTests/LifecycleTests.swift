@@ -532,6 +532,20 @@ private func hourlyDashboard(_ version: @escaping @Sendable () -> String) -> Han
         #expect(calls.dropFirst().first.map { $0.query == nil } == true)
     }
 
+    @Test func aReturnSkipsTheWaitOnceEvenWhenTheStepSkipsItAnyway() async throws {
+        // The return's own step goes without a wait; the pending return
+        // must be used up by it, not leak into the next step (#990).
+        let r = RunningClient { _ in [dashboardRoute: heldWhenAsked()] }
+        r.run()
+        #expect(await eventually { r.count(dashboardRoute) >= 2 })
+        await r.client.enterBackground()
+        let before = r.count(dashboardRoute)
+        await r.client.enterForeground()
+        #expect(await eventually(timeout: .seconds(2)) { r.count(dashboardRoute) >= before + 3 })
+        let after = r.api.callsTo(dashboardRoute).dropFirst(before).prefix(3).map(\.query)
+        #expect(after.contains("wait=25"))
+    }
+
     @Test func pollsWithoutWaitingWhenTheReturnComesDuringTheTokenRefresh() async throws {
         // The token is due: the step refreshes it first (slowly), and the
         // app leaves and returns meanwhile. Its dashboard request answers

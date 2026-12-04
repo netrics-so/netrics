@@ -861,7 +861,10 @@ public actor DeviceClient {
             let cooling = liveCooldownUntil.map { started < $0 } ?? false
             // This step's own: set by the loop for a refresh or a return,
             // and by what came in since (never left over for later steps).
-            var noWait = stepNoWait || consumeNoWaitEvents()
+            // Consumed first, always: a pending return must not survive
+            // into the next step because this one skips its wait anyway.
+            let pendingNoWait = consumeNoWaitEvents()
+            var noWait = stepNoWait || pendingNoWait
             let wait = noWait || plainRetry || outage || cooling ? 0 : liveWaitSeconds()
             // Whether a server may hold it: it asks for a wait, even before
             // any answer granted one (a cached ETag after a restart).
@@ -885,9 +888,13 @@ public actor DeviceClient {
                 // Through the same dispatch and the same decision, so a
                 // refresh or a return during the token exchange is answered
                 // without a wait too (#988, #990).
-                noWait = noWait || consumeNoWaitEvents()
+                let retryNoWait = consumeNoWaitEvents()
+                noWait = noWait || retryNoWait
                 let retryWait = sent.interrupted || noWait ? 0 : wait
                 if retryWait == 0 && noWait { keepLive = true }
+                // Whether a server may hold the retry: its own wait decides
+                // (a plain retry that fails is no proxy cut, #990).
+                held = retryWait > 0
                 let retried = try await sendDashboard(
                     schema: schema, conditional: conditional, wait: retryWait)
                 response = retried.response

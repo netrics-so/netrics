@@ -71,6 +71,12 @@ const trace: string[] = [];
 let gatedApp: FastifyInstance;
 /** Notifies a change of a workspace to `gatedApp`, as the database would. */
 let notifyGated: (workspaceId: string) => void = () => undefined;
+/** Callbacks for the next wait `gatedApp` starts (its first build is done). */
+const gatedWaits: Array<() => void> = [];
+/** Resolves when a request to `gatedApp` starts to wait. */
+function nextGatedWait(): Promise<void> {
+  return new Promise((resolve) => gatedWaits.push(resolve));
+}
 
 function call(
   target: FastifyInstance,
@@ -300,7 +306,18 @@ beforeAll(async () => {
     db,
     authService,
     checkDb: async () => true,
-    screenChanges: createScreenChanges(gatedSource, { settleMs: 0 }),
+    screenChanges: ((): ScreenChanges => {
+      const hub = createScreenChanges(gatedSource, { settleMs: 0 });
+      return {
+        isLive: () => hub.isLive(),
+        generation: (id) => hub.generation(id),
+        wait: (...args) => {
+          for (const started of gatedWaits.splice(0)) started();
+          return hub.wait(...args);
+        },
+        close: () => hub.close(),
+      };
+    })(),
   });
 }, TEST_DATABASE_SETUP_TIMEOUT_MS);
 
@@ -599,8 +616,10 @@ describe("live screens: timing and generations (#789 review)", () => {
     const etag = await current(token);
     // The change feed is the test's: the database is stalled first, then
     // the change is notified, so the rebuild surely runs into the stall.
+    const waited = nextGatedWait();
     const waiting = timed(getDashboard(gatedApp, token, { etag, wait: 3 }));
-    await sleep(300);
+    // Its first build done and its wait begun: only now stall the database.
+    await waited;
     const { released } = await slowBuilds(5000);
     notifyGated(workspaceId);
     const [response, ms] = await waiting;
@@ -628,6 +647,24 @@ describe("live screens: timing and generations (#789 review)", () => {
     expect(answered).toBe(false);
     await rename(owner, workspaceId, dashboard, "Kept wait, renamed");
     expect((await held).statusCode).toBe(200);
+  });
+
+  it("answers a displaced request without netrics-wait (#990)", async () => {
+    const dashboard = await newDashboard(owner, workspaceId, "Two tabs");
+    const { token } = await pair(owner, workspaceId, dashboard.id);
+    const etag = await current(token);
+    const first = getDashboard(app, token, { etag, wait: 20 });
+    await sleep(300);
+    const second = getDashboard(app, token, { etag, wait: 20 });
+    const ended = await first;
+    expect(ended.statusCode).toBe(304);
+    // The displaced client polls at its usual interval, so two clients
+    // of one device do not evict each other on every live cycle.
+    expect(ended.headers["netrics-wait"]).toBeUndefined();
+    await rename(owner, workspaceId, dashboard, "Two tabs, renamed");
+    const answered = await second;
+    expect(answered.statusCode).toBe(200);
+    expect(answered.headers["netrics-wait"]).toBe("20");
   });
 
   it("holds one wait per device: a new one ends the one before (#988)", async () => {
@@ -688,17 +725,29 @@ describe("held request helpers (#990)", () => {
     ).toBeUndefined();
   });
 
-  it("gives a device's hold to the latest arrival only", () => {
+  it("ignores a rebuild that settles after the deadline (#990)", async () => {
+    // Settled already, but the deadline has passed: too late all the same.
+    expect(
+      await beforeDeadline(Promise.resolve("late"), Date.now() - 1),
+    ).toBeUndefined();
+    expect(
+      await beforeDeadline(Promise.resolve("in time"), Date.now() + 1_000),
+    ).toBe("in time");
+  });
+
+  it("gives a device's hold to the latest arrival only, by arrival order", () => {
     const holds = new Map<string, DeviceHold>();
-    const newer: DeviceHold = { arrivedAt: 2_000, end: new AbortController() };
-    const older: DeviceHold = { arrivedAt: 1_000, end: new AbortController() };
+    // The same clock reading (the old estimate of arrival): only the
+    // order of arrival tells them apart.
+    const newer = { sequence: 2, arrivedAt: 1_000, end: new AbortController() };
+    const older = { sequence: 1, arrivedAt: 1_000, end: new AbortController() };
     expect(claimHold(holds, "d", newer)).toBe(true);
     // An older request, whatever its build's finishing order, never ends
     // a newer one.
     expect(claimHold(holds, "d", older)).toBe(false);
     expect(newer.end.signal.aborted).toBe(false);
     expect(holds.get("d")).toBe(newer);
-    const latest: DeviceHold = { arrivedAt: 3_000, end: new AbortController() };
+    const latest = { sequence: 3, arrivedAt: 900, end: new AbortController() };
     expect(claimHold(holds, "d", latest)).toBe(true);
     expect(newer.end.signal.aborted).toBe(true);
     // Holding again is fine.
