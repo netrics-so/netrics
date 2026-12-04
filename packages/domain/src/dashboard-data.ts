@@ -165,6 +165,20 @@ export function measureQueryBinding(
   const { values, dateFieldId: _date, fieldTypes: _types, ...rest } = binding;
   return { ...rest, measureIds: tableMeasureIds(values) };
 }
+const UUID_PART =
+  /^(prepared:)?([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(:.*)?$/;
+/**
+ * One spelling of a table ref (#947 review): its UUID in lower case, as
+ * the database compares it; a preparation's output name stays as written
+ * (it is case-sensitive). What bindings and filter mappings are matched,
+ * deduplicated and keyed by.
+ */
+export function tableRefKey(ref: string): string {
+  const match = UUID_PART.exec(ref);
+  return match
+    ? `${match[1] ?? ""}${match[2]!.toLowerCase()}${match[3] ?? ""}`
+    : ref;
+}
 /**
  * The dimensions a shared filter maps to for this binding: the model's
  * dimension, or the bound table's field (#947), every match, so callers
@@ -179,7 +193,8 @@ export function filterMappingDimensions(
       ? "modelId" in binding && mapping.modelId === binding.modelId
         ? [mapping.dimensionId]
         : []
-      : "table" in binding && mapping.table === binding.table.ref
+      : "table" in binding &&
+          tableRefKey(mapping.table) === tableRefKey(binding.table.ref)
         ? [mapping.fieldId]
         : [],
   );
@@ -196,7 +211,7 @@ export function isModelFilterMapping(
 export function filterMappingSource(mapping: DashboardFilterMapping): string {
   return "modelId" in mapping
     ? `model:${mapping.modelId}`
-    : `table:${mapping.table}`;
+    : `table:${tableRefKey(mapping.table)}`;
 }
 export interface MeasureWidgetInteraction {
   filterId: string;

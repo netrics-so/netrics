@@ -139,6 +139,7 @@ export const tableMeasureWidgetBindingSchema: z.ZodType<TableMeasureWidgetBindin
         (types) => Object.keys(types).length <= TABLE_BINDING_FIELDS_MAX,
         { message: `at most ${TABLE_BINDING_FIELDS_MAX} fields` },
       )
+      .meta({ maxProperties: TABLE_BINDING_FIELDS_MAX })
       .optional(),
   });
 export const measureWidgetBindingSchema: z.ZodType<MeasureWidgetBinding> =

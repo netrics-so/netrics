@@ -190,6 +190,14 @@ describe("table-bound measure widget contract (#947)", () => {
         .success,
     ).toBe(false);
   });
+  it("says in its JSON schema how many field types it records (review 2 of #1001)", () => {
+    const schema = z.toJSONSchema(tableMeasureWidgetBindingSchema, {
+      io: "input",
+    }) as unknown as {
+      properties: { fieldTypes: { maxProperties?: number } };
+    };
+    expect(schema.properties.fieldTypes.maxProperties).toBe(100);
+  });
   it("says in its JSON schema that only a count may omit its field (review of #1001)", () => {
     const schema = z.toJSONSchema(tableMeasureWidgetBindingSchema, {
       io: "input",

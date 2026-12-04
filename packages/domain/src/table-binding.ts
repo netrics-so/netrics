@@ -103,11 +103,21 @@ export function tableBindingFieldTypes(
     return field;
   };
   const ids = new Set(tableBindingFieldIds(binding));
-  for (const value of binding.values) {
-    const currency =
-      value.fieldId === undefined
-        ? undefined
-        : fieldOf(value.fieldId).currencyField;
+  // An amount is read with its currency: aggregated by value (a count
+  // reads no amount), grouped by or filtered on (#947 review).
+  const amounts = [
+    ...binding.values.flatMap((value) =>
+      value.fieldId === undefined ||
+      value.op === "count" ||
+      value.op === "distinct_count"
+        ? []
+        : [value.fieldId],
+    ),
+    ...binding.groupBy,
+    ...(binding.filter ? [...expressionReferences(binding.filter)] : []),
+  ];
+  for (const id of amounts) {
+    const currency = fieldOf(id).currencyField;
     if (currency !== undefined) ids.add(currency);
   }
   const date = options.period ? tableDateFieldId(table, binding) : undefined;

@@ -3,9 +3,11 @@ import type { DataExpression, DataField } from "./data-expression.js";
 import {
   dashboardModelQuery,
   filterMappingDimensions,
+  filterMappingSource,
   measurePeriodBinding,
   measureQueryBinding,
   tableMeasureIds,
+  tableRefKey,
   TABLE_BINDING_FIELDS_MAX,
   type DashboardDataFilter,
   type TableMeasureWidgetBinding,
@@ -493,5 +495,78 @@ describe("table bindings (#947)", () => {
     expect(() => tableBindingFieldTypes(wide, reading(101))).toThrow(
       "table_binding_fields_invalid",
     );
+  });
+
+  it("filters on an amount over populated rows (review 2 of #1001)", () => {
+    const filtered = binding({
+      values: [{ op: "sum", fieldId: "items" }],
+      filter: {
+        kind: "call",
+        fn: "not",
+        args: [
+          {
+            kind: "call",
+            fn: "is_null",
+            args: [{ kind: "field", fieldId: "amount" }],
+          },
+        ],
+      },
+    });
+    const built = tableModelDefinition(orders, filtered);
+    const result = querySemanticModel(built.definition, tables, {
+      measureIds: built.measureIds,
+      groupBy: [],
+      filter: filtered.filter!,
+    });
+    // Every order has an amount: 2 + 1 + 3 items.
+    expect(result.rows[0]?.measures.v1?.value).toBe("6");
+    // The amount's currency is a field the binding reads.
+    expect(tableBindingFieldTypes(orders, filtered)).toEqual({
+      items: "integer",
+      amount: "decimal",
+      currency: "string",
+    });
+  });
+
+  it("records no currency for a count of an amount (review 2 of #1001)", () => {
+    for (const op of ["count", "distinct_count"] as const)
+      expect(
+        tableBindingFieldTypes(
+          orders,
+          binding({ values: [{ op, fieldId: "amount" }] }),
+        ),
+      ).toEqual({ amount: "decimal" });
+    // Grouped by the amount, its currency is read again.
+    expect(
+      tableBindingFieldTypes(
+        orders,
+        binding({
+          values: [{ op: "count", fieldId: "amount" }],
+          groupBy: ["amount"],
+        }),
+      ),
+    ).toEqual({ amount: "decimal", currency: "string" });
+  });
+
+  it("matches table refs by one key: the UUID in any case, the output as written (review 2 of #1001)", () => {
+    const upper = DATASET.toUpperCase();
+    expect(tableRefKey(upper)).toBe(DATASET);
+    expect(tableRefKey(`prepared:${PREPARATION.toUpperCase()}:Kept`)).toBe(
+      `prepared:${PREPARATION}:Kept`,
+    );
+    const filter = { mappings: [{ table: upper, fieldId: "country" }] };
+    expect(
+      filterMappingDimensions(filter, { table: { ref: DATASET } }),
+    ).toEqual(["country"]);
+    expect(filterMappingSource({ table: upper, fieldId: "country" })).toBe(
+      filterMappingSource({ table: DATASET, fieldId: "x" }),
+    );
+    // Another output name is another table.
+    expect(
+      filterMappingDimensions(
+        { mappings: [{ table: `prepared:${PREPARATION}:Kept`, fieldId: "c" }] },
+        { table: { ref: `prepared:${PREPARATION}:kept` } },
+      ),
+    ).toEqual([]);
   });
 });

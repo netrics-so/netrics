@@ -842,15 +842,40 @@ export function querySemanticModel(
     ...query.groupBy,
     ...(query.filter ? [...references(query.filter)] : []),
   ]);
+  // An amount's currency travels with it (#947 review): a dimension of the
+  // field holding its currency is projected too, so a filter or grouping
+  // reading the amount reads each row's currency. Without one the amount
+  // is projected without its currency field.
+  const currencyDimension = (d: ModelDimension) => {
+    const currencyField = field(d.datasetId, d.fieldId).currencyField;
+    return currencyField === undefined
+      ? undefined
+      : [...dimensions.values()].find(
+          (other) =>
+            other.datasetId === d.datasetId && other.fieldId === currencyField,
+        );
+  };
+  for (const id of [...required]) {
+    const d = dimensions.get(id);
+    const companion = d && currencyDimension(d);
+    if (companion) required.add(companion.id);
+  }
   const dimensionFields: DataField[] = [];
   for (const id of required) {
     const d = dimensions.get(id);
     if (!d) dataFail("model_dimension_not_found", id);
-    const f = field(d.datasetId, d.fieldId);
+    const { currencyField: _currency, ...f } = field(d.datasetId, d.fieldId);
     if (f.type === "json") dataFail("model_dimension_json_unsupported");
     if (f.type === "date" && !d.timeAlignment)
       dataFail("model_date_alignment_required");
-    dimensionFields.push({ ...f, id: d.id, name: d.name, nullable: true });
+    const companion = currencyDimension(d);
+    dimensionFields.push({
+      ...f,
+      id: d.id,
+      name: d.name,
+      nullable: true,
+      ...(companion ? { currencyField: companion.id } : {}),
+    });
   }
   // Time grains (#838): a grouped date or timestamp read as the first day of
   // its day, week or month. Groups are keyed, ordered and returned by that

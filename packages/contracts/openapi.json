@@ -15448,7 +15448,8 @@
                                       "timestamp",
                                       "json"
                                     ]
-                                  }
+                                  },
+                                  "maxProperties": 100
                                 }
                               },
                               "required": [
@@ -21070,7 +21071,8 @@
                                                 "timestamp",
                                                 "json"
                                               ]
-                                            }
+                                            },
+                                            "maxProperties": 100
                                           }
                                         },
                                         "required": [
@@ -24369,7 +24371,8 @@
                                                       "timestamp",
                                                       "json"
                                                     ]
-                                                  }
+                                                  },
+                                                  "maxProperties": 100
                                                 }
                                               },
                                               "required": [
@@ -28015,7 +28018,8 @@
                                                       "timestamp",
                                                       "json"
                                                     ]
-                                                  }
+                                                  },
+                                                  "maxProperties": 100
                                                 }
                                               },
                                               "required": [
@@ -31584,7 +31588,8 @@
                                                 "timestamp",
                                                 "json"
                                               ]
-                                            }
+                                            },
+                                            "maxProperties": 100
                                           }
                                         },
                                         "required": [
@@ -34893,7 +34898,8 @@
                                                       "timestamp",
                                                       "json"
                                                     ]
-                                                  }
+                                                  },
+                                                  "maxProperties": 100
                                                 }
                                               },
                                               "required": [
@@ -38695,7 +38701,8 @@
                                                       "timestamp",
                                                       "json"
                                                     ]
-                                                  }
+                                                  },
+                                                  "maxProperties": 100
                                                 }
                                               },
                                               "required": [
@@ -119615,7 +119622,8 @@
                                                       "timestamp",
                                                       "json"
                                                     ]
-                                                  }
+                                                  },
+                                                  "maxProperties": 100
                                                 }
                                               },
                                               "required": [
