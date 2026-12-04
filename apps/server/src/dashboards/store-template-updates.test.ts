@@ -17,6 +17,8 @@ import {
   replaceDashboardRequestSchema,
   storeTemplateInstallListSchema,
   storeTemplatePlanSchema,
+  storeTemplateProductsSchema,
+  storeTemplatePublishResultSchema,
   storeTemplateUpdateSchema,
   workspaceResponseSchema,
   type StoreTemplatePlan,
@@ -1951,7 +1953,8 @@ describe("the updated dashboard copy", { timeout: TIMEOUT_MS }, () => {
       ready: false,
     });
     const copy = await readDashboard(workspaceId, entry.copyId!);
-    expect(copy.name).toBe("App portfolio (updated)");
+    // The original's name, without a suffix (#783).
+    expect(copy.name).toBe("App portfolio");
     expect(copy.archivedAt).toBeNull();
     expect(titles(copy)).toEqual(
       expect.arrayContaining(["Customer widget", "Summary"]),
@@ -3401,6 +3404,62 @@ describe("store-template update routes", { timeout: TIMEOUT_MS }, () => {
     expect(invalid.statusCode).toBe(400);
   });
 
+  it("publishes an update's drafts and links apps for editors only (#783)", async () => {
+    const { workspaceId, requestId, update } = await appliedUpdate();
+    const [user] =
+      await owner`select user_id from memberships where workspace_id=${install.workspaceId} and role='editor'`;
+    const [viewerUser] =
+      await owner`select user_id from memberships where workspace_id=${install.workspaceId} and role='viewer'`;
+    await owner`insert into memberships (workspace_id, user_id, role)
+      values (${workspaceId}, ${user!.user_id as string}, 'editor'),
+             (${workspaceId}, ${viewerUser!.user_id as string}, 'viewer')`;
+    const publish = (workspace: string, cookie: string, id = update.id) =>
+      updated.inject({
+        method: "POST",
+        url: `/v1/workspaces/${workspace}/dashboard-templates/stores/installs/${requestId}/updates/${id}/publish`,
+        headers: { cookie },
+      });
+    expect((await publish(workspaceId, viewer)).statusCode).toBe(403);
+    expect((await publish(strangerWorkspace, stranger)).statusCode).toBe(404);
+    expect((await publish(workspaceId, editor, randomUUID())).statusCode).toBe(
+      404,
+    );
+    const published = await publish(workspaceId, editor);
+    expect(published.statusCode).toBe(200);
+    expect(published.headers["cache-control"]).toBe("no-store");
+    const body = storeTemplatePublishResultSchema.parse(published.json());
+    expect(body).toMatchObject({
+      published: update.drafts.length,
+      failed: null,
+    });
+    expect(body.update.dashboards[0]!.ready).toBe(true);
+
+    const link = (cookie: string, payload: Record<string, unknown>) =>
+      updated.inject({
+        method: "PUT",
+        url: `/v1/workspaces/${workspaceId}/dashboard-templates/stores/installs/${requestId}/links`,
+        headers: { cookie },
+        payload,
+      });
+    expect((await link(viewer, { products: [] })).statusCode).toBe(403);
+    expect((await link(editor, { products: [{}] })).statusCode).toBe(400);
+    const unknown = await link(editor, {
+      products: [
+        {
+          name: "Nothing",
+          apps: [{ connectionId: randomUUID(), appId: "nope" }],
+        },
+      ],
+    });
+    expect(unknown.statusCode).toBe(400);
+    expect(unknown.json()).toEqual({ error: "store_product_unknown" });
+    const none = await link(editor, { products: [] });
+    expect(none.statusCode).toBe(200);
+    expect(storeTemplateProductsSchema.parse(none.json()).requestId).toBe(
+      requestId,
+    );
+  });
+
   it("swaps and swaps back for those who manage screens only", async () => {
     const scoped = await withCopy(withoutStoreFilter);
     const plain = await withCopy();
@@ -4033,5 +4092,149 @@ describe("changing the apps of an install", { timeout: TIMEOUT_MS }, () => {
       code: "store_template_update_available",
       status: 409,
     });
+  });
+});
+
+describe("fewer steps for an update (#783)", { timeout: TIMEOUT_MS }, () => {
+  it("keeps the original's name and archives the one leaving the screens under a dated name", async () => {
+    const { workspaceId, installed, update } = await appliedUpdate(
+      v2,
+      async (install) => {
+        // Names earlier updates left behind, in both languages.
+        await owner`update dashboards set name='App portfolio (updated) (aktualisiert) (aktualisiert)'
+          where id=${install.installed.dashboardId}`;
+      },
+    );
+    await publishDrafts(workspaceId, update);
+    const copied = await updates(v2).createCopy(
+      actor(workspaceId),
+      update.id,
+      "dashboard:portfolio",
+    );
+    const copyId = copied.dashboards[0]!.copyId!;
+    const name = async (id: string) =>
+      (await readDashboard(workspaceId, id)).name;
+    const version = async (id: string) =>
+      (await readDashboard(workspaceId, id)).version;
+    expect(await name(copyId)).toBe("App portfolio");
+    const versions = [
+      await version(installed.dashboardId),
+      await version(copyId),
+    ];
+    await updates(v2).swap(
+      actor(workspaceId),
+      update.id,
+      "dashboard:portfolio",
+    );
+    expect(await name(copyId)).toBe("App portfolio");
+    expect(await name(installed.dashboardId)).toBe(
+      "App portfolio (archived 2026-11-05)",
+    );
+    await updates(v2).swapBack(
+      actor(workspaceId),
+      update.id,
+      "dashboard:portfolio",
+    );
+    expect(await name(installed.dashboardId)).toBe("App portfolio");
+    expect(await name(copyId)).toBe("App portfolio (archived 2026-11-05)");
+    // A rename is no edit: swapping again still finds the original as the
+    // copy was made from it.
+    expect([
+      await version(installed.dashboardId),
+      await version(copyId),
+    ]).toEqual(versions);
+    await updates(v2).swap(
+      { ...actor(workspaceId), locale: "de" },
+      update.id,
+      "dashboard:portfolio",
+    );
+    expect(await name(copyId)).toBe("App portfolio");
+    expect(await name(installed.dashboardId)).toBe(
+      "App portfolio (archiviert 2026-11-05)",
+    );
+  });
+
+  it("names the version the dashboard is built from while its update is not on the screens", async () => {
+    const { workspaceId, requestId, update } = await appliedUpdate();
+    expect(update).toMatchObject({ fromVersion: 1, toVersion: 2 });
+    const listed = async () =>
+      (await updates(v2).list(actor(workspaceId))).installs.find(
+        (install) => install.requestId === requestId,
+      )!;
+    // Applied: the data records are at 2, the dashboard still at 1.
+    expect(await listed()).toMatchObject({
+      templateVersion: 1,
+      latestVersion: 2,
+      newerVersion: true,
+    });
+    // Closed without its copy: offered again, still from version 1.
+    await updates(v2).closeUpdate(actor(workspaceId), requestId, update.id);
+    const plan = await updates(v2).plan(actor(workspaceId), requestId);
+    expect(plan).toMatchObject({ fromVersion: 1, toVersion: 2 });
+    const again = await updates(v2).apply(actor(workspaceId), requestId, {
+      basis: plan.basis,
+      decisions: choices(plan, "template"),
+    });
+    expect(again).toMatchObject({ fromVersion: 1, toVersion: 2 });
+  });
+
+  it("publishes every draft in order in one step", async () => {
+    const { workspaceId, requestId, update } = await appliedUpdate();
+    expect(update.drafts.length).toBeGreaterThan(1);
+    const result = await updates(v2).publishDrafts(
+      actor(workspaceId),
+      requestId,
+      update.id,
+    );
+    expect(result.failed).toBeNull();
+    expect(result.published).toBe(update.drafts.length);
+    expect(result.update.drafts.every((draft) => draft.published)).toBe(true);
+    expect(result.update.dashboards[0]!.ready).toBe(true);
+    // Nothing left: a second call publishes nothing.
+    expect(
+      await updates(v2).publishDrafts(actor(workspaceId), requestId, update.id),
+    ).toMatchObject({ published: 0, failed: null });
+    const [audit] =
+      await owner`select metadata from audit_events where workspace_id=${workspaceId} and action='store_template_update.drafts_published'`;
+    expect(audit!.metadata).toMatchObject({
+      published: update.drafts.length,
+    });
+  });
+
+  it("stops at the first draft that fails and names it", async () => {
+    const { workspaceId, requestId, update } = await appliedUpdate();
+    const [first, broken, ...rest] = update.drafts;
+    expect(broken?.kind).toBe("preparation");
+    // The second draft reads a dataset that does not exist.
+    await owner`update data_preparations set graph = jsonb_set(graph, '{nodes}',
+      (select jsonb_agg(case when n->>'type' = 'source'
+        then jsonb_set(n, '{datasetId}', to_jsonb(${randomUUID()}::text)) else n end)
+       from jsonb_array_elements(graph->'nodes') n))
+      where id=${broken!.recordId}`;
+    const result = await updates(v2).publishDrafts(
+      actor(workspaceId),
+      requestId,
+      update.id,
+    );
+    expect(result.published).toBe(1);
+    expect(result.failed).toMatchObject({
+      key: broken!.key,
+      recordId: broken!.recordId,
+      error: expect.any(String),
+    });
+    const state = new Map(
+      result.update.drafts.map((draft) => [draft.recordId, draft.published]),
+    );
+    expect(state.get(first!.recordId)).toBe(true);
+    expect(state.get(broken!.recordId)).toBe(false);
+    for (const draft of rest) expect(state.get(draft.recordId)).toBe(false);
+  });
+
+  it("publishes nothing of a closed update", async () => {
+    const { workspaceId, requestId, update } = await appliedUpdate();
+    await updates(v2).closeUpdate(actor(workspaceId), requestId, update.id);
+    await expect(
+      updates(v2).publishDrafts(actor(workspaceId), requestId, update.id),
+    ).rejects.toMatchObject({ code: "store_update_closed", status: 409 });
   });
 });

@@ -1,4 +1,5 @@
 import type {
+  DataImpact,
   Device,
   StoreTemplateApplyRequest,
   StoreTemplateInstallList,
@@ -117,6 +118,21 @@ export function stageOf(install: StoreInstall): Stage {
   return "upToDate";
 }
 
+/**
+ * The versions an update page names (#783): an applied update's own (the
+ * install's version moves on when the update is applied, its dashboard
+ * only when the copy is swapped in), else what the install is built from
+ * and the newest version. The same twice: an update for changed apps.
+ */
+export function versionLine(
+  install: Pick<StoreInstall, "templateVersion" | "latestVersion">,
+  update: Pick<StoreTemplateUpdate, "fromVersion" | "toVersion"> | null,
+): { from: number; to: number } {
+  return update
+    ? { from: update.fromVersion, to: update.toVersion }
+    : { from: install.templateVersion, to: install.latestVersion };
+}
+
 /** Items the customer decides on: no default is ever chosen for them. */
 export const needsDecision = (item: PlanItem) =>
   item.outcome === "choose" || item.outcome === "propose_removal";
@@ -222,6 +238,118 @@ export function groupItems(record: PlanRecord) {
     template: of("template"),
     customer: of("customer"),
     scope: of("scope").length,
+  };
+}
+
+/**
+ * A record's proposed removals as the customer decides them (#783): a
+ * slide proposed for removal together with its widgets proposed for
+ * removal (one decision for the slide and what is on it), every other item
+ * on its own. `lead` is what the decision is named by.
+ */
+export function removalGroups(
+  record: PlanRecord,
+): { lead: PlanItem; members: PlanItem[] }[] {
+  const removals = record.items.filter(
+    (item) => item.outcome === "propose_removal",
+  );
+  // A widget's value names its slide's key: `slide:<id>` for the
+  // template's slides, `custom:<id>` for the customer's.
+  const slideKey = (item: PlanItem) => {
+    const { id } = refParts(item.ref);
+    return id.startsWith("custom:") ? id : `slide:${id}`;
+  };
+  const slides = new Map(
+    removals
+      .filter((item) => refParts(item.ref).kind === "slide")
+      .map((item) => [slideKey(item), item]),
+  );
+  const onSlide = new Map<string, PlanItem[]>();
+  const alone: PlanItem[] = [];
+  for (const item of removals) {
+    if (refParts(item.ref).kind === "slide") continue;
+    const slide = field(itemValue(item), "slide");
+    if (
+      refParts(item.ref).kind === "widget" &&
+      typeof slide === "string" &&
+      slides.has(slide)
+    )
+      onSlide.set(slide, [...(onSlide.get(slide) ?? []), item]);
+    else alone.push(item);
+  }
+  return removals.flatMap((item) => {
+    if (refParts(item.ref).kind === "slide")
+      return [
+        {
+          lead: item,
+          members: [item, ...(onSlide.get(slideKey(item)) ?? [])],
+        },
+      ];
+    return alone.includes(item) ? [{ lead: item, members: [item] }] : [];
+  });
+}
+
+/**
+ * What depends on several drafts published in one step (#783), merged into
+ * one impact for one confirmation: each dependent once, without the drafts
+ * themselves (they are what is published). Hidden counts are the largest
+ * of the parts, never their sum: the same unreadable item would count
+ * once per draft.
+ */
+export function mergeImpacts(
+  impacts: readonly DataImpact[],
+  own: ReadonlySet<string>,
+): DataImpact {
+  const unique = <T>(items: T[], key: (item: T) => string) => [
+    ...new Map(items.map((item) => [key(item), item])).values(),
+  ];
+  const all = <K extends "preparations" | "models" | "measures" | "screens">(
+    kind: K,
+  ) => impacts.flatMap((impact) => impact[kind] as DataImpact[K][number][]);
+  const dashboards = new Map<string, DataImpact["dashboards"][number]>();
+  for (const dashboard of impacts.flatMap((impact) => impact.dashboards)) {
+    const known = dashboards.get(dashboard.id);
+    dashboards.set(
+      dashboard.id,
+      known
+        ? {
+            ...known,
+            widgets: unique(
+              [...known.widgets, ...dashboard.widgets],
+              (widget) => widget.id,
+            ),
+            viaFilter: known.viaFilter && dashboard.viaFilter,
+          }
+        : dashboard,
+    );
+  }
+  const max = (kind: keyof DataImpact["hidden"]) =>
+    Math.max(0, ...impacts.map((impact) => impact.hidden[kind]));
+  const changed = impacts.flatMap((impact) => impact.changedMeasureIds ?? []);
+  return {
+    // A preparation's target says its models may read an earlier version.
+    target: (
+      impacts.find((impact) => impact.target.kind === "preparation") ??
+      impacts[0]!
+    ).target,
+    preparations: unique(all("preparations"), (p) => p.id).filter(
+      (p) => !own.has(p.id),
+    ),
+    models: unique(all("models"), (m) => m.id).filter((m) => !own.has(m.id)),
+    measures: unique(all("measures"), (m) => `${m.modelId}:${m.id}`),
+    dashboards: [...dashboards.values()],
+    screens: unique(all("screens"), (s) => s.id),
+    hidden: {
+      preparations: max("preparations"),
+      models: max("models"),
+      dashboards: max("dashboards"),
+      screens: max("screens"),
+    },
+    changedMeasureIds: impacts.some(
+      (impact) => impact.changedMeasureIds !== null,
+    )
+      ? [...new Set(changed)]
+      : null,
   };
 }
 

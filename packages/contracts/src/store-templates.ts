@@ -394,3 +394,49 @@ export const storeTemplateProductsRequestSchema = z.strictObject({
 export type StoreTemplateProductsRequest = z.infer<
   typeof storeTemplateProductsRequestSchema
 >;
+/**
+ * Publishing an applied update's data drafts in one step (#783): in the
+ * order the update lists them (sources, appends, models), each as its own
+ * publish, stopping at the first that fails. `failed` is that draft and
+ * its error code (the drafts after it were not tried); null when every
+ * draft is published. `published` counts the drafts this call published.
+ */
+export const storeTemplatePublishResultSchema = z.object({
+  update: storeTemplateUpdateSchema,
+  published: z.number().int().nonnegative(),
+  failed: z
+    .object({
+      key: z.string(),
+      kind: z.enum(["preparation", "model"]),
+      recordId: z.uuid(),
+      name: z.string(),
+      error: z.string().min(1),
+    })
+    .nullable(),
+});
+export type StoreTemplatePublishResult = z.infer<
+  typeof storeTemplatePublishResultSchema
+>;
+/**
+ * Linking an install's apps into products (#783), the install wizard's
+ * "Link the same product" step after install: every product that groups
+ * apps, as the mapping table should hold them. An app not listed is its own
+ * product again. `productId` keeps an existing product (its settings stay);
+ * without it the product is new, and takes the settings of its first app
+ * that has some. Each app at most once (400 store_mapping_duplicate), and
+ * one of the install's (400 store_product_unknown).
+ */
+export const storeTemplateLinksRequestSchema = z.strictObject({
+  products: z
+    .array(
+      z.strictObject({
+        productId: z.string().min(1).max(STORE_PRODUCT_ID_MAX).optional(),
+        name: z.string().trim().min(1).max(100),
+        apps: z.array(app).min(1).max(100),
+      }),
+    )
+    .max(1000),
+});
+export type StoreTemplateLinksRequest = z.infer<
+  typeof storeTemplateLinksRequestSchema
+>;

@@ -100,6 +100,7 @@ export default async function StoreUpdatePage({
         )}
         canCopy={can(role, "dashboards:create")}
         canSwap={can(role, "dashboards:update") && can(role, "devices:manage")}
+        canPublish={can(role, "data:publish")}
       />
     </div>
   );

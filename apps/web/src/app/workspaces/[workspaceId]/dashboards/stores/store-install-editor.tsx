@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import type {
   StoreTemplateOptions,
@@ -7,18 +8,22 @@ import type {
 } from "@netrics/contracts";
 import { useLeaveGuard } from "@/components/studio-editor/use-leave-guard";
 import { useT } from "@/lib/i18n/client";
+import { storeUpdatePath } from "@/lib/store-updates";
 import {
   StoreProductIdentity,
   StoreProductIdentityUnavailable,
   type IdentityGuard,
 } from "./store-product-identity";
+import { StoreProductLinks } from "./store-product-links";
 import { StoreTemplateForm } from "./store-template-form";
 
 /**
- * Edit mode of an install: its app scope and its app identity, which share
- * one unsaved-changes guard (applying the scope saves or discards unsaved
- * identity choices first, #708), and one leave guard: leaving with either
- * or both unsaved asks once (#723).
+ * Edit mode of an install: its app scope, its product links (#783) and its
+ * app identity, which share one unsaved-changes guard (applying the scope
+ * saves or discards unsaved identity choices first, #708), and one leave
+ * guard: leaving with either or both unsaved asks once (#723). Linking
+ * waits while the identity has unsaved choices, since it reads the
+ * products again.
  */
 export function StoreInstallEditor({
   workspaceId,
@@ -37,14 +42,21 @@ export function StoreInstallEditor({
     | { value: StoreTemplateProducts }
     | { error: { status: number; code: string } };
 }) {
-  const t = useT("storeTemplate");
+  const t = useT("storeTemplate"),
+    router = useRouter();
   const guard = useRef<IdentityGuard | null>(null),
     [applying, setApplying] = useState(false),
     [scopeUnsaved, setScopeUnsaved] = useState(false),
-    [identityUnsaved, setIdentityUnsaved] = useState(false);
+    [identityUnsaved, setIdentityUnsaved] = useState(false),
+    [current, setCurrent] = useState(products),
+    // The identity starts again from the products a link answered.
+    [revision, setRevision] = useState(0);
   const leaveDialog = useLeaveGuard(
     scopeUnsaved || identityUnsaved,
     t("unsaved"),
+  );
+  const accounts = new Map(
+    options.connections.map((connection) => [connection.id, connection.name]),
   );
   return (
     <>
@@ -56,18 +68,44 @@ export function StoreInstallEditor({
         onApplying={setApplying}
         onUnsaved={setScopeUnsaved}
       />
-      <div className="store-template-form">
-        {"value" in products ? (
-          <StoreProductIdentity
+      {"value" in current ? (
+        <div className="store-template-form">
+          <StoreProductLinks
             workspaceId={workspaceId}
             requestId={install.requestId}
-            initial={products.value}
+            products={current.value}
+            accounts={accounts}
+            fixedApp={install.scope.appScope !== null}
+            blocked={
+              applying
+                ? t("linksApplying")
+                : identityUnsaved
+                  ? t("linksIdentityUnsaved")
+                  : null
+            }
+            updatePath={storeUpdatePath(workspaceId, install.requestId)}
+            onLinked={(value) => {
+              setCurrent({ value });
+              setRevision((count) => count + 1);
+              // The page says the app slides follow after an update.
+              router.refresh();
+            }}
+          />
+        </div>
+      ) : null}
+      <div className="store-template-form">
+        {"value" in current ? (
+          <StoreProductIdentity
+            key={revision}
+            workspaceId={workspaceId}
+            requestId={install.requestId}
+            initial={current.value}
             guard={guard}
             locked={applying}
             onUnsaved={setIdentityUnsaved}
           />
         ) : (
-          <StoreProductIdentityUnavailable error={products.error} />
+          <StoreProductIdentityUnavailable error={current.error} />
         )}
       </div>
       {leaveDialog}

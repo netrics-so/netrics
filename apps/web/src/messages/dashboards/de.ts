@@ -97,9 +97,30 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       "Die App-Folien übernehmen diese Apps und Einstellungen mit einem Dashboard-Update.",
     editConnectionsHelp:
       "Deine eigenen Änderungen an Aufbereitungen, Kennzahlen und Widgets bleiben. Was sich aus den Apps ergibt, wird neu erzeugt: Neue Verbindungen kommen als Entwürfe, entfernte werden abgelöst und bleiben erhalten.",
-    editMapping:
-      "Produkt-Verknüpfungen bleiben in der Zuordnungstabelle dieses Dashboards unter Daten & Kennzahlen.",
-    editMappingLink: "Produkt-Verknüpfungen in Daten & Kennzahlen bearbeiten",
+    editMappingLink: "Zuordnungstabelle in Daten & Kennzahlen bearbeiten",
+    links: "Dasselbe Produkt über Stores hinweg verknüpfen",
+    linksHelp:
+      "Apps bleiben getrennt, bis du sie verknüpfst. Apps mit gleichem Namen in verschiedenen Stores werden vorgeschlagen und sind angehakt; bestätige die, die zusammengehören.",
+    linksNone: "Noch keine Apps verknüpft.",
+    linksNoSuggestions:
+      "Keine weiteren Apps mit gleichem Namen in verschiedenen Stores.",
+    linkSuggestions: "Vorgeschlagene Verknüpfungen",
+    linkConfirm:
+      "{count, plural, =0 {Ausgewählte Apps verknüpfen} one {# Produkt verknüpfen} other {# Produkte verknüpfen}}",
+    linking: "Wird verknüpft …",
+    linked:
+      "Verknüpfungen gespeichert. Die App-Folien folgen, sobald du das Dashboard-Update anwendest.",
+    linkedReview: "Dashboard-Update prüfen",
+    unlink: "Verknüpfung lösen",
+    unlinkNamed: "Verknüpfung von {name} lösen",
+    linksFixedApp:
+      "Dieses Dashboard zeigt eine App, daher bleiben seine Produkt-Verknüpfungen hier, wie sie sind. Bearbeite sie in der Zuordnungstabelle.",
+    linksNotEditable:
+      "Ein Produkt in der Zuordnungstabelle hat eine ID, die hier nicht bearbeitet werden kann. Bearbeite die Verknüpfungen in der Zuordnungstabelle.",
+    linksApplying:
+      "Das Verknüpfen wartet, während die App-Änderung angewendet wird.",
+    linksIdentityUnsaved:
+      "Speichere oder verwirf zuerst die Änderungen an der App-Identität unten.",
     reviewChanges: "Änderungen prüfen",
     planning: "Wird verglichen …",
     editReviewTitle: "Was sich ändert",
@@ -129,6 +150,9 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     website: "Website",
     websiteNone: "Keine Website",
     websiteMissing: "Projekt nicht mehr verfügbar",
+    websiteSuggested: "Vorschlag: {name}, benannt wie diese App.",
+    websiteUse: "Übernehmen",
+    websiteUseNamed: "{name} für {product} übernehmen",
     websiteConnect:
       "Um Besucher pro App zu zeigen, verbinde zuerst Vercel Web Analytics.",
     identitySave: "App-Identität speichern",
@@ -251,6 +275,16 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     archivedHint:
       "Originale, die aufbewahrt werden, solange ihre aktualisierten Kopien auf deinen Bildschirmen laufen, damit du zurückwechseln kannst. Sie sind schreibgeschützt.",
     switchBackLink: "Zurückwechseln",
+    copyChip: "Aktualisierte Kopie",
+    previousUpdate: "Vorheriges Update: zurückwechseln oder erneut verwenden",
+    bulk: {
+      label:
+        "{count, plural, one {# Teil zum Entfernen vorgeschlagen} other {# Teile zum Entfernen vorgeschlagen}}",
+      removeAll: "Alle vorgeschlagenen entfernen",
+      keepAll: "Alle behalten",
+    },
+    withWidgets:
+      "{count, plural, one {Gilt auch für sein Widget: {names}} other {Gilt auch für seine # Widgets: {names}}}",
     title: "{name} aktualisieren",
     back: "Zurück zu den Dashboards",
     roleCannot:
@@ -475,8 +509,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     loading: "Update wird geladen …",
     retry: "Erneut versuchen",
     done: {
-      applied:
-        "Als Entwürfe angewendet. Veröffentliche sie als Nächstes in den Dateneinstellungen.",
+      applied: "Als Entwürfe angewendet. Veröffentliche sie als Nächstes.",
+      published: "Alle Entwürfe sind veröffentlicht.",
       copy: "Aktualisierte Kopie erstellt. Vergleiche sie als Nächstes im Studio.",
       swap: "Bildschirme auf das aktualisierte Dashboard verschoben.",
       swapBack: "Bildschirme zurück auf dein Original verschoben.",
@@ -494,7 +528,13 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       confirmSwapBack:
         "{count, plural, =0 {Zu deinem Original zurückwechseln?} one {# Bildschirm ({screens}) zurück auf dein Original verschieben?} other {# Bildschirme ({screens}) zurück auf dein Original verschieben?}} Die aktualisierte Kopie wird archiviert, und du kannst sie wieder nutzen.",
       publishIntro:
-        "Öffne jeden Entwurf in den Dateneinstellungen, sieh dir die Vorschau an und veröffentliche ihn dort, in der angezeigten Reihenfolge: Jeder liest die Entwürfe darüber. Vor dem Veröffentlichen siehst du, was davon abhängt.",
+        "Veröffentliche alle Entwürfe in der angezeigten Reihenfolge, nach einem Blick darauf, was davon abhängt; jeder liest die Entwürfe darüber. Oder öffne einen Entwurf in den Dateneinstellungen, um ihn dort in der Vorschau zu prüfen und zu veröffentlichen.",
+      publishAll: "Alle der Reihe nach veröffentlichen",
+      publishingAll: "Wird veröffentlicht …",
+      publishAllName:
+        "{count, plural, one {den Entwurf dieses Updates} other {die # Entwürfe dieses Updates}}",
+      publishFailed:
+        "Angehalten bei {name}: {error} Die Entwürfe darüber sind veröffentlicht. Behebe das Problem in den Dateneinstellungen und veröffentliche dann den Rest.",
       noDrafts: "Dieses Update ändert keine Daten.",
       published: "Veröffentlicht",
       draft: "Entwurf, noch nicht veröffentlicht",

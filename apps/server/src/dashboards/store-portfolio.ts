@@ -38,14 +38,48 @@ const call = (
   ...args: DataExpression[]
 ): DataExpression => ({ kind: "call", fn, args });
 
+/**
+ * The suffixes template updates appended to dashboard names: "(updated)"
+ * and "(aktualisiert)" before #783, and the dated archive suffix since.
+ */
+const DASHBOARD_NAME_SUFFIXES =
+  /(?:\s\((?:updated|aktualisiert|(?:archived|archiviert) \d{4}-\d{2}-\d{2})\))+$/u;
+
+/**
+ * A dashboard's name without the suffixes updates appended (#783): an
+ * updated copy keeps the original's name, so names never pile up. A name
+ * that is only suffixes stays as it is.
+ */
+export function baseDashboardName(name: string): string {
+  return name.replace(DASHBOARD_NAME_SUFFIXES, "").trim() || name;
+}
+
+/**
+ * The name a dashboard is archived under when its update's other dashboard
+ * goes on its screens (#783): its base name and the day, in the locale of
+ * whoever swapped, within the 100 characters a name may have.
+ */
+export function archivedDashboardName(
+  name: string,
+  at: Date,
+  locale: Locale,
+): string {
+  const suffix = ` (${storeTemplateCopy(locale).archived} ${at.toISOString().slice(0, 10)})`;
+  return (
+    baseDashboardName(name)
+      .slice(0, 100 - suffix.length)
+      .trimEnd() + suffix
+  );
+}
+
 export const storeTemplateCopy = (locale: Locale) =>
   locale === "de"
     ? {
         name: "App-Portfolio",
         /** The first slide's name beside app slides (version 7). */
         overview: "Übersicht",
-        /** The updated copy of a dashboard (template updates, 11E). */
-        updatedName: (name: string) => `${name} (aktualisiert)`.slice(0, 100),
+        /** An archived dashboard's name: "<name> (archiviert <date>)" (#783). */
+        archived: "archiviert",
         downloads: "Downloads und Nutzerinstallationen",
         proceeds: "Erlöse nach Gebühren",
         ratings: "Store-Bewertungen",
@@ -105,8 +139,8 @@ export const storeTemplateCopy = (locale: Locale) =>
         name: "App portfolio",
         /** The first slide's name beside app slides (version 7). */
         overview: "Overview",
-        /** The updated copy of a dashboard (template updates, 11E). */
-        updatedName: (name: string) => `${name} (updated)`.slice(0, 100),
+        /** An archived dashboard's name: "<name> (archived <date>)" (#783). */
+        archived: "archived",
         downloads: "Downloads and user installs",
         proceeds: "Proceeds after fees",
         ratings: "Store ratings",

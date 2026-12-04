@@ -17,6 +17,8 @@ export const apiErrorsEn = {
     state_dimensions_not_distinct: "Pick a different field for each part.",
     store_mapping_duplicate: "Each app can belong to only one linked product.",
     store_scope_invalid: "Choose an app from one of the selected connections.",
+    store_links_fixed_app:
+      "This dashboard shows one app: edit its product links in the mapping table.",
     store_website_invalid:
       "Choose a project of a Vercel connection of this workspace.",
     store_product_id_too_long:

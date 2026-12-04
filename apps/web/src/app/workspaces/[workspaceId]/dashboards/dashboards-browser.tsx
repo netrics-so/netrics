@@ -16,6 +16,7 @@ import { useT } from "@/lib/i18n/client";
 import {
   installUpdatePath,
   installWithUpdate,
+  studioUpdateNote,
   updateOfDashboard,
   type StoreInstall,
 } from "@/lib/store-updates";
@@ -250,6 +251,9 @@ export function DashboardsBrowser({
               dashboard={dashboard}
               canEdit={canEdit}
               updateInstall={installWithUpdate(storeInstalls, dashboard.id)}
+              updateCopy={
+                studioUpdateNote(storeInstalls, dashboard)?.kind === "copy"
+              }
             />
           ))}
         </ul>
@@ -291,12 +295,18 @@ export function DashboardCard({
   dashboard,
   canEdit,
   updateInstall,
+  updateCopy = false,
 }: {
   workspaceId: string;
   dashboard: DashboardCardData;
   canEdit: boolean;
   /** The store-template install with an update for it (11E). */
   updateInstall?: StoreInstall | undefined;
+  /**
+   * An update's copy not on the screens yet: named like its original
+   * (#783), so the card says what it is.
+   */
+  updateCopy?: boolean;
 }) {
   const t = useT("dashboardsPage");
   const updates = useT("storeUpdate");
@@ -333,6 +343,11 @@ export function DashboardCard({
           >
             {dashboard.themeLabel}
           </span>
+          {updateCopy ? (
+            <span className="dash-chip dash-chip--update">
+              {updates("copyChip")}
+            </span>
+          ) : null}
           {updateInstall ? (
             <Link
               className="dash-chip dash-chip--update"

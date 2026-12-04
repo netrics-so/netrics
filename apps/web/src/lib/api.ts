@@ -23,6 +23,8 @@ import {
   storeTemplateOptionsSchema,
   storeTemplatePlanSchema,
   storeTemplateProductsRequestSchema,
+  storeTemplateLinksRequestSchema,
+  storeTemplatePublishResultSchema,
   storeTemplateProductsSchema,
   storeTemplateRequestSchema,
   storeTemplateResultSchema,
@@ -31,6 +33,8 @@ import {
   storeTemplateUpdateSchema,
   type StoreTemplateProducts,
   type StoreTemplateProductsRequest,
+  type StoreTemplateLinksRequest,
+  type StoreTemplatePublishResult,
   type StoreTemplateScope,
   type StoreTemplateScopeRequest,
   type StoreTemplateApplyRequest,
@@ -2024,6 +2028,38 @@ export function changeStoreTemplateScope(
     "PUT",
     `${storesPath(workspaceId)}/installs/${requestId}/scope`,
     storeTemplateScopeRequestSchema.parse(body),
+  );
+}
+/**
+ * Links the install's apps into products (#783): the products that group
+ * apps, as the mapping table should hold them; answers the products.
+ */
+export function linkStoreTemplateProducts(
+  workspaceId: string,
+  requestId: string,
+  body: StoreTemplateLinksRequest,
+): Promise<StoreTemplateProducts> {
+  return browserSend(
+    storeTemplateProductsSchema,
+    "PUT",
+    `${storesPath(workspaceId)}/installs/${requestId}/links`,
+    storeTemplateLinksRequestSchema.parse(body),
+  );
+}
+/**
+ * Publishes an applied update's data drafts in order (#783), stopping at
+ * the first that fails (`failed`).
+ */
+export function publishStoreTemplateDrafts(
+  workspaceId: string,
+  requestId: string,
+  updateId: string,
+  template: TemplateKind = "stores",
+): Promise<StoreTemplatePublishResult> {
+  return browserSend(
+    storeTemplatePublishResultSchema,
+    "POST",
+    `${storesPath(workspaceId, template)}/installs/${requestId}/updates/${updateId}/publish`,
   );
 }
 /** Closes an applied update; its drafts stay as ordinary drafts. */

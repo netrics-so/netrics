@@ -710,3 +710,126 @@ describe("store product identity", { timeout: 20_000 }, () => {
     ).rejects.toMatchObject({ code: "store_product_id_too_long", status: 400 });
   });
 });
+
+// Runs last: it rewrites the mapping the tests above read.
+describe("linking apps into products (#783)", { timeout: 20_000 }, () => {
+  it("rewrites the mapping, keeps the other Products rows and carries settings over", async () => {
+    await products().update(actor(), requestId, {
+      products: [
+        {
+          productId: gamma,
+          pricing: "paid",
+          website: null,
+        },
+      ],
+    });
+    const linked = await products().link(actor(), requestId, {
+      products: [
+        {
+          productId: group,
+          name: "Example app",
+          apps: [
+            { connectionId: apple.id, appId: "a" },
+            { connectionId: google.id, appId: "com.example.alpha" },
+          ],
+        },
+        {
+          name: "Beta and Gamma",
+          apps: [
+            { connectionId: google.id, appId: "com.example.beta" },
+            { connectionId: google.id, appId: "com.example.gamma" },
+          ],
+        },
+      ],
+    });
+    const together = linked.products.find(
+      (product) => product.name === "Beta and Gamma",
+    )!;
+    expect(together.productId).toMatch(/^product:[0-9a-f-]{36}$/);
+    expect(together.apps.map((app) => app.appId)).toEqual([
+      "com.example.beta",
+      "com.example.gamma",
+    ]);
+    // Gamma's settings went with it into the new product.
+    expect(together).toMatchObject({
+      pricing: "paid",
+      website: null,
+    });
+    expect(linked.products.map((product) => product.productId)).toEqual(
+      expect.arrayContaining([group, together.productId]),
+    );
+    expect(
+      linked.products.some(
+        (product) => product.productId === beta || product.productId === gamma,
+      ),
+    ).toBe(false);
+    // The tables as Data & measures shows them: each connection's
+    // unallocated row stays.
+    const data = createDataService(db, () => new Date(now));
+    const table = await data.readManual(actor(), productDatasetId, {
+      offset: 0,
+      limit: 1000,
+    });
+    const ids = table.records.map((record) => record.values.product_id);
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        group,
+        together.productId,
+        apple.id + ":__unmapped",
+        google.id + ":__unmapped",
+      ]),
+    );
+    const mapping = await data.readManual(actor(), mappingDatasetId, {
+      offset: 0,
+      limit: 1000,
+    });
+    expect(mapping.records).toHaveLength(4);
+    const [audit] =
+      await owner`select metadata from audit_events where action='data.store_products_linked'`;
+    expect(audit!.metadata).toEqual({ products: 2, apps: 4 });
+
+    // Unlinked again: gamma is its own product, with its own settings.
+    const unlinked = await products().link(actor(), requestId, {
+      products: [
+        {
+          productId: group,
+          name: "Example app",
+          apps: [
+            { connectionId: apple.id, appId: "a" },
+            { connectionId: google.id, appId: "com.example.alpha" },
+          ],
+        },
+      ],
+    });
+    expect(
+      unlinked.products.find((product) => product.productId === gamma),
+    ).toMatchObject({ name: "Gamma", pricing: "paid" });
+  });
+
+  it("refuses an app twice, an app of no connection and an unknown product", async () => {
+    const app = { connectionId: google.id, appId: "com.example.beta" };
+    await expect(
+      products().link(actor(), requestId, {
+        products: [
+          { name: "One", apps: [app] },
+          { name: "Two", apps: [app] },
+        ],
+      }),
+    ).rejects.toMatchObject({ code: "store_mapping_duplicate", status: 400 });
+    await expect(
+      products().link(actor(), requestId, {
+        products: [
+          {
+            name: "One",
+            apps: [{ connectionId: vercelId, appId: "prj_site" }],
+          },
+        ],
+      }),
+    ).rejects.toMatchObject({ code: "store_product_unknown", status: 400 });
+    await expect(
+      products().link(actor(), requestId, {
+        products: [{ productId: "product:nope", name: "One", apps: [app] }],
+      }),
+    ).rejects.toMatchObject({ code: "store_product_unknown", status: 400 });
+  });
+});

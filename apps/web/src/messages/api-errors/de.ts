@@ -17,6 +17,8 @@ export const apiErrorsDe: Catalog<typeof apiErrorsEn> = {
     state_dimensions_not_distinct: "Wähle für jeden Teil ein anderes Feld.",
     store_mapping_duplicate:
       "Jede App darf nur zu einem verknüpften Produkt gehören.",
+    store_links_fixed_app:
+      "Dieses Dashboard zeigt eine App: Bearbeite seine Produkt-Verknüpfungen in der Zuordnungstabelle.",
     store_scope_invalid:
       "Wähle eine App aus einer der ausgewählten Verbindungen.",
     store_website_invalid:

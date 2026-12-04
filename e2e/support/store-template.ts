@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 // API: the API itself, as screens reach it (not through the web app).
@@ -302,6 +302,61 @@ export async function installWithUpdate(
     await sql`update dashboard_widgets set title = 'Proceeds (v0)'
       where workspace_id = ${workspaceId} and id = ${widgetId("widget:proceeds")}`;
     return { requestId, dashboardId, modelId };
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+// A 1×1 PNG, stored as each app's icon: no fetch is needed.
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+/**
+ * Store connections stored as set up (no network) with `apps`, each with
+ * its icon stored; answers the icon image of each app by name, and the
+ * connections.
+ */
+export async function seedApps(
+  workspaceId: string,
+  apps: { connector: "apple" | "play"; id: string; name: string }[],
+): Promise<{
+  icons: Map<string, string>;
+  connections: Record<"apple" | "play", string>;
+}> {
+  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+  try {
+    const add = async (connectorId: string, name: string) => {
+      const [row] = await sql<{ id: string }[]>`
+        insert into connections (workspace_id, connector_id, name, setup_pending)
+        values (${workspaceId}, ${connectorId}, ${name}, false)
+        returning id`;
+      return row!.id;
+    };
+    const connections = {
+      apple: await add("app-store-connect", "Apple team"),
+      play: await add("google-play", "Play account"),
+    };
+    const icons = new Map<string, string>();
+    for (const app of apps) {
+      const connectionId = connections[app.connector];
+      await sql`insert into connection_resources
+          (connection_id, workspace_id, resource_id, name, kind)
+        values (${connectionId}, ${workspaceId}, ${app.id}, ${app.name}, 'app')`;
+      const content = Buffer.concat([PNG, Buffer.from(app.id)]);
+      const [image] = await sql<{ id: string }[]>`
+        insert into workspace_images
+          (workspace_id, name, content_type, bytes, width, height, sha256,
+           content, origin, connection_id, resource_id)
+        values (${workspaceId}, ${app.name + " icon"}, 'image/png',
+          ${content.length}, 1, 1,
+          ${createHash("sha256").update(content).digest("hex")}, ${content},
+          'resource_icon', ${connectionId}, ${app.id})
+        returning id`;
+      icons.set(app.name, image!.id);
+    }
+    return { icons, connections };
   } finally {
     await sql.end({ timeout: 5 });
   }

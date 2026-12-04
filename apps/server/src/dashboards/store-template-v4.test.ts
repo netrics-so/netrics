@@ -884,9 +884,10 @@ describe("App Portfolio version 4", { timeout: TIMEOUT_MS }, () => {
       (entry) => entry.requestId === requestId,
     )!;
     // The install is at the current version, its dashboard record still
-    // at 3: the apps page asks for the update first, as scopePlan does.
+    // at 3: the apps page asks for the update first, as scopePlan does,
+    // and the update is named "3 → latest", not "latest → latest" (#783).
     expect(listed).toMatchObject({
-      templateVersion: STORE_TEMPLATE_VERSION,
+      templateVersion: 3,
       latestVersion: STORE_TEMPLATE_VERSION,
       updateAvailable: true,
       newerVersion: true,

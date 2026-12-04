@@ -6,6 +6,7 @@ import type { Database } from "@netrics/database";
 import type { ConnectorRegistry } from "@netrics/connector-runtime";
 import {
   storeTemplateApplyErrorSchema,
+  storeTemplateLinksRequestSchema,
   storeTemplatePlanSchema,
   storeTemplateOptionsSchema,
   storeTemplateProductsRequestSchema,
@@ -325,6 +326,45 @@ export function registerStoreTemplateRoutes(
             );
           } catch (error) {
             rethrowWorkspaceGone(error);
+            return sendError(reply, ...failed(error));
+          }
+        },
+      );
+      scope.put(
+        `${path}/installs/:requestId/links`,
+        {
+          schema: routeSchema({
+            summary:
+              "Link an install's apps into products in its products and mapping tables, and read the products",
+            tags: ["dashboards"],
+            body: storeTemplateLinksRequestSchema,
+            response: storeTemplateProductsSchema,
+            errors: [400, 403, 404, 409, 413, 503],
+          }),
+        },
+        async (request, reply) => {
+          const access = await resolveAccess(deps.db, request, reply);
+          if (!access) return;
+          if (!can(access.role, "data:edit"))
+            return sendError(reply, 403, "forbidden");
+          const params = installParamsSchema.safeParse(request.params);
+          if (!params.success)
+            return sendError(reply, 404, "store_template_not_found");
+          const input = parseBody(
+            storeTemplateLinksRequestSchema,
+            request,
+            reply,
+          );
+          if (!input) return;
+          try {
+            reply.header("cache-control", "no-store");
+            return storeTemplateProductsSchema.parse(
+              await products.link(access, params.data.requestId, input),
+            );
+          } catch (error) {
+            rethrowWorkspaceGone(error);
+            if (error instanceof DataProcessingError)
+              return sendError(reply, 400, error.code);
             return sendError(reply, ...failed(error));
           }
         },

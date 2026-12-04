@@ -69,11 +69,11 @@ describe("store template form", () => {
     const inputs = checked(html);
     expect(inputs.filter((i) => i.includes('type="checkbox"'))).toHaveLength(2);
     expect(inputs.filter((i) => i.includes('type="radio"'))).toHaveLength(2);
-    // No name field and no product links here: those live in the mapping
-    // table, which the form links to.
+    // No name field and no product links here: the install page links
+    // products beside the form (StoreProductLinks, #783).
     expect(html).not.toContain("Dashboard name");
     expect(html).not.toContain("Link apps");
-    expect(html).toContain(`href="/workspaces/${W}/data"`);
+    expect(html).not.toContain(`href="/workspaces/${W}/data"`);
     expect(html).toContain("Review changes");
     expect(html).not.toContain("Loading store connections");
     expect(storeScopePath(W, REQUEST)).toBe(

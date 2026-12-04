@@ -239,15 +239,22 @@ test("a customer reviews and applies a store-template update", async ({
   );
   await expect(page.getByText(u.studioArchived)).toBeVisible();
 
-  // 7. The original is archived: not in the grid, in its own section.
+  // 7. The original is archived: not in the grid, in its own section,
+  // under a dated name; the copy on the screens keeps the name (#783).
   await page.goto(`/workspaces/${workspaceId}/dashboards`);
   const grid = page.getByRole("list", {
     name: (locale === "de" ? dashboardsDe : dashboardsEn).dashboardsPage.list,
   });
-  await expect(grid.getByText(name, { exact: true })).toHaveCount(0);
+  await expect(grid.getByText(name, { exact: true })).toHaveCount(1);
   const archived = page.locator("details.dashboards-archived");
   await archived.locator("summary").click();
-  await expect(archived.getByText(name, { exact: true })).toBeVisible();
+  await expect(
+    archived.getByText(
+      new RegExp(
+        `^${name} \\((?:archived|archiviert) \\d{4}-\\d{2}-\\d{2}\\)$`,
+      ),
+    ),
+  ).toBeVisible();
   await archived.getByRole("link", { name: u.switchBackLink }).click();
   await expect(page).toHaveURL(updatePath);
 
@@ -261,6 +268,12 @@ test("a customer reviews and applies a store-template update", async ({
   await expect(
     page.getByRole("status").filter({ hasText: u.done.swapBack }),
   ).toBeVisible();
+  // The update is reviewed anew; the switched-back one waits below it,
+  // behind a disclosure (#783).
+  await expect(page.getByRole("button", { name: u.apply })).toBeVisible();
+  const previous = page.locator("details.store-update-previous");
+  await expect(previous).not.toHaveAttribute("open");
+  await previous.locator("summary").click();
   await expect(page.getByText(u.progress.switchedBack)).toBeVisible();
   expect(await servedOnLobby()).toBe(dashboardId);
   await expect(

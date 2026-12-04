@@ -1,8 +1,11 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   STORE_PRODUCT_ID_MAX,
   storeTemplateResultSchema,
   type StoreProductPricing,
+  sourceDatasetSchema,
+  type StoreTemplateLinksRequest,
   type StoreTemplateProducts,
   type StoreTemplateProductsRequest,
 } from "@netrics/contracts";
@@ -27,6 +30,7 @@ import {
 } from "@netrics/domain";
 import {
   createDataLoader,
+  createDataService,
   currentGeneration,
   DataServiceError,
   readableRecords,
@@ -627,6 +631,220 @@ export function createStoreProductService(deps: {
     );
   return {
     read,
+    /**
+     * Links the install's apps into products (#783): rewrites the products
+     * and mapping tables (the same reference tables Data & measures edits)
+     * as one new snapshot each, from the products that group apps. Rows of
+     * the products table no mapping names (each connection's unallocated
+     * row, the customer's own) stay. A new product takes the pricing and
+     * website of its first app that had some. The slides follow through the
+     * template update the changed apps offer (#709).
+     */
+    link(
+      actor: Actor,
+      requestId: string,
+      input: StoreTemplateLinksRequest,
+    ): Promise<StoreTemplateProducts> {
+      return withWorkspace(
+        deps.db,
+        { workspaceId: actor.workspaceId, userId: actor.callerId },
+        async (tx) => {
+          const at = now();
+          const current = await readStoreProducts(
+            tx,
+            actor.workspaceId,
+            requestId,
+            at,
+            policy,
+          );
+          const [install] = await tx
+            .select({
+              result: schema.dataTemplateInstalls.result,
+              inputs: schema.dataTemplateInstalls.inputs,
+            })
+            .from(schema.dataTemplateInstalls)
+            .where(
+              and(
+                eq(schema.dataTemplateInstalls.workspaceId, actor.workspaceId),
+                eq(schema.dataTemplateInstalls.requestId, requestId),
+              ),
+            );
+          // A dashboard fixed to one app filters by its product id, which
+          // linking would change under it.
+          if (
+            (install?.inputs as { fixedProduct?: unknown } | null)?.fixedProduct
+          )
+            reject("store_links_fixed_app", 409);
+          const result = storeTemplateResultSchema.parse(install!.result);
+          const known = new Set(
+            current.products.flatMap((product) =>
+              product.apps.map((app) => app.connectionId + ":" + app.appId),
+            ),
+          );
+          const existing = new Set(
+            current.products.map((product) => product.productId),
+          );
+          const seen = new Set<string>(),
+            ids = new Set<string>();
+          for (const product of input.products) {
+            if (product.productId !== undefined) {
+              if (
+                !existing.has(product.productId) ||
+                ids.has(product.productId)
+              )
+                reject("store_product_unknown");
+              ids.add(product.productId);
+            }
+            for (const app of product.apps) {
+              const key = app.connectionId + ":" + app.appId;
+              if (!known.has(key)) reject("store_product_unknown");
+              if (seen.has(key)) reject("store_mapping_duplicate");
+              seen.add(key);
+            }
+          }
+          const tables = await readInstallData(tx, actor.workspaceId, {
+            productDatasetId: result.productDatasetId,
+            mappingDatasetId: result.mappingDatasetId,
+            connectionIds: [],
+            since: at.toISOString().slice(0, 10),
+            now: at,
+            policy,
+          });
+          const products = input.products.map((product) => ({
+            ...product,
+            productId: product.productId ?? "product:" + randomUUID(),
+          }));
+          // Product ids the old mapping used, and the ones written now:
+          // their rows are replaced; every other row stays as it was.
+          const replaced = new Set([
+            ...tables.mapping.flatMap((row) =>
+              typeof row.product_id === "string" ? [row.product_id] : [],
+            ),
+            ...products.map((product) => product.productId),
+          ]);
+          const productRows = [
+            ...tables.products.filter(
+              (row) =>
+                typeof row.product_id !== "string" ||
+                !replaced.has(row.product_id),
+            ),
+            ...products.map((product) => ({
+              product_id: product.productId,
+              product_name: product.name,
+            })),
+          ];
+          const mappingRows = products.flatMap((product) =>
+            product.apps.map((app) => ({
+              app_key: app.connectionId + ":" + app.appId,
+              product_id: product.productId,
+            })),
+          );
+          const data = createDataService(tx, now, policy, undefined, {
+            batch: true,
+          });
+          for (const [datasetId, rows] of [
+            [result.productDatasetId, productRows],
+            [result.mappingDatasetId, mappingRows],
+          ] as const) {
+            const [generation] = await tx
+              .select({
+                id: schema.dataGenerations.id,
+                schemaVersion: schema.dataGenerations.schemaVersion,
+              })
+              .from(schema.dataGenerations)
+              .where(
+                and(
+                  eq(schema.dataGenerations.workspaceId, actor.workspaceId),
+                  eq(schema.dataGenerations.datasetId, datasetId),
+                ),
+              )
+              .orderBy(desc(schema.dataGenerations.sequence))
+              .limit(1);
+            const [version] = await tx
+              .select({ definition: schema.dataSchemaVersions.definition })
+              .from(schema.dataSchemaVersions)
+              .where(
+                and(
+                  eq(schema.dataSchemaVersions.workspaceId, actor.workspaceId),
+                  eq(schema.dataSchemaVersions.datasetId, datasetId),
+                  ...(generation
+                    ? [
+                        eq(
+                          schema.dataSchemaVersions.version,
+                          generation.schemaVersion,
+                        ),
+                      ]
+                    : []),
+                ),
+              )
+              .orderBy(desc(schema.dataSchemaVersions.version))
+              .limit(1);
+            if (!version) reject("data_schema_not_found", 409);
+            await data.saveManual(
+              actor,
+              {
+                definition: sourceDatasetSchema.parse(version.definition),
+                records: rows.map((values) => ({ values })),
+                generationId: generation?.id ?? null,
+              },
+              datasetId,
+            );
+          }
+          // A new product starts with the settings of its first app that
+          // had some (its own product until now).
+          const settings = await tx
+            .select()
+            .from(schema.dataTemplateProducts)
+            .where(
+              and(
+                eq(schema.dataTemplateProducts.workspaceId, actor.workspaceId),
+                eq(schema.dataTemplateProducts.requestId, requestId),
+              ),
+            );
+          const settingOf = new Map(
+            settings.map((row) => [row.productId, row]),
+          );
+          const carried = input.products.flatMap((product, index) => {
+            if (product.productId !== undefined) return [];
+            const from = product.apps
+              .map((app) => settingOf.get(app.connectionId + ":" + app.appId))
+              .find((row) => row !== undefined);
+            return from
+              ? [
+                  {
+                    workspaceId: actor.workspaceId,
+                    requestId,
+                    productId: products[index]!.productId,
+                    pricing: from.pricing,
+                    websiteConnectionId: from.websiteConnectionId,
+                    websiteResourceId: from.websiteResourceId,
+                    updatedAt: at,
+                  },
+                ]
+              : [];
+          });
+          if (carried.length)
+            await tx.insert(schema.dataTemplateProducts).values(carried);
+          await insertAuditEvent(tx, {
+            workspaceId: actor.workspaceId,
+            actorUserId: actor.callerId,
+            action: "data.store_products_linked",
+            target: requestId,
+            metadata: {
+              products: products.length,
+              apps: mappingRows.length,
+            },
+          });
+          return readStoreProducts(
+            tx,
+            actor.workspaceId,
+            requestId,
+            at,
+            policy,
+          );
+        },
+      );
+    },
     /**
      * Fetches the icons the products lack and can fetch (#740), the same
      * validated fetch an install and an update run (best effort, failures

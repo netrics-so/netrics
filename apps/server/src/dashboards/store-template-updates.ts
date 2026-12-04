@@ -12,6 +12,7 @@ import {
   type StoreTemplatePlan,
   type StoreTemplateScope,
   type StoreTemplateScopeRequest,
+  type StoreTemplatePublishResult,
   type StoreTemplateUpdate,
 } from "@netrics/contracts";
 import {
@@ -28,6 +29,7 @@ import {
   rethrowWorkspaceGone,
 } from "@netrics/database";
 import {
+  DataProcessingError,
   DEFAULT_DATA_POLICY,
   type DataPolicy,
   type Locale,
@@ -42,7 +44,7 @@ import {
   isRetryableDataConflict,
 } from "../data/service.js";
 import { createUpdatedDashboardCopy, DashboardCopyUnfit } from "./service.js";
-import { storeTemplateCopy } from "./store-portfolio.js";
+import { archivedDashboardName, baseDashboardName } from "./store-portfolio.js";
 import { storedScope, validateScope } from "../devices/service.js";
 import {
   deriveInstallCompletion,
@@ -331,6 +333,38 @@ const isUpdateAvailable = (
       record.kind !== "dataset" &&
       record.templateVersion < latest,
   );
+
+/**
+ * The template version an update starts from (#783): the oldest version
+ * among the records the plan changes. Applying an update raises the
+ * install's own version at once, while its dashboard follows only when the
+ * updated copy is swapped in, so the install's version alone would read
+ * "5 → 5" during and after an update that is not on the screens yet. A
+ * record the plan leaves alone (a dashboard a data-only update never
+ * touched) keeps its older version without being part of the update.
+ */
+const builtFrom = (
+  install: Pick<InstallRow, "templateVersion">,
+  rows: readonly Pick<RecordRow, "key" | "detachedAt" | "templateVersion">[],
+  records: readonly RecordPlan[],
+) => {
+  const changed = new Set(
+    records
+      .filter((record) => changesAnything([record]))
+      .map((record) => record.key),
+  );
+  // Versions start at 1 (data_template_updates_versions); a record marked
+  // older than that is read as version 1.
+  return Math.max(
+    1,
+    Math.min(
+      install.templateVersion,
+      ...rows
+        .filter((row) => row.detachedAt === null && changed.has(row.key))
+        .map((row) => row.templateVersion),
+    ),
+  );
+};
 
 /**
  * Whether applying a plan changes anything. classify never lists unchanged
@@ -1973,7 +2007,7 @@ export function createStoreTemplateUpdateService(deps: {
       .values({
         workspaceId: actor.workspaceId,
         requestId,
-        fromVersion: plan.install.templateVersion,
+        fromVersion: builtFrom(plan.install, plan.rows, plan.records),
         toVersion: template.version,
         decisions: body.decisions.map((decision): StoredDecision =>
           recordKeyOf(decision.ref).startsWith("dashboard:")
@@ -1998,7 +2032,7 @@ export function createStoreTemplateUpdateService(deps: {
       target: requestId,
       metadata: {
         requestId,
-        fromVersion: plan.install.templateVersion,
+        fromVersion: builtFrom(plan.install, plan.rows, plan.records),
         toVersion: template.version,
         ...(scope
           ? {
@@ -2204,7 +2238,9 @@ export function createStoreTemplateUpdateService(deps: {
         actor,
         {
           sourceId: entry.originalId,
-          name: storeTemplateCopy(actor.locale).updatedName(record.name),
+          // The original's name (#783): the copy takes its place on the
+          // screens, and the original is archived under a dated name.
+          name: baseDashboardName(record.name),
           merged: normalized,
           widgetKeys: plan.dashboardKeys.get(key) ?? {},
         },
@@ -2362,6 +2398,48 @@ export function createStoreTemplateUpdateService(deps: {
       );
   }
 
+  /**
+   * Names after a swap or a swap back (#783): the dashboard going on the
+   * screens has its name without update suffixes (an updated copy is named
+   * like its original), the one leaving them is archived under its name and
+   * the day. Versions stay: a rename is no edit of the dashboard, and
+   * swapping again compares versions.
+   */
+  async function renameForSwap(
+    tx: Transaction,
+    actor: Actor,
+    from: string,
+    to: string,
+    at: Date,
+  ) {
+    const rows = await tx
+      .select({ id: schema.dashboards.id, name: schema.dashboards.name })
+      .from(schema.dashboards)
+      .where(
+        and(
+          eq(schema.dashboards.workspaceId, actor.workspaceId),
+          inArray(schema.dashboards.id, [from, to]),
+        ),
+      );
+    const nameOf = (id: string) => rows.find((row) => row.id === id)?.name;
+    const leaving = nameOf(from),
+      arriving = nameOf(to);
+    for (const [id, name] of [
+      [from, leaving && archivedDashboardName(leaving, at, actor.locale)],
+      [to, arriving && baseDashboardName(arriving)],
+    ] as const)
+      if (name && name !== nameOf(id))
+        await tx
+          .update(schema.dashboards)
+          .set({ name })
+          .where(
+            and(
+              eq(schema.dashboards.workspaceId, actor.workspaceId),
+              eq(schema.dashboards.id, id),
+            ),
+          );
+  }
+
   async function dashboardRecord(
     tx: Transaction,
     workspaceId: string,
@@ -2470,6 +2548,7 @@ export function createStoreTemplateUpdateService(deps: {
     const devices = await moveScreens(tx, actor.workspaceId, from, to);
     await setArchived(tx, actor.workspaceId, from, at);
     await setArchived(tx, actor.workspaceId, to, null);
+    await renameForSwap(tx, actor, from, to, at);
     let next: StoredDashboard;
     if (direction === "swap") {
       await setRecord(tx, actor.workspaceId, row.requestId, key, {
@@ -2595,6 +2674,106 @@ export function createStoreTemplateUpdateService(deps: {
         { workspaceId: actor.workspaceId, userId: actor.callerId },
         (tx) => writeCopy(tx, actor, updateId, key, options),
       );
+    },
+    /**
+     * Publishes an open update's unpublished drafts (#783), stale ones
+     * included, in the order the update lists them (its inputs first),
+     * each through the data service as a publish in data settings would,
+     * at the record's current version (edits made since are the
+     * customer's, and published with it). Stops at the first that fails
+     * and names it; the ones before it stay published.
+     */
+    async publishDrafts(
+      actor: Actor,
+      requestId: string,
+      updateId: string,
+    ): Promise<StoreTemplatePublishResult> {
+      const session = {
+        workspaceId: actor.workspaceId,
+        userId: actor.callerId,
+      };
+      const read = () =>
+        withWorkspace(deps.db, session, async (tx) => {
+          const [row] = await tx
+            .select()
+            .from(schema.dataTemplateUpdates)
+            .where(
+              and(
+                eq(schema.dataTemplateUpdates.workspaceId, actor.workspaceId),
+                eq(schema.dataTemplateUpdates.requestId, requestId),
+                eq(schema.dataTemplateUpdates.id, updateId),
+              ),
+            );
+          // Another template's install (#876) is not this route's.
+          if (!row || !(await installRow(tx, actor.workspaceId, requestId)))
+            reject("store_template_update_not_found", 404);
+          return { row, view: await updateView(tx, actor.workspaceId, row) };
+        });
+      const before = await read();
+      if (before.row.closedAt !== null) reject("store_update_closed", 409);
+      const data = createDataService(deps.db, now, policy);
+      let published = 0,
+        failed: StoreTemplatePublishResult["failed"] = null;
+      for (const draft of before.view.drafts) {
+        if (draft.published) continue;
+        try {
+          const table =
+            draft.kind === "preparation"
+              ? schema.dataPreparations
+              : schema.dataModels;
+          const [record] = await withWorkspace(deps.db, session, (tx) =>
+            tx
+              .select({ version: table.version })
+              .from(table)
+              .where(
+                and(
+                  eq(table.workspaceId, actor.workspaceId),
+                  eq(table.id, draft.recordId),
+                ),
+              ),
+          );
+          if (!record) reject("data_source_not_found", 404);
+          if (draft.kind === "preparation")
+            await data.publishPreparation(
+              actor,
+              draft.recordId,
+              record.version,
+            );
+          else await data.publishModel(actor, draft.recordId, record.version);
+          published++;
+        } catch (error) {
+          rethrowWorkspaceGone(error);
+          if (
+            !(error instanceof DataServiceError) &&
+            !(error instanceof DataProcessingError)
+          )
+            throw error;
+          failed = {
+            key: draft.key,
+            kind: draft.kind,
+            recordId: draft.recordId,
+            name: draft.name,
+            error: error.code,
+          };
+          break;
+        }
+      }
+      if (published)
+        await withWorkspace(deps.db, session, (tx) =>
+          insertAuditEvent(tx, {
+            workspaceId: actor.workspaceId,
+            actorUserId: actor.callerId,
+            action: "store_template_update.drafts_published",
+            target: updateId,
+            metadata: {
+              requestId,
+              updateId,
+              published,
+              ...(failed ? { failed: failed.recordId } : {}),
+            },
+          }),
+        );
+      return { update: (await read()).view, published, failed };
     },
     /**
      * Closes an install's update without touching its drafts: they stay
@@ -2878,7 +3057,9 @@ export function createStoreTemplateUpdateService(deps: {
             result.push({
               requestId: install.requestId,
               name: dashboard?.name ?? inputs?.name ?? "",
-              templateVersion: install.templateVersion,
+              templateVersion: computed
+                ? builtFrom(install, rows, computed.records)
+                : install.templateVersion,
               latestVersion: template.version,
               updateAvailable,
               newerVersion: isUpdateAvailable(install, rows, template.version),
@@ -2931,7 +3112,11 @@ export function createStoreTemplateUpdateService(deps: {
             reject("store_template_up_to_date", 409);
           return {
             requestId,
-            fromVersion: computed.install.templateVersion,
+            fromVersion: builtFrom(
+              computed.install,
+              computed.rows,
+              computed.records,
+            ),
             toVersion: template.version,
             basis: computed.basis,
             summary: computed.summary,
