@@ -1,6 +1,7 @@
 import {
   CAST_FAILURE_CODES,
   DataProcessingError,
+  canonicalJson,
   type PreparationGraph,
   type PreparationNode,
 } from "@netrics/domain";
@@ -9,6 +10,7 @@ import {
   dataErrorLocation,
   type DataErrorLocation,
 } from "./data-editing";
+import { preparationNodeSchema } from "@netrics/contracts";
 import { ApiError } from "./api";
 
 export type PreparationEditProblem =
@@ -448,4 +450,56 @@ export function buildAppendStep(
         }
       : {}),
   };
+}
+
+/**
+ * The step a form describes, for its automatic preview (#950): the nodes
+ * `build` returns when every one checks against the step contract, else
+ * null. A form that cannot build them yet (a half-typed formula, a missing
+ * column) or builds an invalid one (an empty name, no keys) previews
+ * nothing instead of asking the server.
+ */
+export function stepDraft(
+  build: () => PreparationNode[],
+): PreparationNode[] | null {
+  try {
+    const nodes = build();
+    return nodes.length &&
+      nodes.every((node) => preparationNodeSchema.safeParse(node).success)
+      ? nodes
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A key for steps or a graph that changes exactly when their preview can
+ * (#950): key order is ignored, except in an append's column mappings,
+ * whose order is the order of the appended columns.
+ */
+export function preparationKey(value: unknown): string {
+  return canonicalJson(orderedMappings(value));
+}
+function orderedMappings(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(orderedMappings);
+  if (!value || typeof value !== "object") return value;
+  const record = value as Record<string, unknown>;
+  if (
+    record.type === "append" &&
+    record.columnMappings &&
+    typeof record.columnMappings === "object"
+  )
+    return {
+      ...record,
+      columnMappings: Object.fromEntries(
+        Object.entries(record.columnMappings).map(([input, mapping]) => [
+          input,
+          Object.entries(mapping as Record<string, string>),
+        ]),
+      ),
+    };
+  return Object.fromEntries(
+    Object.entries(record).map(([key, item]) => [key, orderedMappings(item)]),
+  );
 }

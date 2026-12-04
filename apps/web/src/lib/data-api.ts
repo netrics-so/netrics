@@ -205,12 +205,19 @@ export const previewPreparation = (
   workspaceId: string,
   graph: PreparationGraph,
   draft?: { id: string; version: number },
+  /** The sample page (#950) and a signal that cancels a superseded preview. */
+  options: { offset?: number; signal?: AbortSignal } = {},
 ) =>
   browserSend(
     preparationPreviewResponseSchema,
     "POST",
     base(workspaceId) + "/preparations/preview",
-    { graph, ...(draft ? { draft } : {}) },
+    {
+      graph,
+      ...(draft ? { draft } : {}),
+      ...(options.offset ? { offset: options.offset } : {}),
+    },
+    options.signal ? { signal: options.signal } : undefined,
   );
 export const savePreparation = (
   workspaceId: string,

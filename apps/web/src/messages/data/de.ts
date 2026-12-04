@@ -257,7 +257,7 @@ export const dataDe: Catalog<typeof dataEn> = {
     allProjects: "in allen Projekten",
     sample: "Datenvorschau",
     sampleHint:
-      "Vorschau mit bis zu 100 Zeilen. Aufbereitungsschritte verwenden alle verfügbaren Zeilen.",
+      "Zeigt jeweils 100 Zeilen. Aufbereitungsschritte verwenden alle verfügbaren Zeilen.",
     aggregatedHint:
       "Dieser Datensatz enthält bereits aggregierte Werte. Prüfe ihre Granularität, bevor du gruppierst oder Summen berechnest.",
     emptyDatasets: "Beginne mit deinen Daten",
@@ -312,6 +312,11 @@ export const dataDe: Catalog<typeof dataEn> = {
     stepFailedColumn: "Spalte: {column}",
     sampleOutdated:
       "Veraltet: Das ist die letzte Vorschau, die funktioniert hat. Sie wird aktualisiert, sobald der fehlgeschlagene Schritt funktioniert.",
+    autoPreview: "Vorschau automatisch aktualisieren",
+    stepIncomplete:
+      "Der Schritt ist noch nicht vollständig. Die Vorschau zeigt die letzte vollständige Fassung.",
+    sampleRows: "{count, plural, one {# Zeile} other {# Zeilen}}",
+    sampleRowsAtLeast: "Mehr als {count} Zeilen",
     stepAffected:
       "Nicht geprüft: Dieser Schritt verwendet das Ergebnis eines fehlgeschlagenen Schritts. Frühere Schritte kannst du weiter ansehen.",
     editStep: "Schritt bearbeiten",

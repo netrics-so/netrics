@@ -14,7 +14,6 @@ import {
   restorePreparation,
   type DataSource,
   type PreparationDraft,
-  type DataPreview,
 } from "@/lib/data-api";
 import {
   appendPreparation,
@@ -52,12 +51,42 @@ import {
   preparationChangeRejection,
   preparationStepErrorKey,
   PreparationStepFailureShown,
+  preparationKey,
 } from "@/lib/preparation-editing";
 import { PreparationStepList } from "./preparation-step-list";
+import {
+  createPreviewScheduler,
+  readAutoPreview,
+  writeAutoPreview,
+} from "@/lib/auto-preview";
+import { SamplePager, type SamplePage } from "./sample-pager";
 import {
   publishAfterConfirmation,
   useImpactConfirmation,
 } from "./publish-impact-dialog";
+
+/** A graph and the step of it a sample shows. */
+type PreviewTarget = { graph: PreparationGraph; output: string };
+/** Equal exactly when two targets preview the same rows. */
+const targetKey = (target: PreviewTarget) =>
+  preparationKey(target.graph) + "\n" + target.output;
+
+/** What an automatic preview of a step form's draft returned (#950). */
+type DraftOutcome = {
+  target: PreviewTarget;
+} & (
+  | { result: Awaited<ReturnType<typeof previewPreparation>> }
+  | { failure: unknown }
+);
+
+/** This browser's local storage, or null where reading it throws. */
+function browserStorage(): Storage | null {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
 
 export function PreparationEditor({
   workspaceId,
@@ -110,7 +139,7 @@ export function PreparationEditor({
     }),
   );
   const [selected, setSelected] = useState(graph.outputs[0] ?? "");
-  const [preview, setPreview] = useState<DataPreview | null>(null),
+  const [preview, setPreview] = useState<SamplePage | null>(null),
     [previewState, setPreviewState] = useState(""),
     // The sample is the last valid one, from before a check that failed.
     [previewStale, setPreviewStale] = useState(false);
@@ -142,6 +171,48 @@ export function PreparationEditor({
   // with the failure while its form stays open (#643).
   const [proposal, setProposal] = useState<PreparationGraph | null>(null);
   const request = useRef(0);
+  // Counts explicit selections whose sample arrived: the table scrolls to
+  // the step's column on each.
+  const [focusRequest, setFocusRequest] = useState(0);
+  // The open step form's step as it stands (#950): null while it is
+  // incomplete, undefined before the form reports.
+  const [draftNodes, setDraftNodes] = useState<
+    PreparationNode[] | null | undefined
+  >(undefined);
+  // The sample of the last draft that previewed, with the target that
+  // produced it (paging, the formula summary and the out-of-date note follow
+  // that target, not the form's newer state), its failure, and whether a
+  // newer draft's preview is running. The shown sample stays until a newer
+  // one arrives, dimmed while it runs.
+  const [draftShown, setDraftShown] = useState<{
+      target: PreviewTarget;
+      key: string;
+      sample: SamplePage;
+    } | null>(null),
+    [draftLoading, setDraftLoading] = useState(false),
+    [draftFailure, setDraftFailure] = useState<{
+      graph: PreparationGraph;
+      signature: string;
+      nodeId: string;
+      fieldId?: string;
+      key: ReturnType<typeof preparationStepErrorKey>;
+    } | null>(null),
+    [draftMessage, setDraftMessage] = useState<string | null>(null);
+  // Remembered per browser; read after hydration, so the server markup and
+  // the first render agree.
+  const [autoPreview, setAutoPreview] = useState(true);
+  useEffect(() => {
+    setAutoPreview(readAutoPreview(browserStorage()));
+  }, []);
+  const draftOutcome = useRef<(outcome: DraftOutcome) => void>(() => {});
+  const [scheduler] = useState(() =>
+    createPreviewScheduler<DraftOutcome>({
+      onStart: () => setDraftLoading(true),
+      onResult: (outcome) => draftOutcome.current(outcome),
+      onError: () => setDraftLoading(false),
+    }),
+  );
+  useEffect(() => () => scheduler.cancel(), [scheduler]);
   const confirmation = useImpactConfirmation(
     name.trim() || t("defaultPreparation"),
   );
@@ -177,12 +248,28 @@ export function PreparationEditor({
   });
   const formOpen = adding || !!editing || removing;
   // While a failed change's form is open, the list shows the proposed graph.
-  const listGraph = formOpen && proposal ? proposal : graph;
+  // A draft that failed its automatic preview shows like a refused change.
+  const listGraph = formOpen
+    ? (proposal ?? draftFailure?.graph ?? graph)
+    : graph;
   const listSignature = useMemo(() => canonicalJson(listGraph), [listGraph]);
-  const shownStepError = stepError?.graph === listSignature ? stepError : null;
+  const shownStepError =
+    stepError?.graph === listSignature
+      ? stepError
+      : draftFailure && !proposal && draftFailure.signature === listSignature
+        ? { ...draftFailure, graph: draftFailure.signature }
+        : null;
   useEffect(() => {
-    if (!adding && !editing) setProposal(null);
-  }, [adding, editing]);
+    if (!adding && !editing) {
+      setProposal(null);
+      scheduler.cancel();
+      setDraftNodes(undefined);
+      setDraftShown(null);
+      setDraftLoading(false);
+      setDraftFailure(null);
+      setDraftMessage(null);
+    }
+  }, [adding, editing, scheduler]);
   /** Mark the failing step when the error names one in `failed`; otherwise show the banner. */
   function reportFailure(failure: unknown, failed: PreparationGraph) {
     const step = preparationStepFailure(dataErrorLocation(failure), failed);
@@ -202,12 +289,133 @@ export function PreparationEditor({
     onDirty(dirty || adding || !!editing || removing);
     return () => onDirty(false);
   }, [dirty, adding, editing, removing, onDirty]);
+  // The graph the open form's draft would make, and the step it previews:
+  // the edited step, or the output a new step is appended to.
+  const draftTarget = useMemo(() => {
+    if (!draftNodes || (!adding && !editing)) return null;
+    try {
+      return editing
+        ? {
+            graph: replacePreparationStep(graph, editing.node.id, draftNodes),
+            output: editing.node.id,
+          }
+        : {
+            graph: appendPreparation(graph, draftNodes, currentOutput),
+            output: currentOutput,
+          };
+    } catch {
+      // A change the editor refuses (PreparationEditError) previews nothing.
+      return null;
+    }
+  }, [draftNodes, adding, editing, graph, currentOutput]);
+  // An edit form whose step is unchanged shows the step's own sample.
+  const graphKey = useMemo(() => preparationKey(graph), [graph]);
+  const draftUnchanged =
+    !!editing &&
+    !!draftTarget &&
+    preparationKey(draftTarget.graph) === graphKey;
+  const draftKey =
+    draftTarget && !draftUnchanged ? targetKey(draftTarget) : null;
+  function previewDraft(target: PreviewTarget, offset: number, delay?: number) {
+    const saved = record
+      ? { id: record.id, version: record.version }
+      : undefined;
+    scheduler.schedule(
+      (signal) =>
+        previewPreparation(
+          workspaceId,
+          preparationAt(target.graph, target.output),
+          saved,
+          { offset, signal },
+        ).then(
+          (result): DraftOutcome => ({ target, result }),
+          (failure: unknown): DraftOutcome => {
+            // An aborted request is superseded: the scheduler drops it.
+            if (signal.aborted) throw failure;
+            return { target, failure };
+          },
+        ),
+      delay,
+    );
+  }
+  useEffect(() => {
+    draftOutcome.current = (outcome) => {
+      setDraftLoading(false);
+      if ("result" in outcome) {
+        const table = outcome.result.outputs[outcome.target.output];
+        if (table)
+          setDraftShown({
+            target: outcome.target,
+            key: targetKey(outcome.target),
+            sample: { ...table, warnings: outcome.result.warnings },
+          });
+        setDraftFailure(null);
+        setDraftMessage(null);
+        return;
+      }
+      // The last sample that worked stays, marked out of date; the failure
+      // points at its step and column like a refused change does.
+      const step = preparationStepFailure(
+        dataErrorLocation(outcome.failure),
+        outcome.target.graph,
+      );
+      if (step) {
+        setDraftFailure({
+          graph: outcome.target.graph,
+          signature: canonicalJson(outcome.target.graph),
+          ...step,
+          key: preparationStepErrorKey(
+            outcome.failure,
+            outcome.target.graph,
+            step.nodeId,
+          ),
+        });
+        setDraftMessage(null);
+      } else {
+        setDraftFailure(null);
+        setDraftMessage(t(`errors.${dataErrorKey(outcome.failure)}`));
+      }
+    };
+  });
+  // Each change to the open form's step previews it after a pause in typing;
+  // an incomplete step keeps the last sample. A refused change's marker
+  // gives way to the edit that follows it.
+  useEffect(() => {
+    if (!draftKey || !draftTarget) {
+      scheduler.cancel();
+      setDraftLoading(false);
+      if (draftUnchanged) {
+        setDraftShown(null);
+        setDraftFailure(null);
+        setDraftMessage(null);
+      }
+      return;
+    }
+    setProposal(null);
+    if (autoPreview) previewDraft(draftTarget, 0);
+    else {
+      // Previewed on request only: a preview still waiting for the pause
+      // is dropped, and a failure of an earlier draft no longer describes
+      // this one.
+      scheduler.cancel();
+      setDraftLoading(false);
+      setDraftFailure(null);
+      setDraftMessage(null);
+    }
+    // draftKey stands for draftTarget; previewDraft reads the current record.
+  }, [draftKey, autoPreview]);
   async function show(
     next: PreparationGraph,
     output: string,
     validateAll = false,
     // The saved draft to check against; a restore passes the record it just received.
     saved: PreparationDraft | null = record,
+    // The sample page's first row (#950).
+    offset = 0,
+    // Scroll the table to the step's column once the sample arrives: only
+    // for an explicit step selection or an applied change, never for a
+    // background refresh while a form is being typed in (#950).
+    focus = false,
   ) {
     const sequence = ++request.current;
     const draft = saved ? { id: saved.id, version: saved.version } : undefined;
@@ -216,7 +424,7 @@ export function PreparationEditor({
     setNotice(null);
     try {
       const validation = validateAll
-        ? await previewPreparation(workspaceId, next, draft)
+        ? await previewPreparation(workspaceId, next, draft, { offset })
         : null;
       const result = validation?.outputs[output]
         ? validation
@@ -224,6 +432,7 @@ export function PreparationEditor({
             workspaceId,
             preparationAt(next, output),
             draft,
+            { offset },
           );
       if (sequence !== request.current) return;
       const table = result.outputs[output]!;
@@ -231,6 +440,7 @@ export function PreparationEditor({
       setSelected(output);
       setPreviewState(canonicalJson(next));
       setPreviewStale(false);
+      if (focus) setFocusRequest((count) => count + 1);
       // Only a check of every output proves the marked step is fixed.
       if (validateAll) setStepError(null);
     } catch (failure) {
@@ -244,7 +454,9 @@ export function PreparationEditor({
         ) {
           // The failure is in another branch: this step still previews.
           try {
-            const result = await previewPreparation(workspaceId, shown, draft);
+            const result = await previewPreparation(workspaceId, shown, draft, {
+              offset,
+            });
             if (sequence === request.current) {
               setPreview({
                 ...result.outputs[output]!,
@@ -268,11 +480,14 @@ export function PreparationEditor({
   }
   useEffect(() => {
     if (graph.outputs[0])
-      void show(graph, graph.outputs[0], true).catch(() => undefined);
+      void show(graph, graph.outputs[0], true, record, 0, true).catch(
+        () => undefined,
+      );
     return () => {
       request.current++;
     };
-    // Initial preview only; later edits are explicitly previewed.
+    // Initial preview only; each change previews itself, and an open step
+    // form's edits preview automatically (below).
   }, []);
   async function persist(publish: boolean) {
     if (inputMetadata.loading || inputMetadata.error) return;
@@ -407,6 +622,32 @@ export function PreparationEditor({
     void show(next, outputId).catch(() => undefined);
   }
   const fields: DataField[] = preview?.fields ?? [];
+  // An open form shows its draft's sample once one previewed (#950); what
+  // goes with the sample comes from the target that produced it.
+  const shownDraft = formOpen && !draftUnchanged ? draftShown : null;
+  const shownSample = shownDraft ? shownDraft.sample : preview;
+  const shownNode = shownDraft
+    ? shownDraft.target.graph.nodes.find(
+        (node) => node.id === shownDraft.target.output,
+      )
+    : graph.nodes.find((node) => node.id === selected);
+  const shownCalculation =
+    shownNode?.type === "calculate" ? shownNode : undefined;
+  // Out of date: a shown draft sample is when the form's newer step failed
+  // (or was refused on apply); the step's own sample when its last check
+  // failed or the open form's step fails.
+  const draftFailed = !!draftFailure || !!draftMessage;
+  const sampleStale = shownDraft
+    ? !!proposal || draftFailed
+    : previewStale || (formOpen && !proposal && draftFailed);
+  // A page of the shown draft sample would replace the newer step's
+  // preview that is waiting or running, so paging waits for it.
+  const pagingWaits =
+    !!shownDraft && autoPreview && !!draftKey && draftKey !== shownDraft.key;
+  const draftIncomplete = (!!adding || !!editing) && draftNodes === null;
+  // An open form previews its step as it stands; with no step to preview
+  // (incomplete, or a change the editor refuses) there is nothing to ask.
+  const draftUnpreviewable = (!!adding || !!editing) && !draftTarget;
   const selectedNode = graph.nodes.find((node) => node.id === selected);
   // The open step form's panel sits between the step list and the sample,
   // outside the sample's scrolling table, and takes focus when it opens
@@ -536,8 +777,12 @@ export function PreparationEditor({
     // refused change leaves the graph, and so both, as they were (#654).
     const staleBefore = previewStale,
       stepErrorBefore = stepError;
+    // The applied change is checked below; a draft preview still waiting
+    // or running would only repeat it.
+    scheduler.cancel();
+    setDraftLoading(false);
     try {
-      await show(next, output, true);
+      await show(next, output, true, record, 0, true);
     } catch (failure) {
       const outcome = preparationChangeFailure(failure, next, changedIds);
       const reaction = preparationChangeRejection(
@@ -767,7 +1012,9 @@ export function PreparationEditor({
             }
             onSelect={(nodeId) => {
               setAdding(false);
-              void show(graph, nodeId).catch(() => undefined);
+              void show(graph, nodeId, false, record, 0, true).catch(
+                () => undefined,
+              );
             }}
           />
           <button
@@ -924,6 +1171,7 @@ export function PreparationEditor({
                       !source.id.startsWith("prepared:" + record.id + ":"),
                   )}
                   busy={!!busy}
+                  onDraft={setDraftNodes}
                   onCancel={() => {
                     setEditing(null);
                     void show(graph, selected).catch(() => undefined);
@@ -957,6 +1205,7 @@ export function PreparationEditor({
                       !s.id.startsWith("prepared:" + record.id + ":"),
                   )}
                   busy={!!busy}
+                  onDraft={setDraftNodes}
                   onCancel={() => {
                     setAdding(false);
                     void show(graph, currentOutput).catch(() => undefined);
@@ -983,20 +1232,37 @@ export function PreparationEditor({
                 <h3>{t("sample")}</h3>
                 <p className="page-meta">{t("sampleHint")}</p>
               </div>
-              <button
-                type="button"
-                disabled={
-                  !!busy ||
-                  inputMetadata.loading ||
-                  !!inputMetadata.error ||
-                  !selected
-                }
-                onClick={() =>
-                  void show(graph, selected).catch(() => undefined)
-                }
-              >
-                {t(busy === "preview" ? "previewing" : "preview")}
-              </button>
+              <div className="data-preview-controls">
+                <label className="data-auto-preview">
+                  <input
+                    type="checkbox"
+                    checked={autoPreview}
+                    onChange={(event) => {
+                      setAutoPreview(event.target.checked);
+                      writeAutoPreview(browserStorage(), event.target.checked);
+                    }}
+                  />
+                  {t("autoPreview")}
+                </label>
+                <button
+                  type="button"
+                  disabled={
+                    !!busy ||
+                    inputMetadata.loading ||
+                    !!inputMetadata.error ||
+                    !selected ||
+                    draftUnpreviewable
+                  }
+                  onClick={() => {
+                    // An open form previews its step as it stands.
+                    if (draftKey && draftTarget)
+                      previewDraft(draftTarget, 0, 0);
+                    else void show(graph, selected).catch(() => undefined);
+                  }}
+                >
+                  {t(busy === "preview" ? "previewing" : "preview")}
+                </button>
+              </div>
             </div>
             {selectedNode ? (
               <div className="data-step-actions">
@@ -1076,37 +1342,48 @@ export function PreparationEditor({
               </div>
             ) : null}
             <DataTable
-              fields={fields}
-              rows={preview?.rows ?? []}
+              fields={shownSample?.fields ?? []}
+              rows={shownSample?.rows ?? []}
               loading={busy === "preview"}
-              focusColumn={
-                graph.nodes.find((node) => node.id === selected)?.type ===
-                "calculate"
-                  ? (
-                      graph.nodes.find(
-                        (node) => node.id === selected,
-                      ) as Extract<PreparationNode, { type: "calculate" }>
-                    ).fieldId
-                  : undefined
-              }
+              refreshing={draftLoading}
+              focusColumn={shownCalculation?.fieldId}
+              focusRequest={focusRequest}
             />
-            {preview && previewStale ? (
+            {shownSample ? (
+              <SamplePager
+                sample={shownSample}
+                disabled={!!busy || draftLoading || pagingWaits}
+                onPage={(offset) => {
+                  // The rows shown are paged, whatever the form says now.
+                  if (shownDraft) previewDraft(shownDraft.target, offset, 0);
+                  else
+                    void show(graph, selected, false, record, offset).catch(
+                      () => undefined,
+                    );
+                }}
+              />
+            ) : null}
+            {draftIncomplete ? (
+              <p className="help" role="status">
+                {t("stepIncomplete")}
+              </p>
+            ) : null}
+            {draftMessage ? (
+              <p className="error" role="alert">
+                {draftMessage}
+              </p>
+            ) : null}
+            {shownSample && sampleStale ? (
               <p className="help" role="status">
                 {t("sampleOutdated")}
               </p>
             ) : null}
-            <PreviewNotes warnings={preview?.warnings ?? []} />
-            {selected &&
-            graph.nodes.find((n) => n.id === selected)?.type === "calculate" ? (
+            <PreviewNotes warnings={shownSample?.warnings ?? []} />
+            {shownCalculation && shownSample ? (
               <p className="data-formula-summary">
                 {formatDataFormula(
-                  (
-                    graph.nodes.find((n) => n.id === selected) as Extract<
-                      PreparationNode,
-                      { type: "calculate" }
-                    >
-                  ).expression,
-                  fields,
+                  shownCalculation.expression,
+                  shownSample.fields,
                 )}
               </p>
             ) : null}

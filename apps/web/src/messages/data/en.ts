@@ -253,7 +253,7 @@ export const dataEn = {
     allProjects: "in all projects",
     sample: "Data preview",
     sampleHint:
-      "Preview of up to 100 rows. Preparation steps use all available rows.",
+      "Shows 100 rows at a time. Preparation steps use all available rows.",
     aggregatedHint:
       "This dataset includes already aggregated values. Review its grain before grouping or calculating totals.",
     emptyDatasets: "Start with your data",
@@ -307,6 +307,11 @@ export const dataEn = {
     stepFailedColumn: "Column: {column}",
     sampleOutdated:
       "Out of date: this is the last sample that worked. It updates once the failed step works.",
+    autoPreview: "Update preview automatically",
+    stepIncomplete:
+      "The step is not complete yet. The preview shows the last version that was.",
+    sampleRows: "{count, plural, one {# row} other {# rows}}",
+    sampleRowsAtLeast: "More than {count} rows",
     stepAffected:
       "Not checked: this step uses the result of a failed step. Earlier steps still preview.",
     editStep: "Edit step",

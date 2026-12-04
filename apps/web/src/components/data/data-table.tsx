@@ -6,22 +6,40 @@ export function DataTable({
   fields,
   rows,
   loading = false,
+  refreshing = false,
   focusColumn,
+  focusRequest = 0,
 }: {
   fields: DataField[];
   rows: Array<Record<string, unknown>>;
   loading?: boolean;
+  /**
+   * A newer sample is on its way (#950): the rows stay, dimmed, instead of
+   * a loading line that would move them.
+   */
+  refreshing?: boolean;
+  /** The column the table scrolls to when `focusRequest` changes. */
   focusColumn?: string;
+  /**
+   * Changes when the table should scroll to `focusColumn`: an explicit
+   * choice, never a background refresh of the rows (#950).
+   */
+  focusRequest?: number;
 }) {
   const t = useT("data"),
     locale = useLocale();
   const focused = useRef<HTMLTableCellElement>(null);
   useEffect(() => {
-    if (focusColumn)
+    if (focusRequest)
       focused.current?.scrollIntoView({ block: "nearest", inline: "end" });
-  }, [focusColumn, fields]);
+  }, [focusRequest]);
   return (
-    <div className="data-table-scroll" aria-busy={loading}>
+    <div
+      className={
+        refreshing ? "data-table-scroll data-refreshing" : "data-table-scroll"
+      }
+      aria-busy={loading || refreshing}
+    >
       {loading ? (
         <p role="status" className="data-loading">
           {t("loading")}

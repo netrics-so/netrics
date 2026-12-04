@@ -127,6 +127,36 @@
 .data-preview-header button {
   flex-shrink: 0;
 }
+.data-preview-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: end;
+  gap: 8px 16px;
+}
+.data-auto-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+/* A newer sample is on its way (#950): the rows stay in place, dimmed. */
+.data-refreshing {
+  opacity: 0.55;
+  transition: opacity 120ms ease-in 150ms;
+}
+.data-sample-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 20px;
+}
+.data-sample-pager p {
+  margin: 0;
+}
 .data-step-actions {
   padding: 0 20px 16px;
 }
@@ -613,8 +643,12 @@
   .data-editor-header .data-form-actions {
     align-self: start;
   }
-  .data-preview-header button {
+  .data-preview-header button,
+  .data-preview-controls {
     align-self: start;
+  }
+  .data-preview-controls {
+    justify-content: start;
   }
   .data-form-grid,
   .data-model-row,

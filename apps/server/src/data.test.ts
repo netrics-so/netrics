@@ -686,6 +686,73 @@ describe("data API authorization and contract", () => {
       ).json(),
     ).toEqual({ error: "data_preparation_not_found" });
   });
+  it("pages a preparation sample and counts the full result (#950)", async () => {
+    const source = await call("POST", "/manual", editor, {
+      ...manual,
+      definition: { ...manual.definition, key: "many-numbers" },
+      records: Array.from({ length: 250 }, (_, index) => ({
+        values: { id: String(index).padStart(3, "0"), amount: String(index) },
+      })),
+    });
+    expect(source.statusCode, source.body).toBe(200);
+    const graph = {
+      version: 1,
+      nodes: [
+        { id: "source", type: "source", datasetId: source.json().datasetId },
+        {
+          id: "large",
+          type: "filter",
+          input: "source",
+          expression: {
+            kind: "call",
+            fn: "gte",
+            args: [
+              { kind: "field", fieldId: "amount" },
+              { kind: "literal", type: "integer", value: 20 },
+            ],
+          },
+        },
+      ],
+      outputs: ["large"],
+    };
+    const page = async (body: Record<string, unknown>) => {
+      const response = await call("POST", "/preparations/preview", editor, {
+        graph,
+        ...body,
+      });
+      expect(response.statusCode, response.body).toBe(200);
+      return preparationPreviewResponseSchema.parse(response.json()).outputs
+        .large!;
+    };
+    const ids = (rows: Array<Record<string, unknown>>) =>
+      rows.map((row) => row.id);
+    const first = await page({});
+    expect(first.rowCount).toBe(230);
+    expect(first.offset).toBe(0);
+    expect(first.rows).toHaveLength(100);
+    expect(first.truncated).toBe(true);
+    const last = await page({ offset: 200 });
+    expect([last.rowCount, last.offset, last.truncated]).toEqual([
+      230,
+      200,
+      false,
+    ]);
+    expect(ids(last.rows)).toEqual(
+      Array.from({ length: 30 }, (_, index) => String(index + 220)),
+    );
+    const small = await page({ offset: 100, limit: 5 });
+    expect(ids(small.rows)).toEqual(["120", "121", "122", "123", "124"]);
+    expect(small.truncated).toBe(true);
+    for (const invalid of [{ limit: 101 }, { limit: 0 }, { offset: -1 }])
+      expect(
+        (
+          await call("POST", "/preparations/preview", editor, {
+            graph,
+            ...invalid,
+          })
+        ).json(),
+      ).toEqual({ error: "invalid_request" });
+  });
   it("previews an unsaved model without creating or changing a draft", async () => {
     const draft = modelResponseSchema.parse(
       (await call("GET", `/models/${modelId}`, editor)).json(),

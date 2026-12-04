@@ -3,8 +3,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { StepForm } from "@/components/data/step-form";
 import { describe, expect, it } from "vitest";
 import {
+  DataProcessingError,
   executePreparation,
   type PreparationGraph,
+  type PreparationNode,
   type DataTable,
 } from "@netrics/domain";
 import {
@@ -18,6 +20,8 @@ import {
   preparationRemovalProblem,
   preparationStepStates,
   preparationStepFailure,
+  stepDraft,
+  preparationKey,
   preparationFieldName,
   preparationChangeFailure,
   preparationChangeRejection,
@@ -806,5 +810,92 @@ describe("the editor's reaction to a rejected step change (#652)", () => {
     expect(
       preparationChangeRejection("proposal", true, false).previewStale,
     ).toBeNull();
+  });
+});
+
+describe("a step form's draft for the automatic preview (#950)", () => {
+  const filter: PreparationNode = {
+    id: "f",
+    type: "filter",
+    input: "src",
+    expression: {
+      kind: "call",
+      fn: "gt",
+      args: [
+        { kind: "field", fieldId: "revenue" },
+        { kind: "literal", type: "integer", value: 0 },
+      ],
+    },
+  };
+  it("previews a step that checks", () => {
+    expect(stepDraft(() => [filter])).toEqual([filter]);
+  });
+  it("previews nothing while the form cannot build its step", () => {
+    // A half-typed formula throws while it is parsed.
+    expect(
+      stepDraft(() => {
+        throw new DataProcessingError("formula_invalid");
+      }),
+    ).toBeNull();
+    expect(stepDraft(() => [])).toBeNull();
+  });
+  it("previews nothing for a step the server would refuse as invalid", () => {
+    expect(
+      stepDraft(() => [
+        {
+          id: "c",
+          type: "calculate",
+          input: "src",
+          fieldId: "x",
+          name: "",
+          expression: { kind: "literal", type: "integer", value: 1 },
+        },
+      ]),
+    ).toBeNull();
+    expect(
+      stepDraft(() => [{ id: "s", type: "select", input: "src", fields: [] }]),
+    ).toBeNull();
+    // Every node of a step counts: a joined dataset's source as well.
+    expect(
+      stepDraft(() => [
+        { id: "Bad id", type: "source", datasetId: "sales" },
+        filter,
+      ]),
+    ).toBeNull();
+  });
+});
+
+describe("the key of a step's preview (#950)", () => {
+  const append = (mapping: Record<string, string>): PreparationNode => ({
+    id: "all",
+    type: "append",
+    inputs: ["eu", "us"],
+    columnMappings: { us: mapping },
+  });
+  it("changes with the order of an append's column mapping, the order of its columns", () => {
+    expect(
+      preparationKey([append({ day: "day", revenue: "revenue" })]),
+    ).not.toBe(preparationKey([append({ revenue: "revenue", day: "day" })]));
+  });
+  it("ignores the order of other keys, and of the mapped inputs", () => {
+    expect(
+      preparationKey({
+        nodes: [{ type: "select", id: "s", input: "src", fields: ["a"] }],
+      }),
+    ).toBe(
+      preparationKey({
+        nodes: [{ id: "s", input: "src", type: "select", fields: ["a"] }],
+      }),
+    );
+    const both = (first: "eu" | "us") => ({
+      id: "all",
+      type: "append",
+      inputs: ["eu", "us"],
+      columnMappings:
+        first === "eu"
+          ? { eu: { day: "day" }, us: { date: "day" } }
+          : { us: { date: "day" }, eu: { day: "day" } },
+    });
+    expect(preparationKey([both("eu")])).toBe(preparationKey([both("us")]));
   });
 });
