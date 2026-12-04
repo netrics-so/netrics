@@ -2938,6 +2938,8 @@ describe("rolling and period-offset model measures", () => {
           // Read per day: no week or month of it (#838).
           fixedGrainDimensions: ["day"],
           unit: "kg",
+          // The type of its values (#959).
+          type: "decimal",
         },
         expect.objectContaining({
           id: "pct_and_share",
