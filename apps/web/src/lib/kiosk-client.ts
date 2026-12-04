@@ -222,6 +222,23 @@ function successorsOf(storage: KioskStorage): Map<string, string> {
 }
 
 /**
+ * Cached payloads removed from a full storage to make room for the tab's
+ * ownership record (#992), per storage: the client that starts next in
+ * this tab still shows it, also offline.
+ */
+const setAsideByStorage = new WeakMap<KioskStorage, string>();
+
+/**
+ * Removes the cached payload from storage to make room, keeping it for the
+ * client that starts next in this tab.
+ */
+export function setAsideCachedDashboard(storage: KioskStorage): void {
+  const raw = storage.getItem(DASHBOARD_KEY);
+  storage.removeItem(DASHBOARD_KEY);
+  if (raw) setAsideByStorage.set(storage, raw);
+}
+
+/**
  * Rotations under way in this tab, per storage and presented refresh token
  * (#990): a kiosk that remounts while its predecessor rotates joins that
  * rotation instead of presenting the same refresh token a second time.
@@ -913,13 +930,17 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
         Date.parse(stored.accessTokenExpiresAt) - clock.now() >
         REFRESH_MARGIN_MS;
       if (fresh) {
-        if (own || (await accepted(stored.accessToken)) === true) {
+        // No answer from the server (offline, a timeout, 429, 5xx) throws:
+        // nothing is rotated or adopted, the working pair and the cached
+        // payload stay, and the next attempt asks again after a backoff.
+        // Presenting the pair in memory now could present a token another
+        // tab already rotated, which after the retry window is reuse.
+        if (own || (await verified(stored.accessToken))) {
           adopt(stored);
           return own ? "ok" : "replaced";
         }
-        // Refused (ended by a rotation of another sibling), or the server
-        // cannot tell now: this client's working pair goes on, and is
-        // stored over it once refused.
+        // Refused (ended by a rotation of another sibling): this client's
+        // working pair goes on, and is stored over it.
       } else {
         // Due as well: the stored pair is rotated, not the one in memory,
         // so storage never keeps a pair this rotation ended. When the two
@@ -1017,14 +1038,24 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
    */
   async function accepted(accessToken: string): Promise<boolean | null> {
     try {
-      const response = await request("/v1/device/me", {
-        headers: { authorization: `Bearer ${accessToken}` },
-      });
-      if (response.status === 401) return false;
-      return response.ok ? true : null;
+      return await verified(accessToken);
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Whether the server accepts an access token, only from a definitive
+   * answer (200 or 401); anything else (offline, a timeout, 429, 5xx)
+   * throws, as a failed request does.
+   */
+  async function verified(accessToken: string): Promise<boolean> {
+    const response = await request("/v1/device/me", {
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    if (response.status === 401) return false;
+    if (response.ok) return true;
+    throw new HttpError(response.status);
   }
 
   /** Writes `pair` only while storage still holds `expected` (#992). */
@@ -1512,7 +1543,13 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
         enterPairing();
         return;
       }
-      const cached = parseCachedDashboard(read(DASHBOARD_KEY), schemas);
+      // The stored payload, or the one set aside to make room (#992).
+      const setAside = setAsideByStorage.get(storage) ?? null;
+      setAsideByStorage.delete(storage);
+      const cached = parseCachedDashboard(
+        read(DASHBOARD_KEY) ?? setAside,
+        schemas,
+      );
       etag = cached?.etag ?? null;
       failures = 0;
       update({

@@ -1,5 +1,5 @@
 import {
-  DASHBOARD_KEY,
+  setAsideCachedDashboard,
   type KioskClock,
   type KioskStorage,
 } from "./kiosk-client";
@@ -116,10 +116,11 @@ export function createKioskTab(options: KioskTabOptions): KioskTab {
       return true;
     } catch {
       // A full storage (#992): the cached payload makes room for the
-      // record, or every tab would run.
+      // record, or every tab would run. It is set aside for the client
+      // that starts in this tab, so an offline screen still shows it.
     }
     try {
-      storage.removeItem(DASHBOARD_KEY);
+      setAsideCachedDashboard(storage);
       storage.setItem(OWNER_KEY, record);
       return true;
     } catch {

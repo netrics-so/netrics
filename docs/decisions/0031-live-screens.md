@@ -115,8 +115,11 @@ once the server confirms it: a fresh one is adopted when its access token
 is accepted (`GET /v1/device/me`), a due one is rotated in place of the
 pair in memory, and one the server refuses (a sibling that a rotation
 ended) is never adopted; the client's own new pair is stored over it.
-When the server cannot tell (offline, an error), the working pair goes on
-in memory and the next refresh asks again. A client that rotated the
+Only a definitive answer (200 or 401) leads to an adoption or a rotation:
+when the server cannot tell (offline, a timeout, 429, 5xx) before a
+rotation, nothing is rotated, the screen keeps its pair and cached payload
+and asks again after a backoff; after a rotation, the new pair goes on in
+memory. A client that rotated the
 stored pair goes on with that line, so it never presents it again, also
 when storage refuses the new pair.
 
@@ -132,7 +135,8 @@ frozen tab) may be claimed, a tab that stops removes its record (also one
 not yet confirmed, so a React Strict Mode remount runs), and a claim is
 confirmed after 300 ms so two tabs opened at once do not both run; both
 are told the outcome. A full storage gives up the cached payload for the
-record, so tabs do not all run; "Use this tab" does nothing while another
+record, so tabs do not all run (the payload is handed to the screen that
+starts in that tab, so it still shows offline); "Use this tab" does nothing while another
 tab's record can be read but not replaced. This works on plain HTTP origins too, where
 Web Locks are not available, so no Web Lock is used.
 

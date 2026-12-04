@@ -198,6 +198,61 @@ describe("kiosk tab ownership", () => {
     expect(alone.owner()).toBe(true);
   });
 
+  it("still shows the cached payload offline after making room for its record (#992)", async () => {
+    const b = browser();
+    b.data.set(
+      CREDENTIALS_KEY,
+      JSON.stringify({
+        accessToken: "access-a",
+        accessTokenExpiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+        refreshToken: "refresh-a",
+        refreshTokenExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      } satisfies DeviceCredentials),
+    );
+    b.data.set(
+      DASHBOARD_KEY,
+      JSON.stringify({
+        etag: '"v1"',
+        payload: {
+          version: "v1",
+          refreshAfterSec: 60,
+          timeZone: "UTC",
+          dashboard: null,
+          tiles: [],
+        },
+        updatedAt: Date.now() - 60_000,
+      }),
+    );
+    // Full: nothing more fits while the cached payload is there.
+    const shared = b.storageOf("one");
+    const storage: KioskStorage = {
+      ...shared,
+      setItem: (key, value) => {
+        if (b.data.has(DASHBOARD_KEY)) throw new Error("QuotaExceeded");
+        shared.setItem(key, value);
+      },
+    };
+    // Offline: only the cached payload can be shown.
+    const offline = (() =>
+      Promise.reject(new TypeError("fetch failed"))) as typeof fetch;
+    const clients: KioskClient[] = [];
+    const stop = runWhenOwner(createKioskTab({ storage, id: "one" }), () => {
+      const client = createKioskClient({
+        fetch: offline,
+        storage,
+        appVersion: "1.2.3",
+      });
+      clients.push(client);
+      client.start();
+      return () => client.stop();
+    });
+    await vi.advanceTimersByTimeAsync(OWNER_CONFIRM_MS + 100);
+    expect(clients).toHaveLength(1);
+    expect(b.data.has(OWNER_KEY)).toBe(true);
+    expect(clients[0]!.getState().dashboard?.version).toBe("v1");
+    stop();
+  });
+
   it("claims in a full storage by making room, so only one tab runs (#992)", async () => {
     const b = browser();
     // Full: nothing more fits while the cached payload is there.

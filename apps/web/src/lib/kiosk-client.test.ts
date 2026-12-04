@@ -1152,6 +1152,50 @@ describe("kiosk live updates (#789)", () => {
       expect(lastAuthorization(api)).toBe(`Bearer access-c`);
     });
 
+    it("rotates nothing while the server cannot confirm a stored pair", async () => {
+      // Another tab rotated this client's pair and stored its successor;
+      // this client was offline for longer than the retry window. When it
+      // comes back, /me answers 503: presenting its own (rotated) token
+      // now would be reuse and revoke the device.
+      const { storage, data } = memoryStorage({
+        [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 20 * 60_000)),
+      });
+      const options: Parameters<typeof strictServer>[0] = { meStatus: 503 };
+      const { api, server } = strictServer(options);
+      let offline = false;
+      const fetchMock = ((input: RequestInfo | URL, init?: RequestInit) => {
+        if (offline) return Promise.reject(new TypeError("fetch failed"));
+        return api.fetch(input, init);
+      }) as typeof fetch;
+      const kiosk = start({ fetch: fetchMock, storage });
+      await vi.advanceTimersByTimeAsync(1000);
+      offline = true;
+      const rotated = api.fetch("http://kiosk.test/v1/device/token", {
+        method: "POST",
+        body: JSON.stringify({ refreshToken: "refresh-a" }),
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      const next = (
+        (await (await rotated).json()) as { credentials: DeviceCredentials }
+      ).credentials;
+      data.set(CREDENTIALS_KEY, JSON.stringify(next));
+      await vi.advanceTimersByTimeAsync(6 * 60_000);
+      offline = false;
+      // Back, but /me fails: nothing is rotated, the screen keeps its
+      // cached payload and stays paired.
+      await vi.advanceTimersByTimeAsync(3 * 60_000);
+      expect(server.revoked).toBe(false);
+      expect(server.rotations).toBe(1);
+      expect(kiosk.getState().phase).toBe("paired");
+      expect(kiosk.getState().dashboard).not.toBeNull();
+      // Once the server answers, the stored pair is confirmed and used.
+      delete options.meStatus;
+      await vi.advanceTimersByTimeAsync(3 * 60_000);
+      expect(server.revoked).toBe(false);
+      expect(kiosk.getState().phase).toBe("paired");
+      expect(lastAuthorization(api)).toBe(`Bearer ${next.accessToken}`);
+    });
+
     it("never adopts a stored pair its own rotation just ended", async () => {
       // The pair `b` is stored. Another tab retried `a` and got sibling
       // `c`; its late write lands while this tab rotates `b`, which ends
