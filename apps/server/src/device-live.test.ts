@@ -569,6 +569,43 @@ describe("live screens: timing and generations (#789 review)", () => {
     expect(next.statusCode).toBe(200);
   });
 
+  it("answers 304 within the wait when a rebuild runs late (#988)", async () => {
+    const dashboard = await newDashboard(owner, workspaceId, "Slow rebuild");
+    const { token } = await pair(owner, workspaceId, dashboard.id);
+    const etag = await current(token);
+    const waiting = timed(getDashboard(app, token, { etag, wait: 3 }));
+    await sleep(300);
+    // The change, then a stalled database while its rebuild runs.
+    await rename(owner, workspaceId, dashboard, "Slow rebuild, renamed");
+    const { released } = await slowBuilds(4000);
+    const [response, ms] = await waiting;
+    await released;
+    expect(response.statusCode).toBe(304);
+    expect(ms).toBeLessThan(3600);
+  });
+
+  it("holds one wait per device: a new one ends the one before (#988)", async () => {
+    const dashboard = await newDashboard(owner, workspaceId, "One wait");
+    const { token } = await pair(owner, workspaceId, dashboard.id);
+    const etag = await current(token);
+    let firstAt = 0;
+    const first = getDashboard(app, token, { etag, wait: 20 }).then(
+      (response) => {
+        firstAt = Date.now();
+        return response;
+      },
+    );
+    await sleep(300);
+    const secondAt = Date.now();
+    const second = getDashboard(app, token, { etag, wait: 20 });
+    const ended = await first;
+    expect(ended.statusCode).toBe(304);
+    expect(firstAt - secondAt).toBeLessThan(1500);
+    // The newer one still waits, and answers the change.
+    await rename(owner, workspaceId, dashboard, "One wait, renamed");
+    expect((await second).statusCode).toBe(200);
+  });
+
   it("never waits for a client that left during the first build", async () => {
     const dashboard = await newDashboard(owner, workspaceId, "Gone wall");
     const { token } = await pair(owner, workspaceId, dashboard.id);

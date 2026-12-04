@@ -233,6 +233,12 @@ public actor DeviceClient {
     private var stepWaiters: [CheckedContinuation<Void, Never>] = []
     /** The step under way answers a refresh or a return to the foreground: no wait. */
     private var stepNoWait = false
+    /**
+     * A return to the foreground not yet answered (#988): the next
+     * dashboard request goes without a wait, even when the return came
+     * during the step's token refresh or schema check.
+     */
+    private var foregroundPending = false
     private let sleep: @Sendable (Duration) async throws -> Void
 
     /** A wait of the run loop that a lifecycle change or a stop cuts short. */
@@ -369,6 +375,7 @@ public actor DeviceClient {
         // A held poll from before the background (#789) would hold the
         // return's poll and heartbeat: end it, and its step asks again
         // without a wait.
+        foregroundPending = true
         if let heldRequest {
             heldInterrupted = true
             heldRequest.cancel()
@@ -859,6 +866,11 @@ public actor DeviceClient {
                 refreshWaiters = []
                 stepNoWait = true
             }
+            // So is a return to the foreground during it (#988).
+            if foregroundPending {
+                foregroundPending = false
+                stepNoWait = true
+            }
             let wait = stepNoWait || plainRetry || outage || cooling ? 0 : liveWaitSeconds()
             // Whether a server may hold it: it asks for a wait, even before
             // any answer granted one (a cached ETag after a restart).
@@ -869,7 +881,7 @@ public actor DeviceClient {
             if sent.interrupted { held = false }
             // Answered at once for a refresh or a return: says nothing
             // about live updates; the next held request does.
-            let keepLive = sent.interrupted || (wait == 0 && stepNoWait)
+            var keepLive = sent.interrupted || (wait == 0 && stepNoWait)
             guard at == epoch else { return superseded() }
             if response.status == 401 {
                 // Expired early or rotated elsewhere: one refresh, one retry.
@@ -879,7 +891,15 @@ public actor DeviceClient {
                     enterPairing()
                     return await startPairing()
                 }
-                response = try await getDashboard(schema: schema, conditional: conditional, wait: sent.interrupted ? 0 : wait)
+                // Through the same dispatch, so a refresh or a return to the
+                // foreground can end its wait too (#988).
+                let retried = try await sendDashboard(
+                    schema: schema, conditional: conditional, wait: sent.interrupted || stepNoWait ? 0 : wait)
+                response = retried.response
+                if retried.interrupted {
+                    held = false
+                    keepLive = true
+                }
                 guard at == epoch else { return superseded() }
                 if response.status == 401 {
                     // A fresh token refused: the device was revoked.
@@ -1006,9 +1026,18 @@ public actor DeviceClient {
         heldRequest = task
         defer { heldRequest = nil }
         do {
-            return (try await task.value, false)
+            // Cancelling the caller (the run loop's task) ends it too (#988).
+            return (
+                try await withTaskCancellationHandler {
+                    try await task.value
+                } onCancel: {
+                    task.cancel()
+                }, false
+            )
         } catch {
-            guard heldInterrupted else { throw error }
+            // Ended by a refresh or a return: ask again without the wait;
+            // never while shutting down.
+            guard heldInterrupted, running, !Task.isCancelled else { throw error }
             heldInterrupted = false
             return (try await getDashboard(schema: schema, conditional: conditional, wait: 0), true)
         }

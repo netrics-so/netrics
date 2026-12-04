@@ -496,8 +496,12 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
    * request per attempt.
    */
   let outage = false;
-  /** Requests under way: stop and unpair end them (a held one waits 25 s). */
-  const inflight = new Set<AbortController>();
+  /**
+   * Dashboard requests under way: stop and unpair end them (a held one
+   * waits 25 s). Never the token refresh or the revocation: unpair needs
+   * them (#988).
+   */
+  const dashboardRequests = new Set<AbortController>();
   /** The schema to ask for; null until `/v1/server` has answered. */
   let schema: KioskSchema | null = null;
   /** Blob URLs of loaded images, by sha256. */
@@ -562,7 +566,9 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
     },
   ): Promise<Response> {
     const controller = new AbortController();
-    inflight.add(controller);
+    // Only dashboard requests (they carry `waitMs`) can be ended early.
+    const endable = init.waitMs !== undefined;
+    if (endable) dashboardRequests.add(controller);
     const timer = clock.setTimeout(
       () => controller.abort(),
       REQUEST_TIMEOUT_MS + (init.waitMs ?? 0),
@@ -584,14 +590,18 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
       });
     } finally {
       clock.clearTimeout(timer);
-      inflight.delete(controller);
+      if (endable) dashboardRequests.delete(controller);
     }
   }
 
-  /** Ends every request under way (stop, unpair): none outlives them. */
-  function abortRequests() {
-    for (const controller of inflight) controller.abort();
-    inflight.clear();
+  /**
+   * Ends the dashboard requests under way (stop, unpair): a held one would
+   * outlive the screen by up to its wait. A token refresh under way is left
+   * to finish: unpair revokes with the tokens it brings.
+   */
+  function abortDashboardRequests() {
+    for (const controller of dashboardRequests) controller.abort();
+    dashboardRequests.clear();
   }
 
   // ── Pairing ────────────────────────────────────────────────────────────
@@ -1209,14 +1219,14 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
       running = false;
       epoch += 1;
       stopTimers();
-      abortRequests();
+      abortDashboardRequests();
       releaseImages();
     },
     async unpair() {
       // The loops stop first; nothing else acts while the device is revoked.
       epoch += 1;
       stopTimers();
-      abortRequests();
+      abortDashboardRequests();
       if (credentials) {
         await revokeOnServer();
       }

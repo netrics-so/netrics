@@ -450,6 +450,43 @@ describe("kiosk live updates (#789)", () => {
       expect(held[0]!.aborted).toBe(true);
     });
 
+  it("revokes on unpair during a token refresh (#988)", async () => {
+    // The access token is due: the dashboard step refreshes it first, and
+    // the user unpairs while that refresh is under way.
+    const { storage } = memoryStorage({
+      [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 60_000)),
+    });
+    const api = fakeApi({
+      "POST /v1/device/token": (call) =>
+        new Promise<Response>((resolve, reject) => {
+          call.signal?.addEventListener("abort", () =>
+            reject(new DOMException("aborted", "AbortError")),
+          );
+          setTimeout(
+            () => resolve(json({ credentials: credentialsFor("b") })),
+            1000,
+          );
+        }),
+      "GET /v1/device/dashboard": () =>
+        json(dashboard("v1"), { headers: { etag: '"v1"' } }),
+      "POST /v1/device/me/revoke": () => reply(204, null),
+      "POST /v1/device/pairings": () => pairingResponse(),
+    });
+    const kiosk = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(api.callsTo("POST /v1/device/token")).toHaveLength(1);
+    const unpaired = kiosk.unpair();
+    await vi.advanceTimersByTimeAsync(1000);
+    await unpaired;
+    const revokes = api.callsTo("POST /v1/device/me/revoke");
+    // Sent, with a token still valid: the device is revoked on the server.
+    expect(revokes).toHaveLength(1);
+    expect(revokes[0]!.headers.get("authorization")).toMatch(
+      /^Bearer access-[ab]$/,
+    );
+    expect(kiosk.getState().phase).toBe("pairing");
+  });
+
   for (const cut of ["dropped", "504", "502", "timeout"] as const)
     it(`polls plainly for a while when a proxy cuts held requests (${cut})`, async () => {
       const { storage } = paired();

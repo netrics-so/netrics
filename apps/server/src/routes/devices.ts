@@ -86,6 +86,31 @@ const deviceParamsSchema = z.object({ deviceId: z.uuid() });
  */
 export const LIVE_REBUILD_MIN_MS = 1000;
 
+/**
+ * `work`'s value, or undefined once `deadline` (epoch ms) passed first
+ * (#988): a held request never answers after its wait. A late result or
+ * failure is dropped; the work itself runs to its end (a transaction is
+ * not cut).
+ */
+export async function beforeDeadline<T>(
+  work: Promise<T>,
+  deadline: number,
+): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(
+      () => resolve(undefined),
+      Math.max(0, deadline - Date.now()),
+    );
+  });
+  work.catch(() => undefined);
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Whether an If-None-Match header names this entity tag. */
 export function matchesEtag(header: string | undefined, etag: string): boolean {
   if (!header) {
@@ -135,6 +160,12 @@ export function registerDeviceRoutes(
     ...(deps.deviceLimiter ? { limiter: deps.deviceLimiter } : {}),
   });
   const changes = deps.screenChanges;
+  /**
+   * The held request of each device in this process (#988): a new one ends
+   * the one before, so one device never holds several waits that each
+   * rebuild on every change of its workspace.
+   */
+  const heldByDevice = new Map<string, AbortController>();
   const devices = createDeviceService(deps);
 
   async function authorize(
@@ -368,6 +399,8 @@ export function registerDeviceRoutes(
                 String(waitSeconds),
               );
               const deadline = arrivedAt + waitSeconds * 1000;
+              heldByDevice.get(principal.deviceId)?.abort();
+              heldByDevice.set(principal.deviceId, gone);
               while (
                 !clientGone() &&
                 matchesEtag(
@@ -390,7 +423,11 @@ export function registerDeviceRoutes(
                 // No pool connection was held while waiting; the rebuild
                 // takes one as any poll does (the device's workspace, RLS).
                 since = changes.generation(principal.workspaceId);
-                const next = unwrap(await build(), reply);
+                // Within the wait (#988): a rebuild that ends after it is
+                // left to the next request, and this one answers 304.
+                const rebuilt = await beforeDeadline(build(), deadline);
+                if (rebuilt === undefined) break;
+                const next = unwrap(rebuilt, reply);
                 if (!next) {
                   return;
                 }
@@ -400,6 +437,9 @@ export function registerDeviceRoutes(
             return sendDashboard(request, reply, dashboard);
           } finally {
             reply.raw.removeListener("close", onClose);
+            if (heldByDevice.get(principal.deviceId) === gone) {
+              heldByDevice.delete(principal.deviceId);
+            }
           }
         },
       );

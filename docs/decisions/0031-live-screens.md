@@ -40,7 +40,11 @@ workspace changes, and answers 200 as soon as the version differs, else
 304 when the wait ends. The wait counts from the request's arrival, so a
 slow build never stretches the answer past it, and a change with less
 than a second of the wait left ends the hold with 304 instead of a
-rebuild (the next request, at once, builds it). A request whose ETag is not
+rebuild (the next request, at once, builds it); a rebuild that runs past
+the wait is left to the next request too, and the held one answers 304 in
+time. Each device holds one wait per API process: a new held request ends
+the one before, so stale requests of one device never each rebuild on every
+change. A request whose ETag is not
 current is answered at once, as before. The device asks again at once (at
 most every 2 s). A client that goes away (watched from the request's
 start) ends its wait; the web app's `/v1` proxy passes the browser's
@@ -75,7 +79,12 @@ is answered.
 and the return to the foreground end a held request under way, and the
 same step asks again at once without a wait, then sends its heartbeat; a
 refresh asked while the step refreshes its token or reads the server info
-is answered by that step, without a wait.
+is answered by that step, without a wait. So is a return to the foreground
+during that refresh or check, and the retry after a 401 goes through the
+same dispatch, so a refresh or a return can end its wait as well. Ending
+the run loop ends a held request with it, without a retry. The kiosk ends
+only its dashboard requests on stop and unpair, never the token refresh the
+unpair's revocation needs.
 
 **Postgres LISTEN/NOTIFY as the change feed.** Migration 0100 adds
 `AFTER` row triggers that `pg_notify('netrics_screens', workspace_id)` on
