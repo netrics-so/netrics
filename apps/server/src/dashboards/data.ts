@@ -43,7 +43,10 @@ import {
   type DashboardFilterValue,
   type DeviceFilterScope,
   type MeasureWidgetBinding,
+  type MeasureBindingSource,
   type SlideFilterScope,
+  filterMappingDimensions,
+  isTableBinding,
   followsSlideScopeResource,
   measureResultDimensions,
   measureBindingGrains,
@@ -299,21 +302,20 @@ async function modelSourceHealth(
  * A model-bound widget's filter mappings against its published model's
  * dimensions: a filter mapped to a dimension of another type than the
  * filter's is refused (`dashboard_filter_type_changed`). Measure and
- * latest-items widgets (#810) share it.
+ * latest-items widgets (#810) share it; a table-bound widget's dimensions
+ * are its table's fields (#947).
  */
 export function checkFilterMappings(
   filters: readonly DashboardDataFilter[],
-  modelId: string,
+  source: MeasureBindingSource,
   dimensions: ReadonlyArray<{ id: string; type: string }>,
 ): void {
   for (const filter of filters) {
-    const mapping = filter.mappings.find(
-      (mapping) => mapping.modelId === modelId,
-    );
+    const [mapping] = filterMappingDimensions(filter, source);
     if (
-      mapping &&
-      dimensions.find((dimension) => dimension.id === mapping.dimensionId)
-        ?.type !== filter.type
+      mapping !== undefined &&
+      dimensions.find((dimension) => dimension.id === mapping)?.type !==
+        filter.type
     )
       throw new DataServiceError("dashboard_filter_type_changed");
   }
@@ -365,6 +367,9 @@ export async function validateDashboardMeasure(
   /** The binding as it is stored. */
   binding: MeasureWidgetBinding;
 }> {
+  // Table bindings (#947) are not served yet.
+  if (isTableBinding(input))
+    throw new DataServiceError("dashboard_table_binding_unsupported");
   validateMeasureView(options.view, input);
   const model = await publishedModel(tx, workspaceId, input.modelId);
   // Time grains in their one stored form (#838): "day" on a date is none.
@@ -390,7 +395,7 @@ export async function validateDashboardMeasure(
     )
   )
     throw new DataServiceError("dashboard_measure_period_unsupported");
-  checkFilterMappings(filters, binding.modelId, model.metadata.dimensions);
+  checkFilterMappings(filters, binding, model.metadata.dimensions);
   // Windows read one date range. A list filter on their date can select
   // several dates or "no date", which no window can read, so refuse it here
   // rather than on every viewer's query. Range filters always give a range;
@@ -406,10 +411,8 @@ export async function validateDashboardMeasure(
         !binding.exclusions.some(
           (exclusion) => exclusion.filterId === filter.id,
         ) &&
-        filter.mappings.some(
-          (mapping) =>
-            mapping.modelId === binding.modelId &&
-            windowDimensions.has(mapping.dimensionId),
+        filterMappingDimensions(filter, binding).some((dimension) =>
+          windowDimensions.has(dimension),
         ),
     )
   )
@@ -484,7 +487,9 @@ export function mappedModelIds(
   return [
     ...new Set(
       filters.flatMap((filter) =>
-        filter.mappings.map((mapping) => mapping.modelId),
+        filter.mappings.flatMap((mapping) =>
+          "modelId" in mapping ? [mapping.modelId] : [],
+        ),
       ),
     ),
   ];
@@ -621,6 +626,7 @@ export async function queryDashboardMeasure(
   freshnessReader?: FreshnessReader,
 ): Promise<DashboardWidgetData> {
   let sourceHealth: DashboardWidgetData["sourceHealth"];
+  const bound = input.binding;
   let fresh: WidgetFreshnessResult = { overdue: false };
   const exclusions = activeExclusions(
     filters,
@@ -629,12 +635,14 @@ export async function queryDashboardMeasure(
     input.binding.exclusions,
   );
   try {
+    if (isTableBinding(bound))
+      throw new DataServiceError("dashboard_table_binding_unsupported");
     return await tx.transaction(async (savepoint) => {
       const { metadata } = await validateDashboardMeasure(
         savepoint,
         workspaceId,
         filters,
-        input.binding,
+        bound,
         input.options,
         slideScope,
       );
@@ -643,7 +651,7 @@ export async function queryDashboardMeasure(
       const release = await publishedModel(
         savepoint,
         workspaceId,
-        input.binding.modelId,
+        bound.modelId,
       );
       const sources = await modelSourceDatasets(
         savepoint,
@@ -659,7 +667,7 @@ export async function queryDashboardMeasure(
             workspaceId,
             sources.all,
             slideScope,
-            input.binding.exclusions,
+            bound.exclusions,
             deviceScope,
             {
               now,
@@ -667,7 +675,7 @@ export async function queryDashboardMeasure(
               cache: freshnessReader.scopeMappings,
               defaultLinks: sources.defaultLinks,
             },
-            input.binding.filter,
+            bound.filter,
             { filters, values },
           ),
         );
@@ -693,14 +701,14 @@ export async function queryDashboardMeasure(
         : null;
       const binding = windows
         ? measurePeriodBinding(
-            input.binding,
+            bound,
             release.definition.dimensions,
             // "previous": the period just before (#876: yesterday).
             input.options.periodWindow === "previous"
               ? windows.previous
               : windows.current,
           )
-        : input.binding;
+        : bound;
       const query = dashboardModelQuery(
         filters,
         values,
@@ -709,17 +717,17 @@ export async function queryDashboardMeasure(
         measureViewWindow(
           input.options.view,
           metadata.dimensions.find(
-            (dimension) => dimension.id === input.binding.groupBy[0],
+            (dimension) => dimension.id === bound.groupBy[0],
           )?.type,
         ),
         deviceScope,
         slideScope,
-        measureQueryOrder(input.binding, input.options),
+        measureQueryOrder(bound, input.options),
       );
       const result = await queryDataModel(
         savepoint,
         workspaceId,
-        input.binding.modelId,
+        bound.modelId,
         query,
         now,
         policy,
@@ -780,14 +788,12 @@ export async function queryDashboardMeasure(
       const scope = filters
         .filter(
           (filter) =>
-            !input.binding.exclusions.some(
+            !bound.exclusions.some(
               (exclusion) => exclusion.filterId === filter.id,
             ),
         )
         .flatMap((filter) => {
-          const dimensionId = filter.mappings.find(
-            (mapping) => mapping.modelId === input.binding.modelId,
-          )?.dimensionId;
+          const [dimensionId] = filterMappingDimensions(filter, bound);
           const chosen = selection(
               filter.type,
               Object.hasOwn(values, filter.id)
@@ -817,12 +823,12 @@ export async function queryDashboardMeasure(
         });
       // A value view with a grouping: its total with the split (#784).
       const totals =
-        input.options.view === "value" && input.binding.groupBy.length
+        input.options.view === "value" && bound.groupBy.length
           ? measureSplitTotals(
               release.definition.measures.find(
-                (measure) => measure.id === input.binding.measureIds[0],
+                (measure) => measure.id === bound.measureIds[0],
               ),
-              input.binding.measureIds[0]!,
+              bound.measureIds[0]!,
               result,
             )
           : undefined;
@@ -842,10 +848,7 @@ export async function queryDashboardMeasure(
         // A dimension grouped by a time grain holds dates (#838).
         metadata: {
           ...metadata,
-          dimensions: measureResultDimensions(
-            metadata.dimensions,
-            input.binding,
-          ),
+          dimensions: measureResultDimensions(metadata.dimensions, bound),
         },
         result,
         error: null,

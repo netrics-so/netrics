@@ -70,7 +70,7 @@ export async function validateDashboardItems(
   const time = dimension(binding.timeDimensionId);
   if (time.type !== "date" && time.type !== "timestamp")
     throw new DataServiceError("items_time_dimension_invalid");
-  checkFilterMappings(filters, binding.modelId, model.metadata.dimensions);
+  checkFilterMappings(filters, binding, model.metadata.dimensions);
   // The shape and filter paths against the published schema, without rows.
   const { model: definition, query } = itemsModelQuery(
     model.definition,

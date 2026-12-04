@@ -35,6 +35,7 @@ import {
   type ReadabilityWidget,
   type ScreenFormat,
   type StudioWidgetType,
+  measureQueryBinding,
 } from "@netrics/domain";
 
 import { resolveThemeTokens } from "../themes/service.js";
@@ -260,9 +261,10 @@ export async function loadReadabilityInputs(
       if (!names || !binding) return null;
       const labels = measureWidgetOptionsSchema.safeParse(widget.options).data
         ?.labels;
-      return [...binding.groupBy, ...binding.measureIds].map(
-        (id) => labels?.[id] ?? names.get(id) ?? id,
-      );
+      return [
+        ...binding.groupBy,
+        ...measureQueryBinding(binding).measureIds,
+      ].map((id) => labels?.[id] ?? names.get(id) ?? id);
     },
     valueSuffixOf(widget) {
       const binding = measureWidgetBindingSchema.safeParse(
@@ -270,7 +272,9 @@ export async function loadReadabilityInputs(
       ).data;
       const unit =
         widget.modelId && binding
-          ? units.get(widget.modelId)?.get(binding.measureIds[0]!)
+          ? units
+              .get(widget.modelId)
+              ?.get(measureQueryBinding(binding).measureIds[0]!)
           : undefined;
       return measureSampleSuffix(unit, locale);
     },

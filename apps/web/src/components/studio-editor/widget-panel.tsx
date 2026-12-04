@@ -1,7 +1,7 @@
 "use client";
 import { ItemsFields } from "./items-fields";
 import { StateFields } from "./state-fields";
-import { MeasureFields } from "./measure-fields";
+import { isModelMeasureWidget, MeasureFields } from "./measure-fields";
 import { FilterExclusions } from "./shared-filters";
 
 import { useCallback, useEffect, useState } from "react";
@@ -312,7 +312,7 @@ export function WidgetPanel(props: WidgetPanelProps) {
       {widget.type === "review" ? (
         <ReviewFields {...props} widget={widget} />
       ) : null}
-      {widget.type === "measure" ? (
+      {isModelMeasureWidget(widget) ? (
         <MeasureFields
           key={widget.id}
           widget={widget}

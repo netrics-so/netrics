@@ -1,5 +1,9 @@
 import type { PublishedModelCatalog } from "@netrics/contracts";
-import type { DashboardDataFilter, StateWidgetBinding } from "@netrics/domain";
+import {
+  filterMappingDimensions,
+  type DashboardDataFilter,
+  type StateWidgetBinding,
+} from "@netrics/domain";
 
 type CatalogModel = PublishedModelCatalog["models"][number];
 type CatalogDimension = CatalogModel["dimensions"][number];
@@ -52,9 +56,7 @@ export function stateBindingFor(
   const values = stateValueDimensions(model);
   const filtered = new Set(
     filters.flatMap((filter) =>
-      filter.mappings
-        .filter((mapping) => mapping.modelId === model.modelId)
-        .map((mapping) => mapping.dimensionId),
+      filterMappingDimensions(filter, { modelId: model.modelId }),
     ),
   );
   // Names rank the defaults, they never exclude a model (review): a field

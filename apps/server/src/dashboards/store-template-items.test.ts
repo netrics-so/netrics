@@ -89,7 +89,7 @@ function rowsOf(
       dashboardId,
       workspaceId: randomUUID(),
       type: widget.type,
-      modelId: widget.binding.modelId,
+      modelId: (widget.binding as { modelId: string }).modelId,
       modelBinding: widget.binding,
       filterExclusions: [],
       x: widget.x,

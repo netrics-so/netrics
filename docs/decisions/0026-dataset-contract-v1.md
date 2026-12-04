@@ -5,6 +5,8 @@ milestone 13). Freezes what ADRs 0022, 0023 and 0024 and SDK 0.2.9–0.2.16
 defined, and adds the optional field role `image` (SDK 0.2.17). Milestone 12
 turns this record into the published SDK reference; until then the SDK
 package stays private and nothing is released.
+[ADR 0032](./0032-table-bindings-rows-widget-field-formats.md) §8 adds the
+optional, presentation-only field member `format`.
 
 ## Context
 

@@ -121,6 +121,7 @@ import {
   type Locale,
   type ProductApps,
   type ThemeTokens,
+  measureQueryBinding,
 } from "@netrics/domain";
 
 import { toStateView } from "../connections/present.js";
@@ -1534,8 +1535,8 @@ async function buildSlides(
           label:
             widget.title ??
             (data.metadata
-              ? binding.measureIds
-                  .map(
+              ? measureQueryBinding(binding)
+                  .measureIds.map(
                     (id) =>
                       data.metadata!.measures.find(
                         (measure) => measure.id === id,
@@ -1544,7 +1545,7 @@ async function buildSlides(
                   .join(" · ")
               : undefined) ??
             (options.locale === "de" ? "Kennzahl" : "Measure"),
-          measureIds: binding.measureIds,
+          measureIds: measureQueryBinding(binding).measureIds,
           groupBy: binding.groupBy,
           options: measureOptions,
           data,

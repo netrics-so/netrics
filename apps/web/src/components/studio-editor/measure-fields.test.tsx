@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type {
-  DashboardWidget,
-  PublishedModelCatalog,
-} from "@netrics/contracts";
+import type { PublishedModelCatalog } from "@netrics/contracts";
 import {
   measureBindingGrains,
   measureFixedGrainDimensions,
@@ -16,6 +13,7 @@ import {
   optionsForModel,
   groupByForView,
   patchForView,
+  type ModelMeasureWidget,
   valueViewMeasureId,
 } from "./measure-fields";
 
@@ -45,7 +43,7 @@ const widget = (
   view: "value" | "table" | "bar" | "line",
   measureIds: string[],
   groupBy: string[] = view === "table" ? ["day"] : [],
-): Extract<DashboardWidget, { type: "measure" }> =>
+): ModelMeasureWidget =>
   ({
     type: "measure",
     id: "00000000-0000-4000-8000-000000000020",
@@ -61,7 +59,7 @@ const widget = (
       exclusions: [],
     },
     options: { view, limit: 20 },
-  }) as Extract<DashboardWidget, { type: "measure" }>;
+  }) as ModelMeasureWidget;
 const render = (
   view: "value" | "table" | "bar" | "line",
   measureIds: string[],

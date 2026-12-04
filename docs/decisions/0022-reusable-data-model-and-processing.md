@@ -9,6 +9,10 @@ Extends ADR 0008 (observation identity), ADR 0015 (Studio bindings) and
 ADR 0019 (compare widgets). Implementation belongs to milestone 11; milestones
 12 and 13 use its dataset contract and expression engine.
 
+§5 is amended by [ADR 0032](./0032-table-bindings-rows-widget-field-formats.md):
+widgets may bind to a table directly, and the rows widget sends a bounded
+projection of rows to devices.
+
 ## Context
 
 Today connectors emit predefined numeric observations. The Apple connector

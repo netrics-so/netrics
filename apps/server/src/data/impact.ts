@@ -13,6 +13,7 @@ import {
 import {
   measureDependencies,
   type SemanticModelDefinition,
+  measureQueryBinding,
 } from "@netrics/domain";
 import { schema, type Transaction } from "@netrics/database";
 
@@ -418,7 +419,7 @@ function widgetMeasures(type: string, binding: unknown): string[] | null {
     return parsed.success ? Object.values(parsed.data.measureIds) : null;
   }
   const parsed = measureWidgetBindingSchema.safeParse(binding);
-  return parsed.success ? parsed.data.measureIds : null;
+  return parsed.success ? measureQueryBinding(parsed.data).measureIds : null;
 }
 
 /**
@@ -560,10 +561,11 @@ export async function loadImpactGraph(
       const filters = dashboardDataFiltersSchema.safeParse(row.dataFilters);
       return filters.success
         ? filters.data.flatMap((filter) =>
-            filter.mappings.map((mapping) => ({
-              dashboardId: row.id,
-              modelId: mapping.modelId,
-            })),
+            filter.mappings.flatMap((mapping) =>
+              "modelId" in mapping
+                ? [{ dashboardId: row.id, modelId: mapping.modelId }]
+                : [],
+            ),
           )
         : [];
     }),

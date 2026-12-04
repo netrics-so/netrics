@@ -1,0 +1,224 @@
+# 0032 — Table bindings, the rows widget and field formats
+
+Status: accepted (2026-12-04; milestone 13.3,
+[#947](https://github.com/netrics-so/netrics/issues/947),
+[#948](https://github.com/netrics-so/netrics/issues/948),
+[#959](https://github.com/netrics-so/netrics/issues/959)). The owner agreed
+the design pass on 2026-12-04 (the decision comment on #947); decisions
+marked **[owner]** are his.
+
+Extends ADR 0022 (§4 query semantics, §5 widget bindings and filters),
+ADR 0028 (time grains) and ADR 0031 (live screens). Amends ADR 0022 §5
+for the rows widget's bounded projection and ADR 0019 §2 for the `rows`
+type, and adds a note to ADR 0026 §1 about `format`.
+
+## Context
+
+A number, chart or table of a table's rows needs a preparation, a
+published model and a measure today (ADR 0022). For "sum of amount per
+country" that is three objects to create and publish. The product gap
+audit (#983) puts this first among the gaps against tools such as Power
+BI. Milestone 13.3 lets a widget use a table directly, shows rows of a
+table on a slide, and gives fields formats that widgets understand.
+
+Constraints:
+
+- One query engine. Filters, time grains, windows, currencies, snapshots
+  and freshness must mean the same for a table as for a model.
+- Released TV builds decode measure payloads with a required `modelId`
+  (NetricsKit `MeasureMetadata.modelId`); a widget without one becomes
+  `.unsupported` on those screens.
+- Shared filters must keep applying to every widget or be excluded
+  explicitly (ADR 0022 §5).
+- Devices never receive source rows, formulas or credentials (ADR 0022 §5).
+
+## Decision
+
+### 1. A table binding compiles to an in-memory single-table model **[owner]**
+
+A measure widget binds either to a published model (as before) or to a
+table. `measureWidgetBindingSchema` (`packages/contracts`) is a union of
+the model binding and:
+
+```ts
+{
+  table: { ref: dataSourceId, version?: number },
+  values: [{ op: "sum"|"count"|"distinct_count"|"avg"|"min"|"max", fieldId? }], // 1–10
+  groupBy: fieldId[],            // at most 3
+  groupByGrain?: { [fieldId]: "day"|"week"|"month" },
+  dateFieldId?: fieldId,
+  fieldTypes?: { [fieldId]: DataType },   // set by the server on save
+  filter?, exclusions, interaction?
+}
+```
+
+`tableModelDefinition(table, binding)` (`packages/domain/src/table-binding.ts`,
+pure) builds the model the query runs on:
+
+- one dataset (the table), no relationships;
+- one dimension per field except JSON fields; **dimension ids are the field
+  ids**, so a binding's grouping, grains and filter name fields directly;
+- one aggregate measure per value, with **positional ids `v1`…`v10`**
+  (field ids may be 100 characters, and the same field may be read twice);
+  a measure is named after its field, a row count after its table, without
+  operator words, so no new UI strings reach screens (the widget's column
+  labels rename them);
+- the aggregations a field offers are exactly those `aggregateAcceptsField`
+  allows for its type (sum and average read numbers, JSON only counts);
+- the **date field** (`dateFieldId`, else the dataset's reporting field
+  when it is a `date`, ADR 0026 §4) becomes the reporting-date dimension
+  a widget's own period reads (`options.period`, #784); other date fields
+  are instants, so they can still be grouped and filtered. A timestamp is
+  no reporting date here: a period compares dates;
+- a pinned preparation `version` becomes the dependencies the loader
+  reads the output at (`{ prepared: { <preparationId>: version } }`).
+
+`measureQueryBinding(binding)` turns any binding into what the query
+reads (`measureIds` = `v1`…), so the existing query building
+(`dashboardModelQuery`), views, order, totals, grains and interactions
+work unchanged on both kinds. Nothing is stored besides the binding: no
+hidden models, no second query path.
+
+Alternatives considered: stored hidden models per widget (a second
+lifecycle to publish, migrate and clean up, and impact analysis on objects
+nobody sees), and a separate SQL path for tables (a second set of filter,
+currency, grain and window semantics). Both were rejected.
+
+### 2. Which tables, which version
+
+- Eligible: data sources of kind `source` (connector datasets), `manual`
+  and `prepared` (a preparation's published output), as `GET data/sources`
+  lists them. Refs are the dataset id or `prepared:<id>:<output>`.
+  `observations` and `resources` are not tables a widget binds to
+  (`table_binding_source_unsupported`). A table over the workspace's query
+  row budget (`rowLimitExceeded`) is listed but cannot be chosen.
+- Connector datasets follow their current generation; manual tables their
+  current snapshot; preparation outputs their latest published version,
+  unless the widget pins `version` **[owner]**. A version on any other
+  table is refused (`table_binding_version_unsupported`).
+
+### 3. The fields a binding was saved against
+
+On save the server records the types of every field the binding reads
+(values, grouping, date field and the fields its filter names) in
+`fieldTypes` (`tableBindingFieldTypes`). When a field later disappears or
+changes type, the widget fails with **`table_field_changed`**, as a model
+widget fails with `data_model_schema_changed`, instead of reading
+something else. A field the table does not have is `table_field_not_found`.
+
+### 4. Shared filters map to table fields
+
+A filter mapping is `{ modelId, dimensionId }` or `{ table: ref, fieldId }`.
+Mappings stay explicit and saved; the Studio proposes a table mapping
+automatically on an exact dataset and field match, and a table without a
+match needs a mapping or an exclusion, as a model does. A filter maps each
+source (model or table) at most once. The dimension-value search used by
+the filter bar has a table variant.
+
+### 5. Server, devices and impact
+
+- `queryDashboardMeasure` gets a table branch: it loads the table's
+  current fields, builds the definition and runs it through the engine
+  (`queryDataTable`, `queryDataModel`'s evaluation with a supplied
+  definition and no release).
+- Freshness and source health resolve through
+  `modelSourceDatasets({ bindings, dependencies })`, which needs no stored
+  model, so a table-bound widget shows the same freshness footer and
+  connection health as a model widget.
+- The widget's metadata carries a deterministic **UUIDv5 `modelId`** derived
+  from the table ref, the table's name as `modelName`, and only the
+  widget's own measures and grouped fields, so released TV builds decode
+  and render table-bound widgets unchanged and the payload stays small.
+- Impact analysis counts table-bound widgets as dependents of their table.
+- Storage: `dashboard_widgets_model_valid` allows a measure widget without
+  `model_id` when its binding names a table.
+- Live screens (ADR 0031) are woken by the triggers that already exist on
+  data generations and preparations; no new trigger is needed for tables.
+
+### 6. A failed refresh shows an error **[owner]**
+
+A table-bound widget has no published release, so the last-valid fallback
+(ADR 0022 addendum) does not apply: a failed query shows the error state.
+A fallback through table query snapshots is follow-up
+[#995](https://github.com/netrics-so/netrics/issues/995). "Promote to a
+model measure" is backlog, [#996](https://github.com/netrics-so/netrics/issues/996)
+**[owner]**.
+
+### 7. Rows widget (`rows`, #948)
+
+A new widget type `rows`, separate from the observation-based `table`
+(ADR 0019 §6), shows the rows of a table or of a model **[owner: models
+too]**:
+
+- Source `{ modelId } | { table }`; `columns` 1–8 (`{ id, label?, format? }`);
+  `sort { columnId, direction }`; `limit` 1–50 (default 10); `filter`;
+  `exclusions`.
+- The query groups by the columns plus hidden key fields (at most 10) with
+  a row count, so equal rows stay apart. A table without keys, and a model,
+  show distinct combinations, which the Studio says. The engine's
+  `orderBy` also accepts a dimension.
+- Data: `{ columns: [{ id, name, type, format }], rows: [{ cells }], totalRows }`.
+
+**Amends ADR 0022 §5.** Devices may receive this bounded projection of
+rows: at most 50 rows of at most 8 columns, text cut at 200 characters,
+evaluated on the server under the device's scope. Fields classified
+`personal` (ADR 0026 §1) may be columns on screens only after an explicit
+warning and confirmation in the Studio (English and German) **[owner]**.
+Source rows as such, formulas and credentials still never reach devices.
+
+**Amends ADR 0019 §2.** `rows` is sent only to clients that ask for it
+(`?features=rows`, `DEVICE_FEATURES`); other clients get a text widget that
+asks to update the app (`withoutWidgetType`), instead of the empty cell an
+unknown type gets. Its content layout is a domain function with
+`studio-layout.json` vectors and a Swift port, like every type since
+ADR 0019.
+
+### 8. Field formats (#959)
+
+```ts
+| { kind: "number", decimals? } | { kind: "count" }
+| { kind: "percent", base: "ratio"|"points", decimals? }
+| { kind: "currency", currency?: ISO 4217, decimals? }
+| { kind: "duration", unit: "ms"|"s"|"min"|"h"|"d" }
+```
+
+- Stored first on fields (`DataField.format`: SDK field member, manual
+  table editor, preparation outputs) plus a per-widget override
+  (`options.formats[id]`); on model measures only if time allows
+  **[owner]**. A currency without a code reads the field's `currencyField`.
+- A format survives select, rename, filter, deduplicate and append, and is
+  dropped by calculate and cast. Grouping keeps it for sum, average,
+  minimum and maximum; a count becomes `count`. A presentation-only
+  `format` preparation node sets one.
+- Precedence: widget override, measure, field, what the unit or currency
+  implies, the type's default.
+- Formatting lives in `packages/domain`, with `test-vectors/field-formats.json`
+  read by the web and Swift tests, so web and TV format alike.
+- Old TV builds ignore `format`; the server also fills the legacy cell
+  fields where it can (a fixed currency into `cell.currency`, percent
+  points as unit `percent`, a count as unit `count`). Values are never
+  rewritten.
+
+**Note on ADR 0026 §1.** `format` becomes an optional, presentation-only
+field member like `role`: it never changes values, keys, storage or
+retention, and version compatibility ignores it. Adding it is an SDK
+release (a minor version), not a new dataset contract.
+
+## Consequences
+
+- Most dashboards need no model: a table and a widget suffice. Models stay
+  the place for relationships, formulas, windows and reuse across widgets.
+- Table bindings depend on the table's live schema; `table_field_changed`
+  makes a breaking change visible rather than silent.
+- Until #995, a failing table query shows an error, not the last valid
+  value.
+- Older TV builds show table-bound measure widgets; they need an update for
+  `rows` and for formats beyond the legacy cell fields.
+
+## Implementation
+
+Slices, one PR each: F1 formats in the domain and vectors; T1 contract
+union, filter-mapping union and `tableModelDefinition` with this record;
+T2 server (table branch, save validation, preview, impact, migration);
+T3 Studio picker; F2 format storage and pickers; R1–R3 rows widget
+(server, web, NetricsKit).

@@ -83,7 +83,10 @@ function legacyFixture(
     type: widget.type,
     x: widget.x,
     y: widget.y,
-    model_id: widget.type === "measure" ? widget.binding.modelId : null,
+    model_id:
+      widget.type === "measure"
+        ? (widget.binding as { modelId: string }).modelId
+        : null,
     model_binding: widget.type === "measure" ? widget.binding : null,
   }));
   const snapshot: LegacyDashboardSnapshot = {

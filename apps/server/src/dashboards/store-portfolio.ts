@@ -15,6 +15,7 @@ import {
   STUDIO_GRID,
   STUDIO_LIMITS,
   slideFormatWarnings,
+  measureQueryBinding,
 } from "@netrics/domain";
 
 export type StoreConnectorId = "app-store-connect" | "google-play";
@@ -1745,7 +1746,10 @@ function buildPortfolioSlides(
             : null,
         columns:
           widget.type === "measure"
-            ? columnsOf(widget.binding, widget.options.labels)
+            ? columnsOf(
+                measureQueryBinding(widget.binding),
+                widget.options.labels,
+              )
             : null,
       })),
     };

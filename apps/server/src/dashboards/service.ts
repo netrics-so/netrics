@@ -105,6 +105,8 @@ import {
   type ScreenFormat,
   type SlideTransition,
   type WidgetType,
+  filterMappingDimensions,
+  filterMappingSource,
 } from "@netrics/domain";
 
 import { resolveThemeTokens } from "../themes/service.js";
@@ -746,7 +748,8 @@ async function validateWidget(
     return ok({
       ...base,
       ...EMPTY_WIDGET_DATA,
-      modelId: widget.binding.modelId,
+      // A table-bound measure widget (#947) has no model.
+      modelId: "modelId" in widget.binding ? widget.binding.modelId : null,
       modelBinding: widget.binding,
       options: widget.options,
     });
@@ -1360,18 +1363,19 @@ async function validateDataBindings(
     for (const filter of filters) {
       if (
         !filter.mappings.length ||
-        new Set(filter.mappings.map((mapping) => mapping.modelId)).size !==
+        new Set(filter.mappings.map(filterMappingSource)).size !==
           filter.mappings.length
       )
         return fail(400, "dashboard_filter_mapping_invalid");
       const previous = storedFilters.get(filter.id);
       for (const mapping of filter.mappings) {
+        // Table mappings (#947) are not served yet.
+        if (!("modelId" in mapping))
+          return fail(400, "dashboard_table_binding_unsupported");
         if (
           previous?.type === filter.type &&
           previous.mappings.some(
-            (old) =>
-              old.modelId === mapping.modelId &&
-              old.dimensionId === mapping.dimensionId,
+            (old) => JSON.stringify(old) === JSON.stringify(mapping),
           )
         )
           continue;
@@ -1426,10 +1430,9 @@ async function validateDataBindings(
               binding.exclusions.some(
                 (exclusion) => exclusion.filterId === filter.id,
               ) ||
-              [filter, storedFilters.get(filter.id)!].some((version) =>
-                version.mappings.some(
-                  (mapping) => mapping.modelId === binding.modelId,
-                ),
+              [filter, storedFilters.get(filter.id)!].some(
+                (version) =>
+                  filterMappingDimensions(version, binding).length > 0,
               ),
           );
         if (!unchanged)
@@ -1472,10 +1475,9 @@ async function validateDataBindings(
               binding.exclusions.some(
                 (exclusion) => exclusion.filterId === filter.id,
               ) ||
-              [filter, storedFilters.get(filter.id)!].some((version) =>
-                version.mappings.some(
-                  (mapping) => mapping.modelId === binding.modelId,
-                ),
+              [filter, storedFilters.get(filter.id)!].some(
+                (version) =>
+                  filterMappingDimensions(version, binding).length > 0,
               ),
           );
         if (!unchanged)
@@ -1505,10 +1507,9 @@ async function validateDataBindings(
               binding.exclusions.some(
                 (exclusion) => exclusion.filterId === filter.id,
               ) ||
-              [filter, storedFilters.get(filter.id)!].some((version) =>
-                version.mappings.some(
-                  (mapping) => mapping.modelId === binding.modelId,
-                ),
+              [filter, storedFilters.get(filter.id)!].some(
+                (version) =>
+                  filterMappingDimensions(version, binding).length > 0,
               ),
           );
         if (!unchanged)

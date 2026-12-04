@@ -843,6 +843,11 @@ export function querySemanticModel(
     ...(query.filter ? [...references(query.filter)] : []),
   ]);
   const dimensionFields: DataField[] = [];
+  // An amount's currency (#947 review): each row's currency column is read
+  // with the amount, as an internal field (no dimension, never in the
+  // result), one per dataset and currency column, so the amount keeps its
+  // currency context and its currency is validated as in the dataset.
+  const currencyOf = new Map<string, { key: string; fieldId: string }>();
   for (const id of required) {
     const d = dimensions.get(id);
     if (!d) dataFail("model_dimension_not_found", id);
@@ -850,7 +855,30 @@ export function querySemanticModel(
     if (f.type === "json") dataFail("model_dimension_json_unsupported");
     if (f.type === "date" && !d.timeAlignment)
       dataFail("model_date_alignment_required");
-    dimensionFields.push({ ...f, id: d.id, name: d.name, nullable: true });
+    const currency =
+      f.currencyField === undefined
+        ? undefined
+        : {
+            key: `#currency:${d.datasetId}:${f.currencyField}`,
+            fieldId: f.currencyField,
+          };
+    if (currency) {
+      currencyOf.set(id, currency);
+      if (!dimensionFields.some((field) => field.id === currency.key))
+        dimensionFields.push({
+          id: currency.key,
+          name: currency.fieldId,
+          type: "string",
+          nullable: true,
+        });
+    }
+    dimensionFields.push({
+      ...f,
+      id: d.id,
+      name: d.name,
+      nullable: true,
+      ...(currency ? { currencyField: currency.key } : {}),
+    });
   }
   // Time grains (#838): a grouped date or timestamp read as the first day of
   // its day, week or month. Groups are keyed, ordered and returned by that
@@ -1100,6 +1128,9 @@ export function querySemanticModel(
           );
         }
         values[id] = current?.[d.fieldId] ?? null;
+        const currency = currencyOf.get(id);
+        if (currency)
+          values[currency.key] = current?.[currency.fieldId] ?? null;
       }
       // The row's values as its group shows them (#838): bucketed once,
       // and only for a row no filter or window bound has excluded.

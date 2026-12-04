@@ -32,7 +32,7 @@ export interface DashboardDataFilter {
   name: string;
   type: DashboardFilterType;
   mode: "values" | "range";
-  mappings: Array<{ modelId: string; dimensionId: string }>;
+  mappings: DashboardFilterMapping[];
   defaultValue: DashboardFilterValue;
   /** Fixed scopes are conjoined with viewer choices, never replaced by them. */
   fixedValue?: DashboardFilterValue;
@@ -46,11 +46,19 @@ export interface DashboardDataFilter {
 export type DeviceFilterScope = Readonly<
   Record<string, Exclude<DashboardFilterValue, null>>
 >;
+/**
+ * Where a shared filter applies to a widget: a published model's dimension,
+ * or a field of a table a widget is bound to directly (#947, ADR 0032).
+ * Saved explicitly; the Studio proposes table mappings on an exact match.
+ */
+export type DashboardFilterMapping =
+  { modelId: string; dimensionId: string } | { table: string; fieldId: string };
 export interface DashboardFilterExclusion {
   filterId: string;
   reason: string;
 }
-export interface MeasureWidgetBinding {
+/** A measure widget bound to a published model's measures. */
+export interface ModelMeasureWidgetBinding {
   modelId: string;
   measureIds: string[];
   groupBy: string[];
@@ -67,6 +75,143 @@ export interface MeasureWidgetBinding {
    * row value sets this shared filter (ADR 0022). Viewer-side only; the
    * server evaluates the resulting choice like any other. */
   interaction?: MeasureWidgetInteraction;
+}
+/** The aggregations a table-bound widget offers (#947). */
+export const TABLE_MEASURE_OPS = [
+  "sum",
+  "count",
+  "distinct_count",
+  "avg",
+  "min",
+  "max",
+] as const;
+export type TableMeasureOp = (typeof TABLE_MEASURE_OPS)[number];
+/** The most values a table-bound widget reads (`v1`…`v10`). */
+export const TABLE_MEASURE_VALUES_MAX = 10;
+/**
+ * The most distinct fields a table binding reads (its `fieldTypes`): as
+ * many as a dataset can declare (dataset contract v1, ADR 0026 section 1).
+ */
+export const TABLE_BINDING_FIELDS_MAX = 100;
+/**
+ * A table a widget reads directly (#947, ADR 0032): a connector dataset or
+ * a manual table, by its id, following its current generation or snapshot,
+ * or a preparation's published output (`prepared:<id>:<output>`), following
+ * the latest published version unless `version` pins one.
+ */
+export interface TableBindingRef {
+  ref: string;
+  version?: number;
+}
+export interface TableMeasureValue {
+  op: TableMeasureOp;
+  /** Absent only for `count`: it counts rows. */
+  fieldId?: string;
+}
+/**
+ * A measure widget bound directly to a table (#947, ADR 0032): one
+ * aggregate per value, measure ids `v1`…`v10` by position, grouped by
+ * fields (dimension ids are the field ids).
+ */
+export interface TableMeasureWidgetBinding {
+  table: TableBindingRef;
+  values: TableMeasureValue[];
+  groupBy: string[];
+  /** As a model binding's (#838, ADR 0028), by field id. */
+  groupByGrain?: Record<string, TimeGrain>;
+  /**
+   * The date or timestamp field a widget's own period reads, as a model's
+   * reporting-date dimension. Absent: the dataset's reporting field, if any.
+   */
+  dateFieldId?: string;
+  /**
+   * The types of the fields the binding reads, as it was saved against: a
+   * field that disappears or changes type fails with `table_field_changed`
+   * instead of reading something else. Set by the server on save.
+   */
+  fieldTypes?: Record<string, DataType>;
+  filter?: DataExpression;
+  exclusions: DashboardFilterExclusion[];
+  interaction?: MeasureWidgetInteraction;
+}
+export type MeasureWidgetBinding =
+  ModelMeasureWidgetBinding | TableMeasureWidgetBinding;
+/**
+ * What a measure widget's query reads, whatever it is bound to: a table
+ * binding's values become its positional measure ids
+ * (`measureQueryBinding`); its table stays, for its filter mappings.
+ */
+export type MeasureQueryBinding = ModelMeasureWidgetBinding | TableQueryBinding;
+export type TableQueryBinding = Omit<ModelMeasureWidgetBinding, "modelId"> & {
+  table: TableBindingRef;
+};
+/** The source a binding reads, as its filter mappings name it. */
+export type MeasureBindingSource =
+  { modelId: string } | { table: TableBindingRef };
+export function isTableBinding<B extends MeasureBindingSource>(
+  binding: B,
+): binding is Extract<B, { table: TableBindingRef }> {
+  return "table" in binding;
+}
+/** Measure ids of a table binding's values: `v1`…`v10`, by position. */
+export function tableMeasureIds(values: readonly unknown[]): string[] {
+  return values.map((_, index) => `v${index + 1}`);
+}
+/** A widget's binding as its query reads it (#947). */
+export function measureQueryBinding(
+  binding: MeasureWidgetBinding,
+): MeasureQueryBinding {
+  if (!isTableBinding(binding)) return binding;
+  const { values, dateFieldId: _date, fieldTypes: _types, ...rest } = binding;
+  return { ...rest, measureIds: tableMeasureIds(values) };
+}
+const UUID_PART =
+  /^(prepared:)?([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(:.*)?$/;
+/**
+ * One spelling of a table ref (#947 review): its UUID in lower case, as
+ * the database compares it; a preparation's output name stays as written
+ * (it is case-sensitive). What bindings and filter mappings are matched,
+ * deduplicated and keyed by.
+ */
+export function tableRefKey(ref: string): string {
+  const match = UUID_PART.exec(ref);
+  return match
+    ? `${match[1] ?? ""}${match[2]!.toLowerCase()}${match[3] ?? ""}`
+    : ref;
+}
+/**
+ * The dimensions a shared filter maps to for this binding: the model's
+ * dimension, or the bound table's field (#947), every match, so callers
+ * can refuse an ambiguous one.
+ */
+export function filterMappingDimensions(
+  filter: Pick<DashboardDataFilter, "mappings">,
+  binding: MeasureBindingSource,
+): string[] {
+  return filter.mappings.flatMap((mapping) =>
+    "modelId" in mapping
+      ? "modelId" in binding && mapping.modelId === binding.modelId
+        ? [mapping.dimensionId]
+        : []
+      : "table" in binding &&
+          tableRefKey(mapping.table) === tableRefKey(binding.table.ref)
+        ? [mapping.fieldId]
+        : [],
+  );
+}
+/**
+ * The source a filter mapping names, as a key: `model:<id>` or
+ * `table:<ref>`. A filter maps each source at most once.
+ */
+export function isModelFilterMapping(
+  mapping: DashboardFilterMapping,
+): mapping is Extract<DashboardFilterMapping, { modelId: string }> {
+  return "modelId" in mapping;
+}
+export function filterMappingSource(mapping: DashboardFilterMapping): string {
+  return "modelId" in mapping
+    ? `model:${mapping.modelId}`
+    : `table:${tableRefKey(mapping.table)}`;
 }
 export interface MeasureWidgetInteraction {
   filterId: string;
@@ -398,7 +543,7 @@ export function scopedFreshnessResources(
 export function dashboardModelQuery(
   filters: readonly DashboardDataFilter[],
   values: Readonly<Record<string, DashboardFilterValue>>,
-  binding: MeasureWidgetBinding,
+  binding: MeasureQueryBinding,
   limit = 1000,
   window: ModelQuery["window"] = "first",
   scope: DeviceFilterScope = {},
@@ -425,9 +570,7 @@ export function dashboardModelQuery(
   }
   const parts: DataExpression[] = binding.filter ? [binding.filter] : [];
   for (const filter of filters) {
-    const mappings = filter.mappings.filter(
-      (mapping) => mapping.modelId === binding.modelId,
-    );
+    const mappings = filterMappingDimensions(filter, binding);
     if (mappings.length > 1)
       dataFail("dashboard_filter_mapping_ambiguous", filter.id);
     const screen = Object.hasOwn(scope, filter.id)
@@ -439,26 +582,27 @@ export function dashboardModelQuery(
       if (screen) dataFail("device_scope_not_applicable", filter.id);
       continue;
     }
-    const mapping = mappings[0];
-    if (!mapping) dataFail("dashboard_filter_not_applicable", filter.id);
+    const dimensionId = mappings[0];
+    if (dimensionId === undefined)
+      dataFail("dashboard_filter_not_applicable", filter.id);
     // Validate defaults too, so switching back to reset can never reveal a broken filter.
-    predicate(filter, mapping.dimensionId, filter.defaultValue);
+    predicate(filter, dimensionId, filter.defaultValue);
     const chosen = Object.hasOwn(values, filter.id)
       ? values[filter.id]!
       : filter.defaultValue;
-    const selected = predicate(filter, mapping.dimensionId, chosen);
+    const selected = predicate(filter, dimensionId, chosen);
     if (selected) parts.push(selected);
     if (filter.fixedValue !== undefined) {
-      const fixed = predicate(filter, mapping.dimensionId, filter.fixedValue);
+      const fixed = predicate(filter, dimensionId, filter.fixedValue);
       if (fixed) parts.push(fixed);
     }
-    if (screen) parts.push(predicate(filter, mapping.dimensionId, screen)!);
+    if (screen) parts.push(predicate(filter, dimensionId, screen)!);
     // The slide's scope is a fixed value of the slide; an exclusion skips
     // it above, like the filter's choices.
     const scoped = Object.hasOwn(slide, filter.id)
       ? slide[filter.id]
       : undefined;
-    if (scoped) parts.push(predicate(filter, mapping.dimensionId, scoped)!);
+    if (scoped) parts.push(predicate(filter, dimensionId, scoped)!);
   }
   const filter = combine("and", parts);
   return {
@@ -786,7 +930,7 @@ export interface MeasureTableOptions {
  * binding no longer has is ignored, never refused.
  */
 export function measureQueryOrder(
-  binding: Pick<MeasureWidgetBinding, "measureIds">,
+  binding: Pick<ModelMeasureWidgetBinding, "measureIds">,
   options: MeasureTableOptions,
 ): ModelQueryOrder | undefined {
   const order = options.order;
@@ -803,7 +947,7 @@ export function measureQueryOrder(
  * for the dimensions and measures it still shows.
  */
 export function measureOptionsForBinding<O extends MeasureTableOptions>(
-  binding: Pick<MeasureWidgetBinding, "measureIds" | "groupBy">,
+  binding: Pick<ModelMeasureWidgetBinding, "measureIds" | "groupBy">,
   options: O,
 ): O {
   const { order: _order, labels, ...rest } = options;
@@ -871,7 +1015,7 @@ export function allowedTimeGrains(
  * refuse.
  */
 export function measureBindingGrains<
-  B extends Pick<MeasureWidgetBinding, "groupBy" | "groupByGrain">,
+  B extends Pick<ModelMeasureWidgetBinding, "groupBy" | "groupByGrain">,
 >(
   binding: B,
   model?: {
@@ -899,7 +1043,7 @@ export function measureBindingGrains<
  * dimension that is no date or timestamp is left to the query's own check.
  */
 export function unsupportedMeasureGrain(
-  binding: Pick<MeasureWidgetBinding, "groupByGrain">,
+  binding: Pick<ModelMeasureWidgetBinding, "groupByGrain">,
   dimensions: readonly { id: string; type: DataType }[],
   fixed: ReadonlySet<string>,
 ): string | undefined {
@@ -923,7 +1067,7 @@ export function measureResultDimensions<
   D extends { id: string; type: DataType },
 >(
   dimensions: readonly D[],
-  binding: Pick<MeasureWidgetBinding, "groupByGrain">,
+  binding: Pick<ModelMeasureWidgetBinding, "groupByGrain">,
 ): D[] {
   const grains = binding.groupByGrain ?? {};
   return dimensions.map((dimension) =>
@@ -947,7 +1091,7 @@ export function measureViewWindow(
 
 export function validateMeasureView(
   view: DashboardMeasureView,
-  binding: MeasureWidgetBinding,
+  binding: MeasureQueryBinding,
 ): void {
   if (
     !binding.measureIds.length ||
@@ -976,7 +1120,7 @@ export function validateMeasureView(
  */
 export function measureInteractionDimension(
   filters: readonly DashboardDataFilter[],
-  binding: MeasureWidgetBinding,
+  binding: MeasureQueryBinding,
   view: DashboardMeasureView,
 ): string {
   const filterId = binding.interaction?.filterId;
@@ -987,19 +1131,14 @@ export function measureInteractionDimension(
   if (!filter) dataFail("dashboard_interaction_filter_unknown", filterId);
   if (binding.exclusions.some((exclusion) => exclusion.filterId === filterId))
     dataFail("dashboard_interaction_filter_excluded", filterId);
-  const mappings = filter.mappings.filter(
-    (mapping) => mapping.modelId === binding.modelId,
-  );
-  if (
-    mappings.length !== 1 ||
-    !binding.groupBy.includes(mappings[0]!.dimensionId)
-  )
+  const mappings = filterMappingDimensions(filter, binding);
+  if (mappings.length !== 1 || !binding.groupBy.includes(mappings[0]!))
     dataFail("dashboard_interaction_dimension_not_grouped", filterId);
   // A click would set the filter to a bucket's first day, not to a value of
   // the dimension (#838).
-  if (Object.hasOwn(binding.groupByGrain ?? {}, mappings[0]!.dimensionId))
+  if (Object.hasOwn(binding.groupByGrain ?? {}, mappings[0]!))
     dataFail("dashboard_interaction_grain_unsupported", filterId);
-  return mappings[0]!.dimensionId;
+  return mappings[0]!;
 }
 
 /** The filter choice a click on `value` makes, or null when the value cannot
@@ -1314,7 +1453,7 @@ export function measureSplitTotals(
  * own filter. The model needs such a dimension; otherwise the widget
  * fails with `dashboard_measure_period_unsupported`.
  */
-export function measurePeriodBinding<B extends MeasureWidgetBinding>(
+export function measurePeriodBinding<B extends MeasureQueryBinding>(
   binding: B,
   dimensions: readonly { id: string; timeAlignment?: string }[],
   range: { from: string; to: string } | null,

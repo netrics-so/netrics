@@ -34,7 +34,9 @@ import {
   freshnessLevelFit,
   measureSplitLayout,
   measureSplitTotalText,
+  measureQueryBinding,
   type DataField,
+  type ModelMeasureWidgetBinding,
 } from "@netrics/domain";
 
 export type MeasureWidget = Extract<DashboardWidget, { type: "measure" }>;
@@ -278,7 +280,8 @@ export function MeasureWidgetView({
   showHeader = true,
 }: {
   widget: Pick<MeasureWidget, "title" | "options"> & {
-    binding: Pick<MeasureWidget["binding"], "measureIds" | "groupBy">;
+    // A table binding (#947) as its query reads it: `measureQueryBinding`.
+    binding: Pick<ModelMeasureWidgetBinding, "measureIds" | "groupBy">;
   };
   fontScale?: number;
   workspaceId?: string;
@@ -980,7 +983,7 @@ export function LiveMeasureWidget({
   }, [env.workspaceId, key, widget.id, batch !== null]);
   return (
     <MeasureWidgetView
-      widget={widget}
+      widget={{ ...widget, binding: measureQueryBinding(widget.binding) }}
       interaction={liveInteraction(widget, env)}
       workspaceId={env.workspaceId}
       fontScale={env.fontScale}
@@ -1006,7 +1009,7 @@ export function liveInteraction(
   try {
     dimensionId = measureInteractionDimension(
       env.dataFilters!,
-      widget.binding,
+      measureQueryBinding(widget.binding),
       widget.options.view,
     );
   } catch {

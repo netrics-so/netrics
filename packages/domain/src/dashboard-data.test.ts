@@ -34,14 +34,14 @@ import {
   type DashboardFilterValue,
   type DeviceFilterScope,
   type ItemsWidgetBinding,
-  type MeasureWidgetBinding,
+  type ModelMeasureWidgetBinding,
 } from "./dashboard-data.js";
 import {
   querySemanticModel,
   type SemanticModelDefinition,
 } from "./data-model.js";
 import type { DataTable } from "./data-preparation.js";
-const binding: MeasureWidgetBinding = {
+const binding: ModelMeasureWidgetBinding = {
   modelId: "store",
   measureIds: ["income"],
   groupBy: [],
@@ -652,7 +652,7 @@ describe("large selectable dimensions", () => {
 });
 
 describe("declared chart-to-filter interactions", () => {
-  const grouped: MeasureWidgetBinding = {
+  const grouped: ModelMeasureWidgetBinding = {
     ...binding,
     groupBy: ["territory"],
     interaction: { filterId: "country" },
@@ -678,7 +678,7 @@ describe("declared chart-to-filter interactions", () => {
   });
   it("rejects every unsupported combination with its own code", () => {
     const fail =
-      (b: MeasureWidgetBinding, view: "value" | "bar" = "bar") =>
+      (b: ModelMeasureWidgetBinding, view: "value" | "bar" = "bar") =>
       () =>
         measureInteractionDimension(filters, b, view);
     expect(fail({ ...grouped, groupBy: [] }, "value")).toThrow(
@@ -1087,7 +1087,7 @@ describe("itemsModelQuery (#810)", () => {
 });
 
 describe("a measure widget's time grains (#838)", () => {
-  const grouped: MeasureWidgetBinding = {
+  const grouped: ModelMeasureWidgetBinding = {
     ...binding,
     groupBy: ["day", "territory"],
     groupByGrain: { day: "week" },
