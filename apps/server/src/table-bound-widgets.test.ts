@@ -824,7 +824,21 @@ describe("table-bound measure widgets (#947)", () => {
       settings: {
         dataFilters: [teamFilter([{ table: f.datasetId, fieldId: "team" }])],
       },
-      slides: [{ widgets: [] }],
+      slides: [
+        {
+          widgets: [
+            {
+              type: "measure",
+              x: 0,
+              y: 0,
+              w: 6,
+              h: 4,
+              binding: byTeam(),
+              options: { view: "table", limit: 20 },
+            },
+          ],
+        },
+      ],
     });
     expect(saved.statusCode, saved.body).toBe(200);
     const id = dashboardResponseSchema.parse(saved.json()).dashboard.id;
@@ -966,6 +980,219 @@ describe("table-bound measure widgets (#947)", () => {
         }),
     );
     expect(Object.keys(release.bindings)).toEqual([f.datasetId]);
+  });
+
+  it("lists the values the dashboard's widgets show: their own filters (review 3 of #1002)", async () => {
+    const viewer = await member("viewer");
+    const saved = await f.call("POST", "/dashboards", {
+      name: "Red only",
+      settings: {
+        dataFilters: [teamFilter([{ table: f.datasetId, fieldId: "team" }])],
+      },
+      slides: [
+        {
+          widgets: [
+            {
+              type: "measure",
+              x: 0,
+              y: 0,
+              w: 6,
+              h: 4,
+              binding: {
+                ...byTeam(),
+                filter: {
+                  kind: "call",
+                  fn: "eq",
+                  args: [
+                    { kind: "field", fieldId: "team" },
+                    { kind: "literal", type: "string", value: "red" },
+                  ],
+                },
+              },
+              options: { view: "table", limit: 20 },
+            },
+          ],
+        },
+      ],
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const values = await f.call(
+      "POST",
+      "/dashboards/tables/values",
+      {
+        dashboardId: dashboardResponseSchema.parse(saved.json()).dashboard.id,
+        filterId: "team",
+      },
+      viewer,
+    );
+    expect(values.statusCode, values.body).toBe(200);
+    expect(values.json()).toEqual({ values: ["red"], total: 1, offset: 0 });
+  });
+
+  it("joins a slide scoped on version 1 with an unscoped one on version 2 (review 3 of #1002)", async () => {
+    const graph = (red: boolean) => ({
+      version: 1,
+      nodes: [
+        { id: "source", type: "source", datasetId: f.datasetId },
+        ...(red
+          ? [
+              {
+                id: "red",
+                type: "filter",
+                input: "source",
+                expression: {
+                  kind: "call",
+                  fn: "eq",
+                  args: [
+                    { kind: "field", fieldId: "team" },
+                    { kind: "literal", type: "string", value: "red" },
+                  ],
+                },
+              },
+            ]
+          : []),
+        {
+          id: "kept",
+          type: "select",
+          input: red ? "red" : "source",
+          fields: ["id", "team"],
+        },
+      ],
+      outputs: ["kept"],
+    });
+    const created = await f.call("POST", "/data/preparations", {
+      name: "Two versions",
+      graph: graph(false),
+    });
+    const id = preparationResponseSchema.parse(created.json()).preparation.id;
+    await f.call("POST", `/data/preparations/${id}/publish`, { version: 1 });
+    const draft = await f.call("PUT", `/data/preparations/${id}`, {
+      name: "Two versions",
+      version: 1,
+      graph: graph(true),
+    });
+    await f.call("POST", `/data/preparations/${id}/publish`, {
+      version: draft.json().preparation.version,
+    });
+    const ref = `prepared:${id}:kept`;
+    const widget = (version?: number) => ({
+      type: "measure",
+      x: 0,
+      y: 0,
+      w: 6,
+      h: 4,
+      binding: {
+        ...byTeam(),
+        table: { ref, ...(version ? { version } : {}) },
+      },
+      options: { view: "table", limit: 20 },
+    });
+    const saved = await f.call("POST", "/dashboards", {
+      name: "Versions",
+      settings: {
+        dataFilters: [teamFilter([{ table: ref, fieldId: "team" }])],
+      },
+      slides: [
+        // Version 1 has both teams; its slide shows red only.
+        {
+          scope: { team: { kind: "values", values: ["red"] } },
+          widgets: [widget(1)],
+        },
+        // Version 2 has red only.
+        { widgets: [widget()] },
+      ],
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const values = await f.call("POST", "/dashboards/tables/values", {
+      dashboardId: dashboardResponseSchema.parse(saved.json()).dashboard.id,
+      filterId: "team",
+    });
+    expect(values.json()).toEqual({ values: ["red"], total: 1, offset: 0 });
+  });
+
+  it("lists values on a 12-slide dashboard with four fixed filters (review 3 of #1002)", async () => {
+    const fixed = (id: string, values: string[]) => ({
+      ...teamFilter([{ table: f.datasetId, fieldId: id }]),
+      id,
+      name: id,
+      fixedValue: { kind: "values", values },
+    });
+    const all = ["a", "b", "c", "d", "e", "f"];
+    const saved = await f.call("POST", "/dashboards", {
+      name: "Twelve slides",
+      settings: {
+        dataFilters: [
+          fixed("team", ["red", "blue"]),
+          fixed("title", all),
+          fixed("id", all),
+          fixed(
+            "photo",
+            all.map((id) => `https://img.example/photos/${id}.png`),
+          ),
+        ],
+      },
+      // Each slide scoped too: one predicate per slide would not fit.
+      slides: Array.from({ length: 12 }, () => ({
+        scope: { team: { kind: "values", values: ["red", "blue"] } },
+        widgets: [
+          {
+            type: "measure",
+            x: 0,
+            y: 0,
+            w: 6,
+            h: 4,
+            binding: byTeam(),
+            options: { view: "table", limit: 20 },
+          },
+        ],
+      })),
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const values = await f.call("POST", "/dashboards/tables/values", {
+      dashboardId: dashboardResponseSchema.parse(saved.json()).dashboard.id,
+      filterId: "team",
+      search: "r",
+    });
+    expect(values.statusCode, values.body).toBe(200);
+    expect(values.json()).toEqual({ values: ["red"], total: 1, offset: 0 });
+  });
+
+  it("names a pinned version's sources by the pin, whatever case the ref has (review 3 of #1002)", async () => {
+    const release = await withWorkspace(
+      f.db,
+      { workspaceId: f.workspaceId },
+      (tx) =>
+        tableSourceRelease(tx, f.workspaceId, {
+          ref: `prepared:${preparationId.toUpperCase()}:kept`,
+          version: 1,
+        }),
+    );
+    // Version 1, not the latest published one.
+    expect(release.dependencies.prepared).toEqual({ [preparationId]: 1 });
+    expect(Object.keys(release.bindings)).toEqual([
+      `prepared:${preparationId}:kept`,
+    ]);
+  });
+
+  it("checks a filter mapped to the table in another case (review 3 of #1002)", async () => {
+    const response = await f.call("POST", "/dashboards/data/preview", {
+      filters: [
+        teamFilter(
+          [{ table: f.datasetId.toUpperCase(), fieldId: "team" }],
+          "date",
+        ),
+      ],
+      widgets: [
+        {
+          id: "77777777-7777-4777-8777-777777777777",
+          binding: byTeam(),
+          options: { view: "table", limit: 20 },
+        },
+      ],
+    });
+    expect(
+      dashboardDataResponseSchema.parse(response.json()).widgets[0]!.error,
+    ).toBe("dashboard_filter_type_changed");
   });
 
   it("wakes waiting screens when its table gets new rows", async () => {

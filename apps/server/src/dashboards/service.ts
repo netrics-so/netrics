@@ -1448,7 +1448,11 @@ async function validateDataBindings(
           previous?.type === filter.type &&
           previous.mappings.some(
             (old) => JSON.stringify(old) === JSON.stringify(mapping),
-          )
+          ) &&
+          // A table mapping read at another pinned version is new (#947).
+          ("modelId" in mapping ||
+            pinnedTableVersion(stored?.slides ?? [], mapping.table) ===
+              pinnedTableVersion(slides, mapping.table))
         )
           continue;
         // A table's field (#947), as its schema declares it.

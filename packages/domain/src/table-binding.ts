@@ -242,7 +242,10 @@ export function tableModelDefinition(
       measures,
     },
     measureIds,
-    dependencies: tableBindingDependencies(binding.table),
+    dependencies: tableBindingDependencies({
+      ref,
+      ...(version === undefined ? {} : { version }),
+    }),
   };
 }
 
@@ -258,7 +261,7 @@ export function tableBindingDependencies(
     prepared:
       table.version !== undefined &&
       tableBindingRefKind(table.ref) === "prepared"
-        ? { [table.ref.split(":")[1]!]: table.version }
+        ? { [tableRefKey(table.ref).split(":")[1]!]: table.version }
         : {},
   };
 }

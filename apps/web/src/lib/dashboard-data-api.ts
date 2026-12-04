@@ -20,6 +20,7 @@ import type {
   SlideFilterScope,
   StateWidgetBinding,
 } from "@netrics/domain";
+import { tableRefKey } from "@netrics/domain";
 import { browserSend } from "./api";
 import { projectQueryString } from "./project-scope";
 /** Published models for bindings; all, or those of a project scope (#573). */
@@ -147,8 +148,8 @@ export const loadDimensionValues = (
             : {
                 table: {
                   ref: mapping.table,
-                  ...(from?.versions?.[mapping.table] !== undefined
-                    ? { version: from.versions[mapping.table] }
+                  ...(from?.versions?.[tableRefKey(mapping.table)] !== undefined
+                    ? { version: from.versions[tableRefKey(mapping.table)] }
                     : {}),
                 },
                 fieldId: mapping.fieldId,
@@ -187,8 +188,10 @@ export function pinnedTableVersions(
     const { ref, version } = (
       binding as { table: { ref: string; version?: number } }
     ).table;
-    if (version !== undefined && !Object.hasOwn(versions, ref))
-      versions[ref] = version;
+    // By one spelling of the ref, as lookups read it (#947 review).
+    const key = tableRefKey(ref);
+    if (version !== undefined && !Object.hasOwn(versions, key))
+      versions[key] = version;
   }
   return versions;
 }

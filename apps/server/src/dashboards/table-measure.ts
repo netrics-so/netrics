@@ -73,7 +73,7 @@ export async function tableSourceRelease(
   const dependencies = tableBindingDependencies(table);
   if (tableBindingRefKind(table.ref) === "prepared") {
     const preparationId = tableRefKey(table.ref).split(":")[1]!;
-    let version = dependencies.prepared[preparationId];
+    let version = table.version;
     if (version === undefined) {
       const [parent] = await tx
         .select({ version: schema.dataPreparations.publishedVersion })
@@ -220,7 +220,8 @@ export async function loadBoundTable(
   loader: DataLoader,
   binding: Parameters<typeof tableModelDefinition>[1],
 ) {
-  const ref = binding.table.ref;
+  // The table as the catalogue names it: one spelling of its UUID.
+  const ref = tableRefKey(binding.table.ref);
   if (!tableBindingRefKind(ref))
     throw new DataServiceError("table_binding_source_unsupported");
   const loaded = await loader.load(ref);
@@ -305,7 +306,7 @@ export function checkTableMeasure(
     for (const mapping of filter.mappings)
       if (
         "table" in mapping &&
-        mapping.table === table.id &&
+        tableRefKey(mapping.table) === tableRefKey(table.id) &&
         dimensions.find((dimension) => dimension.id === mapping.fieldId)
           ?.type !== filter.type
       )

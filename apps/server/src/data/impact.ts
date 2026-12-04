@@ -67,6 +67,8 @@ export interface ImpactGraph {
      * widget reads besides its preparation, as a model release's pins.
      */
     pins?: string[];
+    /** Pinned to a version: it reads exactly that version and its pins. */
+    pinned?: true;
   }>;
   /** Shared filters mapped to a table's field (#947), by data source id. */
   filterTables?: Array<{ dashboardId: string; table: string }>;
@@ -237,8 +239,16 @@ export function collectDataImpact(
     widgets.set(widget.dashboardId, list);
   }
   // Widgets bound directly to a preparation's output (#947).
-  const readsReached = (read: { table: string; pins?: readonly string[] }) =>
-    tablePreparations(read).some((preparation) => reach.has(preparation));
+  // A pinned widget reads what its version recorded, not the current
+  // graph: it depends on the target only when that version did (#947).
+  const readsReached = (read: {
+    table: string;
+    pins?: readonly string[];
+    pinned?: true;
+  }) =>
+    read.pinned
+      ? tablePreparations(read).includes(target.id.toLowerCase())
+      : tablePreparations(read).some((preparation) => reach.has(preparation));
   for (const widget of graph.tableWidgets ?? []) {
     if (!readsReached(widget)) continue;
     const list = widgets.get(widget.dashboardId) ?? [];
@@ -646,6 +656,7 @@ export async function loadImpactGraph(
         title: row.title,
         table: ref,
         ...(reads.length ? { pins: reads } : {}),
+        ...(pin ? { pinned: true as const } : {}),
       };
     },
   );

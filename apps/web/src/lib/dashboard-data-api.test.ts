@@ -90,6 +90,26 @@ describe("table filter values and saved dashboard data (#947)", () => {
     });
   });
 
+  it("keys pins by one spelling of the ref (review 3 of #1002)", async () => {
+    stubFetch(values);
+    const upper = PREP.replace(/[0-9a-f-]{36}/, (id) => id.toUpperCase());
+    const versions = pinnedTableVersions([
+      {
+        widgets: [
+          { type: "measure", binding: { table: { ref: upper, version: 2 } } },
+        ],
+      },
+    ]);
+    expect(versions).toEqual({ [PREP]: 2 });
+    await loadDimensionValues("w", mapping, "", 0, {
+      filterId: "team",
+      versions,
+    });
+    expect(requests[0]!.body).toMatchObject({
+      table: { ref: PREP, version: 2 },
+    });
+  });
+
   it("reads a saved dashboard's data through its own route", async () => {
     stubFetch({ widgets: [], items: [], states: [], values: {} });
     await loadSavedDashboardData("w", "d", { team: null });

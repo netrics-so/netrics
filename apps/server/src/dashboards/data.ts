@@ -52,8 +52,6 @@ import {
   tableBindingFieldTypes,
   tableBindingRefKind,
   tableRefKey,
-  compileRowExpression,
-  type DataExpression,
   type DataTable,
   type ModelDimension,
   type TableBindingRef,
@@ -400,7 +398,7 @@ export async function validateDashboardMeasure(
     // that changes something else (options, scope, filters) keeps a
     // changed field's error instead of accepting the new type; the Studio
     // re-authors a field by dropping its type.
-    const { fieldTypes: saved = {}, ...edited } = input;
+    const { fieldTypes: _saved, ...edited } = input;
     const { policy } = await resolveDataPolicy(
       tx,
       workspaceId,
@@ -416,7 +414,11 @@ export async function validateDashboardMeasure(
           policy,
           tableBindingDependencies(edited.table),
         ),
-        edited,
+        // With the types it was saved against: every one still holds, also
+        // of a field it no longer reads because the table changed (a
+        // currency or reporting field gone), or the build says
+        // table_field_changed, as a query does.
+        input,
       ),
     );
     const binding = checkTableMeasure(
@@ -430,12 +432,6 @@ export async function validateDashboardMeasure(
     const fieldTypes = tableBindingFieldTypes(table, binding, {
       period: options.period !== undefined,
     });
-    // Every type it was saved against still holds, also of a field it no
-    // longer reads because the table changed (a currency or reporting
-    // field gone): only an edit that drops the type re-authors it.
-    for (const [id, type] of Object.entries(saved))
-      if (table.fields.find((field) => field.id === id)?.type !== type)
-        throw new DataServiceError("table_field_changed");
     return {
       metadata: tableMeasureMetadata(
         table,
@@ -1217,115 +1213,143 @@ export function pinnedTableVersion(
   return undefined;
 }
 
+/** The most groups one widget's query lists for a filter's values. */
+export const FILTER_VALUES_PER_WIDGET = 1000;
+
 /**
- * The table field a saved dashboard's shared filter maps to (#947), for a
- * viewer browsing its values: its first table mapping, read at the version
- * a measure widget of the dashboard pins for that table, with the filter's
- * declared type and the dashboard's fixed predicates on that table (ADR
- * 0022 §5): every fixed value of a filter mapped to it, and the scopes of
- * the slides whose widgets read it (a value is listed when some such slide
- * shows it). A filter without a table mapping is `dashboard_filter_unknown`.
+ * A saved dashboard's shared filter's values for a viewer (#947, ADR 0022
+ * §5), mapped to a table field: the union, over the saved widgets that
+ * read that table, of each widget's own saved query (its version pin, its
+ * filter, its period, its slide's scope and the dashboard's fixed values)
+ * grouped by the filter's field, through the same path as the dashboard's
+ * data (queryDashboardMeasure). Every filter is open (null), so no
+ * viewer choice narrows the list; fixed values and scopes still apply.
+ * At most FILTER_VALUES_PER_WIDGET values per widget; searched, sorted
+ * and paged like a model dimension's. A filter without a table mapping is
+ * `dashboard_filter_unknown`; a field of another type than the filter's
+ * is `dashboard_filter_type_changed`.
  */
-export function dashboardFilterTable(
-  slides: readonly {
-    scope?: unknown;
-    widgets: readonly DashboardWidgetRow[];
-  }[],
-  rawFilters: unknown,
+export async function dashboardFilterValues(
+  tx: Transaction,
+  workspaceId: string,
+  dashboard: {
+    slides: readonly {
+      scope?: unknown;
+      widgets: readonly DashboardWidgetRow[];
+    }[];
+    dataFilters: unknown;
+  },
   filterId: string,
-): {
-  table: TableBindingRef;
-  fieldId: string;
-  type: DashboardDataFilter["type"];
-  filter?: DataExpression;
-} {
-  const filters = dashboardDataFiltersSchema.parse(rawFilters ?? []);
+  input: { search: string; offset: number; limit: number },
+  now: Date,
+  defaults: DataPolicy = DEFAULT_DATA_POLICY,
+) {
+  const filters = dashboardDataFiltersSchema.parse(dashboard.dataFilters ?? []);
   const filter = filters.find((filter) => filter.id === filterId);
   const mapping = filter?.mappings.find((mapping) => "table" in mapping);
   if (!filter || !mapping || !("table" in mapping))
     throw new DataServiceError("dashboard_filter_unknown", 404);
-  const version = pinnedTableVersion(slides, mapping.table);
-  const table = {
-    ref: mapping.table,
-    ...(version !== undefined ? { version } : {}),
-  };
-  // The filters mapped to this table, without their choices: their fixed
-  // values, and a slide's scope, restrict what any viewer may see.
-  const mapped = filters.filter(
-    (filter) => filterMappingDimensions(filter, { table }).length > 0,
-  );
-  const open = Object.fromEntries(mapped.map((filter) => [filter.id, null]));
-  const binding = {
-    table,
-    measureIds: [],
-    groupBy: [],
-    exclusions: [],
-  };
-  const restriction = (scope: SlideFilterScope) =>
-    dashboardModelQuery(
-      mapped,
-      open,
-      binding,
-      1,
-      "first",
-      {},
-      Object.fromEntries(
-        Object.entries(scope).filter(([id]) =>
-          mapped.some((filter) => filter.id === id),
-        ),
-      ),
-    ).filter;
-  const fixed = restriction({});
-  const reading = slides.filter((slide) =>
-    slide.widgets.some((widget) => {
-      if (widget.type !== "measure") return false;
-      const bound = measureWidgetBindingSchema.safeParse(
+  const open = Object.fromEntries(filters.map((filter) => [filter.id, null]));
+  const found = new Map<string, unknown>();
+  const errors: string[] = [];
+  let read = 0;
+  for (const slide of dashboard.slides)
+    for (const widget of slide.widgets) {
+      if (widget.type !== "measure") continue;
+      const binding = measureWidgetBindingSchema.safeParse(
         widget.modelBinding,
       ).data;
-      return (
-        bound &&
-        isTableBinding(bound) &&
-        tableRefKey(bound.table.ref) === tableRefKey(mapping.table)
+      if (
+        !binding ||
+        !isTableBinding(binding) ||
+        tableRefKey(binding.table.ref) !== tableRefKey(mapping.table)
+      )
+        continue;
+      const options = measureWidgetOptionsSchema.parse(widget.options);
+      const data = await queryDashboardMeasure(
+        tx,
+        workspaceId,
+        {
+          id: widget.id,
+          binding: {
+            table: binding.table,
+            values: [{ op: "count" }],
+            groupBy: [mapping.fieldId],
+            ...(binding.dateFieldId !== undefined
+              ? { dateFieldId: binding.dateFieldId }
+              : {}),
+            ...(binding.fieldTypes ? { fieldTypes: binding.fieldTypes } : {}),
+            ...(binding.filter ? { filter: binding.filter } : {}),
+            exclusions: binding.exclusions,
+          },
+          options: {
+            view: "table",
+            limit: FILTER_VALUES_PER_WIDGET,
+            ...(options.period ? { period: options.period } : {}),
+            ...(options.periodTimeZone
+              ? { periodTimeZone: options.periodTimeZone }
+              : {}),
+            ...(options.periodWindow
+              ? { periodWindow: options.periodWindow }
+              : {}),
+          },
+        },
+        filters,
+        open,
+        now,
+        defaults,
+        "en",
+        {},
+        slideScopeOf(slide),
       );
-    }),
-  );
-  const scoped = reading.map((slide) => restriction(slideScopeOf(slide)));
-  // Some slide shows the table unscoped (beyond the fixed values): no
-  // slide restricts the values.
-  const slideFilter =
-    scoped.length &&
-    scoped.every(
-      (part) => part && JSON.stringify(part) !== JSON.stringify(fixed),
+      read += 1;
+      if (data.error !== null) {
+        errors.push(data.error);
+        continue;
+      }
+      const type = data.metadata?.dimensions.find(
+        (dimension) => dimension.id === mapping.fieldId,
+      )?.type;
+      if (type !== undefined && type !== filter.type)
+        throw new DataServiceError("dashboard_filter_type_changed");
+      for (const row of data.result?.rows ?? []) {
+        const value = row.dimensions[mapping.fieldId] ?? null;
+        found.set(JSON.stringify(value), value);
+      }
+    }
+  // Every widget failed: say why rather than offering nothing.
+  if (read > 0 && errors.length === read)
+    throw new DataServiceError(errors[0]!);
+  const search = input.search.toLowerCase();
+  const values = [...found.values()]
+    .filter(
+      (value) =>
+        !search ||
+        String(value ?? "")
+          .toLowerCase()
+          .includes(search),
     )
-      ? scoped.reduce<DataExpression>(
-          (any, part) => ({ kind: "call", fn: "or", args: [any, part!] }),
-          { kind: "literal", type: "boolean", value: false },
-        )
-      : undefined;
-  const parts = [fixed, slideFilter].filter(
-    (part): part is DataExpression => part !== undefined,
-  );
+    .sort((a, b) =>
+      a === null
+        ? b === null
+          ? 0
+          : 1
+        : b === null
+          ? -1
+          : compareDataValues(filter.type, a, b),
+    );
   return {
-    table,
-    fieldId: mapping.fieldId,
-    type: filter.type,
-    ...(parts.length
-      ? {
-          filter:
-            parts.length === 1
-              ? parts[0]!
-              : { kind: "call", fn: "and", args: parts },
-        }
-      : {}),
+    values: values.slice(input.offset, input.offset + input.limit),
+    total: values.length,
+    offset: input.offset,
   };
 }
 
 /**
  * A table field's values for a shared filter's choices (#947): the table
  * as a table-bound widget reads it (its pinned preparation version, if
- * any), searched and paged like a model dimension's. From a saved
- * dashboard's filter (`dashboardFilterTable`): only the rows its fixed
- * predicates admit, and the field must still have the filter's type.
+ * any), searched and paged like a model dimension's. Any table's field:
+ * the route asks for `data:preview`; viewers read dashboardFilterValues.
  */
 export async function dashboardTableValues(
   tx: Transaction,
@@ -1335,7 +1359,6 @@ export async function dashboardTableValues(
   input: { search: string; offset: number; limit: number },
   now: Date,
   defaults = DEFAULT_DATA_POLICY,
-  restrict: { type?: string; filter?: DataExpression } = {},
 ) {
   const kind = tableBindingRefKind(binding.ref);
   if (!kind) throw new DataServiceError("table_binding_source_unsupported");
@@ -1356,22 +1379,11 @@ export async function dashboardTableValues(
   const table = await loader.load(binding.ref);
   const field = table.fields.find((field) => field.id === fieldId);
   if (!field) throw new DataServiceError("table_field_not_found", 404);
-  if (restrict.type !== undefined && field.type !== restrict.type)
-    throw new DataServiceError("dashboard_filter_type_changed");
   if (field.type === "json")
     throw new DataServiceError("model_dimension_json_unsupported");
-  const admitted = restrict.filter
-    ? compileRowExpression(restrict.filter, table.fields)
-    : undefined;
-  const rows = admitted
-    ? table.rows.filter((row) => {
-        loader.budget.tick();
-        return admitted.evaluate(row, loader.budget).value === true;
-      })
-    : table.rows;
   return distinctValues(
     { id: fieldId, name: field.name, datasetId: binding.ref, fieldId },
-    { ...table, rows },
+    table,
     field,
     input,
     loader.budget,

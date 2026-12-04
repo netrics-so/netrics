@@ -147,6 +147,43 @@ const graph: ImpactGraph = {
 };
 
 describe("collectDataImpact", () => {
+  it("counts a pinned widget by what its version recorded (review 3 of #1002)", () => {
+    const pinned = (pins?: string[]): ImpactGraph => ({
+      ...graph,
+      widgets: [],
+      filterModels: [],
+      tableWidgets: [
+        {
+          id: W3,
+          dashboardId: D3,
+          type: "measure",
+          title: "Pinned",
+          table: "prepared:" + Q + ":out",
+          pinned: true,
+          ...(pins ? { pins } : {}),
+        },
+      ],
+    });
+    // Q's current graph reads P, but the pinned version of Q did not.
+    expect(
+      collectDataImpact(pinned(), { kind: "preparation", id: P }).dashboards,
+    ).toEqual([]);
+    // It did: listed.
+    expect(
+      collectDataImpact(pinned([P]), {
+        kind: "preparation",
+        id: P,
+      }).dashboards.map((d) => d.id),
+    ).toEqual([D3]);
+    // Its own preparation always.
+    expect(
+      collectDataImpact(pinned(), {
+        kind: "preparation",
+        id: Q,
+      }).dashboards.map((d) => d.id),
+    ).toEqual([D3]);
+  });
+
   it("counts widgets and filters bound directly to a preparation's output (#947)", () => {
     const tables: ImpactGraph = {
       ...graph,

@@ -30,7 +30,7 @@ import {
 import {
   dashboardDimensionValues,
   dashboardTableValues,
-  dashboardFilterTable,
+  dashboardFilterValues,
   queryDashboardData,
   dashboardProductApps,
   queryDashboardMeasure,
@@ -50,13 +50,7 @@ import {
   replaceDashboardRequestSchema,
 } from "@netrics/contracts";
 import type { Database } from "@netrics/database";
-import {
-  can,
-  isTableBinding,
-  type DataExpression,
-  type TableBindingRef,
-  type WorkspaceAction,
-} from "@netrics/domain";
+import { can, isTableBinding, type WorkspaceAction } from "@netrics/domain";
 import { DataServiceError } from "../data/service.js";
 
 import type { AuthService } from "../auth/index.js";
@@ -211,47 +205,38 @@ export function registerDashboardRoutes(
               deps.db,
               { workspaceId: access.workspaceId, userId: access.callerId },
               async (tx) => {
-                let lookup: {
-                  table: TableBindingRef;
-                  fieldId: string;
-                  type?: string;
-                  filter?: DataExpression;
+                const page = {
+                  search: body.search,
+                  offset: body.offset,
+                  limit: body.limit,
                 };
-                if ("table" in body) lookup = body;
-                else {
-                  const dashboard = await findDashboard(
+                if ("table" in body)
+                  return dashboardTableValues(
                     tx,
                     access.workspaceId,
-                    body.dashboardId,
+                    body.table,
+                    body.fieldId,
+                    page,
+                    deps.now?.() ?? new Date(),
+                    deps.policy,
                   );
-                  if (!dashboard)
-                    throw new DataServiceError("dashboard_not_found", 404);
-                  lookup = dashboardFilterTable(
-                    dashboard.slides,
-                    dashboard.dataFilters,
-                    body.filterId,
-                  );
-                }
-                return dashboardTableValues(
+                // A viewer: the values the dashboard's own widgets on that
+                // table show, under their saved scopes (ADR 0022 §5).
+                const dashboard = await findDashboard(
                   tx,
                   access.workspaceId,
-                  lookup.table,
-                  lookup.fieldId,
-                  {
-                    search: body.search,
-                    offset: body.offset,
-                    limit: body.limit,
-                  },
+                  body.dashboardId,
+                );
+                if (!dashboard)
+                  throw new DataServiceError("dashboard_not_found", 404);
+                return dashboardFilterValues(
+                  tx,
+                  access.workspaceId,
+                  dashboard,
+                  body.filterId,
+                  page,
                   deps.now?.() ?? new Date(),
                   deps.policy,
-                  // A saved filter: its type, and the dashboard's fixed
-                  // predicates on the table (ADR 0022 §5).
-                  "table" in body
-                    ? {}
-                    : {
-                        ...(lookup.type ? { type: lookup.type } : {}),
-                        ...(lookup.filter ? { filter: lookup.filter } : {}),
-                      },
                 );
               },
               { isolationLevel: "repeatable read" },
