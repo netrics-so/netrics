@@ -765,6 +765,9 @@ describe("App Store Connect connections", () => {
       },
     });
     publicRating = 4.75;
+    // This sync's lookups (a preview in another storefront looked up the
+    // seller websites there, #987).
+    const asked = ratingRequests.length;
     await runSync(ids.a);
     const second = await query();
     expect(second.rows[0]?.measures.rating).toMatchObject({
@@ -776,14 +779,16 @@ describe("App Store Connect connections", () => {
       .parse((await call("GET", "/data/sources")).json())
       .sources.find((item) => item.id === datasetId);
     expect(current?.rowCount).toBe(1);
-    expect(ratingRequests.length).toBeGreaterThan(0);
+    expect(ratingRequests.length).toBeGreaterThan(asked);
     expect(
       ratingRequests.every((item) => item.headers?.authorization === undefined),
     ).toBe(true);
     expect(
-      ratingRequests.every(
-        (item) => new URL(item.url).searchParams.get("country") === "us",
-      ),
+      ratingRequests
+        .slice(asked)
+        .every(
+          (item) => new URL(item.url).searchParams.get("country") === "us",
+        ),
     ).toBe(true);
   });
 

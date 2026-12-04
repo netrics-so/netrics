@@ -407,8 +407,17 @@ beforeAll(async () => {
   });
   expect(created.statusCode, created.body).toBe(200);
   connectionId = connectionResponseSchema.parse(created.json()).connection.id;
-  // The first sync stores the sales and the apps' names.
+  // The first sync stores the sales and the apps' names, and its discovery
+  // looks up their seller websites (#987), without the key.
   await runSync(connectionId);
+  expect(
+    apple.requests.every(
+      (request) =>
+        request.url.hostname === "itunes.apple.com" &&
+        request.init?.headers?.authorization === undefined,
+    ),
+  ).toBe(true);
+  apple.requests.length = 0;
 }, TEST_DATABASE_SETUP_TIMEOUT_MS);
 
 afterAll(async () => {
