@@ -1614,7 +1614,7 @@ describe("published dashboard measure bindings", () => {
       { country: { kind: "values", values: ["DE", "FR"] } },
       { country: { kind: "values", values: ["FR"] } },
     ]) {
-      const result = await dataCall("POST", "/data/preview", viewer, {
+      const result = await dataCall("POST", "/data/preview", editor, {
         filters: [
           { ...filter(), fixedValue: { kind: "values", values: ["DE"] } },
         ],
@@ -1670,7 +1670,7 @@ describe("published dashboard measure bindings", () => {
           : "97118a1d-d1a4-4abb-b9c7-b20309178d0e",
       }),
     );
-    const preview = await dataCall("POST", "/data/preview", viewer, {
+    const preview = await dataCall("POST", "/data/preview", editor, {
       widgets,
       filters: [],
       values: {},
@@ -1686,12 +1686,15 @@ describe("published dashboard measure bindings", () => {
   });
   it("searches typed dimension values with paging and enforces workspace access", async () => {
     const path = `/models/${portfolioId}/dimensions/country/values`;
-    const page = await dataCall("POST", path, viewer, { limit: 1, offset: 1 });
+    const page = await dataCall("POST", path, editor, { limit: 1, offset: 1 });
     expect(page.statusCode, page.body).toBe(200);
     expect(page.json()).toEqual({ values: ["FR"], total: 2, offset: 1 });
-    const search = await dataCall("POST", path, viewer, { search: "de" });
+    const search = await dataCall("POST", path, editor, { search: "de" });
     expect(search.json()).toEqual({ values: ["DE"], total: 1, offset: 0 });
     expect((await dataCall("POST", path, stranger, {})).statusCode).toBe(404);
+    // Any dimension's values are raw data: viewers browse a saved
+    // dashboard's filter instead (#1007).
+    expect((await dataCall("POST", path, viewer, {})).statusCode).toBe(403);
   });
   it("computes paired-screen results from the saved scope and refuses a foreign dashboard", async () => {
     const current = (await dataCall("GET", `/${dashboardId}`, editor)).json()
@@ -1931,7 +1934,7 @@ describe("published dashboard measure bindings", () => {
       exclusions: [],
     };
     const run = (view: string, groupBy = binding.groupBy) =>
-      dataCall("POST", "/data/preview", viewer, {
+      dataCall("POST", "/data/preview", editor, {
         filters: [],
         values: {},
         widgets: [
@@ -2085,7 +2088,7 @@ describe("published dashboard measure bindings", () => {
         Array.from({ length: 8 }, (_, index) =>
           index % 2
             ? dataCall("POST", `/${id}/data`, viewer, { values: {} })
-            : dataCall("POST", "/data/preview", viewer, {
+            : dataCall("POST", "/data/preview", editor, {
                 filters: [filter()],
                 values: {},
                 widgets: [
@@ -2122,7 +2125,7 @@ describe("published dashboard measure bindings", () => {
       const preview = await clocked.inject({
         method: "POST",
         url: `/v1/workspaces/${workspaceId}/dashboards/data/preview`,
-        headers: { cookie: viewer },
+        headers: { cookie: editor },
         payload: {
           filters: [],
           values: {},
@@ -2676,7 +2679,7 @@ describe("rolling and period-offset model measures", () => {
       status: "ok",
       error: null,
     });
-    const preview = await dashboards("POST", "/data/preview", viewer, {
+    const preview = await dashboards("POST", "/data/preview", editor, {
       filters: [filter("range", null)],
       values: {},
       widgets: [

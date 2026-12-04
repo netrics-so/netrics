@@ -120,51 +120,56 @@ export const readCompareMeasures = (
   );
 
 /**
- * A shared filter's choices through one of its mappings: a model's
- * dimension, or a table's field (#947).
+ * A shared filter's choices: a saved dashboard's filter, only what its
+ * widgets show under their saved scopes (`from.dashboardId`; what viewers
+ * may read, #1007), else through one of its mappings, a model's dimension
+ * or a table's field (#947; editors: `data:preview`).
  */
 export const loadDimensionValues = (
   workspaceId: string,
   mapping: DashboardFilterMapping,
   search: string,
   offset = 0,
-  /** Where a table mapping's values come from (#947 review). */
+  /** Where the values come from (#947 review, #1007). */
   from?: FilterValuesFrom,
 ) =>
-  "modelId" in mapping
+  from?.dashboardId !== undefined
     ? browserSend(
         dashboardDimensionValuesResponseSchema,
         "POST",
-        `/v1/workspaces/${workspaceId}/dashboards/models/${mapping.modelId}/dimensions/${mapping.dimensionId}/values`,
+        `/v1/workspaces/${workspaceId}/dashboards/${from.dashboardId}/filters/${encodeURIComponent(from.filterId)}/values`,
         { search, offset, limit: 100 },
       )
-    : browserSend(
-        dashboardDimensionValuesResponseSchema,
-        "POST",
-        `/v1/workspaces/${workspaceId}/dashboards/tables/values`,
-        {
-          ...(from?.dashboardId !== undefined
-            ? { dashboardId: from.dashboardId, filterId: from.filterId }
-            : {
-                table: {
-                  ref: mapping.table,
-                  ...(from?.versions?.[tableRefKey(mapping.table)] !== undefined
-                    ? { version: from.versions[tableRefKey(mapping.table)] }
-                    : {}),
-                },
-                fieldId: mapping.fieldId,
-              }),
-          search,
-          offset,
-          limit: 100,
-        },
-      );
+    : "modelId" in mapping
+      ? browserSend(
+          dashboardDimensionValuesResponseSchema,
+          "POST",
+          `/v1/workspaces/${workspaceId}/dashboards/models/${mapping.modelId}/dimensions/${mapping.dimensionId}/values`,
+          { search, offset, limit: 100 },
+        )
+      : browserSend(
+          dashboardDimensionValuesResponseSchema,
+          "POST",
+          `/v1/workspaces/${workspaceId}/dashboards/tables/values`,
+          {
+            table: {
+              ref: mapping.table,
+              ...(from?.versions?.[tableRefKey(mapping.table)] !== undefined
+                ? { version: from.versions[tableRefKey(mapping.table)] }
+                : {}),
+            },
+            fieldId: mapping.fieldId,
+            search,
+            offset,
+            limit: 100,
+          },
+        );
 
 /**
- * Where a shared filter's table values are read (#947 review): a saved
- * dashboard's filter (`dashboardId`; viewers may), else the table itself
- * (editors), at the version a widget of the document pins (`versions`, by
- * table ref).
+ * Where a shared filter's values are read (#947 review, #1007): a saved
+ * dashboard's filter (`dashboardId`; viewers may), else the model or table
+ * itself (editors), a table at the version a widget of the document pins
+ * (`versions`, by table ref).
  */
 export interface FilterValuesFrom {
   dashboardId?: string;

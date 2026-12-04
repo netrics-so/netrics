@@ -790,11 +790,20 @@ describe("query paths: cross-workspace and device-scope isolation", () => {
           },
         ],
       },
+      // Unsaved widgets and any dimension's values: preview (#1007).
+      () => editor,
     ],
     [
       "dimension values",
       "POST",
       `${w()}/dashboards/models/${modelId}/dimensions/country/values`,
+      {},
+      () => editor,
+    ],
+    [
+      "dashboard filter values",
+      "POST",
+      `${w()}/dashboards/${dashboardId}/filters/country/values`,
       {},
     ],
     ["published models", "GET", `${w()}/dashboards/published-models`],
@@ -852,6 +861,12 @@ describe("query paths: cross-workspace and device-scope isolation", () => {
         datasetId,
       ],
       ["POST", `${mine}/dashboards/{id}/data`, { values: {} }, dashboardId],
+      [
+        "POST",
+        `${mine}/dashboards/{id}/filters/country/values`,
+        {},
+        dashboardId,
+      ],
       [
         "POST",
         `${mine}/dashboards/models/{id}/dimensions/country/values`,

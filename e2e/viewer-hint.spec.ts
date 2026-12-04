@@ -1,43 +1,19 @@
-import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import postgres from "postgres";
 
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
+import { becomeViewer } from "./support/viewer.ts";
 
 // A viewer learns why actions are missing (#636): on the home, Sources and
 // Dashboards pages and on a dashboard's own page, a short note names the
 // role and who can change it, with a link to the Team page. Owners see no
 // such note.
 
-const ownerUrl = () =>
-  process.env.DATABASE_MIGRATION_URL ??
-  "postgres://netrics:netrics@localhost:5433/netrics";
-
 function hint(locale: Locale) {
   return (locale === "de" ? workspaceDe : workspaceEn).workspace.viewerHint;
-}
-
-/** Makes the signed-in owner a viewer; another account keeps the workspace. */
-async function becomeViewer(workspaceId: string): Promise<void> {
-  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
-  try {
-    const [other] = await sql<{ id: string }[]>`
-      insert into users (email, display_name)
-      values (${`e2e-owner-${randomUUID()}@example.com`}, 'Other owner')
-      returning id`;
-    await sql`
-      insert into memberships (workspace_id, user_id, role)
-      values (${workspaceId}, ${other!.id}, 'owner')`;
-    await sql`
-      update memberships set role = 'viewer'
-      where workspace_id = ${workspaceId} and user_id <> ${other!.id}`;
-  } finally {
-    await sql.end({ timeout: 5 });
-  }
 }
 
 test("viewers see why actions are missing", async ({ page }, testInfo) => {

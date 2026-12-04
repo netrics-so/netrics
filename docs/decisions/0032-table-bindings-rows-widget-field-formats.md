@@ -142,6 +142,17 @@ the filter bar has a table variant.
   and browse only the field a saved dashboard's filter maps to
   (`dashboards/tables/values` with `dashboardId` and `filterId`), at the
   version a widget of that dashboard pins.
+- Model bindings follow the same rule (#1007): every unsaved widget in
+  `dashboards/data/preview` and any model dimension's values
+  (`dashboards/models/:id/dimensions/:dimensionId/values`) need
+  `data:preview`. A saved dashboard's filter, model- or table-mapped, is
+  browsed through `dashboards/:id/filters/:filterId/values` (which the
+  `tables/values` viewer form also answers): the union, over the saved
+  measure, latest-items and state widgets that follow the filter, of the
+  values each widget's own saved query can show (its source and pinned
+  version, its filter and period, its slide's scope and the dashboard's
+  fixed values; every viewer choice open), grouped by the mapped dimension
+  or field.
 - Table-bound dashboards bypass the legacy payload cache like model-bound
   ones.
 - Storage: `dashboard_widgets_model_valid` allows a measure widget without
