@@ -24,13 +24,8 @@ import { useViewerTimeZone } from "@/lib/viewer-time-zone";
 import { contentBox, type ScreenPlacement } from "@/lib/studio-render";
 import { useNow } from "./clock-widget";
 import {
-  currencyExponent,
-  displayMeasureAmount,
-  formatDataDate,
-  MEASURE_UNIT_FRACTION_DIGITS,
-  MEASURE_VALUE_FRACTION_DIGITS,
-  measureUnitSuffix,
-  roundDecimalText,
+  effectiveFormat,
+  formatMeasureCell,
   measureInteractionDimension,
   measureInteractionSelected,
   measureInteractionValue,
@@ -56,71 +51,6 @@ export interface MeasureInteraction {
 type ModelCell = NonNullable<
   DashboardWidgetData["result"]
 >["rows"][number]["measures"][string];
-export function formatMeasureCell(
-  value: unknown,
-  type: string,
-  currency: string | undefined,
-  locale: string,
-  yes: string,
-  no: string,
-  unit: string | undefined,
-  /** The viewer's zone (#749), for timestamps; days are never converted. */
-  timeZone: string,
-  /**
-   * A single value (the value view, its total and split lines): at most
-   * MEASURE_VALUE_FRACTION_DIGITS where the unit sets no precision and it
-   * is no amount of money (#835). Tables and charts keep every digit.
-   */
-  single = false,
-): string {
-  value = displayMeasureAmount(value, unit, currency);
-  if (value === null || value === undefined) return "—";
-  if (type === "boolean") return value ? yes : no;
-  // Days and timestamps as people read them; the viewer's time zone for times.
-  const date = formatDataDate(value, type, locale, timeZone);
-  if (date !== null) return date;
-  // A unit with a display precision (ratings) is rounded, and so is a single
-  // value without one; the value stays exact.
-  const fractionDigits =
-    (unit ? MEASURE_UNIT_FRACTION_DIGITS[unit] : undefined) ??
-    (single && !currency ? MEASURE_VALUE_FRACTION_DIGITS : undefined);
-  // Decimal strings must never pass through Number, including beyond IEEE-754 precision.
-  let text: string;
-  if (
-    (typeof value === "string" ||
-      (typeof value === "number" && Number.isSafeInteger(value))) &&
-    (type === "decimal" || currency) &&
-    /^-?\d+(?:\.\d+)?$/.test(String(value))
-  ) {
-    const raw =
-      fractionDigits === undefined
-        ? String(value)
-        : roundDecimalText(String(value), fractionDigits);
-    const negative = raw.startsWith("-");
-    const [whole = "0", fraction = ""] = (negative ? raw.slice(1) : raw).split(
-      ".",
-    );
-    const digits = currency
-      ? fraction.padEnd(currencyExponent(currency), "0")
-      : fraction;
-    const grouped = new Intl.NumberFormat(locale).format(BigInt(whole));
-    const separator =
-      new Intl.NumberFormat(locale)
-        .formatToParts(1.1)
-        .find((part) => part.type === "decimal")?.value ?? ".";
-    text = `${negative ? "-" : ""}${grouped}${digits ? separator + digits : ""}`;
-  } else
-    text =
-      typeof value === "number"
-        ? new Intl.NumberFormat(locale, {
-            maximumFractionDigits: fractionDigits ?? 18,
-          }).format(value)
-        : String(value);
-  // Its currency, or its unit's word (#835): "%", "★", "downloads", "°C".
-  return currency
-    ? `${text} ${currency}`
-    : text + measureUnitSuffix(unit, locale);
-}
 /** Source states that are the measure widget's warnings (precedence 1). */
 const FAILING_SOURCES = new Set([
   "auth_failed",
@@ -386,15 +316,16 @@ export function MeasureWidgetView({
     single = false,
   ) =>
     formatMeasureCell(
-      value,
-      type,
-      currency,
-      locale,
-      t("true"),
-      t("false"),
-      unit,
-      timeZone,
-      single,
+      { value, type, unit, currency },
+      {
+        locale,
+        yes: t("true"),
+        no: t("false"),
+        timeZone,
+        single,
+        // No stored formats yet (#959): what the unit or currency implies.
+        format: effectiveFormat({ unit, currency }),
+      },
     );
   const percentChange = new Set(
     data?.metadata?.measures

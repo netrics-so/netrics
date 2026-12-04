@@ -61,14 +61,15 @@ public struct MeasureCell: Codable, Sendable, Equatable {
 
     /// A percent-change measure's ratio shows as the signed percentage compare
     /// widgets use ("+8.3%", "−60%"); anything else as `text(language:)`.
-    public func text(language: ScreenLanguage, percentChange: Bool, timeZone: TimeZone = .current, single: Bool = false)
-        -> String
-    {
+    public func text(
+        language: ScreenLanguage, percentChange: Bool, timeZone: TimeZone = .current, single: Bool = false,
+        format: FieldFormat? = nil
+    ) -> String {
         guard percentChange, let ratio = value.chartNumber else {
-            return text(language: language, timeZone: timeZone, single: single)
+            return text(language: language, timeZone: timeZone, single: single, format: format)
         }
         return MetricFormat.change(delta: ratio, ratio: ratio, unit: "count", language: language)?.text
-            ?? text(language: language, timeZone: timeZone, single: single)
+            ?? text(language: language, timeZone: timeZone, single: single, format: format)
     }
     /**
      * The cell as shown (formatMeasureCell on the web, #619): days and
@@ -78,8 +79,16 @@ public struct MeasureCell: Codable, Sendable, Equatable {
      * total and split lines) without one to `DataFormat.valueFractionDigits`
      * unless it is money (#835); then its currency, or its unit's word
      * (`DataFormat.unitSuffix`). The value itself stays exact.
+     *
+     * With a `format` (#959) the cell reads as it says (FieldFormat.swift);
+     * a format its unit or currency already implies changes nothing.
      */
-    public func text(language: ScreenLanguage, timeZone: TimeZone = .current, single: Bool = false) -> String {
+    public func text(
+        language: ScreenLanguage, timeZone: TimeZone = .current, single: Bool = false, format: FieldFormat? = nil
+    ) -> String {
+        if let format, !format.isImplied(by: self) {
+            return formattedText(format, language: language, timeZone: timeZone, single: single)
+        }
         switch value {
         case .null: return "—"
         case .boolean: return value.text(language: language)
@@ -121,7 +130,8 @@ public struct MeasureCell: Codable, Sendable, Equatable {
         default: return nil
         }
         if let minor {
-            raw = Self.majorAmount(raw, exponent: MetricFormat.exponent(of: minor))
+            // Trailing zeros off, as the web's exact division: "1.50" JPY reads 1.5 (#959).
+            raw = Self.normalizedDecimal(Self.majorAmount(raw, exponent: MetricFormat.exponent(of: minor)))
         }
         return raw.wholeMatch(of: /-?[0-9]+(\.[0-9]+)?/) == nil ? nil : raw
     }
