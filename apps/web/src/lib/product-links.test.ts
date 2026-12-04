@@ -69,6 +69,59 @@ describe("product links: a domain match before a name match (#987)", () => {
     ]);
   });
 
+  it("indexes domains: many apps on one seller domain take one pass", () => {
+    // 20,000 apps of one developer site in one store, and its website: one
+    // comparison per pair would not finish in the test's time.
+    const resources = [
+      ...Array.from({ length: 20_000 }, (_, index) => ({
+        key: `a:${index}`,
+        name: `App ${index}`,
+        source: "ios",
+        domains: ["acme.example"],
+      })),
+      {
+        key: "w:1",
+        name: "acme site",
+        source: "vercel",
+        domains: ["www.acme.example".slice(4)],
+      },
+    ];
+    const started = performance.now();
+    expect(linkSuggestions(resources, "en")).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
+  it("matches a subdomain with its parent across sources, never two siblings", () => {
+    expect(
+      linkSuggestions(
+        [
+          {
+            key: "c:1",
+            name: "x",
+            source: "checks",
+            domains: ["api.focus.app"],
+          },
+          { key: "v:1", name: "y", source: "vercel", domains: ["focus.app"] },
+          { key: "s:1", name: "z", source: "gsc", domains: ["www2.focus.app"] },
+          {
+            key: "v:2",
+            name: "w",
+            source: "vercel",
+            domains: ["a.vercel.app"],
+          },
+          {
+            key: "c:2",
+            name: "q",
+            source: "checks",
+            domains: ["b.vercel.app"],
+          },
+        ],
+        "en",
+      ).map((group) => group.resources.map((resource) => resource.key)),
+      // Two siblings (api., www2.) are no one site; the first group wins.
+    ).toEqual([["c:1", "v:1"]]);
+  });
+
   it("leaves a domain shared by two apps of one store to the names", () => {
     const groups = linkSuggestions(
       [

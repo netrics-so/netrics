@@ -6,7 +6,7 @@ import { can, localizedProviderFailure } from "@netrics/domain";
 import { HealthBadge, RateLimitText } from "../../health-badge";
 import { FinishSetup } from "../finish-setup";
 import { OAuthOutcomeBanner } from "../oauth-outcome";
-import { ReconnectBanner } from "../reconnect-banner";
+import { OptionalScopesBanner, ReconnectBanner } from "../reconnect-banner";
 import { ProjectSelection, SyncedProjectsReadOnly } from "../project-selection";
 import { StoreConnectionSettings } from "../store-connection-settings";
 import { SearchConsoleSettings } from "../search-console-settings";
@@ -300,12 +300,20 @@ export default async function ConnectionDetailPage({
       ) : (
         // A custom API's OAuth sign-in lives in its login panel.
         !customApi && (
-          <ReconnectBanner
-            workspaceId={workspaceId}
-            connection={connection}
-            canUpdate={canUpdate}
-            returnPath={returnPath}
-          />
+          <>
+            <ReconnectBanner
+              workspaceId={workspaceId}
+              connection={connection}
+              canUpdate={canUpdate}
+              returnPath={returnPath}
+            />
+            <OptionalScopesBanner
+              workspaceId={workspaceId}
+              connection={connection}
+              canUpdate={canUpdate}
+              returnPath={returnPath}
+            />
+          </>
         )
       )}
 

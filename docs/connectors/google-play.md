@@ -265,11 +265,21 @@ this connector alone does not complete that customer journey.
 
 ## Domains (#987)
 
-Google Play apps have **no domain** in netrics; suggestions for them use the
-app's name. The listing's contact website is only in the Google Play
-Developer API's edits (`edits.details`), which needs the `androidpublisher`
-scope this connection does not request (it reads reports from Cloud
-Storage and the Reporting API only) and opening an edit, a write session on
-the app. The public listing's structured data names the app and its rating,
-not the developer's website. Linking an App Store app and its website by
-domain still brings the Google Play app along by name.
+Discovery reads each listing's **contact website** and stores its host as
+the app's domain, which suggests the app's website, health check and Search
+Console property (App Portfolio link step and the Developer Portfolio's
+"Add a product"); a suggestion is never a link by itself.
+
+- The website is only in the Google Play Developer API's edits. netrics
+  opens an edit (`edits.insert`), reads its details (`edits.details`) and
+  deletes the edit again (`edits.delete`). It never commits an edit, so
+  nothing on the listing changes. At most 25 apps per discovery, five at a
+  time, through `androidpublisher.googleapis.com`.
+- This needs the `androidpublisher` scope, which Google has only as a full
+  scope. netrics asks for it as an **optional** scope when you connect.
+- **Connections made before** it was asked for keep working with the
+  scopes they have: their apps have no domain, and suggestions use the
+  app's name. The connection page says "Reconnect to enable website
+  matching"; one reconnect (allowing the new access) adds the websites.
+- An app the account cannot edit, or a failed read, has no domain and
+  never fails discovery; a listing without a contact website has none.

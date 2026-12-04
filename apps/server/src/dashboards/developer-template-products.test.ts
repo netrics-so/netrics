@@ -186,6 +186,49 @@ const decisions = (plan: StoreTemplatePlan) =>
     ),
   );
 
+/** The rows of the install's projects table. */
+async function projectRows(target: Target) {
+  const table = await createDataService(db, at).readManual(
+    target.actor,
+    target.result.projectsDatasetId,
+    { offset: 0, limit: 1000 },
+  );
+  return table.records.map((record) => record.values);
+}
+
+/** The slide names once the offered update is applied and swapped in. */
+async function slideNames(target: Target) {
+  const plan = await updates().plan(target.actor, target.requestId);
+  const update = await updates().apply(target.actor, target.requestId, {
+    basis: plan.basis,
+    decisions: [],
+  });
+  const impact = await updates().draftsImpact(
+    { ...target.actor, role: "owner" },
+    target.requestId,
+    update.id,
+  );
+  await updates().publishDrafts(
+    target.actor,
+    target.requestId,
+    update.id,
+    impact.versions,
+  );
+  const copied = await updates().createCopy(
+    target.actor,
+    update.id,
+    "dashboard:portfolio",
+  );
+  await updates().swap(target.actor, update.id, "dashboard:portfolio");
+  const copy = await withWorkspace(
+    db,
+    { workspaceId: target.workspaceId },
+    (tx) =>
+      findDashboard(tx, target.workspaceId, copied.dashboards[0]!.copyId!),
+  );
+  return copy!.slides.map((slide) => slide.name);
+}
+
 const TIMEOUT_MS = 60_000;
 
 describe("Developer Portfolio products (#879)", { timeout: TIMEOUT_MS }, () => {
@@ -446,7 +489,7 @@ describe("Developer Portfolio products (#879)", { timeout: TIMEOUT_MS }, () => {
     );
   });
 
-  it("renames the workspace project and its projects-table row, keeping its other columns", async () => {
+  it("renames the workspace project, keeping a seeded row seeded so later renames still reach the slide", async () => {
     const target = await setup();
     const read = await products().read(target.actor, target.requestId);
     const after = await products().change(
@@ -458,14 +501,194 @@ describe("Developer Portfolio products (#879)", { timeout: TIMEOUT_MS }, () => {
       }),
     );
     expect(after.projects).toEqual([{ id: target.alpha, name: "Alpha One" }]);
-    const table = await createDataService(db, at).readManual(
+    // The row still says its seeded name: no override.
+    expect(await projectRows(target)).toEqual([
+      { product_id: projectProduct(target.alpha), product_name: "Alpha" },
+    ]);
+    expect(await slideNames(target)).toEqual(["Overview", "Alpha One"]);
+    // A later rename in the workspace settings reaches the slide too.
+    await owner`update projects set name = 'Alpha Two'
+      where workspace_id = ${target.workspaceId} and id = ${target.alpha}`;
+    expect(await slideNames(target)).toEqual(["Overview", "Alpha Two"]);
+  });
+
+  it("renames a customer's own name in the projects table", async () => {
+    const target = await setup();
+    const data = createDataService(db, at);
+    const table = await data.readManual(
       target.actor,
       target.result.projectsDatasetId,
       { offset: 0, limit: 1000 },
     );
-    expect(table.records.map((record) => record.values)).toEqual([
+    await data.saveManual(
+      target.actor,
+      {
+        definition: table.definition,
+        records: [
+          {
+            values: {
+              product_id: projectProduct(target.alpha),
+              product_name: "Alpha (ours)",
+            },
+          },
+        ],
+        generationId: table.generationId,
+      },
+      target.result.projectsDatasetId,
+    );
+    const read = await products().read(target.actor, target.requestId);
+    await products().change(
+      target.actor,
+      target.requestId,
+      developerProductsRequestSchema.parse({
+        tables: read.tables,
+        rename: { projectId: target.alpha, name: "Alpha One" },
+      }),
+    );
+    expect(await projectRows(target)).toEqual([
       { product_id: projectProduct(target.alpha), product_name: "Alpha One" },
     ]);
+  });
+
+  it("refuses a rename or a new project made on stale snapshots, even with no table row to write", async () => {
+    const target = await setup();
+    const read = await products().read(target.actor, target.requestId);
+    const focus = randomUUID();
+    // Focus has no projects-table row: it was made here.
+    const added = await products().change(
+      target.actor,
+      target.requestId,
+      addFocus(target, read, focus),
+    );
+    // Another tab changes the links meanwhile.
+    await products().change(
+      target.actor,
+      target.requestId,
+      developerProductsRequestSchema.parse({
+        tables: added.tables,
+        link: [
+          {
+            connectionId: target.connections.vercel,
+            resourceId: "prj_other",
+            projectId: target.alpha,
+            from: null,
+          },
+        ],
+      }),
+    );
+    await expect(
+      products().change(
+        target.actor,
+        target.requestId,
+        developerProductsRequestSchema.parse({
+          tables: added.tables,
+          rename: { projectId: focus, name: "Focus Pro" },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "developer_links_stale", status: 409 });
+    await expect(
+      products().change(
+        target.actor,
+        target.requestId,
+        developerProductsRequestSchema.parse({
+          tables: added.tables,
+          create: { projectId: randomUUID(), name: "Beta" },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "developer_links_stale", status: 409 });
+    expect(
+      (await products().read(target.actor, target.requestId)).projects.map(
+        (project) => project.name,
+      ),
+    ).toEqual(["Alpha", "Focus"]);
+  });
+
+  it("refuses to unlink a resource moved to another project since (409)", async () => {
+    const target = await setup();
+    const read = await products().read(target.actor, target.requestId);
+    const focus = randomUUID();
+    const added = await products().change(
+      target.actor,
+      target.requestId,
+      addFocus(target, read, focus),
+    );
+    // Another tab moves Focus's health check to Alpha.
+    const moved = await products().change(
+      target.actor,
+      target.requestId,
+      developerProductsRequestSchema.parse({
+        tables: added.tables,
+        link: [
+          {
+            connectionId: target.connections.checks,
+            resourceId: "chk_focus",
+            projectId: target.alpha,
+            from: focus,
+          },
+        ],
+      }),
+    );
+    // Even on the current snapshots: it is in Alpha now, not in none.
+    await expect(
+      products().change(
+        target.actor,
+        target.requestId,
+        developerProductsRequestSchema.parse({
+          tables: moved.tables,
+          unlink: [
+            {
+              connectionId: target.connections.checks,
+              resourceId: "chk_focus",
+              projectId: focus,
+            },
+          ],
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "developer_links_stale", status: 409 });
+    expect(
+      resourceOf(
+        await products().read(target.actor, target.requestId),
+        target.connections.checks,
+        "chk_focus",
+      ),
+    ).toMatchObject({ projectId: target.alpha });
+  });
+
+  it("unlinks a whole project by count, refuses another count, and repeats a done one", async () => {
+    const target = await setup();
+    const read = await products().read(target.actor, target.requestId);
+    const focus = randomUUID();
+    const added = await products().change(
+      target.actor,
+      target.requestId,
+      addFocus(target, read, focus),
+    );
+    const whole = (resources: number) =>
+      developerProductsRequestSchema.parse({
+        tables: added.tables,
+        unlinkProject: { projectId: focus, resources },
+      });
+    await expect(
+      products().change(target.actor, target.requestId, whole(2)),
+    ).rejects.toMatchObject({ code: "developer_links_stale", status: 409 });
+    const after = await products().change(
+      target.actor,
+      target.requestId,
+      whole(3),
+    );
+    expect(
+      after.sources.flatMap((source) =>
+        source.resources.filter((resource) => resource.projectId === focus),
+      ),
+    ).toEqual([]);
+    // Alpha keeps its own.
+    expect(
+      resourceOf(after, target.connections.railway, "rw-alpha"),
+    ).toMatchObject({ projectId: target.alpha });
+    // Sent again (a lost answer): answered as the first.
+    expect(
+      await products().change(target.actor, target.requestId, whole(3)),
+    ).toEqual(after);
   });
 
   it("refuses an unknown resource, a resource twice and another workspace's project id", async () => {

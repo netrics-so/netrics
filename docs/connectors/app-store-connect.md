@@ -723,8 +723,10 @@ Console property (App Portfolio link step and the Developer Portfolio's
   the app's name.
 - A failed lookup leaves the stored domains as they were and never fails
   discovery.
-- The App Store Connect **support URL** (on the app's App Store version
-  localizations) is not read: it needs one request per app and version,
-  and the seller URL already names the developer's site.
+- Discovery also reads each app's **support URL** from App Store Connect:
+  one request per app for its newest App Store version and that version's
+  localizations (the first support URL named), at most 25 apps, five at a
+  time. Both hosts are the app's domains. A key that may not read App
+  Store versions (403) stops these requests; the seller website stays.
 - A seller URL on a shared host (an App Store or Google Play page, a code
   host or social profile) is not stored: it says nothing about the product.

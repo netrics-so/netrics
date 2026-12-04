@@ -250,12 +250,13 @@ export const dashboardsEn = {
     resourcesHelp:
       "Pick one per source, or none. Suggestions come first from a matching website domain, then from a matching name; check each one.",
     noResource: "None",
+    currentMembers: "As it is: {names}",
     resourceIn: "{name} (now in {project})",
     suggestedDomain: "Suggested: the same website domain.",
     suggestedName: "Suggested: named like the product.",
     alsoStores: "Link its apps as one product in the App Portfolio too",
     saveHelp:
-      "Saving links them and updates the dashboards: the slide shows once the update has nothing to decide.",
+      "Saving links them and prepares the updated dashboards when nothing in them needs a decision; you confirm once before they go on your screens.",
     save: "Add product",
     saveChanges: "Save changes",
     cancel: "Cancel",
@@ -263,6 +264,11 @@ export const dashboardsEn = {
     stale:
       "The products changed meanwhile (another tab, or the links table under Data). They are shown as they are now: check your choice and save again.",
     doneTitle: "Done",
+    swapQuestion: "Put the updated dashboards on your screens?",
+    swapHelp:
+      "{names}: the updated copies replace the dashboards your screens show now, which are archived. You can switch back from each update.",
+    swapConfirm: "Put them on my screens",
+    swapLater: "Not now",
     outcome: {
       linked: "Linked in the Developer Portfolio.",
       store: "{install}: its apps are the product “{product}”.",
@@ -272,6 +278,8 @@ export const dashboardsEn = {
       onScreens: "{install}: the updated dashboard is on your screens.",
       copyReady:
         "{install}: the updated dashboard is ready; put it on your screens from its update.",
+      swapFailed:
+        "{install}: the updated dashboard is ready, but it could not be put on your screens.",
       decisions: "{install}: the update needs a decision from you.",
       stopped: "{install}: the update stopped before the end.",
       review: "Open the update",

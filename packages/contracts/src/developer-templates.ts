@@ -150,9 +150,13 @@ const productResource = {
  * - `link`: resources moved to a project, each with the project it was in
  *   as the owner saw it (`from`, null: none).
  * - `unlink`: resources taken out of the project they were in as the
- *   owner saw it. A resource its connection's project would link again
- *   keeps a row with an empty project (it is never proposed again); no
- *   Products row is deleted.
+ *   owner saw it (one in another project now answers 409). A resource its
+ *   connection's project would link again keeps a row with an empty
+ *   project (it is never proposed again); no Products row is deleted.
+ * - A rename leaves a projects-table row that still says its seeded name
+ *   (it follows the workspace name, #913).
+ * - A project made or renamed is checked against `tables` like a table
+ *   write.
  *
  * A table changed since its snapshot, or a resource no longer where the
  * owner saw it, answers 409 developer_links_stale, unless the tables
@@ -192,6 +196,18 @@ export const developerProductsRequestSchema = z.strictObject({
     .array(z.strictObject({ ...productResource, projectId: z.uuid() }))
     .max(1000)
     .default([]),
+  /**
+   * A whole project unlinked (#879): every resource of the install's that
+   * is in it, as many as the owner saw (`resources`); another count
+   * answers 409 developer_links_stale. Bounded by the workspace's row
+   * limit instead of a request's list.
+   */
+  unlinkProject: z
+    .strictObject({
+      projectId: z.uuid(),
+      resources: z.number().int().min(1),
+    })
+    .optional(),
 });
 export type DeveloperProductsRequest = z.infer<
   typeof developerProductsRequestSchema

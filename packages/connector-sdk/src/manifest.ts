@@ -64,6 +64,17 @@ export const oauth2AuthStrategySchema = z.object({
     .refine((scopes) => new Set(scopes).size === scopes.length, {
       message: "scopes must be unique",
     }),
+  /**
+   * Optional (SDK 0.2.25, #987): scopes asked for at authorization but not
+   * required. A grant without them keeps working (the connector falls back
+   * where it would use them); the host offers a reconnect to add them.
+   */
+  optionalScopes: z
+    .array(z.string().min(1))
+    .refine((scopes) => new Set(scopes).size === scopes.length, {
+      message: "optional scopes must be unique",
+    })
+    .optional(),
 });
 export type OAuth2AuthStrategy = z.infer<typeof oauth2AuthStrategySchema>;
 

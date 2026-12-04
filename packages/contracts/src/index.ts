@@ -449,6 +449,11 @@ export const connectorAuthStrategySchema = z.object({
   provider: z.string().min(1).optional(),
   /** For "oauth2": the scopes the connector needs, besides identity scopes. */
   scopes: z.array(z.string().min(1)).optional(),
+  /**
+   * For "oauth2": scopes asked for but not required (#987); a grant
+   * without them keeps working with less.
+   */
+  optionalScopes: z.array(z.string().min(1)).optional(),
   /** Label and help text for the token field. */
   tokenLabel: z.string().min(1).optional(),
   tokenDescription: z.string().min(1).optional(),
@@ -1028,6 +1033,12 @@ export const connectionOAuthViewSchema = z.object({
   provider: z.string().min(1),
   accountEmail: z.string().nullable(),
   grantedScopes: z.array(z.string().min(1)),
+  /**
+   * The connector's optional scopes this grant lacks (#987): a grant made
+   * before they were asked for. Reconnecting adds them; until then the
+   * connection works with less. Absent when none are missing.
+   */
+  missingOptionalScopes: z.array(z.string().min(1)).optional(),
 });
 export type ConnectionOAuthView = z.infer<typeof connectionOAuthViewSchema>;
 

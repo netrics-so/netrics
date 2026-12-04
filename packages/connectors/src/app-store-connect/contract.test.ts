@@ -168,8 +168,11 @@ describe("discovery", () => {
     ]);
 
     // Page 1 asks for the fields; page 2 follows links.next as given.
-    expect(api.requests).toHaveLength(2);
-    const [first, second] = api.requests.map((request) => request.url);
+    const listing = api.requests.filter(
+      (request) => request.url.pathname === "/v1/apps",
+    );
+    expect(listing).toHaveLength(2);
+    const [first, second] = listing.map((request) => request.url);
     expect(first!.pathname).toBe("/v1/apps");
     expect(Object.fromEntries(first!.searchParams)).toEqual({
       "fields[apps]": "name,bundleId,sku,appStoreVersions",
@@ -215,6 +218,51 @@ describe("discovery", () => {
       "1000000004",
     ]);
     expect(api.lookups[0]!.searchParams.get("country")).toBe("de");
+  });
+
+  it("adds each app's support URL from App Store Connect, one request per app (#987)", async () => {
+    const api = fake({
+      lookup: () => fixture("itunes-lookup-sellers"),
+      teams: [
+        {
+          ...TEAM_A,
+          supportUrls: {
+            "1000000001": "https://help.fieldnotes.example/contact",
+            "1000000002": "https://ledger.example/support",
+          },
+        },
+      ],
+    });
+    const resources = await connector().discover(context(), api.runtime);
+    expect(
+      Object.fromEntries(
+        resources.map((resource) => [resource.id, resource.domains]),
+      ),
+    ).toEqual({
+      // Both the seller website and the support URL.
+      "1000000001": ["www.fieldnotes.example", "help.fieldnotes.example"],
+      "1000000002": ["ledger.example"],
+      "1000000003": undefined,
+      "1000000004": undefined,
+    });
+    const versions = api.requests.filter((request) =>
+      request.url.pathname.endsWith("/appStoreVersions"),
+    );
+    expect(versions).toHaveLength(4);
+    expect(versions[0]!.url.searchParams.get("include")).toBe(
+      "appStoreVersionLocalizations",
+    );
+  });
+
+  it("stops reading support URLs when the key may not, keeping the seller websites (#987)", async () => {
+    const api = fake({
+      lookup: () => fixture("itunes-lookup-sellers"),
+      teams: [{ ...TEAM_A, supportUrls: "forbidden" }],
+    });
+    const resources = await connector().discover(context(), api.runtime);
+    expect(resources.find((r) => r.id === "1000000001")?.domains).toEqual([
+      "www.fieldnotes.example",
+    ]);
   });
 
   it("still lists the apps when the seller lookup fails (#987)", async () => {

@@ -258,12 +258,13 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     resourcesHelp:
       "Wähle je Quelle eines oder keines. Vorschläge kommen zuerst von einer passenden Website-Domain, dann von einem passenden Namen; prüfe jeden.",
     noResource: "Keines",
+    currentMembers: "Wie bisher: {names}",
     resourceIn: "{name} (jetzt in {project})",
     suggestedDomain: "Vorschlag: gleiche Website-Domain.",
     suggestedName: "Vorschlag: benannt wie das Produkt.",
     alsoStores: "Seine Apps auch im App-Portfolio als ein Produkt verknüpfen",
     saveHelp:
-      "Speichern verknüpft sie und aktualisiert die Dashboards: Die Folie erscheint, sobald das Update nichts zu entscheiden hat.",
+      "Speichern verknüpft sie und bereitet die aktualisierten Dashboards vor, wenn darin nichts zu entscheiden ist; bevor sie auf deine Bildschirme kommen, bestätigst du einmal.",
     save: "Produkt hinzufügen",
     saveChanges: "Änderungen speichern",
     cancel: "Abbrechen",
@@ -271,6 +272,12 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     stale:
       "Die Produkte haben sich inzwischen geändert (in einem anderen Tab oder in der Verknüpfungstabelle unter Daten). Sie werden so gezeigt, wie sie jetzt sind: Prüfe deine Auswahl und speichere erneut.",
     doneTitle: "Erledigt",
+    swapQuestion:
+      "Die aktualisierten Dashboards auf deine Bildschirme bringen?",
+    swapHelp:
+      "{names}: Die aktualisierten Kopien ersetzen die Dashboards, die deine Bildschirme jetzt zeigen; diese werden archiviert. Über jedes Update kannst du zurückwechseln.",
+    swapConfirm: "Auf meine Bildschirme bringen",
+    swapLater: "Jetzt nicht",
     outcome: {
       linked: "Im Developer-Portfolio verknüpft.",
       store: "{install}: Seine Apps sind das Produkt „{product}“.",
@@ -281,6 +288,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
         "{install}: Das aktualisierte Dashboard ist auf deinen Bildschirmen.",
       copyReady:
         "{install}: Das aktualisierte Dashboard ist bereit; bring es über sein Update auf deine Bildschirme.",
+      swapFailed:
+        "{install}: Das aktualisierte Dashboard ist bereit, konnte aber nicht auf deine Bildschirme gebracht werden.",
       decisions: "{install}: Das Update braucht eine Entscheidung von dir.",
       stopped: "{install}: Das Update hat vor dem Ende angehalten.",
       review: "Update öffnen",

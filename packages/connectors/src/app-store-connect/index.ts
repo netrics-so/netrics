@@ -36,6 +36,7 @@ import {
   ITUNES_LOOKUP_HOST,
   appIcons,
   lookupSellerUrls,
+  lookupSupportUrls,
 } from "./icons.js";
 import { checkKey, vendorNumberOf } from "./probes.js";
 import {
@@ -313,7 +314,7 @@ const appStoreConnectDe: ManifestTranslation = {
 export const appStoreConnectManifest: ConnectorManifest = {
   id: "app-store-connect",
   version: "0.1.5",
-  // 0.2.25: Resource.domains, the apps' seller websites (#987).
+  // 0.2.25: Resource.domains, the apps' seller and support websites (#987).
   sdkVersion: "^0.2.25",
   category: "apps",
   brandColor: "#0d84ff",
@@ -919,9 +920,8 @@ export function createAppStoreConnectConnector(
     },
 
     async discover(context, runtime): Promise<Resource[]> {
-      const apps = await listApps(
-        createAppStoreConnectClient(runtime.fetch, token(context)),
-      );
+      const client = createAppStoreConnectClient(runtime.fetch, token(context));
+      const apps = await listApps(client);
       // The seller websites (#987) from the public lookup in the rating
       // storefront, without the key. Best effort: a failed lookup leaves
       // the domains unknown (the stored ones stay), never fails discover.
@@ -939,8 +939,25 @@ export function createAppStoreConnectConnector(
           error: error instanceof Error ? error.message : "unknown",
         });
       }
+      // And their support URLs (#987, owner decision): one request per app
+      // to App Store Connect, best effort like the seller lookup.
+      let support: Map<string, string> | null = null;
+      try {
+        support = await lookupSupportUrls(
+          client,
+          apps.map((app) => app.id),
+        );
+      } catch (error) {
+        runtime.log?.warn("support websites not looked up", {
+          error: error instanceof Error ? error.message : "unknown",
+        });
+      }
       return apps.map((app) => {
-        const domains = sellerDomains(sellers?.get(app.id));
+        const found = [
+          ...(sellerDomains(sellers?.get(app.id)) ?? []),
+          ...(sellerDomains(support?.get(app.id)) ?? []),
+        ];
+        const domains = found.length ? [...new Set(found)] : undefined;
         return {
           id: app.id,
           name: app.name,

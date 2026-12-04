@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { DeveloperProducts } from "@netrics/contracts";
 import {
   ApiError,
@@ -19,16 +19,18 @@ import {
   swapStoreTemplateDashboard,
 } from "@/lib/api";
 import {
+  activeForm,
+  CURRENT_MEMBERS,
+  formSelection,
   productChange,
   productsOf,
   productUnlink,
   storeApps,
-  storeLinkChange,
+  storeProductChange,
   storeRenameChange,
-  storeUnlinkChange,
+  storeWebsiteChange,
   type Product,
   type Resource,
-  type Source,
 } from "@/lib/developer-products";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { productSuggestions, type SuggestedBy } from "@/lib/product-links";
@@ -36,6 +38,7 @@ import { storeUpdatePath } from "@/lib/store-updates";
 import {
   productSlideKey,
   runTemplateUpdate,
+  swapCopies,
   type UpdateRun,
 } from "@/lib/template-update-run";
 
@@ -67,6 +70,10 @@ type Outcome =
       requestId: string;
       install: string;
       run: UpdateRun;
+      /** Its copies are on the screens (after the owner confirmed). */
+      swapped?: boolean;
+      /** Why putting them there was refused. */
+      swapError?: string;
     };
 
 /** The form: a new product, or the product of `projectId` being changed. */
@@ -114,8 +121,58 @@ export function DeveloperProductsView({
     [form, setForm] = useState<Form | null>(null),
     [pending, setPending] = useState(false),
     [error, setError] = useState<string | null>(null),
-    [outcomes, setOutcomes] = useState<Outcome[] | null>(null);
+    [outcomes, setOutcomes] = useState<Outcome[] | null>(null),
+    // The owner is asked once before copies go on the screens.
+    [asking, setAsking] = useState(false);
   const products = productsOf(read);
+  // A form whose product is gone (unlinked, a refresh) closes with it.
+  const open = activeForm(form, products);
+  useEffect(() => {
+    if (form && !open) setForm(null);
+  }, [form, open]);
+  const ready = (outcomes ?? []).filter(
+    (outcome): outcome is Extract<Outcome, { kind: "update" }> =>
+      outcome.kind === "update" &&
+      outcome.run.kind === "done" &&
+      outcome.run.copies.length > 0 &&
+      !outcome.swapped,
+  );
+
+  /** Puts every ready copy on the screens, once the owner confirmed. */
+  async function putOnScreens() {
+    setPending(true);
+    setAsking(false);
+    const next: Outcome[] = [];
+    for (const outcome of outcomes ?? []) {
+      if (
+        outcome.kind !== "update" ||
+        outcome.run.kind !== "done" ||
+        !outcome.run.copies.length ||
+        outcome.swapped
+      ) {
+        next.push(outcome);
+        continue;
+      }
+      const result = await swapCopies(
+        (updateId, key) =>
+          swapStoreTemplateDashboard(
+            workspaceId,
+            updateId,
+            key,
+            outcome.template,
+          ),
+        outcome.run.copies,
+      ).catch(() => ({ swapped: 0, error: "failed" }));
+      next.push(
+        result.error
+          ? { ...outcome, swapError: result.error }
+          : { ...outcome, swapped: true },
+      );
+    }
+    setOutcomes(next);
+    setPending(false);
+    router.refresh();
+  }
 
   /**
    * Runs a change: the Developer Portfolio's first, then the App
@@ -130,6 +187,7 @@ export function DeveloperProductsView({
     setPending(true);
     setError(null);
     setOutcomes(null);
+    setAsking(false);
     try {
       const next = await developer();
       setRead(next);
@@ -182,6 +240,15 @@ export function DeveloperProductsView({
         ),
       });
     setOutcomes(done);
+    setAsking(
+      canSwap &&
+        done.some(
+          (outcome) =>
+            outcome.kind === "update" &&
+            outcome.run.kind === "done" &&
+            outcome.run.copies.length > 0,
+        ),
+    );
     setPending(false);
     setForm(null);
     router.refresh();
@@ -218,7 +285,7 @@ export function DeveloperProductsView({
         swap: (updateId, key) =>
           swapStoreTemplateDashboard(workspaceId, updateId, key, template),
       },
-      { canSwap, removeSlides },
+      { removeSlides },
     ).catch((cause: unknown): UpdateRun => ({
       kind: "review",
       reason: cause instanceof ApiError ? cause.code : "failed",
@@ -268,17 +335,15 @@ export function DeveloperProductsView({
         }),
       (installs) =>
         eachStore(installs, async (current) => {
-          const request = storeUnlinkChange(current, apps);
-          if (!request) return undefined;
-          await linkStoreTemplateProducts(
-            workspaceId,
-            current.requestId,
-            request,
-          );
-          return {
-            product: null,
-            dissolved: request.unlink!.map((entry) => entry.productId),
-          };
+          const step = storeProductChange(current, apps, [], product.name, "");
+          if (!step) return undefined;
+          if (step.request)
+            await linkStoreTemplateProducts(
+              workspaceId,
+              current.requestId,
+              step.request,
+            );
+          return { product: null, dissolved: step.dissolved };
         }),
       [product.projectId],
     );
@@ -367,7 +432,7 @@ export function DeveloperProductsView({
         ) : (
           <p className="muted">{t("none")}</p>
         )}
-        {form === null ? (
+        {open === null ? (
           <div className="actions">
             <button
               type="button"
@@ -384,21 +449,21 @@ export function DeveloperProductsView({
           </div>
         ) : null}
       </section>
-      {form?.kind === "rename" ? (
+      {open?.kind === "rename" ? (
         <RenameForm
-          key={form.projectId}
-          product={products.find((p) => p.projectId === form.projectId)!}
+          key={open.projectId}
+          product={products.find((p) => p.projectId === open.projectId)!}
           pending={pending}
           onCancel={() => setForm(null)}
           onRename={(product, name) => void rename(product, name)}
         />
-      ) : form ? (
+      ) : open ? (
         <ProductForm
-          key={form.kind === "edit" ? form.projectId : "add"}
+          key={open.kind === "edit" ? open.projectId : "add"}
           read={read}
           editing={
-            form.kind === "edit"
-              ? (products.find((p) => p.projectId === form.projectId) ?? null)
+            open.kind === "edit"
+              ? (products.find((p) => p.projectId === open.projectId) ?? null)
               : null
           }
           storeInstalls={storeInstalls}
@@ -431,6 +496,41 @@ export function DeveloperProductsView({
               </li>
             ))}
           </ul>
+          {asking && ready.length ? (
+            <div
+              className="stack developer-products-swap"
+              role="group"
+              aria-labelledby={`${id}-swap`}
+            >
+              <p id={`${id}-swap`}>
+                <strong>{t("swapQuestion")}</strong>
+              </p>
+              <p className="help">
+                {t("swapHelp", {
+                  names: new Intl.ListFormat(locale, {
+                    type: "conjunction",
+                  }).format(ready.map((outcome) => outcome.install)),
+                })}
+              </p>
+              <div className="actions">
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => setAsking(false)}
+                >
+                  {t("swapLater")}
+                </button>
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={pending}
+                  onClick={() => void putOnScreens()}
+                >
+                  {t("swapConfirm")}
+                </button>
+              </div>
+            </div>
+          ) : null}
         </section>
       ) : null}
     </div>
@@ -474,12 +574,14 @@ function OutcomeLine({
   const run = outcome.run;
   if (run.kind === "upToDate")
     return <>{t("outcome.upToDate", { install: outcome.install })}</>;
-  if (run.kind === "done" && run.swapped)
+  if (run.kind === "done" && outcome.swapped)
     return <>{t("outcome.onScreens", { install: outcome.install })}</>;
   return (
     <>
       {run.kind === "done"
-        ? t("outcome.copyReady", { install: outcome.install })
+        ? outcome.swapError
+          ? t("outcome.swapFailed", { install: outcome.install })
+          : t("outcome.copyReady", { install: outcome.install })
         : run.reason === "decisions"
           ? t("outcome.decisions", { install: outcome.install })
           : t("outcome.stopped", { install: outcome.install })}{" "}
@@ -581,19 +683,11 @@ function ProductForm({
   );
   const [name, setName] = useState("");
   const [existing, setExisting] = useState(free[0]?.id ?? "");
-  // The owner's own picks per source ("" = none); untouched sources follow
-  // the suggestion, or what the product has.
-  const [picks, setPicks] = useState<ReadonlyMap<string, string>>(() =>
-    editing
-      ? new Map(
-          read.sources.map((source) => [
-            source.connectionId,
-            editing.resources.find(
-              (entry) => entry.source.connectionId === source.connectionId,
-            )?.resource.id ?? "",
-          ]),
-        )
-      : new Map(),
+  // The sources the owner touched, with their pick ("" = none). Adding,
+  // an untouched source follows its suggestion; changing, it keeps all of
+  // its members.
+  const [picks, setPicks] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
   );
   const [alsoStores, setAlsoStores] = useState(true);
   // Ids chosen once, so a retry after a lost answer makes the same project
@@ -618,44 +712,53 @@ function ProductForm({
     : mode === "new"
       ? newProjectId.current
       : existing;
-  const byId = (source: Source, resourceId: string) =>
-    source.resources.find((resource) => resource.id === resourceId) ?? null;
   const chosen = new Map<string, Resource | null>(
-    [...picks].map(([connectionId, resourceId]) => {
-      const source = read.sources.find((s) => s.connectionId === connectionId);
-      return [connectionId, source ? byId(source, resourceId) : null];
-    }),
-  );
-  const suggestions = productSuggestions(
-    projectName,
-    read.sources.map((source) => ({
-      id: source.connectionId,
-      // A resource of another product is no suggestion.
-      resources: source.resources.filter(
-        (resource) =>
-          resource.projectId === null || resource.projectId === projectId,
-      ),
-    })),
-    chosen,
-    locale,
-  );
-  const selected = new Map<string, string | null>(
-    read.sources.map((source) => [
-      source.connectionId,
-      picks.has(source.connectionId)
-        ? picks.get(source.connectionId) || null
-        : (suggestions.get(source.connectionId)?.resource.id ?? null),
+    [...picks].map(([connectionId, resourceId]) => [
+      connectionId,
+      read.sources
+        .find((source) => source.connectionId === connectionId)
+        ?.resources.find((resource) => resource.id === resourceId) ?? null,
     ]),
   );
+  // Suggestions only when adding: a product being changed keeps what the
+  // owner leaves alone.
+  const suggestions = editing
+    ? new Map<string, { resource: Resource; by: SuggestedBy }>()
+    : productSuggestions(
+        projectName,
+        read.sources.map((source) => ({
+          id: source.connectionId,
+          // A resource of another product is no suggestion.
+          resources: source.resources.filter(
+            (resource) =>
+              resource.projectId === null || resource.projectId === projectId,
+          ),
+        })),
+        chosen,
+        locale,
+      );
+  const selection = formSelection({ read, editing, picks, suggestions });
   const projectOf = new Map(read.projects.map((p) => [p.id, p.name]));
-  const pickedResources = read.sources.flatMap((source) => {
-    const resource = byId(source, selected.get(source.connectionId) ?? "");
-    return resource ? [{ source, resource }] : [];
-  });
-  const apps = storeApps(pickedResources);
-  const website = pickedResources.find(
-    ({ source }) => source.connectorId === "vercel",
-  );
+  const appsBefore = editing ? storeApps(editing.resources) : [];
+  const apps = storeApps(selection.resources);
+  const websiteOf = (
+    resources: readonly {
+      source: { connectorId: string; connectionId: string };
+      resource: { id: string };
+    }[],
+  ) => {
+    const entry = resources.find(
+      ({ source }) => source.connectorId === "vercel",
+    );
+    return entry
+      ? {
+          connectionId: entry.source.connectionId,
+          projectId: entry.resource.id,
+        }
+      : null;
+  };
+  const websiteBefore = editing ? websiteOf(editing.resources) : null;
+  const website = websiteOf(selection.resources);
   const nameTaken =
     mode === "new" &&
     !editing &&
@@ -669,16 +772,10 @@ function ProductForm({
     projectName !== "" &&
     !nameTaken &&
     (editing || mode === "existing" || canCreateProject) &&
-    (editing ? true : pickedResources.length > 0);
+    (editing ? picks.size > 0 : selection.resources.length > 0);
 
   function save() {
-    const change = productChange(
-      read,
-      projectId,
-      // Every source is decided by the form: its pick, its suggestion, or
-      // none.
-      selected,
-    );
+    const change = productChange(read, projectId, selection.chosen);
     const create =
       !editing && mode === "new"
         ? { projectId: newProjectId.current, name: projectName }
@@ -691,33 +788,16 @@ function ProductForm({
           ...change,
         }),
       store: (installs) =>
-        alsoStores && apps.length
+        alsoStores && (apps.length || appsBefore.length)
           ? eachStore(installs, async (current, install) => {
-              const step = storeLinkChange(
+              const step = storeProductChange(
                 current,
+                appsBefore,
                 apps,
                 projectName,
                 storeProductId(install.requestId),
               );
               if (!step) return undefined;
-              // The products the apps leave: a slide each may go.
-              const dissolved = step.request?.link
-                ? [
-                    ...new Set(
-                      current.products
-                        .filter((entry) =>
-                          entry.apps.some((app) =>
-                            apps.some(
-                              (own) =>
-                                own.connectionId === app.connectionId &&
-                                own.appId === app.appId,
-                            ),
-                          ),
-                        )
-                        .map((entry) => entry.productId),
-                    ),
-                  ]
-                : [];
               let products = current;
               if (step.request)
                 products = await linkStoreTemplateProducts(
@@ -725,27 +805,25 @@ function ProductForm({
                   current.requestId,
                   step.request,
                 );
-              // The website picked here is the product's website there.
-              const product = products.products.find(
-                (entry) => entry.productId === step.productId,
-              );
-              const known = website
-                ? products.websites.some(
-                    (entry) =>
-                      entry.connectionId === website.source.connectionId &&
-                      entry.projects.some(
-                        (project) => project.id === website.resource.id,
-                      ),
+              // The website picked here is the product's website there;
+              // one the form took away goes, one it never managed stays.
+              const product = step.productId
+                ? products.products.find(
+                    (entry) => entry.productId === step.productId,
                   )
-                : false;
-              if (
-                product &&
-                website &&
-                known &&
-                (product.website?.connectionId !==
-                  website.source.connectionId ||
-                  product.website?.projectId !== website.resource.id)
-              )
+                : undefined;
+              const next = product
+                ? storeWebsiteChange(product, websiteBefore, website, (w) =>
+                    products.websites.some(
+                      (entry) =>
+                        entry.connectionId === w.connectionId &&
+                        entry.projects.some(
+                          (project) => project.id === w.projectId,
+                        ),
+                    ),
+                  )
+                : undefined;
+              if (product && next !== undefined)
                 await saveStoreTemplateProducts(
                   workspaceId,
                   current.requestId,
@@ -754,15 +832,15 @@ function ProductForm({
                       {
                         productId: product.productId,
                         pricing: product.pricing,
-                        website: {
-                          connectionId: website.source.connectionId,
-                          projectId: website.resource.id,
-                        },
+                        website: next,
                       },
                     ],
                   },
                 );
-              return { product: projectName, dissolved };
+              return {
+                product: step.productId ? projectName : null,
+                dissolved: step.dissolved,
+              };
             })
           : Promise.resolve({ outcomes: [], touched: [] }),
       // Projects the change takes resources from, and this one's when
@@ -845,8 +923,13 @@ function ProductForm({
           const suggestion = picks.has(source.connectionId)
             ? undefined
             : suggestions.get(source.connectionId);
-          const value = selected.get(source.connectionId) ?? "";
+          const value = selection.value.get(source.connectionId) ?? "";
           const field = `${id}-${source.connectionId}`;
+          const members = editing
+            ? editing.resources.filter(
+                (entry) => entry.source.connectionId === source.connectionId,
+              )
+            : [];
           return (
             <div className="field" key={source.connectionId}>
               <label htmlFor={field}>
@@ -856,14 +939,25 @@ function ProductForm({
                 id={field}
                 value={value}
                 onChange={(event) =>
-                  setPicks((current) =>
-                    new Map(current).set(
-                      source.connectionId,
-                      event.target.value,
-                    ),
-                  )
+                  setPicks((current) => {
+                    const next = new Map(current);
+                    // Back to its members as they are: untouched again.
+                    if (event.target.value === CURRENT_MEMBERS)
+                      next.delete(source.connectionId);
+                    else next.set(source.connectionId, event.target.value);
+                    return next;
+                  })
                 }
               >
+                {members.length > 1 ? (
+                  <option value={CURRENT_MEMBERS}>
+                    {t("currentMembers", {
+                      names: members
+                        .map(({ resource }) => resource.name)
+                        .join(", "),
+                    })}
+                  </option>
+                ) : null}
                 <option value="">{t("noResource")}</option>
                 {source.resources.map((resource) => (
                   <option key={resource.id} value={resource.id}>
@@ -883,7 +977,7 @@ function ProductForm({
           );
         })}
       </fieldset>
-      {apps.length && storeInstalls.length ? (
+      {(apps.length || appsBefore.length) && storeInstalls.length ? (
         <label className="checkbox-row">
           <input
             type="checkbox"

@@ -11,6 +11,12 @@ import type {
   ResourceIconsResult,
 } from "@netrics/connector-sdk";
 import { RESOURCE_ICON_MAX_BYTES } from "@netrics/connector-sdk";
+import {
+  contactWebsites,
+  PUBLISHER_HOST,
+  PUBLISHER_SCOPE,
+  websiteDomains,
+} from "./listing-website.js";
 import { z } from "zod";
 
 import {
@@ -91,7 +97,9 @@ const de: ManifestTranslation = {
 export const googlePlayManifest: ConnectorManifest = {
   id: "google-play",
   version: "0.1.1",
-  sdkVersion: "^0.2.13",
+  // 0.2.25: Resource.domains, optional oauth2 scopes and DELETE, for the
+  // listings' contact websites (#987).
+  sdkVersion: "^0.2.25",
   category: "apps",
   brandColor: "#34a853",
   name: "Google Play",
@@ -105,6 +113,9 @@ export const googlePlayManifest: ConnectorManifest = {
       strategy: "oauth2",
       provider: "google",
       scopes: [STORAGE_SCOPE, REPORTING_SCOPE],
+      // The listings' contact websites (#987): asked for, never required;
+      // a grant from before it reads no websites and keeps working.
+      optionalScopes: [PUBLISHER_SCOPE],
     },
   ],
   configSchema: {
@@ -163,6 +174,7 @@ export const googlePlayManifest: ConnectorManifest = {
     REPORTING_HOST,
     PLAY_STORE_HOST,
     PLAY_ARTWORK_HOST,
+    PUBLISHER_HOST,
   ],
   rateLimit: { maxRequests: 600, windowSeconds: 60, scope: "connection" },
   resourceNoun: { singular: "App", plural: "Apps" },
@@ -249,14 +261,34 @@ export function createGooglePlayConnector(
     for (const id of reportedPackages(catalog.installs).filter(validPackage))
       if (!packages.has(id))
         packages.set(id, listings.get(listingKey(context, id))?.name ?? id);
-    return [...packages]
-      .map(([id, name]) => ({
+    const sorted = [...packages].sort(
+      ([a, nameA], [b, nameB]) =>
+        nameA.localeCompare(nameB) || a.localeCompare(b),
+    );
+    // The listings' contact websites (#987), best effort: without the
+    // optional scope, or when the read fails, the domains stay unknown.
+    let websites: Map<string, string | null> | null = null;
+    try {
+      websites = await contactWebsites(
+        context,
+        runtime,
+        sorted.map(([id]) => id),
+      );
+    } catch (error) {
+      runtime.log?.warn("contact websites not read", {
+        error: error instanceof Error ? error.message : "unknown",
+      });
+    }
+    return sorted.map(([id, name]) => {
+      const domains = websiteDomains(websites?.get(id));
+      return {
         id,
         name,
         kind: "Android",
         metadata: { packageName: id },
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+        ...(domains ? { domains } : {}),
+      };
+    });
   };
   return {
     manifest: googlePlayManifest,

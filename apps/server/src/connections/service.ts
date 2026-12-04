@@ -548,6 +548,9 @@ function presentAuthStrategy(
       strategy: "oauth2",
       provider: strategy.provider,
       scopes: [...strategy.scopes],
+      ...(strategy.optionalScopes?.length
+        ? { optionalScopes: [...strategy.optionalScopes] }
+        : {}),
     };
   }
   const properties = strategy.credentialsSchema?.properties;

@@ -123,10 +123,67 @@ export function fakePlay(
       "base64",
     ),
   );
+  /**
+   * The Developer API's edits (#987): whether the grant has its scope, the
+   * listings' contact websites, and the edits open now (each one opened
+   * must be deleted, never committed).
+   */
+  const publisher = {
+    scope: false,
+    websites: new Map<string, string | null>(),
+    open: new Set<string>(),
+    opened: 0,
+    committed: 0,
+    /** Per package: the status opening an edit answers. */
+    status: new Map<string, number>(),
+  };
   const fetch: ConnectorRuntime["fetch"] = async (raw, init) => {
     const url = new URL(raw);
     calls.push({ url, init });
     const authorization = init?.headers?.authorization;
+    if (url.hostname === "androidpublisher.googleapis.com") {
+      if (authorization !== "Bearer synthetic-access-token")
+        return jsonResponse(401, { error: { status: "UNAUTHENTICATED" } });
+      if (!publisher.scope)
+        return jsonResponse(403, {
+          error: {
+            status: "PERMISSION_DENIED",
+            details: [{ reason: "ACCESS_TOKEN_SCOPE_INSUFFICIENT" }],
+          },
+        });
+      const path = url.pathname.match(
+        /^\/androidpublisher\/v3\/applications\/([^/]+)\/edits(?:\/([^/:]+))?(\/details|:commit)?$/,
+      );
+      if (!path) return jsonResponse(404, {});
+      const [, pkg, edit, rest] = path;
+      if (rest === ":commit") {
+        publisher.committed++;
+        return jsonResponse(200, {});
+      }
+      if (!edit && init?.method === "POST") {
+        const status = publisher.status.get(pkg!);
+        if (status) return jsonResponse(status, { error: {} });
+        if (!apps.has(pkg!)) return jsonResponse(404, { error: {} });
+        const id = `edit-${++publisher.opened}`;
+        publisher.open.add(`${pkg}/${id}`);
+        return jsonResponse(200, { id, expiryTimeSeconds: "9999999999" });
+      }
+      if (!publisher.open.has(`${pkg}/${edit}`))
+        return jsonResponse(404, { error: {} });
+      if (rest === "/details" && (init?.method ?? "GET") === "GET") {
+        const website = publisher.websites.get(pkg!);
+        return jsonResponse(200, {
+          defaultLanguage: "en-US",
+          contactEmail: "support@example.test",
+          ...(website ? { contactWebsite: website } : {}),
+        });
+      }
+      if (!rest && init?.method === "DELETE") {
+        publisher.open.delete(`${pkg}/${edit}`);
+        return jsonResponse(204, {});
+      }
+      return jsonResponse(404, {});
+    }
     if (
       [
         "storage.googleapis.com",
@@ -297,6 +354,7 @@ export function fakePlay(
     privateStatus,
     publicStatus,
     publicFacts,
+    publisher,
     png,
     reject(count: number) {
       rejectNext = count;

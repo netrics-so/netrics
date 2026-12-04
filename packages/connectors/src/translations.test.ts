@@ -54,6 +54,7 @@ describe.each(FIRST_PARTY.map((manifest) => [manifest.id, manifest] as const))(
         // Resource domains (#987).
         [
           "app-store-connect",
+          "google-play",
           "google-search-console",
           "http-check",
           "vercel",

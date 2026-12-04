@@ -73389,6 +73389,26 @@
                       ],
                       "additionalProperties": false
                     }
+                  },
+                  "unlinkProject": {
+                    "type": "object",
+                    "properties": {
+                      "projectId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "resources": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "projectId",
+                      "resources"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -82042,6 +82062,13 @@
                                     "type": "string",
                                     "minLength": 1
                                   }
+                                },
+                                "missingOptionalScopes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
                                 }
                               },
                               "required": [
@@ -89437,6 +89464,13 @@
                                   ]
                                 },
                                 "grantedScopes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "missingOptionalScopes": {
                                   "type": "array",
                                   "items": {
                                     "type": "string",
@@ -108327,6 +108361,13 @@
                                     "minLength": 1
                                   }
                                 },
+                                "optionalScopes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
                                 "tokenLabel": {
                                   "type": "string",
                                   "minLength": 1
@@ -108692,6 +108733,13 @@
                                   ]
                                 },
                                 "grantedScopes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "missingOptionalScopes": {
                                   "type": "array",
                                   "items": {
                                     "type": "string",
@@ -109285,6 +109333,13 @@
                                       "type": "string",
                                       "minLength": 1
                                     }
+                                  },
+                                  "missingOptionalScopes": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    }
                                   }
                                 },
                                 "required": [
@@ -109726,6 +109781,13 @@
                                     ]
                                   },
                                   "grantedScopes": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    }
+                                  },
+                                  "missingOptionalScopes": {
                                     "type": "array",
                                     "items": {
                                       "type": "string",
@@ -110898,6 +110960,13 @@
                                     "type": "string",
                                     "minLength": 1
                                   }
+                                },
+                                "missingOptionalScopes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
                                 }
                               },
                               "required": [
@@ -111967,6 +112036,13 @@
                                   ]
                                 },
                                 "grantedScopes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "missingOptionalScopes": {
                                   "type": "array",
                                   "items": {
                                     "type": "string",
@@ -114198,6 +114274,13 @@
                                     ]
                                   },
                                   "grantedScopes": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    }
+                                  },
+                                  "missingOptionalScopes": {
                                     "type": "array",
                                     "items": {
                                       "type": "string",

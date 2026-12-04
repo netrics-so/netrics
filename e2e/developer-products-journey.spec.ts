@@ -72,17 +72,40 @@ async function install(
   workspaceId: string,
   template: "stores" | "developer",
   data: Record<string, unknown>,
-): Promise<string> {
+): Promise<{ requestId: string; dashboardId: string }> {
+  const requestId = randomUUID();
   const response = await page.request.post(
     `/v1/workspaces/${workspaceId}/dashboard-templates/${template}`,
     {
       headers: { origin: ORIGIN },
-      data: { requestId: randomUUID(), ...data },
+      data: { requestId, ...data },
       timeout: 90_000,
     },
   );
   expect(response.status(), await response.text()).toBe(200);
-  return ((await response.json()) as { dashboardId: string }).dashboardId;
+  const { dashboardId } = (await response.json()) as { dashboardId: string };
+  return { requestId, dashboardId };
+}
+
+/** The App Portfolio's products, each with its apps' ids. */
+async function storeProducts(
+  page: Page,
+  workspaceId: string,
+  requestId: string,
+) {
+  const response = await page.request.get(
+    `/v1/workspaces/${workspaceId}/dashboard-templates/stores/installs/${requestId}/products`,
+  );
+  expect(response.status(), await response.text()).toBe(200);
+  const { products } = (await response.json()) as {
+    products: { name: string; apps: { appId: string }[] }[];
+  };
+  return products
+    .map((product) => ({
+      name: product.name,
+      apps: product.apps.map((app) => app.appId).sort(),
+    }))
+    .sort((a, b) => a.apps.join().localeCompare(b.apps.join()));
 }
 
 /** The slide tabs of the live (not archived) dashboard named `name`. */
@@ -116,16 +139,21 @@ test("adds, renames and unlinks a product in one flow, slides included", async (
   });
   const { workspaceId } = await startWorkspace(page, locale);
   const connections = await seed(workspaceId);
-  await install(page, workspaceId, "stores", {
+  const stores = await install(page, workspaceId, "stores", {
     name: "App portfolio",
     connections: [connections.apple, connections.play],
     groups: [],
   });
-  const developerId = await install(page, workspaceId, "developer", {
-    name: "Developer portfolio",
-    connections: Object.values(connections),
-    links: [],
-  });
+  const { dashboardId: developerId } = await install(
+    page,
+    workspaceId,
+    "developer",
+    {
+      name: "Developer portfolio",
+      connections: Object.values(connections),
+      links: [],
+    },
+  );
   const screen = await pairScreen(page, workspaceId, {
     name: "Office TV",
     dashboardId: developerId,
@@ -166,6 +194,13 @@ test("adds, renames and unlinks a product in one flow, slides included", async (
     fill(p.outcome.store, { install: "App portfolio", product: "Focus" }),
     { timeout: 60_000 },
   );
+  // Ready, and nothing on the screens before the owner says so.
+  await expect(done).toContainText(
+    fill(p.outcome.copyReady, { install: "Developer portfolio" }),
+  );
+  expect(await screen()).toBe(developerId);
+  await expect(page.getByText(p.swapQuestion)).toBeVisible();
+  await page.getByRole("button", { name: p.swapConfirm, exact: true }).click();
   await expect(done).toContainText(
     fill(p.outcome.onScreens, { install: "Developer portfolio" }),
   );
@@ -203,9 +238,10 @@ test("adds, renames and unlinks a product in one flow, slides included", async (
   const renamed = page
     .getByRole("status")
     .filter({ hasText: p.outcome.linked });
+  await expect(page.getByText(p.swapQuestion)).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: p.swapConfirm, exact: true }).click();
   await expect(renamed).toContainText(
     fill(p.outcome.onScreens, { install: "Developer portfolio" }),
-    { timeout: 60_000 },
   );
   await expect(renamed).toContainText(
     fill(p.outcome.store, { install: "App portfolio", product: "Focus Pro" }),
@@ -213,6 +249,10 @@ test("adds, renames and unlinks a product in one flow, slides included", async (
   await expect(
     await slides(page, workspaceId, "Developer portfolio"),
   ).toHaveText([locale === "de" ? "Übersicht" : "Overview", "Focus Pro"]);
+  expect(await storeProducts(page, workspaceId, stores.requestId)).toEqual([
+    { name: "Focus Pro", apps: ["1001", "com.focus"] },
+  ]);
+  const showing = await screen();
 
   // Unlink it: its slide goes, the resources are free again.
   await page.goto(`/workspaces/${workspaceId}/dashboards/developer`);
@@ -228,11 +268,24 @@ test("adds, renames and unlinks a product in one flow, slides included", async (
     .getByRole("status")
     .filter({ hasText: p.outcome.linked });
   await expect(unlinked).toContainText(
-    fill(p.outcome.onScreens, { install: "Developer portfolio" }),
+    fill(p.outcome.storeUnlinked, { install: "App portfolio" }),
     { timeout: 60_000 },
   );
+  await expect(unlinked).toContainText(
+    fill(p.outcome.copyReady, { install: "Developer portfolio" }),
+  );
   await expect(page.getByText(p.none)).toBeVisible();
-  // Only the overview is left: one slide, no tab of the product.
-  const left = await slides(page, workspaceId, "Developer portfolio");
-  await expect(left.filter({ hasText: "Focus" })).toHaveCount(0);
+  // The App Portfolio's apps are their own products again.
+  expect(await storeProducts(page, workspaceId, stores.requestId)).toEqual([
+    { name: "Focus", apps: ["1001"] },
+    { name: "Focus", apps: ["com.focus"] },
+  ]);
+  // "Not now": the copies stay ready, the screen keeps what it shows, and
+  // each update is a link away.
+  await page.getByRole("button", { name: p.swapLater, exact: true }).click();
+  await expect(page.getByText(p.swapQuestion)).toHaveCount(0);
+  expect(await screen()).toBe(showing);
+  await expect(
+    unlinked.getByRole("link", { name: p.outcome.review }),
+  ).toHaveCount(2);
 });

@@ -242,6 +242,76 @@ export async function lookupSellerUrls(
   return sellers;
 }
 
+/** Apps whose support URL one discovery reads at most (one request each). */
+export const MAX_SUPPORT_URL_APPS = 25;
+const SUPPORT_URL_CONCURRENCY = 5;
+
+const versionsSchema = z.object({
+  included: z
+    .array(
+      z
+        .object({
+          type: z.string(),
+          attributes: z
+            .object({ supportUrl: z.string().nullish() })
+            .loose()
+            .nullish(),
+        })
+        .loose(),
+    )
+    .optional(),
+});
+
+/**
+ * The support URLs of apps (#987), from App Store Connect: per app, one
+ * request for its newest App Store version with its localizations' support
+ * URL, the first one named. Best effort: an app that answers an error is
+ * left out, and a key that may not read versions (403) stops the lookups.
+ * At most MAX_SUPPORT_URL_APPS apps, in the order given.
+ */
+export async function lookupSupportUrls(
+  client: {
+    getJson(
+      pathOrUrl: string,
+      query?: Record<string, string>,
+    ): Promise<unknown>;
+  },
+  appIds: readonly string[],
+): Promise<Map<string, string>> {
+  const urls = new Map<string, string>();
+  const ids = [...new Set(appIds)]
+    .filter((id) => /^\d+$/.test(id))
+    .slice(0, MAX_SUPPORT_URL_APPS);
+  let refused = false;
+  const read = async (id: string) => {
+    if (refused) return;
+    try {
+      const body = versionsSchema.parse(
+        await client.getJson(`/v1/apps/${id}/appStoreVersions`, {
+          limit: "1",
+          "fields[appStoreVersions]":
+            "versionString,appStoreVersionLocalizations",
+          include: "appStoreVersionLocalizations",
+          "fields[appStoreVersionLocalizations]": "supportUrl",
+          "limit[appStoreVersionLocalizations]": "50",
+        }),
+      );
+      const url = (body.included ?? [])
+        .filter((entry) => entry.type === "appStoreVersionLocalizations")
+        .map((entry) => entry.attributes?.supportUrl)
+        .find((value): value is string => typeof value === "string" && !!value);
+      if (url) urls.set(id, url);
+    } catch (error) {
+      if ((error as { status?: unknown }).status === 403) refused = true;
+    }
+  };
+  for (let start = 0; start < ids.length; start += SUPPORT_URL_CONCURRENCY)
+    await Promise.all(
+      ids.slice(start, start + SUPPORT_URL_CONCURRENCY).map((id) => read(id)),
+    );
+  return urls;
+}
+
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 function sniff(bytes: Uint8Array): ResourceIcon["contentType"] | null {

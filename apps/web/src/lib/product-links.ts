@@ -77,45 +77,89 @@ export function suggestedWebsite<T extends { name: string }>(
   return matches.length === 1 ? { ...matches[0]!, by: "name" } : null;
 }
 
+/** A domain and its parent domains of two labels or more. */
+function siteKeys(domain: string): string[] {
+  const labels = domain.split(".");
+  const keys: string[] = [];
+  for (let start = 0; start <= labels.length - 2; start += 1)
+    keys.push(labels.slice(start).join("."));
+  return keys;
+}
+
+const AMBIGUOUS = Symbol("ambiguous");
+/** Per source: its one resource, or ambiguous when it has several. */
+type BySource<T> = Map<string, T | typeof AMBIGUOUS>;
+function note<T extends LinkableResource>(into: BySource<T>, resource: T) {
+  const current = into.get(resource.source);
+  into.set(
+    resource.source,
+    current === undefined || current === resource ? resource : AMBIGUOUS,
+  );
+}
+function merge<T>(into: BySource<T>, from: BySource<T> | undefined) {
+  for (const [source, entry] of from ?? []) {
+    const current = into.get(source);
+    into.set(
+      source,
+      current === undefined || current === entry ? entry : AMBIGUOUS,
+    );
+  }
+}
+
 /**
  * Same-product suggestions (#783, #987): groups of resources from at least
  * two different sources, in the order their first resource comes. A group
  * of resources whose domains match comes first: each source's one resource
- * with that domain (a source with several is left out, as ambiguous). The
+ * on that site (a source with several is left out, as ambiguous). The
  * resources no domain group took are then grouped by the same name.
+ *
+ * Domains are indexed once, by each domain and by each parent domain, with
+ * one resource or "ambiguous" per source, so many apps on one seller
+ * domain cost one pass, not one comparison per pair.
  */
 export function linkSuggestions<T extends LinkableResource>(
   resources: readonly T[],
   locale: string,
 ): { resources: T[]; by: SuggestedBy }[] {
+  // On a domain exactly; below a domain (its subdomains).
+  const on = new Map<string, BySource<T>>(),
+    below = new Map<string, BySource<T>>();
+  const at = (index: Map<string, BySource<T>>, key: string) => {
+    let entry = index.get(key);
+    if (!entry) index.set(key, (entry = new Map()));
+    return entry;
+  };
+  for (const resource of resources)
+    for (const domain of resource.domains ?? []) {
+      note(at(on, domain), resource);
+      for (const parent of siteKeys(domain).slice(1))
+        note(at(below, parent), resource);
+    }
+  const position = new Map(
+    resources.map((resource, index) => [resource, index]),
+  );
   const groups: { resources: T[]; by: SuggestedBy }[] = [];
   const taken = new Set<string>();
   for (const resource of resources) {
     if (taken.has(resource.key) || !resource.domains?.length) continue;
-    const matching = resources.filter(
-      (other) =>
-        !taken.has(other.key) && domainsMatch(resource.domains, other.domains),
-    );
-    const bySource = new Map<string, T[]>();
-    for (const other of matching)
-      bySource.set(other.source, [
-        ...(bySource.get(other.source) ?? []),
-        other,
-      ]);
-    const group = [...bySource.values()]
-      .filter((members) => members.length === 1)
-      .map((members) => members[0]!);
-    if (
-      group.length > 1 &&
-      group.includes(resource) &&
-      new Set(group.map((member) => member.source)).size > 1
-    ) {
-      for (const member of group) taken.add(member.key);
-      groups.push({
-        resources: resources.filter((entry) => group.includes(entry)),
-        by: "domain",
-      });
+    // Every resource on the same site: on one of its domains or their
+    // parents, or below one of its domains.
+    const matching: BySource<T> = new Map();
+    for (const domain of resource.domains) {
+      for (const key of siteKeys(domain)) merge(matching, on.get(key));
+      merge(matching, below.get(domain));
     }
+    if (matching.get(resource.source) !== resource) continue;
+    const group = [...matching.values()].filter(
+      (entry): entry is T => entry !== AMBIGUOUS,
+    );
+    if (group.length < 2 || group.some((member) => taken.has(member.key)))
+      continue;
+    for (const member of group) taken.add(member.key);
+    groups.push({
+      resources: group.sort((a, b) => position.get(a)! - position.get(b)!),
+      by: "domain",
+    });
   }
   for (const group of sameNameSuggestions(
     resources.filter((resource) => !taken.has(resource.key)),
@@ -138,7 +182,9 @@ export function sameNameSuggestions<T extends LinkableResource>(
   for (const resource of resources) {
     const name = linkName(resource.name, locale);
     if (!name) continue;
-    byName.set(name, [...(byName.get(name) ?? []), resource]);
+    const group = byName.get(name);
+    if (group) group.push(resource);
+    else byName.set(name, [resource]);
   }
   return [...byName.values()].filter(
     (group) =>

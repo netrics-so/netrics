@@ -113,6 +113,13 @@ export function applyDeveloperLinks(
    * one is in none, as the owner sees it (readDeveloperProducts).
    */
   known?: ReadonlySet<string>,
+  /**
+   * The names the install seeded its projects table with (version 2,
+   * #913): a row still saying its seeded name is no override, and a rename
+   * leaves it so (the workspace name it follows is renamed), keeping later
+   * workspace renames reaching the slide.
+   */
+  seeded?: Readonly<Record<string, string>>,
 ): {
   changed: boolean;
   conflict: boolean;
@@ -124,16 +131,23 @@ export function applyDeveloperLinks(
     const project = projectOf(effectiveProduct(key, first, defaults).product);
     return project && (!known || known.has(project)) ? project : null;
   };
-  const renameRow = input.rename
-    ? projectRows.find(
-        (row) =>
-          text(row.product_id) === projectProduct(input.rename!.projectId),
-      )
+  const renameProduct = input.rename
+    ? projectProduct(input.rename.projectId)
+    : null;
+  const found = renameProduct
+    ? projectRows.find((row) => text(row.product_id) === renameProduct)
     : undefined;
+  // Only an override is renamed in the table.
+  const renameRow =
+    found && !(seeded && seeded[renameProduct!] === text(found.product_name))
+      ? found
+      : undefined;
   const linkDone = (link: DeveloperProductsRequest["link"][number]) =>
     projectNow(resourceKey(link)) === link.projectId;
+  // Done only once in no project: one in another project now was moved
+  // by someone else, which the owner has not seen (409).
   const unlinkDone = (unlink: DeveloperProductsRequest["unlink"][number]) =>
-    projectNow(resourceKey(unlink)) !== unlink.projectId;
+    projectNow(resourceKey(unlink)) === null;
   const renameDone =
     !renameRow || text(renameRow.product_name) === input.rename!.name;
   if (
@@ -428,6 +442,9 @@ export function createDeveloperProductService(deps: {
             if (keys.has(key)) reject("developer_link_invalid");
             keys.add(key);
           }
+          // What this change does to the workspace itself (a project made
+          // or renamed): checked against the snapshots like a table write.
+          let workspaceChanged = false;
           // The project made first, with the client's id: a retry finds it.
           if (input.create) {
             const inserted = await tx
@@ -439,6 +456,7 @@ export function createDeveloperProductService(deps: {
               })
               .onConflictDoNothing({ target: schema.projects.id })
               .returning({ id: schema.projects.id });
+            workspaceChanged ||= inserted.length > 0;
             if (inserted.length)
               await insertAuditEvent(tx, {
                 workspaceId: actor.workspaceId,
@@ -476,6 +494,7 @@ export function createDeveloperProductService(deps: {
             input.rename &&
             projects.get(input.rename.projectId) !== input.rename.name
           ) {
+            workspaceChanged = true;
             await tx
               .update(schema.projects)
               .set({ name: input.rename.name })
@@ -520,6 +539,17 @@ export function createDeveloperProductService(deps: {
           const sources = inputs.connections.filter((source) =>
             live.has(source.id),
           );
+          // Every resource of the project, for its unlink as a whole: as
+          // many as the owner saw (bounded by the workspace's row limit,
+          // not by a request's list).
+          const everyResource = input.unlinkProject
+            ? await installResources(
+                tx,
+                actor.workspaceId,
+                sources.map((source) => source.id),
+                resolved,
+              )
+            : [];
           if (keys.size) {
             const known = new Set(
               (
@@ -565,20 +595,56 @@ export function createDeveloperProductService(deps: {
             resolved,
             linksTable.rows,
           );
+          const knownProjects = new Set(projects.keys());
+          let unlink = input.unlink;
+          if (input.unlinkProject) {
+            const target = input.unlinkProject.projectId;
+            const first = firstRows(linksTable.rows);
+            const members = everyResource.filter((resource) => {
+              const project = projectOf(
+                effectiveProduct(
+                  resourceKey(resource),
+                  first,
+                  workspaceDefaults.links,
+                ).product,
+              );
+              return project === target && knownProjects.has(project);
+            });
+            // None left: done (a repeated request). Another count: the
+            // project changed since the owner saw it.
+            if (
+              members.length &&
+              members.length !== input.unlinkProject.resources
+            )
+              reject("developer_links_stale", 409);
+            unlink = [
+              ...unlink,
+              ...members
+                .filter((resource) => !keys.has(resourceKey(resource)))
+                .map((resource) => ({
+                  connectionId: resource.connectionId,
+                  resourceId: resource.resourceId,
+                  projectId: target,
+                })),
+            ];
+          }
           const change = applyDeveloperLinks(
             projectsTable.rows,
             linksTable.rows,
             workspaceDefaults.links,
-            input,
-            new Set(projects.keys()),
+            { ...input, unlink },
+            knownProjects,
+            inputs.seededNames,
           );
-          if (change.changed) {
+          if (change.changed || workspaceChanged) {
             if (
               input.tables.projects !== projectsTable.generationId ||
               input.tables.links !== linksTable.generationId ||
               change.conflict
             )
               reject("developer_links_stale", 409);
+          }
+          if (change.changed) {
             const data = createDataService(tx, now, policy, undefined, {
               batch: true,
             });
@@ -614,7 +680,7 @@ export function createDeveloperProductService(deps: {
               target: requestId,
               metadata: {
                 linked: input.link.length,
-                unlinked: input.unlink.length,
+                unlinked: unlink.length,
                 ...(input.create ? { created: input.create.projectId } : {}),
                 ...(input.rename ? { renamed: input.rename.projectId } : {}),
               },

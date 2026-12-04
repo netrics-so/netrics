@@ -80,17 +80,90 @@ export function productChange(
   return { link, unlink };
 }
 
-/** Every resource of a product, unlinked (the product's Unlink). */
+/**
+ * A product's Unlink: the whole project, with as many resources as the
+ * owner saw (the server unlinks every one of them, however many, and
+ * refuses another count).
+ */
 export function productUnlink(
   product: Product,
-): Pick<DeveloperProductsRequest, "unlink"> {
+): Pick<DeveloperProductsRequest, "unlinkProject"> {
   return {
-    unlink: product.resources.map(({ source, resource }) => ({
-      connectionId: source.connectionId,
-      resourceId: resource.id,
+    unlinkProject: {
       projectId: product.projectId,
-    })),
+      resources: product.resources.length,
+    },
   };
+}
+
+/** The form's value of a source with several members it leaves alone. */
+export const CURRENT_MEMBERS = "__current";
+
+/**
+ * What the add or change form decides (#879), from the sources the owner
+ * touched (`picks`, "" for none):
+ *
+ * - `chosen`: the sources the change sets, for productChange. Adding, every
+ *   source (its pick, else its suggestion, else none). Changing, only the
+ *   touched ones: an untouched source keeps all its members.
+ * - `resources`: what belongs to the product after it, per source: its
+ *   pick, or (changing) its current members, or (adding) the suggestion.
+ * - `value`: what each source's select shows.
+ */
+export function formSelection(input: {
+  read: DeveloperProducts;
+  /** The product being changed; null when adding. */
+  editing: Product | null;
+  picks: ReadonlyMap<string, string>;
+  suggestions: ReadonlyMap<string, { resource: Resource }>;
+}): {
+  chosen: Map<string, string | null>;
+  resources: { source: Source; resource: Resource }[];
+  value: Map<string, string>;
+} {
+  const chosen = new Map<string, string | null>(),
+    resources: { source: Source; resource: Resource }[] = [],
+    value = new Map<string, string>();
+  for (const source of input.read.sources) {
+    const id = source.connectionId;
+    const byId = (resourceId: string) =>
+      source.resources.find((resource) => resource.id === resourceId);
+    if (input.picks.has(id)) {
+      const pick = input.picks.get(id) || null;
+      chosen.set(id, pick);
+      value.set(id, pick ?? "");
+      const resource = pick ? byId(pick) : undefined;
+      if (resource) resources.push({ source, resource });
+      continue;
+    }
+    if (input.editing) {
+      const members = input.editing.resources.filter(
+        (entry) => entry.source.connectionId === id,
+      );
+      resources.push(...members);
+      value.set(
+        id,
+        members.length > 1 ? CURRENT_MEMBERS : (members[0]?.resource.id ?? ""),
+      );
+      continue;
+    }
+    const suggested = input.suggestions.get(id)?.resource ?? null;
+    chosen.set(id, suggested?.id ?? null);
+    value.set(id, suggested?.id ?? "");
+    if (suggested) resources.push({ source, resource: suggested });
+  }
+  return { chosen, resources, value };
+}
+
+/** The open form, or none once its product is gone (unlinked, a refresh). */
+export function activeForm<
+  F extends { kind: "add" } | { kind: string; projectId: string },
+>(form: F | null, products: readonly Pick<Product, "projectId">[]): F | null {
+  if (!form || form.kind === "add") return form;
+  const projectId = (form as { projectId: string }).projectId;
+  return products.some((product) => product.projectId === projectId)
+    ? form
+    : null;
 }
 
 /** The store apps among a product's resources, as the App Portfolio keys them. */
@@ -106,14 +179,34 @@ export function storeApps(
 }
 
 type StoreProduct = StoreTemplateProducts["products"][number];
-const appKey = (app: { connectionId: string; appId: string }) =>
-  `${app.connectionId}:${app.appId}`;
+type AppRef = { connectionId: string; appId: string };
+const appKey = (app: AppRef) => `${app.connectionId}:${app.appId}`;
+/** An app as a link request names it: its connection and id only. */
+const appRef = ({ connectionId, appId }: AppRef): AppRef => ({
+  connectionId,
+  appId,
+});
+/** An app no product groups: its product is its own key. */
+const alone = (product: StoreProduct) =>
+  product.apps.length === 1 && product.productId === appKey(product.apps[0]!);
+
+/** The apps among `apps` the install lists (its own), as request refs. */
+export function installApps(
+  products: StoreTemplateProducts,
+  apps: readonly AppRef[],
+): AppRef[] {
+  const known = new Set(
+    products.products.flatMap((product) => product.apps.map(appKey)),
+  );
+  return apps.filter((app) => known.has(appKey(app))).map(appRef);
+}
 
 /** The App Portfolio product that holds exactly these apps, if any. */
 export function storeProductOf(
   products: StoreTemplateProducts,
-  apps: readonly { connectionId: string; appId: string }[],
+  apps: readonly AppRef[],
 ): StoreProduct | null {
+  if (!apps.length) return null;
   const wanted = new Set(apps.map(appKey));
   return (
     products.products.find(
@@ -124,28 +217,54 @@ export function storeProductOf(
   );
 }
 
+/** What a product change does in one App Portfolio install. */
+export interface StoreChange {
+  /** The link request; null when the install already holds the change. */
+  request: StoreTemplateLinksInput | null;
+  /** The product the apps are now; null when they were unlinked. */
+  productId: string | null;
+  /** Products the apps left, whose slides the change may remove. */
+  dissolved: string[];
+}
+
 /**
- * The App Portfolio change that makes `apps` one product named `name`
- * (#879): none when a product already holds exactly them under that name;
- * a rename when it holds them under another; else a new product of them
- * (with the client's id, so a retry links the same product). Only the
- * install's apps count; null when it has none of them.
+ * The App Portfolio's side of a product change (#879): the product's apps
+ * there before (`before`) and after (`after`), each the install's own
+ * only. Unlinking all of them unlinks the product that held them; the same
+ * apps under another name rename it; other apps make a new product of
+ * them (the client's id, so a retry links the same product), and the old
+ * group is unlinked when apps of it stay behind, so no two products of one
+ * name are left. Apps are sent as `{connectionId, appId}`. Null when the
+ * install has none of them, or nothing to do safely.
  */
-export function storeLinkChange(
+export function storeProductChange(
   products: StoreTemplateProducts,
-  apps: readonly { connectionId: string; appId: string }[],
+  before: readonly AppRef[],
+  after: readonly AppRef[],
   name: string,
   productId: string,
-): { request: StoreTemplateLinksInput | null; productId: string } | null {
-  const known = new Set(
-    products.products.flatMap((product) => product.apps.map(appKey)),
-  );
-  const own = apps.filter((app) => known.has(appKey(app)));
-  if (!own.length) return null;
-  const current = storeProductOf(products, own);
-  if (current && (current.productId.startsWith("product:") || own.length > 1))
+): StoreChange | null {
+  const prev = installApps(products, before),
+    next = installApps(products, after);
+  if (!prev.length && !next.length) return null;
+  const found = storeProductOf(products, prev);
+  const old = found && !alone(found) ? found : null;
+  if (!next.length)
+    return old
+      ? {
+          request: {
+            tables: products.tables,
+            unlink: [{ productId: old.productId, apps: old.apps.map(appRef) }],
+          },
+          productId: null,
+          dissolved: [old.productId],
+        }
+      : null;
+  const current = storeProductOf(products, next);
+  if (current && !alone(current))
     return {
       productId: current.productId,
+      dissolved: [],
       request:
         current.name === name
           ? null
@@ -156,52 +275,74 @@ export function storeLinkChange(
               ],
             },
     };
+  const moving = new Set(next.map(appKey));
+  const leftBehind =
+    old && old.apps.some((app) => !moving.has(appKey(app))) ? old : null;
   return {
     productId,
+    dissolved: [
+      ...new Set([
+        ...products.products
+          .filter((product) =>
+            product.apps.some((app) => moving.has(appKey(app))),
+          )
+          .map((product) => product.productId),
+        ...(old ? [old.productId] : []),
+      ]),
+    ],
     request: {
       tables: products.tables,
-      link: [{ productId, name, apps: own }],
+      link: [{ productId, name, apps: next }],
+      ...(leftBehind
+        ? {
+            unlink: [
+              {
+                productId: leftBehind.productId,
+                apps: leftBehind.apps.map(appRef),
+              },
+            ],
+          }
+        : {}),
     },
-  };
-}
-
-/**
- * The App Portfolio change that undoes a product's link (#879): the
- * product holding exactly its apps, unlinked with the apps as seen; null
- * when no linked product holds exactly them.
- */
-export function storeUnlinkChange(
-  products: StoreTemplateProducts,
-  apps: readonly { connectionId: string; appId: string }[],
-): StoreTemplateLinksInput | null {
-  const current = apps.length ? storeProductOf(products, apps) : null;
-  if (
-    !current ||
-    (current.apps.length === 1 &&
-      current.productId === appKey(current.apps[0]!))
-  )
-    return null;
-  return {
-    tables: products.tables,
-    unlink: [{ productId: current.productId, apps: current.apps }],
   };
 }
 
 /** The App Portfolio rename that follows a product's (#879). */
 export function storeRenameChange(
   products: StoreTemplateProducts,
-  apps: readonly { connectionId: string; appId: string }[],
+  apps: readonly AppRef[],
   name: string,
 ): StoreTemplateLinksInput | null {
-  const current = apps.length ? storeProductOf(products, apps) : null;
-  if (!current || current.name === name) return null;
-  if (
-    current.apps.length === 1 &&
-    current.productId === appKey(current.apps[0]!)
-  )
-    return null;
+  const current = storeProductOf(products, installApps(products, apps));
+  if (!current || alone(current) || current.name === name) return null;
   return {
     tables: products.tables,
     rename: [{ productId: current.productId, from: current.name, name }],
   };
+}
+
+type Website = { connectionId: string; projectId: string };
+/**
+ * The App Portfolio product's website after a change (#879): the website
+ * picked in the form; none when the form's website was taken away and the
+ * product still had it; undefined (left alone) when the form never
+ * managed the product's website, or it already is so.
+ */
+export function storeWebsiteChange(
+  product: Pick<StoreProduct, "website">,
+  before: Website | null,
+  after: Website | null,
+  known: (website: Website) => boolean,
+): Website | null | undefined {
+  const same = (a: Website | null, b: Website | null) =>
+    a?.connectionId === b?.connectionId && a?.projectId === b?.projectId;
+  const now = product.website
+    ? {
+        connectionId: product.website.connectionId,
+        projectId: product.website.projectId,
+      }
+    : null;
+  if (after) return known(after) && !same(now, after) ? after : undefined;
+  if (before && same(now, before)) return null;
+  return undefined;
 }
