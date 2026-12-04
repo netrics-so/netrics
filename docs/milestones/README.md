@@ -100,11 +100,11 @@ distribution runs the signed images.
                                     └── 10 Apple Ads
                                         └── 11 reusable data models and dashboard filtering
                                             ├── 11.2 app slides on TV
+                                            ├── 13.3 data to dashboards
                                             ├── 12 community connectors
                                             └── 13 custom API (needs only the dataset contract of 11)
                                                 ├── 13.1 developer sources (also after 11.2)
                                                 │   └── 13.2 quick setup and live TV
-                                                │       └── 13.3 data to dashboards (also after 11)
                                                 └── 14 alerts
                                                     └── 15 collaboration
                                                         └── 16 SaaS control plane
