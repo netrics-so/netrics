@@ -345,6 +345,15 @@ jobs:
             test "$value" = 45 || { echo "$service: $value"; exit 1; }
           done
           docker compose up -d
+          # The changed .env recreates the services: wait for them as the
+          # install step does, so the steps after this one find them up.
+          for i in $(seq 1 60); do
+            state=$(docker compose ps --format '{{.Service}}={{.Health}}' | tr '\n' ' ')
+            case "$state" in *api=healthy*web=healthy*) break ;; esac
+            sleep 3
+          done
+          state=$(docker compose ps --format '{{.Service}}={{.Health}}' | tr '\n' ' ')
+          case "$state" in *api=healthy*web=healthy*) ;; *) echo "not healthy: $state"; exit 1 ;; esac
           test "$(docker compose exec -T worker printenv NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES)" = 45
           test "$(docker compose ps -a --format '{{.Service}}={{.State}}={{.ExitCode}}' migrate)" = migrate=exited=0
           test "$(docker compose ps --format '{{.Service}}={{.State}}' worker)" = worker=running
