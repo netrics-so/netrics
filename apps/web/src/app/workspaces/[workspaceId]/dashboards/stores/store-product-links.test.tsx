@@ -54,6 +54,7 @@ const products: StoreTemplateProducts = {
   ],
   websites: [],
   tables: { products: PRODUCTS_TABLE, mapping: MAPPING_TABLE },
+  domains: {},
 };
 const accounts = new Map([
   [APPLE, "Apple team"],

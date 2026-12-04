@@ -19,6 +19,13 @@ export const apiErrorsDe: Catalog<typeof apiErrorsEn> = {
       "Jede App darf nur zu einem verknüpften Produkt gehören.",
     store_links_stale:
       "Die Produkt-Verknüpfungen wurden inzwischen geändert. Lade die Seite neu und verknüpfe erneut.",
+    developer_links_stale:
+      "Die Produkte wurden inzwischen geändert. Prüfe sie so, wie sie jetzt sind, und speichere erneut.",
+    developer_resource_unknown:
+      "Wähle eine Ressource aus einer der Quellen dieses Dashboards.",
+    developer_link_invalid: "Jede Ressource kann nur einmal gewählt werden.",
+    project_id_taken:
+      "Dieses Projekt konnte nicht angelegt werden. Versuche es erneut.",
     store_update_draft_changed:
       "Es wurde bearbeitet, nachdem du das Veröffentlichen bestätigt hast, und deshalb nicht veröffentlicht. Veröffentliche alle erneut, um die Änderungen zu prüfen.",
     store_update_draft_stale:

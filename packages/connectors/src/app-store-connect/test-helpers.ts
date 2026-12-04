@@ -83,6 +83,11 @@ export interface FakeAppStoreConnectOptions {
   }>;
   /** X-Rate-Limit user-hour-rem on every answer (default 3000). */
   remaining?: number;
+  /**
+   * How the public App Store lookup answers (#987): a body per request.
+   * Without it, a lookup request is refused like any unknown host.
+   */
+  lookup?: (url: URL) => unknown;
 }
 
 export interface FakeAppStoreConnect {
@@ -91,6 +96,8 @@ export interface FakeAppStoreConnect {
   requests: Array<{ url: URL; init: ConnectorFetchInit | undefined }>;
   /** Bodies of POST /v1/analyticsReportRequests. */
   created: unknown[];
+  /** Requests to the public App Store lookup, kept apart from the API's. */
+  lookups: URL[];
 }
 
 export function fixture(name: string): unknown {
@@ -313,8 +320,15 @@ export function createFakeAppStoreConnect(
     );
   };
 
+  const lookups: URL[] = [];
   const fetch: ConnectorRuntime["fetch"] = async (raw, init) => {
     const url = new URL(raw);
+    if (url.hostname === "itunes.apple.com") {
+      lookups.push(url);
+      if (!options.lookup || init?.headers?.authorization !== undefined)
+        throw new Error(`fake App Store lookup refuses ${raw}`);
+      return jsonResponse(200, options.lookup(url));
+    }
     requests.push({ url, init });
     if (url.protocol === "https:" && url.hostname === SEGMENT_HOST) {
       // S3 answers a presigned link without any Authorization header.
@@ -355,6 +369,7 @@ export function createFakeAppStoreConnect(
   return {
     requests,
     created,
+    lookups,
     fetch,
     runtime: { signal: new AbortController().signal, fetch },
   };

@@ -58,6 +58,19 @@ const projectSchema = z.object({
     .object({ enabledAt: z.number().optional() })
     .loose()
     .nullish(),
+  // The domains the project answers on (#987): the production target's
+  // aliases, and the project's assigned domains. Read leniently: an entry
+  // of another shape is skipped, never a failed listing.
+  targets: z
+    .object({
+      production: z
+        .object({ alias: z.array(z.unknown()).nullish() })
+        .loose()
+        .nullish(),
+    })
+    .loose()
+    .nullish(),
+  alias: z.array(z.unknown()).nullish(),
 });
 const projectsPageSchema = z.object({
   projects: z.array(projectSchema.loose()),
@@ -73,6 +86,30 @@ export interface VercelProject {
   accountId: string;
   /** Web Analytics is enabled: its datasets can be read. */
   analytics: boolean;
+  /**
+   * The project's domains as the listing names them (#987): the production
+   * target's aliases, then the assigned domains (generated `*.vercel.app`
+   * hosts included). Empty when the listing names none; absent where a
+   * project is known without the listing (a sync's stored projects).
+   */
+  domains?: string[];
+}
+
+/** The host names of a listed project's aliases and assigned domains. */
+function projectDomains(project: z.infer<typeof projectSchema>): string[] {
+  const names: string[] = [];
+  for (const entry of project.targets?.production?.alias ?? [])
+    if (typeof entry === "string") names.push(entry);
+  for (const entry of project.alias ?? []) {
+    const domain =
+      typeof entry === "string"
+        ? entry
+        : entry && typeof entry === "object" && "domain" in entry
+          ? (entry as { domain: unknown }).domain
+          : undefined;
+    if (typeof domain === "string") names.push(domain);
+  }
+  return [...new Set(names)];
 }
 
 /**
@@ -105,6 +142,7 @@ export async function projectsPage(
       name: project.name,
       accountId: project.accountId,
       analytics: typeof project.webAnalytics?.enabledAt === "number",
+      domains: projectDomains(project),
     })),
     next,
   };

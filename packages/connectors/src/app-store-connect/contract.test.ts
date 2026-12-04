@@ -186,6 +186,47 @@ describe("discovery", () => {
     }
   });
 
+  it("names each listed app's seller website as its domain (#987)", async () => {
+    const api = fake({ lookup: () => fixture("itunes-lookup-sellers") });
+    const resources = await connector().discover(
+      context({ ratingStorefront: "de" }),
+      api.runtime,
+    );
+    for (const resource of resources)
+      expect(resourceSchema.safeParse(resource).success).toBe(true);
+    expect(
+      Object.fromEntries(
+        resources.map((resource) => [resource.id, resource.domains]),
+      ),
+    ).toEqual({
+      // The seller URL's host; an app without one (or with no URL there),
+      // or not in the lookup, has no domains field: unknown.
+      "1000000001": ["www.fieldnotes.example"],
+      "1000000002": undefined,
+      "1000000003": undefined,
+      "1000000004": undefined,
+    });
+    // One batch, in the rating storefront, without the key.
+    expect(api.lookups).toHaveLength(1);
+    expect(api.lookups[0]!.searchParams.get("id")!.split(",").sort()).toEqual([
+      "1000000001",
+      "1000000002",
+      "1000000003",
+      "1000000004",
+    ]);
+    expect(api.lookups[0]!.searchParams.get("country")).toBe("de");
+  });
+
+  it("still lists the apps when the seller lookup fails (#987)", async () => {
+    const api = fake();
+    const resources = await connector().discover(context(), api.runtime);
+    expect(resources).toHaveLength(4);
+    expect(resources.every((resource) => resource.domains === undefined)).toBe(
+      true,
+    );
+    expect(api.lookups).toHaveLength(1);
+  });
+
   it("lists only the apps of the team whose key signed the token", async () => {
     const teamB: FakeTeam = {
       tokens: [OTHER_TOKEN],

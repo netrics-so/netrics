@@ -63,6 +63,8 @@ const lookupSchema = z.object({
         wrapperType: z.string().optional(),
         artworkUrl512: z.string().optional(),
         artworkUrl100: z.string().optional(),
+        // The developer's website, as the store listing links it (#987).
+        sellerUrl: z.string().optional(),
       })
       .loose(),
   ),
@@ -200,6 +202,44 @@ export async function lookupArtwork(
     }
   }
   return artwork;
+}
+
+/**
+ * The seller websites of apps (#987), from the public lookup in one
+ * storefront: Apple ID → the listing's seller URL. Apps the storefront does
+ * not list (unreleased, not sold there) and apps without a seller URL are
+ * left out. At most MAX_LOOKUP_REQUESTS requests; a failed request throws.
+ */
+export async function lookupSellerUrls(
+  fetch: AscFetch,
+  appIds: readonly string[],
+  country?: string,
+): Promise<Map<string, string>> {
+  const ids = [...new Set(appIds)].filter((id) => /^\d+$/.test(id));
+  const sellers = new Map<string, string>();
+  let requests = 0;
+  for (const batch of chunks(ids, LOOKUP_BATCH_SIZE)) {
+    if (requests >= MAX_LOOKUP_REQUESTS) break;
+    requests += 1;
+    const url = new URL(ITUNES_LOOKUP_URL);
+    url.searchParams.set("id", batch.join(","));
+    url.searchParams.set("entity", "software");
+    if (country) url.searchParams.set("country", country.toLowerCase());
+    const response = await fetch(url.toString(), {
+      method: "GET",
+      headers: { accept: "application/json" },
+    });
+    if (response.status !== 200)
+      throw new Error(`The App Store lookup answered ${response.status}.`);
+    const body = lookupSchema.parse(response.json());
+    const wanted = new Set(batch);
+    for (const result of body.results) {
+      const id = result.trackId === undefined ? "" : String(result.trackId);
+      if (wanted.has(id) && result.sellerUrl && !sellers.has(id))
+        sellers.set(id, result.sellerUrl);
+    }
+  }
+  return sellers;
 }
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];

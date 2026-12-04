@@ -45,7 +45,9 @@ import { satisfiesRange } from "./semver.js";
 // 0.2.24: the optional manifest field configOptions and the optional
 // Connector.configOptions capability: a config field chosen in a picker
 // from choices listed per resource (#891).
-export const SDK_VERSION = "0.2.24";
+// 0.2.25: optional Resource.domains, the web domains a discovered resource
+// answers on or names as its own (#987).
+export const SDK_VERSION = "0.2.25";
 
 /**
  * Validates a manifest against the contract schema and verifies that its

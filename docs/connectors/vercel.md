@@ -266,3 +266,14 @@ next re-read). Deletions are found by comparing with the deployments the
 previous sync read in the re-read days, which its final cursor carries: a
 backfill that starts without it, or a project with more than 2,000
 deployments in two days, removes nothing.
+
+## Domains (#987)
+
+Discovery stores each project's domains with it: the production target's
+aliases (`targets.production.alias`) and the project's assigned domains
+(`alias[].domain`) from the same project listing, so no extra request is
+made. The generated `*.vercel.app` hosts are kept too; they only match
+their own subdomains. The domains suggest which app, health check and Search
+Console property belong to the same product (App Portfolio link step and the
+Developer Portfolio's "Add a product"); a suggestion is never a link by
+itself. A project the listing names no domain of has none.

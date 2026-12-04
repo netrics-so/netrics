@@ -112,14 +112,14 @@ const isTemplateConnector = (id: string): id is DeveloperTemplateConnector =>
  * Railway service or environment): the rule the resource catalog and
  * connectionHasResource use.
  */
-const RESOURCE_KIND = sql`not exists (
+export const RESOURCE_KIND = sql`not exists (
   select 1 from metric_definitions m
   where m.connector_id = c.connector_id
     and r.kind <> 'resource'
     and m.dimensions ? r.kind
 )`;
 /** A resource the connection's selection keeps (resources.ts), as syncs do. */
-const SELECTED = resourceIsSelected(
+export const SELECTED = resourceIsSelected(
   sql`c.config`,
   sql`c.connector_id`,
   sql`r.resource_id`,

@@ -37,7 +37,7 @@ import {
   storeTemplateUpdateSchema,
   type StoreTemplateProducts,
   type StoreTemplateProductsRequest,
-  type StoreTemplateLinksRequest,
+  type StoreTemplateLinksInput,
   type StoreTemplatePublishResult,
   type StoreTemplateScope,
   type StoreTemplateScopeRequest,
@@ -50,6 +50,10 @@ import {
   type StoreTemplateResult,
   developerTemplateOptionsSchema,
   developerTemplateRequestSchema,
+  developerProductsRequestSchema,
+  developerProductsSchema,
+  type DeveloperProducts,
+  type DeveloperProductsRequest,
   developerTemplateResultSchema,
   type DeveloperTemplateOptions,
   type DeveloperTemplateRequest,
@@ -1922,6 +1926,47 @@ export function installDeveloperTemplate(
     developerTemplateRequestSchema.parse(input),
   );
 }
+/** A Developer Portfolio install's products (#879), on the server. */
+export function readDeveloperProducts(
+  forwarded: Headers,
+  workspaceId: string,
+  requestId: string,
+): Promise<DeveloperProducts> {
+  return serverGet(
+    developerProductsSchema,
+    forwarded,
+    `${storesPath(workspaceId, "developer")}/installs/${requestId}/products`,
+  );
+}
+/** A Developer Portfolio install's products (#879), from the browser. */
+export function getDeveloperProducts(
+  workspaceId: string,
+  requestId: string,
+): Promise<DeveloperProducts> {
+  return browserSend(
+    developerProductsSchema,
+    "GET",
+    `${storesPath(workspaceId, "developer")}/installs/${requestId}/products`,
+  );
+}
+/**
+ * Adds, changes, renames or unlinks a product of a Developer Portfolio
+ * install (#879); 409 developer_links_stale when its tables changed since
+ * they were read. Answers the products.
+ */
+export function changeDeveloperProducts(
+  workspaceId: string,
+  requestId: string,
+  body: Partial<Pick<DeveloperProductsRequest, "link" | "unlink">> &
+    Omit<DeveloperProductsRequest, "link" | "unlink">,
+): Promise<DeveloperProducts> {
+  return browserSend(
+    developerProductsSchema,
+    "PUT",
+    `${storesPath(workspaceId, "developer")}/installs/${requestId}/products`,
+    developerProductsRequestSchema.parse(body),
+  );
+}
 /** The store connections and their apps a template can use (server). */
 export function readStoreTemplateOptions(
   forwarded: Headers,
@@ -2041,7 +2086,7 @@ export function changeStoreTemplateScope(
 export function linkStoreTemplateProducts(
   workspaceId: string,
   requestId: string,
-  body: StoreTemplateLinksRequest,
+  body: StoreTemplateLinksInput,
 ): Promise<StoreTemplateProducts> {
   return browserSend(
     storeTemplateProductsSchema,

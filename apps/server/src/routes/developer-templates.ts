@@ -1,13 +1,17 @@
+import { z } from "zod";
 import { rethrowWorkspaceGone, type Database } from "@netrics/database";
 import type { FastifyInstance } from "fastify";
 import { can, DataProcessingError, type DataPolicy } from "@netrics/domain";
 import type { ConnectorRegistry } from "@netrics/connector-runtime";
 import {
+  developerProductsRequestSchema,
+  developerProductsSchema,
   developerTemplateOptionsSchema,
   developerTemplateRequestSchema,
   developerTemplateResultSchema,
 } from "@netrics/contracts";
 import type { AuthService } from "../auth/index.js";
+import { createDeveloperProductService } from "../dashboards/developer-template-products.js";
 import { createDeveloperTemplateService } from "../dashboards/developer-template-service.js";
 import { createDeveloperTemplateUpdateService } from "../dashboards/developer-template-updates.js";
 import type { StoreTemplateDefinition } from "../dashboards/store-template.js";
@@ -30,6 +34,8 @@ import {
  * preparation carries holds at most 9,999 entries (the expression
  * engine's JSON limit).
  */
+const installParamsSchema = z.object({ requestId: z.uuid() });
+
 const LOOKUP_LIMITS =
   "developer_default_links_limit: a connection has more selected resources in its project than one default lookup holds (9,999); developer_project_names_limit: a connection's resources are linked to more projects than one name lookup holds (9,999)";
 
@@ -46,7 +52,8 @@ export function registerDeveloperTemplateRoutes(
   },
 ) {
   const service = createDeveloperTemplateService(deps),
-    updates = createDeveloperTemplateUpdateService(deps);
+    updates = createDeveloperTemplateUpdateService(deps),
+    products = createDeveloperProductService(deps);
   const failed = (error: unknown) =>
     [
       error instanceof DataServiceError
@@ -126,6 +133,81 @@ export function registerDeveloperTemplateRoutes(
             reply.header("cache-control", "no-store");
             return developerTemplateResultSchema.parse(
               await service.install(access, input),
+            );
+          } catch (error) {
+            rethrowWorkspaceGone(error);
+            return sendError(reply, ...failed(error));
+          }
+        },
+      );
+      scope.get(
+        `${path}/installs/:requestId/products`,
+        {
+          schema: routeSchema({
+            summary:
+              "Read a Developer Portfolio install's products: its sources' resources and the projects they belong to",
+            tags: ["dashboards"],
+            response: developerProductsSchema,
+            errors: [403, 404, 409, 413, 503],
+          }),
+        },
+        async (request, reply) => {
+          const access = await resolveAccess(deps.db, request, reply);
+          if (!access) return;
+          if (!can(access.role, "data:edit"))
+            return sendError(reply, 403, "forbidden");
+          const params = installParamsSchema.safeParse(request.params);
+          if (!params.success)
+            return sendError(reply, 404, "developer_template_not_found");
+          try {
+            reply.header("cache-control", "no-store");
+            return developerProductsSchema.parse(
+              await products.read(access, params.data.requestId),
+            );
+          } catch (error) {
+            rethrowWorkspaceGone(error);
+            return sendError(reply, ...failed(error));
+          }
+        },
+      );
+      scope.put(
+        `${path}/installs/:requestId/products`,
+        {
+          schema: routeSchema({
+            summary:
+              "Add, change, rename or unlink a product of a Developer Portfolio install in its projects and links tables, and read the products",
+            tags: ["dashboards"],
+            body: developerProductsRequestSchema,
+            response: developerProductsSchema,
+            errors: [400, 403, 404, 409, 413, 503],
+            errorDescriptions: {
+              409: "developer_links_stale: a table changed since the products were read, or a resource is no longer in the project it was seen in; project_id_taken: the new project's id is in use",
+            },
+          }),
+        },
+        async (request, reply) => {
+          const access = await resolveAccess(deps.db, request, reply);
+          if (!access) return;
+          if (!can(access.role, "data:edit"))
+            return sendError(reply, 403, "forbidden");
+          const params = installParamsSchema.safeParse(request.params);
+          if (!params.success)
+            return sendError(reply, 404, "developer_template_not_found");
+          const input = parseBody(
+            developerProductsRequestSchema,
+            request,
+            reply,
+          );
+          if (!input) return;
+          if (
+            (input.create && !can(access.role, "projects:create")) ||
+            (input.rename && !can(access.role, "projects:rename"))
+          )
+            return sendError(reply, 403, "forbidden");
+          try {
+            reply.header("cache-control", "no-store");
+            return developerProductsSchema.parse(
+              await products.change(access, params.data.requestId, input),
             );
           } catch (error) {
             rethrowWorkspaceGone(error);

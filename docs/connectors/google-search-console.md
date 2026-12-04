@@ -147,3 +147,10 @@ day adds 0 to both sums.
 
 The connector only talks to `searchconsole.googleapis.com`. Token refresh and
 revocation are done by the netrics server, not by connector code.
+
+## Domains (#987)
+
+Discovery stores each property's domain: a domain property's name
+(`sc-domain:example.com` → `example.com`) and a URL prefix property's host.
+It suggests which app, website and health check belong to the same
+product; a suggestion is never a link by itself.

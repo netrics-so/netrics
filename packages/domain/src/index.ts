@@ -4,6 +4,7 @@ export * from "./metrics.js";
 export * from "./currency.js";
 export * from "./decimal-amount.js";
 export * from "./resource.js";
+export * from "./resource-domains.js";
 export * from "./exchange-rates.js";
 export * from "./studio-layout.js";
 export * from "./compare.js";

@@ -174,6 +174,7 @@ export function StoreProductIdentity({
     website.projects.map((project) => ({
       name: project.name,
       value: `${website.connectionId}|${project.id}`,
+      domains: data.domains[`${website.connectionId}:${project.id}`] ?? [],
     })),
   );
   // Apps without an icon although one can be fetched: the fetch at
@@ -202,8 +203,14 @@ export function StoreProductIdentity({
       ) : null}
       {data.products.map((product, index) => {
         const choice = choiceOf(product);
-        // A project named like the product, one click to choose (#783).
-        const suggestion = suggestedWebsite(product.name, projects, locale);
+        // A project on the apps' seller website, else named like the
+        // product, one click to choose (#783, #987).
+        const suggestion = suggestedWebsite(product.name, projects, locale, {
+          product: product.apps.flatMap(
+            (app) => data.domains[`${app.connectionId}:${app.appId}`] ?? [],
+          ),
+          of: (project) => project.domains,
+        });
         const projectKnown =
           !choice.website ||
           data.websites.some((website) =>
@@ -325,7 +332,12 @@ export function StoreProductIdentity({
               </select>
               {suggestion && !choice.website && !product.notEditable ? (
                 <p className="help">
-                  {t("websiteSuggested", { name: suggestion.name })}{" "}
+                  {t(
+                    suggestion.by === "domain"
+                      ? "websiteSuggestedDomain"
+                      : "websiteSuggested",
+                    { name: suggestion.name },
+                  )}{" "}
                   <button
                     type="button"
                     className="link-button"

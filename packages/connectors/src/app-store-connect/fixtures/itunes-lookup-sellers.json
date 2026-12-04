@@ -1,0 +1,31 @@
+{
+  "resultCount": 3,
+  "results": [
+    {
+      "wrapperType": "software",
+      "kind": "software",
+      "trackId": 1000000001,
+      "trackName": "Example Field Notes",
+      "bundleId": "com.example.fieldnotes",
+      "sellerName": "Example Ltd",
+      "sellerUrl": "https://www.fieldnotes.example/support"
+    },
+    {
+      "wrapperType": "software",
+      "kind": "software",
+      "trackId": 1000000002,
+      "trackName": "Example Ledger",
+      "bundleId": "com.example.ledger",
+      "sellerName": "Example Ltd"
+    },
+    {
+      "wrapperType": "software",
+      "kind": "software",
+      "trackId": 1000000003,
+      "trackName": "Example Atlas",
+      "bundleId": "com.example.atlas",
+      "sellerName": "Example Ltd",
+      "sellerUrl": "not a url"
+    }
+  ]
+}

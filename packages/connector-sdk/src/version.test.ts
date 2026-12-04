@@ -56,8 +56,8 @@ describe("assertManifestCompatible", () => {
     ).toThrow();
   });
 
-  it("keeps loading connectors written for SDK ^0.2.0 to ^0.2.24", () => {
-    expect(SDK_VERSION).toBe("0.2.24");
+  it("keeps loading connectors written for SDK ^0.2.0 to ^0.2.25", () => {
+    expect(SDK_VERSION).toBe("0.2.25");
     for (const sdkVersion of [
       "^0.2.0",
       "^0.2.1",
@@ -84,6 +84,7 @@ describe("assertManifestCompatible", () => {
       "^0.2.22",
       "^0.2.23",
       "^0.2.24",
+      "^0.2.25",
     ]) {
       expect(
         assertManifestCompatible({ ...validManifest(), sdkVersion }).id,

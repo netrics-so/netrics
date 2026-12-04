@@ -51,14 +51,19 @@ describe.each(FIRST_PARTY.map((manifest) => [manifest.id, manifest] as const))(
   (_id, manifest) => {
     it("validate against the SDK version required by their capabilities", () => {
       expect(manifest.sdkVersion).toBe(
-        // A config field chosen in a picker (#891).
-        manifest.configOptions?.length
-          ? "^0.2.24"
-          : // Skipped results and a body failure's status (#898).
-            manifest.id === "http-check"
-            ? "^0.2.23"
+        // Resource domains (#987).
+        [
+          "app-store-connect",
+          "google-search-console",
+          "http-check",
+          "vercel",
+        ].includes(manifest.id)
+          ? "^0.2.25"
+          : // A config field chosen in a picker (#891).
+            manifest.configOptions?.length
+            ? "^0.2.24"
             : // SyncRequest.previousCursor (#893, #914, #925).
-              ["hetzner-cloud", "vercel"].includes(manifest.id)
+              ["hetzner-cloud"].includes(manifest.id)
               ? "^0.2.22"
               : manifest.configuredHosts?.some((entry) =>
                     entry.includes("[]"),

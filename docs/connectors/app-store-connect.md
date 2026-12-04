@@ -708,3 +708,23 @@ the egress check applies to every redirect too). Token signing is done by
 the netrics server, not by connector code; the App Store Connect token is
 never sent to the bucket, the lookup or the CDN. The one-time analytics
 step runs on the server, also only against `api.appstoreconnect.apple.com`.
+
+## Domains (#987)
+
+Discovery looks the apps up once more in the public App Store lookup
+(`itunes.apple.com/lookup`, in batches of 50, in the rating storefront,
+without the key) and stores the host of each app's **seller URL** as its
+domain. The domain suggests the app's website, health check and Search
+Console property (App Portfolio link step and the Developer Portfolio's
+"Add a product"); a suggestion is never a link by itself.
+
+- An app the storefront does not list (unreleased, not sold there), or
+  listed without a seller URL, has no domain; suggestions then fall back to
+  the app's name.
+- A failed lookup leaves the stored domains as they were and never fails
+  discovery.
+- The App Store Connect **support URL** (on the app's App Store version
+  localizations) is not read: it needs one request per app and version,
+  and the seller URL already names the developer's site.
+- A seller URL on a shared host (an App Store or Google Play page, a code
+  host or social profile) is not stored: it says nothing about the product.

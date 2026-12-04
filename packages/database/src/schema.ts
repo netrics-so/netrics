@@ -722,6 +722,10 @@ export const connectionResources = pgTable(
     discoveredAt: timestamp("discovered_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
+    // The web domains discover reported for the resource (#987), normalized
+    // (normalizeDomains); null until a discovery reports them, and for
+    // connectors that know none. Only suggestions read them.
+    domains: text("domains").array(),
   },
   (table) => [
     primaryKey({

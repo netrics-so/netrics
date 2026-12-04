@@ -31,7 +31,12 @@ import {
 } from "./analytics-sync.js";
 import { PACIFIC_TIME_ZONE, withBoundFreshness } from "../freshness.js";
 import { ANALYTICS_SOURCE_TYPES, OTHER_SOURCE } from "./analytics-report.js";
-import { ARTWORK_HOSTS, ITUNES_LOOKUP_HOST, appIcons } from "./icons.js";
+import {
+  ARTWORK_HOSTS,
+  ITUNES_LOOKUP_HOST,
+  appIcons,
+  lookupSellerUrls,
+} from "./icons.js";
 import { checkKey, vendorNumberOf } from "./probes.js";
 import {
   LISTING_RATINGS_STREAM,
@@ -308,7 +313,8 @@ const appStoreConnectDe: ManifestTranslation = {
 export const appStoreConnectManifest: ConnectorManifest = {
   id: "app-store-connect",
   version: "0.1.5",
-  sdkVersion: "^0.2.13",
+  // 0.2.25: Resource.domains, the apps' seller websites (#987).
+  sdkVersion: "^0.2.25",
   category: "apps",
   brandColor: "#0d84ff",
   name: "App Store Connect",
@@ -675,6 +681,19 @@ export async function listApps(
   );
 }
 
+/** A seller URL's host as the app's domain (#987); none for no https URL. */
+function sellerDomains(url: string | undefined): string[] | undefined {
+  if (!url) return undefined;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:"
+      ? [parsed.hostname]
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function platformLabel(platforms: string[]): string {
   return platforms.length === 0
     ? "app"
@@ -903,16 +922,37 @@ export function createAppStoreConnectConnector(
       const apps = await listApps(
         createAppStoreConnectClient(runtime.fetch, token(context)),
       );
-      return apps.map((app) => ({
-        id: app.id,
-        name: app.name,
-        kind: platformLabel(app.platforms),
-        metadata: {
-          ...(app.bundleId ? { bundleId: app.bundleId } : {}),
-          ...(app.sku ? { sku: app.sku } : {}),
-          platforms: app.platforms,
-        },
-      }));
+      // The seller websites (#987) from the public lookup in the rating
+      // storefront, without the key. Best effort: a failed lookup leaves
+      // the domains unknown (the stored ones stay), never fails discover.
+      // An app the storefront does not list, or listed without a seller
+      // URL, is unknown too.
+      let sellers: Map<string, string> | null = null;
+      try {
+        sellers = await lookupSellerUrls(
+          runtime.fetch,
+          apps.map((app) => app.id),
+          ratingStorefront(context.config),
+        );
+      } catch (error) {
+        runtime.log?.warn("seller websites not looked up", {
+          error: error instanceof Error ? error.message : "unknown",
+        });
+      }
+      return apps.map((app) => {
+        const domains = sellerDomains(sellers?.get(app.id));
+        return {
+          id: app.id,
+          name: app.name,
+          kind: platformLabel(app.platforms),
+          metadata: {
+            ...(app.bundleId ? { bundleId: app.bundleId } : {}),
+            ...(app.sku ? { sku: app.sku } : {}),
+            platforms: app.platforms,
+          },
+          ...(domains ? { domains } : {}),
+        };
+      });
     },
 
     /**

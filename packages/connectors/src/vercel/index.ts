@@ -1,6 +1,7 @@
 import {
   CURRENCY_DIMENSION,
   CURRENCY_MINOR_UNIT,
+  RESOURCE_DOMAINS_MAX,
 } from "@netrics/connector-sdk";
 import type {
   CheckResult,
@@ -149,7 +150,8 @@ export const vercelManifest: ConnectorManifest = {
   version: "0.2.0",
   // 0.2.21: per-request `timeoutMs` (#901 item 1, #914). 0.2.22:
   // SyncRequest.previousCursor, the history-reload cost baseline (#905, #925).
-  sdkVersion: "^0.2.22",
+  // 0.2.25: Resource.domains, the projects' domains (#987).
+  sdkVersion: "^0.2.25",
   category: "web",
   brandColor: "#000000",
   name: "Vercel",
@@ -449,6 +451,8 @@ export function createVercelConnector(
           accountId: project.accountId,
           webAnalytics: project.analytics,
         },
+        // Its domains (#987), for suggesting links by domain.
+        domains: (project.domains ?? []).slice(0, RESOURCE_DOMAINS_MAX),
       }));
     },
 

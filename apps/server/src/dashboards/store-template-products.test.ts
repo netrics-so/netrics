@@ -946,6 +946,60 @@ describe("linking apps into products (#783)", { timeout: 20_000 }, () => {
     ).toHaveLength(1);
   });
 
+  it("renames a product in its row, refuses a stale name, and repeats a done rename (#879)", async () => {
+    const t = await smallInstall();
+    const productId = "product:" + randomUUID();
+    let read = await t.service().read(t.by, t.request);
+    read = await t.service().link(t.by, t.request, {
+      tables: read.tables,
+      link: [
+        {
+          productId,
+          name: "Focus",
+          apps: [t.app(t.ios, "1"), t.app(t.play, "com.focus")],
+        },
+      ],
+      unlink: [],
+    });
+    const rename = {
+      tables: read.tables,
+      link: [],
+      unlink: [],
+      rename: [{ productId, from: "Focus", name: "Focus Pro" }],
+    };
+    const renamed = await t.service().link(t.by, t.request, rename);
+    expect(
+      renamed.products.find((product) => product.productId === productId)?.name,
+    ).toBe("Focus Pro");
+    // A retry on the old snapshots answers the same.
+    expect((await t.service().link(t.by, t.request, rename)).products).toEqual(
+      renamed.products,
+    );
+    // Renamed again elsewhere since: refused.
+    await expect(
+      t.service().link(t.by, t.request, {
+        ...rename,
+        tables: renamed.tables,
+        rename: [{ productId, from: "Focus", name: "Focus Max" }],
+      }),
+    ).rejects.toMatchObject({ code: "store_links_stale", status: 409 });
+    await expect(
+      t.service().link(t.by, t.request, {
+        ...rename,
+        tables: renamed.tables,
+        rename: [{ productId: "product:unknown", from: "", name: "X" }],
+      }),
+    ).rejects.toMatchObject({ code: "store_product_unknown" });
+  });
+
+  it("lists the apps' domains (#987)", async () => {
+    const t = await smallInstall();
+    await owner`update connection_resources set domains = ${["focus.app"]}
+      where connection_id = ${t.ios} and resource_id = '1'`;
+    const read = await t.service().read(t.by, t.request);
+    expect(read.domains).toEqual({ [`${t.ios}:1`]: ["focus.app"] });
+  });
+
   it("carries the settings of the app's current product into a new one", async () => {
     const t = await smallInstall();
     const group = "product:" + randomUUID();

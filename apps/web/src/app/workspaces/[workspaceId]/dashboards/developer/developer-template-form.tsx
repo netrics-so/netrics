@@ -13,7 +13,8 @@ import { useLocale, useT } from "@/lib/i18n/client";
  * Installing the Developer Portfolio (#876): a name and the sources to
  * read. Every set-up source starts chosen; any subset installs. Resources
  * belong to their connection's project (the links table under Data
- * relinks them); a one-flow "add a product" comes with #879.
+ * relinks them); the install's products page adds a product in one flow
+ * (#879).
  */
 export function DeveloperTemplateForm({
   workspaceId,

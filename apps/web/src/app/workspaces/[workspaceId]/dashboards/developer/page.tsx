@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { can } from "@netrics/domain";
-import { listWorkspaces, readDeveloperTemplateOptions } from "@/lib/api";
+import {
+  listStoreTemplateInstalls,
+  listWorkspaces,
+  readDeveloperTemplateOptions,
+} from "@/lib/api";
 import { getT } from "@/lib/i18n/server";
 import { requireSession } from "@/lib/session";
 import { DeveloperTemplateForm } from "./developer-template-form";
@@ -25,9 +29,14 @@ export default async function DeveloperTemplatePage({
     can(workspace.role, "dashboards:create") &&
     can(workspace.role, "data:edit") &&
     can(workspace.role, "data:publish");
-  const options = allowed
-    ? await readDeveloperTemplateOptions(forwarded, workspaceId)
-    : null;
+  const [options, installed] = allowed
+    ? await Promise.all([
+        readDeveloperTemplateOptions(forwarded, workspaceId),
+        listStoreTemplateInstalls(forwarded, workspaceId, "developer").then(
+          ({ installs }) => installs,
+        ),
+      ])
+    : [null, []];
   return (
     <div className="area-page store-template-page">
       <header className="page-header">
@@ -37,6 +46,25 @@ export default async function DeveloperTemplatePage({
         </div>
         <Link href={`/workspaces/${workspaceId}/dashboards`}>{t("back")}</Link>
       </header>
+      {installed.length ? (
+        <section className="card stack developer-installs">
+          <h2>{t("installed")}</h2>
+          <p className="muted">{t("installedHelp")}</p>
+          <ul>
+            {installed.map((install) => (
+              <li key={install.requestId}>
+                <span>{install.name}</span>{" "}
+                <Link
+                  href={`/workspaces/${workspaceId}/dashboards/developer/products/${install.requestId}`}
+                  aria-label={t("productsLinkNamed", { name: install.name })}
+                >
+                  {t("productsLink")}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {options ? (
         <DeveloperTemplateForm
           workspaceId={workspaceId}

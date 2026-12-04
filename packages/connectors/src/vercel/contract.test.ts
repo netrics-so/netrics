@@ -234,7 +234,7 @@ describe("vercel connector against recorded responses", () => {
   const recordedNow = () => Date.parse("2026-09-28T12:00:00.000Z");
   const resource = "prj_fixture00000000000000000000";
 
-  it("discovers projects with their Web Analytics state", async () => {
+  it("discovers projects with their Web Analytics state and domains (#987)", async () => {
     const resources = await createVercelConnector().discover(
       context(),
       recordedRuntime(),
@@ -248,8 +248,24 @@ describe("vercel connector against recorded responses", () => {
           accountId: "team_fixture000000000000000",
           webAnalytics: true,
         },
+        // The production aliases, then the assigned domains, each once; an
+        // entry of another shape is skipped.
+        domains: [
+          "fixture-site.example",
+          "www.fixture-site.example",
+          "fixture-site.vercel.app",
+          "docs.fixture-site.example",
+        ],
       },
     ]);
+  });
+
+  it("discovers a project the listing names no domains of with none (#987)", async () => {
+    const resources = await createVercelConnector().discover(
+      context(),
+      fake().runtime,
+    );
+    expect(resources.map((entry) => entry.domains)).toEqual([[], [], []]);
   });
 
   it("maps daily visits, routes, countries and events to observations", async () => {

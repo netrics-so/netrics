@@ -199,7 +199,8 @@ const instantGauge = {
 export const httpCheckManifest: ConnectorManifest = {
   id: HTTP_CHECK_CONNECTOR_ID,
   version: "0.1.0",
-  sdkVersion: "^0.2.23",
+  // 0.2.25: Resource.domains, the checked hosts (#987).
+  sdkVersion: "^0.2.25",
   category: "web",
   brandColor: "#0f766e",
   name: "HTTP checks",
@@ -318,6 +319,8 @@ export function createHttpCheckConnector(
         name: check.name,
         kind: "check",
         metadata: { host: check.host, method: check.method },
+        // The checked URL's host (#987), for suggesting links by domain.
+        domains: [check.host],
       }));
     },
 

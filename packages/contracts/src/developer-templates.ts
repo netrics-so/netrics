@@ -89,3 +89,110 @@ export const developerTemplateOptionsSchema = z.object({
 export type DeveloperTemplateOptions = z.infer<
   typeof developerTemplateOptionsSchema
 >;
+
+/**
+ * A Developer Portfolio install's products (#879): the workspace projects
+ * its sources' resources are linked to. Every selected resource of the
+ * install's connections, with the project it belongs to now: the install's
+ * links table where it has a row (an empty project unlinks), else its
+ * connection's project (the workspace default, owner decision C of #876).
+ * `domains` are the web domains discovery reported for it (#987), which
+ * suggest links before names do. `tables` are the snapshots of the
+ * projects and links tables the answer was read from: a change is made on
+ * them (developerProductsRequestSchema).
+ */
+export const developerProductsSchema = z.object({
+  requestId: z.uuid(),
+  name: z.string(),
+  sources: z.array(
+    z.object({
+      connectionId: z.uuid(),
+      name: z.string(),
+      connectorId: z.enum(DEVELOPER_TEMPLATE_CONNECTORS),
+      resources: z.array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          domains: z.array(z.string()),
+          /** The workspace project it belongs to now; null: none. */
+          projectId: z.uuid().nullable(),
+          /** Why: a row of the links table, or its connection's project. */
+          via: z.enum(["link", "default"]).nullable(),
+        }),
+      ),
+    }),
+  ),
+  /** The workspace's projects (not archived), by name. */
+  projects: z.array(z.object({ id: z.uuid(), name: z.string() })),
+  tables: z.object({
+    projects: z.uuid().nullable(),
+    links: z.uuid().nullable(),
+  }),
+});
+export type DeveloperProducts = z.infer<typeof developerProductsSchema>;
+
+const productResource = {
+  connectionId: z.uuid(),
+  resourceId: z.string().trim().min(1).max(1024),
+};
+
+/**
+ * Adding, changing, renaming or unlinking a product of a Developer
+ * Portfolio install (#879), as a change of its projects and links tables
+ * made on the snapshots the owner reviewed (`tables`, from
+ * DeveloperProducts). Only the rows it concerns are written, merged by
+ * resource key with their other columns kept; every other row stays.
+ *
+ * - `create`: a workspace project made first, with the client's id, so a
+ *   retry makes it once (409 project_id_taken when the id is another's).
+ * - `rename`: the workspace project's new name, and its projects-table
+ *   row's where the table has one (a row is never added).
+ * - `link`: resources moved to a project, each with the project it was in
+ *   as the owner saw it (`from`, null: none).
+ * - `unlink`: resources taken out of the project they were in as the
+ *   owner saw it. A resource its connection's project would link again
+ *   keeps a row with an empty project (it is never proposed again); no
+ *   Products row is deleted.
+ *
+ * A table changed since its snapshot, or a resource no longer where the
+ * owner saw it, answers 409 developer_links_stale, unless the tables
+ * already hold the change (a repeated request answers as the first did).
+ * Each resource at most once (400 developer_link_invalid), one of the
+ * install's selected resources (400 developer_resource_unknown), of a
+ * project of the workspace (404 project_not_found).
+ */
+export const developerProductsRequestSchema = z.strictObject({
+  tables: z.strictObject({
+    projects: z.uuid().nullable(),
+    links: z.uuid().nullable(),
+  }),
+  create: z
+    .strictObject({
+      projectId: z.uuid(),
+      name: z.string().trim().min(1).max(100),
+    })
+    .optional(),
+  rename: z
+    .strictObject({
+      projectId: z.uuid(),
+      name: z.string().trim().min(1).max(100),
+    })
+    .optional(),
+  link: z
+    .array(
+      z.strictObject({
+        ...productResource,
+        projectId: z.uuid(),
+        from: z.uuid().nullable(),
+      }),
+    )
+    .max(100)
+    .default([]),
+  unlink: z
+    .array(z.strictObject({ ...productResource, projectId: z.uuid() }))
+    .max(1000)
+    .default([]),
+});
+export type DeveloperProductsRequest = z.infer<
+  typeof developerProductsRequestSchema
+>;
