@@ -128,6 +128,33 @@ import Testing
         #expect(await !h.state.offline)
     }
 
+    @Test func aReturnToTheForegroundSkipsTheWaitOfOneRequestOnly() async {
+        // Driven by `tick()` directly, without the run loop (#990).
+        let h = Harness(credentials: { credentialsFor("a", accessExpiresIn: 24 * 3600, clock: $0) }) { clock in
+            [
+                "GET /v1/device/dashboard": { call in
+                    let headers = ["etag": "\"v1\"", "netrics-wait": "25"]
+                    if call.header("if-none-match") != "\"v1\"" {
+                        return json(dashboard("v1"), headers: headers)
+                    }
+                    if call.query?.contains("wait=") == true { clock.advance(seconds: 25) }
+                    return HTTPResponse(status: 304, headers: headers)
+                }
+            ]
+        }
+        await h.start()
+        await h.advance(0)
+        await h.client.enterBackground()
+        await h.client.enterForeground()
+        await h.advance(2)
+        await h.advance(30)
+        let queries = h.api.callsTo("GET /v1/device/dashboard").map(\.query)
+        #expect(queries.count >= 3)
+        // The first answer, the return's request without a wait, then
+        // waits again.
+        #expect(Array(queries.prefix(3)) == ["wait=25", nil, "wait=25"])
+    }
+
     enum Cut: CaseIterable, Sendable { case dropped, timedOut, gateway504, gateway502 }
 
     @Test(arguments: Cut.allCases)

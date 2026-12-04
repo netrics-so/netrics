@@ -87,28 +87,61 @@ const deviceParamsSchema = z.object({ deviceId: z.uuid() });
 export const LIVE_REBUILD_MIN_MS = 1000;
 
 /**
- * `work`'s value, or undefined once `deadline` (epoch ms) passed first
- * (#988): a held request never answers after its wait. A late result or
- * failure is dropped; the work itself runs to its end (a transaction is
- * not cut).
+ * `work`'s value, or undefined once `deadline` (epoch ms) passed first or
+ * `signal` aborted (#988): a held request never answers after its wait,
+ * and one that was superseded or whose client left ends at once. A late
+ * result or failure is dropped; the work itself runs to its end (a
+ * transaction is not cut).
  */
 export async function beforeDeadline<T>(
   work: Promise<T>,
   deadline: number,
+  signal?: AbortSignal,
 ): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
   const late = new Promise<undefined>((resolve) => {
     timer = setTimeout(
       () => resolve(undefined),
       Math.max(0, deadline - Date.now()),
     );
+    onAbort = () => resolve(undefined);
+    if (signal?.aborted) resolve(undefined);
+    else signal?.addEventListener("abort", onAbort, { once: true });
   });
   work.catch(() => undefined);
   try {
     return await Promise.race([work, late]);
   } finally {
     clearTimeout(timer);
+    if (onAbort) signal?.removeEventListener("abort", onAbort);
   }
+}
+
+/** A device's held request: when it arrived, and how to end it. */
+export interface DeviceHold {
+  arrivedAt: number;
+  end: AbortController;
+}
+
+/**
+ * Takes a device's hold for a request about to wait (#988): one held
+ * request per device and process, the latest arrival wins. A request
+ * that arrived before the current holder does not wait (false); otherwise
+ * the holder is ended and this request holds.
+ */
+export function claimHold(
+  holds: Map<string, DeviceHold>,
+  deviceId: string,
+  hold: DeviceHold,
+): boolean {
+  const current = holds.get(deviceId);
+  if (current && current !== hold) {
+    if (current.arrivedAt > hold.arrivedAt) return false;
+    current.end.abort();
+  }
+  holds.set(deviceId, hold);
+  return true;
 }
 
 /** Whether an If-None-Match header names this entity tag. */
@@ -165,7 +198,7 @@ export function registerDeviceRoutes(
    * the one before, so one device never holds several waits that each
    * rebuild on every change of its workspace.
    */
-  const heldByDevice = new Map<string, AbortController>();
+  const heldByDevice = new Map<string, DeviceHold>();
   const devices = createDeviceService(deps);
 
   async function authorize(
@@ -399,8 +432,7 @@ export function registerDeviceRoutes(
                 String(waitSeconds),
               );
               const deadline = arrivedAt + waitSeconds * 1000;
-              heldByDevice.get(principal.deviceId)?.abort();
-              heldByDevice.set(principal.deviceId, gone);
+              const hold: DeviceHold = { arrivedAt, end: gone };
               while (
                 !clientGone() &&
                 matchesEtag(
@@ -410,6 +442,9 @@ export function registerDeviceRoutes(
               ) {
                 const left = deadline - Date.now();
                 if (left <= 0) break;
+                // Only a request that waits takes the device's hold, and
+                // only from one that arrived before it.
+                if (!claimHold(heldByDevice, principal.deviceId, hold)) break;
                 const outcome = await changes.wait(
                   principal.workspaceId,
                   since,
@@ -425,7 +460,11 @@ export function registerDeviceRoutes(
                 since = changes.generation(principal.workspaceId);
                 // Within the wait (#988): a rebuild that ends after it is
                 // left to the next request, and this one answers 304.
-                const rebuilt = await beforeDeadline(build(), deadline);
+                const rebuilt = await beforeDeadline(
+                  build(),
+                  deadline,
+                  gone.signal,
+                );
                 if (rebuilt === undefined) break;
                 const next = unwrap(rebuilt, reply);
                 if (!next) {
@@ -437,7 +476,7 @@ export function registerDeviceRoutes(
             return sendDashboard(request, reply, dashboard);
           } finally {
             reply.raw.removeListener("close", onClose);
-            if (heldByDevice.get(principal.deviceId) === gone) {
+            if (heldByDevice.get(principal.deviceId)?.end === gone) {
               heldByDevice.delete(principal.deviceId);
             }
           }

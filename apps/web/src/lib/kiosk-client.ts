@@ -761,8 +761,15 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
     return refreshing;
   }
 
+  /**
+   * Rotates the token pair. Not tied to the loops (#990): a rotation under
+   * way always completes and stores its new pair, also after `stop()` or
+   * during `unpair()`, as long as the pair it rotated is still this
+   * screen's (no new pairing, no unpair that cleared it). Otherwise the
+   * server's new pair would be lost and the retired refresh token kept,
+   * whose next use revokes the device.
+   */
   async function doRefresh(): Promise<RefreshOutcome> {
-    const at = epoch;
     // Another tab may have rotated the pair already: use its tokens rather
     // than presenting a retired refresh token.
     const stored = parseCredentials(read(CREDENTIALS_KEY));
@@ -778,11 +785,14 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
     if (!credentials) {
       return "revoked";
     }
+    const presented = credentials.refreshToken;
+    /** Whether the pair this rotation started from is still the screen's. */
+    const samePairing = () => credentials?.refreshToken === presented;
     const response = await request("/v1/device/token", {
       method: "POST",
-      body: { refreshToken: credentials.refreshToken },
+      body: { refreshToken: presented },
     });
-    if (at !== epoch) {
+    if (!samePairing()) {
       return "failed";
     }
     if (response.status === 401) {
@@ -794,7 +804,7 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
     const body = (await response.json()) as {
       credentials: DeviceCredentials;
     };
-    if (at !== epoch) {
+    if (!samePairing()) {
       return "failed";
     }
     persistCredentials(body.credentials);
@@ -813,6 +823,11 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
         headers: { authorization: `Bearer ${credentials?.accessToken ?? ""}` },
       });
     try {
+      // A rotation under way first: revoke with the newest pair (#990).
+      const rotating = refreshing?.catch((): RefreshOutcome => "failed");
+      if (rotating && (await rotating) === "revoked") {
+        return;
+      }
       if (needsRefresh() && (await refresh()) === "revoked") {
         return;
       }

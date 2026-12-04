@@ -859,19 +859,10 @@ public actor DeviceClient {
             let conditional = !pollUnconditionally
             let asked = unconditionalGeneration
             let cooling = liveCooldownUntil.map { started < $0 } ?? false
-            // A refresh asked during this step (its token or schema check)
-            // is answered by it: no wait then either.
-            if !refreshWaiters.isEmpty {
-                stepWaiters += refreshWaiters
-                refreshWaiters = []
-                stepNoWait = true
-            }
-            // So is a return to the foreground during it (#988).
-            if foregroundPending {
-                foregroundPending = false
-                stepNoWait = true
-            }
-            let wait = stepNoWait || plainRetry || outage || cooling ? 0 : liveWaitSeconds()
+            // This step's own: set by the loop for a refresh or a return,
+            // and by what came in since (never left over for later steps).
+            var noWait = stepNoWait || consumeNoWaitEvents()
+            let wait = noWait || plainRetry || outage || cooling ? 0 : liveWaitSeconds()
             // Whether a server may hold it: it asks for a wait, even before
             // any answer granted one (a cached ETag after a restart).
             held = wait > 0
@@ -881,7 +872,7 @@ public actor DeviceClient {
             if sent.interrupted { held = false }
             // Answered at once for a refresh or a return: says nothing
             // about live updates; the next held request does.
-            var keepLive = sent.interrupted || (wait == 0 && stepNoWait)
+            var keepLive = sent.interrupted || (wait == 0 && noWait)
             guard at == epoch else { return superseded() }
             if response.status == 401 {
                 // Expired early or rotated elsewhere: one refresh, one retry.
@@ -891,10 +882,14 @@ public actor DeviceClient {
                     enterPairing()
                     return await startPairing()
                 }
-                // Through the same dispatch, so a refresh or a return to the
-                // foreground can end its wait too (#988).
+                // Through the same dispatch and the same decision, so a
+                // refresh or a return during the token exchange is answered
+                // without a wait too (#988, #990).
+                noWait = noWait || consumeNoWaitEvents()
+                let retryWait = sent.interrupted || noWait ? 0 : wait
+                if retryWait == 0 && noWait { keepLive = true }
                 let retried = try await sendDashboard(
-                    schema: schema, conditional: conditional, wait: sent.interrupted || stepNoWait ? 0 : wait)
+                    schema: schema, conditional: conditional, wait: retryWait)
                 response = retried.response
                 if retried.interrupted {
                     held = false
@@ -1008,6 +1003,26 @@ public actor DeviceClient {
     func liveWaitSeconds() -> Int {
         let refresh = state.payload.map { $0.refreshAfterSec > 0 ? $0.refreshAfterSec : Self.defaultRefreshAfterSeconds }
         return Swift.max(0, Swift.min(Self.maxLiveWaitSeconds, refresh ?? Self.defaultRefreshAfterSeconds))
+    }
+
+    /**
+     * Whether the dashboard request about to be sent goes without a wait
+     * (#988, #990): it takes over the refreshes asked for since the step
+     * began (it answers them) and a return to the foreground. Called right
+     * before each dispatch, the first and the retry after a 401.
+     */
+    private func consumeNoWaitEvents() -> Bool {
+        var noWait = false
+        if !refreshWaiters.isEmpty {
+            stepWaiters += refreshWaiters
+            refreshWaiters = []
+            noWait = true
+        }
+        if foregroundPending {
+            foregroundPending = false
+            noWait = true
+        }
+        return noWait
     }
 
     /**

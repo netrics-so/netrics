@@ -450,27 +450,88 @@ describe("kiosk live updates (#789)", () => {
       expect(held[0]!.aborted).toBe(true);
     });
 
+  /**
+   * A device API that holds to rotation (ADR 0011), strictly: a rotation
+   * retires the pair it was given, a retired refresh token presented again
+   * revokes the device, and only the current access token is accepted.
+   */
+  function strictServer(options: {
+    /** Whether `access-a` is accepted before any rotation. */
+    accessValid?: boolean;
+    /** How long a rotation takes. */
+    rotateMs?: number;
+  }) {
+    let generation = 0;
+    const names = "abcdefgh";
+    const server = {
+      access: options.accessValid === false ? null : "access-a",
+      refresh: "refresh-a",
+      retired: new Set<string>(),
+      revoked: false,
+    };
+    const authorized = (call: Call) =>
+      !server.revoked &&
+      server.access !== null &&
+      call.headers.get("authorization") === `Bearer ${server.access}`;
+    const api = fakeApi({
+      "POST /v1/device/token": async (call) => {
+        await new Promise((resolve) =>
+          setTimeout(resolve, options.rotateMs ?? 0),
+        );
+        const presented = (call.body as { refreshToken: string }).refreshToken;
+        if (server.retired.has(presented)) server.revoked = true;
+        if (server.revoked || presented !== server.refresh) {
+          return json({ error: "unauthorized" }, { status: 401 });
+        }
+        generation += 1;
+        const next = credentialsFor(names[generation]!);
+        server.retired.add(server.refresh);
+        server.refresh = next.refreshToken;
+        server.access = next.accessToken;
+        return json({ credentials: next });
+      },
+      "GET /v1/device/dashboard": (call) =>
+        authorized(call)
+          ? json(dashboard("v1"), { headers: { etag: '"v1"' } })
+          : json({ error: "unauthorized" }, { status: 401 }),
+      "POST /v1/device/me/revoke": (call) => {
+        if (!authorized(call)) {
+          return json({ error: "unauthorized" }, { status: 401 });
+        }
+        server.revoked = true;
+        return reply(204, null);
+      },
+      "POST /v1/device/heartbeat": (call) =>
+        reply(authorized(call) ? 204 : 401, null),
+      "POST /v1/device/pairings": () => pairingResponse(),
+    });
+    return { api, server };
+  }
+
   it("revokes on unpair during a token refresh (#988)", async () => {
     // The access token is due: the dashboard step refreshes it first, and
     // the user unpairs while that refresh is under way.
     const { storage } = memoryStorage({
       [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 60_000)),
     });
-    const api = fakeApi({
-      "POST /v1/device/token": (call) =>
-        new Promise<Response>((resolve, reject) => {
-          call.signal?.addEventListener("abort", () =>
-            reject(new DOMException("aborted", "AbortError")),
-          );
-          setTimeout(
-            () => resolve(json({ credentials: credentialsFor("b") })),
-            1000,
-          );
-        }),
-      "GET /v1/device/dashboard": () =>
-        json(dashboard("v1"), { headers: { etag: '"v1"' } }),
-      "POST /v1/device/me/revoke": () => reply(204, null),
-      "POST /v1/device/pairings": () => pairingResponse(),
+    const { api, server } = strictServer({ rotateMs: 1000 });
+    const kiosk = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(api.callsTo("POST /v1/device/token")).toHaveLength(1);
+    const unpaired = kiosk.unpair();
+    await vi.advanceTimersByTimeAsync(1000);
+    await unpaired;
+    expect(server.revoked).toBe(true);
+    expect(kiosk.getState().phase).toBe("pairing");
+  });
+
+  it("revokes with the rotated pair when a 401 started the rotation (#990)", async () => {
+    // Not due, but refused (rotated elsewhere, expired early): the
+    // dashboard step rotates, and the user unpairs meanwhile.
+    const { storage } = paired();
+    const { api, server } = strictServer({
+      accessValid: false,
+      rotateMs: 1000,
     });
     const kiosk = start({ fetch: api.fetch, storage });
     await vi.advanceTimersByTimeAsync(100);
@@ -478,13 +539,36 @@ describe("kiosk live updates (#789)", () => {
     const unpaired = kiosk.unpair();
     await vi.advanceTimersByTimeAsync(1000);
     await unpaired;
+    expect(server.revoked).toBe(true);
     const revokes = api.callsTo("POST /v1/device/me/revoke");
-    // Sent, with a token still valid: the device is revoked on the server.
-    expect(revokes).toHaveLength(1);
-    expect(revokes[0]!.headers.get("authorization")).toMatch(
-      /^Bearer access-[ab]$/,
+    expect(revokes.at(-1)!.headers.get("authorization")).toBe(
+      "Bearer access-b",
     );
-    expect(kiosk.getState().phase).toBe("pairing");
+  });
+
+  it("keeps a rotation that completes after the kiosk stopped (#990)", async () => {
+    const { storage, data } = memoryStorage({
+      [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 60_000)),
+    });
+    const { api, server } = strictServer({ rotateMs: 1000 });
+    const first = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(api.callsTo("POST /v1/device/token")).toHaveLength(1);
+    // The page closes while the server rotates the pair.
+    first.stop();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(
+      (JSON.parse(data.get(CREDENTIALS_KEY)!) as DeviceCredentials)
+        .refreshToken,
+    ).toBe("refresh-b");
+    // Opened again later: the stored pair is the current one, so the
+    // screen stays paired and the device is not revoked as a token reuse.
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+    const second = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(server.revoked).toBe(false);
+    expect(second.getState().phase).toBe("paired");
+    expect(second.getState().dashboard?.version).toBe("v1");
   });
 
   for (const cut of ["dropped", "504", "502", "timeout"] as const)

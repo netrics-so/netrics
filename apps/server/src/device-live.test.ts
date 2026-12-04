@@ -25,8 +25,14 @@ import {
   createScreenChanges,
   postgresScreenChangeSource,
   SCREENS_CHANNEL,
+  type ScreenChangeSource,
   type ScreenChanges,
 } from "./devices/screen-changes.js";
+import {
+  beforeDeadline,
+  claimHold,
+  type DeviceHold,
+} from "./routes/devices.js";
 import { loadConfig } from "./env.js";
 import {
   createTestDatabase,
@@ -61,6 +67,10 @@ let tracedDb: Database;
 let tracedUrl: string;
 /** Generation reads, waits and database statements, in order. */
 const trace: string[] = [];
+/** A server whose change feed the test drives (no database NOTIFY). */
+let gatedApp: FastifyInstance;
+/** Notifies a change of a workspace to `gatedApp`, as the database would. */
+let notifyGated: (workspaceId: string) => void = () => undefined;
 
 function call(
   target: FastifyInstance,
@@ -279,6 +289,19 @@ beforeAll(async () => {
   });
   await live(tracedInner);
   tracedUrl = await tracedApp.listen({ port: 0, host: "127.0.0.1" });
+  const gatedSource: ScreenChangeSource = {
+    start({ onChange, onUp }) {
+      notifyGated = onChange;
+      onUp();
+      return async () => undefined;
+    },
+  };
+  gatedApp = await buildApp(config, {
+    db,
+    authService,
+    checkDb: async () => true,
+    screenChanges: createScreenChanges(gatedSource, { settleMs: 0 }),
+  });
 }, TEST_DATABASE_SETUP_TIMEOUT_MS);
 
 afterAll(async () => {
@@ -286,6 +309,7 @@ afterAll(async () => {
   await pollingApp?.close();
   await tinyApp?.close();
   await tracedApp?.close();
+  await gatedApp?.close();
   await tracedDb?.$client.end({ timeout: 5 }).catch(() => undefined);
   await db?.$client.end({ timeout: 5 }).catch(() => undefined);
   await tinyDb?.$client.end({ timeout: 5 }).catch(() => undefined);
@@ -573,15 +597,37 @@ describe("live screens: timing and generations (#789 review)", () => {
     const dashboard = await newDashboard(owner, workspaceId, "Slow rebuild");
     const { token } = await pair(owner, workspaceId, dashboard.id);
     const etag = await current(token);
-    const waiting = timed(getDashboard(app, token, { etag, wait: 3 }));
+    // The change feed is the test's: the database is stalled first, then
+    // the change is notified, so the rebuild surely runs into the stall.
+    const waiting = timed(getDashboard(gatedApp, token, { etag, wait: 3 }));
     await sleep(300);
-    // The change, then a stalled database while its rebuild runs.
-    await rename(owner, workspaceId, dashboard, "Slow rebuild, renamed");
-    const { released } = await slowBuilds(4000);
+    const { released } = await slowBuilds(5000);
+    notifyGated(workspaceId);
     const [response, ms] = await waiting;
     await released;
     expect(response.statusCode).toBe(304);
     expect(ms).toBeLessThan(3600);
+  }, 15_000);
+
+  it("does not end a device's held request for one that does not wait (#990)", async () => {
+    const dashboard = await newDashboard(owner, workspaceId, "Kept wait");
+    const { token } = await pair(owner, workspaceId, dashboard.id);
+    const etag = await current(token);
+    let answered = false;
+    const held = getDashboard(app, token, { etag, wait: 20 }).then(
+      (response) => {
+        answered = true;
+        return response;
+      },
+    );
+    await sleep(300);
+    // The same device asks with an old ETag: answered at once, no wait.
+    const other = await getDashboard(app, token, { etag: '"old"', wait: 20 });
+    expect(other.statusCode).toBe(200);
+    await sleep(500);
+    expect(answered).toBe(false);
+    await rename(owner, workspaceId, dashboard, "Kept wait, renamed");
+    expect((await held).statusCode).toBe(200);
   });
 
   it("holds one wait per device: a new one ends the one before (#988)", async () => {
@@ -624,6 +670,39 @@ describe("live screens: timing and generations (#789 review)", () => {
     // The build ends after the client left: no wait follows it.
     await sleep(500);
     expect(trace.filter((entry) => entry === "wait")).toEqual([]);
+  });
+});
+
+describe("held request helpers (#990)", () => {
+  it("ends a rebuild's wait when the request is ended", async () => {
+    const end = new AbortController();
+    const never = new Promise<string>(() => undefined);
+    const started = Date.now();
+    const answer = beforeDeadline(never, Date.now() + 5_000, end.signal);
+    setTimeout(() => end.abort(), 50);
+    expect(await answer).toBeUndefined();
+    expect(Date.now() - started).toBeLessThan(1_000);
+    // Already ended: at once.
+    expect(
+      await beforeDeadline(never, Date.now() + 5_000, end.signal),
+    ).toBeUndefined();
+  });
+
+  it("gives a device's hold to the latest arrival only", () => {
+    const holds = new Map<string, DeviceHold>();
+    const newer: DeviceHold = { arrivedAt: 2_000, end: new AbortController() };
+    const older: DeviceHold = { arrivedAt: 1_000, end: new AbortController() };
+    expect(claimHold(holds, "d", newer)).toBe(true);
+    // An older request, whatever its build's finishing order, never ends
+    // a newer one.
+    expect(claimHold(holds, "d", older)).toBe(false);
+    expect(newer.end.signal.aborted).toBe(false);
+    expect(holds.get("d")).toBe(newer);
+    const latest: DeviceHold = { arrivedAt: 3_000, end: new AbortController() };
+    expect(claimHold(holds, "d", latest)).toBe(true);
+    expect(newer.end.signal.aborted).toBe(true);
+    // Holding again is fine.
+    expect(claimHold(holds, "d", latest)).toBe(true);
   });
 });
 

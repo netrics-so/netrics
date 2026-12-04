@@ -503,6 +503,35 @@ private func hourlyDashboard(_ version: @escaping @Sendable () -> String) -> Han
         #expect(calls.prefix(3).map { $0.query == nil } == [false, false, true])
     }
 
+    @Test func answersARefreshAskedDuringTheTokenExchangeAfterA401WithoutWaiting() async throws {
+        // The first request is refused; while the step exchanges its token,
+        // a pull comes in. The retry answers it without a wait (#990).
+        let r = RunningClient(
+            cached: CachedDashboard(etag: "\"v1\"", payload: dashboard("v1"), updatedAt: T0)
+        ) { clock in
+            [
+                tokenRoute: { _ in
+                    try await Task.sleep(for: .milliseconds(400))
+                    return json(RefreshDeviceTokenResponse(credentials: credentialsFor("new", at: clock.now)))
+                },
+                dashboardRoute: { call in
+                    if call.header("authorization") == "Bearer access-a" {
+                        return jsonObject(["error": "unauthorized"], status: 401)
+                    }
+                    return try await heldWhenAsked()(call)
+                },
+            ]
+        }
+        r.run()
+        #expect(await eventually { r.count(tokenRoute) == 1 })
+        let started = ContinuousClock.now
+        await r.client.refreshNow()
+        #expect(ContinuousClock.now - started < .seconds(2))
+        let calls = r.api.callsTo(dashboardRoute)
+        #expect(calls.count >= 2)
+        #expect(calls.dropFirst().first.map { $0.query == nil } == true)
+    }
+
     @Test func pollsWithoutWaitingWhenTheReturnComesDuringTheTokenRefresh() async throws {
         // The token is due: the step refreshes it first (slowly), and the
         // app leaves and returns meanwhile. Its dashboard request answers
