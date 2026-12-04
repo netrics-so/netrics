@@ -164,3 +164,45 @@ describe("web confirmations", () => {
     expect(result?.messages).toEqual([]);
   });
 });
+
+describe("secure-context-only browser APIs (#993)", () => {
+  const restricted = async (filePath: string, source: string) => {
+    const [result] = await eslint.lintText(source, { filePath });
+    return (result?.messages ?? []).filter(
+      (message) => message.ruleId === "no-restricted-properties",
+    );
+  };
+
+  it.each([
+    "export const id = () => crypto.randomUUID();\n",
+    "export const id = () => globalThis.crypto.randomUUID();\n",
+    "export const { randomUUID } = crypto;\n",
+    "export const digest = () => window.crypto.subtle;\n",
+    'export const copy = () => navigator.clipboard.writeText("x");\n',
+  ])("rejects in browser code: %s", async (source) => {
+    for (const filePath of [
+      "apps/web/src/lib/x.ts",
+      "apps/web/src/components/x.tsx",
+      "apps/web/src/app/workspaces/[workspaceId]/x/form.tsx",
+    ]) {
+      const errors = await restricted(filePath, source);
+      expect(errors).toHaveLength(1);
+      expect(errors[0]?.message).toMatch(/randomUuid\(\)|copyText\(\)/);
+    }
+  });
+
+  it.each([
+    "apps/web/src/lib/uuid.ts",
+    "apps/web/src/app/v1/[...path]/route.ts",
+    "apps/web/src/proxy.ts",
+    "apps/web/src/lib/x.test.ts",
+    "apps/server/src/x.ts",
+  ])("allows them where they do not run in a browser: %s", async (filePath) => {
+    expect(
+      await restricted(
+        filePath,
+        "export const id = () => crypto.randomUUID();\n",
+      ),
+    ).toEqual([]);
+  });
+});

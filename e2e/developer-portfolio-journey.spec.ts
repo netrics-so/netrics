@@ -127,3 +127,39 @@ test("the Developer portfolio installs with an overview and a slide per project"
     }),
   ).toBeVisible();
 });
+
+/**
+ * A self-hosted instance served over plain HTTP, such as a LAN address, is
+ * not a secure context (#993): the browser has no crypto.randomUUID and no
+ * crypto.subtle there. The journeys run on localhost, which is one, so the
+ * page loses both before it starts; the install still works.
+ */
+test("the Developer portfolio installs on a plain-HTTP origin", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { developerTemplate: d } = catalog(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await seed(workspaceId);
+  await page.addInitScript(() => {
+    delete (Crypto.prototype as { randomUUID?: unknown }).randomUUID;
+    Object.defineProperty(Crypto.prototype, "subtle", { get: () => undefined });
+  });
+
+  await page.goto(`/workspaces/${workspaceId}/dashboards/developer`);
+  expect(
+    await page.evaluate(() => typeof crypto.randomUUID === "undefined"),
+  ).toBe(true);
+  await expect(page.getByRole("checkbox")).toHaveCount(2);
+  await page.getByRole("button", { name: d.install }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/workspaces/${workspaceId}/dashboards/[0-9a-f-]{36}$`),
+  );
+  const slide = page.locator(".slide-frame");
+  await page.getByRole("tab", { name: "Shop", exact: true }).click();
+  await expect(
+    slide.getByText(locale === "de" ? "Letzte Deploys" : "Latest deploys", {
+      exact: true,
+    }),
+  ).toBeVisible();
+});

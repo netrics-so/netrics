@@ -262,6 +262,42 @@ const layering = [
     files: ["apps/web/src/**/*.{ts,tsx}"],
     rules: { "no-alert": "error" },
   },
+  // A self-hosted instance served over plain HTTP is not a secure context
+  // (#993): the browser has no crypto.randomUUID, crypto.subtle or
+  // navigator.clipboard there. Browser code makes ids with randomUuid and
+  // copies with copyText, which fall back. Server-only files (route
+  // handlers, the proxy) and tests run in Node and may use them.
+  {
+    files: ["apps/web/src/**/*.{ts,tsx}"],
+    ignores: [
+      "apps/web/src/lib/uuid.ts",
+      "apps/web/src/lib/clipboard.ts",
+      "apps/web/src/**/route.ts",
+      "apps/web/src/proxy.ts",
+      "apps/web/src/**/*.test.{ts,tsx}",
+    ],
+    rules: {
+      "no-restricted-properties": [
+        "error",
+        {
+          property: "randomUUID",
+          message:
+            "Needs a secure context, which plain-HTTP self-hosting is not (#993). Make ids with randomUuid() from apps/web/src/lib/uuid.",
+        },
+        {
+          property: "subtle",
+          message:
+            "crypto.subtle needs a secure context, which plain-HTTP self-hosting is not (#993). Make ids with randomUuid() from apps/web/src/lib/uuid; hash and sign on the server.",
+        },
+        {
+          object: "navigator",
+          property: "clipboard",
+          message:
+            "Needs a secure context, which plain-HTTP self-hosting is not (#993). Copy with copyText() from apps/web/src/lib/clipboard.",
+        },
+      ],
+    },
+  },
   // Runtime tests exercise the real demo connector as a fixture.
   {
     files: ["packages/connector-runtime/**/*.test.ts"],

@@ -127,8 +127,9 @@ import {
 } from "./widget-panel";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { builtinThemeName } from "@/lib/theme-name";
+import { randomUuid } from "@/lib/uuid";
 
-const reducer = createStudioReducer(() => crypto.randomUUID());
+const reducer = createStudioReducer(randomUuid);
 
 function isTyping(target: EventTarget | null): boolean {
   return (

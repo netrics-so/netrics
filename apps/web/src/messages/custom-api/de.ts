@@ -94,6 +94,8 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       oauthUnavailable: "Die Weiterleitungs-URL ist noch nicht verfügbar.",
       copy: "Kopieren",
       copied: "Kopiert",
+      copyFailed:
+        "Kopieren hat nicht geklappt. Markier die URL und kopier sie selbst.",
       signIn: "Anmelden",
       signInFirst:
         "Speichere Client-ID und Client-Secret und melde dich dann an.",

@@ -18,6 +18,7 @@ import {
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/components/studio-editor/use-leave-guard";
 import { linkSuggestions } from "@/lib/product-links";
+import { randomUuid } from "@/lib/uuid";
 import {
   applyReviewed,
   storeUpdatePath,
@@ -127,7 +128,7 @@ export function StoreTemplateForm({
     [notice, setNotice] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false),
     [done, setDone] = useState(false),
-    [requestId] = useState(() => install?.requestId ?? crypto.randomUUID());
+    [requestId] = useState(() => install?.requestId ?? randomUuid());
   const [plan, setPlan] = useState<StoreTemplatePlan | null>(null),
     [decisions, setDecisions] = useState<Decisions>({}),
     [reloaded, setReloaded] = useState(false),
@@ -311,7 +312,7 @@ export function StoreTemplateForm({
     setGroups((current) => [
       ...current,
       {
-        id: crypto.randomUUID(),
+        id: randomUuid(),
         name: choices[0]?.name ?? "",
         keys: choices.map((app) => app.key),
       },

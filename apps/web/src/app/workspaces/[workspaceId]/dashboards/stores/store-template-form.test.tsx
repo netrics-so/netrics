@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   StoreTemplateOptions,
   StoreTemplatePlan,
@@ -269,5 +269,31 @@ describe("store template form", () => {
       expect(html).toContain("Focus");
       expect(html).not.toContain("Apply");
     }
+  });
+});
+
+// A self-hosted instance on plain HTTP is not a secure context: no
+// crypto.randomUUID, no crypto.subtle (#993).
+describe("store template form on a plain-HTTP origin (#993)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+  const render = () =>
+    renderI18n(<StoreTemplateForm workspaceId={W} initialOptions={options} />);
+
+  it("opens a new install with only crypto.getRandomValues", () => {
+    const { getRandomValues } = globalThis.crypto;
+    vi.stubGlobal("crypto", {
+      getRandomValues: getRandomValues.bind(globalThis.crypto),
+    });
+    expect(render()).toContain("Dashboard name");
+  });
+
+  it("opens a new install without any Web Crypto", () => {
+    vi.stubGlobal("crypto", undefined);
+    const random = vi.spyOn(Math, "random");
+    expect(render()).toContain("Dashboard name");
+    expect(random).toHaveBeenCalled();
   });
 });
