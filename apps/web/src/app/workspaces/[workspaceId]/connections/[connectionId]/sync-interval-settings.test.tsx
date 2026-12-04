@@ -31,6 +31,7 @@ function interval(
     defaultSeconds: 300,
     minSeconds: 300,
     maxSeconds: WEEK,
+    belowMinimum: false,
     ...overrides,
   };
 }
@@ -109,6 +110,45 @@ describe("sync interval settings (#962)", () => {
     expect(
       resolveSyncInterval({ kind: "custom", minutes: "" }, limits),
     ).toEqual({ ok: false, problem: "wholeMinutes" });
+  });
+
+  it("keeps an interval of whole seconds, so saving it unchanged works (#962 review)", () => {
+    const limits = interval({ minSeconds: 60, defaultSeconds: 60 });
+    const choice = syncIntervalChoiceOf(90, limits);
+    expect(choice).toEqual({ kind: "preset", seconds: 90 });
+    expect(resolveSyncInterval(choice, limits)).toEqual({
+      ok: true,
+      seconds: 90,
+    });
+    const html = render({ ...limits, chosenSeconds: 90 });
+    expect(html).toContain(
+      '<option value="90" selected="">90 seconds</option>',
+    );
+  });
+
+  it("says when a newer connector minimum overrides the chosen interval (#962 review)", () => {
+    const html = render(
+      interval({
+        chosenSeconds: 300,
+        minSeconds: 900,
+        defaultSeconds: 900,
+        belowMinimum: true,
+      }),
+    );
+    expect(html).toContain(
+      "The interval chosen for this connection (5 minutes) is shorter than its connector now allows. It syncs every 15 minutes instead.",
+    );
+    // The form starts at the minimum, which saves.
+    expect(html).toContain('value="custom" selected=""');
+    expect(html).toContain('value="15"');
+    expect(
+      render(
+        interval({ chosenSeconds: 300, minSeconds: 900, belowMinimum: true }),
+        "de",
+      ),
+    ).toContain(
+      "Das für diese Verbindung gewählte Intervall (5 Minuten) ist kürzer, als ihr Connector jetzt erlaubt.",
+    );
   });
 
   it("speaks German", () => {

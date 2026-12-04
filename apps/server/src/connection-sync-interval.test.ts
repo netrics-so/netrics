@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import type { FastifyInstance, InjectOptions } from "fastify";
 import pino from "pino";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -12,6 +14,7 @@ import {
   createDatabase,
   createRawSqlClient,
   type Database,
+  type Job,
   type Sql,
 } from "@netrics/database";
 
@@ -19,7 +22,10 @@ import { buildApp } from "./app.js";
 import { createAuthService } from "./auth/index.js";
 import { createDefaultRegistry } from "./connectors.js";
 import { loadConfig } from "./env.js";
+import { createCredentialKeyring } from "./credentials.js";
+import { createJobHandlers } from "./jobs/handlers.js";
 import { runSchedulerTick } from "./scheduler.js";
+import { syncCatalog } from "./sync/catalog.js";
 import { addMemberViaInvitation } from "./test-helpers.js";
 import {
   createTestDatabase,
@@ -39,6 +45,10 @@ let app: FastifyInstance;
 let db: Database;
 let schedulerDb: Database;
 let admin: Sql;
+/** A second owner connection: holds a lock while the code under test runs. */
+let locker: Sql;
+let owner: Database;
+let appEncryptionKey: string;
 let workspaceId: string;
 const cookies: Record<"owner" | "editor" | "viewer", string> = {
   owner: "",
@@ -165,6 +175,9 @@ beforeAll(async () => {
   db = createDatabase(testDb.appUrl);
   schedulerDb = createDatabase(schedulerUrlOf(testDb));
   admin = createRawSqlClient(testDb.adminUrl, { max: 1 });
+  locker = createRawSqlClient(testDb.adminUrl, { max: 1 });
+  owner = createDatabase(testDb.adminUrl);
+  appEncryptionKey = config.appEncryptionKey;
   app = await buildApp(config, {
     db,
     authService: createAuthService(config, db, {
@@ -204,7 +217,73 @@ afterAll(async () => {
   await db?.$client.end({ timeout: 5 }).catch(() => undefined);
   await schedulerDb?.$client.end({ timeout: 5 }).catch(() => undefined);
   await admin?.end({ timeout: 5 }).catch(() => undefined);
+  await locker?.end({ timeout: 5 }).catch(() => undefined);
+  await owner?.$client.end({ timeout: 5 }).catch(() => undefined);
 });
+
+/**
+ * Runs `work` while `locker` holds the connection's state row with `held`
+ * written (uncommitted), and commits once `work` waits for that lock (or
+ * finished without it). Returns what `work` returned.
+ */
+async function whileStateLocked<T>(
+  id: string,
+  held: { pollIntervalSeconds: number; nextDueAt?: Date },
+  work: () => Promise<T>,
+): Promise<T> {
+  let running!: Promise<T>;
+  await locker.begin(async (tx) => {
+    await tx`
+      update connection_state set
+        poll_interval_seconds = ${held.pollIntervalSeconds},
+        next_due_at = coalesce(${held.nextDueAt ?? null}::timestamptz, next_due_at)
+      where connection_id = ${id}`;
+    let done = false;
+    running = work().finally(() => {
+      done = true;
+    });
+    running.catch(() => undefined);
+    const deadline = Date.now() + 10_000;
+    while (!done && Date.now() < deadline) {
+      const [row] = await admin<{ n: number }[]>`
+        select count(*)::int as n from pg_stat_activity
+        where datname = current_database() and wait_event_type = 'Lock'`;
+      if (row!.n > 0) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  });
+  return running;
+}
+
+/** Runs one engine pass for the connection, like a claimed worker job. */
+async function runEngine(id: string): Promise<void> {
+  const handlers = createJobHandlers({
+    registry: createDefaultRegistry(),
+    credentialKeyring: createCredentialKeyring(appEncryptionKey),
+  });
+  const job: Job = {
+    id: randomUUID(),
+    kind: "connection.sync",
+    workspaceId,
+    connectionId: id,
+    payload: { workspace_id: workspaceId, connection_id: id },
+    runAt: new Date(),
+    attempts: 0,
+    maxAttempts: 8,
+    status: "running",
+    lockedBy: "test",
+    lockedAt: new Date(),
+    lastError: null,
+    idempotencyKey: null,
+    createdAt: new Date(),
+  };
+  await handlers["connection.sync"]!({
+    job,
+    appDb: db,
+    schedulerDb: db,
+    logger: pino({ level: "silent" }),
+  });
+}
 
 describe("connection sync interval (#962)", () => {
   it("shows the bounds and the default on the connection", async () => {
@@ -215,6 +294,7 @@ describe("connection sync interval (#962)", () => {
       defaultSeconds: 300,
       minSeconds: 300,
       maxSeconds: 7 * 24 * 3600,
+      belowMinimum: false,
     });
     expect(connection.state.pollIntervalSeconds).toBe(300);
   });
@@ -378,5 +458,130 @@ describe("connection sync interval (#962)", () => {
       200,
     );
     expect((await stored(id)).next_due_at).toBeNull();
+  });
+  it("finishes a run with the interval changed while it ran (#962 review, P1)", async () => {
+    const id = await createDemo();
+    await schedule(id, {
+      lastSuccessAt: new Date(Date.now() - 10 * MINUTE),
+      nextDueAt: new Date(Date.now() - MINUTE),
+      pollIntervalSeconds: 300,
+    });
+    // The run reads 300; the change to an hour commits before it finishes.
+    await whileStateLocked(id, { pollIntervalSeconds: 3600 }, () =>
+      runEngine(id),
+    );
+    const state = await stored(id);
+    expect(state.poll_interval_seconds).toBe(3600);
+    expectNear(state.next_due_at, Date.now() + 60 * MINUTE);
+  });
+
+  it("leaves a due row another transaction holds to the next tick (#962 review)", async () => {
+    const id = await createDemo();
+    await schedule(id, {
+      lastSuccessAt: new Date(Date.now() - 10 * MINUTE),
+      nextDueAt: new Date(Date.now() - MINUTE),
+      pollIntervalSeconds: 300,
+    });
+    // An interval change moves it an hour out while the tick runs.
+    const changed = new Date(Date.now() + 60 * MINUTE);
+    await whileStateLocked(
+      id,
+      { pollIntervalSeconds: 3600, nextDueAt: changed },
+      () => runSchedulerTick(schedulerDb, new Date()),
+    );
+    expect((await stored(id)).next_due_at?.getTime()).toBe(changed.getTime());
+    const [jobs] = await admin<{ n: number }[]>`
+      select count(*)::int as n from jobs
+      where connection_id = ${id} and kind = 'connection.sync'`;
+    expect(jobs!.n).toBe(0);
+  });
+
+  it("does not bring the next sync before an active rate limit's reset (#962 review)", async () => {
+    const id = await createDemo();
+    const last = Date.now() - 5 * MINUTE;
+    await schedule(id, {
+      lastSuccessAt: new Date(last),
+      nextDueAt: new Date(Date.now() + 40 * MINUTE),
+      pollIntervalSeconds: 3600,
+    });
+    const reset = new Date(Date.now() + 40 * MINUTE);
+    await admin`update connection_state set rate_limited_until = ${reset}
+      where connection_id = ${id}`;
+    expect((await patch(id, { syncIntervalSeconds: 900 })).statusCode).toBe(
+      200,
+    );
+    expect((await stored(id)).next_due_at?.getTime()).toBe(reset.getTime());
+  });
+
+  it("keeps a provider's expected publication when the interval gets longer (#962 review)", async () => {
+    // Apple Ads: at most every 6 hours, a periodic stream of its own.
+    const [row] = await admin<{ id: string }[]>`
+      insert into connections (workspace_id, connector_id, name, config)
+      values (${workspaceId}, 'apple-ads', 'Ads', '{}'::jsonb)
+      returning id`;
+    const id = row!.id;
+    const last = Date.now() - 2 * MINUTE;
+    await admin`
+      insert into connection_state (connection_id, workspace_id,
+        last_success_at, next_due_at, poll_interval_seconds)
+      values (${id}, ${workspaceId}, ${new Date(last)},
+        ${new Date(last + 6 * 60 * MINUTE)}, ${6 * 3600})`;
+    // The provider publishes from 20 minutes on.
+    await admin`
+      insert into connection_freshness (workspace_id, connection_id, stream,
+        resource, expected_from, next_expected_at, checked_at)
+      values (${workspaceId}, ${id}, 'ads', '',
+        ${new Date(Date.now() + 20 * MINUTE)},
+        ${new Date(Date.now() + 40 * MINUTE)}, ${new Date(last)})`;
+    const response = await patch(id, { syncIntervalSeconds: 12 * 3600 });
+    expect(response.statusCode, response.body).toBe(200);
+    // The expected period plus its grace, not 12 hours.
+    expectNear((await stored(id)).next_due_at, Date.now() + 30 * MINUTE);
+  });
+
+  it("audits the interval the state row had under its lock (#962 review)", async () => {
+    const id = await createDemo();
+    // Another change to 15 minutes commits while this one waits.
+    const response = await whileStateLocked(
+      id,
+      { pollIntervalSeconds: 900 },
+      () => patch(id, { syncIntervalSeconds: 3600 }),
+    );
+    expect(response.statusCode, response.body).toBe(200);
+    const [audit] = await admin<{ metadata: Record<string, unknown> }[]>`
+      select metadata from audit_events
+      where action = 'connection.updated' and target = ${id}`;
+    expect(audit!.metadata).toMatchObject({
+      syncInterval: { fromSeconds: 900, toSeconds: 3600 },
+    });
+  });
+
+  it("raises an interval a newer connector minimum no longer allows, and says so (#962 review)", async () => {
+    const id = await createDemo();
+    // Chosen under an older demo connector that allowed a minute.
+    await schedule(id, {
+      lastSuccessAt: new Date(Date.now() - 10 * MINUTE),
+      nextDueAt: new Date(Date.now() - MINUTE),
+      pollIntervalSeconds: 60,
+    });
+    await admin`update connections set sync_interval_seconds = 60
+      where id = ${id}`;
+    const connection = await detail(id);
+    expect(connection.syncInterval).toMatchObject({
+      chosenSeconds: 60,
+      minSeconds: 300,
+      belowMinimum: true,
+    });
+    // The deployment's catalog sync raises it ...
+    await syncCatalog(owner, createDefaultRegistry());
+    expect((await stored(id)).poll_interval_seconds).toBe(300);
+    // ... and so does a run that finds it below the minimum.
+    await admin`update connection_state set poll_interval_seconds = 60
+      where connection_id = ${id}`;
+    await runEngine(id);
+    const state = await stored(id);
+    expect(state.poll_interval_seconds).toBe(300);
+    expectNear(state.next_due_at, Date.now() + 5 * MINUTE);
+    expect((await stored(id)).sync_interval_seconds).toBe(60);
   });
 });

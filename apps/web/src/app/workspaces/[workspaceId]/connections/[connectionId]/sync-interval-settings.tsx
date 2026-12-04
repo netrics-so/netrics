@@ -34,8 +34,14 @@ export function SyncIntervalSettings({
   const common = useT("common");
   const locale = useLocale();
   const router = useRouter();
+  // A chosen interval a newer minimum overrides starts at that minimum.
   const [choice, setChoice] = useState<SyncIntervalChoice>(() =>
-    syncIntervalChoiceOf(syncInterval.chosenSeconds, syncInterval),
+    syncIntervalChoiceOf(
+      syncInterval.chosenSeconds === null
+        ? null
+        : Math.max(syncInterval.chosenSeconds, syncInterval.minSeconds),
+      syncInterval,
+    ),
   );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -84,6 +90,14 @@ export function SyncIntervalSettings({
       data-testid="sync-interval-settings"
     >
       <p className="muted">{t("intro")}</p>
+      {syncInterval.belowMinimum && syncInterval.chosenSeconds !== null ? (
+        <div className="notice" role="note" data-testid="sync-interval-raised">
+          {t("belowMinimum", {
+            chosen: durationLabel(syncInterval.chosenSeconds, locale),
+            min: durationLabel(syncInterval.minSeconds, locale),
+          })}
+        </div>
+      ) : null}
       <div className="field">
         <label htmlFor="sync-interval-choice">{t("label")}</label>
         <SyncIntervalSelect

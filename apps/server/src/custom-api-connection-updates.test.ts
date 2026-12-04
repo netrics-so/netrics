@@ -377,19 +377,63 @@ describe("custom API connection updates", () => {
       ...next,
       defaults: { ...next.defaults, refreshMinutes: 240 },
     });
-    const kept = await applied(chosen, await plan(chosen));
+    // The preview says the interval changes only where it does.
+    const chosenPlan = await plan(chosen);
+    expect(chosenPlan.changes).not.toContainEqual({
+      kind: "schedule_changed",
+    });
+    const followingPlan = await plan(following);
+    expect(followingPlan.changes).toContainEqual({ kind: "schedule_changed" });
+    const kept = await applied(chosen, chosenPlan);
     expect(kept.state.pollIntervalSeconds).toBe(1800);
     expect(kept.syncInterval).toMatchObject({
       chosenSeconds: 1800,
       defaultSeconds: 240 * 60,
     });
-    const moved = await applied(following, await plan(following));
+    const moved = await applied(following, followingPlan);
     expect(moved.state.pollIntervalSeconds).toBe(240 * 60);
     expect(moved.syncInterval).toMatchObject({
       chosenSeconds: null,
       defaultSeconds: 240 * 60,
       minSeconds: 15 * 60,
     });
+  });
+
+  it("resets to the default of the pin as it is when the reset commits (#962 review)", async () => {
+    const definition = await define(doc("bearer"));
+    const id = await connect(definition.id, LOGINS.bearer);
+    const chosen = await t.call("PATCH", ws(`/connections/${id}`), owner, {
+      syncIntervalSeconds: 1800,
+    });
+    expect(chosen.statusCode, chosen.body).toBe(200);
+    const next = withField(doc("bearer"));
+    await save(definition.id, {
+      ...next,
+      defaults: { ...next.defaults, refreshMinutes: 240 },
+    });
+    const [v2] = await t.admin<{ id: string }[]>`
+      select id from custom_api_definition_versions
+      where definition_id = ${definition.id} and version = 2`;
+    // The pin moves to version 2 while the reset waits for the row.
+    let reset!: ReturnType<typeof t.call>;
+    await t.admin.begin(async (tx) => {
+      await tx`update connections set custom_api_definition_version_id = ${v2!.id}
+        where id = ${id}`;
+      reset = t.call("PATCH", ws(`/connections/${id}`), owner, {
+        syncIntervalSeconds: null,
+      });
+      for (let i = 0; i < 500; i += 1) {
+        const [row] = await tx<{ n: number }[]>`
+          select count(*)::int as n from pg_stat_activity
+          where datname = current_database() and wait_event_type = 'Lock'`;
+        if (row!.n > 0) break;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    });
+    const response = await reset;
+    expect(response.statusCode, response.body).toBe(200);
+    const { connection } = connectionResponseSchema.parse(response.json());
+    expect(connection.state.pollIntervalSeconds).toBe(240 * 60);
   });
 
   it("lists the issues of a malformed apply body (#834 review)", async () => {

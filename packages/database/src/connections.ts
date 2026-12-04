@@ -1,6 +1,9 @@
 import { and, desc, eq, gte, inArray, lte, max, ne, sql } from "drizzle-orm";
 
-import { nextDueAfterIntervalChange } from "@netrics/domain";
+import {
+  nextDueAfterIntervalChange,
+  type FreshnessExpectation,
+} from "@netrics/domain";
 
 import type { Transaction } from "./context.js";
 import * as schema from "./schema.js";
@@ -461,38 +464,47 @@ export async function resetConnectionAuth(
 
 /**
  * Sets the connection's effective sync interval (#962) and moves its next
- * sync with it (nextDueAfterIntervalChange). The state row is locked
- * first, so a scheduler tick that advances next_due_at meanwhile is
- * either before (and seen) or after (and plans with the new interval).
- * Returns the state, or null without one.
+ * sync with it (nextDueAfterIntervalChange, also kept after an active rate
+ * limit's reset). The state row is the one source of truth the scheduler,
+ * the sync engine and this change share: it is locked first, so a
+ * scheduler tick or a finishing run is either before (and seen here) or
+ * after (and plans with the new interval). Returns the state and the
+ * interval it had, or null without one.
  */
 export async function setConnectionPollInterval(
   tx: Transaction,
   workspaceId: string,
   connectionId: string,
   seconds: number,
-  now: Date = new Date(),
-): Promise<ConnectionStateRow | null> {
+  options: {
+    now?: Date;
+    /** The connection's periodic freshness rows that count (ADR 0025). */
+    freshness?: readonly FreshnessExpectation[];
+  } = {},
+): Promise<{ state: ConnectionStateRow; previousSeconds: number } | null> {
   const [current] = await tx
     .select()
     .from(schema.connectionState)
     .where(stateScope(workspaceId, connectionId))
     .for("update");
   if (!current) return null;
-  if (current.pollIntervalSeconds === seconds) return current;
+  const previousSeconds = current.pollIntervalSeconds;
+  if (previousSeconds === seconds) return { state: current, previousSeconds };
   const nextDueAt = nextDueAfterIntervalChange({
-    now,
+    now: options.now ?? new Date(),
     nextDueAt: current.nextDueAt,
     lastSuccessAt: current.lastSuccessAt,
-    oldSeconds: current.pollIntervalSeconds,
+    oldSeconds: previousSeconds,
     newSeconds: seconds,
+    rateLimitedUntil: current.rateLimitedUntil,
+    ...(options.freshness ? { freshness: options.freshness } : {}),
   });
   const [state] = await tx
     .update(schema.connectionState)
     .set({ pollIntervalSeconds: seconds, nextDueAt })
     .where(stateScope(workspaceId, connectionId))
     .returning();
-  return state ?? null;
+  return state ? { state, previousSeconds } : null;
 }
 
 /**

@@ -176,6 +176,11 @@ export function diffCustomApiVersions(
     environmentId: string;
     targetEnvironmentId?: string;
     variables: Record<string, string>;
+    /**
+     * The connection syncs at an interval of its own (#962): the
+     * definition's refresh interval does not change its schedule.
+     */
+    ownInterval?: boolean;
   },
 ): {
   changes: CustomApiChange[];
@@ -230,7 +235,9 @@ export function diffCustomApiVersions(
     if (!toVariables.has(variableKey(variable)))
       changes.push({ kind: "variable_removed", variable: variable.id });
 
-  if (!same(from.defaults, to.defaults))
+  const schedule = (defaults: CustomApiDefinition["defaults"]) =>
+    connection.ownInterval ? { ...defaults, refreshMinutes: null } : defaults;
+  if (!same(schedule(from.defaults), schedule(to.defaults)))
     changes.push({ kind: "schedule_changed" });
   // Which images are copied (#834).
   if (!same(from.images ?? null, to.images ?? null))
@@ -381,6 +388,7 @@ export function createCustomApiConnectionUpdateService(deps: {
       environmentId: pinned.environmentId,
       ...(targetEnvironmentId !== undefined ? { targetEnvironmentId } : {}),
       variables: plainValues(existing),
+      ownInterval: existing.row.syncIntervalSeconds !== null,
     });
     return {
       connectionId: existing.row.id,
@@ -456,6 +464,7 @@ export function createCustomApiConnectionUpdateService(deps: {
       environmentId: pinned.environmentId,
       targetEnvironmentId: environmentId,
       variables: config,
+      ownInterval: existing.row.syncIntervalSeconds !== null,
     });
     const blockers = diff.blockers.filter(
       (blocker) =>
@@ -682,11 +691,7 @@ export function createCustomApiConnectionUpdateService(deps: {
             await deleteConnectionOAuth(tx, actor.workspaceId, connectionId);
           }
 
-          // A connection with an interval of its own (#962) keeps it.
-          const scheduleChanged =
-            existing.row.syncIntervalSeconds === null &&
-            from.defaults.refreshMinutes !== to.defaults.refreshMinutes;
-          await tx
+          const [updatedRow] = await tx
             .update(schema.connections)
             .set({
               customApiDefinitionVersionId: current.version.id,
@@ -713,7 +718,16 @@ export function createCustomApiConnectionUpdateService(deps: {
                 eq(schema.connections.workspaceId, actor.workspaceId),
                 eq(schema.connections.id, connectionId),
               ),
-            );
+            )
+            .returning({
+              syncIntervalSeconds: schema.connections.syncIntervalSeconds,
+            });
+          // A connection with an interval of its own (#962) keeps it, as
+          // the row is now (under this update's row lock, which an
+          // interval change writes under too).
+          const scheduleChanged =
+            (updatedRow?.syncIntervalSeconds ?? null) === null &&
+            from.defaults.refreshMinutes !== to.defaults.refreshMinutes;
           const pending = existing.row.setupPending;
           if (login === "dropped") {
             // Needs its login again: the scheduler skips auth_failed

@@ -783,6 +783,7 @@ describe("connections from a custom API definition", () => {
       defaultSeconds: 3600,
       minSeconds: 900,
       maxSeconds: 7 * 24 * 3600,
+      belowMinimum: false,
     });
     const plain = connectionResponseSchema.parse(
       (await connect(definition.id)).json(),

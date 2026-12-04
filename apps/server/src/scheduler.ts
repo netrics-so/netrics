@@ -8,6 +8,7 @@ import { sql } from "drizzle-orm";
 
 import {
   APP_REVIEW_RETENTION,
+  claimDueConnection,
   createDatabase,
   DEFAULT_RETENTION,
   enqueueSyncJob,
@@ -26,7 +27,6 @@ import {
   CUSTOM_API_IMAGE_GRACE_DAYS,
   pruneSecurityRecords,
   SECURITY_RETENTION,
-  setConnectionNextDue,
   type AppReviewRetentionPolicy,
   type Database,
   type RetentionPolicy,
@@ -72,7 +72,10 @@ export interface SchedulerTickResult {
  *   re-plans the same slot and dedupes to a no-op.
  * - At most one sync waits per connection (jobs_one_pending_sync), so an
  *   outage of the workers never builds a backlog of identical syncs.
- * next_due_at advances even when the enqueue dedupes. auth_failed and
+ * next_due_at advances even when the enqueue dedupes. A row is claimed
+ * (claimDueConnection) before anything is queued: one an interval change
+ * or a finishing run changed since the tick read it is left as that wrote
+ * it (#962). auth_failed and
  * needs_reauthorization connections are skipped entirely: credential repair
  * and reauthorization (ADR 0012) flow through the API.
  *
@@ -111,6 +114,15 @@ export async function runSchedulerTick(
         skippedNeedsReauthorization += 1;
         continue;
       }
+      // Claimed first (#962): a row an interval change or a finishing run
+      // changed since it was read is left to the next tick.
+      const claimed = await claimDueConnection(
+        tx,
+        connection,
+        now,
+        new Date(now.getTime() + connection.pollIntervalSeconds * 1000),
+      );
+      if (!claimed) continue;
       const id = await enqueueSyncJob(tx, {
         connectionId: connection.connectionId,
         workspaceId: connection.workspaceId,
@@ -121,11 +133,6 @@ export async function runSchedulerTick(
       if (id !== null) {
         enqueued += 1;
       }
-      await setConnectionNextDue(
-        tx,
-        connection.connectionId,
-        new Date(now.getTime() + connection.pollIntervalSeconds * 1000),
-      );
     }
     return {
       ran: true,

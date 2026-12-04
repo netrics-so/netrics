@@ -425,7 +425,9 @@ export default async function ConnectionDetailPage({
               ? t(
                   connection.syncInterval.chosenSeconds === null
                     ? "intervalDefault"
-                    : "intervalChosen",
+                    : connection.syncInterval.belowMinimum
+                      ? "intervalRaised"
+                      : "intervalChosen",
                   {
                     interval: intervalLabel(
                       connection.state.pollIntervalSeconds,

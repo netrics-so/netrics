@@ -118,6 +118,8 @@ export interface JobHandlerDeps {
   imageQuota?: ImageQuota;
   /** The workspace quota of custom API item images (#809). */
   customApiImageQuota?: ImageQuota;
+  /** NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES (#962); default 15. */
+  customApiMinRefreshMinutes?: number;
   /**
    * Removes a connection of a deleted workspace like "Delete connection"
    * (#839); with it the worker handles `workspace.purge`.

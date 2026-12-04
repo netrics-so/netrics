@@ -100,6 +100,45 @@ describe("nextDueAfterIntervalChange", () => {
     ).toEqual(at(1));
   });
 
+  it("never brings the next sync before an active rate limit's reset (#962 review)", () => {
+    expect(change({ rateLimitedUntil: at(30) })).toEqual(at(30));
+    // A reset already past means nothing.
+    expect(change({ rateLimitedUntil: at(-1) })).toEqual(at(10));
+    // Longer: pushed out, and still not before the reset.
+    expect(
+      change({
+        lastSuccessAt: at(-2),
+        nextDueAt: at(3),
+        oldSeconds: 300,
+        newSeconds: 900,
+        rateLimitedUntil: at(40),
+      }),
+    ).toEqual(at(40));
+  });
+
+  it("keeps a provider's expected publication when the interval gets longer (#962 review)", () => {
+    // Last success 2 min ago, regularly due in 3; the provider publishes
+    // from 20 minutes on: the next sync waits for that, not 6 hours.
+    expect(
+      change({
+        lastSuccessAt: at(-2),
+        nextDueAt: at(3),
+        oldSeconds: 300,
+        newSeconds: 6 * 3600,
+        freshness: [{ expectedFrom: at(20), nextExpectedAt: at(40) }],
+      }),
+    ).toEqual(at(30));
+    // Without the expectation: the new interval after the last success.
+    expect(
+      change({
+        lastSuccessAt: at(-2),
+        nextDueAt: at(3),
+        oldSeconds: 300,
+        newSeconds: 6 * 3600,
+      }),
+    ).toEqual(at(358));
+  });
+
   it("leaves unscheduled and never-synced connections alone", () => {
     expect(change({ nextDueAt: null })).toBeNull();
     expect(change({ lastSuccessAt: null })).toEqual(at(55));

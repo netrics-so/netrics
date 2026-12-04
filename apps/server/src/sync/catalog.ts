@@ -2,6 +2,7 @@ import type { ConnectorManifest } from "@netrics/connector-sdk";
 import type { ConnectorRegistry } from "@netrics/connector-runtime";
 import type { Database } from "@netrics/database";
 import { schema } from "@netrics/database";
+import { and, eq, inArray, lt } from "drizzle-orm";
 
 /**
  * Upserts one connector's catalog rows (connectors + metric_definitions) from
@@ -74,5 +75,37 @@ export async function syncCatalog(
 ): Promise<void> {
   for (const { manifest } of registry.list()) {
     await upsertConnectorCatalog(db, manifest);
+    await raiseIntervalsToMinimum(db, manifest);
   }
+}
+
+/**
+ * A connector whose minimum interval rose in this bundle (#962): a
+ * connection's effective interval below it is raised to it, so the
+ * scheduler never plans more often than the connector allows. An interval
+ * chosen for the connection stays stored; its page says it no longer
+ * applies. The sync engine raises it too (a custom API's instance minimum).
+ */
+async function raiseIntervalsToMinimum(
+  db: Database,
+  manifest: ConnectorManifest,
+): Promise<void> {
+  await db
+    .update(schema.connectionState)
+    .set({ pollIntervalSeconds: manifest.minRefreshIntervalSeconds })
+    .where(
+      and(
+        lt(
+          schema.connectionState.pollIntervalSeconds,
+          manifest.minRefreshIntervalSeconds,
+        ),
+        inArray(
+          schema.connectionState.connectionId,
+          db
+            .select({ id: schema.connections.id })
+            .from(schema.connections)
+            .where(eq(schema.connections.connectorId, manifest.id)),
+        ),
+      ),
+    );
 }

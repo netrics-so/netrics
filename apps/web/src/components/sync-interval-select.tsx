@@ -38,7 +38,12 @@ export function syncIntervalChoiceOf(
   limits: SyncIntervalLimits,
 ): SyncIntervalChoice {
   if (chosenSeconds === null) return { kind: "default" };
-  if (syncIntervalPresets(limits).includes(chosenSeconds))
+  // A preset, or one of whole seconds (set through the API, e.g. 90 s):
+  // kept as it is, so saving it unchanged works.
+  if (
+    syncIntervalPresets(limits).includes(chosenSeconds) ||
+    chosenSeconds % 60 !== 0
+  )
     return { kind: "preset", seconds: chosenSeconds };
   return { kind: "custom", minutes: String(chosenSeconds / 60) };
 }
@@ -67,16 +72,35 @@ export function resolveSyncInterval(
   return { ok: true, seconds };
 }
 
-const UNIT = { minutes: "minute", hours: "hour", days: "day" } as const;
+const UNIT = {
+  seconds: "second",
+  minutes: "minute",
+  hours: "hour",
+  days: "day",
+} as const;
 
 /** An interval as a duration in its largest whole unit: "1 hour", "45 Minuten". */
 export function durationLabel(seconds: number, locale: Locale): string {
-  const { unit, count } = refreshInterval(seconds);
+  const { unit, count } =
+    seconds % 60 === 0
+      ? refreshInterval(seconds)
+      : { unit: "seconds" as const, count: seconds };
   return new Intl.NumberFormat(locale, {
     style: "unit",
     unit: UNIT[unit],
     unitDisplay: "long",
   }).format(count);
+}
+
+/** The presets, and an interval of the connection's own that is none of them. */
+function presetsWith(
+  limits: SyncIntervalLimits,
+  choice: SyncIntervalChoice,
+): number[] {
+  const presets = syncIntervalPresets(limits);
+  if (choice.kind !== "preset" || presets.includes(choice.seconds))
+    return presets;
+  return [...presets, choice.seconds].sort((a, b) => a - b);
 }
 
 const valueOf = (choice: SyncIntervalChoice) =>
@@ -136,7 +160,7 @@ export function SyncIntervalSelect({
         }}
       >
         <option value="default">{defaultText}</option>
-        {syncIntervalPresets(limits).map((seconds) => (
+        {presetsWith(limits, choice).map((seconds) => (
           <option key={seconds} value={String(seconds)}>
             {label(seconds)}
           </option>

@@ -11,7 +11,10 @@ import {
   type ConnectionFreshnessRow,
   type Transaction,
 } from "@netrics/database";
-import { nextDueAfterSuccess } from "@netrics/domain";
+import {
+  nextDueAfterSuccess,
+  type FreshnessExpectation,
+} from "@netrics/domain";
 
 /**
  * The resources a sync collects (the request's `resources`): the stored
@@ -132,18 +135,40 @@ export async function recordFreshness(
       });
     }
   }
-  const rows = relevantFreshnessRows(
-    await listConnectionFreshness(tx, input.workspaceId, input.connectionId),
-    streams,
-    input.selectedResources,
-  );
   return nextDueAfterSuccess({
     ...interval,
-    rows: rows
-      .filter(({ stream }) => stream.kind === "periodic")
-      .map(({ row }) => ({
-        expectedFrom: row.expectedFrom,
-        nextExpectedAt: row.nextExpectedAt,
-      })),
+    rows: await periodicExpectations(tx, {
+      workspaceId: input.workspaceId,
+      connectionId: input.connectionId,
+      streams,
+      selectedResources: input.selectedResources,
+    }),
   });
+}
+
+/**
+ * The expected publications of a connection's periodic streams that count
+ * (ADR 0025 §5): what plans its next sync after a success, and after its
+ * interval changed (#962).
+ */
+export async function periodicExpectations(
+  tx: Transaction,
+  input: {
+    workspaceId: string;
+    connectionId: string;
+    streams: readonly FreshnessStream[] | undefined;
+    selectedResources: readonly string[] | undefined;
+  },
+): Promise<FreshnessExpectation[]> {
+  if (!input.streams?.some((stream) => stream.kind === "periodic")) return [];
+  return relevantFreshnessRows(
+    await listConnectionFreshness(tx, input.workspaceId, input.connectionId),
+    input.streams,
+    input.selectedResources,
+  )
+    .filter(({ stream }) => stream.kind === "periodic")
+    .map(({ row }) => ({
+      expectedFrom: row.expectedFrom,
+      nextExpectedAt: row.nextExpectedAt,
+    }));
 }

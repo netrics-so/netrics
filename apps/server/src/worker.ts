@@ -406,6 +406,7 @@ export async function startWorker(config: Config): Promise<void> {
       credentialKeyring,
       imageQuota: config.imageQuota,
       customApiImageQuota: config.customApiImageQuota,
+      customApiMinRefreshMinutes: config.customApi.minRefreshMinutes,
       dataPolicy: config.dataPolicy,
       customApiPrivateHosts: config.customApiPrivateHosts,
       connectorPrivateHosts: config.connectorPrivateHosts,

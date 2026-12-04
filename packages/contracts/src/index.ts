@@ -1228,6 +1228,11 @@ export const connectionSyncIntervalSchema = z.object({
   defaultSeconds: z.number().int().positive(),
   minSeconds: z.number().int().positive(),
   maxSeconds: z.number().int().positive(),
+  /**
+   * The chosen interval is shorter than the connector (or the instance)
+   * now allows: the connection syncs every minSeconds instead.
+   */
+  belowMinimum: z.boolean(),
 });
 export type ConnectionSyncInterval = z.infer<
   typeof connectionSyncIntervalSchema

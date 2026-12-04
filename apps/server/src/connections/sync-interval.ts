@@ -37,5 +37,11 @@ export function presentSyncInterval(
     customApiMinRefreshMinutes,
   );
   if (!bounds) return undefined;
-  return { chosenSeconds: row.syncIntervalSeconds, ...bounds };
+  const chosen = row.syncIntervalSeconds;
+  return {
+    chosenSeconds: chosen,
+    ...bounds,
+    // A newer connector (or instance) minimum overrides it (#962).
+    belowMinimum: chosen !== null && chosen < bounds.minSeconds,
+  };
 }

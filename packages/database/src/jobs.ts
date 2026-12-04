@@ -586,6 +586,40 @@ export async function listDueConnections(
 }
 
 /**
+ * Claims a due connection for this tick (#962) and advances its
+ * next_due_at to `nextDueAt`, if it is still as the tick read it: still
+ * due, at the interval read. A change committed meanwhile (an interval
+ * change, a finishing run) wins: the tick neither queues a sync from what
+ * it read nor overwrites the due time, and the next tick plans from the
+ * row as it is then. The workspace fence comes first, as for every writer
+ * (migration 0094): the row lock is never held while waiting for it.
+ * False when the row changed or the workspace is not live.
+ */
+export async function claimDueConnection(
+  schedulerDb: Db | Transaction,
+  due: DueConnection,
+  now: Date,
+  nextDueAt: Date,
+): Promise<boolean> {
+  const fence = await schedulerDb.execute(
+    sql`select workspace_fence(${due.workspaceId}::uuid) as state`,
+  );
+  if (fence[0]?.state !== "live") return false;
+  const claimed = await schedulerDb
+    .update(schema.connectionState)
+    .set({ nextDueAt })
+    .where(
+      and(
+        eq(schema.connectionState.connectionId, due.connectionId),
+        lte(schema.connectionState.nextDueAt, now),
+        eq(schema.connectionState.pollIntervalSeconds, due.pollIntervalSeconds),
+      ),
+    )
+    .returning({ connectionId: schema.connectionState.connectionId });
+  return claimed.length > 0;
+}
+
+/**
  * Advances a connection's next_due_at (scheduler role; the only column it may
  * update on connection_state).
  */

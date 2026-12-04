@@ -362,6 +362,8 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       pollInterval: "Synchronisationsintervall",
       intervalDefault: "{interval} (Standard)",
       intervalChosen: "{interval} (für diese Verbindung gewählt)",
+      intervalRaised:
+        "{interval} (Minimum des Connectors, länger als das für diese Verbindung gewählte)",
       providerAccount: "{provider}-Konto",
       connectedAs: "Verbunden als {email}",
       connected: "Verbunden",
@@ -673,6 +675,8 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       tooShort: "Diese Verbindung synchronisiert höchstens alle {min}.",
       tooLong: "Das längste Intervall ist {max}.",
       wholeMinutes: "Gib ganze Minuten ein.",
+      belowMinimum:
+        "Das für diese Verbindung gewählte Intervall ({chosen}) ist kürzer, als ihr Connector jetzt erlaubt. Sie synchronisiert stattdessen alle {min}.",
     },
     retention: {
       title: "Datenaufbewahrung",

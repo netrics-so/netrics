@@ -195,7 +195,10 @@ import {
   createFreshnessReader,
   REVIEWS_FRESHNESS_STREAM,
 } from "../dashboards/freshness.js";
-import { selectedResourcesOf } from "../sync/freshness.js";
+import {
+  periodicExpectations,
+  selectedResourcesOf,
+} from "../sync/freshness.js";
 import {
   presentConnection,
   presentConnectionDetail,
@@ -3545,16 +3548,53 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
         let state = existing.state;
         let setupPending = row.setupPending;
         // The interval's effective value is what the scheduler reads; the
-        // next sync moves with it (nextDueAfterIntervalChange).
-        const previousInterval = state?.pollIntervalSeconds ?? null;
+        // next sync moves with it (nextDueAfterIntervalChange), from the
+        // state row read under its lock, which the audit names too.
+        let previousInterval: number | null = null;
+        let effectiveInterval: number | null = null;
         if (syncInterval) {
-          state =
-            (await setConnectionPollInterval(
+          let effective = syncInterval.effective;
+          // A reset follows the default of the pin as it is now: `row` was
+          // returned by this transaction's update, under the row lock a
+          // custom API version update writes under too.
+          if (
+            syncInterval.chosen === null &&
+            row.customApiDefinitionVersionId !==
+              existing.row.customApiDefinitionVersionId
+          ) {
+            const pinned = await findConnection(
               tx,
               actor.workspaceId,
               connectionId,
-              syncInterval.effective,
-            )) ?? state;
+            );
+            const bounds = connectionSyncIntervalBounds(
+              pinned ? connectorFor(registry, pinned) : undefined,
+              deps.customApiMinRefreshMinutes,
+            );
+            if (bounds) effective = bounds.defaultSeconds;
+          }
+          const changed = await setConnectionPollInterval(
+            tx,
+            actor.workspaceId,
+            connectionId,
+            effective,
+            {
+              freshness: await periodicExpectations(tx, {
+                workspaceId: actor.workspaceId,
+                connectionId,
+                streams: registered.manifest.freshnessStreams,
+                selectedResources: selectedResourcesOf(
+                  row.config as Record<string, unknown>,
+                  registered.manifest,
+                ),
+              }),
+            },
+          );
+          if (changed) {
+            state = changed.state;
+            previousInterval = changed.previousSeconds;
+          }
+          effectiveInterval = effective;
         }
         /**
          * New credentials for a connection whose backfill ended without
@@ -3757,7 +3797,7 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
                 ? {
                     syncInterval: {
                       fromSeconds: previousInterval,
-                      toSeconds: syncInterval.effective,
+                      toSeconds: effectiveInterval,
                       // null: the connector's default.
                       chosenSeconds: syncInterval.chosen,
                     },

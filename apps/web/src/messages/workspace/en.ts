@@ -350,6 +350,8 @@ export const workspaceEn = {
       pollInterval: "Sync interval",
       intervalDefault: "{interval} (default)",
       intervalChosen: "{interval} (set for this connection)",
+      intervalRaised:
+        "{interval} (the connector’s minimum, longer than the one set for this connection)",
       providerAccount: "{provider} account",
       connectedAs: "Connected as {email}",
       connected: "Connected",
@@ -765,6 +767,8 @@ export const workspaceEn = {
       tooShort: "This connection syncs every {min} at the most.",
       tooLong: "The longest interval is {max}.",
       wholeMinutes: "Enter whole minutes.",
+      belowMinimum:
+        "The interval chosen for this connection ({chosen}) is shorter than its connector now allows. It syncs every {min} instead.",
     },
     retention: {
       title: "Data retention",

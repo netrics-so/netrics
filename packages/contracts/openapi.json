@@ -84281,13 +84281,17 @@
                               "type": "integer",
                               "exclusiveMinimum": 0,
                               "maximum": 9007199254740991
+                            },
+                            "belowMinimum": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
                             "chosenSeconds",
                             "defaultSeconds",
                             "minSeconds",
-                            "maxSeconds"
+                            "maxSeconds",
+                            "belowMinimum"
                           ],
                           "additionalProperties": false
                         }
@@ -91730,13 +91734,17 @@
                               "type": "integer",
                               "exclusiveMinimum": 0,
                               "maximum": 9007199254740991
+                            },
+                            "belowMinimum": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
                             "chosenSeconds",
                             "defaultSeconds",
                             "minSeconds",
-                            "maxSeconds"
+                            "maxSeconds",
+                            "belowMinimum"
                           ],
                           "additionalProperties": false
                         }
@@ -111029,13 +111037,17 @@
                               "type": "integer",
                               "exclusiveMinimum": 0,
                               "maximum": 9007199254740991
+                            },
+                            "belowMinimum": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
                             "chosenSeconds",
                             "defaultSeconds",
                             "minSeconds",
-                            "maxSeconds"
+                            "maxSeconds",
+                            "belowMinimum"
                           ],
                           "additionalProperties": false
                         }
@@ -112102,13 +112114,17 @@
                                 "type": "integer",
                                 "exclusiveMinimum": 0,
                                 "maximum": 9007199254740991
+                              },
+                              "belowMinimum": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
                               "chosenSeconds",
                               "defaultSeconds",
                               "minSeconds",
-                              "maxSeconds"
+                              "maxSeconds",
+                              "belowMinimum"
                             ],
                             "additionalProperties": false
                           }
@@ -113308,13 +113324,17 @@
                               "type": "integer",
                               "exclusiveMinimum": 0,
                               "maximum": 9007199254740991
+                            },
+                            "belowMinimum": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
                             "chosenSeconds",
                             "defaultSeconds",
                             "minSeconds",
-                            "maxSeconds"
+                            "maxSeconds",
+                            "belowMinimum"
                           ],
                           "additionalProperties": false
                         }
@@ -114433,13 +114453,17 @@
                               "type": "integer",
                               "exclusiveMinimum": 0,
                               "maximum": 9007199254740991
+                            },
+                            "belowMinimum": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
                             "chosenSeconds",
                             "defaultSeconds",
                             "minSeconds",
-                            "maxSeconds"
+                            "maxSeconds",
+                            "belowMinimum"
                           ],
                           "additionalProperties": false
                         }
@@ -116703,13 +116727,17 @@
                                 "type": "integer",
                                 "exclusiveMinimum": 0,
                                 "maximum": 9007199254740991
+                              },
+                              "belowMinimum": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
                               "chosenSeconds",
                               "defaultSeconds",
                               "minSeconds",
-                              "maxSeconds"
+                              "maxSeconds",
+                              "belowMinimum"
                             ],
                             "additionalProperties": false
                           }

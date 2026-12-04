@@ -55,6 +55,7 @@ export {
   failJob,
   heartbeat,
   DEFAULT_RETENTION,
+  claimDueConnection,
   listDueConnections,
   pruneHistory,
   renewJobLease,

@@ -4,6 +4,8 @@
  * seconds and instants; the host passes its clock.
  */
 
+import { nextDueAfterSuccess, type FreshnessExpectation } from "./freshness.js";
+
 /** The longest sync interval a connection may have: 7 days. */
 export const SYNC_INTERVAL_MAX_SECONDS = 7 * 24 * 60 * 60;
 
@@ -65,18 +67,22 @@ export function syncIntervalProblem(
 
 /**
  * The next sync after a connection's interval changed from `oldSeconds` to
- * `newSeconds`, from its stored schedule:
+ * `newSeconds`, from its stored schedule (read under the state row's lock):
  *
  * - Not scheduled (no next due time: setup pending) or before its first
  *   success (the first sync is due anyway): unchanged.
- * - Shorter: at most the new interval after the last success, never later
- *   than planned, and never before now. A last success longer ago than the
- *   new interval makes it due now: one sync, as the scheduler queues at
- *   most one per connection, never one per missed slot.
- * - Longer: pushed out to the new interval after the last success. A next
- *   sync planned earlier than the old interval would have it (freshness
- *   expecting a period, a retry) stays where it is; the run after it plans
- *   with the new interval.
+ * - Otherwise the sync the last success would have planned with the new
+ *   interval (nextDueAfterSuccess from the last success, with the stored
+ *   freshness expectations, ADR 0025 section 5): at most the new interval
+ *   after it, earlier where a provider is expected to publish.
+ * - Shorter: that time, never later than planned and never before now. A
+ *   last success longer ago than the new interval makes it due now: one
+ *   sync, as the scheduler queues at most one per connection, never one
+ *   per missed slot.
+ * - Longer: that time, never before now. A next sync planned earlier than
+ *   the old interval would have it (freshness, a retry, new credentials)
+ *   stays where it is; the run after it plans with the new interval.
+ * - Never before an active rate limit's reset (#781).
  */
 export function nextDueAfterIntervalChange(input: {
   now: Date;
@@ -84,6 +90,10 @@ export function nextDueAfterIntervalChange(input: {
   lastSuccessAt: Date | null;
   oldSeconds: number;
   newSeconds: number;
+  /** The provider's limit holds until then; a past value means nothing. */
+  rateLimitedUntil?: Date | null;
+  /** The connection's periodic freshness rows that count. */
+  freshness?: readonly FreshnessExpectation[];
 }): Date | null {
   const { nextDueAt, lastSuccessAt } = input;
   if (
@@ -93,12 +103,23 @@ export function nextDueAfterIntervalChange(input: {
   ) {
     return nextDueAt;
   }
+  const now = input.now.getTime();
   const current = nextDueAt.getTime();
   const anchor = lastSuccessAt.getTime();
-  const regular = anchor + input.newSeconds * 1000;
+  const planned = nextDueAfterSuccess({
+    now: lastSuccessAt,
+    intervalSeconds: input.newSeconds,
+    rows: input.freshness ?? [],
+  }).getTime();
+  let next: number;
   if (input.newSeconds < input.oldSeconds) {
-    return new Date(Math.min(current, Math.max(input.now.getTime(), regular)));
+    next = Math.min(current, Math.max(now, planned));
+  } else if (current < anchor + input.oldSeconds * 1000) {
+    next = current;
+  } else {
+    next = Math.max(now, planned);
   }
-  if (current < anchor + input.oldSeconds * 1000) return nextDueAt;
-  return new Date(Math.max(current, regular));
+  const limit = input.rateLimitedUntil?.getTime();
+  if (limit !== undefined && limit > now && limit > next) next = limit;
+  return new Date(next);
 }

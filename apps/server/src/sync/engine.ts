@@ -73,6 +73,7 @@ import {
 
 import { decryptCredentials, type CredentialKeyring } from "../credentials.js";
 import { callOptionsFor, connectorFor } from "../custom-api/connectors.js";
+import { connectionSyncIntervalBounds } from "../connections/sync-interval.js";
 import { ingestCustomApiImages } from "../images/custom-api-images.js";
 import { refreshConnectionIcons } from "../images/resource-icons.js";
 import {
@@ -166,6 +167,11 @@ export interface SyncEngineDeps {
   imageQuota?: ImageQuota;
   /** The workspace quota of custom API item images (#809). */
   customApiImageQuota?: ImageQuota;
+  /**
+   * NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES: no custom API connection syncs
+   * more often (#962). Default 15.
+   */
+  customApiMinRefreshMinutes?: number;
 }
 
 type ErrorClass = "auth" | "transient" | "contract" | "budget";
@@ -1618,6 +1624,24 @@ async function runSync(
         await receiveDatasets(tx, finalDatasetPages);
       }
       await ingestReviews(tx, finalReviews);
+      // The interval the next sync is planned with is the state row's as
+      // it is now, read under its lock (#962): one changed while this run
+      // was going on is not overwritten by the one the run started with.
+      // Never below the connector's minimum (the instance minimum for a
+      // custom API): a stored interval a newer bundle or setting no longer
+      // allows is raised to it here.
+      const [locked] = await tx
+        .select({
+          pollIntervalSeconds: schema.connectionState.pollIntervalSeconds,
+        })
+        .from(schema.connectionState)
+        .where(eq(schema.connectionState.connectionId, connectionId))
+        .for("update");
+      const stateInterval = locked?.pollIntervalSeconds ?? pollIntervalSeconds;
+      const intervalFloor =
+        connectionSyncIntervalBounds(resolved, deps.customApiMinRefreshMinutes)
+          ?.minSeconds ?? 0;
+      const intervalSeconds = Math.max(stateInterval, intervalFloor);
       // Freshness (ADR 0025 §4) commits with lastSuccessAt and the cursor,
       // and the next sync follows from the stored rows (§5).
       const computedNextDueAt = await recordFreshness(tx, {
@@ -1626,7 +1650,7 @@ async function runSync(
         manifest,
         entries: configKept ? finalFreshness : [],
         selectedResources,
-        pollIntervalSeconds,
+        pollIntervalSeconds: intervalSeconds,
         now,
       });
       // A skipped run keeps a next due time that is still ahead (#898):
@@ -1644,7 +1668,7 @@ async function runSync(
         .values({
           connectionId,
           workspaceId,
-          pollIntervalSeconds,
+          pollIntervalSeconds: intervalSeconds,
           lastSuccessAt: now,
           nextDueAt: computedNextDueAt,
           cursor: finalCursor,
@@ -1661,6 +1685,9 @@ async function runSync(
         .onConflictDoUpdate({
           target: schema.connectionState.connectionId,
           set: {
+            ...(intervalSeconds !== stateInterval
+              ? { pollIntervalSeconds: intervalSeconds }
+              : {}),
             lastSuccessAt: now,
             nextDueAt,
             cursor: finalCursor,
