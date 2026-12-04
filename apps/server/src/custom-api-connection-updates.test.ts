@@ -24,7 +24,12 @@ import {
   type CustomApiFixtureServer,
   type FixtureDefinitionName,
 } from "@netrics/connectors/custom-api/testing";
-import { findConnection, withWorkspace, type Job } from "@netrics/database";
+import {
+  createDatabase,
+  findConnection,
+  withWorkspace,
+  type Job,
+} from "@netrics/database";
 
 import { createCredentialKeyring, decryptCredentials } from "./credentials.js";
 import {
@@ -42,6 +47,8 @@ import {
   startCustomApiTestApp,
   type CustomApiTestApp,
 } from "./custom-api/test-helpers.js";
+import { createDefaultRegistry } from "./connectors.js";
+import { syncCatalog } from "./sync/catalog.js";
 import { TEST_DATABASE_SETUP_TIMEOUT_MS } from "./test-db.js";
 
 // Explicit definition updates of custom API connections (#808): offered,
@@ -362,6 +369,128 @@ describe("custom API connection updates", () => {
     expect(JSON.stringify(audit!.metadata)).not.toContain(
       FIXTURE_SECRETS.token,
     );
+  });
+
+  it("keeps an interval chosen for the connection when the definition's changes (#962)", async () => {
+    const definition = await define(doc("bearer"));
+    const chosen = await connect(definition.id, LOGINS.bearer);
+    const following = await connect(definition.id, LOGINS.bearer);
+    const patched = await t.call("PATCH", ws(`/connections/${chosen}`), owner, {
+      syncIntervalSeconds: 1800,
+    });
+    expect(patched.statusCode, patched.body).toBe(200);
+    const next = withField(doc("bearer"));
+    await save(definition.id, {
+      ...next,
+      defaults: { ...next.defaults, refreshMinutes: 240 },
+    });
+    // The preview says the interval changes only where it does.
+    const chosenPlan = await plan(chosen);
+    expect(chosenPlan.changes).not.toContainEqual({
+      kind: "schedule_changed",
+    });
+    const followingPlan = await plan(following);
+    expect(followingPlan.changes).toContainEqual({ kind: "schedule_changed" });
+    const kept = await applied(chosen, chosenPlan);
+    expect(kept.state.pollIntervalSeconds).toBe(1800);
+    expect(kept.syncInterval).toMatchObject({
+      chosenSeconds: 1800,
+      defaultSeconds: 240 * 60,
+    });
+    const moved = await applied(following, followingPlan);
+    expect(moved.state.pollIntervalSeconds).toBe(240 * 60);
+    expect(moved.syncInterval).toMatchObject({
+      chosenSeconds: null,
+      defaultSeconds: 240 * 60,
+      minSeconds: 15 * 60,
+    });
+  });
+
+  it("resets to the default of the pin as it is when the reset commits (#962 review)", async () => {
+    const definition = await define(doc("bearer"));
+    const id = await connect(definition.id, LOGINS.bearer);
+    const chosen = await t.call("PATCH", ws(`/connections/${id}`), owner, {
+      syncIntervalSeconds: 1800,
+    });
+    expect(chosen.statusCode, chosen.body).toBe(200);
+    const next = withField(doc("bearer"));
+    await save(definition.id, {
+      ...next,
+      defaults: { ...next.defaults, refreshMinutes: 240 },
+    });
+    const [v2] = await t.admin<{ id: string }[]>`
+      select id from custom_api_definition_versions
+      where definition_id = ${definition.id} and version = 2`;
+    // The pin moves to version 2 while the reset waits for the row.
+    let reset!: ReturnType<typeof t.call>;
+    await t.admin.begin(async (tx) => {
+      await tx`update connections set custom_api_definition_version_id = ${v2!.id}
+        where id = ${id}`;
+      reset = t.call("PATCH", ws(`/connections/${id}`), owner, {
+        syncIntervalSeconds: null,
+      });
+      for (let i = 0; i < 500; i += 1) {
+        const [row] = await tx<{ n: number }[]>`
+          select count(*)::int as n from pg_stat_activity
+          where datname = current_database() and wait_event_type = 'Lock'`;
+        if (row!.n > 0) break;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    });
+    const response = await reset;
+    expect(response.statusCode, response.body).toBe(200);
+    const { connection } = connectionResponseSchema.parse(response.json());
+    expect(connection.state.pollIntervalSeconds).toBe(240 * 60);
+    // The response shows the pin the reset followed (#962 review).
+    expect(connection.customApi?.version).toBe(2);
+    expect(connection.syncInterval).toMatchObject({
+      chosenSeconds: null,
+      defaultSeconds: 240 * 60,
+    });
+  });
+
+  it("applies a changed instance minimum before scheduling, and a lowered one gives the choice back (#962 review)", async () => {
+    const definition = await define(doc("bearer"));
+    const chosen = await connect(definition.id, LOGINS.bearer);
+    const plain = await connect(definition.id, LOGINS.bearer);
+    const patched = await t.call("PATCH", ws(`/connections/${chosen}`), owner, {
+      syncIntervalSeconds: 20 * 60,
+    });
+    expect(patched.statusCode, patched.body).toBe(200);
+    const intervals = async () => {
+      const rows = await t.admin<
+        { connection_id: string; poll_interval_seconds: number }[]
+      >`select connection_id, poll_interval_seconds from connection_state
+        where connection_id in (${chosen}, ${plain})`;
+      return Object.fromEntries(
+        rows.map((row) => [row.connection_id, row.poll_interval_seconds]),
+      );
+    };
+    const ownerDb = createDatabase(t.adminUrl);
+    try {
+      // migrate with NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES=30: no sync ran.
+      await syncCatalog(ownerDb, createDefaultRegistry(), {
+        customApiMinRefreshMinutes: 30,
+      });
+      expect(await intervals()).toEqual({
+        [chosen]: 30 * 60,
+        [plain]: 60 * 60,
+      });
+      expect((await getConnection(chosen)).syncInterval).toMatchObject({
+        chosenSeconds: 20 * 60,
+        belowMinimum: false,
+      });
+      // Back to 15: the connection's own 20 minutes apply again.
+      await syncCatalog(ownerDb, createDefaultRegistry(), {
+        customApiMinRefreshMinutes: 15,
+      });
+      expect(await intervals()).toEqual({
+        [chosen]: 20 * 60,
+        [plain]: 60 * 60,
+      });
+    } finally {
+      await ownerDb.$client.end({ timeout: 5 });
+    }
   });
 
   it("lists the issues of a malformed apply body (#834 review)", async () => {

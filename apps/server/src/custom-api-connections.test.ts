@@ -773,6 +773,39 @@ describe("connections from a custom API definition", () => {
     expect(slower.state.pollIntervalSeconds).toBe(7200);
   });
 
+  it("keeps an interval given at creation and bounds a changed one by the instance minimum (#962)", async () => {
+    const definition = await createDefinition();
+    const given = connectionResponseSchema.parse(
+      (await connect(definition.id, { refreshMinutes: 30 })).json(),
+    ).connection;
+    expect(given.syncInterval).toEqual({
+      chosenSeconds: 1800,
+      defaultSeconds: 3600,
+      minSeconds: 900,
+      maxSeconds: 7 * 24 * 3600,
+      belowMinimum: false,
+    });
+    const plain = connectionResponseSchema.parse(
+      (await connect(definition.id)).json(),
+    ).connection;
+    expect(plain.syncInterval?.chosenSeconds).toBeNull();
+    const url = `/v1/workspaces/${workspaceId}/connections/${plain.id}`;
+    // Below the instance minimum, though the builder allows 1 minute.
+    expectError(
+      await call("PATCH", url, owner, { syncIntervalSeconds: 600 }),
+      400,
+      "sync_interval_too_short",
+    );
+    const faster = await call("PATCH", url, owner, {
+      syncIntervalSeconds: 900,
+    });
+    expect(faster.statusCode, faster.body).toBe(200);
+    expect(
+      connectionResponseSchema.parse(faster.json()).connection.state
+        .pollIntervalSeconds,
+    ).toBe(900);
+  });
+
   it("enforces the connection limit", async () => {
     const workspace = await newWorkspace(owner);
     const definition = await createDefinition(keyed(), workspace, limitedApp);

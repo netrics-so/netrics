@@ -8,9 +8,9 @@ import { sql } from "drizzle-orm";
 
 import {
   APP_REVIEW_RETENTION,
+  claimDueSync,
   createDatabase,
   DEFAULT_RETENTION,
-  enqueueSyncJob,
   heartbeat,
   listDueConnections,
   pruneAppReviews,
@@ -26,7 +26,6 @@ import {
   CUSTOM_API_IMAGE_GRACE_DAYS,
   pruneSecurityRecords,
   SECURITY_RETENTION,
-  setConnectionNextDue,
   type AppReviewRetentionPolicy,
   type Database,
   type RetentionPolicy,
@@ -72,13 +71,17 @@ export interface SchedulerTickResult {
  *   re-plans the same slot and dedupes to a no-op.
  * - At most one sync waits per connection (jobs_one_pending_sync), so an
  *   outage of the workers never builds a backlog of identical syncs.
- * next_due_at advances even when the enqueue dedupes. auth_failed and
+ * next_due_at advances even when the enqueue dedupes. The job and the
+ * claim of the row go together (claimDueSync): a row an interval change,
+ * a finishing run or a version update changed since the tick read it is
+ * left as that wrote it (#962). auth_failed and
  * needs_reauthorization connections are skipped entirely: credential repair
  * and reauthorization (ADR 0012) flow through the API.
  *
  * Runs as netrics_scheduler and reads ONLY connection_state (the scheduler
  * role has no grant on connections; poll_interval_seconds is denormalized
- * onto connection_state at connection-creation time).
+ * onto connection_state at connection-creation time and whenever the
+ * connection's sync interval changes, #962).
  */
 export async function runSchedulerTick(
   schedulerDb: Database,
@@ -110,21 +113,19 @@ export async function runSchedulerTick(
         skippedNeedsReauthorization += 1;
         continue;
       }
-      const id = await enqueueSyncJob(tx, {
-        connectionId: connection.connectionId,
-        workspaceId: connection.workspaceId,
-        kind: "connection.sync",
-        runAt: now,
-        idempotencyKey: `sync:${connection.connectionId}:${connection.nextDueAt!.toISOString()}`,
-      });
+      // Queued only with the row claimed (#962): a row an interval change,
+      // a finishing run or a version update changed since it was read is
+      // left to the next tick.
+      const id = await claimDueSync(
+        tx,
+        connection,
+        now,
+        new Date(now.getTime() + connection.pollIntervalSeconds * 1000),
+      );
+      if (id === "changed") continue;
       if (id !== null) {
         enqueued += 1;
       }
-      await setConnectionNextDue(
-        tx,
-        connection.connectionId,
-        new Date(now.getTime() + connection.pollIntervalSeconds * 1000),
-      );
     }
     return {
       ran: true,

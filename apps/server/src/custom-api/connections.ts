@@ -703,6 +703,9 @@ export function createCustomApiConnectionService(
         ),
         projectId: body.projectId ?? null,
         pollIntervalSeconds: refreshMinutes * 60,
+        // An interval given at creation is the connection's own (#962).
+        syncIntervalSeconds:
+          body.refreshMinutes !== undefined ? refreshMinutes * 60 : null,
         // Authorization code: not scheduled before the first grant.
         setupPending: grant === null,
         customApi: {
@@ -770,6 +773,7 @@ export function createCustomApiConnectionService(
             : created,
           null,
           actor.locale,
+          deps.limits.minRefreshMinutes,
         ),
       };
     });
@@ -908,6 +912,9 @@ export function createCustomApiConnectionService(
             : null,
           projectId: body.projectId ?? null,
           pollIntervalSeconds: refreshMinutes * 60,
+          // An interval given at creation is the connection's own (#962).
+          syncIntervalSeconds:
+            body.refreshMinutes !== undefined ? refreshMinutes * 60 : null,
           customApi: {
             definitionVersionId: version.id,
             environmentId: body.environmentId,
@@ -943,6 +950,7 @@ export function createCustomApiConnectionService(
             created,
             null,
             actor.locale,
+            deps.limits.minRefreshMinutes,
           ),
         };
       });

@@ -45,7 +45,11 @@ try {
       registry,
       config,
     );
-    await syncCatalog(ownerDb, registry);
+    // The effective sync intervals follow the bundle and the instance's
+    // custom API minimum before anything is scheduled (#962).
+    await syncCatalog(ownerDb, registry, {
+      customApiMinRefreshMinutes: config.customApiMinRefreshMinutes,
+    });
     // Backups name and carry the release that wrote them (#642).
     await recordInstalledVersion(ownerDb, {
       version: config.version,

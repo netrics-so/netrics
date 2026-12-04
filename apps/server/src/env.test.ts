@@ -629,6 +629,19 @@ describe("connector private hosts (#892)", () => {
 });
 
 describe("custom API limits (#803)", () => {
+  it("gives the worker and migrate the same refresh minimum as the api (#962)", () => {
+    const env = {
+      NETRICS_ROLE: "worker",
+      NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES: "45",
+    };
+    expect(loadConfig(env).customApi.minRefreshMinutes).toBe(45);
+    expect(loadMigrationConfig(env).customApiMinRefreshMinutes).toBe(45);
+    expect(loadMigrationConfig({}).customApiMinRefreshMinutes).toBe(15);
+    expect(() =>
+      loadMigrationConfig({ NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES: "0" }),
+    ).toThrow(/NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES/);
+  });
+
   it("reads the custom API limits with defaults and refuses NETRICS_CUSTOM_API_MAX_STREAMS=21", () => {
     expect(loadConfig({}).customApi).toEqual({
       maxDefinitions: 50,

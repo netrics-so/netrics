@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
-import type { DataPolicy } from "@netrics/domain";
+import { effectiveSyncInterval, type DataPolicy } from "@netrics/domain";
 
 import {
   ContractViolationError,
@@ -73,6 +73,7 @@ import {
 
 import { decryptCredentials, type CredentialKeyring } from "../credentials.js";
 import { callOptionsFor, connectorFor } from "../custom-api/connectors.js";
+import { connectionSyncIntervalBounds } from "../connections/sync-interval.js";
 import { ingestCustomApiImages } from "../images/custom-api-images.js";
 import { refreshConnectionIcons } from "../images/resource-icons.js";
 import {
@@ -166,6 +167,11 @@ export interface SyncEngineDeps {
   imageQuota?: ImageQuota;
   /** The workspace quota of custom API item images (#809). */
   customApiImageQuota?: ImageQuota;
+  /**
+   * NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES: no custom API connection syncs
+   * more often (#962). Default 15.
+   */
+  customApiMinRefreshMinutes?: number;
 }
 
 type ErrorClass = "auth" | "transient" | "contract" | "budget";
@@ -1618,6 +1624,43 @@ async function runSync(
         await receiveDatasets(tx, finalDatasetPages);
       }
       await ingestReviews(tx, finalReviews);
+      // The interval the next sync is planned with (#962): the
+      // connection's choice, or its default without one, never below the
+      // connector's (a custom API's instance) minimum, read as it is now:
+      // the connection row, then the state row, under their locks, in the
+      // order an interval change takes them. One changed while this run
+      // was going on is not overwritten by what the run started with, and
+      // a minimum raised (or lowered again) since takes effect here.
+      const [own] = await tx
+        .select({ syncIntervalSeconds: schema.connections.syncIntervalSeconds })
+        .from(schema.connections)
+        .where(
+          and(
+            eq(schema.connections.id, connectionId),
+            eq(schema.connections.workspaceId, workspaceId),
+          ),
+        )
+        .for("share");
+      const [locked] = await tx
+        .select({
+          pollIntervalSeconds: schema.connectionState.pollIntervalSeconds,
+        })
+        .from(schema.connectionState)
+        .where(
+          and(
+            eq(schema.connectionState.connectionId, connectionId),
+            eq(schema.connectionState.workspaceId, workspaceId),
+          ),
+        )
+        .for("update");
+      const stateInterval = locked?.pollIntervalSeconds ?? pollIntervalSeconds;
+      const bounds = connectionSyncIntervalBounds(
+        resolved,
+        deps.customApiMinRefreshMinutes,
+      );
+      const intervalSeconds = bounds
+        ? effectiveSyncInterval(own?.syncIntervalSeconds ?? null, bounds)
+        : stateInterval;
       // Freshness (ADR 0025 §4) commits with lastSuccessAt and the cursor,
       // and the next sync follows from the stored rows (§5).
       const computedNextDueAt = await recordFreshness(tx, {
@@ -1626,7 +1669,7 @@ async function runSync(
         manifest,
         entries: configKept ? finalFreshness : [],
         selectedResources,
-        pollIntervalSeconds,
+        pollIntervalSeconds: intervalSeconds,
         now,
       });
       // A skipped run keeps a next due time that is still ahead (#898):
@@ -1644,7 +1687,7 @@ async function runSync(
         .values({
           connectionId,
           workspaceId,
-          pollIntervalSeconds,
+          pollIntervalSeconds: intervalSeconds,
           lastSuccessAt: now,
           nextDueAt: computedNextDueAt,
           cursor: finalCursor,
@@ -1661,6 +1704,9 @@ async function runSync(
         .onConflictDoUpdate({
           target: schema.connectionState.connectionId,
           set: {
+            ...(intervalSeconds !== stateInterval
+              ? { pollIntervalSeconds: intervalSeconds }
+              : {}),
             lastSuccessAt: now,
             nextDueAt,
             cursor: finalCursor,

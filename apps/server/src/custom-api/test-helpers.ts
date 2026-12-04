@@ -49,6 +49,8 @@ export interface CustomApiTestApp {
   app: FastifyInstance;
   db: Database;
   admin: Sql;
+  /** The owner role's URL (migrate's: catalog sync, reconciliation). */
+  adminUrl: string;
   call: CustomApiCall;
   signUp(email: string): Promise<string>;
   newWorkspace(cookie: string, name?: string): Promise<string>;
@@ -135,6 +137,7 @@ export async function startCustomApiTestApp(
     app,
     db,
     admin,
+    adminUrl: testDb.adminUrl,
     call,
     signUp,
     newWorkspace,

@@ -585,6 +585,68 @@ export async function listDueConnections(
     );
 }
 
+/** A claim that found the row changed: its savepoint is rolled back. */
+class NotClaimed extends Error {}
+
+/**
+ * Queues one due connection's sync and advances its next_due_at to
+ * `nextDueAt` (#962), only if the row is still as the tick read it: still
+ * due, at the interval read. A change committed meanwhile (an interval
+ * change, a finishing run, a custom API version update) wins: nothing is
+ * queued and the due time stays as that change wrote it; the next tick
+ * plans from the row as it is then.
+ *
+ * Lock order as every other writer: the workspace fence (migration 0094),
+ * then the connections row (the job's foreign key, inside
+ * enqueue_sync_job), then the state row. So a writer that holds the
+ * connection row (a version update) never waits for a state row this
+ * holds. The job and the claim share a savepoint: a claim that finds the
+ * row changed takes the job back. Returns the new job's id (null when one
+ * was waiting already), or "changed" when the row was not claimed.
+ */
+export async function claimDueSync(
+  tx: Transaction,
+  due: DueConnection,
+  now: Date,
+  nextDueAt: Date,
+): Promise<string | null | "changed"> {
+  try {
+    return await tx.transaction(async (savepoint) => {
+      const id = await enqueueSyncJob(savepoint, {
+        connectionId: due.connectionId,
+        workspaceId: due.workspaceId,
+        kind: "connection.sync",
+        runAt: now,
+        idempotencyKey: `sync:${due.connectionId}:${due.nextDueAt!.toISOString()}`,
+      });
+      const fence = await savepoint.execute(
+        sql`select workspace_fence(${due.workspaceId}::uuid) as state`,
+      );
+      if (fence[0]?.state !== "live") throw new NotClaimed();
+      const claimed = await savepoint
+        .update(schema.connectionState)
+        .set({ nextDueAt })
+        .where(
+          and(
+            eq(schema.connectionState.connectionId, due.connectionId),
+            eq(schema.connectionState.workspaceId, due.workspaceId),
+            lte(schema.connectionState.nextDueAt, now),
+            eq(
+              schema.connectionState.pollIntervalSeconds,
+              due.pollIntervalSeconds,
+            ),
+          ),
+        )
+        .returning({ connectionId: schema.connectionState.connectionId });
+      if (claimed.length === 0) throw new NotClaimed();
+      return id;
+    });
+  } catch (error) {
+    if (error instanceof NotClaimed) return "changed";
+    throw error;
+  }
+}
+
 /**
  * Advances a connection's next_due_at (scheduler role; the only column it may
  * update on connection_state).

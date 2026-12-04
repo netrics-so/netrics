@@ -25,6 +25,7 @@ import type {
 
 import { customApiNeedsNoSecrets } from "../custom-api/connections.js";
 import { connectorFor } from "../custom-api/connectors.js";
+import { presentSyncInterval } from "./sync-interval.js";
 import {
   relevantFreshnessRows,
   selectedResourcesOf,
@@ -176,7 +177,10 @@ export function presentConnectionDetail(
   /** The stored signed key's non-secret fields (ADR 0014), if any. */
   signedKey: ConnectionSignedKeyView | null = null,
   locale: Locale = DEFAULT_LOCALE,
+  /** The instance minimum of a custom API connection's interval (#962). */
+  customApiMinRefreshMinutes?: number,
 ) {
+  const resolved = connectorFor(registry, loaded);
   // Strip the reserved resource-selection key from the echoed config; it is
   // an engine concern, not a manifest config property.
   const { resourceSelection: _resourceSelection, ...config } = loaded.row
@@ -185,7 +189,12 @@ export function presentConnectionDetail(
     ...presentConnection(registry, loaded, locale),
     config,
     signedKey,
-    customApiRequests: presentCustomApiRequests(connectorFor(registry, loaded)),
+    customApiRequests: presentCustomApiRequests(resolved),
+    syncInterval: presentSyncInterval(
+      loaded.row,
+      resolved,
+      customApiMinRefreshMinutes,
+    ),
   };
 }
 

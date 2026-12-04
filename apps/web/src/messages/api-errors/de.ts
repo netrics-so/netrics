@@ -176,6 +176,9 @@ export const apiErrorsDe: Catalog<typeof apiErrorsEn> = {
       "Diese Anmeldemethode verwendet eines der eingegebenen Geheimnisse nicht.",
     custom_api_credentials_host_changed:
       "Du hast geändert, wohin netrics deine Anmeldung sendet. Gib sie erneut ein.",
+    sync_interval_too_short:
+      "Dieses Synchronisationsintervall ist kürzer, als die Verbindung erlaubt.",
+    sync_interval_too_long: "Das längste Synchronisationsintervall ist 7 Tage.",
     custom_api_client_change_with_config:
       "Speichere zuerst den neuen OAuth-Client, dann die anderen Einstellungen.",
     custom_api_test_rate_limited:

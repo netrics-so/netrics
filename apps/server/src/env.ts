@@ -128,6 +128,14 @@ const proxySecrets = z
 // so a release that finishes a preview never stops an instance that still
 // names it. Unset: none. Outside production every preview connector is
 // registered anyway.
+/** The shortest custom API sync interval in minutes (#962); api, worker, migrate. */
+const customApiMinRefreshMinutes = z.coerce
+  .number()
+  .int()
+  .min(1)
+  .max(1440)
+  .default(15);
+
 const previewConnectors = z
   .string()
   .optional()
@@ -337,12 +345,7 @@ const envSchema = z
       .int()
       .min(1)
       .default(100),
-    NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES: z.coerce
-      .number()
-      .int()
-      .min(1)
-      .max(1440)
-      .default(15),
+    NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES: customApiMinRefreshMinutes,
     // Self-hosting only: hosts or ranges custom API definitions may reach on
     // private networks (comma-separated, e.g.
     // `intranet.example,*.corp.example,10.20.0.0/16`). Metadata and
@@ -597,6 +600,9 @@ const migrationEnvSchema = z
     NETRICS_SCHEDULER_DB_PASSWORD: rolePasswordSchema.optional(),
     // migrate syncs the connector catalog, so it reads the same opt-in.
     NETRICS_PREVIEW_CONNECTORS: previewConnectors,
+    // ... and reconciles the custom API connections' sync intervals with
+    // the instance minimum (#962); the api and the worker read it too.
+    NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES: customApiMinRefreshMinutes,
     APP_VERSION: z.string().min(1).default("0.0.0-dev"),
     GIT_SHA: z.string().min(1).default("dev"),
   })
@@ -638,6 +644,7 @@ const migrationEnvSchema = z
       },
       previewConnectors: env.NETRICS_PREVIEW_CONNECTORS.enabled,
       previewConnectorsIgnored: env.NETRICS_PREVIEW_CONNECTORS.ignored,
+      customApiMinRefreshMinutes: env.NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES,
       version: env.APP_VERSION,
       commit: env.GIT_SHA,
     };

@@ -359,7 +359,11 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       consecutiveFailures: "Fehler in Folge",
       lastSuccess: "Zuletzt erfolgreich",
       nextSync: "Nächste Synchronisierung",
-      pollInterval: "Abrufintervall",
+      pollInterval: "Synchronisationsintervall",
+      intervalDefault: "{interval} (Standard)",
+      intervalChosen: "{interval} (für diese Verbindung gewählt)",
+      intervalRaised:
+        "{interval} (Minimum des Connectors, länger als das für diese Verbindung gewählte)",
       providerAccount: "{provider}-Konto",
       connectedAs: "Verbunden als {email}",
       connected: "Verbunden",
@@ -656,6 +660,23 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       failedReadOnly:
         "Der Verlauf ist unvollständig: Das letzte Laden wurde nicht abgeschlossen, frühere Tage können fehlen.",
       availableAgain: "Der Verlauf kann {when} wieder neu geladen werden.",
+    },
+    syncInterval: {
+      title: "Synchronisationsintervall",
+      intro:
+        "Wie oft netrics diese Verbindung auf neue Daten prüft. Ein kürzeres Intervall bringt neue Zahlen früher und verbraucht mehr vom Anfragelimit des Anbieters.",
+      label: "Synchronisieren alle",
+      defaultOption: "Standard ({interval})",
+      customOption: "Eigenes",
+      minutes: "Minuten",
+      bounds: "Zwischen {min} und {max}.",
+      save: "Synchronisationsintervall speichern",
+      saved: "Gespeichert. Nächste Synchronisation: {next}.",
+      tooShort: "Diese Verbindung synchronisiert höchstens alle {min}.",
+      tooLong: "Das längste Intervall ist {max}.",
+      wholeMinutes: "Gib ganze Minuten ein.",
+      belowMinimum:
+        "Das für diese Verbindung gewählte Intervall ({chosen}) ist kürzer, als ihr Connector jetzt erlaubt. Sie synchronisiert stattdessen alle {min}.",
     },
     retention: {
       title: "Datenaufbewahrung",

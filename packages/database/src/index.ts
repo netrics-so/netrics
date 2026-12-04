@@ -55,6 +55,7 @@ export {
   failJob,
   heartbeat,
   DEFAULT_RETENTION,
+  claimDueSync,
   listDueConnections,
   pruneHistory,
   renewJobLease,
@@ -328,6 +329,7 @@ export {
   listObservations,
   listRecentSyncRuns,
   resetConnectionAuth,
+  setConnectionPollInterval,
   updateConnection,
 } from "./connections.js";
 export {

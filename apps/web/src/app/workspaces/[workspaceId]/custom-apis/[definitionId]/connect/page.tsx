@@ -52,6 +52,9 @@ export default async function ConnectCustomApiPage({
           workspaceId={workspaceId}
           definition={definition}
           projects={projects}
+          {...(response.minRefreshMinutes !== undefined
+            ? { minRefreshMinutes: response.minRefreshMinutes }
+            : {})}
         />
       ) : (
         <p className="muted">

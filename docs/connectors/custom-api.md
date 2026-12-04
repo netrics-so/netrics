@@ -345,14 +345,14 @@ item image only while its own current dashboard shows it.
 
 ## Instance settings
 
-| Setting                                  | Default | Meaning                                                |
-| ---------------------------------------- | ------- | ------------------------------------------------------ |
-| `NETRICS_CUSTOM_API_MAX_DEFINITIONS`     | 50      | definitions per workspace (archived ones don't count)  |
-| `NETRICS_CUSTOM_API_MAX_STREAMS`         | 20      | streams per definition (never above 20)                |
-| `NETRICS_CUSTOM_API_MAX_CONNECTIONS`     | 100     | custom API connections per workspace                   |
-| `NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES` | 15      | the shortest refresh interval a connection may request |
-| `NETRICS_CUSTOM_API_IMAGE_QUOTA_COUNT`   | 500     | item images per workspace (worker)                     |
-| `NETRICS_CUSTOM_API_IMAGE_QUOTA_MIB`     | 200     | MiB of item images per workspace (worker)              |
+| Setting                                  | Default | Meaning                                               |
+| ---------------------------------------- | ------- | ----------------------------------------------------- |
+| `NETRICS_CUSTOM_API_MAX_DEFINITIONS`     | 50      | definitions per workspace (archived ones don't count) |
+| `NETRICS_CUSTOM_API_MAX_STREAMS`         | 20      | streams per definition (never above 20)               |
+| `NETRICS_CUSTOM_API_MAX_CONNECTIONS`     | 100     | custom API connections per workspace                  |
+| `NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES` | 15      | the shortest refresh interval (api, worker, migrate)  |
+| `NETRICS_CUSTOM_API_IMAGE_QUOTA_COUNT`   | 500     | item images per workspace (worker)                    |
+| `NETRICS_CUSTOM_API_IMAGE_QUOTA_MIB`     | 200     | MiB of item images per workspace (worker)             |
 
 Self-hosted only: `NETRICS_CUSTOM_API_PRIVATE_HOSTS` lets custom APIs reach
 named hosts or address ranges on your own network (never metadata

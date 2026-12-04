@@ -239,7 +239,10 @@ export function registerCustomApiRoutes(
           if (!found) {
             return;
           }
-          return customApiDefinitionResponseSchema.parse(found);
+          return customApiDefinitionResponseSchema.parse({
+            ...found,
+            minRefreshMinutes: deps.limits.minRefreshMinutes,
+          });
         },
       );
 

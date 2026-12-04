@@ -67,6 +67,7 @@ import {
   connectorHasReviews,
   localizedManifest,
   type Locale,
+  syncIntervalProblem,
 } from "@netrics/domain";
 import {
   activeBackfillConnections,
@@ -103,6 +104,7 @@ import {
   requestConnectionSync,
   resetConnectionAuth,
   resourceNameKey,
+  setConnectionPollInterval,
   storedDatasetsMissingBackfill,
   storedDeclaredDatasets,
   updateConnection as updateConnectionRow,
@@ -193,7 +195,10 @@ import {
   createFreshnessReader,
   REVIEWS_FRESHNESS_STREAM,
 } from "../dashboards/freshness.js";
-import { selectedResourcesOf } from "../sync/freshness.js";
+import {
+  periodicExpectations,
+  selectedResourcesOf,
+} from "../sync/freshness.js";
 import {
   presentConnection,
   presentConnectionDetail,
@@ -201,6 +206,7 @@ import {
   presentSyncRun,
   toStateView,
 } from "./present.js";
+import { connectionSyncIntervalBounds } from "./sync-interval.js";
 import { RESOURCES_FROM_CONFIG } from "./resources-from-config.js";
 
 /**
@@ -239,6 +245,11 @@ export interface ConnectionServiceDeps {
    * the custom-api or HTTP check connector.
    */
   connectorPrivateHosts?: readonly string[];
+  /**
+   * NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES: the shortest sync interval of a
+   * custom API connection (#962). Default 15.
+   */
+  customApiMinRefreshMinutes?: number;
 }
 
 /** Who acts on which workspace (see routes/access.ts). */
@@ -2100,6 +2111,7 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
               ? await withSharedKey(tx, actor.workspaceId, created.row)
               : signedKeyView(actor.workspaceId, created.row),
             actor.locale,
+            deps.customApiMinRefreshMinutes,
           ),
         );
       }
@@ -2876,6 +2888,7 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
           found,
           found.signedKey,
           actor.locale,
+          deps.customApiMinRefreshMinutes,
         ),
         ...(found.resourceSelection !== undefined
           ? { resourceSelection: found.resourceSelection }
@@ -3009,6 +3022,23 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
         !customApi
       ) {
         return fail(400, "invalid_request");
+      }
+      // The sync interval (#962): within the connector's and the instance's
+      // bounds; null returns to the default. Checked before anything else
+      // of the request is.
+      let syncInterval: { chosen: number | null; effective: number } | null =
+        null;
+      if (body.syncIntervalSeconds !== undefined) {
+        const bounds = connectionSyncIntervalBounds(
+          registered,
+          deps.customApiMinRefreshMinutes,
+        );
+        if (!bounds) return fail(400, "invalid_request");
+        const chosen = body.syncIntervalSeconds;
+        const problem =
+          chosen === null ? null : syncIntervalProblem(chosen, bounds);
+        if (problem) return fail(400, `sync_interval_${problem}`);
+        syncInterval = { chosen, effective: chosen ?? bounds.defaultSeconds };
       }
       // An OAuth connection's credentials are its grant: they change only
       // through reauthorization (ADR 0012), never by pasting a token. A
@@ -3439,6 +3469,7 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
         ...(customApiChange
           ? { customApiEnvironmentId: customApiChange.environmentId }
           : {}),
+        ...(syncInterval ? { syncIntervalSeconds: syncInterval.chosen } : {}),
         // A custom API connection's envelope for its (new) environment;
         // null when its login needs no secrets.
         ...(customApiChange?.envelope !== undefined
@@ -3516,6 +3547,62 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
           reviewTextDeleted > 0 ? { reviewTextDeleted } : {};
         let state = existing.state;
         let setupPending = row.setupPending;
+        // The interval's effective value is what the scheduler reads; the
+        // next sync moves with it (nextDueAfterIntervalChange), from the
+        // state row read under its lock, which the audit names too.
+        let previousInterval: number | null = null;
+        let refreshedCustomApi: typeof existing.customApi | null = null;
+        let effectiveInterval: number | null = null;
+        if (syncInterval) {
+          let effective = syncInterval.effective;
+          // A reset follows the default of the pin as it is now: `row` was
+          // returned by this transaction's update, under the row lock a
+          // custom API version update writes under too.
+          if (
+            syncInterval.chosen === null &&
+            row.customApiDefinitionVersionId !==
+              existing.row.customApiDefinitionVersionId
+          ) {
+            const pinned = await findConnection(
+              tx,
+              actor.workspaceId,
+              connectionId,
+            );
+            const bounds = connectionSyncIntervalBounds(
+              pinned ? connectorFor(registry, pinned) : undefined,
+              deps.customApiMinRefreshMinutes,
+            );
+            if (bounds) effective = bounds.defaultSeconds;
+            // The response shows the pin the reset followed.
+            if (pinned?.customApi) refreshedCustomApi = pinned.customApi;
+          }
+          const changed = await setConnectionPollInterval(
+            tx,
+            actor.workspaceId,
+            connectionId,
+            effective,
+            {
+              // Read under the state row's lock (setConnectionPollInterval
+              // takes it first): a run committing new rows meanwhile is
+              // either before (and read) or after.
+              loadFreshness: () =>
+                periodicExpectations(tx, {
+                  workspaceId: actor.workspaceId,
+                  connectionId,
+                  streams: registered.manifest.freshnessStreams,
+                  selectedResources: selectedResourcesOf(
+                    row.config as Record<string, unknown>,
+                    registered.manifest,
+                  ),
+                }),
+            },
+          );
+          if (changed) {
+            state = changed.state;
+            previousInterval = changed.previousSeconds;
+          }
+          effectiveInterval = effective;
+        }
         /**
          * New credentials for a connection whose backfill ended without
          * reading its history (#378: one that died on a refused key): it
@@ -3697,7 +3784,8 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
         if (
           body.name !== undefined ||
           nextConfig !== undefined ||
-          body.projectId !== undefined
+          body.projectId !== undefined ||
+          syncInterval !== null
         ) {
           await insertAuditEvent(tx, {
             workspaceId: actor.workspaceId,
@@ -3710,7 +3798,18 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
                 ...(body.name !== undefined ? ["name"] : []),
                 ...(nextConfig !== undefined ? ["config"] : []),
                 ...(body.projectId !== undefined ? ["projectId"] : []),
+                ...(syncInterval ? ["syncInterval"] : []),
               ],
+              ...(syncInterval
+                ? {
+                    syncInterval: {
+                      fromSeconds: previousInterval,
+                      toSeconds: effectiveInterval,
+                      // null: the connector's default.
+                      chosenSeconds: syncInterval.chosen,
+                    },
+                  }
+                : {}),
               ...(refetch ? { backfillRequested: true } : {}),
             },
           });
@@ -3723,15 +3822,17 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
               state,
               oauth: existing.oauth,
               customApi:
-                existing.customApi && row.customApiEnvironmentId
+                refreshedCustomApi ??
+                (existing.customApi && row.customApiEnvironmentId
                   ? {
                       ...existing.customApi,
                       environmentId: row.customApiEnvironmentId,
                     }
-                  : existing.customApi,
+                  : existing.customApi),
             },
             await withSharedKey(tx, actor.workspaceId, row),
             actor.locale,
+            deps.customApiMinRefreshMinutes,
           ),
         );
       };

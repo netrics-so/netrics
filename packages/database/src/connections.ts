@@ -1,5 +1,10 @@
 import { and, desc, eq, gte, inArray, lte, max, ne, sql } from "drizzle-orm";
 
+import {
+  nextDueAfterIntervalChange,
+  type FreshnessExpectation,
+} from "@netrics/domain";
+
 import type { Transaction } from "./context.js";
 import * as schema from "./schema.js";
 import { projectFilterSql, type ProjectFilter } from "./project-filter.js";
@@ -263,6 +268,11 @@ export interface NewConnection {
   /** Initial poll interval (the connector's minimum refresh interval). */
   pollIntervalSeconds: number;
   /**
+   * The interval chosen at creation (#962), stored as the connection's own:
+   * it then stays when the default changes. Absent follows the default.
+   */
+  syncIntervalSeconds?: number | null;
+  /**
    * A connection created by an OAuth callback that still needs its config
    * (ADR 0012): not scheduled until setup is finished.
    */
@@ -307,6 +317,7 @@ export async function insertConnection(
       projectId: input.projectId,
       setupPending: input.setupPending ?? false,
       status: input.status ?? "active",
+      syncIntervalSeconds: input.syncIntervalSeconds ?? null,
       ...(input.customApi
         ? {
             customApiDefinitionVersionId: input.customApi.definitionVersionId,
@@ -369,6 +380,8 @@ export interface ConnectionChanges {
   projectId?: string | null;
   /** A custom-api connection's environment (milestone 13). */
   customApiEnvironmentId?: string;
+  /** The connection's own sync interval (#962); null follows the default. */
+  syncIntervalSeconds?: number | null;
 }
 
 /**
@@ -447,6 +460,57 @@ export async function resetConnectionAuth(
     .where(stateScope(workspaceId, connectionId))
     .returning();
   return state ?? null;
+}
+
+/**
+ * Sets the connection's effective sync interval (#962) and moves its next
+ * sync with it (nextDueAfterIntervalChange, also kept after an active rate
+ * limit's reset). The state row is the one source of truth the scheduler,
+ * the sync engine and this change share: it is locked first, so a
+ * scheduler tick or a finishing run is either before (and seen here) or
+ * after (and plans with the new interval). Returns the state and the
+ * interval it had, or null without one.
+ */
+export async function setConnectionPollInterval(
+  tx: Transaction,
+  workspaceId: string,
+  connectionId: string,
+  seconds: number,
+  options: {
+    now?: Date;
+    /**
+     * The connection's periodic freshness rows that count (ADR 0025),
+     * read after the state row is locked, in the same transaction.
+     */
+    loadFreshness?: () => Promise<readonly FreshnessExpectation[]>;
+  } = {},
+): Promise<{ state: ConnectionStateRow; previousSeconds: number } | null> {
+  const [current] = await tx
+    .select()
+    .from(schema.connectionState)
+    .where(stateScope(workspaceId, connectionId))
+    .for("update");
+  if (!current) return null;
+  const previousSeconds = current.pollIntervalSeconds;
+  if (previousSeconds === seconds) return { state: current, previousSeconds };
+  const freshness = options.loadFreshness
+    ? await options.loadFreshness()
+    : undefined;
+  const nextDueAt = nextDueAfterIntervalChange({
+    now: options.now ?? new Date(),
+    nextDueAt: current.nextDueAt,
+    lastSuccessAt: current.lastSuccessAt,
+    oldSeconds: previousSeconds,
+    newSeconds: seconds,
+    rateLimitedUntil: current.rateLimitedUntil,
+    ...(freshness ? { freshness } : {}),
+  });
+  const [state] = await tx
+    .update(schema.connectionState)
+    .set({ pollIntervalSeconds: seconds, nextDueAt })
+    .where(stateScope(workspaceId, connectionId))
+    .returning();
+  return state ? { state, previousSeconds } : null;
 }
 
 /**

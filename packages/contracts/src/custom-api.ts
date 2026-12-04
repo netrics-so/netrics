@@ -109,6 +109,11 @@ export const customApiDefinitionResponseSchema = z.object({
     document: customApiDocumentResponseSchema,
     datasetVersions: z.record(z.string(), z.number().int().positive()),
   }),
+  /**
+   * The instance's shortest refresh interval for a connection, in minutes
+   * (NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES, #962). Returned by GET only.
+   */
+  minRefreshMinutes: z.number().int().positive().optional(),
 });
 export type CustomApiDefinitionResponse = z.infer<
   typeof customApiDefinitionResponseSchema

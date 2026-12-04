@@ -4,8 +4,16 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import type { CustomApiDefinitionResponse } from "@netrics/contracts";
+import { SYNC_INTERVAL_MAX_SECONDS } from "@netrics/domain";
 
 import { ProjectSelect } from "@/components/project-select";
+import {
+  durationLabel,
+  resolveSyncInterval,
+  SyncIntervalSelect,
+  type SyncIntervalChoice,
+  type SyncIntervalLimits,
+} from "@/components/sync-interval-select";
 import { apiErrorMessage, updateConnection } from "@/lib/api";
 import { connectDefinition, startCustomOAuth } from "@/lib/custom-api";
 import { credentialNames } from "@/lib/custom-api-builder";
@@ -30,6 +38,8 @@ export function connectRequest(
     values: Readonly<Record<string, string>>;
     secrets: Readonly<Record<string, string>>;
     projectId: string | null;
+    /** An interval of the connection's own (#962); null: the definition's. */
+    refreshMinutes?: number | null;
   },
 ) {
   const document = definition.document;
@@ -56,6 +66,30 @@ export function connectRequest(
     secretVariables,
     credentials,
     ...(input.projectId ? { projectId: input.projectId } : {}),
+    ...(input.refreshMinutes ? { refreshMinutes: input.refreshMinutes } : {}),
+  };
+}
+
+/** NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES when an older API does not say. */
+const DEFAULT_MIN_REFRESH_MINUTES = 15;
+
+/**
+ * A custom API connection's interval bounds (#962): the instance minimum,
+ * at most 7 days, the definition's interval (never below the minimum) as
+ * the default.
+ */
+export function connectIntervalLimits(
+  definition: Definition,
+  minRefreshMinutes: number = DEFAULT_MIN_REFRESH_MINUTES,
+): SyncIntervalLimits {
+  const minSeconds = minRefreshMinutes * 60;
+  return {
+    minSeconds,
+    maxSeconds: SYNC_INTERVAL_MAX_SECONDS,
+    defaultSeconds: Math.max(
+      definition.document.defaults.refreshMinutes * 60,
+      minSeconds,
+    ),
   };
 }
 
@@ -93,6 +127,9 @@ export async function connectAndSignIn(
       ...(!input.oauth && Object.keys(body.secretVariables).length
         ? { secretVariables: body.secretVariables }
         : {}),
+      syncIntervalSeconds: body.refreshMinutes
+        ? body.refreshMinutes * 60
+        : null,
     });
   } else {
     const { connection } = await api.connectDefinition(
@@ -120,10 +157,13 @@ export function ConnectDefinition({
   workspaceId,
   definition,
   projects,
+  minRefreshMinutes,
   api = { connectDefinition, startCustomOAuth, updateConnection },
 }: {
   workspaceId: string;
   definition: Definition;
+  /** The instance minimum of a connection's interval, in minutes. */
+  minRefreshMinutes?: number;
   projects: ReadonlyArray<{
     id: string;
     name: string;
@@ -132,6 +172,7 @@ export function ConnectDefinition({
   api?: ConnectClient;
 }) {
   const t = useT("customApi");
+  const intervals = useT("connections.syncInterval");
   const locale = useLocale();
   const router = useRouter();
   const document = definition.document;
@@ -145,6 +186,10 @@ export function ConnectDefinition({
   const [projectId, setProjectId] = useState<string | null>(
     definition.projectId,
   );
+  const intervalLimits = connectIntervalLimits(definition, minRefreshMinutes);
+  const [refresh, setRefresh] = useState<SyncIntervalChoice>({
+    kind: "default",
+  });
   const [pending, setPending] = useState(false);
   // The connection created by an earlier attempt whose sign-in did not
   // start: a retry signs it in instead of creating another one.
@@ -165,8 +210,18 @@ export function ConnectDefinition({
   const oauthCode = document.auth.type === "oauth_authorization_code";
 
   async function submit() {
-    setPending(true);
     setError(null);
+    const resolved = resolveSyncInterval(refresh, intervalLimits);
+    if (!resolved.ok) {
+      setError(
+        intervals(resolved.problem, {
+          min: durationLabel(intervalLimits.minSeconds, locale),
+          max: durationLabel(intervalLimits.maxSeconds, locale),
+        }),
+      );
+      return;
+    }
+    setPending(true);
     try {
       const result = await connectAndSignIn(api, {
         workspaceId,
@@ -179,6 +234,8 @@ export function ConnectDefinition({
           values,
           secrets,
           projectId,
+          refreshMinutes:
+            resolved.seconds === null ? null : resolved.seconds / 60,
         }),
         onCreated: setCreated,
       });
@@ -271,6 +328,21 @@ export function ConnectDefinition({
         value={projectId}
         onChange={setProjectId}
       />
+      <div className="field">
+        <label htmlFor="custom-api-connect-refresh">
+          {t("connect.refresh")}
+        </label>
+        <SyncIntervalSelect
+          id="custom-api-connect-refresh"
+          limits={intervalLimits}
+          choice={refresh}
+          onChange={setRefresh}
+          defaultLabel={(text) =>
+            t("connect.refreshDefault", { interval: text })
+          }
+        />
+        <p className="help">{t("connect.refreshHelp")}</p>
+      </div>
       {oauthCode ? <p className="help">{t("connect.signInNext")}</p> : null}
       {error ? (
         <p className="error" role="alert">

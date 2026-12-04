@@ -114,6 +114,33 @@ describe("connect an existing custom API", () => {
     expect(html).toContain(">Connect</button>");
   });
 
+  it("sends an interval of the connection's own and offers the definition's as default (#962)", () => {
+    const body = connectRequest(definition(), {
+      name: "Shop",
+      environmentId: "production",
+      values: {},
+      secrets: {},
+      projectId: null,
+      refreshMinutes: 30,
+    });
+    expect(body.refreshMinutes).toBe(30);
+    expect(
+      connectRequest(definition(), {
+        name: "Shop",
+        environmentId: "production",
+        values: {},
+        secrets: {},
+        projectId: null,
+        refreshMinutes: null,
+      }),
+    ).not.toHaveProperty("refreshMinutes");
+    const html = render("en");
+    expect(html).toContain("Sync every");
+    expect(html).toContain("Definition default (1 hour)");
+    expect(html).toContain("Between 15 minutes and 7 days.");
+    expect(render("de")).toContain("Standard der Definition (1 Stunde)");
+  });
+
   it.each(LOCALES)(
     "hides the environment choice for a single environment (%s)",
     (locale) => {

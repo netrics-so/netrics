@@ -82087,6 +82087,11 @@
                         "datasetVersions"
                       ],
                       "additionalProperties": false
+                    },
+                    "minRefreshMinutes": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -82403,6 +82408,11 @@
                         "datasetVersions"
                       ],
                       "additionalProperties": false
+                    },
+                    "minRefreshMinutes": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -82624,6 +82634,11 @@
                         "datasetVersions"
                       ],
                       "additionalProperties": false
+                    },
+                    "minRefreshMinutes": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -82964,6 +82979,11 @@
                         "datasetVersions"
                       ],
                       "additionalProperties": false
+                    },
+                    "minRefreshMinutes": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -83586,6 +83606,11 @@
                         "datasetVersions"
                       ],
                       "additionalProperties": false
+                    },
+                    "minRefreshMinutes": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -84226,6 +84251,49 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "syncInterval": {
+                          "type": "object",
+                          "properties": {
+                            "chosenSeconds": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "defaultSeconds": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "minSeconds": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "maxSeconds": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "belowMinimum": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "chosenSeconds",
+                            "defaultSeconds",
+                            "minSeconds",
+                            "maxSeconds",
+                            "belowMinimum"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -88476,6 +88544,11 @@
                         "datasetVersions"
                       ],
                       "additionalProperties": false
+                    },
+                    "minRefreshMinutes": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -89088,6 +89161,11 @@
                         "datasetVersions"
                       ],
                       "additionalProperties": false
+                    },
+                    "minRefreshMinutes": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -91626,6 +91704,49 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "syncInterval": {
+                          "type": "object",
+                          "properties": {
+                            "chosenSeconds": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "defaultSeconds": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "minSeconds": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "maxSeconds": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "belowMinimum": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "chosenSeconds",
+                            "defaultSeconds",
+                            "minSeconds",
+                            "maxSeconds",
+                            "belowMinimum"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -110886,6 +111007,49 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "syncInterval": {
+                          "type": "object",
+                          "properties": {
+                            "chosenSeconds": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "defaultSeconds": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "minSeconds": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "maxSeconds": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "belowMinimum": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "chosenSeconds",
+                            "defaultSeconds",
+                            "minSeconds",
+                            "maxSeconds",
+                            "belowMinimum"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -111920,6 +112084,49 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "syncInterval": {
+                            "type": "object",
+                            "properties": {
+                              "chosenSeconds": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "defaultSeconds": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "minSeconds": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "maxSeconds": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "belowMinimum": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "chosenSeconds",
+                              "defaultSeconds",
+                              "minSeconds",
+                              "maxSeconds",
+                              "belowMinimum"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -113087,6 +113294,49 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "syncInterval": {
+                          "type": "object",
+                          "properties": {
+                            "chosenSeconds": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "defaultSeconds": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "minSeconds": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "maxSeconds": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "belowMinimum": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "chosenSeconds",
+                            "defaultSeconds",
+                            "minSeconds",
+                            "maxSeconds",
+                            "belowMinimum"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -113709,6 +113959,18 @@
                     "minLength": 1,
                     "maxLength": 40
                   },
+                  "syncIntervalSeconds": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "secretVariables": {
                     "type": "object",
                     "propertyNames": {
@@ -114161,6 +114423,49 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "syncInterval": {
+                          "type": "object",
+                          "properties": {
+                            "chosenSeconds": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "defaultSeconds": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "minSeconds": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "maxSeconds": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "belowMinimum": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "chosenSeconds",
+                            "defaultSeconds",
+                            "minSeconds",
+                            "maxSeconds",
+                            "belowMinimum"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -116392,6 +116697,49 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "syncInterval": {
+                            "type": "object",
+                            "properties": {
+                              "chosenSeconds": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "defaultSeconds": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "minSeconds": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "maxSeconds": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "belowMinimum": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "chosenSeconds",
+                              "defaultSeconds",
+                              "minSeconds",
+                              "maxSeconds",
+                              "belowMinimum"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
