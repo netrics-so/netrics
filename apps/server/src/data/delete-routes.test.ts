@@ -813,4 +813,27 @@ describe("deleting a preparation a table-bound widget reads (#947)", () => {
         .sort(),
     ).toEqual(["Pinned board", "Shouted board"]);
   });
+
+  it("fences a dashboard copy against a preparation delete (review 2 of #1002)", async () => {
+    const p = await preparation(owner, "Copied table", await source(owner));
+    const saved = await call(
+      "POST",
+      "/dashboards",
+      owner,
+      tableBody("Copied board", `prepared:${p}:kept`),
+    );
+    expect(saved.statusCode, saved.body).toBe(200);
+    const board = saved.json().dashboard.id as string;
+    // A delete in flight: the copy waits for it, then finds the
+    // preparation gone instead of copying a binding to nothing.
+    const copied = await whileHolding(
+      async (sql) => {
+        await sql`lock table data_preparations in share row exclusive mode`;
+        await sql`delete from data_preparations where id = ${p}`;
+      },
+      () => call("POST", `/dashboards/${board}/duplicate`, owner, {}),
+    );
+    expect(copied.statusCode, copied.body).toBe(409);
+    expect(copied.json().error).toBe("dashboard_table_deleted");
+  });
 });

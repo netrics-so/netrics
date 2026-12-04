@@ -577,42 +577,78 @@ export async function loadImpactGraph(
     );
   // Table-bound widgets (#947), with the pins of a pinned preparation
   // version: deleting a preparation it depends on would break them.
-  const tableWidgets: NonNullable<ImpactGraph["tableWidgets"]> = [];
-  for (const row of widgetRows) {
-    if (row.modelId || row.type !== "measure") continue;
+  const bound = widgetRows.flatMap((row) => {
+    if (row.modelId || row.type !== "measure") return [];
     const parsed = measureWidgetBindingSchema.safeParse(row.binding);
-    if (!parsed.success || !isTableBinding(parsed.data)) continue;
+    if (!parsed.success || !isTableBinding(parsed.data)) return [];
     const { ref, version } = parsed.data.table;
-    const preparation = tablePreparation(ref);
-    let pinned: string[] = [];
-    if (
-      preparation !== undefined &&
-      version !== undefined &&
+    const preparation =
       tableBindingRefKind(ref) === "prepared"
-    ) {
-      const [published] = await tx
-        .select({ dependencies: prepVersion.dependencies })
-        .from(prepVersion)
-        .where(
-          and(
-            eq(prepVersion.workspaceId, workspaceId),
-            eq(prepVersion.preparationId, preparation),
-            eq(prepVersion.version, version),
-          ),
-        );
-      pinned = Object.keys(pins(published?.dependencies)).map((id) =>
-        id.toLowerCase(),
-      );
-    }
-    tableWidgets.push({
-      id: row.id,
-      dashboardId: row.dashboardId,
-      type: row.type,
-      title: row.title,
-      table: ref,
-      ...(pinned.length ? { pins: pinned } : {}),
-    });
-  }
+        ? tablePreparation(ref)
+        : undefined;
+    return [
+      {
+        row,
+        ref,
+        pin:
+          preparation && version !== undefined
+            ? { preparation, version }
+            : undefined,
+      },
+    ];
+  });
+  // The pinned versions' own pins, each distinct version once, in one
+  // workspace-scoped query.
+  const pinned = [
+    ...new Map(
+      bound.flatMap(({ pin }) =>
+        pin ? [[`${pin.preparation}@${pin.version}`, pin] as const] : [],
+      ),
+    ).values(),
+  ];
+  const versionPins = new Map(
+    (pinned.length
+      ? await tx
+          .select({
+            preparationId: prepVersion.preparationId,
+            version: prepVersion.version,
+            dependencies: prepVersion.dependencies,
+          })
+          .from(prepVersion)
+          .where(
+            and(
+              eq(prepVersion.workspaceId, workspaceId),
+              or(
+                ...pinned.map((pin) =>
+                  and(
+                    eq(prepVersion.preparationId, pin.preparation),
+                    eq(prepVersion.version, pin.version),
+                  ),
+                ),
+              ),
+            ),
+          )
+      : []
+    ).map((row) => [
+      `${row.preparationId.toLowerCase()}@${row.version}`,
+      Object.keys(pins(row.dependencies)).map((id) => id.toLowerCase()),
+    ]),
+  );
+  const tableWidgets: NonNullable<ImpactGraph["tableWidgets"]> = bound.map(
+    ({ row, ref, pin }) => {
+      const reads = pin
+        ? (versionPins.get(`${pin.preparation}@${pin.version}`) ?? [])
+        : [];
+      return {
+        id: row.id,
+        dashboardId: row.dashboardId,
+        type: row.type,
+        title: row.title,
+        table: ref,
+        ...(reads.length ? { pins: reads } : {}),
+      };
+    },
+  );
   return {
     preparations: preparationRows.map((row) => {
       const graph = preparationGraphSchema.safeParse(row.graph);

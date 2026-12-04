@@ -76,7 +76,8 @@ describe("PublishImpactDialog", () => {
   });
 
   it("says dashboards and screens change only after the model is published again", () => {
-    const note = "These change only after the model is published again.";
+    const note =
+      "Those that read it through a pinned model change only after that model is published again; widgets bound to the table itself change at once.";
     const html = render(impactWithHidden);
     // Once under dashboards, once under paired screens.
     expect(html.split(note)).toHaveLength(3);
@@ -95,7 +96,7 @@ describe("PublishImpactDialog", () => {
       }),
     ).not.toContain(note);
     expect(render(impactWithHidden, "de")).toContain(
-      "Diese ändern sich erst, wenn das Modell erneut veröffentlicht wird.",
+      "Was es über ein Modell mit fester Version liest, ändert sich erst, wenn das Modell erneut veröffentlicht wird; Widgets, die die Tabelle direkt lesen, ändern sich sofort.",
     );
   });
 

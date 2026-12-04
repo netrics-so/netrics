@@ -9,6 +9,7 @@ import {
 } from "@netrics/domain";
 
 import { DashboardFilterInput } from "@/components/studio/shared-filters";
+import { pinnedTableVersions } from "@/lib/dashboard-data-api";
 
 import type { StudioAction, StudioSlide } from "@/lib/studio-document";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -230,6 +231,7 @@ export function SlideSettings({
                 <legend>{filter.name}</legend>
                 <DashboardFilterInput
                   workspaceId={workspaceId}
+                  valuesFrom={{ versions: pinnedTableVersions(slides) }}
                   filter={filter}
                   value={selected.scope[filter.id] ?? null}
                   onChange={(value) => setScope(filter.id, value)}

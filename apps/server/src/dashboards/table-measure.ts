@@ -16,6 +16,7 @@ import {
   tableBindingDependencies,
   tableBindingRefKind,
   tableModelDefinition,
+  tableRefKey,
   validateMeasureView,
   type BindableTable,
   type DashboardDataFilter,
@@ -48,7 +49,7 @@ const TABLE_MODEL_NAMESPACE = "1bbc0a77-3e2a-495b-81a6-0bbb93cf7191";
 export function tableModelId(ref: string): string {
   const hash = createHash("sha1")
     .update(Buffer.from(TABLE_MODEL_NAMESPACE.replaceAll("-", ""), "hex"))
-    .update(`table:${ref}`, "utf8")
+    .update(`table:${tableRefKey(ref)}`, "utf8")
     .digest()
     .subarray(0, 16);
   hash[6] = (hash[6]! & 0x0f) | 0x50;
@@ -71,7 +72,7 @@ export async function tableSourceRelease(
 ): Promise<ModelRelease> {
   const dependencies = tableBindingDependencies(table);
   if (tableBindingRefKind(table.ref) === "prepared") {
-    const preparationId = table.ref.split(":")[1]!;
+    const preparationId = tableRefKey(table.ref).split(":")[1]!;
     let version = dependencies.prepared[preparationId];
     if (version === undefined) {
       const [parent] = await tx
@@ -102,7 +103,7 @@ export async function tableSourceRelease(
       dependencies.prepared = { ...nested, [preparationId]: version };
     }
   }
-  return { bindings: { [table.ref]: [] }, dependencies };
+  return { bindings: { [tableRefKey(table.ref)]: [] }, dependencies };
 }
 
 /**

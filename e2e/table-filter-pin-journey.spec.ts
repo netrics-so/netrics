@@ -139,5 +139,11 @@ test("a table filter offers the values of the version its widget pins", async ({
   // Choosing one filters the pinned widget.
   await options.filter({ hasText: "blue" }).click();
   await popover.getByRole("button", { name: t.done }).click();
-  await expect(page.getByText("Players per team")).toBeVisible();
+  // The widget shows the blue row alone.
+  const widget = page.locator("article.sw-measure").filter({
+    has: page.getByRole("heading", { name: "Players per team", exact: true }),
+  });
+  await expect(widget).toContainText("blue");
+  await expect(widget).not.toContainText("red");
+  await expect(widget).not.toContainText("green");
 });

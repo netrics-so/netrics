@@ -1220,6 +1220,7 @@ export function StudioEditor({
                 ) : null}
                 <SharedFilterEditor
                   workspaceId={workspaceId}
+                  valuesFrom={{ versions: pinnedTableVersions(draft.slides) }}
                   filters={draft.settings.dataFilters ?? []}
                   models={catalog.models}
                   onChange={(dataFilters) => {

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import {
   dashboardProductApps,
@@ -10,7 +10,10 @@ import {
   slideScopeOf,
   validateDashboardMeasure,
   safeDataError,
+  pinnedTableVersion,
 } from "./data.js";
+const versionOf = (version: number | undefined) =>
+  version === undefined ? {} : { version };
 import { tableFields } from "./table-measure.js";
 import { scopeProducts } from "./freshness.js";
 import { publishedReleases } from "./model-sources.js";
@@ -77,6 +80,7 @@ import {
   type WidgetInput,
   type ProjectFilter,
   rethrowWorkspaceGone,
+  schema,
 } from "@netrics/database";
 import {
   CURRENCY_DIMENSION,
@@ -108,6 +112,8 @@ import {
   type WidgetType,
   filterMappingDimensions,
   filterMappingSource,
+  tableBindingRefKind,
+  tableRefKey,
 } from "@netrics/domain";
 
 import { resolveThemeTokens } from "../themes/service.js";
@@ -1313,6 +1319,53 @@ function denominatorInputOf(
 }
 
 /**
+ * Whether every preparation a dashboard's table-bound widgets and table
+ * filter mappings read still exists (#947): what a copy checks under
+ * lockPreparationsForTables, since table refs have no foreign key.
+ */
+async function tablePreparationsExist(
+  tx: Transaction,
+  workspaceId: string,
+  slides: readonly { widgets: readonly { modelBinding?: unknown }[] }[],
+  rawFilters: unknown,
+): Promise<boolean> {
+  const refs = [
+    ...slides.flatMap((slide) =>
+      slide.widgets.flatMap((widget) => {
+        const binding = widget.modelBinding as
+          { table?: { ref?: unknown } } | null | undefined;
+        return typeof binding?.table?.ref === "string"
+          ? [binding.table.ref]
+          : [];
+      }),
+    ),
+    ...(dashboardDataFiltersSchema.safeParse(rawFilters ?? []).data ?? [])
+      .flatMap((filter) => filter.mappings)
+      .flatMap((mapping) => ("table" in mapping ? [mapping.table] : [])),
+  ];
+  const ids = [
+    ...new Set(
+      refs.flatMap((ref) =>
+        tableBindingRefKind(ref) === "prepared"
+          ? [tableRefKey(ref).split(":")[1]!]
+          : [],
+      ),
+    ),
+  ];
+  if (!ids.length) return true;
+  const found = await tx
+    .select({ id: schema.dataPreparations.id })
+    .from(schema.dataPreparations)
+    .where(
+      and(
+        eq(schema.dataPreparations.workspaceId, workspaceId),
+        inArray(schema.dataPreparations.id, ids),
+      ),
+    );
+  return found.length === ids.length;
+}
+
+/**
  * Validates the data bindings a save introduces or changes against the
  * current published models. Bindings stored unchanged are left as they are:
  * a later model change must not block unrelated edits (layout, other widgets);
@@ -1406,9 +1459,13 @@ async function validateDataBindings(
               ).metadata.dimensions.find(
                 (dimension) => dimension.id === mapping.dimensionId,
               )?.type
-            : (await tableFields(tx, workspaceId, { ref: mapping.table })).find(
-                (field) => field.id === mapping.fieldId,
-              )?.type;
+            : (
+                await tableFields(tx, workspaceId, {
+                  ref: mapping.table,
+                  // At the version the submitted widgets pin (#947 review).
+                  ...versionOf(pinnedTableVersion(slides, mapping.table)),
+                })
+              ).find((field) => field.id === mapping.fieldId)?.type;
         if (type !== filter.type)
           return fail(400, "dashboard_filter_type_changed");
       }
@@ -2239,10 +2296,23 @@ export function createDashboardService(deps: {
       body: DuplicateDashboardRequest,
     ) {
       return writeInWorkspace(actor, async (tx) => {
+        // Table bindings and mappings name preparations without a foreign
+        // key (#947): the copy holds off a preparation delete before it
+        // reads them, and refuses those a delete has already removed.
+        await lockPreparationsForTables(tx);
         const source = await findDashboard(tx, actor.workspaceId, dashboardId);
         if (!source) {
           return fail<DashboardView>(404, NOT_FOUND);
         }
+        if (
+          !(await tablePreparationsExist(
+            tx,
+            actor.workspaceId,
+            source.slides,
+            source.dataFilters,
+          ))
+        )
+          return fail<DashboardView>(409, "dashboard_table_deleted");
         const name = body.name ?? `${source.name} (copy)`.slice(0, 100);
         // A copy of an archived project's dashboard starts unassigned, so it
         // shows up in navigation (#572).

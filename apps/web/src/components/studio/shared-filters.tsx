@@ -11,6 +11,7 @@ import { createPortal } from "react-dom";
 import {
   formatDataDate,
   type DashboardDataFilter,
+  type DashboardFilterMapping,
   type DashboardFilterValue,
 } from "@netrics/domain";
 import {
@@ -25,6 +26,14 @@ import { useViewerTimeZone } from "@/lib/viewer-time-zone";
  * A filter value as shown: days and timestamps in the locale's format; a
  * timestamp in the viewer's zone (#749), a day as it is.
  */
+/**
+ * Whether a mapping's values can have display names to look up: a model
+ * dimension's can (its label field); a table field's values are their own
+ * labels (#947 review), so the chosen values need no lookups.
+ */
+export function hasValueLabels(mapping: DashboardFilterMapping): boolean {
+  return "modelId" in mapping;
+}
 export function filterValueText(
   filter: Pick<DashboardDataFilter, "type">,
   value: unknown,
@@ -463,7 +472,7 @@ function CompactFilter({
     value?.kind === "values" ? value.values : [],
   );
   useEffect(() => {
-    if (!workspaceId || !mapping) return;
+    if (!workspaceId || !mapping || !hasValueLabels(mapping)) return;
     let alive = true;
     const selected = JSON.parse(selectedKey) as unknown[];
     const load = async () => {

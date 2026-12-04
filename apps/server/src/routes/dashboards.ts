@@ -53,6 +53,7 @@ import type { Database } from "@netrics/database";
 import {
   can,
   isTableBinding,
+  type DataExpression,
   type TableBindingRef,
   type WorkspaceAction,
 } from "@netrics/domain";
@@ -210,7 +211,12 @@ export function registerDashboardRoutes(
               deps.db,
               { workspaceId: access.workspaceId, userId: access.callerId },
               async (tx) => {
-                let lookup: { table: TableBindingRef; fieldId: string };
+                let lookup: {
+                  table: TableBindingRef;
+                  fieldId: string;
+                  type?: string;
+                  filter?: DataExpression;
+                };
                 if ("table" in body) lookup = body;
                 else {
                   const dashboard = await findDashboard(
@@ -238,6 +244,14 @@ export function registerDashboardRoutes(
                   },
                   deps.now?.() ?? new Date(),
                   deps.policy,
+                  // A saved filter: its type, and the dashboard's fixed
+                  // predicates on the table (ADR 0022 §5).
+                  "table" in body
+                    ? {}
+                    : {
+                        ...(lookup.type ? { type: lookup.type } : {}),
+                        ...(lookup.filter ? { filter: lookup.filter } : {}),
+                      },
                 );
               },
               { isolationLevel: "repeatable read" },

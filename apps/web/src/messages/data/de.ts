@@ -21,7 +21,7 @@ export const dataDe: Catalog<typeof dataEn> = {
       pinned:
         "Nutzt Version {version}, bis das Modell erneut veröffentlicht wird.",
       pinnedSection:
-        "Diese ändern sich erst, wenn das Modell erneut veröffentlicht wird.",
+        "Was es über ein Modell mit fester Version liest, ändert sich erst, wenn das Modell erneut veröffentlicht wird; Widgets, die die Tabelle direkt lesen, ändern sich sofort.",
       viaFilter: "Über einen gemeinsamen Filter",
       untitledWidget: "Widget ohne Titel",
       changed: "Geändert",

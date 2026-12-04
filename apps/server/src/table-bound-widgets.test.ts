@@ -9,7 +9,11 @@ import {
 
 import { sql } from "drizzle-orm";
 import { dashboardHasModelWidgets, withWorkspace } from "@netrics/database";
-import { tableModelId, withQueryTimeout } from "./dashboards/table-measure.js";
+import {
+  tableModelId,
+  tableSourceRelease,
+  withQueryTimeout,
+} from "./dashboards/table-measure.js";
 import { addMemberViaInvitation } from "./test-helpers.js";
 import { createItemsFixture, PHOTOS, type ItemsFixture } from "./test-items.js";
 
@@ -738,6 +742,230 @@ describe("table-bound measure widgets (#947)", () => {
       // The transaction goes on, with its own timeout back.
       expect(await setting(tx)).toBe("7s");
     });
+  });
+
+  it("lists only the values a dashboard's fixed scopes admit (review 2 of #1002)", async () => {
+    const viewer = await member("viewer");
+    const widget = {
+      type: "measure",
+      x: 0,
+      y: 0,
+      w: 6,
+      h: 4,
+      binding: byTeam(),
+      options: { view: "table", limit: 20 },
+    };
+    const board = async (settings: object, scope?: object) => {
+      const saved = await f.call("POST", "/dashboards", {
+        name: "Fixed",
+        settings,
+        slides: [{ ...(scope ? { scope } : {}), widgets: [widget] }],
+      });
+      expect(saved.statusCode, saved.body).toBe(200);
+      return dashboardResponseSchema.parse(saved.json()).dashboard.id;
+    };
+    const values = async (dashboard: string) => {
+      const response = await f.call(
+        "POST",
+        "/dashboards/tables/values",
+        { dashboardId: dashboard, filterId: "team" },
+        viewer,
+      );
+      expect(response.statusCode, response.body).toBe(200);
+      return (response.json() as { values: unknown[] }).values;
+    };
+    const mapped = (id: string, field: string, fixed?: string[]) => ({
+      ...teamFilter([{ table: f.datasetId, fieldId: field }]),
+      id,
+      name: id,
+      ...(fixed ? { fixedValue: { kind: "values", values: fixed } } : {}),
+    });
+    // The filter's own fixed value.
+    expect(
+      await values(
+        await board({ dataFilters: [mapped("team", "team", ["red"])] }),
+      ),
+    ).toEqual(["red"]);
+    // Another filter's fixed value on the same table: photos a and b only.
+    expect(
+      await values(
+        await board({
+          dataFilters: [
+            mapped("team", "team"),
+            mapped("title", "title", ["a", "b"]),
+          ],
+        }),
+      ),
+    ).toEqual(["blue", "red"]);
+    expect(
+      await values(
+        await board({
+          dataFilters: [
+            mapped("team", "team"),
+            mapped("title", "title", ["b"]),
+          ],
+        }),
+      ),
+    ).toEqual(["blue"]);
+    // The scope of the slide whose widget reads the table.
+    expect(
+      await values(
+        await board(
+          { dataFilters: [mapped("team", "team")] },
+          { team: { kind: "values", values: ["blue"] } },
+        ),
+      ),
+    ).toEqual(["blue"]);
+  });
+
+  it("refuses a filter whose table field changed type (review 2 of #1002)", async () => {
+    const saved = await f.call("POST", "/dashboards", {
+      name: "Retyped filter",
+      settings: {
+        dataFilters: [teamFilter([{ table: f.datasetId, fieldId: "team" }])],
+      },
+      slides: [{ widgets: [] }],
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const id = dashboardResponseSchema.parse(saved.json()).dashboard.id;
+    await f.admin`
+      update dashboards
+      set data_filters = jsonb_set(data_filters, '{0,type}', '"date"')
+      where id = ${id}`;
+    const response = await f.call("POST", "/dashboards/tables/values", {
+      dashboardId: id,
+      filterId: "team",
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({
+      error: "dashboard_filter_type_changed",
+    });
+  });
+
+  it("checks a new table mapping against the version the submitted widgets pin (review 2 of #1002)", async () => {
+    const prep = await f.call("POST", "/data/preparations", {
+      name: "Dropped team",
+      graph: {
+        version: 1,
+        nodes: [
+          { id: "source", type: "source", datasetId: f.datasetId },
+          {
+            id: "kept",
+            type: "select",
+            input: "source",
+            fields: ["id", "team"],
+          },
+        ],
+        outputs: ["kept"],
+      },
+    });
+    const id = preparationResponseSchema.parse(prep.json()).preparation.id;
+    await f.call("POST", `/data/preparations/${id}/publish`, { version: 1 });
+    // Version 2 has no team.
+    const draft = await f.call("PUT", `/data/preparations/${id}`, {
+      name: "Dropped team",
+      version: 1,
+      graph: {
+        version: 1,
+        nodes: [
+          { id: "source", type: "source", datasetId: f.datasetId },
+          { id: "kept", type: "select", input: "source", fields: ["id"] },
+        ],
+        outputs: ["kept"],
+      },
+    });
+    expect(draft.statusCode, draft.body).toBe(200);
+    const published = await f.call("POST", `/data/preparations/${id}/publish`, {
+      version: draft.json().preparation.version,
+    });
+    expect(published.statusCode, published.body).toBe(200);
+    const ref = `prepared:${id}:kept`;
+    const saved = await f.call("POST", "/dashboards", {
+      name: "Pinned mapping",
+      settings: {
+        dataFilters: [teamFilter([{ table: ref, fieldId: "team" }])],
+      },
+      slides: [
+        {
+          widgets: [
+            {
+              type: "measure",
+              x: 0,
+              y: 0,
+              w: 6,
+              h: 4,
+              binding: { ...byTeam(), table: { ref, version: 1 } },
+              options: { view: "table", limit: 20 },
+            },
+          ],
+        },
+      ],
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+  });
+
+  it("keeps the error of a field the table lost on an options-only save (review 2 of #1002)", async () => {
+    const [row] = await f.admin`
+      select model_binding from dashboard_widgets where id = ${widgetId}`;
+    const binding = row!.model_binding as Record<string, unknown>;
+    // A field it read through the table (a currency, a reporting date)
+    // that the table no longer has.
+    const stale = {
+      ...binding,
+      fieldTypes: {
+        ...(binding.fieldTypes as object),
+        currency: "string",
+      },
+    };
+    try {
+      await f.admin`
+        update dashboard_widgets set model_binding = ${f.admin.json(stale)}
+        where id = ${widgetId}`;
+      const dashboard = dashboardResponseSchema.parse(
+        (await f.call("GET", `/dashboards/${dashboardId}`)).json(),
+      ).dashboard;
+      const widget = dashboard.slides[0]!.widgets[0]!;
+      const saved = await f.call("PUT", `/dashboards/${dashboardId}`, {
+        name: dashboard.name,
+        version: dashboard.version,
+        projectId: dashboard.projectId,
+        settings: dashboard.settings,
+        slides: [
+          {
+            widgets: [
+              {
+                ...widget,
+                options: {
+                  ...(widget as { options: object }).options,
+                  limit: 7,
+                },
+              },
+            ],
+          },
+        ],
+      });
+      expect(saved.statusCode, saved.body).toBe(400);
+      expect(saved.json()).toMatchObject({ error: "table_field_changed" });
+    } finally {
+      await f.admin`
+        update dashboard_widgets set model_binding = ${f.admin.json(binding as never)}
+        where id = ${widgetId}`;
+    }
+  });
+
+  it("names a table by one model id and source key, whatever case its UUID has (review 2 of #1002)", async () => {
+    expect(tableModelId(f.datasetId.toUpperCase())).toBe(
+      tableModelId(f.datasetId),
+    );
+    const release = await withWorkspace(
+      f.db,
+      { workspaceId: f.workspaceId },
+      (tx) =>
+        tableSourceRelease(tx, f.workspaceId, {
+          ref: f.datasetId.toUpperCase(),
+        }),
+    );
+    expect(Object.keys(release.bindings)).toEqual([f.datasetId]);
   });
 
   it("wakes waiting screens when its table gets new rows", async () => {
