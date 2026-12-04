@@ -195,7 +195,8 @@ Dashboards can show uploaded images (PNG, JPEG or WebP, at most 1 MiB and
 4096 px per side). They are stored in PostgreSQL, so backups include them.
 Each workspace may keep 100 images and 50 MiB by default. To change that,
 set `NETRICS_IMAGE_QUOTA_COUNT` and `NETRICS_IMAGE_QUOTA_MIB` in `.env` and
-restart the `api`. Images above a lowered quota stay; only new uploads are
+restart the `api` and the `worker` (which stores the app icons a sync
+finds within the same quota). Images above a lowered quota stay; only new uploads are
 refused.
 
 After each sync of a custom API with an image field, the worker copies the
@@ -212,7 +213,8 @@ no longer among a stream's newest items are deleted after seven days.
 Each workspace may keep 50 custom API definitions (archived ones don't
 count) with at most 20 streams each, and 100 custom API connections; a
 custom API connection refreshes at most every 15 minutes. To change that,
-set these in `.env` and restart the `api`:
+set these in `.env` and run `docker compose up -d`, which restarts the
+`api` and the `worker` and runs `migrate` again:
 
 ```dotenv
 NETRICS_CUSTOM_API_MAX_DEFINITIONS=50
@@ -223,7 +225,11 @@ NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES=15
 
 `NETRICS_CUSTOM_API_MAX_STREAMS` can't go above 20, and
 `NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES` takes 1 to 1440. Existing
-definitions above a lowered limit stay; only new ones are refused.
+definitions above a lowered limit stay; only new ones are refused. A raised
+refresh minimum applies to existing connections as `migrate` runs: one
+whose interval is shorter syncs at the minimum instead, and its page says
+so; lowered again, its own interval applies again. The `api`, the
+`worker` and `migrate` read the same value.
 
 ### Custom APIs on your own network
 

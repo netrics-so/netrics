@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
-import type { DataPolicy } from "@netrics/domain";
+import { effectiveSyncInterval, type DataPolicy } from "@netrics/domain";
 
 import {
   ContractViolationError,
@@ -1624,24 +1624,43 @@ async function runSync(
         await receiveDatasets(tx, finalDatasetPages);
       }
       await ingestReviews(tx, finalReviews);
-      // The interval the next sync is planned with is the state row's as
-      // it is now, read under its lock (#962): one changed while this run
-      // was going on is not overwritten by the one the run started with.
-      // Never below the connector's minimum (the instance minimum for a
-      // custom API): a stored interval a newer bundle or setting no longer
-      // allows is raised to it here.
+      // The interval the next sync is planned with (#962): the
+      // connection's choice, or its default without one, never below the
+      // connector's (a custom API's instance) minimum, read as it is now:
+      // the connection row, then the state row, under their locks, in the
+      // order an interval change takes them. One changed while this run
+      // was going on is not overwritten by what the run started with, and
+      // a minimum raised (or lowered again) since takes effect here.
+      const [own] = await tx
+        .select({ syncIntervalSeconds: schema.connections.syncIntervalSeconds })
+        .from(schema.connections)
+        .where(
+          and(
+            eq(schema.connections.id, connectionId),
+            eq(schema.connections.workspaceId, workspaceId),
+          ),
+        )
+        .for("share");
       const [locked] = await tx
         .select({
           pollIntervalSeconds: schema.connectionState.pollIntervalSeconds,
         })
         .from(schema.connectionState)
-        .where(eq(schema.connectionState.connectionId, connectionId))
+        .where(
+          and(
+            eq(schema.connectionState.connectionId, connectionId),
+            eq(schema.connectionState.workspaceId, workspaceId),
+          ),
+        )
         .for("update");
       const stateInterval = locked?.pollIntervalSeconds ?? pollIntervalSeconds;
-      const intervalFloor =
-        connectionSyncIntervalBounds(resolved, deps.customApiMinRefreshMinutes)
-          ?.minSeconds ?? 0;
-      const intervalSeconds = Math.max(stateInterval, intervalFloor);
+      const bounds = connectionSyncIntervalBounds(
+        resolved,
+        deps.customApiMinRefreshMinutes,
+      );
+      const intervalSeconds = bounds
+        ? effectiveSyncInterval(own?.syncIntervalSeconds ?? null, bounds)
+        : stateInterval;
       // Freshness (ADR 0025 §4) commits with lastSuccessAt and the cursor,
       // and the next sync follows from the stored rows (§5).
       const computedNextDueAt = await recordFreshness(tx, {

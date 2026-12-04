@@ -24,7 +24,12 @@ import {
   type CustomApiFixtureServer,
   type FixtureDefinitionName,
 } from "@netrics/connectors/custom-api/testing";
-import { findConnection, withWorkspace, type Job } from "@netrics/database";
+import {
+  createDatabase,
+  findConnection,
+  withWorkspace,
+  type Job,
+} from "@netrics/database";
 
 import { createCredentialKeyring, decryptCredentials } from "./credentials.js";
 import {
@@ -42,6 +47,8 @@ import {
   startCustomApiTestApp,
   type CustomApiTestApp,
 } from "./custom-api/test-helpers.js";
+import { createDefaultRegistry } from "./connectors.js";
+import { syncCatalog } from "./sync/catalog.js";
 import { TEST_DATABASE_SETUP_TIMEOUT_MS } from "./test-db.js";
 
 // Explicit definition updates of custom API connections (#808): offered,
@@ -434,6 +441,56 @@ describe("custom API connection updates", () => {
     expect(response.statusCode, response.body).toBe(200);
     const { connection } = connectionResponseSchema.parse(response.json());
     expect(connection.state.pollIntervalSeconds).toBe(240 * 60);
+    // The response shows the pin the reset followed (#962 review).
+    expect(connection.customApi?.version).toBe(2);
+    expect(connection.syncInterval).toMatchObject({
+      chosenSeconds: null,
+      defaultSeconds: 240 * 60,
+    });
+  });
+
+  it("applies a changed instance minimum before scheduling, and a lowered one gives the choice back (#962 review)", async () => {
+    const definition = await define(doc("bearer"));
+    const chosen = await connect(definition.id, LOGINS.bearer);
+    const plain = await connect(definition.id, LOGINS.bearer);
+    const patched = await t.call("PATCH", ws(`/connections/${chosen}`), owner, {
+      syncIntervalSeconds: 20 * 60,
+    });
+    expect(patched.statusCode, patched.body).toBe(200);
+    const intervals = async () => {
+      const rows = await t.admin<
+        { connection_id: string; poll_interval_seconds: number }[]
+      >`select connection_id, poll_interval_seconds from connection_state
+        where connection_id in (${chosen}, ${plain})`;
+      return Object.fromEntries(
+        rows.map((row) => [row.connection_id, row.poll_interval_seconds]),
+      );
+    };
+    const ownerDb = createDatabase(t.adminUrl);
+    try {
+      // migrate with NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES=30: no sync ran.
+      await syncCatalog(ownerDb, createDefaultRegistry(), {
+        customApiMinRefreshMinutes: 30,
+      });
+      expect(await intervals()).toEqual({
+        [chosen]: 30 * 60,
+        [plain]: 60 * 60,
+      });
+      expect((await getConnection(chosen)).syncInterval).toMatchObject({
+        chosenSeconds: 20 * 60,
+        belowMinimum: false,
+      });
+      // Back to 15: the connection's own 20 minutes apply again.
+      await syncCatalog(ownerDb, createDefaultRegistry(), {
+        customApiMinRefreshMinutes: 15,
+      });
+      expect(await intervals()).toEqual({
+        [chosen]: 20 * 60,
+        [plain]: 60 * 60,
+      });
+    } finally {
+      await ownerDb.$client.end({ timeout: 5 });
+    }
   });
 
   it("lists the issues of a malformed apply body (#834 review)", async () => {

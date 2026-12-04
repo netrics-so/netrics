@@ -478,8 +478,11 @@ export async function setConnectionPollInterval(
   seconds: number,
   options: {
     now?: Date;
-    /** The connection's periodic freshness rows that count (ADR 0025). */
-    freshness?: readonly FreshnessExpectation[];
+    /**
+     * The connection's periodic freshness rows that count (ADR 0025),
+     * read after the state row is locked, in the same transaction.
+     */
+    loadFreshness?: () => Promise<readonly FreshnessExpectation[]>;
   } = {},
 ): Promise<{ state: ConnectionStateRow; previousSeconds: number } | null> {
   const [current] = await tx
@@ -490,6 +493,9 @@ export async function setConnectionPollInterval(
   if (!current) return null;
   const previousSeconds = current.pollIntervalSeconds;
   if (previousSeconds === seconds) return { state: current, previousSeconds };
+  const freshness = options.loadFreshness
+    ? await options.loadFreshness()
+    : undefined;
   const nextDueAt = nextDueAfterIntervalChange({
     now: options.now ?? new Date(),
     nextDueAt: current.nextDueAt,
@@ -497,7 +503,7 @@ export async function setConnectionPollInterval(
     oldSeconds: previousSeconds,
     newSeconds: seconds,
     rateLimitedUntil: current.rateLimitedUntil,
-    ...(options.freshness ? { freshness: options.freshness } : {}),
+    ...(freshness ? { freshness } : {}),
   });
   const [state] = await tx
     .update(schema.connectionState)

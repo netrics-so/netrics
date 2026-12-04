@@ -3551,6 +3551,7 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
         // next sync moves with it (nextDueAfterIntervalChange), from the
         // state row read under its lock, which the audit names too.
         let previousInterval: number | null = null;
+        let refreshedCustomApi: typeof existing.customApi | null = null;
         let effectiveInterval: number | null = null;
         if (syncInterval) {
           let effective = syncInterval.effective;
@@ -3572,6 +3573,8 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
               deps.customApiMinRefreshMinutes,
             );
             if (bounds) effective = bounds.defaultSeconds;
+            // The response shows the pin the reset followed.
+            if (pinned?.customApi) refreshedCustomApi = pinned.customApi;
           }
           const changed = await setConnectionPollInterval(
             tx,
@@ -3579,15 +3582,19 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
             connectionId,
             effective,
             {
-              freshness: await periodicExpectations(tx, {
-                workspaceId: actor.workspaceId,
-                connectionId,
-                streams: registered.manifest.freshnessStreams,
-                selectedResources: selectedResourcesOf(
-                  row.config as Record<string, unknown>,
-                  registered.manifest,
-                ),
-              }),
+              // Read under the state row's lock (setConnectionPollInterval
+              // takes it first): a run committing new rows meanwhile is
+              // either before (and read) or after.
+              loadFreshness: () =>
+                periodicExpectations(tx, {
+                  workspaceId: actor.workspaceId,
+                  connectionId,
+                  streams: registered.manifest.freshnessStreams,
+                  selectedResources: selectedResourcesOf(
+                    row.config as Record<string, unknown>,
+                    registered.manifest,
+                  ),
+                }),
             },
           );
           if (changed) {
@@ -3815,12 +3822,13 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
               state,
               oauth: existing.oauth,
               customApi:
-                existing.customApi && row.customApiEnvironmentId
+                refreshedCustomApi ??
+                (existing.customApi && row.customApiEnvironmentId
                   ? {
                       ...existing.customApi,
                       environmentId: row.customApiEnvironmentId,
                     }
-                  : existing.customApi,
+                  : existing.customApi),
             },
             await withSharedKey(tx, actor.workspaceId, row),
             actor.locale,

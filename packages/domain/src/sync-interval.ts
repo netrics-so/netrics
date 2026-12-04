@@ -55,6 +55,18 @@ export function syncIntervalBounds(input: {
   };
 }
 
+/**
+ * The interval a connection syncs at (#962): its choice, or the default
+ * without one, never below the minimum. A minimum raised above a choice
+ * overrides it; lowered again, the choice applies again.
+ */
+export function effectiveSyncInterval(
+  chosenSeconds: number | null,
+  bounds: Pick<SyncIntervalBounds, "minSeconds" | "defaultSeconds">,
+): number {
+  return Math.max(chosenSeconds ?? bounds.defaultSeconds, bounds.minSeconds);
+}
+
 /** Why an interval is refused, or null when it is within bounds. */
 export function syncIntervalProblem(
   seconds: number,

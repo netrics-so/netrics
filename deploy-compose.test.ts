@@ -34,3 +34,31 @@ describe("deploy/compose private certificate authorities", () => {
     );
   });
 });
+
+// #962: the shortest custom API sync interval is read by migrate (which
+// applies a changed value to existing connections), the api (which bounds a
+// change) and the worker (which plans the next sync); the worker also reads
+// the workspace image quota (icons) and the public address (custom OAuth
+// refreshes). Each service gets the same value from .env.
+describe("deploy/compose settings the worker and migrate read", () => {
+  const shared: Record<string, string[]> = {
+    "NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES: ${NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES:-15}":
+      ["migrate", "api", "worker"],
+    "NETRICS_IMAGE_QUOTA_COUNT: ${NETRICS_IMAGE_QUOTA_COUNT:-100}": [
+      "api",
+      "worker",
+    ],
+    "NETRICS_IMAGE_QUOTA_MIB: ${NETRICS_IMAGE_QUOTA_MIB:-50}": [
+      "api",
+      "worker",
+    ],
+    "WEB_ORIGIN: ${NETRICS_PUBLIC_URL}": ["api", "worker"],
+  };
+  for (const [line, services] of Object.entries(shared)) {
+    for (const name of services) {
+      it(`passes ${line.split(":")[0]} to the ${name}`, () => {
+        expect(service(name)).toContain(line);
+      });
+    }
+  }
+});
