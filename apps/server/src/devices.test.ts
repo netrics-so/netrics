@@ -862,6 +862,59 @@ describe("device credentials", () => {
     expect(await deviceRevoked(first.device.id)).toBe(false);
   });
 
+  it("touches only tokens of the presented token's device and workspace (#992)", async () => {
+    // Rows of another device that name this device's tokens as parent
+    // (never written by the API, but the function must not trust it).
+    const first = await pair("Own TV");
+    const other = await pair("Other TV");
+    const one = (await refresh(first.refreshToken)).credentials!;
+    const [parent] = await admin<{ id: string }[]>`
+      select id from principal_tokens
+      where token_hash = ${hashToken(first.refreshToken)}`;
+    const [stranger] = await admin<{ id: string; workspace_id: string }[]>`
+      select id, workspace_id from principal_tokens
+      where token_hash = ${hashToken(other.refreshToken)}`;
+    await admin`
+      update principal_tokens set parent_id = ${parent!.id},
+        rotated_at = now()
+      where token_hash = ${hashToken(other.accessToken)}`;
+    // A retry of the parent: the other device's "rotated successor" does
+    // not make it reuse.
+    const two = await refresh(first.refreshToken);
+    expect(two.response.statusCode).toBe(200);
+    expect(await deviceRevoked(first.device.id)).toBe(false);
+    // Rotating a sibling ends only this device's siblings.
+    await admin`
+      update principal_tokens set parent_id = ${parent!.id}
+      where id = ${stranger!.id}`;
+    expect((await refresh(one.refreshToken)).response.statusCode).toBe(200);
+    expect(await resolves(other.refreshToken)).toBe(true);
+    expect(await resolves(two.credentials!.refreshToken)).toBe(false);
+    expect(await deviceRevoked(other.device.id)).toBe(false);
+  });
+
+  it("rotates two siblings at once without a deadlock: one wins (#992)", async () => {
+    for (let round = 0; round < 8; round += 1) {
+      const first = await pair(`Twin TV ${round}`);
+      const one = (await refresh(first.refreshToken)).credentials!;
+      const two = (await refresh(first.refreshToken)).credentials!;
+      const results = await Promise.all([
+        refresh(one.refreshToken),
+        refresh(two.refreshToken),
+      ]);
+      // Never a 500: one line continues, the other sibling was ended.
+      expect(results.map((r) => r.response.statusCode).sort()).toEqual([
+        200, 401,
+      ]);
+      expect(await deviceRevoked(first.device.id)).toBe(false);
+      const winner = results.find((r) => r.response.statusCode === 200)!;
+      expect((await me(winner.credentials!.accessToken)).statusCode).toBe(200);
+      expect(
+        (await refresh(winner.credentials!.refreshToken)).response.statusCode,
+      ).toBe(200);
+    }
+  });
+
   it("never leaves a sibling beside a rotated successor (#992)", async () => {
     // A retry of the parent and a rotation of its successor at once:
     // either order, but no live pair issued for the parent remains once

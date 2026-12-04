@@ -80,7 +80,8 @@ afterAll(async () => {
 });
 
 describe("the sibling refresh token migration", () => {
-  it("links the pairs of earlier rotations and revokes nothing", async () => {
+  // One ordered test: the device's tokens are migrated once, then used.
+  it("links the pairs of earlier rotations, revokes nothing, and keeps the device working", async () => {
     await testDb.migrate();
     const rows = await owner<
       { token_hash: string; refresh: string | null; revoked: boolean }[]
@@ -98,10 +99,8 @@ describe("the sibling refresh token migration", () => {
       { token_hash: "access-c", refresh: "refresh-c", revoked: false },
     ]);
     expect(await live("refresh-c")).toBe(true);
-  });
 
-  it("keeps the device working by the new rule", async () => {
-    // A retry of `a`, still within the window: a sibling of c.
+    // By the new rule: a retry of `a`, still within the window: a sibling of c.
     expect(await rotate("a", "d")).toBe("rotated");
     expect(await live("refresh-c")).toBe(true);
     expect(await live("refresh-d")).toBe(true);

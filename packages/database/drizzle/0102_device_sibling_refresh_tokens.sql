@@ -18,8 +18,8 @@
 -- tokens of a pairing (no parent) do not need it.
 ALTER TABLE "principal_tokens" ADD COLUMN "refresh_id" uuid;--> statement-breakpoint
 -- Pairs issued by earlier rotations: both rows were inserted by one
--- statement (one created_at) under the same parent and device. Rows only
--- gain the link; nothing is revoked.
+-- statement (one created_at) under the same parent, device and workspace.
+-- Rows only gain the link; nothing is revoked.
 UPDATE principal_tokens a SET refresh_id = r.id
 FROM principal_tokens r
 WHERE a.kind = 'device'
@@ -29,6 +29,7 @@ WHERE a.kind = 'device'
   AND r.kind = 'device'
   AND 'device:refresh' = ANY (r.scopes)
   AND r.parent_id = a.parent_id
+  AND r.workspace_id = a.workspace_id
   AND r.device_id = a.device_id
   AND r.created_at = a.created_at;--> statement-breakpoint
 CREATE OR REPLACE FUNCTION rotate_device_refresh_token(
@@ -49,6 +50,9 @@ DECLARE
   -- the siblings of retries (#992).
   max_siblings constant integer := 5;
   t principal_tokens%ROWTYPE;
+  parent uuid;
+  ws uuid;
+  dev uuid;
   new_refresh_id uuid;
 BEGIN
   -- No new tokens for a deleted workspace (#839): wait out a deletion in
@@ -62,6 +66,20 @@ BEGIN
     RETURN QUERY SELECT 'invalid'::text, NULL::uuid, NULL::uuid, NULL::text;
     RETURN;
   END IF;
+  -- Locks are taken parent first, then the token (#992): a retry of the
+  -- parent locks the parent, and rotations of two siblings at once wait
+  -- for each other on their common parent instead of deadlocking. The
+  -- parent of a device token is a token of the same device.
+  SELECT p.parent_id, p.workspace_id, p.device_id INTO parent, ws, dev
+  FROM principal_tokens p
+  WHERE p.token_hash = p_refresh_hash AND p.kind = 'device';
+  IF parent IS NOT NULL THEN
+    PERFORM 1 FROM principal_tokens p
+    WHERE p.id = parent AND p.workspace_id = ws AND p.device_id = dev
+    FOR UPDATE;
+  END IF;
+  -- Read again under the lock: a sibling rotated meanwhile may have ended
+  -- this one.
   SELECT * INTO t FROM principal_tokens p
   WHERE p.token_hash = p_refresh_hash
   FOR UPDATE;
@@ -81,41 +99,54 @@ BEGIN
     END IF;
     -- A rotated token again. A retry only while it was rotated recently, a
     -- successor pair is still live, no successor refresh token was used,
-    -- and it has fewer than max_siblings refresh tokens.
+    -- and it has fewer than max_siblings refresh tokens. Successors are
+    -- tokens of the same workspace and device.
     IF t.rotated_at <= now() - p_retry_window
       OR EXISTS (
         SELECT 1 FROM principal_tokens s
-        WHERE s.parent_id = t.id AND s.rotated_at IS NOT NULL
+        WHERE s.parent_id = t.id
+          AND s.workspace_id = t.workspace_id
+          AND s.device_id = t.device_id
+          AND s.rotated_at IS NOT NULL
       )
       OR NOT EXISTS (
         SELECT 1 FROM principal_tokens s
-        WHERE s.parent_id = t.id AND s.revoked_at IS NULL
+        WHERE s.parent_id = t.id
+          AND s.workspace_id = t.workspace_id
+          AND s.device_id = t.device_id
+          AND s.revoked_at IS NULL
       )
       OR (
         SELECT count(*) FROM principal_tokens s
-        WHERE s.parent_id = t.id AND 'device:refresh' = ANY (s.scopes)
+        WHERE s.parent_id = t.id
+          AND s.workspace_id = t.workspace_id
+          AND s.device_id = t.device_id
+          AND 'device:refresh' = ANY (s.scopes)
       ) >= max_siblings THEN
       UPDATE principal_tokens p SET revoked_at = now()
-      WHERE p.device_id = t.device_id AND p.revoked_at IS NULL;
+      WHERE p.workspace_id = t.workspace_id
+        AND p.device_id = t.device_id
+        AND p.revoked_at IS NULL;
       RETURN QUERY SELECT 'reused'::text, t.device_id, t.workspace_id, t.name;
       RETURN;
     END IF;
     -- The retry issues a sibling pair; the earlier successors stay valid.
   ELSE
     IF t.parent_id IS NOT NULL THEN
-      -- The parent's row serializes this with a retry of the parent, so
-      -- no sibling is issued beside a successor that was already rotated.
-      PERFORM 1 FROM principal_tokens p WHERE p.id = t.parent_id FOR UPDATE;
       -- This line continues: the sibling pairs end, access tokens included.
       -- The pair's own access token stays valid until it expires.
       UPDATE principal_tokens p SET revoked_at = now()
       WHERE p.parent_id = t.parent_id
+        AND p.workspace_id = t.workspace_id
+        AND p.device_id = t.device_id
         AND p.id <> t.id
         AND p.refresh_id IS DISTINCT FROM t.id
         AND p.revoked_at IS NULL;
     END IF;
     UPDATE principal_tokens p SET revoked_at = now(), rotated_at = now()
-    WHERE p.id = t.id;
+    WHERE p.id = t.id
+      AND p.workspace_id = t.workspace_id
+      AND p.device_id = t.device_id;
   END IF;
 
   new_refresh_id := gen_random_uuid();

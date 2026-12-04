@@ -105,14 +105,15 @@ export function createKioskTab(options: KioskTabOptions): KioskTab {
     }
   }
 
-  function writeOwner() {
+  /** Writes this tab's record; false when storage refused it. */
+  function writeOwner(): boolean {
     const record = JSON.stringify({
       tab: id,
       at: clock.now(),
     } satisfies OwnerRecord);
     try {
       storage.setItem(OWNER_KEY, record);
-      return;
+      return true;
     } catch {
       // A full storage (#992): the cached payload makes room for the
       // record, or every tab would run.
@@ -120,8 +121,11 @@ export function createKioskTab(options: KioskTabOptions): KioskTab {
     try {
       storage.removeItem(DASHBOARD_KEY);
       storage.setItem(OWNER_KEY, record);
+      return true;
     } catch {
-      // Unwritable storage: this tab runs alone, as before tabs were known.
+      // Unwritable storage: where no other tab's record can be read
+      // either, this tab runs alone, as before tabs were known.
+      return false;
     }
   }
 
@@ -200,7 +204,12 @@ export function createKioskTab(options: KioskTabOptions): KioskTab {
     },
     takeOver() {
       if (!running || holding) return;
-      writeOwner();
+      // A record of another tab that this one cannot replace: that tab
+      // keeps running, so this one does not start beside it (#992).
+      if (!writeOwner()) {
+        const record = readOwner();
+        if (record && record.tab !== id) return;
+      }
       clock.clearTimeout(confirmTimer);
       confirmTimer = null;
       options.channel?.postMessage({ takenBy: id });

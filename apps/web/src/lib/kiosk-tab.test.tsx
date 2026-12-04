@@ -153,6 +153,51 @@ describe("kiosk tab ownership", () => {
     expect(third.owner()).toBe(true);
   });
 
+  it("does not take over when it cannot write its record (#992)", async () => {
+    const b = browser();
+    const first = started(b.tab("one"));
+    await vi.advanceTimersByTimeAsync(OWNER_CONFIRM_MS);
+    expect(first.owner()).toBe(true);
+    // Storage then takes nothing more, even without the cached payload.
+    const storage = b.storageOf("two");
+    const secondTab = createKioskTab({
+      storage: {
+        ...storage,
+        setItem: () => {
+          throw new Error("QuotaExceeded");
+        },
+      },
+      id: "two",
+    });
+    const second = started(secondTab);
+    secondTab.takeOver();
+    await vi.advanceTimersByTimeAsync(OWNER_HEARTBEAT_MS);
+    // The first tab's record still names it: two tabs never run, not
+    // even until the next heartbeat.
+    expect(second.seen).not.toContain(true);
+    expect(first.owner()).toBe(true);
+  });
+
+  it("runs alone when storage cannot be used at all", async () => {
+    const tab = createKioskTab({
+      storage: {
+        getItem: () => {
+          throw new Error("SecurityError");
+        },
+        setItem: () => {
+          throw new Error("SecurityError");
+        },
+        removeItem: () => {
+          throw new Error("SecurityError");
+        },
+      },
+      id: "alone",
+    });
+    const alone = started(tab);
+    await vi.advanceTimersByTimeAsync(OWNER_CONFIRM_MS);
+    expect(alone.owner()).toBe(true);
+  });
+
   it("claims in a full storage by making room, so only one tab runs (#992)", async () => {
     const b = browser();
     // Full: nothing more fits while the cached payload is there.
@@ -315,9 +360,11 @@ describe("takeovers during a token rotation (#992)", () => {
         token.live = false;
         token.rotatedAt = Date.now();
       } else {
+        // A sibling another rotation ended: refused, as SQL's `invalid`;
+        // the device stays usable.
+        if (token.rotatedAt === null) return null;
         const children = token.children.map((child) => tokens.get(child)!);
         const retry =
-          token.rotatedAt !== null &&
           Date.now() - token.rotatedAt <= 300_000 &&
           !children.some((child) => child.rotatedAt !== null) &&
           children.some((child) => child.live) &&

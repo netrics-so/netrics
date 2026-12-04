@@ -108,8 +108,13 @@ Two tabs, or a closing tab and the next one, may still present the same
 refresh token. Within the 5-minute retry window the server answers the
 repeat with a sibling pair and keeps the earlier one valid, so whichever
 pair the shared storage keeps works; the first sibling rotated ends the
-others. The client needs no coordination beyond the compare-and-set on
-storage for this.
+others. The compare-and-set on storage is a read and a write, not atomic
+across tabs, so the stored pair and the one in memory can be two siblings.
+A pair in storage that this client did not put there is therefore used only
+once the server confirms it: a fresh one is adopted when its access token
+is accepted (`GET /v1/device/me`), a due one is rotated in place of the
+pair in memory, and one the server refuses (a sibling that a rotation
+ended) is never adopted; the client's own new pair is stored over it.
 
 **One kiosk tab per browser** (owner decision 2026-12-04). A second
 `/kiosk` tab of the same browser does not run: it says that the screen is
@@ -123,7 +128,8 @@ frozen tab) may be claimed, a tab that stops removes its record (also one
 not yet confirmed, so a React Strict Mode remount runs), and a claim is
 confirmed after 300 ms so two tabs opened at once do not both run; both
 are told the outcome. A full storage gives up the cached payload for the
-record, so tabs do not all run. This works on plain HTTP origins too, where
+record, so tabs do not all run; "Use this tab" does nothing while another
+tab's record can be read but not replaced. This works on plain HTTP origins too, where
 Web Locks are not available, so no Web Lock is used.
 
 A takeover runs the new tab at once and stops the old one (#992). A token

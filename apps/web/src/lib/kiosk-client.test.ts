@@ -594,6 +594,10 @@ describe("kiosk live updates (#789)", () => {
       },
       "POST /v1/device/heartbeat": (call) =>
         reply(authorized(call) ? 204 : 401, null),
+      "GET /v1/device/me": (call) =>
+        authorized(call)
+          ? json({ device: { id: PAIRING_ID, name: "Lobby" } })
+          : json({ error: "unauthorized" }, { status: 401 }),
       "POST /v1/device/pairings": () => pairingResponse(),
       // Approved at once: the pair `a`, due for rotation within a minute.
       "POST /v1/device/pairings/poll": () =>
@@ -781,7 +785,8 @@ describe("kiosk live updates (#789)", () => {
     const { storage, data } = memoryStorage({
       [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 60_000)),
     });
-    const { api } = strictServer({ rotateMs: 1000 });
+    // The other pairing is live on the server.
+    const { api } = strictServer({ rotateMs: 1000, otherAccess: "access-z" });
     const written: string[] = [];
     const watched = {
       ...storage,
@@ -1001,6 +1006,83 @@ describe("kiosk live updates (#789)", () => {
       await vi.advanceTimersByTimeAsync(1000);
       expect(server.rotations).toBe(1);
       expect(data.get(CREDENTIALS_KEY)).toContain("refresh-b");
+    });
+
+    it("rotates the stored sibling, not its own, when two tabs' writes interleaved", async () => {
+      // Two tabs (separate processes) both read the original token before
+      // either writes: each compare-and-set passes. The tab that stays
+      // holds sibling `c` in memory, storage holds the other tab's `b`.
+      const { data } = memoryStorage({
+        [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 60_000)),
+      });
+      const original = data.get(CREDENTIALS_KEY)!;
+      let interleaved = true;
+      /** Each tab's own view: the original pair while the writes race. */
+      const tabOf = (): KioskStorage => ({
+        getItem: (key) =>
+          interleaved && key === CREDENTIALS_KEY
+            ? original
+            : (data.get(key) ?? null),
+        setItem: (key, value) => void data.set(key, value),
+        removeItem: (key) => void data.delete(key),
+      });
+      // The leaving tab presents first and hears back last.
+      const { api, server } = strictServer({ rotateMs: [200, 100] });
+      const leaving = createKioskClient({
+        fetch: api.fetch,
+        storage: tabOf(),
+        appVersion: "1.2.3",
+      });
+      leaving.start();
+      await vi.advanceTimersByTimeAsync(10);
+      leaving.stop();
+      const staying = start({ fetch: api.fetch, storage: tabOf() });
+      await vi.advanceTimersByTimeAsync(500);
+      interleaved = false;
+      expect(server.rotations).toBe(2);
+      expect(data.get(CREDENTIALS_KEY)).toContain("refresh-b");
+      expect(staying.getState().phase).toBe("paired");
+      // Both siblings come due together: the stored one is rotated, so the
+      // pair storage keeps is never one this rotation ended.
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+      expect(server.revoked).toBe(false);
+      expect(staying.getState().phase).toBe("paired");
+      const stored = JSON.parse(
+        data.get(CREDENTIALS_KEY)!,
+      ) as DeviceCredentials;
+      expect(server.valid(stored.refreshToken)).toBe(true);
+      expect(lastAuthorization(api)).toBe(`Bearer ${stored.accessToken}`);
+    });
+
+    it("never adopts a stored pair its own rotation just ended", async () => {
+      // The pair `b` is stored. Another tab retried `a` and got sibling
+      // `c`; its late write lands while this tab rotates `b`, which ends
+      // `c`.
+      const { storage, data } = memoryStorage({
+        [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 60_000)),
+      });
+      const { api, server } = strictServer({ rotateMs: [0, 0, 1000] });
+      const kiosk = start({ fetch: api.fetch, storage });
+      await vi.advanceTimersByTimeAsync(100);
+      expect(data.get(CREDENTIALS_KEY)).toContain("refresh-b");
+      const retried = api.fetch("http://kiosk.test/v1/device/token", {
+        method: "POST",
+        body: JSON.stringify({ refreshToken: "refresh-a" }),
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      const sibling = (
+        (await (await retried).json()) as { credentials: DeviceCredentials }
+      ).credentials;
+      expect(sibling.refreshToken).toBe("refresh-c");
+      // Near the hour, `b` is rotated (slowly); `c` is written meanwhile.
+      while (server.rotations < 3) await vi.advanceTimersByTimeAsync(100);
+      data.set(CREDENTIALS_KEY, JSON.stringify(sibling));
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(server.valid("refresh-c")).toBe(false);
+      expect(server.revoked).toBe(false);
+      expect(kiosk.getState().phase).toBe("paired");
+      expect(lastAuthorization(api)).toBe("Bearer access-d");
+      expect(data.get(CREDENTIALS_KEY)).toContain("refresh-d");
     });
 
     it("leaves another pairing stored while it unpairs", async () => {
