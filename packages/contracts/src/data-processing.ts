@@ -284,6 +284,11 @@ export const dataSourceViewSchema = z.object({
   connectionId: z.uuid().nullable(),
   /** Listed, but larger than the workspace query row budget can load. */
   rowLimitExceeded: z.boolean().optional(),
+  /**
+   * A dataset's declared reporting field (ADR 0026 section 4): the date a
+   * table-bound widget's own period reads unless it names another (#947).
+   */
+  reportingFieldId: id.optional(),
 });
 /**
  * GET data/sources: the project filter, or `connection` for one
@@ -327,6 +332,13 @@ export const dataHistoryResponseSchema = z.object({
         version: z.number().int().positive(),
         createdAt: z.iso.datetime(),
         active: z.boolean(),
+        /**
+         * A preparation version's outputs with their fields, by output
+         * node (#947): what a widget that pins the version reads.
+         */
+        outputs: z
+          .record(z.string(), z.array(dataFieldViewSchema).max(1000))
+          .optional(),
       }),
     )
     .max(50),

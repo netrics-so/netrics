@@ -605,10 +605,13 @@ export function documentProblems(
             (excluded && (!excluded.reason.trim() || filter.fixedValue)))
         )
           at(
-            webTranslator(locale, "data.dashboard")("filterProblem", {
-              name,
-              filter: filter.name,
-            }),
+            webTranslator(locale, "data.dashboard")(
+              // A table-bound widget maps a field of its table (#947).
+              widget.type === "measure" && "table" in widget.binding
+                ? "filterTableProblem"
+                : "filterProblem",
+              { name, filter: filter.name },
+            ),
           );
       }
       if (widget.type === "measure" && widget.binding.interaction) {

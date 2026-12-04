@@ -16,6 +16,7 @@ import {
   parseDataFormula,
   TIME_GRAINS,
   type DashboardDataFilter,
+  type MeasureQueryBinding,
   type ModelMeasureWidgetBinding,
   type TimeGrain,
 } from "@netrics/domain";
@@ -23,6 +24,13 @@ import { dataErrorKey } from "@/lib/data-editing";
 import { useT } from "@/lib/i18n/client";
 import type { StudioAction } from "@/lib/studio-document";
 import { FilterExclusions } from "./shared-filters";
+import { MeasureSourcePicker } from "./table-measure-fields";
+import {
+  optionsForTable,
+  tableBindingFor,
+  type BindableTable,
+} from "@/lib/studio-tables";
+import type { StudioConnection } from "@/lib/studio-widgets";
 
 type CatalogModel = PublishedModelCatalog["models"][number];
 /**
@@ -249,9 +257,16 @@ export function MeasureFields({
   workspaceId,
   filterDraft,
   onFilterDraftChange,
+  tables = [],
+  tablesFailed = false,
+  connections,
 }: {
   widget: ModelMeasureWidget;
   models: PublishedModelCatalog["models"];
+  /** Tables the widget may bind instead (#947). */
+  tables?: readonly BindableTable[];
+  tablesFailed?: boolean;
+  connections?: Readonly<Record<string, StudioConnection>>;
   filters: DashboardDataFilter[];
   dispatch: (action: StudioAction) => void;
   workspaceId: string;
@@ -324,60 +339,69 @@ export function MeasureFields({
   return (
     <fieldset className="measure-fields">
       <legend>{t("binding")}</legend>
-      <div className="field">
-        <label htmlFor={`${id}-model`}>{t("model")}</label>
-        <select
-          id={`${id}-model`}
-          value={widget.binding.modelId}
-          onChange={(event) => {
-            const next = models.find(
-              (model) => model.modelId === event.target.value,
-            );
-            if (!next) return;
-            setFormula("");
-            onFilterDraftChange?.(undefined);
-            setError(null);
-            const required = next.measures[0]?.requiredDimensions ?? [];
+      <MeasureSourcePicker
+        id={id}
+        current={widget.binding}
+        models={models}
+        tables={tables}
+        connections={connections}
+        tablesFailed={tablesFailed}
+        onModel={(next) => {
+          if (next.modelId === widget.binding.modelId) return;
+          setFormula("");
+          onFilterDraftChange?.(undefined);
+          setError(null);
+          const required = next.measures[0]?.requiredDimensions ?? [];
+          dispatch({
+            type: "updateWidget",
+            widgetId: widget.id,
+            patch: {
+              // The new model's own grouping: nothing of it is kept, so
+              // a timestamp in it starts per day where the measure
+              // allows one (#853; a required dimension allows none).
+              binding: bindingWithStartingGrains(
+                {
+                  modelId: next.modelId,
+                  measureIds: next.measures
+                    .slice(0, 1)
+                    .map((measure) => measure.id),
+                  groupBy: required.slice(0, 3),
+                  exclusions: [],
+                },
+                [],
+                next,
+              ),
+              options: optionsForModel(widget.options, next),
+            },
+          });
+        }}
+        onTable={(next) => {
+          setFormula("");
+          onFilterDraftChange?.(undefined);
+          setError(null);
+          // A table binding (#947), with the shared filter mappings an
+          // exact dataset and field match proposes (ADR 0032 §4).
+          const made = tableBindingFor(next, filters, models);
+          dispatch({
+            type: "updateWidget",
+            widgetId: widget.id,
+            patch: {
+              binding: made.binding,
+              // No own period, nor its window or zone (#947 review).
+              options: optionsForTable(widget.options),
+            },
+          });
+          if (made.filters.some((filter, index) => filter !== filters[index]))
             dispatch({
-              type: "updateWidget",
-              widgetId: widget.id,
-              patch: {
-                // The new model's own grouping: nothing of it is kept, so
-                // a timestamp in it starts per day where the measure
-                // allows one (#853; a required dimension allows none).
-                binding: bindingWithStartingGrains(
-                  {
-                    modelId: next.modelId,
-                    measureIds: next.measures
-                      .slice(0, 1)
-                      .map((measure) => measure.id),
-                    groupBy: required.slice(0, 3),
-                    exclusions: [],
-                  },
-                  [],
-                  next,
-                ),
-                options: optionsForModel(widget.options, next),
-              },
+              type: "updateSettings",
+              patch: { dataFilters: made.filters },
             });
-          }}
-        >
-          {!model ? (
-            <option value={widget.binding.modelId}>{t("missingModel")}</option>
-          ) : null}
-          {models.map((model) => (
-            <option key={model.modelId} value={model.modelId}>
-              {model.modelName}
-            </option>
-          ))}
-        </select>
-        <p className="help">
-          {t("publishedOnly")}{" "}
-          <Link href={`/workspaces/${workspaceId}/data`}>
-            {t("editModels")}
-          </Link>
-        </p>
-      </div>
+        }}
+      />
+      <p className="help">
+        {t("publishedOnly")}{" "}
+        <Link href={`/workspaces/${workspaceId}/data`}>{t("editModels")}</Link>
+      </p>
       {required.length ? (
         <p className="help">
           {t("requiresScope", {
@@ -578,17 +602,23 @@ export function MeasureFields({
  * show them. A chosen date or timestamp dimension has its time grain next
  * to it (#838): each value, or one group per day, week or month.
  */
-function GroupByField({
+export function GroupByField({
   view,
   dimensions,
   groupBy,
   grains,
   fixed,
+  unavailable = [],
   onChange,
   onGrainChange,
 }: {
   view: MeasureView;
   dimensions: CatalogModel["dimensions"];
+  /**
+   * Grouped ids the source no longer has (a table's removed field, #947):
+   * shown ticked, so they can be removed.
+   */
+  unavailable?: readonly string[];
   groupBy: string[];
   grains: Record<string, TimeGrain>;
   /** The dimensions the chosen measures are read per value of. */
@@ -682,6 +712,21 @@ function GroupByField({
           </div>
         );
       })}
+      {unavailable.map((missing) => (
+        <div key={missing} className="group-by-choice">
+          <label className="check">
+            <input
+              type="checkbox"
+              name={`${id}-group`}
+              checked={groupBy.includes(missing)}
+              onChange={() =>
+                onChange(groupBy.filter((entry) => entry !== missing))
+              }
+            />
+            {t("table.missingField", { name: missing })}
+          </label>
+        </div>
+      ))}
       {view === "value" ? (
         <p className="help" id={`${id}-help`}>
           {t("splitByHelp")}
@@ -694,14 +739,17 @@ function GroupByField({
 /** Declares which shared filter a click on a category, point or row value
  * sets. Lists only filters that apply; an invalid saved choice stays visible
  * (and is a dashboard problem) until the editor changes it. */
-function InteractionField({
+export function InteractionField({
   widget,
   filters,
   update,
 }: {
-  widget: ModelMeasureWidget;
+  /** A table binding as its query reads it (`measureQueryBinding`, #947). */
+  widget: Pick<ModelMeasureWidget, "title" | "options"> & {
+    binding: MeasureQueryBinding;
+  };
   filters: DashboardDataFilter[];
-  update: (patch: Partial<ModelMeasureWidgetBinding>) => void;
+  update: (patch: Pick<ModelMeasureWidgetBinding, "interaction">) => void;
 }) {
   const t = useT("data.dashboard"),
     id = useId();

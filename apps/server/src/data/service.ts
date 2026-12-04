@@ -412,6 +412,8 @@ interface SourceView {
   connectionId: string | null;
   /** Listed, but larger than the workspace query row budget can load. */
   rowLimitExceeded?: boolean;
+  /** A dataset's declared reporting field (listing only, #947). */
+  reportingFieldId?: string;
 }
 function stable(value: unknown): string {
   if (Array.isArray(value)) return "[" + value.map(stable).join(",") + "]";
@@ -1846,6 +1848,15 @@ export function createDataService(
           aggregated: false,
           expiresAt: generation?.expiresAt?.toISOString() ?? null,
           connectionId: d.connectionId,
+          // A table-bound widget cannot read more rows than a query loads,
+          // so the Studio lists it disabled (#947).
+          ...(generation &&
+          exceedsDataPolicy(generation.rowCount, policyFor(tx).queryRows)
+            ? { rowLimitExceeded: true }
+            : {}),
+          ...(definition.reportingField
+            ? { reportingFieldId: definition.reportingField }
+            : {}),
         });
       }
       if (options.connectionId) return { sources: items };
@@ -2803,6 +2814,7 @@ export function createDataService(
           .select({
             version: schema.dataPreparationVersions.version,
             createdAt: schema.dataPreparationVersions.createdAt,
+            outputSchemas: schema.dataPreparationVersions.outputSchemas,
           })
           .from(schema.dataPreparationVersions)
           .where(
@@ -2827,6 +2839,13 @@ export function createDataService(
             version: v.version,
             createdAt: v.createdAt.toISOString(),
             active: v.version === current.publishedVersion,
+            // Each output's fields at this version: a widget that pins it
+            // reads these, not the latest output's (#947).
+            outputs: Object.fromEntries(
+              Object.entries(
+                v.outputSchemas as Record<string, OutputSchema>,
+              ).map(([node, output]) => [node, output.fields]),
+            ),
           })),
           nextBeforeVersion:
             versions.length > input.limit ? page.at(-1)!.version : null,

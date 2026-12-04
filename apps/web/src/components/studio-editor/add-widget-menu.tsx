@@ -5,6 +5,7 @@ import { useRef, type PointerEvent } from "react";
 import type { Goal, WorkspaceMetric } from "@netrics/contracts";
 import {
   WIDGET_TYPES,
+  type DashboardDataFilter,
   type Locale,
   type ScreenFormat,
   type StudioPlacement,
@@ -33,6 +34,8 @@ const DRAG_THRESHOLD = 4;
 interface MenuDrag {
   type: WidgetType;
   widget: NewWidget;
+  /** Shared filters with mappings proposed for the widget (#947). */
+  filters?: DashboardDataFilter[];
   pointerId: number;
   startX: number;
   startY: number;
@@ -67,6 +70,7 @@ export function AddWidgetMenu({
   imageIds,
   goals = [],
   models = [],
+  tables = [],
   reviewConnectionIds = [],
   dispatch,
   showHeader = true,
@@ -80,6 +84,8 @@ export function AddWidgetMenu({
   /** The workspace's goals: a new goal widget shows the first. */
   goals?: readonly Goal[];
   models?: import("@netrics/contracts").PublishedModelCatalog["models"];
+  /** Tables a measure widget reads without a model (#947). */
+  tables?: readonly import("@/lib/studio-tables").BindableTable[];
   /** Connections that keep review text (a latest review), first first. */
   reviewConnectionIds?: readonly string[];
   dispatch: (action: StudioAction) => void;
@@ -101,6 +107,7 @@ export function AddWidgetMenu({
     event: PointerEvent<HTMLButtonElement>,
     type: WidgetType,
     widget: NewWidget,
+    filters?: DashboardDataFilter[],
   ) {
     suppressClick.current = false;
     if (event.button !== 0 || !onDragNew) {
@@ -110,6 +117,7 @@ export function AddWidgetMenu({
     drag.current = {
       type,
       widget,
+      ...(filters ? { filters } : {}),
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
@@ -194,6 +202,11 @@ export function AddWidgetMenu({
       widget: current.widget,
       placement: current.drop,
     });
+    if (current.filters)
+      dispatch({
+        type: "updateSettings",
+        patch: { dataFilters: current.filters },
+      });
   }
 
   return (
@@ -204,6 +217,7 @@ export function AddWidgetMenu({
       {WIDGET_TYPES.map((type) => {
         const made = newWidget(type, {
           models,
+          tables,
           metrics,
           imageIds,
           locale,
@@ -224,7 +238,7 @@ export function AddWidgetMenu({
             aria-label={`${t("addType", { type })}${reason ? ` (${reason})` : ""}`}
             onPointerDown={(event) => {
               if ("widget" in made) {
-                onPointerDown(event, type, made.widget);
+                onPointerDown(event, type, made.widget, made.filters);
               }
             }}
             onPointerMove={onPointerMove}
@@ -237,6 +251,12 @@ export function AddWidgetMenu({
               }
               if ("widget" in made) {
                 dispatch({ type: "addWidget", widget: made.widget });
+                // The table mappings proposed for it (#947, ADR 0032 §4).
+                if (made.filters)
+                  dispatch({
+                    type: "updateSettings",
+                    patch: { dataFilters: made.filters },
+                  });
               }
             }}
           >

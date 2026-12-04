@@ -588,3 +588,48 @@ describe("a slide's scope and logo (#707)", () => {
     expect(ranged.draft.slides[0]!.scope).toEqual({});
   });
 });
+
+describe("a table-bound widget's shared filters (#947)", () => {
+  const tableWidget: DashboardWidget = {
+    type: "measure",
+    id: ID(80),
+    x: 0,
+    y: 0,
+    w: 4,
+    h: 3,
+    title: "Orders",
+    binding: {
+      table: { ref: ID(81) },
+      values: [{ op: "count" }],
+      groupBy: [],
+      exclusions: [],
+    },
+    options: { view: "value", limit: 20 },
+  };
+  const country = (mappings: { table: string; fieldId: string }[]) => ({
+    id: "country",
+    name: "Country",
+    type: "string" as const,
+    mode: "values" as const,
+    mappings,
+    defaultValue: null,
+  });
+  const problems = (mappings: { table: string; fieldId: string }[]) =>
+    documentProblems(
+      dashboard({
+        settings: { ...dashboard().settings, dataFilters: [country(mappings)] },
+        slides: [{ ...dashboard().slides[0]!, widgets: [tableWidget] }],
+      }),
+      "en",
+    ).map((problem) => problem.message);
+
+  it("asks for a field of its table, not a model dimension", () => {
+    expect(problems([])).toEqual([
+      "Sales: Orders (measure): map the Country filter to a field of this table, or explain why it does not apply.",
+    ]);
+    // Mapped by the table's ref, in any case of its UUID.
+    expect(
+      problems([{ table: ID(81).toUpperCase(), fieldId: "country" }]),
+    ).toEqual([]);
+  });
+});

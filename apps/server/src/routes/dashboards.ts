@@ -345,7 +345,13 @@ export function registerDashboardRoutes(
           return withWorkspace(
             deps.db,
             { workspaceId: access.workspaceId, userId: access.callerId },
-            (tx) => publishedModels(tx, access.workspaceId, filter.data),
+            (tx) =>
+              publishedModels(tx, access.workspaceId, filter.data, {
+                // The table and field behind each dimension are editors'
+                // metadata (#947 review): viewers read saved dashboards
+                // only (#1015).
+                sources: can(access.role, "data:preview"),
+              }),
           );
         },
       );

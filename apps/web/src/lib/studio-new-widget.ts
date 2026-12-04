@@ -12,6 +12,7 @@ import { pickableMetrics } from "./format-metric";
 import { webTranslator } from "./i18n/catalogs";
 import { itemsBindingFor, itemsModels } from "./studio-items";
 import { stateBindingFor, stateModels } from "./studio-state";
+import { tableBindingFor, type BindableTable } from "./studio-tables";
 import { needsCurrency } from "./tile-currency";
 
 // What "Add widget" creates (ADR 0015, section 2): every type with
@@ -54,13 +55,44 @@ export function newWidget(
     reviewConnectionIds?: readonly string[];
     /** The dashboard's shared filters: no item title among their dimensions. */
     filters?: readonly import("@netrics/domain").DashboardDataFilter[];
+    /** Tables a measure widget can read without a model (#947). */
+    tables?: readonly BindableTable[];
   },
-): { widget: NewWidget } | { reason: string } {
+):
+  | {
+      widget: NewWidget;
+      /** The shared filters with the mappings proposed for it (#947). */
+      filters?: import("@netrics/domain").DashboardDataFilter[];
+    }
+  | { reason: string } {
   const t = webTranslator(input.locale, "studio.newWidget");
   switch (type) {
     case "measure": {
       const model = input.models?.find((model) => model.measures.length);
-      if (!model) return { reason: t("noModels") };
+      if (!model) {
+        // Without a published model, a table the widget reads directly
+        // (#947), with the filter mappings an exact match proposes.
+        const table = input.tables?.find((table) => !table.rowLimitExceeded);
+        if (!table) return { reason: t("noModels") };
+        const made = tableBindingFor(
+          table,
+          input.filters ?? [],
+          input.models ?? [],
+        );
+        return {
+          widget: {
+            type,
+            title: null,
+            binding: made.binding,
+            options: { view: "value", limit: 20 },
+          },
+          ...(made.filters.some(
+            (filter, index) => filter !== input.filters?.[index],
+          )
+            ? { filters: made.filters }
+            : {}),
+        };
+      }
       return {
         widget: {
           type,

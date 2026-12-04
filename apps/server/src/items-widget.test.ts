@@ -238,6 +238,9 @@ describe("latest items widget (#810)", () => {
       name: "photo",
       type: "string",
       role: "image",
+      // The table and field it reads, for table mapping proposals (#947).
+      datasetId: f.datasetId,
+      fieldId: "photo",
     });
     expect(
       model.dimensions.find((d) => d.id === "title")!.role,

@@ -423,13 +423,17 @@ export const readDefinitionHistory = (
   kind: "preparations" | "models",
   id: string,
   beforeVersion?: number,
-) =>
-  read(
+  limit?: number,
+) => {
+  const query = new URLSearchParams();
+  if (beforeVersion) query.set("beforeVersion", String(beforeVersion));
+  if (limit) query.set("limit", String(limit));
+  const search = query.toString();
+  return read(
     dataHistoryResponseSchema,
-    base(workspaceId) +
-      `/${kind}/${id}/history` +
-      (beforeVersion ? `?beforeVersion=${beforeVersion}` : ""),
+    base(workspaceId) + `/${kind}/${id}/history` + (search ? `?${search}` : ""),
   );
+};
 export const restorePreparation = (
   workspaceId: string,
   id: string,

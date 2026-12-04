@@ -2,13 +2,20 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   dashboardDataResponseSchema,
   dashboardResponseSchema,
+  dataHistoryResponseSchema,
+  dataSourcesResponseSchema,
   deviceDashboardV2ResponseSchema,
   deviceDashboardV3ResponseSchema,
   preparationResponseSchema,
+  publishedModelCatalogSchema,
 } from "@netrics/contracts";
 
 import { sql } from "drizzle-orm";
-import { dashboardHasModelWidgets, withWorkspace } from "@netrics/database";
+import {
+  adminSetDataPolicy,
+  dashboardHasModelWidgets,
+  withWorkspace,
+} from "@netrics/database";
 import {
   tableModelId,
   tableSourceRelease,
@@ -1279,6 +1286,121 @@ describe("table-bound measure widgets (#947)", () => {
       total: 2,
       offset: 0,
     });
+  });
+
+  it("lists what the Studio's table picker needs (T3)", async () => {
+    // A table that declares its reporting field, over the row budget below.
+    const manual = await f.call("POST", "/data/manual", {
+      definition: {
+        key: "visits",
+        name: "Visits",
+        version: 1,
+        mode: "snapshot",
+        grain: "one visit",
+        keyFields: ["id"],
+        reportingField: "day",
+        fields: [
+          {
+            id: "id",
+            name: "ID",
+            type: "string",
+            nullable: false,
+            classification: "internal",
+          },
+          {
+            id: "day",
+            name: "Day",
+            type: "date",
+            nullable: false,
+            classification: "internal",
+          },
+        ],
+      },
+      records: ["a", "b", "c"].map((id, index) => ({
+        values: { id, day: `2026-11-0${index + 1}` },
+      })),
+    });
+    expect(manual.statusCode, manual.body).toBe(200);
+    const visits = manual.json().datasetId as string;
+    const listed = async () =>
+      new Map(
+        dataSourcesResponseSchema
+          .parse((await f.call("GET", "/data/sources")).json())
+          .sources.map((source) => [source.id, source]),
+      );
+    const before = await listed();
+    expect(before.get(visits)).toMatchObject({ reportingFieldId: "day" });
+    expect(before.get(visits)?.rowLimitExceeded).toBeUndefined();
+    expect(before.get(f.datasetId)?.reportingFieldId).toBeUndefined();
+    await adminSetDataPolicy(f.db, f.workspaceId, { queryRows: 2 });
+    try {
+      // Listed, but no widget can read more rows than a query loads.
+      expect((await listed()).get(visits)).toMatchObject({
+        rowCount: 3,
+        rowLimitExceeded: true,
+      });
+    } finally {
+      await adminSetDataPolicy(f.db, f.workspaceId, {});
+    }
+    // The catalogue names the table and field behind each dimension, for
+    // the Studio's shared filter proposals (ADR 0032 §4).
+    const catalog = publishedModelCatalogSchema.parse(
+      (await f.call("GET", "/dashboards/published-models")).json(),
+    );
+    expect(
+      catalog.models
+        .find((model) => model.modelId === f.modelId)
+        ?.dimensions.find((dimension) => dimension.id === "team"),
+    ).toEqual({
+      id: "team",
+      name: "team",
+      type: "string",
+      datasetId: f.datasetId,
+      fieldId: "team",
+    });
+  });
+
+  it("names dimension sources only for those who may preview data (review 2 of #1014)", async () => {
+    const team = async (cookie?: string) =>
+      publishedModelCatalogSchema
+        .parse(
+          (
+            await f.call(
+              "GET",
+              "/dashboards/published-models",
+              undefined,
+              cookie,
+            )
+          ).json(),
+        )
+        .models.find((model) => model.modelId === f.modelId)
+        ?.dimensions.find((dimension) => dimension.id === "team");
+    // Viewers read saved dashboards only (#1015): the catalogue as before.
+    expect(await team(await member("viewer"))).toEqual({
+      id: "team",
+      name: "team",
+      type: "string",
+    });
+    // Editors propose table mappings from them.
+    expect(await team(await member("editor"))).toMatchObject({
+      datasetId: f.datasetId,
+      fieldId: "team",
+    });
+  });
+
+  it("lists each published version's output fields, for a pinned widget (review of #1014)", async () => {
+    const response = await f.call(
+      "GET",
+      `/data/preparations/${preparationId}/history`,
+    );
+    expect(response.statusCode, response.body).toBe(200);
+    const first = dataHistoryResponseSchema
+      .parse(response.json())
+      .versions.find((entry) => entry.version === 1);
+    expect(first?.outputs?.kept?.map((field) => field.id)).toEqual([
+      "id",
+      "team",
+    ]);
   });
 
   it("wakes waiting screens when its table gets new rows", async () => {

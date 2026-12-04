@@ -2,6 +2,8 @@
 import { ItemsFields } from "./items-fields";
 import { StateFields } from "./state-fields";
 import { isModelMeasureWidget, MeasureFields } from "./measure-fields";
+import { TableMeasureFields } from "./table-measure-fields";
+import { isTableMeasureWidget } from "@/lib/studio-tables";
 import { FilterExclusions } from "./shared-filters";
 
 import { useCallback, useEffect, useState } from "react";
@@ -163,6 +165,10 @@ export interface WidgetPanelProps {
   filterDraft?: string;
   onFilterDraftChange?: (value: string | undefined) => void;
   models?: import("@netrics/contracts").PublishedModelCatalog["models"];
+  /** Tables a measure widget may bind directly (#947). */
+  tables?: readonly import("@/lib/studio-tables").BindableTable[];
+  /** Whether listing the tables failed. */
+  tablesFailed?: boolean;
   dataFilters?: import("@netrics/domain").DashboardDataFilter[];
   widget: DashboardWidget;
   workspaceId: string;
@@ -319,6 +325,23 @@ export function WidgetPanel(props: WidgetPanelProps) {
           filterDraft={props.filterDraft}
           onFilterDraftChange={props.onFilterDraftChange}
           models={props.models ?? []}
+          tables={props.tables ?? []}
+          tablesFailed={props.tablesFailed ?? false}
+          connections={props.connections}
+          filters={props.dataFilters ?? []}
+          workspaceId={props.workspaceId}
+          dispatch={dispatch}
+        />
+      ) : isTableMeasureWidget(widget) ? (
+        <TableMeasureFields
+          key={widget.id}
+          widget={widget}
+          filterDraft={props.filterDraft}
+          onFilterDraftChange={props.onFilterDraftChange}
+          models={props.models ?? []}
+          tables={props.tables ?? []}
+          tablesFailed={props.tablesFailed ?? false}
+          connections={props.connections}
           filters={props.dataFilters ?? []}
           workspaceId={props.workspaceId}
           dispatch={dispatch}

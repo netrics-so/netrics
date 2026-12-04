@@ -71,6 +71,75 @@ export const dataEn = {
       applyBeforeSave:
         "Apply or discard the pending widget filter before saving the dashboard.",
       discardFilter: "Discard filter changes",
+      filterTableProblem:
+        "{name}: map the {filter} filter to a field of this table, or explain why it does not apply.",
+      /** A measure widget bound directly to a table (#947, ADR 0032). */
+      table: {
+        legend: "Table values",
+        source: "Data source",
+        models: "Published models",
+        datasets: "Connector data",
+        manual: "Manual tables",
+        prepared: "Preparations",
+        missing: "Table unavailable",
+        tablesFailed:
+          "Tables could not be loaded. Published models are still offered.",
+        tooManyRows: "{name} (too many rows)",
+        tooManyRowsHelp:
+          "Tables with more rows than a query may read cannot be shown directly. Prepare a smaller table first.",
+        connection: "Connection: {name}.",
+        kindManual: "Manual table.",
+        kindPrepared: "Preparation output.",
+        readsDirectly:
+          "Reads the table directly: connector data as last imported, manual tables as last saved, preparations as published.",
+        editData: "Edit tables and preparations",
+        version: "Version",
+        followLatest: "Follow latest published (now version {version})",
+        pinned: "Version {version}",
+        pinnedAt: "Version {version}, published {date}",
+        versionHelp:
+          "A pinned version keeps showing the same rows when the preparation is published again.",
+        versionsFailed:
+          "Published versions could not be loaded. The widget follows the latest unless a version is pinned.",
+        values: "Values",
+        valueNumber: "Value {number}",
+        field: "Field",
+        rows: "Rows",
+        aggregation: "Aggregation",
+        ops: {
+          sum: "Sum",
+          avg: "Average",
+          min: "Minimum",
+          max: "Maximum",
+          count: "Count",
+          distinct_count: "Distinct count",
+        },
+        addValue: "Add value",
+        removeValue: "Remove value {number}",
+        valuesHelp:
+          "Each value is named after its field, a row count after its table. A table shows up to 10 values; a single value or chart shows the first.",
+        period: "Own period",
+        periodFilters: "As the dashboard's filters say",
+        dateField: "Date for the period",
+        dateFieldDefault: "Reporting date: {name}",
+        dateFieldNone: "No date field",
+        periodHelp:
+          "A period reads one date field of the table. Only date fields are offered.",
+        periodNeedsDate:
+          "Choose a date field: this table declares no reporting date for the period to read.",
+        mappings: "Shared filters on this table",
+        mappingsHelp:
+          "Choose the field each filter narrows. A filter without a field must be turned off for this widget, with a reason.",
+        missingField: "{name} (not in the table)",
+        olderVersions: "Load older versions",
+        followLatestUnavailable:
+          "Follow latest published (the latest version no longer has this table)",
+        pinnedInvalid: "Version {version} (does not have this table)",
+        pinLoading: "Loading the fields of version {version}…",
+        pinFailed:
+          "The fields of version {version} could not be loaded. Try again, or choose another version.",
+        mapTables: "Fields in each table",
+      },
       filterProblem:
         "{name}: map the {filter} filter to this model, or explain why it does not apply.",
       slideScopeConflict:

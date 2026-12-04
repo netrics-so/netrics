@@ -76,7 +76,7 @@ export const studioDe: Catalog<typeof studioEn> = {
       add: "Widget hinzufügen",
       hint: "Klick, um es am ersten freien Platz einzufügen, oder zieh es auf die Folie",
       addType:
-        "{type, select, measure {Modellkennzahl} items {Neueste Einträge} state {Dienststatus} metric {Metrik} line {Liniendiagramm} bar {Balkendiagramm} table {Tabelle} review {Neueste Bewertung} compare {Vergleich} image {Bild} text {Text} clock {Uhr} status {Status} countdown {Countdown} other {Widget}} hinzufügen",
+        "{type, select, measure {Kennzahl} items {Neueste Einträge} state {Dienststatus} metric {Metrik} line {Liniendiagramm} bar {Balkendiagramm} table {Tabelle} review {Neueste Bewertung} compare {Vergleich} image {Bild} text {Text} clock {Uhr} status {Status} countdown {Countdown} other {Widget}} hinzufügen",
     },
     assignTvs: {
       title: "„{name}“ auf TVs zeigen",
@@ -483,7 +483,8 @@ export const studioDe: Catalog<typeof studioEn> = {
       help: "Zeigt, ob Dienste, Server, Deployments oder Checks laufen: Probleme zuerst, jeder Status als Wort und Symbol.",
     },
     newWidget: {
-      noModels: "Veröffentliche zuerst ein Modell unter Daten & Kennzahlen.",
+      noModels:
+        "Veröffentliche zuerst ein Modell oder lege eine Tabelle unter Daten & Kennzahlen an.",
       noImageModels:
         "Veröffentliche zuerst ein Modell mit einem Bildfeld, zum Beispiel aus einer eigenen API.",
       noStateModels:
@@ -684,9 +685,9 @@ export const studioDe: Catalog<typeof studioEn> = {
         invalid: "{name}: {problem}",
       },
       typeName:
-        "{type, select, measure {Modellkennzahl} items {Neueste Einträge} state {Dienststatus} metric {Metrik} line {Liniendiagramm} bar {Balkendiagramm} table {Tabelle} review {Neueste Bewertung} compare {Vergleich} image {Bild} text {Text} clock {Uhr} status {Status} countdown {Countdown} gauge {Ziel} other {Widget}}",
+        "{type, select, measure {Kennzahl} items {Neueste Einträge} state {Dienststatus} metric {Metrik} line {Liniendiagramm} bar {Balkendiagramm} table {Tabelle} review {Neueste Bewertung} compare {Vergleich} image {Bild} text {Text} clock {Uhr} status {Status} countdown {Countdown} gauge {Ziel} other {Widget}}",
       namedWidget:
-        "{title} ({type, select, measure {Modellkennzahl} items {Neueste Einträge} state {Dienststatus} metric {Metrik} line {Liniendiagramm} bar {Balkendiagramm} table {Tabelle} review {Neueste Bewertung} compare {Vergleich} image {Bild} text {Text} clock {Uhr} status {Status} countdown {Countdown} gauge {Ziel} other {Widget}})",
+        "{title} ({type, select, measure {Kennzahl} items {Neueste Einträge} state {Dienststatus} metric {Metrik} line {Liniendiagramm} bar {Balkendiagramm} table {Tabelle} review {Neueste Bewertung} compare {Vergleich} image {Bild} text {Text} clock {Uhr} status {Status} countdown {Countdown} gauge {Ziel} other {Widget}})",
       copyOf: "{name} (Kopie)",
       continued: "{name} ({part})",
       slide: "Folie {number}",

@@ -1,6 +1,12 @@
 "use client";
 import { DashboardDataProvider } from "@/components/studio/dashboard-data-provider";
 import { usePublishedModels } from "@/lib/use-published-models";
+import { boundTableRefs, useBindableTables } from "@/lib/use-bindable-tables";
+import {
+  documentFilterTables,
+  findTable,
+  tableCatalogModel,
+} from "@/lib/studio-tables";
 import {
   boundMetricKeys,
   pickableMetrics,
@@ -214,6 +220,26 @@ export function StudioEditor({
     query: pickerQuery(scope),
     keep: boundModels,
   });
+  // Tables a measure widget binds directly (#947), kept like models.
+  const boundTables = useMemo(
+    () => boundTableRefs(state.draft.slides),
+    [state.draft.slides],
+  );
+  const tableCatalog = useBindableTables(workspaceId, {
+    query: pickerQuery(scope),
+    keep: boundTables,
+  });
+  // Bound tables and those a saved filter mapping names, so an orphaned
+  // mapping can be removed (#947 review).
+  const documentTables = useMemo(
+    () =>
+      documentFilterTables(
+        tableCatalog.tables,
+        boundTables,
+        state.draft.settings.dataFilters ?? [],
+      ),
+    [tableCatalog.tables, boundTables, state.draft.settings.dataFilters],
+  );
   const pickerMetrics = useMemo(
     () =>
       pickableMetrics(
@@ -461,14 +487,20 @@ export function StudioEditor({
       sourceCount: Object.keys(connections).length,
       columnsOf: (entry: DashboardWidget) => {
         if (entry.type !== "measure") return null;
-        // A table-bound widget (#947) has no catalogue model.
+        // A table-bound widget (#947) reads its table as a model.
         const binding = measureQueryBinding(entry.binding);
+        const table =
+          "table" in entry.binding
+            ? findTable(tableCatalog.tables, entry.binding.table.ref)
+            : undefined;
         const model =
           "modelId" in binding
             ? catalog.models.find(
                 (candidate) => candidate.modelId === binding.modelId,
               )
-            : undefined;
+            : table && "values" in entry.binding
+              ? tableCatalogModel(table, entry.binding)
+              : undefined;
         if (!model) return null;
         const names = new Map(
           [...model.dimensions, ...model.measures].map((field) => [
@@ -514,6 +546,7 @@ export function StudioEditor({
     connections,
     locale,
     catalog.models,
+    tableCatalog.tables,
   ]);
   const previewContext: PreviewContext = useMemo(
     () => ({
@@ -993,6 +1026,7 @@ export function StudioEditor({
             {slide && editing && customFormat === null ? (
               <AddWidgetMenu
                 models={catalog.models}
+                tables={tableCatalog.tables}
                 document={draft}
                 slide={slide}
                 metrics={pickerMetrics}
@@ -1178,6 +1212,8 @@ export function StudioEditor({
                   });
                 }}
                 models={catalog.models}
+                tables={tableCatalog.tables}
+                tablesFailed={tableCatalog.error}
                 dataFilters={draft.settings.dataFilters ?? []}
                 workspaceId={workspaceId}
                 metrics={pickerMetrics}
@@ -1223,6 +1259,7 @@ export function StudioEditor({
                   valuesFrom={{ versions: pinnedTableVersions(draft.slides) }}
                   filters={draft.settings.dataFilters ?? []}
                   models={catalog.models}
+                  tables={documentTables}
                   onChange={(dataFilters) => {
                     setFilterValues({});
                     dispatch({
