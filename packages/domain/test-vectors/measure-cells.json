@@ -20,7 +20,7 @@
     { "value": "4.2857", "type": "decimal", "unit": "stars", "single": false, "en": "4.29 ★", "de": "4,29 ★" },
     { "value": 150, "type": "integer", "unit": "currency_minor", "currency": "EUR", "single": true, "en": "1.50 EUR", "de": "1,50 EUR" },
     { "value": "1234.5", "type": "decimal", "unit": "currency", "currency": "EUR", "single": true, "en": "1,234.50 EUR", "de": "1.234,50 EUR" },
-    { "value": 150, "type": "integer", "unit": "EUR_minor", "single": false, "en": "150", "de": "150" },
+    { "value": 150, "type": "integer", "unit": "EUR_minor", "single": false, "en": "1.50 EUR", "de": "1,50 EUR" },
     { "value": "0.0312", "type": "decimal", "unit": "installs/impressions", "single": true, "en": "0.03 installs/impressions", "de": "0,03 Installationen/Impressionen" },
     { "value": 2.5, "type": "number", "unit": "clicks × views", "single": false, "en": "2.5 clicks × views", "de": "2,5 Klicks × Aufrufe" },
     { "value": 4, "type": "integer", "unit": "taps*sessions", "single": false, "en": "4 taps*sessions", "de": "4 Taps*sessions" },

@@ -117,45 +117,48 @@ public struct MeasureCell: Codable, Sendable, Equatable {
             }
         case .number: break
         }
+        // Amounts in major units with their code, a ratio of amounts as a
+        // plain number, a rate with its words (#1006).
+        let reading = Self.unitReading(unit, currency: currency)
+        var code: String? = nil
+        if case .money(let money, _, _) = reading { code = money }
+        let suffix = code.map { " \($0)" } ?? Self.readingSuffix(reading, unit: unit, language: language)
         let fractionDigits =
             unit.flatMap { DataFormat.unitFractionDigits[$0] }
-            ?? (single && currency == nil ? DataFormat.valueFractionDigits : nil)
+            ?? (single && code == nil ? DataFormat.valueFractionDigits : nil)
         let text: String
-        if type == "decimal" || currency != nil, let raw = decimalText {
+        if type == "decimal" || code != nil || Self.shifts(reading), let raw = decimalText(reading) {
             // Decimal strings never pass through Double, beyond IEEE-754 precision too.
             text = Self.exactNumber(
                 fractionDigits.map { DataFormat.roundDecimalText(raw, digits: $0) } ?? raw,
-                minimumFraction: currency.map { MetricFormat.exponent(of: $0) } ?? 0, language: language)
+                minimumFraction: code.map { MetricFormat.exponent(of: $0) } ?? 0, language: language)
         } else if case .number(let number) = value {
             text = number.formatted(
                 .number.locale(language.numberLocale).precision(.fractionLength(0...(fractionDigits ?? 18)))
                     .rounded(rule: .toNearestOrAwayFromZero))
         } else {
             // Other text keeps its currency or unit too, as before formats existed.
-            return (value.text(language: language), currency.map { " \($0)" } ?? DataFormat.unitSuffix(unit, language: language), false)
+            return (value.text(language: language), suffix, false)
         }
-        if let currency { return (text, " \(currency)", true) }
-        return (text, DataFormat.unitSuffix(unit, language: language), true)
+        return (text, suffix, true)
     }
-    /// The value as a plain decimal string ("-1234.5"), minor units shifted to
-    /// major ones; nil when it is none (text, or a number beyond exact integers).
-    /// As on the web, a minor-unit number is shifted from its shortest text
-    /// (12.5 cents → "0.125"), whatever its size.
-    private var decimalText: String? {
-        let minor = unit == "currency_minor" ? currency : nil
+    /// The value as a plain decimal string ("-1234.5") in major units as its
+    /// reading says; nil when it is none (text, or a number beyond exact
+    /// integers that nothing shifts). As on the web, a shifted number is
+    /// shifted from its shortest text (12.5 cents → "0.125"), whatever its size.
+    private func decimalText(_ reading: UnitReading) -> String? {
+        let shifts = Self.shifts(reading)
         var raw: String
         switch value {
         case .text(let text): raw = text
-        case .number(let number) where minor != nil || (number.rounded() == number && abs(number) <= 9_007_199_254_740_991):
+        case .number(let number) where shifts || (number.rounded() == number && abs(number) <= 9_007_199_254_740_991):
             guard let text = Self.plainDecimal(number) else { return nil }
             raw = text
         default: return nil
         }
-        if let minor {
-            // Trailing zeros off, as the web's exact division: "1.50" JPY reads 1.5 (#959).
-            raw = Self.normalizedDecimal(Self.majorAmount(raw, exponent: MetricFormat.exponent(of: minor)))
-        }
-        return raw.wholeMatch(of: /-?[0-9]+(\.[0-9]+)?/) == nil ? nil : raw
+        guard raw.wholeMatch(of: /-?[0-9]+(\.[0-9]+)?/) != nil else { return nil }
+        // Trailing zeros off, as the web's exact division: "1.50" JPY reads 1.5 (#959).
+        return Self.readingDigits(raw, reading)
     }
     /// A finite number's shortest round-trip text without an exponent, as
     /// JavaScript's String(number) for these values: 1e17 → "100000000000000000",

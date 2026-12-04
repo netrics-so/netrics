@@ -137,4 +137,31 @@ import Testing
             #expect(try JSONDecoder().decode(FieldFormat.self, from: data) == format)
         }
     }
+
+    /// Decimals set in code encode clamped to 0…6, so what is written always
+    /// decodes again; a code that is no ISO 4217 code does not encode (#1008).
+    @Test func encodingClampsDecimals() throws {
+        let clamped: [(FieldFormat, FieldFormat)] = [
+            (.number(decimals: 7), .number(decimals: 6)),
+            (.percent(base: .ratio, decimals: -1), .percent(base: .ratio, decimals: 0)),
+            (.currency(code: "EUR", decimals: 9), .currency(code: "EUR", decimals: 6)),
+        ]
+        for (format, expected) in clamped {
+            let data = try JSONEncoder().encode(format)
+            #expect(try JSONDecoder().decode(FieldFormat.self, from: data) == expected)
+        }
+        #expect(throws: EncodingError.self) { try JSONEncoder().encode(FieldFormat.currency(code: "eur")) }
+    }
+
+    /// An implied format never scales differently from none (#1008): a rate
+    /// or a ratio of amounts implies no currency.
+    @Test func impliedFormatsNeverRescale() {
+        for unit in ["currency/currency_minor", "clicks/currency", "JPY_minor/EUR_minor", "currency_minor/count/currency_minor"] {
+            #expect(FieldFormat.effective(unit: unit, currency: "EUR") == nil)
+        }
+        #expect(FieldFormat.effective(unit: "EUR_minor/count") == .currency())
+        let cell = MeasureCell(value: .number(150), type: "integer", unit: "currency_minor/count", currency: "EUR", status: "ok")
+        #expect(cell.text(language: .en, format: FieldFormat.effective(unit: cell.unit, currency: cell.currency)) == "1.50 EUR")
+        #expect(cell.text(language: .en) == "1.50 EUR")
+    }
 }
