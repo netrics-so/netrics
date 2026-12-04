@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { LOGO_MAX_LENGTH, logoProblems } from "./logo.js";
+import { LOGO_MAX_BYTES, logoProblems } from "./logo.js";
 import { connectorManifestSchema } from "./manifest.js";
 import { SDK_VERSION } from "./version.js";
 
@@ -115,9 +115,46 @@ describe("connector logos (SDK 0.2.26, #965)", () => {
   });
 
   it("refuses a logo over the size limit", () => {
-    const svg = `<svg ${NS}><path d="${"M0 0".repeat(LOGO_MAX_LENGTH)}"/></svg>`;
+    const svg = `<svg ${NS}><path d="${"M0 0".repeat(LOGO_MAX_BYTES)}"/></svg>`;
     expect(logoProblems(svg)).toEqual([
-      `logo is longer than ${LOGO_MAX_LENGTH} characters`,
+      `logo is larger than ${LOGO_MAX_BYTES} bytes (UTF-8)`,
     ]);
+  });
+
+  // #965 review: the limit counts UTF-8 bytes, not UTF-16 code units.
+  it("counts the size limit in UTF-8 bytes", () => {
+    // "é" is one code unit and two bytes: the logo fills the limit in
+    // bytes with far fewer characters ("a" evens out the frame's length).
+    const frame = `<svg ${NS}><title></title></svg>`;
+    const pad = (LOGO_MAX_BYTES - frame.length) % 2 === 1 ? "a" : "";
+    const fill = (LOGO_MAX_BYTES - frame.length - pad.length) / 2;
+    const at = `<svg ${NS}><title>${pad}${"é".repeat(fill)}</title></svg>`;
+    expect(new TextEncoder().encode(at).length).toBe(LOGO_MAX_BYTES);
+    expect(logoProblems(at)).toEqual([]);
+    const over = `<svg ${NS}><title>${pad}${"é".repeat(fill)}x</title></svg>`;
+    expect(over.length).toBeLessThan(LOGO_MAX_BYTES);
+    expect(logoProblems(over)).toEqual([
+      `logo is larger than ${LOGO_MAX_BYTES} bytes (UTF-8)`,
+    ]);
+  });
+
+  // #965 review: characters outside XML's range, which jsonb also refuses.
+  it.each([
+    ["NUL", "\u0000"],
+    ["another C0 control", "\u0007"],
+    ["an unpaired high surrogate", "\uD800"],
+    ["an unpaired low surrogate", "\uDC00"],
+    ["U+FFFE", "\uFFFE"],
+    ["U+FFFF", "\uFFFF"],
+  ])("refuses %s in a title", (_, character) => {
+    expect(
+      logoProblems(`<svg ${NS}><title>Acme${character}</title></svg>`),
+    ).toEqual(["logo has a character XML does not allow"]);
+  });
+
+  it("accepts tab, line breaks and astral characters", () => {
+    expect(
+      logoProblems(`<svg ${NS}>\t\r\n<title>Acme \u{1F600}</title></svg>`),
+    ).toEqual([]);
   });
 });

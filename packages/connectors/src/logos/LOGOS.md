@@ -25,11 +25,6 @@ backgrounds on a light background and gives each a fixed clear space. Rules
 that ask for more clear space than that, or for a minimum size above 20 px,
 are noted per logo.
 
-## Owner to-dos
-
-- **Hetzner:** tell press@hetzner.com about this use of the Hetzner logo
-  before release (their press-kit terms require it).
-
 ## Included
 
 | File                        | Connector             | Source                                                                                                                                                                                 | Basis                                                                         |
@@ -38,7 +33,7 @@ are noted per logo.
 | `google-search-console.svg` | Google Search Console | <https://www.gstatic.com/search-console/scfe/logo_search_console.svg> (Google's Search Console lockup on <https://search.google.com/search-console/about>)                             | Used with permission held by the netrics project (owner confirmed 2026-12-05) |
 | `google-play.svg`           | Google Play           | <https://www.gstatic.com/marketing-cms/assets/images/e1/8a/041f778e49dd8a553b7fb220f747/consolenavlogo.svg> (Google's Play Console lockup on <https://play.google.com/console/about/>) | Used with permission held by the netrics project (owner confirmed 2026-12-05) |
 | `posthog.svg`               | PostHog               | <https://brand.posthog.com/logo/posthog-logomark.svg> (official logomark)                                                                                                              | PostHog logo guidelines                                                       |
-| `railway.svg`               | Railway               | Simple Icons 16.38.0, `icons/railway.svg`                                                                                                                                              | CC0 1.0; no published Railway brand guidelines found                          |
+| `railway.svg`               | Railway               | <https://railway.com/brand/logo-dark.svg> (Railway design page, <https://railway.com/design>, "Logo (Dark)")                                                                           | First-party asset; no explicit usage terms published                          |
 | `hetzner-cloud.svg`         | Hetzner Cloud         | Simple Icons 16.38.0, `icons/hetzner.svg`                                                                                                                                              | CC0 1.0 (icon); Hetzner press-kit terms                                       |
 | `http-check.svg`            | HTTP checks           | Lucide 1.77.0 (`lucide-static`), `icons/activity.svg`                                                                                                                                  | ISC (not a brand)                                                             |
 
@@ -101,13 +96,15 @@ are noted per logo.
 
 ### Railway (`railway.svg`)
 
-- Asset: Simple Icons 16.38.0, <https://simpleicons.org/?q=railway>; icon
-  source per Simple Icons: <https://railway.app>. `fill="#0B0D0E"` added, the
-  brand colour Simple Icons records for Railway.
-- Terms: Simple Icons is CC0 1.0 and lists no other licence for this icon.
-  Railway publishes no brand guidelines we could find (no brand or press page
-  on railway.com, none listed by Simple Icons). Trademark of Railway
-  Corporation, used only to refer to Railway.
+- Asset: Railway's own logo, "Logo (Dark)" (the dark mark, for light
+  backgrounds) on its design page <https://railway.com/design>, linked as
+  "Logo" from the railway.com footer:
+  <https://railway.com/brand/logo-dark.svg>, unmodified (it passes the SDK
+  check as published).
+- Terms: Railway publishes no explicit usage terms for its logo, on the
+  design page or elsewhere we could find. Trademark of Railway Corporation,
+  used only to refer to Railway. The white "Logo (Light)" is the variant for
+  dark backgrounds.
 
 ### Hetzner Cloud (`hetzner-cloud.svg`)
 
@@ -118,7 +115,8 @@ are noted per logo.
   Hetzner press-kit terms, <https://www.hetzner.com/pressroom/>: its logos
   are used "only in the context with reference to Hetzner Online GmbH as the
   source" (in `NOTICE`); editing only with written consent; "Usage must be
-  communicated to press@hetzner.com" (owner to-do above).
+  communicated to press@hetzner.com": notification sent by the owner,
+  confirmed 2026-12-05.
 
 ### HTTP checks (`http-check.svg`)
 

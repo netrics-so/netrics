@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { utf8ByteLength } from "./utf8.js";
+
 /**
  * A connector's logo (SDK 0.2.26, #965): one SVG document as a string,
  * drawn for a light background. Hosts show it on a light tile, inside an
@@ -12,7 +14,13 @@ import { z } from "zod";
  * host serves to browsers, so it is checked here, where every manifest is
  * read, and not left to the renderer.
  */
-export const LOGO_MAX_LENGTH = 32_768;
+export const LOGO_MAX_BYTES = 32_768;
+
+/**
+ * Anything outside XML's Char production: C0 controls but tab, LF and CR,
+ * lone surrogates, U+FFFE and U+FFFF.
+ */
+const NOT_XML_CHARACTER = /[^\t\n\r -퟿-�\u{10000}-\u{10FFFF}]/u;
 
 const ELEMENTS = new Set([
   "svg",
@@ -137,8 +145,14 @@ function valueProblem(attribute: string, value: string): string | null {
  */
 export function logoProblems(svg: string): string[] {
   const problems: string[] = [];
-  if (svg.length > LOGO_MAX_LENGTH) {
-    return [`logo is longer than ${LOGO_MAX_LENGTH} characters`];
+  if (utf8ByteLength(svg) > LOGO_MAX_BYTES) {
+    return [`logo is larger than ${LOGO_MAX_BYTES} bytes (UTF-8)`];
+  }
+  // Characters XML does not allow (#965 review): besides being no XML,
+  // PostgreSQL's jsonb refuses NUL and lone surrogates, and the catalogue
+  // is stored as jsonb when the server starts.
+  if (NOT_XML_CHARACTER.test(svg)) {
+    return ["logo has a character XML does not allow"];
   }
   const source = svg.trim();
   const stack: string[] = [];
