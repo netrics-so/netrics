@@ -1,5 +1,5 @@
 {
-  "description": "Field formats (#959): every kind with its options, in en and de, for a measure cell (value, type, unit, currency, single). Booleans read True/False and Wahr/Falsch. Read by apps/web/src/components/studio/measure-widget.test.tsx (formatMeasureCell from @netrics/domain) and apps/netrics-tv/NetricsKit/Tests/NetricsKitTests/FieldFormatVectorTests.swift (MeasureCell.text with a format); both must give every case. A NaN or infinity reads as a dash; JSON has no NaN, so the cases use the text a decimal could carry.",
+  "description": "Field formats (#959): every kind with its options, in en and de, for a measure cell (value, type, unit, currency, single). A signed case is a percent-change measure with a format (\"+\", \"−\", \"±\"). Booleans read True/False and Wahr/Falsch. Read by apps/web/src/components/studio/measure-widget.test.tsx (formatMeasureCell from @netrics/domain) and apps/netrics-tv/NetricsKit/Tests/NetricsKitTests/FieldFormatVectorTests.swift (MeasureCell.text with a format); both must give every case. A NaN or infinity reads as a dash; JSON has no NaN, so the cases use the text a decimal could carry.",
   "cases": [
     { "format": { "kind": "number" }, "value": 1284, "type": "integer", "unit": "downloads", "single": false, "en": "1,284 downloads", "de": "1.284 Downloads" },
     { "format": { "kind": "number" }, "value": 1284, "type": "integer", "unit": "downloads", "single": true, "en": "1,284 downloads", "de": "1.284 Downloads" },
@@ -120,6 +120,21 @@
     { "format": { "kind": "duration", "unit": "s" }, "value": 1.2496, "type": "number", "single": false, "en": "1.2 s", "de": "1,2 s" },
     { "format": { "kind": "duration", "unit": "s" }, "value": "1.04951", "type": "decimal", "single": false, "en": "1 s", "de": "1 s" },
     { "format": { "kind": "duration", "unit": "ms" }, "value": "999.49", "type": "decimal", "single": false, "en": "999 ms", "de": "999 ms" },
-    { "format": { "kind": "duration", "unit": "min" }, "value": "0.99999", "type": "decimal", "single": false, "en": "1 min", "de": "1 min" }
+    { "format": { "kind": "duration", "unit": "min" }, "value": "0.99999", "type": "decimal", "single": false, "en": "1 min", "de": "1 min" },
+    { "format": { "kind": "currency" }, "value": 150, "type": "integer", "unit": "EUR_minor", "currency": "EUR", "single": false, "en": "1.50 EUR", "de": "1,50 EUR" },
+    { "format": { "kind": "currency", "decimals": 2 }, "value": 150, "type": "integer", "unit": "EUR_minor", "currency": "EUR", "single": false, "en": "1.50 EUR", "de": "1,50 EUR" },
+    { "format": { "kind": "currency" }, "value": 150, "type": "integer", "unit": "EUR_minor/count", "single": false, "en": "1.50 EUR", "de": "1,50 EUR" },
+    { "format": { "kind": "currency", "currency": "EUR" }, "value": 150, "type": "integer", "unit": "EUR_minor/count", "single": false, "en": "1.50 EUR", "de": "1,50 EUR" },
+    { "format": { "kind": "currency" }, "value": 150, "type": "integer", "unit": "currency_minor/count", "currency": "EUR", "single": false, "en": "1.50 EUR", "de": "1,50 EUR" },
+    { "format": { "kind": "number" }, "value": 150, "type": "integer", "unit": "EUR_minor/count", "single": false, "en": "1.5", "de": "1,5" },
+    { "format": { "kind": "currency", "currency": "EUR" }, "value": 2, "type": "integer", "unit": "EUR_minor/EUR_minor", "single": false, "en": "2", "de": "2" },
+    { "format": { "kind": "number" }, "value": "2.5", "type": "decimal", "unit": "EUR_minor/EUR_minor", "single": false, "en": "2.5", "de": "2,5" },
+    { "format": { "kind": "currency" }, "value": "1.5", "type": "decimal", "unit": "currency/currency_minor", "currency": "EUR", "single": false, "en": "1.5", "de": "1,5" },
+    { "format": { "kind": "percent", "base": "ratio", "decimals": 2 }, "value": 0.125, "type": "number", "single": false, "signed": true, "en": "+12.50%", "de": "+12,50%" },
+    { "format": { "kind": "percent", "base": "ratio", "decimals": 1 }, "value": -0.6, "type": "number", "single": false, "signed": true, "en": "−60.0%", "de": "−60,0%" },
+    { "format": { "kind": "percent", "base": "ratio" }, "value": 0, "type": "number", "single": false, "signed": true, "en": "±0%", "de": "±0%" },
+    { "format": { "kind": "percent", "base": "ratio", "decimals": 0 }, "value": 0.004, "type": "number", "single": false, "signed": true, "en": "±0%", "de": "±0%" },
+    { "format": { "kind": "number", "decimals": 1 }, "value": "2.54", "type": "decimal", "single": false, "signed": true, "en": "+2.5", "de": "+2,5" },
+    { "format": { "kind": "percent", "base": "ratio", "decimals": 1 }, "value": null, "type": "number", "single": false, "signed": true, "en": "—", "de": "—" }
   ]
 }

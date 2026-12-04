@@ -27,6 +27,8 @@ import {
   effectiveFormat,
   formatMeasureCell,
   measureInteractionDimension,
+  type FieldFormat,
+  type Locale,
   measureInteractionSelected,
   measureInteractionValue,
   measureTableRowsShown,
@@ -51,6 +53,43 @@ export interface MeasureInteraction {
 type ModelCell = NonNullable<
   DashboardWidgetData["result"]
 >["rows"][number]["measures"][string];
+/**
+ * A measure cell as the widget shows it (#959): a percent change without a
+ * format as a signed percentage ("+8.3%"); with one, signed in the
+ * format's precision ("+12.50%"); anything else in its format, else as its
+ * unit or currency implies.
+ */
+export function measureCellText(
+  cell: Pick<ModelCell, "value" | "type" | "unit" | "currency"> | undefined,
+  options: {
+    locale: Locale;
+    yes: string;
+    no: string;
+    timeZone: string;
+    single?: boolean;
+    percentChange?: boolean;
+    /** The widget's, measure's or field's format; none: implied. */
+    format?: FieldFormat | null;
+  },
+): string {
+  if (options.percentChange && !options.format)
+    return formatPercentChange(cell?.value, options.locale);
+  const unit = cell?.unit;
+  const currency = cell?.currency;
+  return formatMeasureCell(
+    { value: cell?.value, type: cell?.type ?? "decimal", unit, currency },
+    {
+      locale: options.locale,
+      yes: options.yes,
+      no: options.no,
+      timeZone: options.timeZone,
+      single: options.single ?? false,
+      signed: options.percentChange ?? false,
+      format: options.format ?? effectiveFormat({ unit, currency }),
+    },
+  );
+}
+
 /** Source states that are the measure widget's warnings (precedence 1). */
 const FAILING_SOURCES = new Set([
   "auth_failed",
@@ -337,15 +376,16 @@ export function MeasureWidgetView({
    * `single`: the value view's value, total or split line (#835).
    */
   const cellText = (id: string, cell: ModelCell | undefined, single = false) =>
-    percentChange.has(id)
-      ? formatPercentChange(cell?.value, locale)
-      : format(
-          cell?.value,
-          cell?.type ?? "decimal",
-          cell?.currency,
-          cell?.unit,
-          single,
-        );
+    measureCellText(cell, {
+      locale,
+      yes: t("true"),
+      no: t("false"),
+      timeZone,
+      single,
+      percentChange: percentChange.has(id),
+      // No stored formats yet (#959).
+      format: null,
+    });
   /** A dimension value as a filter button when the widget declares it. */
   const choice = (dimensionId: string, value: unknown, text: string) =>
     interaction && interaction.dimensionId === dimensionId ? (

@@ -60,11 +60,15 @@ public struct MeasureCell: Codable, Sendable, Equatable {
     public var status: String
 
     /// A percent-change measure's ratio shows as the signed percentage compare
-    /// widgets use ("+8.3%", "−60%"); anything else as `text(language:)`.
+    /// widgets use ("+8.3%", "−60%"); with a format (#959), signed in the
+    /// format's precision ("+12.50%"); anything else as `text(language:)`.
     public func text(
         language: ScreenLanguage, percentChange: Bool, timeZone: TimeZone = .current, single: Bool = false,
         format: FieldFormat? = nil
     ) -> String {
+        if percentChange, let format {
+            return signed(text(language: language, timeZone: timeZone, single: single, format: format))
+        }
         guard percentChange, let ratio = value.chartNumber else {
             return text(language: language, timeZone: timeZone, single: single, format: format)
         }

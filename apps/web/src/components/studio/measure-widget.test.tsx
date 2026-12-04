@@ -14,6 +14,7 @@ import { contentBox } from "@/lib/studio-render";
 import type { StudioEnv } from "@/lib/studio-widgets";
 import {
   liveInteraction,
+  measureCellText,
   MeasureWidgetView,
   type MeasureWidget,
 } from "./measure-widget";
@@ -1141,6 +1142,7 @@ describe("field format vectors, shared with tvOS (#959)", () => {
       unit?: string;
       currency?: string;
       single: boolean;
+      signed?: boolean;
       en: string;
       de: string;
     }>;
@@ -1151,17 +1153,18 @@ describe("field format vectors, shared with tvOS (#959)", () => {
     );
   });
   it.each(vectors.cases)(
-    "$format.kind $value $type $unit $currency single=$single",
+    "$format.kind $value $type $unit $currency single=$single signed=$signed",
     (c) => {
       for (const [locale, yes, no] of [
         ["en", "True", "False"],
         ["de", "Wahr", "Falsch"],
       ] as const)
+        // As the widget shows it: a signed case is a percent-change measure.
         expect(
-          formatMeasureCell(
+          measureCellText(
             {
               value: c.value,
-              type: c.type,
+              type: c.type as "decimal",
               unit: c.unit,
               currency: c.currency,
             },
@@ -1171,12 +1174,32 @@ describe("field format vectors, shared with tvOS (#959)", () => {
               no,
               timeZone: "UTC",
               single: c.single,
+              percentChange: c.signed ?? false,
               format: c.format,
             },
           ),
         ).toBe(c[locale]);
     },
   );
+  it("shows a percent change as before without a format, in its precision with one", () => {
+    const cell = { value: 0.125, type: "number" as const };
+    const options = {
+      locale: "en" as const,
+      yes: "True",
+      no: "False",
+      timeZone: "UTC",
+    };
+    expect(measureCellText(cell, { ...options, percentChange: true })).toBe(
+      "+13%",
+    );
+    expect(
+      measureCellText(cell, {
+        ...options,
+        percentChange: true,
+        format: { kind: "percent", base: "ratio", decimals: 2 },
+      }),
+    ).toBe("+12.50%");
+  });
 });
 
 describe("a value view shows its unit, rounded (#835)", () => {

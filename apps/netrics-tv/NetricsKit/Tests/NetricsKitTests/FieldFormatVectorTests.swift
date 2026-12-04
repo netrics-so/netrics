@@ -31,9 +31,13 @@ import Testing
                 FieldFormat.self, from: JSONSerialization.data(withJSONObject: formatObject))
             let cell = try Self.cell(c)
             let single = c["single"] as? Bool ?? false
+            // A signed case is a percent-change measure, as the widget shows it.
+            let percentChange = c["signed"] as? Bool ?? false
             for language in [ScreenLanguage.en, .de] {
                 #expect(
-                    cell.text(language: language, timeZone: TimeZone(identifier: "UTC")!, single: single, format: format)
+                    cell.text(
+                        language: language, percentChange: percentChange, timeZone: TimeZone(identifier: "UTC")!,
+                        single: single, format: format)
                         == c[language.rawValue] as? String, "\(c)")
             }
         }
@@ -97,6 +101,14 @@ import Testing
                 #expect(cell.text(language: .en, format: FieldFormat.effective(unit: unit, currency: currency)) == "—")
             }
         }
+    }
+
+    /// A percent change without a format keeps the compare widgets' wording.
+    @Test func percentChangeWithoutFormat() {
+        let cell = MeasureCell(value: .number(0.125), type: "number", status: "ok")
+        #expect(cell.text(language: .en, percentChange: true) == "+13%")
+        #expect(
+            cell.text(language: .en, percentChange: true, format: .percent(base: .ratio, decimals: 2)) == "+12.50%")
     }
 
     @Test func formatsRoundTrip() throws {

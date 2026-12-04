@@ -100,6 +100,11 @@ export interface FormatCellOptions {
   single?: boolean;
   /** The effective format (`effectiveFormat`); none: as the unit implies. */
   format?: FieldFormat | null;
+  /**
+   * A change (a percent-change measure with a format): "+" before a value
+   * above zero, "−" for one below, "±" for one that reads as zero.
+   */
+  signed?: boolean;
 }
 
 const PLAIN_DECIMAL = /^-?\d+(?:\.\d+)?$/;
@@ -112,11 +117,41 @@ const NUMERIC_TYPES: ReadonlySet<string> = new Set([
   "decimal",
 ]);
 
+/**
+ * The money in a unit (#959): the currency whose minor units the value is
+ * in ("currency_minor": the cell's, "EUR_minor": EUR), also as the
+ * numerator of an amount per unit ("EUR_minor/count", spend per item, as
+ * compare widgets read it). An amount per amount ("EUR_minor/EUR_minor")
+ * is a plain number, no money (`perAmount`).
+ */
+export function unitAmount(
+  unit: string | undefined,
+  currency: string | undefined,
+): { minor: string | null; perAmount: boolean } {
+  const [base = "", per] = unit?.split("/") ?? [];
+  const isAmount = (part: string) =>
+    part.startsWith("currency") || amountCurrency(part) !== null;
+  if (per !== undefined && isAmount(per))
+    return { minor: null, perAmount: true };
+  return {
+    minor: base === "currency_minor" ? currency || null : amountCurrency(base),
+    perAmount: false,
+  };
+}
+
 /** A measure cell as shown. */
 export function formatMeasureCell(
   cell: FormatCell,
   options: FormatCellOptions,
 ): string {
+  const text = cellText(cell, options);
+  if (!options.signed || text === "—" || !NUMERIC_TYPES.has(cell.type))
+    return text;
+  if (text.startsWith("-")) return `−${text.slice(1)}`;
+  return `${/[1-9]/.test(text) ? "+" : "±"}${text}`;
+}
+
+function cellText(cell: FormatCell, options: FormatCellOptions): string {
   const { type, unit, value } = cell;
   if (value === null || value === undefined) return "—";
   // A NaN or infinity is no value to show, with a format or without.
@@ -144,16 +179,15 @@ export function formatMeasureCell(
     text = shiftDecimalText(value, 0);
   else return String(value);
   // The amount's currency: the cell's, a single-currency unit's
-  // ("EUR_minor"), else a fixed one.
-  const unitCurrency = unit ? amountCurrency(unit) : null;
-  const currency =
-    cell.currency ||
-    unitCurrency ||
-    (format.kind === "currency" ? format.currency : undefined) ||
-    undefined;
+  // ("EUR_minor", "EUR_minor/count"), else a fixed one; an amount per amount
+  // has none.
+  const fixed = format.kind === "currency" ? format.currency : undefined;
+  const amount = unitAmount(unit, cell.currency || fixed);
+  const currency = amount.perAmount
+    ? undefined
+    : cell.currency || amount.minor || fixed || undefined;
   // Minor units in major ones, on the digits: only the display rounds.
-  const minor =
-    unit === "currency_minor" ? currency : (unitCurrency ?? undefined);
+  const minor = amount.minor;
   const raw = minor
     ? trimDecimalText(shiftDecimalText(text, -currencyExponent(minor)))
     : text;
@@ -170,9 +204,12 @@ export function formatMeasureCell(
     (single ? MEASURE_VALUE_FRACTION_DIGITS : undefined);
   switch (format.kind) {
     case "number":
+      // Money and money per money name no unit words ("EUR_minor/count").
       return (
         decimalText(raw, locale, decimals, loose) +
-        measureUnitSuffix(unit, locale)
+        (amount.minor || amount.perAmount
+          ? ""
+          : measureUnitSuffix(unit, locale))
       );
     case "count":
       return decimalText(raw, locale, 0, undefined);
@@ -197,7 +234,10 @@ export function formatMeasureCell(
 /**
  * Whether a format says what the cell's unit or currency already says, so
  * the cell reads exactly as without it: percent in points without decimals
- * on a "percent" unit, its own currency without decimals.
+ * on a "percent" unit, its own currency without decimals, where reading it
+ * without a format scales the amount as the format does (only plain
+ * "currency_minor" is shifted there; "EUR_minor" and "EUR_minor/count" are
+ * not, and an amount per amount is no money).
  */
 function impliedByCell(format: FieldFormat, cell: FormatCell): boolean {
   if (format.kind === "percent")
@@ -207,6 +247,11 @@ function impliedByCell(format: FieldFormat, cell: FormatCell): boolean {
       cell.unit === "percent" &&
       !cell.currency
     );
+  if (format.kind === "currency") {
+    const amount = unitAmount(cell.unit, cell.currency);
+    if (amount.perAmount || (amount.minor && cell.unit !== "currency_minor"))
+      return false;
+  }
   if (format.kind === "currency")
     return (
       format.decimals === undefined &&

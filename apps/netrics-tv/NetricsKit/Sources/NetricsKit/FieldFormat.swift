@@ -91,6 +91,10 @@ public enum FieldFormat: Codable, Sendable, Equatable {
         case .percent(.points, nil): return cell.unit == "percent" && (cell.currency ?? "").isEmpty
         case .currency(let code, nil):
             guard let currency = cell.currency, !currency.isEmpty else { return false }
+            // Only plain "currency_minor" is shifted without a format: not
+            // "EUR_minor" or "EUR_minor/count", and money per money is no money.
+            let amount = MeasureCell.unitAmount(cell.unit, currency: currency)
+            if amount.perAmount || (amount.minor != nil && cell.unit != "currency_minor") { return false }
             return code == nil || code == currency
         default: return false
         }
@@ -100,6 +104,28 @@ public enum FieldFormat: Codable, Sendable, Equatable {
 extension MeasureCell {
     /// Cell types whose values formats apply to (decimals may be text).
     static let numericTypes: Set<String> = ["integer", "number", "decimal"]
+
+    /**
+     * The money in a unit (unitAmount on the web): the currency whose minor
+     * units the value is in ("currency_minor": the cell's, "EUR_minor": EUR),
+     * also as the numerator of an amount per unit ("EUR_minor/count"). An
+     * amount per amount ("EUR_minor/EUR_minor") is a plain number.
+     */
+    static func unitAmount(_ unit: String?, currency: String?) -> (minor: String?, perAmount: Bool) {
+        let parts = (unit ?? "").split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        let base = parts.first ?? ""
+        let isAmount = { (part: String) in part.hasPrefix("currency") || MetricFormat.currency(of: part) != nil }
+        if parts.count > 1, isAmount(parts[1]) { return (nil, true) }
+        if base == "currency_minor" { return (currency.flatMap { $0.isEmpty ? nil : $0 }, false) }
+        return (MetricFormat.currency(of: base), false)
+    }
+
+    /// A change: "+" before a value above zero, "−" below, "±" reading as zero.
+    func signed(_ text: String) -> String {
+        guard text != "—", Self.numericTypes.contains(type) else { return text }
+        if text.hasPrefix("-") { return "−" + text.dropFirst() }
+        return (text.contains(where: { ("1"..."9").contains($0) }) ? "+" : "±") + text
+    }
 
     /// A NaN or infinity, as a number or as the text of a numeric type.
     var isNonFinite: Bool {
@@ -127,12 +153,14 @@ extension MeasureCell {
         }
         // The amount's currency: the cell's, a single-currency unit's
         // ("EUR_minor"), else a fixed one.
-        let unitCurrency = unit.flatMap { MetricFormat.currency(of: $0) }
         var fixed: String? = nil
         if case .currency(let code, _) = format { fixed = code }
-        let code = [currency, unitCurrency, fixed].compactMap { $0 }.first { !$0.isEmpty }
+        let own = currency.flatMap { $0.isEmpty ? nil : $0 }
+        let amount = Self.unitAmount(unit, currency: own ?? fixed)
+        // An amount per amount has no currency.
+        let code = amount.perAmount ? nil : [own, amount.minor, fixed].compactMap { $0 }.first { !$0.isEmpty }
         // Minor units in major ones, on the digits: only the display rounds.
-        if let minor = unit == "currency_minor" ? code : unitCurrency {
+        if let minor = amount.minor {
             raw = Self.normalizedDecimal(Self.majorAmount(raw, exponent: MetricFormat.exponent(of: minor)))
         }
         let loose = unit.flatMap { DataFormat.unitFractionDigits[$0] } ?? (single ? DataFormat.valueFractionDigits : nil)
@@ -141,7 +169,8 @@ extension MeasureCell {
         switch format {
         case .number(let decimals):
             return Self.roundedText(raw, fixed: clamped(decimals), loose: loose, language: language)
-                + DataFormat.unitSuffix(unit, language: language)
+                // Money and money per money name no unit words ("EUR_minor/count").
+                + (amount.minor != nil || amount.perAmount ? "" : DataFormat.unitSuffix(unit, language: language))
         case .count:
             return Self.roundedText(raw, fixed: 0, loose: nil, language: language)
         case .percent(let base, let decimals):
