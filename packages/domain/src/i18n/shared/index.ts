@@ -160,6 +160,23 @@ export function stateNeedNewerAppText(locale: Locale = "en"): string {
   return sharedTranslator(locale)("stateNeedNewerApp");
 }
 
+/** A rows widget's label (#948): its title, else "Rows". */
+export function rowsWidgetLabel(
+  title: string | null,
+  locale: Locale = "en",
+): string {
+  const trimmed = title?.trim() ?? "";
+  return trimmed !== "" ? trimmed : sharedTranslator(locale)("rows");
+}
+
+/**
+ * The text an older screen shows in place of a rows widget (#948):
+ * "Update netrics TV to show these rows."
+ */
+export function rowsNeedNewerAppText(locale: Locale = "en"): string {
+  return sharedTranslator(locale)("rowsNeedNewerApp");
+}
+
 /**
  * The reason codes the server records next to a provider message (#795),
  * and the shared catalog entry each one reads. A code is stable: the

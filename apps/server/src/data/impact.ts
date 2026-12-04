@@ -4,6 +4,7 @@ import {
   dashboardDataFiltersSchema,
   itemsWidgetBindingSchema,
   stateWidgetBindingSchema,
+  rowsWidgetBindingSchema,
   measureWidgetBindingSchema,
   preparationGraphSchema,
   semanticModelDefinitionSchema,
@@ -477,6 +478,27 @@ function pins(dependencies: unknown): Record<string, number> {
   );
 }
 
+/**
+ * The table a widget reads directly: a table-bound measure widget's
+ * (#947) or a rows widget's on a table (#948).
+ */
+function boundTableOf(
+  type: string,
+  binding: unknown,
+): { ref: string; version?: number } | undefined {
+  if (type === "measure") {
+    const parsed = measureWidgetBindingSchema.safeParse(binding);
+    return parsed.success && isTableBinding(parsed.data)
+      ? parsed.data.table
+      : undefined;
+  }
+  if (type === "rows") {
+    const source = rowsWidgetBindingSchema.safeParse(binding).data?.source;
+    return source && "table" in source ? source.table : undefined;
+  }
+  return undefined;
+}
+
 /** The measure ids a model-bound widget reads; null when its binding is unreadable. */
 function widgetMeasures(type: string, binding: unknown): string[] | null {
   // A latest-items widget (#810) reads the model's dimensions and rows, no
@@ -487,6 +509,9 @@ function widgetMeasures(type: string, binding: unknown): string[] | null {
   // A state widget (#875) likewise reads dimensions only.
   if (type === "state")
     return stateWidgetBindingSchema.safeParse(binding).success ? [] : null;
+  // A rows widget (#948) likewise: its columns are dimensions.
+  if (type === "rows")
+    return rowsWidgetBindingSchema.safeParse(binding).success ? [] : null;
   if (type === "compare") {
     const parsed = compareMeasureBindingSchema.safeParse(binding);
     return parsed.success ? Object.values(parsed.data.measureIds) : null;
@@ -559,8 +584,13 @@ export async function loadImpactGraph(
     .where(
       and(
         eq(widget.workspaceId, workspaceId),
-        // A measure widget bound to a table has no model (#947).
-        or(isNotNull(widget.modelId), eq(widget.type, "measure")),
+        // A measure widget bound to a table has no model (#947), nor
+        // does a rows widget on a table (#948).
+        or(
+          isNotNull(widget.modelId),
+          eq(widget.type, "measure"),
+          eq(widget.type, "rows"),
+        ),
       ),
     );
   const dashboardRows = await tx
@@ -588,10 +618,10 @@ export async function loadImpactGraph(
   // Table-bound widgets (#947), with the pins of a pinned preparation
   // version: deleting a preparation it depends on would break them.
   const bound = widgetRows.flatMap((row) => {
-    if (row.modelId || row.type !== "measure") return [];
-    const parsed = measureWidgetBindingSchema.safeParse(row.binding);
-    if (!parsed.success || !isTableBinding(parsed.data)) return [];
-    const { ref, version } = parsed.data.table;
+    if (row.modelId) return [];
+    const table = boundTableOf(row.type, row.binding);
+    if (!table) return [];
+    const { ref, version } = table;
     const preparation =
       tableBindingRefKind(ref) === "prepared"
         ? tablePreparation(ref)

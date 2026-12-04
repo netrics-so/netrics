@@ -1,5 +1,5 @@
 import { createHash, randomInt } from "node:crypto";
-import { withoutItems, withoutStates } from "./items-compat.js";
+import { withoutItems, withoutRows, withoutStates } from "./items-compat.js";
 import { withoutMeasureSplits, type DeviceFeature } from "./measure-compat.js";
 
 import type {
@@ -28,6 +28,7 @@ import {
   displayModeSchema,
   itemsWidgetBindingSchema,
   stateWidgetBindingSchema,
+  rowsWidgetBindingSchema,
   measureWidgetBindingSchema,
 } from "@netrics/contracts";
 import {
@@ -229,6 +230,22 @@ export function validateScope(
           measureQueryBinding(
             measureWidgetBindingSchema.parse(widget.modelBinding),
           ),
+          1,
+          "first",
+          values,
+        );
+      } else if (widget.type === "rows") {
+        // Follows shared filters through its source's mappings (#948).
+        const binding = rowsWidgetBindingSchema.parse(widget.modelBinding);
+        dashboardModelQuery(
+          filters.data,
+          {},
+          {
+            ...binding.source,
+            measureIds: [],
+            groupBy: [],
+            exclusions: binding.exclusions,
+          },
           1,
           "first",
           values,
@@ -835,9 +852,13 @@ export function createDeviceService(deps: DeviceServiceDeps) {
             ? split
             : withoutItems(split, locale);
           // Likewise the state widget (#875).
-          const payload = features.has("state")
+          const withStates = features.has("state")
             ? withItems
             : withoutStates(withItems, locale);
+          // And the rows widget (#948).
+          const payload = features.has("rows")
+            ? withStates
+            : withoutRows(withStates, locale);
           return ok<DeviceDashboardPayload>(
             "schema" in payload && payload.schema === 3
               ? withDevice(payload, deviceSettings(device))

@@ -1542,7 +1542,7 @@ export const dashboardWidgets = pgTable(
     index("dashboard_widgets_goal_idx").on(table.goalId),
     check(
       "dashboard_widgets_type_valid",
-      sql`${table.type} in ('metric', 'line', 'bar', 'image', 'text', 'clock', 'table', 'status', 'compare', 'countdown', 'gauge', 'review', 'measure', 'items', 'state')`,
+      sql`${table.type} in ('metric', 'line', 'bar', 'image', 'text', 'clock', 'table', 'status', 'compare', 'countdown', 'gauge', 'review', 'measure', 'items', 'state', 'rows')`,
     ),
     foreignKey({
       name: "dashboard_widgets_model_fk",
@@ -1553,10 +1553,11 @@ export const dashboardWidgets = pgTable(
     // A measure, latest-items (#810) or state widget (#875) names its model; a compare
     // widget may (its measure binding, #507); no other widget does. A
     // measure widget bound directly to a table (#947) names no model: its
-    // binding names the table instead.
+    // binding names the table instead. A rows widget (#948) names its
+    // model or, in its binding's source, a table.
     check(
       "dashboard_widgets_model_valid",
-      sql`case when ${table.type} = 'measure' then ${table.modelBinding} is not null and (${table.modelId} is not null) <> (${table.modelBinding} -> 'table' is not null) when ${table.type} in ('items', 'state') then ${table.modelId} is not null and ${table.modelBinding} is not null when ${table.type} = 'compare' then (${table.modelId} is null) = (${table.modelBinding} is null) else ${table.modelId} is null and ${table.modelBinding} is null end`,
+      sql`case when ${table.type} = 'measure' then ${table.modelBinding} is not null and (${table.modelId} is not null) <> (${table.modelBinding} -> 'table' is not null) when ${table.type} = 'rows' then ${table.modelBinding} is not null and (${table.modelId} is not null) <> (${table.modelBinding} -> 'source' -> 'table' is not null) when ${table.type} in ('items', 'state') then ${table.modelId} is not null and ${table.modelBinding} is not null when ${table.type} = 'compare' then (${table.modelId} is null) = (${table.modelBinding} is null) else ${table.modelId} is null and ${table.modelBinding} is null end`,
     ),
     // Only goal widgets name a goal (theirs may be null: deleted).
     check(

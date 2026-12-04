@@ -4,9 +4,11 @@
 // clients that do not ask with `?features=state`. They get a text widget
 // in its place that says to update netrics TV, at the same placement and
 // with the widget's label (and, for items, none of the items' images).
+// Likewise the rows widget (#948) for clients without `?features=rows`.
 
 import {
   itemsNeedNewerAppText,
+  rowsNeedNewerAppText,
   stateNeedNewerAppText,
   STUDIO_MIN_WIDGET_SIZE,
   type Locale,
@@ -108,5 +110,19 @@ export function withoutStates<P extends object>(payload: P, locale: Locale): P {
     "state",
     stateNeedNewerAppText(locale),
     "-nostate",
+  );
+}
+
+/**
+ * A schema 2/3 payload for clients without `rows` (#948): each rows widget
+ * becomes a text widget with `rowsNeedNewerApp` in the payload's locale;
+ * the version gets the suffix "-norows".
+ */
+export function withoutRows<P extends object>(payload: P, locale: Locale): P {
+  return withoutWidgetType(
+    payload,
+    "rows",
+    rowsNeedNewerAppText(locale),
+    "-norows",
   );
 }

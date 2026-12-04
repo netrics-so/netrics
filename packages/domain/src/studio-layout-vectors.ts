@@ -1302,7 +1302,11 @@ export function buildStudioLayoutVectors() {
   return {
     about:
       "Generated from packages/domain/src/studio-layout.ts by `pnpm vectors:studio`. Do not edit by hand.",
-    minimumWidgetSizes: STUDIO_MIN_WIDGET_SIZE,
+    // The types the vectors cover (STUDIO_WIDGET_TYPES): the rows widget
+    // (#948) joins with its layout function and Swift port (R2, R3).
+    minimumWidgetSizes: Object.fromEntries(
+      STUDIO_WIDGET_TYPES.map((type) => [type, STUDIO_MIN_WIDGET_SIZE[type]]),
+    ),
     frames,
     rects,
     insideGrid,

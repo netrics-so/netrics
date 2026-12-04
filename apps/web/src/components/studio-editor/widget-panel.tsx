@@ -449,7 +449,10 @@ function TypeField({
     reviewConnectionIds: reviewConnectionIds(connections),
     filters: dataFilters ?? [],
   };
-  const options = WIDGET_TYPES.map((type) => ({
+  // The rows widget's editor follows (#948, slice R2): not offered yet.
+  const options = WIDGET_TYPES.filter(
+    (type) => type !== "rows" || widget.type === "rows",
+  ).map((type) => ({
     type,
     made: convertWidget(widget, type, context),
   }));

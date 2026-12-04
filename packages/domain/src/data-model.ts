@@ -113,7 +113,8 @@ export interface ModelQuery {
    * time series shows its most recent points. */
   window?: "first" | "last";
   /**
-   * Groups ordered by one of `measureIds` (#768), groups without a value
+   * Groups ordered by one of `measureIds` (#768) or by one of the grouped
+   * dimensions (#948, the rows widget's sort), groups without a value
    * last, ties in the groups' own order, before `limit` and `offset` page
    * them: a table's top N. Without it, groups follow their dimensions.
    */
@@ -138,10 +139,20 @@ export interface ModelQueryRank {
   ranker: () => (values: Readonly<DataRow>) => number;
   tieBreak?: string;
 }
-export interface ModelQueryOrder {
+/** Groups by one of the query's measures (#768). */
+export interface ModelQueryMeasureOrder {
   measureId: string;
   direction: "asc" | "desc";
 }
+/**
+ * Groups by one of the query's grouped dimensions (#948): its values as
+ * the grouping compares them (a time grain's bucket by its date).
+ */
+export interface ModelQueryDimensionOrder {
+  dimensionId: string;
+  direction: "asc" | "desc";
+}
+export type ModelQueryOrder = ModelQueryMeasureOrder | ModelQueryDimensionOrder;
 export interface ModelMeasureResult extends DataCell {
   status: "ok" | "missing" | "partial";
   /** period_offset only: the inclusive interval compared with. */
@@ -752,7 +763,10 @@ export function querySemanticModel(
     dataFail("model_result_window_invalid");
   if (
     query.orderBy !== undefined &&
-    (!query.measureIds.includes(query.orderBy.measureId) ||
+    (("dimensionId" in query.orderBy
+      ? "measureId" in query.orderBy ||
+        !query.groupBy.includes(query.orderBy.dimensionId)
+      : !query.measureIds.includes(query.orderBy.measureId)) ||
       !["asc", "desc"].includes(query.orderBy.direction))
   )
     dataFail("model_result_order_invalid");
@@ -1513,7 +1527,30 @@ export function querySemanticModel(
     };
     return evaluate;
   };
-  if (query.orderBy) {
+  if (query.orderBy && "dimensionId" in query.orderBy) {
+    // By a grouped dimension's values (#948): as the grouping compares
+    // them, groups without a value last, ties in the groups' own order.
+    const { dimensionId, direction } = query.orderBy;
+    const sign = direction === "desc" ? -1 : 1;
+    const type = groupFields.find((field) => field.id === dimensionId)!.type;
+    const position = new Map(
+      orderedGroups.map(([key], index) => [key, index] as const),
+    );
+    orderedGroups.sort(([a, left], [b, right]) => {
+      budget.tick();
+      const av = left[dimensionId],
+        bv = right[dimensionId];
+      const missing =
+        Number(av === null || av === undefined) -
+        Number(bv === null || bv === undefined);
+      if (missing) return missing;
+      if (av !== null && av !== undefined && type !== "json") {
+        const comparison = compareDataValues(type, av, bv);
+        if (comparison) return sign * comparison;
+      }
+      return position.get(a)! - position.get(b)!;
+    });
+  } else if (query.orderBy) {
     const { measureId, direction } = query.orderBy;
     const sign = direction === "desc" ? -1 : 1;
     const valueOf = new Map(

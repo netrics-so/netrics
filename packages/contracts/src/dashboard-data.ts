@@ -15,10 +15,15 @@ import {
   type ItemsWidgetBinding,
   type MeasureWidgetBinding,
   type ModelMeasureWidgetBinding,
+  ROWS_COLUMNS_MAX,
+  ROWS_LIMIT_DEFAULT,
+  ROWS_LIMIT_MAX,
+  type RowsWidgetBinding,
   type StateWidgetBinding,
   type TableMeasureWidgetBinding,
 } from "@netrics/domain";
 import { CUSTOM_API_IMAGE_NEWEST_MAX } from "./images.js";
+import { fieldFormatSchema } from "./field-format.js";
 import {
   dataExpressionSchema,
   dataSourceIdSchema,
@@ -488,12 +493,124 @@ export const stateWidgetDataSchema = z.object({
   freshness: widgetFreshnessSchema.optional(),
 });
 export type StateWidgetData = z.infer<typeof stateWidgetDataSchema>;
+/**
+ * A rows widget's binding (#948, ADR 0032 §7): the rows of a table, or the
+ * distinct combinations of a published model's dimensions, as 1–8
+ * columns (a table's field ids or a model's dimension ids), sorted by one
+ * of them before the limit. Shared filters apply as on a measure widget,
+ * by the source's mappings. A field classified `personal` may be a column
+ * only with `allowPersonal` (the Studio's explicit confirmation; without
+ * it, `rows_personal_field_unconfirmed`).
+ */
+export const rowsWidgetBindingSchema: z.ZodType<RowsWidgetBinding> =
+  z.strictObject({
+    source: z.union([
+      z.strictObject({ modelId: z.uuid() }),
+      z.strictObject({
+        /** As a table-bound measure widget's (#947, ADR 0032 §2). */
+        table: z.strictObject({
+          ref: dataSourceIdSchema,
+          version: z.number().int().positive().optional(),
+        }),
+      }),
+    ]),
+    columns: z
+      .array(
+        z.strictObject({
+          id,
+          /** Shown instead of the field's or dimension's name. */
+          label: z.string().trim().min(1).max(60).optional(),
+          /** How the column's numbers are shown (#959). */
+          format: fieldFormatSchema.optional(),
+        }),
+      )
+      .min(1)
+      .max(ROWS_COLUMNS_MAX),
+    /** Before the limit; rows without a value come last. */
+    sort: z.strictObject({
+      columnId: id,
+      direction: z.enum(["asc", "desc"]),
+    }),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(ROWS_LIMIT_MAX)
+      .default(ROWS_LIMIT_DEFAULT),
+    filter: dataExpressionSchema.optional(),
+    exclusions: z.array(dashboardFilterExclusionSchema).max(30).default([]),
+    /**
+     * The Studio's explicit confirmation that personal fields (ADR 0026
+     * §1) are shown on screens (ADR 0032 §7).
+     */
+    allowPersonal: z.boolean().optional(),
+    /**
+     * A table source: the types of the fields the binding reads, as saved
+     * (set by the server), as a table-bound measure widget's
+     * (`table_field_changed`).
+     */
+    fieldTypes: z
+      .record(id, z.enum(DATA_TYPES))
+      .refine(
+        (types) => Object.keys(types).length <= TABLE_BINDING_FIELDS_MAX,
+        { message: `at most ${TABLE_BINDING_FIELDS_MAX} fields` },
+      )
+      .meta({ maxProperties: TABLE_BINDING_FIELDS_MAX })
+      .optional(),
+  });
+/** Nothing yet: the binding says what a rows widget shows (#948). */
+export const rowsWidgetOptionsSchema = z.object({});
+export type RowsWidgetOptions = z.infer<typeof rowsWidgetOptionsSchema>;
+/** A rows widget's column as its data names it (#948). */
+export const rowsWidgetColumnSchema = z.object({
+  id,
+  /** The column's label, else its field's or dimension's name. */
+  name: z.string(),
+  type: z.enum(DATA_TYPES),
+  /** The column's format, else its field's; null: by the cells' type. */
+  format: fieldFormatSchema.nullable(),
+});
+/**
+ * One row of a rows widget (#948): per column id, a measure cell (its
+ * value as grouped, text cut at 200 characters, an amount with its unit
+ * and currency), so clients format it with the shared formatter.
+ */
+export const rowsWidgetRowSchema = z.object({
+  cells: z.record(id, modelMeasureCellSchema),
+});
+export const rowsWidgetDataSchema = z.object({
+  widgetId: z.uuid(),
+  /**
+   * "outage": the query failed (`error` says why); a table source has no
+   * last valid result to fall back on (ADR 0032 §6). "stale": a model's
+   * last valid snapshot, or a source is overdue.
+   */
+  status: z.enum(["ok", "no_data", "stale", "outage"]),
+  columns: z.array(rowsWidgetColumnSchema).max(ROWS_COLUMNS_MAX),
+  /** In the binding's sort, at most its limit. */
+  rows: z.array(rowsWidgetRowSchema).max(ROWS_LIMIT_MAX),
+  /** Every matching row (or combination), also those beyond the limit. */
+  totalRows: z.number().int().min(0),
+  /**
+   * The rows are distinct combinations of the columns' values, not the
+   * table's rows: a model, or a table without keys that fit (the Studio
+   * says so).
+   */
+  distinct: z.boolean(),
+  error: z.string().nullable(),
+  exclusions: z.array(dashboardFilterExclusionSchema),
+  /** ADR 0025: through the source's datasets; absent without freshness. */
+  freshness: widgetFreshnessSchema.optional(),
+});
+export type RowsWidgetData = z.infer<typeof rowsWidgetDataSchema>;
 export const dashboardDataResponseSchema = z.object({
   widgets: z.array(dashboardWidgetDataSchema),
   /** Latest-items widgets' data (#810). */
   items: z.array(itemsWidgetDataSchema).max(48).default([]),
   /** State widgets' data (#875). */
   states: z.array(stateWidgetDataSchema).max(48).default([]),
+  /** Rows widgets' data (#948). */
+  rows: z.array(rowsWidgetDataSchema).max(48).default([]),
   values: dashboardFilterValuesSchema,
 });
 export const publishedModelCatalogSchema = z.object({
@@ -547,6 +664,18 @@ export const dashboardMeasurePreviewSchema = z.strictObject({
         id: z.uuid(),
         binding: stateWidgetBindingSchema,
         options: stateWidgetOptionsSchema,
+        scope: slideFilterScopeSchema.optional(),
+      }),
+    )
+    .max(48)
+    .default([]),
+  /** Unsaved rows widgets (#948). */
+  rows: z
+    .array(
+      z.strictObject({
+        id: z.uuid(),
+        binding: rowsWidgetBindingSchema,
+        options: rowsWidgetOptionsSchema.prefault({}),
         scope: slideFilterScopeSchema.optional(),
       }),
     )

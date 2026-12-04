@@ -11,6 +11,7 @@ import {
   validateDashboardMeasure,
   safeDataError,
   pinnedTableVersion,
+  boundTable,
 } from "./data.js";
 const versionOf = (version: number | undefined) =>
   version === undefined ? {} : { version };
@@ -26,6 +27,8 @@ import {
   itemsWidgetOptionsSchema,
   stateWidgetBindingSchema,
   stateWidgetOptionsSchema,
+  rowsWidgetBindingSchema,
+  rowsWidgetOptionsSchema,
   measureWidgetBindingSchema,
   measureWidgetOptionsSchema,
   compareMeasureBindingSchema,
@@ -124,6 +127,7 @@ import {
 import { compareBindingProblem } from "./compare-measure.js";
 import { validateDashboardItems } from "./items.js";
 import { validateDashboardState } from "./state.js";
+import { validateDashboardRows } from "./rows.js";
 import { presentSummaries } from "./summaries.js";
 import { copyLayouts, rebaseSlides, resolveSlideLayouts } from "./layouts.js";
 import {
@@ -420,6 +424,13 @@ export async function presentDashboard(
         type: "state",
         binding: stateWidgetBindingSchema.parse(widget.modelBinding),
         options: stateWidgetOptionsSchema.parse(widget.options),
+      };
+    if (widget.type === "rows")
+      return {
+        ...base,
+        type: "rows",
+        binding: rowsWidgetBindingSchema.parse(widget.modelBinding),
+        options: rowsWidgetOptionsSchema.parse(widget.options),
       };
     if (isDataRow(widget)) {
       const denominator = denominatorOf(widget);
@@ -761,6 +772,21 @@ async function validateWidget(
       // A table-bound measure widget (#947) has no model.
       modelId: "modelId" in widget.binding ? widget.binding.modelId : null,
       modelBinding: widget.binding,
+      options: widget.options,
+    });
+  }
+  if (widget.type === "rows") {
+    // A rows widget (#948) names its model, or a table in its source.
+    const { source } = widget.binding;
+    return ok({
+      ...base,
+      ...EMPTY_WIDGET_DATA,
+      modelId: "modelId" in source ? source.modelId : null,
+      // A model source records no field types: only a table's are saved.
+      modelBinding:
+        "modelId" in source
+          ? (({ fieldTypes: _types, ...rest }) => rest)(widget.binding)
+          : widget.binding,
       options: widget.options,
     });
   }
@@ -1396,13 +1422,7 @@ async function validateDataBindings(
         filter.mappings.some((mapping) => "table" in mapping),
       ) ||
       slides.some((slide) =>
-        slide.widgets.some(
-          (widget) =>
-            widget.type === "measure" &&
-            typeof widget.modelBinding === "object" &&
-            widget.modelBinding !== null &&
-            "table" in widget.modelBinding,
-        ),
+        slide.widgets.some((widget) => boundTable(widget) !== undefined),
       )
     )
       await lockPreparationsForTables(tx);
@@ -1607,6 +1627,39 @@ async function validateDataBindings(
             binding,
             scope,
           );
+      } else if (widget.type === "rows") {
+        // A rows widget (#948): validated like a state widget, again
+        // whenever its binding, slide scope or a filter of its source
+        // changed; a table source is stored with its field types.
+        const binding = rowsWidgetBindingSchema.parse(widget.modelBinding);
+        const previous = widget.id ? storedWidgets.get(widget.id) : undefined;
+        const unchanged =
+          previous?.type === "rows" &&
+          JSON.stringify(
+            rowsWidgetBindingSchema.safeParse(previous.modelBinding).data,
+          ) === JSON.stringify(binding) &&
+          storedScopes.get(previous.id) === JSON.stringify(scope) &&
+          !changedFilters.some(
+            (filter) =>
+              !storedFilters.has(filter.id) ||
+              !ids.has(filter.id) ||
+              binding.exclusions.some(
+                (exclusion) => exclusion.filterId === filter.id,
+              ) ||
+              [filter, storedFilters.get(filter.id)!].some(
+                (version) =>
+                  filterMappingDimensions(version, binding.source).length > 0,
+              ),
+          );
+        if (!unchanged)
+          widget.modelBinding = await validateDashboardRows(
+            tx,
+            workspaceId,
+            filters,
+            binding,
+            scope,
+            inputs,
+          );
       } else if (dataWidgetCost(widget.type) > 0) {
         const exclusions = widget.filterExclusions ?? [];
         if (
@@ -1691,6 +1744,7 @@ function widgetInputOf(widget: DashboardWidgetRow): WidgetInput {
       | import("@netrics/domain").MeasureWidgetBinding
       | import("@netrics/domain").ItemsWidgetBinding
       | import("@netrics/domain").StateWidgetBinding
+      | import("@netrics/domain").RowsWidgetBinding
       | null,
     filterExclusions:
       widget.filterExclusions as import("@netrics/domain").DashboardFilterExclusion[],
@@ -1729,7 +1783,10 @@ function requestWidgetOf(value: unknown): unknown {
     title: v.title ?? null,
     filterExclusions: v.filterExclusions ?? [],
     options: v.options ?? {},
-    ...(type === "measure" || type === "items" || type === "state"
+    ...(type === "measure" ||
+    type === "items" ||
+    type === "state" ||
+    type === "rows"
       ? { binding: v.binding }
       : {}),
     ...(type === "compare"

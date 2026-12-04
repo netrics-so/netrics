@@ -386,7 +386,8 @@ describe("changing the type", () => {
       options: { size: "heading", align: "center" },
     };
     for (const from of [metricWidget, clockWidget, image, text]) {
-      for (const to of WIDGET_TYPES) {
+      // The rows widget's editor follows (#948, slice R2).
+      for (const to of WIDGET_TYPES.filter((type) => type !== "rows")) {
         const made = convertWidget(from, to, context);
         expect("widget" in made, `${from.type} → ${to}`).toBe(true);
         if ("widget" in made) {

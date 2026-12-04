@@ -44,6 +44,7 @@ import {
 } from "../dashboards/saved-widget.js";
 import { queryDashboardItems } from "../dashboards/items.js";
 import { queryDashboardState } from "../dashboards/state.js";
+import { queryDashboardRows } from "../dashboards/rows.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 
@@ -484,7 +485,24 @@ export function registerDashboardRoutes(
                     freshness,
                   ),
                 );
-              return { widgets, items, states, values: body.values };
+              // Rows widgets (#948).
+              const rows = [];
+              for (const widget of body.rows)
+                rows.push(
+                  await queryDashboardRows(
+                    tx,
+                    access.workspaceId,
+                    widget,
+                    body.filters,
+                    body.values,
+                    now,
+                    deps.policy ?? DEFAULT_DATA_POLICY,
+                    {},
+                    widget.scope,
+                    freshness,
+                  ),
+                );
+              return { widgets, items, states, rows, values: body.values };
             },
             { isolationLevel: "repeatable read" },
           );

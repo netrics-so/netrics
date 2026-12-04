@@ -773,6 +773,33 @@ filter's model dimension reads exactly that dataset and field (the
 published-models catalogue names them); any other filter is mapped to a
 field or excluded with a reason, as for models.
 
+### Rows widget
+
+A `rows` widget shows rows of a table or of a published model
+([#948](https://github.com/netrics-so/netrics/issues/948), ADR 0032 §7):
+`source` is `{ modelId }` or `{ table }` (as a table binding's), with one to
+eight `columns` (field or dimension ids, each with an optional label and
+format), a `sort` by one of them, a `limit` of 1–50 (default 10), a filter
+and exclusions. The query groups by the columns, the currency fields their
+amounts read, and the table's key fields when they fit within the engine's
+ten grouped fields, with a row count; it is ordered by the sort column
+(`ModelQuery.orderBy` accepts a dimension) before the limit. A connector
+dataset or manual table with its keys gives its rows; a model, a
+preparation's output or keys that do not fit give distinct combinations
+(`distinct: true` in the data, which the Studio says). Each cell is a
+measure cell (an amount with its unit and currency, text cut at 200
+characters), and `totalRows` counts every match. A table source records its
+field types on save (`table_field_changed`), as a table-bound measure
+widget. A field classified `personal` may be a column only with
+`allowPersonal: true`, the Studio's explicit confirmation; otherwise save and
+query answer `rows_personal_field_unconfirmed`. Classifications are read from
+the table's or model's schema, so they reach a preparation's output only
+where its fields carry them. A failed query is the error state (`outage`).
+Shared filters, slide scopes, fixed values and a screen's scope apply as for
+measure widgets; a viewer's filter values include what rows widgets can show.
+Screens get the widget only with `?features=rows`; others get a text asking
+to update netrics TV.
+
 Saving a compare widget as a reusable measure,
 advanced device-specific scope controls and remaining authoring/history work
 stay in [#443](https://github.com/netrics-so/netrics/issues/443) and the other

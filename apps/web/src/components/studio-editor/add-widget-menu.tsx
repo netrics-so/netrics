@@ -214,7 +214,8 @@ export function AddWidgetMenu({
       <span className="add-widget-label" aria-hidden="true">
         {t("add")}
       </span>
-      {WIDGET_TYPES.map((type) => {
+      {/* The rows widget's editor follows (#948, slice R2). */}
+      {WIDGET_TYPES.filter((type) => type !== "rows").map((type) => {
         const made = newWidget(type, {
           models,
           tables,

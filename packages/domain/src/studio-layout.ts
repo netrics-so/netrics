@@ -29,8 +29,13 @@ export type StudioWidgetType =
   | "review"
   | "measure"
   | "items"
-  | "state";
+  | "state"
+  | "rows";
 
+/**
+ * The types the layout vectors cover, which web and netrics TV share. The
+ * rows widget (#948) joins with its layout function and Swift port.
+ */
 export const STUDIO_WIDGET_TYPES: readonly StudioWidgetType[] = [
   "metric",
   "line",
@@ -113,6 +118,8 @@ export const STUDIO_MIN_WIDGET_SIZE: Readonly<
   items: { w: 3, h: 3 },
   // One item's state at value size, or two rows of a list (#875).
   state: { w: 3, h: 2 },
+  // A column head and a few rows, as a measure table (#948).
+  rows: { w: 4, h: 3 },
 };
 
 /** Widgets with a title and resource line (bound to a metric). */
@@ -597,6 +604,7 @@ export function widgetTypeScale(
         display: m.display * scale,
       };
     case "measure":
+    case "rows":
     case "table":
       return {
         any,

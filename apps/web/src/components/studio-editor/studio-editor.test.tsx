@@ -374,7 +374,8 @@ describe("inspector", () => {
 
 describe("add widget", () => {
   it("makes every type with defaults the API accepts", () => {
-    for (const type of WIDGET_TYPES) {
+    // The rows widget's editor follows (#948, slice R2).
+    for (const type of WIDGET_TYPES.filter((type) => type !== "rows")) {
       const made = newWidget(type, {
         models: [
           {

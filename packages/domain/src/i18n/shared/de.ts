@@ -17,6 +17,8 @@ export const sharedDe: Catalog<SharedMessages> = {
     "Aktualisiere netrics TV, um die neuesten Einträge zu sehen.",
   serviceStatus: "Status",
   stateNeedNewerApp: "Aktualisiere netrics TV, um den Status zu sehen.",
+  rows: "Zeilen",
+  rowsNeedNewerApp: "Aktualisiere netrics TV, um diese Zeilen zu sehen.",
   others: "Andere",
   sources: "Quellen",
   goal: "Ziel",

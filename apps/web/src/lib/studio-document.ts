@@ -374,6 +374,8 @@ export const DEFAULT_WIDGET_SIZE: Readonly<
   items: { w: 6, h: 4 },
   // A few rows of a list (#875).
   state: { w: 4, h: 4 },
+  // A column head and a few rows (#948).
+  rows: { w: 6, h: 4 },
 };
 
 /**

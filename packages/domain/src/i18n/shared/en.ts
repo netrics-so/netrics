@@ -31,6 +31,13 @@ export const sharedEn = {
    * (#875): an older netrics TV or kiosk.
    */
   stateNeedNewerApp: "Update netrics TV to show the status.",
+  /** A rows widget without a title (#948). */
+  rows: "Rows",
+  /**
+   * What a screen that does not know the rows widget shows in its place
+   * (#948): an older netrics TV or kiosk.
+   */
+  rowsNeedNewerApp: "Update netrics TV to show these rows.",
   /** A breakdown's remainder: the smaller groups added up. */
   others: "Others",
   /** A status board's default label (ADR 0019 section 7). */
