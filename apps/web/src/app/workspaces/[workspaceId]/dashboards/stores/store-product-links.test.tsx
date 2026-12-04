@@ -139,6 +139,27 @@ describe("linking the same product on the install page (#783)", () => {
     expect(fixed).toContain("This dashboard shows one app");
     expect(fixed).not.toContain("Link “Habit”");
   });
+
+  it("ticks no more suggestions than one link request takes", () => {
+    // 101 pairs of the same name in both stores.
+    const many: StoreTemplateProducts = {
+      ...products,
+      products: Array.from({ length: 101 }, (_, n) => [
+        product(`${APPLE}:${n}`, `App ${n}`, [
+          [APPLE, String(n), "app-store-connect"],
+        ]),
+        product(`${PLAY}:com.app${n}`, `App ${n}`, [
+          [PLAY, `com.app${n}`, "google-play"],
+        ]),
+      ]).flat(),
+    };
+    const html = render({ products: many });
+    expect(html).toContain('class="primary">Link 100 products</button>');
+    expect(html).toContain(
+      "101 suggestions: the first 100 are linked now, the others after.",
+    );
+    expect(html.match(/type="checkbox" checked=""/g)).toHaveLength(100);
+  });
 });
 
 describe("suggesting a website (#783)", () => {

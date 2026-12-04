@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   STORE_PRODUCT_ID_MAX,
   storeTemplateResultSchema,
@@ -13,6 +13,7 @@ import {
   resourceIsSelected,
   insertAuditEvent,
   listResourceIcons,
+  lockWorkspaceIngestion,
   resolveDataPolicy,
   resourceNameKey,
   schema,
@@ -437,13 +438,25 @@ export async function readStoreProducts(
         eq(schema.dataTemplateProducts.requestId, requestId),
       ),
     );
+  // The tables' rows with the snapshot they belong to (#783): a link made
+  // on what is shown names exactly these snapshots, whatever is committed
+  // between the reads.
+  const tables = sources?.tables
+    ? null
+    : await Promise.all(
+        [result.productDatasetId, result.mappingDatasetId].map((datasetId) =>
+          readManualTable(tx, workspaceId, datasetId, now, policy, true),
+        ),
+      );
   const {
     products: productRows,
     mapping: mappingRows,
     dataApps,
     proceeds,
   } = await readInstallData(tx, workspaceId, {
-    ...(sources?.tables ? { tables: sources.tables } : {}),
+    ...(sources?.tables
+      ? { tables: sources.tables }
+      : { tables: { products: tables![0]!.rows, mapping: tables![1]!.rows } }),
     productDatasetId: result.productDatasetId,
     mappingDatasetId: result.mappingDatasetId,
     connectionIds,
@@ -551,12 +564,8 @@ export async function readStoreProducts(
     }),
     websites,
     tables: {
-      products:
-        (await latestGeneration(tx, workspaceId, result.productDatasetId))
-          ?.id ?? null,
-      mapping:
-        (await latestGeneration(tx, workspaceId, result.mappingDatasetId))
-          ?.id ?? null,
+      products: tables?.[0]!.generationId ?? null,
+      mapping: tables?.[1]!.generationId ?? null,
     },
   };
 }
@@ -591,12 +600,18 @@ async function latestGeneration(
  * is refused (409 data_source_expired) rather than written back shorter,
  * as the reference-table editor does.
  */
-async function readManualTable(
+export async function readManualTable(
   tx: Transaction,
   workspaceId: string,
   datasetId: string,
   at: Date,
   policy: DataPolicy,
+  /**
+   * Read as the data loader does (#783): an expired snapshot reads as no
+   * rows and rows past retention are left out, never refused. For reading;
+   * an edit reads strictly.
+   */
+  partial = false,
 ) {
   const generation = await latestGeneration(tx, workspaceId, datasetId);
   const [version] = await tx
@@ -620,8 +635,14 @@ async function readManualTable(
       definition: sourceDatasetSchema.parse(version.definition),
       rows: [] as Record<string, unknown>[],
     };
-  if (generation.expiresAt && generation.expiresAt <= at)
-    reject("data_source_expired", 409);
+  if (generation.expiresAt && generation.expiresAt <= at) {
+    if (!partial) reject("data_source_expired", 409);
+    return {
+      generationId: generation.id,
+      definition: sourceDatasetSchema.parse(version.definition),
+      rows: [] as Record<string, unknown>[],
+    };
+  }
   if (exceedsDataPolicy(generation.rowCount, policy.queryRows))
     reject("data_source_row_limit", 413);
   const rows = await tx
@@ -629,7 +650,8 @@ async function readManualTable(
     .from(schema.dataRecords)
     .where(readableRecords(workspaceId, generation.id, at, policy))
     .orderBy(asc(schema.dataRecords.recordKey));
-  if (rows.length !== generation.rowCount) reject("data_source_expired", 409);
+  if (!partial && rows.length !== generation.rowCount)
+    reject("data_source_expired", 409);
   return {
     generationId: generation.id,
     definition: sourceDatasetSchema.parse(version.definition),
@@ -748,6 +770,10 @@ export function createStoreProductService(deps: {
           await tx.execute(
             sql`select pg_advisory_xact_lock(hashtext('netrics.store_template'),hashtext(${actor.workspaceId + ":" + requestId}))`,
           );
+          // The workspace ingestion lock every manual-table write takes
+          // (Data & measures included), before anything is read: no edit
+          // commits between the generation check and the write.
+          await lockWorkspaceIngestion(tx, actor.workspaceId);
           const current = await readStoreProducts(
             tx,
             actor.workspaceId,
@@ -765,7 +791,10 @@ export function createStoreProductService(deps: {
           // A dashboard fixed to one app filters by its product id, which
           // linking would change under it; installs made before versions
           // (no stored inputs) included.
-          if (completion.inputs.fixedProduct)
+          if (
+            completion.inputs.fixedProduct ||
+            (await liveDashboardFixed(tx, actor.workspaceId, requestId))
+          )
             reject("store_links_fixed_app", 409);
           const [install] = await tx
             .select({ result: schema.dataTemplateInstalls.result })
@@ -815,7 +844,7 @@ export function createStoreProductService(deps: {
               resolved,
             ),
           ]);
-          const change = applyLinks(products.rows, mapping.rows, input);
+          const change = applyLinks(products.rows, mapping.rows, input, known);
           if (!change.changed)
             // Already as asked: a repeated request.
             return readStoreProducts(
@@ -875,9 +904,10 @@ export function createStoreProductService(deps: {
           );
           const carried = input.link.flatMap((product) => {
             if (settingOf.has(product.productId)) return [];
-            const from = product.apps
-              .map((app) => settingOf.get(change.productBefore(appKeyOf(app))))
-              .find((row) => row !== undefined);
+            // The first app's product, defaults included (no row).
+            const from = settingOf.get(
+              change.productBefore(appKeyOf(product.apps[0]!)),
+            );
             return from
               ? [
                   {
@@ -1247,6 +1277,12 @@ export function applyLinks(
   productRows: readonly TableRow[],
   mappingRows: readonly TableRow[],
   input: Pick<StoreTemplateLinksRequest, "link" | "unlink">,
+  /**
+   * The app keys the owner reviewed (the install's in-scope apps): an
+   * unlink removes only their rows; a connection's rows outside it stay,
+   * and so does the Products row they still reference.
+   */
+  scope: ReadonlySet<string>,
 ): {
   changed: boolean;
   conflict: boolean;
@@ -1284,7 +1320,13 @@ export function applyLinks(
         [...productOf.values()].filter((id) => id === product.productId)
           .length === product.apps.length &&
         named.get(product.productId)?.product_name === product.name,
-    ) && input.unlink.every((id) => !before.has(id));
+    ) &&
+    input.unlink.every(
+      (id) =>
+        ![...productOf].some(
+          ([key, product]) => product === id && scope.has(key),
+        ),
+    );
   if (done)
     return {
       changed: false,
@@ -1297,7 +1339,13 @@ export function applyLinks(
     input.link.some(
       (product) =>
         before.has(product.productId) || named.has(product.productId),
-    ) || input.unlink.some((id) => !before.has(id));
+    ) ||
+    input.unlink.some(
+      (id) =>
+        ![...productOf].some(
+          ([key, product]) => product === id && scope.has(key),
+        ),
+    );
   const linked = new Map(
     input.link.flatMap((product) =>
       product.apps.map((app) => [appKeyOf(app), product.productId] as const),
@@ -1313,7 +1361,13 @@ export function applyLinks(
       if (!firstRow.has(key)) firstRow.set(key, row);
       continue;
     }
-    if (product !== null && unlinked.has(product)) continue;
+    if (
+      product !== null &&
+      unlinked.has(product) &&
+      key !== null &&
+      scope.has(key)
+    )
+      continue;
     mapping.push(row);
   }
   for (const [key, product] of linked)
@@ -1344,4 +1398,52 @@ export function applyLinks(
     mapping: same(mapping, mappingRows) ? mappingRows : mapping,
     productBefore,
   };
+}
+
+/**
+ * Whether the dashboard the install tracks (the one on the screens) filters
+ * to one product (#783): its app filter has a fixed value. A scope change to
+ * all apps clears the install's fixed product at once, while this dashboard
+ * keeps its filter until the updated copy is swapped in, and again after a
+ * swap back.
+ */
+async function liveDashboardFixed(
+  tx: Transaction,
+  workspaceId: string,
+  requestId: string,
+): Promise<boolean> {
+  const rows = await tx
+    .select({ dataFilters: schema.dashboards.dataFilters })
+    .from(schema.dataTemplateRecords)
+    .innerJoin(
+      schema.dashboards,
+      and(
+        eq(
+          schema.dashboards.workspaceId,
+          schema.dataTemplateRecords.workspaceId,
+        ),
+        eq(schema.dashboards.id, schema.dataTemplateRecords.recordId),
+      ),
+    )
+    .where(
+      and(
+        eq(schema.dataTemplateRecords.workspaceId, workspaceId),
+        eq(schema.dataTemplateRecords.requestId, requestId),
+        eq(schema.dataTemplateRecords.kind, "dashboard"),
+        isNull(schema.dataTemplateRecords.detachedAt),
+      ),
+    );
+  return rows.some((row) =>
+    (Array.isArray(row.dataFilters) ? row.dataFilters : []).some(
+      (filter: unknown) => {
+        const fixed = (filter as { id?: unknown; fixedValue?: unknown })
+          .fixedValue as { kind?: unknown; values?: unknown[] } | undefined;
+        return (
+          (filter as { id?: unknown }).id === "app" &&
+          fixed?.kind === "values" &&
+          (fixed.values?.length ?? 0) > 0
+        );
+      },
+    ),
+  );
 }

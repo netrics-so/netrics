@@ -104,7 +104,7 @@ import {
 } from "./store-template-service.js";
 import {
   missingIconSources,
-  readInstallData,
+  readManualTable,
   readStoreProducts,
 } from "./store-template-products.js";
 
@@ -1456,14 +1456,18 @@ export function createStoreTemplateUpdateService(deps: {
     const mapping = appScope
       ? await currentMapping(tx, workspaceId, requestId)
       : new Map<string, string>();
+    const fixedProduct = appScope
+      ? (mapping.get(appKeyOf(appScope)) ?? appKeyOf(appScope))
+      : null;
+    // An empty product id is valid in the tables, but a filter on it shows
+    // every app (#783): the app's product needs an id first.
+    if (fixedProduct === "") reject("store_product_id_empty", 400);
     return {
       ...base,
       connections: [...kept, ...added].sort((a, b) =>
         a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
       ),
-      fixedProduct: appScope
-        ? (mapping.get(appKeyOf(appScope)) ?? appKeyOf(appScope))
-        : null,
+      fixedProduct,
     };
   }
 
@@ -1488,15 +1492,16 @@ export function createStoreTemplateUpdateService(deps: {
       );
     const result = storeTemplateResultSchema.safeParse(install?.result);
     if (!result.success) return new Map();
-    const at = now();
-    const { mapping } = await readInstallData(tx, workspaceId, {
-      productDatasetId: result.data.productDatasetId,
-      mappingDatasetId: result.data.mappingDatasetId,
-      connectionIds: [],
-      since: at.toISOString().slice(0, 10),
-      now: at,
-      policy: (await resolveDataPolicy(tx, workspaceId, policy)).policy,
-    });
+    // The mapping table only, read as the preparations read it, under the
+    // workspace's own policy.
+    const { rows: mapping } = await readManualTable(
+      tx,
+      workspaceId,
+      result.data.mappingDatasetId,
+      now(),
+      (await resolveDataPolicy(tx, workspaceId, policy)).policy,
+      true,
+    );
     const products = new Map<string, string>();
     for (const row of mapping)
       if (
@@ -1586,11 +1591,17 @@ export function createStoreTemplateUpdateService(deps: {
           inputs.connections.some((c) => c.id === app.connectionId),
         ) ?? null;
     } else if (fixed) {
+      // An app key of a connection the install reads; any other id (a
+      // product the mapping no longer names) is no app (#783).
       const cut = fixed.indexOf(":");
-      appScope = {
-        connectionId: fixed.slice(0, cut),
-        appId: fixed.slice(cut + 1),
-      };
+      const connectionId = fixed.slice(0, cut),
+        appId = fixed.slice(cut + 1);
+      if (
+        cut > 0 &&
+        appId !== "" &&
+        inputs.connections.some((c) => c.id === connectionId)
+      )
+        appScope = { connectionId, appId };
     }
     return {
       connections: inputs.connections.map((connection) => connection.id).sort(),

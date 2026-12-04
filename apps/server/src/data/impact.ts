@@ -294,8 +294,8 @@ export function collectDataUsers(
  * What depends on several targets published in one step (#783), as one
  * impact: each dependent once, without the targets themselves (`own`, what
  * is being published), dashboards with their widgets merged. The target
- * named is a preparation one when there is one (its models may keep an
- * earlier version). Redact the result once, so hidden items count once.
+ * named is a model one when the batch publishes a model (its screens
+ * change at once), else a preparation one. Redact the result once.
  */
 export function mergeDataImpacts(
   impacts: readonly Collected[],
@@ -324,8 +324,11 @@ export function mergeDataImpacts(
   }
   const changed = impacts.flatMap((impact) => impact.changedMeasureIds ?? []);
   return {
+    // A preparation-only batch keeps its "until the model is published
+    // again" note; a batch that publishes a model changes its dashboards
+    // and screens at once, so it is named by a model (no such note).
     target: (
-      impacts.find((impact) => impact.target.kind === "preparation") ??
+      impacts.find((impact) => impact.target.kind !== "preparation") ??
       impacts[0]!
     ).target,
     preparations: unique(

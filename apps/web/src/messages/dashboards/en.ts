@@ -112,6 +112,10 @@ export const dashboardsEn = {
     unlinkNamed: "Unlink {name}",
     linksFixedApp:
       "This dashboard shows one app, so its product links stay as they are here. Edit them in the mapping table.",
+    linkTooManyApps:
+      "{count} apps with this name: link at most {max} at once in the mapping table.",
+    linksTooMany:
+      "{count} suggestions: the first {max} are linked now, the others after.",
     linksStale:
       "Someone changed these links meanwhile. They are shown as they are now; check them and link again.",
     linksApplying: "Linking waits while the app change is applied.",

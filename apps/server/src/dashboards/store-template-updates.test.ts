@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createDatabase,
   createRawSqlClient,
+  adminSetDataPolicy,
   createWorkspace,
   schema,
   withWorkspace,
@@ -19,6 +20,7 @@ import {
   storeTemplatePlanSchema,
   storeTemplateProductsSchema,
   storeTemplatePublishResultSchema,
+  storeTemplateScopeSchema,
   storeTemplateUpdateSchema,
   workspaceResponseSchema,
   type StoreTemplatePlan,
@@ -4426,5 +4428,130 @@ describe("#783 review round 1", { timeout: TIMEOUT_MS }, () => {
     ]).toContainEqual(
       (await updates().scope(actor(workspaceId), requestId)).appScope,
     );
+  });
+});
+
+describe("#783 review round 2", { timeout: TIMEOUT_MS }, () => {
+  /** Focus in both stores, installed for all apps, with table helpers. */
+  async function portfolio() {
+    const workspaceId = await createWorkspace(db, {
+      name: "Stores " + randomUUID().slice(0, 8),
+      ownerUserId: userId,
+    });
+    const [apple, play] = await Promise.all([
+      newConnection(workspaceId, "app-store-connect"),
+      newConnection(workspaceId, "google-play"),
+    ]);
+    const requestId = randomUUID();
+    const installed = await createStoreTemplateService({
+      db,
+      registry,
+      now: () => new Date(now),
+      template: storeTemplateV1,
+    }).install(actor(workspaceId), {
+      requestId,
+      name: "App portfolio",
+      connections: [apple!.id, play!.id],
+      groups: [],
+    });
+    const data = createDataService(db, () => new Date(now));
+    /** Rewrites a table with `change` applied to its rows. */
+    const edit = async (
+      datasetId: string,
+      change: (rows: Record<string, unknown>[]) => Record<string, unknown>[],
+    ) => {
+      const current = await data.readManual(actor(workspaceId), datasetId, {
+        offset: 0,
+        limit: 1000,
+      });
+      await data.saveManual(
+        actor(workspaceId),
+        {
+          definition: current.definition,
+          records: change(current.records.map((r) => r.values)).map(
+            (values) => ({ values }),
+          ),
+          generationId: current.generationId,
+        },
+        datasetId,
+      );
+    };
+    const focus = { connectionId: play!.id, appId: "y" };
+    const choice = {
+      connections: [apple!.id, play!.id].sort(),
+      appScope: focus,
+    };
+    const fixTo = async () => {
+      const plan = await updates().scopePlan(
+        actor(workspaceId),
+        requestId,
+        choice,
+      );
+      await updates().changeScope(actor(workspaceId), requestId, {
+        ...choice,
+        basis: plan.basis,
+        decisions: choices(plan, "template"),
+      });
+    };
+    return { workspaceId, requestId, installed, edit, focus, choice, fixTo };
+  }
+
+  it("refuses an app whose product has an empty id as the dashboard's app", async () => {
+    const t = await portfolio();
+    await t.edit(t.installed.mappingDatasetId, (rows) => [
+      ...rows,
+      { app_key: t.focus.connectionId + ":y", product_id: "" },
+    ]);
+    await expect(
+      updates().scopePlan(actor(t.workspaceId), t.requestId, t.choice),
+    ).rejects.toMatchObject({ code: "store_product_id_empty", status: 400 });
+  });
+
+  it("reads a fixed product the mapping no longer names as no app, never a broken one", async () => {
+    const t = await portfolio();
+    await t.edit(t.installed.mappingDatasetId, (rows) => [
+      ...rows,
+      { app_key: t.focus.connectionId + ":y", product_id: "focus" },
+    ]);
+    await t.fixTo();
+    const [install] =
+      await owner`select inputs from data_template_installs where request_id=${t.requestId}`;
+    expect(
+      (install!.inputs as { fixedProduct: string | null }).fixedProduct,
+    ).toBe("focus");
+    expect(
+      (await updates().scope(actor(t.workspaceId), t.requestId)).appScope,
+    ).toEqual(t.focus);
+    // The mapping row goes (edited in Data & measures).
+    await t.edit(t.installed.mappingDatasetId, () => []);
+    const scope = await updates().scope(actor(t.workspaceId), t.requestId);
+    expect(storeTemplateScopeSchema.parse(scope)).toEqual(scope);
+  });
+
+  it("reads the app's product from the mapping table alone", async () => {
+    const t = await portfolio();
+    const product = "product:" + randomUUID();
+    await t.edit(t.installed.mappingDatasetId, (rows) => [
+      ...rows,
+      { app_key: t.focus.connectionId + ":y", product_id: product },
+    ]);
+    await t.fixTo();
+    // The Products table grows past the workspace's row limit; the
+    // mapping (one row) does not.
+    await t.edit(t.installed.productDatasetId, (rows) => [
+      ...rows,
+      ...Array.from({ length: 5 }, (_, n) => ({
+        product_id: "product:extra" + n,
+        product_name: "Extra " + n,
+      })),
+    ]);
+    await adminSetDataPolicy(db, t.workspaceId, { queryRows: 3 });
+    try {
+      expect(
+        (await updates().scope(actor(t.workspaceId), t.requestId)).appScope,
+      ).toEqual(t.focus);
+    } finally {
+      await adminSetDataPolicy(db, t.workspaceId, {});
+    }
   });
 });

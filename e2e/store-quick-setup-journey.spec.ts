@@ -195,17 +195,34 @@ test("publishes every draft of an update in order in one step", async ({
   const versions = await page.locator(".store-update-versions").textContent();
   expect(versions).not.toMatch(/(\d+) → \1\b/);
 
-  // One confirmation for all drafts, then all of them, in order.
+  // One confirmation for all drafts, then all of them, in order. The copy
+  // that follows is refused here (once): the drafts still show as published.
+  const copyRoute = "**/dashboards/*/copy";
+  await page.route(copyRoute, (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "data_operation_failed" }),
+    }),
+  );
   await page.getByRole("button", { name: u.progress.publishAll }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   await dialog
     .getByRole("button", { name: data.impact.confirm, exact: true })
     .click();
+  const publishStep = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: u.steps.publish }) });
+  await expect(
+    publishStep.getByText(u.progress.published).first(),
+  ).toBeVisible();
+  await expect(page.getByText(u.progress.draft)).toHaveCount(0);
+  await page.unroute(copyRoute);
+  await page.getByRole("button", { name: u.progress.createCopy }).click();
   await expect(
     page.getByRole("status").filter({ hasText: u.done.copy }),
   ).toBeVisible();
-  await expect(page.getByText(u.progress.draft)).toHaveCount(0);
   expect(await publishedMeasureName(workspaceId, modelId)).not.toBe(
     OLD_MEASURE_NAME,
   );

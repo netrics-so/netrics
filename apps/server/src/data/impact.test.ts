@@ -448,7 +448,9 @@ describe("one impact for several drafts (#783)", () => {
       ],
       new Set([P, M1]),
     );
-    expect(merged.target).toEqual({ kind: "preparation", id: P });
+    // A model is published too: its screens change at once, no "only
+    // after the model is published again" note (preparation target).
+    expect(merged.target).toEqual({ kind: "model", id: M1 });
     expect(merged.models).toEqual([]);
     expect(merged.preparations).toEqual([{ id: Q, name: "Append" }]);
     expect(merged.dashboards).toEqual([

@@ -115,6 +115,10 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     unlinkNamed: "Verknüpfung von {name} lösen",
     linksFixedApp:
       "Dieses Dashboard zeigt eine App, daher bleiben seine Produkt-Verknüpfungen hier, wie sie sind. Bearbeite sie in der Zuordnungstabelle.",
+    linkTooManyApps:
+      "{count} Apps mit diesem Namen: höchstens {max} auf einmal, in der Zuordnungstabelle.",
+    linksTooMany:
+      "{count} Vorschläge: Die ersten {max} werden jetzt verknüpft, die übrigen danach.",
     linksStale:
       "Jemand hat diese Verknüpfungen inzwischen geändert. Sie werden jetzt so angezeigt, wie sie sind; prüfe sie und verknüpfe erneut.",
     linksApplying:

@@ -279,6 +279,12 @@ export function StoreUpdateReview({
       return;
     }
     setPending(null);
+    // What was published shows at once, whatever follows (a copy refused).
+    setInstall((current) => ({
+      ...current,
+      openUpdate: result.update,
+      lastUpdate: result.update,
+    }));
     if (result.failed) {
       setPublishFailure(result.failed);
       await reloadInstall().catch(() => {});

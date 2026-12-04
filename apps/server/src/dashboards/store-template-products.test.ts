@@ -23,6 +23,7 @@ import { createDataService } from "../data/service.js";
 import { createStoreTemplateService } from "./store-template-service.js";
 import { storeTemplateV1, storeTemplateV3 } from "./store-template.js";
 import { createStoreProductService } from "./store-template-products.js";
+import { createStoreTemplateUpdateService } from "./store-template-updates.js";
 import { apple, google, now } from "./test-helpers.js";
 
 // Product identity of a store-template install (#708): icon, paid or free
@@ -1146,3 +1147,253 @@ describe("linking apps into products (#783)", { timeout: 20_000 }, () => {
     ).rejects.toMatchObject({ code: "store_product_unknown", status: 400 });
   });
 });
+
+describe(
+  "linking apps into products, round 2 (#783)",
+  { timeout: 30_000 },
+  () => {
+    /** A small install: Focus in both stores, Notes on Play (as above). */
+    async function small(options: { appScope?: boolean } = {}) {
+      const workspace = await createWorkspace(db, {
+        name: "Links " + randomUUID().slice(0, 8),
+        ownerUserId: userId,
+      });
+      const ios = randomUUID(),
+        play = randomUUID();
+      for (const [id, connector] of [
+        [ios, "app-store-connect"],
+        [play, "google-play"],
+      ] as const)
+        await owner`insert into connections(id,workspace_id,connector_id,name,setup_pending)
+        values (${id},${workspace},${connector},${connector},false)`;
+      for (const [connectionId, id, name] of [
+        [ios, "1", "Focus"],
+        [play, "com.focus", "Focus"],
+        [play, "com.notes", "Notes"],
+      ] as const)
+        await owner`insert into connection_resources
+          (connection_id, workspace_id, resource_id, name, kind)
+        values (${connectionId}, ${workspace}, ${id}, ${name}, 'app')`;
+      const request = randomUUID();
+      const by = {
+        workspaceId: workspace,
+        callerId: userId,
+        locale: "en" as const,
+      };
+      const installed = await createStoreTemplateService({
+        db,
+        registry,
+        now: () => new Date(now),
+        template: storeTemplateV3,
+      }).install(by, {
+        requestId: request,
+        name: "App portfolio",
+        connections: [ios, play],
+        groups: [],
+        ...(options.appScope
+          ? { appScope: { connectionId: play, appId: "com.focus" } }
+          : {}),
+      });
+      const service = createStoreProductService({
+        db,
+        now: () => new Date(now),
+      });
+      const data = createDataService(db, () => new Date(now));
+      const table = async (datasetId: string) =>
+        (
+          await data.readManual(by, datasetId, { offset: 0, limit: 1000 })
+        ).records.map((record) => record.values);
+      const addRows = async (
+        datasetId: string,
+        rows: Record<string, unknown>[],
+      ) => {
+        const current = await data.readManual(by, datasetId, {
+          offset: 0,
+          limit: 1000,
+        });
+        await data.saveManual(
+          by,
+          {
+            definition: current.definition,
+            records: [
+              ...current.records.map((record) => record.values),
+              ...rows,
+            ].map((values) => ({ values })),
+            generationId: current.generationId,
+          },
+          datasetId,
+        );
+      };
+      const focus = (productId = "product:" + randomUUID()) => ({
+        productId,
+        name: "Focus",
+        apps: [
+          { connectionId: ios, appId: "1" },
+          { connectionId: play, appId: "com.focus" },
+        ],
+      });
+      return {
+        by,
+        request,
+        ios,
+        play,
+        installed,
+        service,
+        table,
+        addRows,
+        focus,
+      };
+    }
+
+    it("waits for a manual edit in progress, then refuses the change made before it", async () => {
+      const t = await small();
+      const reviewed = await t.service.read(t.by, t.request);
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      let edited!: () => void;
+      const editing = new Promise<void>((resolve) => (edited = resolve));
+      // A Data & measures edit of the mapping, written but not committed yet.
+      const edit = withWorkspace(
+        db,
+        { workspaceId: t.by.workspaceId },
+        async (tx) => {
+          const data = createDataService(
+            tx,
+            () => new Date(now),
+            undefined,
+            undefined,
+            {
+              batch: true,
+            },
+          );
+          const current = await data.readManual(
+            t.by,
+            t.installed.mappingDatasetId,
+            {
+              offset: 0,
+              limit: 1000,
+            },
+          );
+          await data.saveManual(
+            t.by,
+            {
+              definition: current.definition,
+              records: [
+                ...current.records.map((record) => record.values),
+                { app_key: t.play + ":com.notes", product_id: "product:edit" },
+              ].map((values) => ({ values })),
+              generationId: current.generationId,
+            },
+            t.installed.mappingDatasetId,
+          );
+          edited();
+          await gate;
+        },
+      );
+      await editing;
+      const link = t.service
+        .link(t.by, t.request, {
+          tables: reviewed.tables,
+          link: [t.focus()],
+          unlink: [],
+        })
+        .catch((error: unknown) => error);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      release();
+      await edit;
+      expect(await link).toMatchObject({
+        code: "store_links_stale",
+        status: 409,
+      });
+      expect(await t.table(t.installed.mappingDatasetId)).toContainEqual({
+        app_key: t.play + ":com.notes",
+        product_id: "product:edit",
+      });
+    });
+
+    it("unlinks only the reviewed apps, keeping other connections' rows", async () => {
+      const t = await small();
+      const group = "product:" + randomUUID();
+      const outside = randomUUID() + ":gone.app";
+      let read = await t.service.read(t.by, t.request);
+      await t.service.link(t.by, t.request, {
+        tables: read.tables,
+        link: [t.focus(group)],
+        unlink: [],
+      });
+      // A connection the install no longer reads still maps an app to it.
+      await t.addRows(t.installed.mappingDatasetId, [
+        { app_key: outside, product_id: group },
+      ]);
+      read = await t.service.read(t.by, t.request);
+      await t.service.link(t.by, t.request, {
+        tables: read.tables,
+        link: [],
+        unlink: [group],
+      });
+      const mapping = await t.table(t.installed.mappingDatasetId);
+      expect(mapping).toEqual([{ app_key: outside, product_id: group }]);
+      // Still referenced: its name stays.
+      expect(await t.table(t.installed.productDatasetId)).toContainEqual({
+        product_id: group,
+        product_name: "Focus",
+      });
+    });
+
+    it("starts a new product with its first app's settings, defaults included", async () => {
+      const t = await small();
+      await t.service.update(t.by, t.request, {
+        products: [
+          { productId: t.play + ":com.focus", pricing: "paid", website: null },
+        ],
+      });
+      const read = await t.service.read(t.by, t.request);
+      // The first app (iOS Focus) has the defaults: they win.
+      const product = t.focus();
+      const linked = await t.service.link(t.by, t.request, {
+        tables: read.tables,
+        link: [product],
+        unlink: [],
+      });
+      expect(
+        linked.products.find((p) => p.productId === product.productId),
+      ).toMatchObject({ pricing: "auto" });
+    });
+
+    it("leaves the app alone while the dashboard on the screens is fixed to it", async () => {
+      const t = await small({ appScope: true });
+      // The apps change to all of them; the updated copy is not swapped in
+      // yet, so the dashboard on the screens still shows one app.
+      const updates = createStoreTemplateUpdateService({
+        db,
+        registry,
+        now: () => new Date(now),
+        template: storeTemplateV3,
+      });
+      const choice = { connections: [t.ios, t.play].sort(), appScope: null };
+      const plan = await updates.scopePlan(t.by, t.request, choice);
+      await updates.changeScope(t.by, t.request, {
+        ...choice,
+        basis: plan.basis,
+        decisions: plan.records
+          .flatMap((record) => record.items)
+          .filter(
+            (item) =>
+              item.outcome === "choose" || item.outcome === "propose_removal",
+          )
+          .map((item) => ({
+            ref: item.ref,
+            choice: item.outcome === "choose" ? "template" : "keep",
+          })),
+      });
+      const read = await t.service.read(t.by, t.request);
+      await expect(
+        t.service.link(t.by, t.request, {
+          tables: read.tables,
+          link: [t.focus()],
+          unlink: [],
+        }),
+      ).rejects.toMatchObject({ code: "store_links_fixed_app", status: 409 });
+    });
+  },
+);

@@ -15,6 +15,8 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { sameNameSuggestions } from "@/lib/product-links";
 
 type Product = StoreTemplateProducts["products"][number];
+/** Products per link request, and apps per product (its contract). */
+export const LINK_MAX = 100;
 type App = Product["apps"][number];
 const appKey = (app: Pick<App, "connectionId" | "appId">) =>
   app.connectionId + ":" + app.appId;
@@ -117,7 +119,14 @@ export function StoreProductLinks({
       }),
     locale,
   );
-  const chosen = suggestions.filter((group) => !skipped.has(group[0]!.key));
+  // A link request makes at most LINK_MAX products of at most LINK_MAX
+  // apps each: a larger group cannot be ticked, and past that many
+  // products the rest wait for the next link.
+  const wanted = suggestions.filter(
+    (group) => group.length <= LINK_MAX && !skipped.has(group[0]!.key),
+  );
+  const chosen = wanted.slice(0, LINK_MAX);
+  const chosenKeys = new Set(chosen.map((group) => group[0]!.key));
   const dataLink = (
     <p className="help">
       <Link href={`/workspaces/${workspaceId}/data`}>
@@ -201,12 +210,14 @@ export function StoreProductLinks({
         <fieldset className="stack" disabled={busy}>
           <legend>{t("linkSuggestions")}</legend>
           {suggestions.map((group) => {
-            const key = group[0]!.key;
+            const key = group[0]!.key,
+              tooLarge = group.length > LINK_MAX;
             return (
               <label className="checkbox-row" key={key}>
                 <input
                   type="checkbox"
-                  checked={!skipped.has(key)}
+                  checked={chosenKeys.has(key)}
+                  disabled={tooLarge}
                   onChange={(event) =>
                     setSkipped((current) => {
                       const next = new Set(current);
@@ -219,7 +230,12 @@ export function StoreProductLinks({
                 <span>
                   {t("suggestion", { name: group[0]!.name })}
                   <small className="help">
-                    {group.map((app) => store(app)).join(" · ")}
+                    {tooLarge
+                      ? t("linkTooManyApps", {
+                          count: group.length,
+                          max: LINK_MAX,
+                        })
+                      : group.map((app) => store(app)).join(" · ")}
                   </small>
                 </span>
               </label>
@@ -252,6 +268,11 @@ export function StoreProductLinks({
               : t("linkConfirm", { count: chosen.length })}
           </button>
         </div>
+      ) : null}
+      {wanted.length > LINK_MAX ? (
+        <p className="help">
+          {t("linksTooMany", { count: wanted.length, max: LINK_MAX })}
+        </p>
       ) : null}
       {blocked ? <p className="help">{blocked}</p> : null}
       {linked ? (
