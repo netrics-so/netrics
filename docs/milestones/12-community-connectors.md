@@ -6,6 +6,8 @@ An outside TypeScript developer can build a connector from a template, test it
 locally, submit it for review, and have an approved version appear in the
 marketplace and hosted connector bundle.
 
+GitHub milestone "12 Community connector system": #979–#982.
+
 ## Dependencies
 
 - Milestones 03, 05–08, 10 and the dataset capability from 11
