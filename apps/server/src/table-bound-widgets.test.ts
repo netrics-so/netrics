@@ -506,6 +506,14 @@ describe("table-bound measure widgets (#947)", () => {
       viewer,
     );
     expect(filtered.json()).toEqual(mapped.json());
+    // Searched in the widget's query (review of #1013).
+    const searched = await f.call(
+      "POST",
+      `/dashboards/${dashboardId}/filters/team/values`,
+      { search: "RE" },
+      viewer,
+    );
+    expect(searched.json()).toEqual({ values: ["red"], total: 1, offset: 0 });
     expect(
       (await values({ dashboardId, filterId: "unknown" })).statusCode,
     ).toBe(404);

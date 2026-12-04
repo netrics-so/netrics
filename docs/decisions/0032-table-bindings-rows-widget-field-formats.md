@@ -152,7 +152,14 @@ the filter bar has a table variant.
   values each widget's own saved query can show (its source and pinned
   version, its filter and period, its slide's scope and the dashboard's
   fixed values; every viewer choice open), grouped by the mapped dimension
-  or field.
+  or field. A model widget counts the rows of the datasets it reads (its
+  measures' facts, an items widget's images, a state widget's states)
+  through the model's relationships, in place of the model's measures, so
+  a value no row of those reaches is not offered. The saved binding is
+  checked against the current release or table first; a broken widget, or
+  one broken by another filter's changed type, offers nothing, while the
+  requested filter's own changed type is `dashboard_filter_type_changed`.
+  The search runs in each widget's query, before its 1,000-group limit.
 - Table-bound dashboards bypass the legacy payload cache like model-bound
   ones.
 - Storage: `dashboard_widgets_model_valid` allows a measure widget without

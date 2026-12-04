@@ -282,3 +282,317 @@ describe("viewers on a dashboard with a fixed scope (#1007)", () => {
     });
   });
 });
+
+// Review of #1013: what a widget counts and when a widget is left out.
+// Orders join customers: Alpine (EU) ordered on Nov 1 and Nov 9, Cascade
+// (US) on Nov 2; Baltic (EU) never ordered.
+describe("filter values from the widgets' own facts (review of #1013)", () => {
+  let ordersModel: string, otherModel: string, manyModel: string;
+
+  const field = (id: string, type: string) => ({
+    id,
+    name: id,
+    type,
+    nullable: id !== "id",
+    classification: "internal",
+  });
+  async function manual(
+    key: string,
+    fields: Array<[string, string]>,
+    rows: Array<Record<string, unknown>>,
+  ) {
+    const response = await f.call("POST", "/data/manual", {
+      definition: {
+        key,
+        name: key,
+        version: 1,
+        mode: "snapshot",
+        grain: `one ${key}`,
+        keyFields: ["id"],
+        fields: fields.map(([id, type]) => field(id, type)),
+      },
+      records: rows.map((values) => ({ values })),
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json().datasetId as string;
+  }
+  async function publish(name: string, definition: object) {
+    const model = await f.call("POST", "/data/models", { name, definition });
+    expect(model.statusCode, model.body).toBe(200);
+    const { id, version } = model.json().model;
+    const published = await f.call("POST", `/data/models/${id}/publish`, {
+      version,
+    });
+    expect(published.statusCode, published.body).toBe(200);
+    return id as string;
+  }
+  const count = (id: string, datasetId: string) => ({
+    id,
+    name: id,
+    kind: "aggregate",
+    datasetId,
+    aggregate: { id, name: id, op: "count" },
+  });
+  const customerFilter = (...modelIds: string[]) => ({
+    id: "customer",
+    name: "Customer",
+    type: "string",
+    mode: "values",
+    mappings: modelIds.map((modelId) => ({
+      modelId,
+      dimensionId: "customer",
+    })),
+    defaultValue: null,
+  });
+  const ordersWidget = (modelId: string, binding: object = {}) => ({
+    type: "measure",
+    x: 0,
+    y: 0,
+    w: 6,
+    h: 4,
+    binding: {
+      modelId,
+      measureIds: ["orders"],
+      groupBy: ["region"],
+      exclusions: [],
+      ...binding,
+    },
+    options: { view: "table", limit: 20 },
+  });
+  const values = async (dashboardId: string, body: object = {}) => {
+    const response = await filterValues(dashboardId, "customer", body);
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json().values as unknown[];
+  };
+
+  beforeAll(async () => {
+    const customers = await manual(
+      "customers",
+      [
+        ["id", "string"],
+        ["name", "string"],
+        ["region", "string"],
+      ],
+      [
+        { id: "c1", name: "Alpine", region: "EU" },
+        { id: "c2", name: "Baltic", region: "EU" },
+        { id: "c3", name: "Cascade", region: "US" },
+      ],
+    );
+    const orders = await manual(
+      "orders",
+      [
+        ["id", "string"],
+        ["customer", "string"],
+        ["day", "date"],
+      ],
+      [
+        { id: "o1", customer: "c1", day: "2026-11-01" },
+        { id: "o2", customer: "c3", day: "2026-11-02" },
+        { id: "o3", customer: "c1", day: "2026-11-09" },
+      ],
+    );
+    const definition = (measures: object[]) => ({
+      version: 1,
+      datasets: [orders, customers],
+      relationships: [
+        {
+          id: "customer",
+          from: { datasetId: orders, fieldId: "customer" },
+          to: { datasetId: customers, fieldId: "id" },
+          cardinality: "many_to_one",
+        },
+      ],
+      dimensions: [
+        {
+          id: "customer",
+          name: "Customer",
+          datasetId: customers,
+          fieldId: "name",
+        },
+        {
+          id: "region",
+          name: "Region",
+          datasetId: customers,
+          fieldId: "region",
+        },
+        {
+          id: "day",
+          name: "Day",
+          datasetId: orders,
+          fieldId: "day",
+          timeAlignment: "reporting_date",
+        },
+      ],
+      measures,
+    });
+    ordersModel = await publish(
+      "Orders",
+      definition([count("orders", orders)]),
+    );
+    // As many measures as a model may have (100).
+    otherModel = await publish(
+      "Orders, every measure",
+      definition([
+        count("orders", orders),
+        ...Array.from({ length: 99 }, (_, index) =>
+          count(`orders_${index}`, orders),
+        ),
+      ]),
+    );
+    const many = await manual(
+      "many_customers",
+      [
+        ["id", "string"],
+        ["name", "string"],
+      ],
+      Array.from({ length: 1005 }, (_, index) => ({
+        id: `m${index}`,
+        name: `n${String(index).padStart(4, "0")}`,
+      })),
+    );
+    manyModel = await publish("Many customers", {
+      version: 1,
+      datasets: [many],
+      relationships: [],
+      dimensions: [
+        { id: "customer", name: "Customer", datasetId: many, fieldId: "name" },
+      ],
+      measures: [count("orders", many)],
+    });
+  }, 120_000);
+
+  it("[P1] lists only customers the widget's orders reach, under a fixed order date", async () => {
+    const all = await save(
+      [{ widgets: [ordersWidget(ordersModel)] }],
+      [customerFilter(ordersModel)],
+    );
+    // Baltic has no orders: the widget never shows it.
+    expect(await values(all)).toEqual(["Alpine", "Cascade"]);
+    const dated = await save(
+      [{ widgets: [ordersWidget(ordersModel)] }],
+      [
+        customerFilter(ordersModel),
+        {
+          id: "day",
+          name: "Day",
+          type: "date",
+          mode: "range",
+          mappings: [{ modelId: ordersModel, dimensionId: "day" }],
+          defaultValue: null,
+          fixedValue: { kind: "range", from: "2026-11-02", to: "2026-11-03" },
+        },
+      ],
+    );
+    expect(await values(dated)).toEqual(["Cascade"]);
+  });
+
+  it("[P2] leaves out a widget its model no longer supports", async () => {
+    const id = await save(
+      [
+        {
+          widgets: [
+            ordersWidget(ordersModel, {
+              filter: {
+                kind: "call",
+                fn: "eq",
+                args: [
+                  { kind: "field", fieldId: "customer" },
+                  { kind: "literal", type: "string", value: "Alpine" },
+                ],
+              },
+            }),
+            { ...ordersWidget(ordersModel), x: 6 },
+          ],
+        },
+      ],
+      [customerFilter(ordersModel)],
+    );
+    expect(await values(id)).toEqual(["Alpine", "Cascade"]);
+    // The second widget groups by a dimension the model no longer has,
+    // then reads a measure it no longer has: it offers nothing.
+    await f.admin`
+      update dashboard_widgets
+      set model_binding = jsonb_set(model_binding, '{groupBy}', '["gone"]')
+      where dashboard_id = ${id} and x = 6`;
+    expect(await values(id)).toEqual(["Alpine"]);
+    await f.admin`
+      update dashboard_widgets
+      set model_binding = jsonb_set(
+        jsonb_set(model_binding, '{groupBy}', '["region"]'),
+        '{measureIds}', '["gone"]')
+      where dashboard_id = ${id} and x = 6`;
+    expect(await values(id)).toEqual(["Alpine"]);
+  });
+
+  it("[P3] searches past the first 1,000 values", async () => {
+    const id = await save(
+      [{ widgets: [ordersWidget(manyModel, { groupBy: [] })] }],
+      [customerFilter(manyModel)],
+    );
+    expect(await values(id, { search: "n1004" })).toEqual(["n1004"]);
+    const page = await filterValues(id, "customer", { search: "n100" });
+    expect(page.json()).toMatchObject({
+      values: ["n1000", "n1001", "n1002", "n1003", "n1004"],
+      total: 5,
+    });
+  });
+
+  it("[P4] reads a model that already has 100 measures", async () => {
+    const id = await save(
+      [{ widgets: [ordersWidget(otherModel)] }],
+      [customerFilter(otherModel)],
+    );
+    expect(await values(id)).toEqual(["Alpine", "Cascade"]);
+  });
+
+  it("[P5] leaves out only the widgets another filter's changed type breaks", async () => {
+    const id = await save(
+      [
+        {
+          widgets: [
+            ordersWidget(ordersModel),
+            {
+              ...ordersWidget(otherModel, {
+                filter: {
+                  kind: "call",
+                  fn: "eq",
+                  args: [
+                    { kind: "field", fieldId: "region" },
+                    { kind: "literal", type: "string", value: "US" },
+                  ],
+                },
+                exclusions: [{ filterId: "region", reason: "All regions" }],
+              }),
+              x: 6,
+            },
+          ],
+        },
+      ],
+      [
+        customerFilter(ordersModel, otherModel),
+        {
+          id: "region",
+          name: "Region",
+          type: "string",
+          mode: "values",
+          mappings: [{ modelId: ordersModel, dimensionId: "region" }],
+          defaultValue: null,
+        },
+      ],
+    );
+    // The region filter's type no longer matches the model it maps.
+    await f.admin`
+      update dashboards
+      set data_filters = jsonb_set(data_filters, '{1,type}', '"integer"')
+      where id = ${id}`;
+    // Only the widget on the other model still offers its customers.
+    expect(await values(id)).toEqual(["Cascade"]);
+    // The requested filter's own mapping: refused.
+    const region = await filterValues(id, "region");
+    expect(region.statusCode).toBe(400);
+    expect(region.json()).toMatchObject({
+      error: "dashboard_filter_type_changed",
+    });
+  });
+});
