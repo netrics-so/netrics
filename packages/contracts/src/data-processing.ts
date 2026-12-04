@@ -545,7 +545,17 @@ export const preparationPreviewResponseSchema = z.object({
     z.object({
       fields: z.array(dataFieldViewSchema),
       rows: z.array(z.record(z.string(), z.unknown())).max(100),
+      /** More rows follow the returned page. */
       truncated: z.boolean(),
+      /**
+       * Rows in the step's full result (#950); null while a source is still
+       * waiting for its first report. The whole result is computed within
+       * the workspace query limits anyway, so the count costs nothing more.
+       * Optional: an older server leaves it out.
+       */
+      rowCount: z.number().int().nonnegative().nullable().optional(),
+      /** The first returned row's position in the full result (#950). */
+      offset: z.number().int().nonnegative().optional(),
     }),
   ),
   warnings: dataWarningsSchema,
@@ -554,6 +564,17 @@ export const preparationPreviewResponseSchema = z.object({
 export const preparationPreviewRequestSchema = z.strictObject({
   graph: preparationGraphSchema,
   draft: draftContextSchema.optional(),
+  /**
+   * The page of the sample (#950): rows from `offset`, at most `limit`
+   * (default and maximum 100), of each output.
+   */
+  offset: z
+    .number()
+    .int()
+    .nonnegative()
+    .max(Number.MAX_SAFE_INTEGER)
+    .optional(),
+  limit: z.number().int().min(1).max(100).optional(),
 });
 
 export const manualDatasetPageInputSchema = z.strictObject({

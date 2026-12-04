@@ -2917,6 +2917,7 @@ export function createDataService(
       actor: DataActor,
       graph: PreparationGraph,
       draft?: DraftContext,
+      page: { offset?: number; limit?: number } = {},
     ) =>
       run(actor, async (tx, now) => {
         const row = draft
@@ -2945,14 +2946,21 @@ export function createDataService(
           }),
         );
         const pending = loader.warnings.has("data_source_pending");
+        // The graph ran on every row within the query limits (or failed
+        // with data_source_row_limit), so a page and the full count are
+        // slices of a result already in memory (#950).
+        const offset = page.offset ?? 0,
+          end = offset + Math.min(page.limit ?? 100, 100);
         return {
           outputs: Object.fromEntries(
             Object.entries(output.outputs).map(([id, table]) => [
               id,
               {
                 fields: table.fields,
-                rows: pending ? [] : table.rows.slice(0, 100),
-                truncated: !pending && table.rows.length > 100,
+                rows: pending ? [] : table.rows.slice(offset, end),
+                truncated: !pending && table.rows.length > end,
+                rowCount: pending ? null : table.rows.length,
+                offset,
               },
             ]),
           ),

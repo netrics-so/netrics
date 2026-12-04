@@ -28,6 +28,28 @@ describe("PreparationEditor", () => {
       );
     },
   );
+  it.each([
+    ["en", "Update preview automatically"],
+    ["de", "Vorschau automatisch aktualisieren"],
+  ] as const)(
+    "offers a switch for the automatic preview, on by default (%s) (#950)",
+    (locale, label) => {
+      const html = renderI18n(
+        <PreparationEditor
+          workspaceId="workspace"
+          sources={[]}
+          initial={null}
+          onSaved={() => {}}
+          onClose={() => {}}
+          onDirty={() => {}}
+        />,
+        locale,
+      );
+      expect(html).toContain(
+        `<label class="data-auto-preview"><input type="checkbox" checked=""/>${label}</label>`,
+      );
+    },
+  );
   it("serves its steps disabled until the first check returns (#729)", () => {
     // A click on the server markup before hydration, or while the first
     // check starts, would be lost: the steps take one only once it is done.

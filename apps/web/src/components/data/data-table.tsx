@@ -6,11 +6,17 @@ export function DataTable({
   fields,
   rows,
   loading = false,
+  refreshing = false,
   focusColumn,
 }: {
   fields: DataField[];
   rows: Array<Record<string, unknown>>;
   loading?: boolean;
+  /**
+   * A newer sample is on its way (#950): the rows stay, dimmed, instead of
+   * a loading line that would move them.
+   */
+  refreshing?: boolean;
   focusColumn?: string;
 }) {
   const t = useT("data"),
@@ -21,7 +27,12 @@ export function DataTable({
       focused.current?.scrollIntoView({ block: "nearest", inline: "end" });
   }, [focusColumn, fields]);
   return (
-    <div className="data-table-scroll" aria-busy={loading}>
+    <div
+      className={
+        refreshing ? "data-table-scroll data-refreshing" : "data-table-scroll"
+      }
+      aria-busy={loading || refreshing}
+    >
       {loading ? (
         <p role="status" className="data-loading">
           {t("loading")}

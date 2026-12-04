@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from "react";
 import {
   DATA_TYPES,
   DataProcessingError,
+  canonicalJson,
   parseDataFormula,
   formatDataFormula,
   type DataField,
@@ -24,6 +25,7 @@ import {
   suggestAppendColumnMapping,
   buildAppendStep,
   PreparationStepFailureShown,
+  stepDraft,
 } from "@/lib/preparation-editing";
 import {
   resolveExpressionDraft,
@@ -56,6 +58,7 @@ export function StepForm({
   draft,
   onApply,
   onCancel,
+  onDraft,
 }: {
   workspaceId: string;
   input: string;
@@ -67,6 +70,11 @@ export function StepForm({
   draft?: { id: string; version: number };
   onApply: (nodes: PreparationNode[]) => Promise<void>;
   onCancel: () => void;
+  /**
+   * The step as the form stands, whenever it changes (#950): the nodes it
+   * would apply, or null while it is incomplete or does not check here.
+   */
+  onDraft?: (nodes: PreparationNode[] | null) => void;
 }) {
   const t = useT("data"),
     opId = useId(),
@@ -339,139 +347,165 @@ export function StepForm({
       </>
     );
   }
+  // IDs a new step keeps while its form is open, so every draft of it (and
+  // the applied step) is the same step to the preview (#950).
+  const [newIds] = useState(() => ({
+    step: newDataId(),
+    field: newDataId(),
+    prefix: newDataId() + ".",
+  }));
+  /** The nodes the form describes; throws when they cannot be built. */
+  function buildStep(): PreparationNode[] {
+    const id = initial?.id ?? newIds.step;
+    const added: PreparationNode[] = [];
+    // A dataset chosen as an input becomes a source step, named after its
+    // slot so the draft stays the same step while the form is open.
+    const resolveInput = (choice: string, slot: string) => {
+      if (
+        choice.startsWith("step:") &&
+        inputNodes.some((node) => node.id === choice.slice(5))
+      )
+        return choice.slice(5);
+      if (
+        !choice.startsWith("dataset:") ||
+        !sources.some((source) => source.id === choice.slice(8))
+      )
+        throw new DataProcessingError("preparation_input_invalid");
+      const source: PreparationNode = {
+        id: `${newIds.step}.${slot}`,
+        type: "source",
+        datasetId: choice.slice(8),
+      };
+      added.push(source);
+      return source.id;
+    };
+    let node: PreparationNode;
+    if (operation === "source")
+      node = { id, type: "source", datasetId: sourceId };
+    else if (operation === "select")
+      node = { id, type: "select", input, fields: keys };
+    else if (operation === "rename") {
+      if (
+        new Set(renames.map((rename) => rename.fieldId)).size !== renames.length
+      )
+        throw new DataProcessingError("preparation_rename_invalid");
+      node = {
+        id,
+        type: "rename",
+        input,
+        names: Object.fromEntries(
+          renames.map(({ fieldId, name }) => [fieldId, name.trim()]),
+        ),
+      };
+    } else if (operation === "cast")
+      node = { id, type: "cast", input, fieldId, to: toType, onError };
+    else if (operation === "replace") {
+      const field = fields.find((field) => field.id === fieldId)!;
+      node = {
+        id,
+        type: "replace",
+        input,
+        fieldId,
+        from: fromNull ? null : enteredValue(field.type, from, false),
+        to: toNull ? null : enteredValue(field.type, to, false),
+      };
+    } else if (operation === "filter" || operation === "calculate") {
+      const expression = resolveExpressionDraft(
+        expressionDraft,
+        initialExpression,
+        operation === "filter" ? "condition" : "calculation",
+        fields,
+      );
+      // Applied unchanged, the step stays the stored object (same key
+      // order), so the editor sees no change.
+      const unchanged =
+        expression === initialExpression &&
+        (initial?.type === "filter" ||
+          (initial?.type === "calculate" && initial.name === name.trim())) &&
+        initial.input === input;
+      node = unchanged
+        ? initial
+        : operation === "filter"
+          ? { id, type: "filter", input, expression }
+          : {
+              id,
+              type: "calculate",
+              input,
+              fieldId:
+                initial?.type === "calculate" ? initial.fieldId : newIds.field,
+              name: name.trim(),
+              expression,
+            };
+    } else if (operation === "deduplicate")
+      node = { id, type: "deduplicate", input, keys, keep };
+    else if (operation === "group")
+      node = {
+        id,
+        type: "group",
+        input,
+        keys,
+        aggregates: aggregates.map((aggregate) => {
+          const text = aggregateFilters[aggregate.id] ?? "";
+          const original =
+            initial?.type === "group"
+              ? initial.aggregates.find((item) => item.id === aggregate.id)
+              : undefined;
+          const originalText = original?.filter
+            ? formatDataFormula(original.filter, fields)
+            : "";
+          return {
+            ...aggregate,
+            filter:
+              text === originalText
+                ? original?.filter
+                : text.trim()
+                  ? parseDataFormula(text, fields)
+                  : undefined,
+          };
+        }),
+      };
+    else if (operation === "append") {
+      node = buildAppendStep(
+        id,
+        appendInputs.map((choice, index) => ({
+          id: resolveInput(choice, `in${index}`),
+          ...(matchColumns ? { mapping: mappingFor(choice) } : {}),
+        })),
+      );
+    } else
+      node = {
+        id,
+        type: "join",
+        left: input,
+        right: resolveInput(other, "right"),
+        keys: joinKeys,
+        mode,
+        cardinality,
+        rightPrefix:
+          initial?.type === "join" ? initial.rightPrefix : newIds.prefix,
+        ...(namePrefix ? { rightNamePrefix: namePrefix } : {}),
+      };
+    return [...added, node];
+  }
+  // The draft for the automatic preview: built like the applied step and
+  // checked against the step contract, so a half-typed formula or an empty
+  // name previews nothing instead of failing on the server.
+  const draftNodes =
+    onDraft &&
+    !loadingOther &&
+    !(operation === "append" && matchColumns && loadingAppend)
+      ? stepDraft(buildStep)
+      : null;
+  const draftKey = draftNodes ? canonicalJson(draftNodes) : null;
+  useEffect(() => {
+    onDraft?.(draftKey ? (JSON.parse(draftKey) as PreparationNode[]) : null);
+    // Only a changed draft is reported; onDraft can change on every render.
+  }, [draftKey]);
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
     try {
-      const id = initial?.id ?? newDataId();
-      const added: PreparationNode[] = [];
-      const resolveInput = (choice: string) => {
-        if (
-          choice.startsWith("step:") &&
-          inputNodes.some((node) => node.id === choice.slice(5))
-        )
-          return choice.slice(5);
-        if (
-          !choice.startsWith("dataset:") ||
-          !sources.some((source) => source.id === choice.slice(8))
-        )
-          throw new DataProcessingError("preparation_input_invalid");
-        const source: PreparationNode = {
-          id: newDataId(),
-          type: "source",
-          datasetId: choice.slice(8),
-        };
-        added.push(source);
-        return source.id;
-      };
-      let node: PreparationNode;
-      if (operation === "source")
-        node = { id, type: "source", datasetId: sourceId };
-      else if (operation === "select")
-        node = { id, type: "select", input, fields: keys };
-      else if (operation === "rename") {
-        if (
-          new Set(renames.map((rename) => rename.fieldId)).size !==
-          renames.length
-        )
-          throw new DataProcessingError("preparation_rename_invalid");
-        node = {
-          id,
-          type: "rename",
-          input,
-          names: Object.fromEntries(
-            renames.map(({ fieldId, name }) => [fieldId, name.trim()]),
-          ),
-        };
-      } else if (operation === "cast")
-        node = { id, type: "cast", input, fieldId, to: toType, onError };
-      else if (operation === "replace") {
-        const field = fields.find((field) => field.id === fieldId)!;
-        node = {
-          id,
-          type: "replace",
-          input,
-          fieldId,
-          from: fromNull ? null : enteredValue(field.type, from, false),
-          to: toNull ? null : enteredValue(field.type, to, false),
-        };
-      } else if (operation === "filter" || operation === "calculate") {
-        const expression = resolveExpressionDraft(
-          expressionDraft,
-          initialExpression,
-          operation === "filter" ? "condition" : "calculation",
-          fields,
-        );
-        // Applied unchanged, the step stays the stored object (same key
-        // order), so the editor sees no change.
-        const unchanged =
-          expression === initialExpression &&
-          (initial?.type === "filter" ||
-            (initial?.type === "calculate" && initial.name === name.trim())) &&
-          initial.input === input;
-        node = unchanged
-          ? initial
-          : operation === "filter"
-            ? { id, type: "filter", input, expression }
-            : {
-                id,
-                type: "calculate",
-                input,
-                fieldId:
-                  initial?.type === "calculate" ? initial.fieldId : newDataId(),
-                name: name.trim(),
-                expression,
-              };
-      } else if (operation === "deduplicate")
-        node = { id, type: "deduplicate", input, keys, keep };
-      else if (operation === "group")
-        node = {
-          id,
-          type: "group",
-          input,
-          keys,
-          aggregates: aggregates.map((aggregate) => {
-            const text = aggregateFilters[aggregate.id] ?? "";
-            const original =
-              initial?.type === "group"
-                ? initial.aggregates.find((item) => item.id === aggregate.id)
-                : undefined;
-            const originalText = original?.filter
-              ? formatDataFormula(original.filter, fields)
-              : "";
-            return {
-              ...aggregate,
-              filter:
-                text === originalText
-                  ? original?.filter
-                  : text.trim()
-                    ? parseDataFormula(text, fields)
-                    : undefined,
-            };
-          }),
-        };
-      else if (operation === "append") {
-        node = buildAppendStep(
-          id,
-          appendInputs.map((choice) => ({
-            id: resolveInput(choice),
-            ...(matchColumns ? { mapping: mappingFor(choice) } : {}),
-          })),
-        );
-      } else
-        node = {
-          id,
-          type: "join",
-          left: input,
-          right: resolveInput(other),
-          keys: joinKeys,
-          mode,
-          cardinality,
-          rightPrefix:
-            initial?.type === "join" ? initial.rightPrefix : newDataId() + ".",
-          ...(namePrefix ? { rightNamePrefix: namePrefix } : {}),
-        };
-      await onApply([...added, node]);
+      await onApply(buildStep());
     } catch (failure) {
       if (failure instanceof PreparationStepFailureShown) {
         // The step list shows it on the failed step; mark the column here.

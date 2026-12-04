@@ -345,7 +345,10 @@ export function registerDataRoutes(
               reply,
             );
             if (!body) return;
-            return service.previewPreparation(a, body.graph, body.draft);
+            return service.previewPreparation(a, body.graph, body.draft, {
+              ...(body.offset === undefined ? {} : { offset: body.offset }),
+              ...(body.limit === undefined ? {} : { limit: body.limit }),
+            });
           }),
       );
       scope.get(

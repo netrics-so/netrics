@@ -9,6 +9,7 @@ import {
   dataErrorLocation,
   type DataErrorLocation,
 } from "./data-editing";
+import { preparationNodeSchema } from "@netrics/contracts";
 import { ApiError } from "./api";
 
 export type PreparationEditProblem =
@@ -448,4 +449,25 @@ export function buildAppendStep(
         }
       : {}),
   };
+}
+
+/**
+ * The step a form describes, for its automatic preview (#950): the nodes
+ * `build` returns when every one checks against the step contract, else
+ * null. A form that cannot build them yet (a half-typed formula, a missing
+ * column) or builds an invalid one (an empty name, no keys) previews
+ * nothing instead of asking the server.
+ */
+export function stepDraft(
+  build: () => PreparationNode[],
+): PreparationNode[] | null {
+  try {
+    const nodes = build();
+    return nodes.length &&
+      nodes.every((node) => preparationNodeSchema.safeParse(node).success)
+      ? nodes
+      : null;
+  } catch {
+    return null;
+  }
 }

@@ -547,6 +547,19 @@ Readable formulas and field insertion use the same typed expression tree as
 the API. Each step can be previewed independently of later steps; undo and
 unsaved-change protection keep draft changes recoverable during editing.
 
+[#950](https://github.com/netrics-so/netrics/issues/950): an open step form
+previews its step as it is edited, about half a second after the last change.
+A newer change aborts the request in flight and a late response is dropped;
+the shown sample stays, dimmed, until the newer one arrives. A step that does
+not check yet (a half-typed formula, an empty name) is not sent: the last
+sample stays with a note that the step is incomplete. A failing draft is
+marked on its step and column like a refused change. The switch beside
+**Preview** turns this off for heavy preparations; the browser remembers it.
+The sample shows the full result's row count and pages through it 100 rows at
+a time (`offset`/`limit` on `preparations/preview`, with `rowCount` per
+output). The step already runs on every row within the query limits, so the
+count and pages are slices of that result and add no server work.
+
 Model authoring includes dataset selection, directed relationships, shared
 dimensions, aggregate measures and formulas over measures. An unsaved
 definition can be previewed with grouping and a shared typed filter before
