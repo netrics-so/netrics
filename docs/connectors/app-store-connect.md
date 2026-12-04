@@ -457,11 +457,13 @@ reviews paused — upload a new reviews key".
   review off every widget.
 - The widget's data is **one review**, the newest that matches its options
   (one app or all, minimum stars, with text): in the screens' payload
-  without the review's id (screens cannot hide one), and for the Studio and
-  the signed-in TV mode from
-  `POST /v1/workspaces/:w/connections/:c/reviews/latest` (it needs the
-  right to view connections, like metric data), with the id that "Hide
-  this review" takes. With **Show author** off the nickname is left out on
+  without the review's id (screens cannot hide one), and with the id that
+  "Hide this review" takes for the Studio, from
+  `POST /v1/workspaces/:w/connections/:c/reviews/latest` (editors and up,
+  `data:explore`, like any metric's data), and for the dashboard page and
+  the signed-in TV mode, from the saved widget:
+  `GET /v1/workspaces/:w/dashboards/:d/widgets/:id/review` (every role,
+  #1015). With **Show author** off the nickname is left out on
   the server and reaches no client. Without a reviews key the widget says
   "App Store reviews paused — upload a new reviews key".
 - A review counts on the **Pacific Time** day of its creation date, like

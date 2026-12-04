@@ -228,7 +228,12 @@ export function useLiveTable(
   widget: TableWidget,
   env: StudioEnv,
 ): TableReadingProps {
-  const { data, error, loading } = useBreakdownData(env.workspaceId, widget);
+  const { data, error, loading } = useBreakdownData(
+    env.workspaceId,
+    widget,
+    undefined,
+    env.dashboardId,
+  );
   const locale = useLocale();
   const metric = env.metrics.get(metricKeyOf(widget));
   const unit = displayUnit(

@@ -694,9 +694,10 @@ and payloads keep their released schemas, so older and offline-cached screens
 read them unchanged.
 
 `dashboards/published-models` exposes the published measure/dimension catalog
-without raw source fields or drafts. `dashboards/data/preview` evaluates unsaved
-widget bindings against published models only, and `dashboards/:id/data`
-evaluates saved bindings. Workspace authorization and forced RLS apply to each
+without raw source fields or drafts (the Studio's: `data:preview`).
+`dashboards/data/preview` evaluates unsaved widget bindings against published
+models only, and `dashboards/:id/data` evaluates saved bindings: viewers read
+saved dashboards only (#1015, ADR 0022 "Authorization and visibility"). Workspace authorization and forced RLS apply to each
 path. One dashboard request uses a repeatable-read transaction, with individual
 widget failures isolated by savepoints. Reads write only caches (last-valid
 snapshots, prepared outputs); when concurrent reads of the same query race on

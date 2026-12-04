@@ -245,6 +245,7 @@ export async function buildApp(
     db,
     exchangeRates: config.exchangeRates,
     registry,
+    policy: config.dataPolicy,
     ...(deps.now ? { now: deps.now } : {}),
   });
   registerDashboardRoutes(app, {

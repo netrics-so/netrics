@@ -344,7 +344,13 @@ export function useLiveLine(
   widget: Extract<DataWidget, { type: "line" }>,
   env: StudioEnv,
 ): LineReadingProps {
-  const { data, error, loading } = useMetricData(env.workspaceId, widget);
+  const { data, error, loading } = useMetricData(
+    env.workspaceId,
+    widget,
+    undefined,
+    true,
+    env.dashboardId,
+  );
   const locale = useLocale();
   const metric = env.metrics.get(metricKeyOf(widget));
   const unit = displayUnit(

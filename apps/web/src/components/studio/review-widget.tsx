@@ -280,7 +280,12 @@ export function useLiveReview(
   widget: ReviewWidget,
   env: StudioEnv,
 ): ReviewReadingProps & { reviewId: string | null } {
-  const { data, error, loading } = useLatestReviewData(env.workspaceId, widget);
+  const { data, error, loading } = useLatestReviewData(
+    env.workspaceId,
+    widget,
+    undefined,
+    env.dashboardId,
+  );
   const locale = useLocale();
   const connection = env.connections[widget.connectionId];
   const live = liveDataState(

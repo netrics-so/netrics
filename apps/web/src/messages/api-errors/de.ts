@@ -132,6 +132,8 @@ export const apiErrorsDe: Catalog<typeof apiErrorsEn> = {
     studio_dashboard:
       "Dieses Dashboard enthält jetzt Folien oder Widgets, die der Kachel-Editor nicht beibehalten kann. Lade es neu, bevor du es bearbeitest.",
     dashboard_not_found: "Dieses Dashboard existiert nicht mehr.",
+    dashboard_widget_not_found:
+      "Dieses Widget ist nicht mehr auf dem Dashboard. Lade die Seite neu.",
     theme_not_found: "Dieses Design existiert nicht mehr.",
     review_not_found: "Diese Bewertung gibt es nicht mehr.",
     connection_not_found: "Diese Verbindung gibt es nicht mehr.",

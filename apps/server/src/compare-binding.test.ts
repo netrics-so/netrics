@@ -716,14 +716,48 @@ describe("bound compare widgets: saving and reading (#507)", () => {
     expect(reading!.numerator.label).toBe("Signups");
   }, 60_000);
 
-  it("is read by members who may query data, and by no one else", async () => {
+  it("reads a caller's own binding for members who may preview data only", async () => {
     const binding = bindingOf(await compile(SIGNUP_RATE));
     const widgets = [
       { id: uuid(99, 1), period: "last_7_days" as Period, measure: binding },
     ];
-    expect((await readInBrowser(widgets, viewer)).statusCode).toBe(200);
+    expect((await readInBrowser(widgets, owner)).statusCode).toBe(200);
+    // Viewers read saved dashboards only (#1015).
+    expect((await readInBrowser(widgets, viewer)).statusCode).toBe(403);
     expect((await readInBrowser(widgets, "")).statusCode).toBe(401);
     expect((await readInBrowser(widgets, stranger)).statusCode).toBe(404);
+  }, 60_000);
+
+  it("reads a saved widget's binding by its id, for viewers too (#1015)", async () => {
+    const binding = bindingOf(await compile(SIGNUP_RATE));
+    const saved = await saveDashboard([
+      compareInput(binding),
+      { ...compareInput(), x: 4 },
+    ]);
+    const dashboard = dashboardResponseSchema.parse(saved.json()).dashboard;
+    const [bound, unbound] = dashboard.slides[0]!.widgets;
+    const savedRead = (widgetId: string, cookie: string | undefined) =>
+      call(
+        "GET",
+        `/dashboards/${dashboard.id}/widgets/${widgetId}/compare`,
+        cookie,
+      );
+    const asOwner = await readInBrowser([
+      { id: bound!.id, period: "this_month", measure: binding },
+    ]);
+    for (const cookie of [viewer, owner]) {
+      const read = await savedRead(bound!.id, cookie);
+      expect(read.statusCode, read.body).toBe(200);
+      expect(compareMeasureReadingsResponseSchema.parse(read.json())).toEqual(
+        compareMeasureReadingsResponseSchema.parse(asOwner.json()),
+      );
+    }
+    // A compare widget of two metrics has no binding to read.
+    const none = await savedRead(unbound!.id, viewer);
+    expect(none.statusCode, none.body).toBe(404);
+    expect(none.json().error).toBe("dashboard_widget_not_found");
+    expect((await savedRead(bound!.id, "")).statusCode).toBe(401);
+    expect((await savedRead(bound!.id, stranger)).statusCode).toBe(404);
   }, 60_000);
 });
 

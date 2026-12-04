@@ -33,6 +33,7 @@ import { createCredentialKeyring, encryptCredentials } from "./credentials.js";
 import { createDeviceService } from "./devices/service.js";
 import { loadConfig } from "./env.js";
 import { capturingLogger } from "./oauth/test-provider.js";
+import { addMemberViaInvitation } from "./test-helpers.js";
 import {
   createTestDatabase,
   TEST_DATABASE_SETUP_TIMEOUT_MS,
@@ -653,5 +654,68 @@ describe("review widget freshness (ADR 0025, #704)", () => {
       (await latest(reviewsConnection, { resource: APP })).json(),
     );
     expect(none).not.toHaveProperty("freshness");
+  });
+});
+
+describe("viewers read saved review widgets only (#1015)", () => {
+  let viewer: string, editor: string;
+
+  beforeAll(async () => {
+    const member = async (role: "viewer" | "editor") => {
+      const email = `review-1015-${role}@example.com`;
+      const cookie = await signUp(email);
+      const added = await addMemberViaInvitation(
+        app,
+        db,
+        owner,
+        workspaceId,
+        email,
+        role,
+      );
+      expect(added.statusCode, added.body).toBe(200);
+      return cookie;
+    };
+    viewer = await member("viewer");
+    editor = await member("editor");
+  });
+
+  it("refuses a viewer any app's review, and answers editors", async () => {
+    const asViewer = await latest(reviewsConnection, {}, viewer);
+    expect(asViewer.statusCode, asViewer.body).toBe(403);
+    expect(errorResponseSchema.parse(asViewer.json()).error).toBe("forbidden");
+    expect((await latest(reviewsConnection, {}, editor)).statusCode).toBe(200);
+  });
+
+  it("reads a saved widget's review by its id, with its stored app and options", async () => {
+    const dashboard = parsed(
+      await create([
+        reviewWidget(
+          reviewsConnection,
+          { minRating: 1, requireText: true },
+          { dimensions: { resource: APP } },
+        ),
+      ]),
+    );
+    const widgetId = dashboard.slides[0]!.widgets[0]!.id;
+    const url = `/v1/workspaces/${workspaceId}/dashboards/${dashboard.id}/widgets/${widgetId}/review`;
+    for (const cookie of [viewer, editor, owner]) {
+      const response = await call("GET", url, cookie);
+      expect(response.statusCode, response.body).toBe(200);
+      // The widget's app's newest review, not the other app's newer one.
+      expect(latestReviewResponseSchema.parse(response.json()).review?.id).toBe(
+        "newest-two-stars",
+      );
+    }
+    // Not as another read, and not for a stranger.
+    expect(
+      (
+        await call(
+          "GET",
+          `/v1/workspaces/${workspaceId}/dashboards/${dashboard.id}/widgets/${widgetId}/metric`,
+          viewer,
+        )
+      ).statusCode,
+    ).toBe(404);
+    expect((await call("GET", url, stranger)).statusCode).toBe(404);
   });
 });

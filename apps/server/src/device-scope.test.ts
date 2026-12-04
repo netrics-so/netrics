@@ -806,7 +806,15 @@ describe("query paths: cross-workspace and device-scope isolation", () => {
       `${w()}/dashboards/${dashboardId}/filters/country/values`,
       {},
     ],
-    ["published models", "GET", `${w()}/dashboards/published-models`],
+    // The Studio's catalogue and any published measure: viewers read
+    // saved dashboards only (#1015).
+    [
+      "published models",
+      "GET",
+      `${w()}/dashboards/published-models`,
+      undefined,
+      () => editor,
+    ],
     [
       "model query",
       "POST",
@@ -815,6 +823,7 @@ describe("query paths: cross-workspace and device-scope isolation", () => {
         measureIds: ["income"],
         groupBy: ["country"],
       },
+      () => editor,
     ],
   ];
 
@@ -900,15 +909,16 @@ describe("query paths: cross-workspace and device-scope isolation", () => {
 
   it("binds paginated result sessions to their caller and workspace", async () => {
     const query = { measureIds: ["income"], groupBy: ["country"], limit: 1 };
+    // An editor's: viewers read saved dashboards only (#1015).
     const first = await call("POST", `${w()}/data/models/${modelId}/query`, {
-      cookie: viewer,
+      cookie: editor,
       payload: { ...query, pinPages: true },
     });
     expect(first.statusCode, first.body).toBe(200);
     const pageToken = first.json().nextPageToken as string;
     expect(pageToken).toBeTruthy();
     const next = await call("POST", `${w()}/data/models/${modelId}/query`, {
-      cookie: viewer,
+      cookie: editor,
       payload: { ...query, pageToken },
     });
     expect(next.statusCode, next.body).toBe(200);

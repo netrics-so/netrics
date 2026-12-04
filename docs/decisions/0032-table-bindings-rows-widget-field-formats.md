@@ -164,6 +164,14 @@ the filter bar has a table variant.
   table's schema) is `dashboard_filter_type_changed`. The search runs in
   each widget's query, by value and by a dimension's label, before its
   1,000-group limit.
+- The rest of the boundary (#1015, ADR 0022 "Authorization and
+  visibility"): viewers read only what saved dashboards show. The table
+  and field behind each published-model dimension are no longer withheld
+  per role: the whole catalogue (`dashboards/published-models`) needs
+  `data:preview`, since only the Studio reads it. A published model's own
+  query route (`data/models/:id/query`) and every connection metric and
+  review route need `data:explore`; saved connection, review and compare
+  widgets are read through `dashboards/:id/widgets/:widgetId/…`.
 - Table-bound dashboards bypass the legacy payload cache like model-bound
   ones.
 - Storage: `dashboard_widgets_model_valid` allows a measure widget without

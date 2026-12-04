@@ -338,13 +338,27 @@ export function useLiveCompare(
   };
   // Bound to measures (#507): those numbers only, never the metrics'.
   const bound = widget.measure !== undefined;
-  const measures = useCompareMeasureData(env.workspaceId, widget);
-  const a = useMetricData(env.workspaceId, widget, undefined, !bound);
+  // On a saved dashboard, by the widget's id (#1015).
+  const measures = useCompareMeasureData(
+    env.workspaceId,
+    widget,
+    undefined,
+    env.dashboardId,
+  );
+  const a = useMetricData(
+    env.workspaceId,
+    widget,
+    undefined,
+    !bound,
+    env.dashboardId,
+  );
   const b = useMetricData(
     env.workspaceId,
     denominatorWidget,
     undefined,
     !bound,
+    env.dashboardId,
+    "denominator",
   );
   // A reading over retained data is hidden once that data expired, also
   // when the page keeps its last good reading after failed polls.

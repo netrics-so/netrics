@@ -3,6 +3,17 @@ export const WORKSPACE_ROLES = ["owner", "admin", "editor", "viewer"] as const;
 
 export type WorkspaceRole = (typeof WORKSPACE_ROLES)[number];
 
+/**
+ * Reading data (ADR 0022 "Authorization and visibility", #1015):
+ * - `data:query`: what saved dashboards show, under their fixed values and
+ *   slide scopes (`dashboards/:id/data`, its filters' values and its saved
+ *   widgets' readings). Every role, viewers included.
+ * - `data:explore`: any published measure, connection metric or review
+ *   outside a saved dashboard (`data/models/:id/query`, `metrics/*`,
+ *   `connections/:id/reviews/latest`). Editors and up.
+ * - `data:preview`: unsaved bindings and raw values (previews, any
+ *   dimension's or table field's values, the published-model catalogue).
+ */
 export type WorkspaceAction =
   | "workspace:view"
   | "workspace:rename"
@@ -30,6 +41,7 @@ export type WorkspaceAction =
   | "data:edit"
   | "data:publish"
   | "data:query"
+  | "data:explore"
   | "data:delete";
 
 const ALL_ACTIONS: readonly WorkspaceAction[] = [
@@ -59,6 +71,7 @@ const ALL_ACTIONS: readonly WorkspaceAction[] = [
   "data:edit",
   "data:publish",
   "data:query",
+  "data:explore",
   "data:delete",
 ];
 
@@ -83,6 +96,7 @@ const ROLE_PERMISSIONS: Record<WorkspaceRole, ReadonlySet<WorkspaceAction>> = {
     "data:edit",
     "data:publish",
     "data:query",
+    "data:explore",
   ]),
   viewer: new Set([
     "workspace:view",

@@ -1621,7 +1621,67 @@ export async function deleteImage(
   }
 }
 
-/** One tile's numbers (browser; tiles refresh themselves). */
+/**
+ * A saved dashboard's widget (#1015): what the dashboard page and the
+ * signed-in TV mode read, for every role. The server runs the stored
+ * widget's query on its slide's scope; the browser names only the widget.
+ */
+export interface SavedWidgetRef {
+  dashboardId: string;
+  widgetId: string;
+}
+
+function savedWidgetPath(
+  workspaceId: string,
+  saved: SavedWidgetRef,
+  read: "metric" | "breakdown" | "review",
+): string {
+  return `/v1/workspaces/${workspaceId}/dashboards/${saved.dashboardId}/widgets/${saved.widgetId}/${read}`;
+}
+
+/** A saved metric, line or compare widget's metric (a compare's `side`). */
+export function readSavedWidgetMetric(
+  workspaceId: string,
+  saved: SavedWidgetRef,
+  side: "numerator" | "denominator" = "numerator",
+): Promise<MetricQueryResponse> {
+  return browserSend(
+    metricQueryResponseSchema,
+    "GET",
+    savedWidgetPath(workspaceId, saved, "metric") +
+      (side === "denominator" ? "?side=denominator" : ""),
+  );
+}
+
+/** A saved bar or table widget's groups. */
+export function readSavedWidgetBreakdown(
+  workspaceId: string,
+  saved: SavedWidgetRef,
+): Promise<MetricBreakdownResponse> {
+  return browserSend(
+    metricBreakdownResponseSchema,
+    "GET",
+    savedWidgetPath(workspaceId, saved, "breakdown"),
+  );
+}
+
+/** A saved latest-review widget's review. */
+export function readSavedWidgetReview(
+  workspaceId: string,
+  saved: SavedWidgetRef,
+): Promise<LatestReviewResponse> {
+  return browserSend(
+    latestReviewResponseSchema,
+    "GET",
+    savedWidgetPath(workspaceId, saved, "review"),
+  );
+}
+
+/**
+ * One tile's numbers (browser; tiles refresh themselves): any metric, so
+ * editors only (`data:explore`, #1015); dashboards read saved widgets
+ * through `readSavedWidgetMetric`.
+ */
 export function queryMetric(
   workspaceId: string,
   body: MetricQueryRequest,

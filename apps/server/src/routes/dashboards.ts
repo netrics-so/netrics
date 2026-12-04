@@ -37,6 +37,10 @@ import {
   publishedModels,
   safeDataError,
 } from "../dashboards/data.js";
+import {
+  findSavedWidget,
+  savedCompareRequest,
+} from "../dashboards/saved-widget.js";
 import { queryDashboardItems } from "../dashboards/items.js";
 import { queryDashboardState } from "../dashboards/state.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -80,6 +84,10 @@ export interface DashboardRouteDeps {
 }
 
 const dashboardParamsSchema = z.object({ dashboardId: z.uuid() });
+const savedWidgetParamsSchema = z.object({
+  dashboardId: z.uuid(),
+  widgetId: z.uuid(),
+});
 
 function unwrap<T>(result: Result<T>, reply: FastifyReply): T | null {
   if (!result.ok) {
@@ -338,20 +346,17 @@ export function registerDashboardRoutes(
           }),
         },
         async (request, reply) => {
-          const access = await authorize(request, reply, "data:query");
+          // The catalogue is what the Studio binds widgets to, with the
+          // table and field behind each dimension (#947 review): viewers
+          // read saved dashboards only and never ask for it (#1015).
+          const access = await authorize(request, reply, "data:preview");
           if (!access) return;
           const filter = projectFilterQuerySchema.safeParse(request.query);
           if (!filter.success) return sendError(reply, 400, "invalid_request");
           return withWorkspace(
             deps.db,
             { workspaceId: access.workspaceId, userId: access.callerId },
-            (tx) =>
-              publishedModels(tx, access.workspaceId, filter.data, {
-                // The table and field behind each dimension are editors'
-                // metadata (#947 review): viewers read saved dashboards
-                // only (#1015).
-                sources: can(access.role, "data:preview"),
-              }),
+            (tx) => publishedModels(tx, access.workspaceId, filter.data),
           );
         },
       );
@@ -495,7 +500,10 @@ export function registerDashboardRoutes(
           }),
         },
         async (request, reply) => {
-          const access = await authorize(request, reply, "data:query");
+          // Caller-supplied bindings, saved or not: any published measure
+          // (ADR 0022: preview permission; #1015). Viewers read a saved
+          // compare widget through dashboards/:id/widgets/:widgetId/compare.
+          const access = await authorize(request, reply, "data:preview");
           if (!access) return;
           const body = parseBody(compareMeasureQuerySchema, request, reply);
           if (!body) return;
@@ -534,6 +542,72 @@ export function registerDashboardRoutes(
             },
             { isolationLevel: "repeatable read" },
           );
+        },
+      );
+      scope.get(
+        "/workspaces/:workspaceId/dashboards/:dashboardId/widgets/:widgetId/compare",
+        {
+          schema: routeSchema({
+            summary:
+              "Read a saved compare widget bound to published measures, within the dashboard's scope",
+            tags: ["dashboards"],
+            response: compareMeasureReadingsResponseSchema,
+            errors: [400, 403, 404],
+          }),
+        },
+        async (request, reply) => {
+          // The saved binding only (#1015): what viewers read.
+          const access = await authorize(request, reply, "data:query");
+          if (!access) return;
+          const params = savedWidgetParamsSchema.safeParse(request.params);
+          if (!params.success)
+            return sendError(reply, 404, "dashboard_widget_not_found");
+          reply.header("cache-control", "no-store");
+          const result = await withWorkspace(
+            deps.db,
+            { workspaceId: access.workspaceId, userId: access.callerId },
+            async (tx) => {
+              const now = deps.now?.() ?? new Date();
+              const found = await findSavedWidget(
+                tx,
+                access.workspaceId,
+                params.data.dashboardId,
+                params.data.widgetId,
+                "compare",
+                { now: () => now, policy: deps.policy },
+              );
+              if (!found.ok) return found;
+              const widget = savedCompareRequest(found.widget);
+              if (!widget)
+                return {
+                  ok: false as const,
+                  status: 404 as const,
+                  error: "dashboard_widget_not_found",
+                };
+              const freshness = deps.registry
+                ? createFreshnessReader(
+                    access.workspaceId,
+                    deps.registry,
+                    access.locale,
+                  )
+                : undefined;
+              const reading = await readCompareMeasure(
+                tx,
+                access.workspaceId,
+                widget,
+                now,
+                {
+                  policy: deps.policy ?? DEFAULT_DATA_POLICY,
+                  locale: access.locale,
+                  ...(freshness ? { freshness } : {}),
+                },
+              );
+              return { ok: true as const, value: { widgets: [reading] } };
+            },
+            { isolationLevel: "repeatable read" },
+          );
+          if (!result.ok) return sendError(reply, result.status, result.error);
+          return result.value;
         },
       );
       scope.post(

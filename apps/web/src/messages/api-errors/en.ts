@@ -124,6 +124,8 @@ export const apiErrorsEn = {
     studio_dashboard:
       "This dashboard now has slides or widgets that the tile editor cannot keep. Reload it before editing.",
     dashboard_not_found: "This dashboard no longer exists.",
+    dashboard_widget_not_found:
+      "This widget is no longer on the dashboard. Reload the page.",
     theme_not_found: "That theme no longer exists.",
     goal_not_found: "That goal no longer exists.",
     review_not_found: "That review no longer exists.",

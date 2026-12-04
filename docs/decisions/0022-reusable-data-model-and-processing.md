@@ -209,6 +209,13 @@ filter. Show applicability in Studio and reject invalid published bindings.
 An explicit "all platforms" widget can ignore a permitted platform selection,
 but can never remove authorization or fixed screen constraints.
 
+A dashboard's fixed values and its slides' scopes are an access boundary
+for its viewers (#1015, owner decision 2026-12-06): a workspace viewer reads
+only what saved dashboards show, through routes that name the saved
+dashboard (and its widget) and evaluate the stored query on the server. The
+routes that take a caller's own binding or query need a stronger permission
+(see "Authorization and visibility").
+
 Interactive viewers may change allowed selections, reset them and drill from a
 chart selection into a dimension filter. Cross-widget interaction is limited
 to declared mappings; selecting a chart cannot create arbitrary joins. Kiosks
@@ -329,6 +336,54 @@ Source deletion/revocation policy invalidates affected releases/caches as
 appropriate; a disconnected source may retain authorized history under the
 documented retention policy, but removed access cannot be restored by rollback.
 Audit mapping changes, publication, template updates and replay operations.
+
+**Viewers read saved dashboards only** (#1007, #1015; owner decision
+2026-12-06). A workspace viewer reads only what saved dashboards show, and a
+dashboard's fixed values and slide scopes are an access boundary. Three
+permissions read data (`packages/domain/src/authorization.ts`):
+
+| Permission     | Roles                        | Reads                                                                                             |
+| -------------- | ---------------------------- | ------------------------------------------------------------------------------------------------- |
+| `data:query`   | owner, admin, editor, viewer | A saved dashboard's widgets and filters, under its fixed values and slide scopes                  |
+| `data:explore` | owner, admin, editor         | Any published measure, connection metric or app review, with the caller's own query               |
+| `data:preview` | owner, admin, editor         | Unsaved bindings and raw values: previews, any dimension's or table field's values, the catalogue |
+
+| Route                                                                                 | Before (#1013)                         | Now (#1015)                    |
+| ------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------ |
+| `POST dashboards/:id/data`, `POST dashboards/:id/filters/:filterId/values`            | `data:query`                           | `data:query` (unchanged)       |
+| `GET dashboards/:id/widgets/:widgetId/metric`, `…/breakdown`, `…/compare`, `…/review` | (new)                                  | `data:query`                   |
+| `POST data/models/:id/query`                                                          | `data:query`                           | `data:explore`                 |
+| `POST metrics/query`, `metrics/breakdown`, `metrics/currencies`, `metrics/resources`  | `connections:view`                     | `data:explore`                 |
+| `POST connections/:id/reviews/latest`                                                 | `connections:view`                     | `data:explore`                 |
+| `POST dashboards/data/compare`                                                        | `data:query`                           | `data:preview`                 |
+| `GET dashboards/published-models`                                                     | `data:query` (sources: `data:preview`) | `data:preview`                 |
+| `POST dashboards/data/preview`, dimension and table values                            | `data:preview`                         | `data:preview` (unchanged)     |
+| `GET metrics`, `GET currency-conversion`                                              | `connections:view`                     | `connections:view` (unchanged) |
+| `GET goals`, `GET goals/:id`                                                          | `dashboards:view`                      | unchanged, workspace-wide      |
+
+- **Saved widgets.** Connection widgets (metric, line, bar, table), latest
+  review widgets and compare widgets are read by the dashboard and the
+  widget's id (`dashboards/:id/widgets/:widgetId/<read>`): the server loads
+  the stored widget and runs its stored query on its slide as screens read
+  it (a widget that follows its slide's scope reads the app the scope
+  names, #707). A widget that cannot apply the dashboard's fixed value, or
+  a slide scope it neither follows nor was saved to exclude, is not read
+  (`dashboard_filter_not_applicable`), as a save already refuses it. The
+  dashboard page and the signed-in TV mode read every widget this way, for
+  every role; the Studio's unsaved widgets use the raw routes.
+- **Measure, items and state widgets** read through `dashboards/:id/data`
+  (#947 review, #1007), and a saved filter's choices through
+  `dashboards/:id/filters/:filterId/values`.
+- **Metadata stays readable**: the metric list (names and kinds the page
+  labels widgets with) and which currencies amounts convert into (the
+  deployment's exchange-rate setting) carry no workspace data. The
+  published-model catalogue is the Studio's and needs `data:preview`.
+- **Goals are workspace-wide by design**: every member reads every goal and
+  its progress (ADR 0019 section 4); a goal is a shared target, not a
+  dashboard's view. A goal widget shows its goal and is not scoped.
+- **Devices are unchanged**: screens and kiosks receive evaluated payloads
+  built from the saved dashboard and the screen's scope (#500), never raw
+  queries.
 
 ## Migration and compatibility
 
@@ -549,7 +604,10 @@ other reference) that its header shows instead of the dashboard's.
   (`slide_scope_resource_conflict`): it would show nothing. Values the
   scope cannot map (a product group, another dimension) leave the widget
   needing an exclusion, as before. Compare and goal widgets follow no slide
-  scope.
+  scope. Browsers read these widgets on a saved dashboard through
+  `dashboards/:id/widgets/:widgetId/…`, which applies the slide's scope on
+  the server (#1015); the web client's `scopedSlide` no longer decides
+  what they read.
 - **A screen's fixed scope wins.** It is conjoined with everything and never
   widened by a slide. A slide whose scope has nothing in common with the
   screen's scope for some filter (no common value, ranges that do not
