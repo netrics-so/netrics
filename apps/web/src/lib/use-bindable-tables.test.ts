@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ProjectFilterQuery } from "@netrics/contracts";
 import type { DataSource } from "./data-api";
 import { loadBindableTables } from "./use-bindable-tables";
-import { mergeVersions } from "./use-preparation-versions";
+import { mergeVersions, pinStatus } from "./use-preparation-versions";
 
 const source = (
   id: string,
@@ -72,5 +72,32 @@ describe("a preparation's versions, page by page (review of #1014)", () => {
         [version(29), version(5), version(28)],
       ).map((entry) => entry.version),
     ).toEqual([30, 29, 28, 5]);
+  });
+});
+
+describe("a pinned version's status (review 2 of #1014)", () => {
+  const version = (n: number) => ({
+    version: n,
+    createdAt: "2026-12-01T00:00:00.000Z",
+    active: false,
+  });
+  const at = (overrides: Partial<Parameters<typeof pinStatus>[0]>) =>
+    pinStatus({
+      pinned: 1,
+      versions: [version(2)],
+      next: null,
+      failed: false,
+      ...overrides,
+    });
+  it("tells an unresolved pin apart from no pin", () => {
+    expect(at({ pinned: undefined })).toBe("none");
+    expect(at({ versions: null })).toBe("loading");
+    // Older pages remain: the pinned version is read on its own.
+    expect(at({ next: 2 })).toBe("loading");
+    expect(at({ next: 2, pinFailed: 1 })).toBe("failed");
+    expect(at({ failed: true })).toBe("failed");
+    // Every page read, and it is not there.
+    expect(at({})).toBe("failed");
+    expect(at({ versions: [version(1)] })).toBe("ready");
   });
 });

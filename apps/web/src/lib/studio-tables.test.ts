@@ -17,6 +17,8 @@ import {
   optionsForTable,
   tableAtVersion,
   tableFormulaRefs,
+  tableGroupByForView,
+  tableOffersLine,
   tableWidgetPatch,
   withFieldTypesAfterEdit,
   type BindableTable,
@@ -463,5 +465,30 @@ describe("review of #1014", () => {
     ]);
     expect(listed.map((table) => table.id)).toEqual([DATASET, gone]);
     expect(listed[1]).toEqual({ id: gone, name: gone, fields: [] });
+  });
+});
+
+describe("review 2 of #1014", () => {
+  it("a line chart keeps a date it groups by, else takes the first date", () => {
+    expect(
+      tableGroupByForView("line", ["country", "placed_at"], orders),
+    ).toEqual(["placed_at"]);
+    // Grouped by text only: the table's first date or timestamp.
+    expect(tableGroupByForView("line", ["country"], orders)).toEqual([
+      "ordered_on",
+    ]);
+    const undated = {
+      fields: orders.fields.filter(
+        (field) => field.type !== "date" && field.type !== "timestamp",
+      ),
+    };
+    expect(tableGroupByForView("line", ["country"], undated)).toEqual([]);
+    expect(tableOffersLine(undated)).toBe(false);
+    expect(tableOffersLine(orders)).toBe(true);
+    // Other views as before.
+    expect(tableGroupByForView("bar", ["country", "id"], orders)).toEqual([
+      "country",
+    ]);
+    expect(tableGroupByForView("table", [], orders)).toEqual(["id"]);
   });
 });

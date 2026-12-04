@@ -139,6 +139,12 @@ export const dataDe: Catalog<typeof dataEn> = {
           "Wähle das Feld, das jeder Filter eingrenzt. Ein Filter ohne Feld muss für dieses Widget mit Begründung ausgeschaltet werden.",
         missingField: "{name} (nicht in der Tabelle)",
         olderVersions: "Ältere Versionen laden",
+        followLatestUnavailable:
+          "Neueste veröffentlichte Version (die neueste Version hat diese Tabelle nicht mehr)",
+        pinnedInvalid: "Version {version} (hat diese Tabelle nicht)",
+        pinLoading: "Die Felder von Version {version} werden geladen…",
+        pinFailed:
+          "Die Felder von Version {version} konnten nicht geladen werden. Versuch es erneut oder wähle eine andere Version.",
         mapTables: "Felder in jeder Tabelle",
       },
       filterProblem:

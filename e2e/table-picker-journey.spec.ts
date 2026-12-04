@@ -428,4 +428,69 @@ test("widgets bind tables directly in the Studio", async ({
       await sql.end({ timeout: 5 });
     }
   }
+
+  // ── Version 3 drops the output; the pinned widget stays editable ──────
+  const latest = (await (
+    await page.request.get(`${ws}/data/preparations/${preparationId}`)
+  ).json()) as { preparation: { version: number; graph: Graph } };
+  const without = latest.preparation.graph;
+  const renamed = (await send(
+    page,
+    "PUT",
+    `${ws}/data/preparations/${preparationId}`,
+    {
+      name: "Teams",
+      version: latest.preparation.version,
+      graph: {
+        ...without,
+        nodes: without.nodes.map((node) =>
+          node.id === "kept" ? { ...node, id: "renamed" } : node,
+        ),
+        outputs: ["renamed"],
+      },
+    },
+  )) as { preparation: { version: number } };
+  await send(page, "POST", `${ws}/data/preparations/${preparationId}/publish`, {
+    version: renamed.preparation.version,
+  });
+  await page.goto(
+    `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
+  );
+  await page.locator('.editor-widget[aria-label*="Teams then"]').click();
+  // The output is listed nowhere now, but version 1 has it: its fields.
+  await expect(valueField.locator("option")).toHaveText([
+    t.data.table.rows,
+    "ID",
+    "Team",
+    "Amount",
+  ]);
+  await expect(valueField).toHaveValue("");
+  // Only versions with the output; following the latest is no option.
+  await expect(version).toHaveValue("1");
+  await expect(version.locator("option")).toHaveText([
+    t.data.table.followLatestUnavailable,
+    /^Version 2\b/,
+    /^Version 1\b/,
+  ]);
+  await expect(version.locator("option").first()).toBeDisabled();
+  // Its output has no date or timestamp: no line chart to switch to.
+  await expect(
+    fields
+      .getByRole("combobox", { name: t.data.view, exact: true })
+      .locator('option[value="line"]'),
+  ).toBeDisabled();
+  // Still editable: sum version 1's amount.
+  await valueField.selectOption("amount");
+  await fields
+    .getByRole("combobox", { name: t.data.table.aggregation, exact: true })
+    .selectOption("sum");
+  // The preview reads version 1's output: blue's amount is 20.
+  await expect(
+    teams.locator("tbody tr").filter({ hasText: "blue" }),
+  ).toContainText("20");
 });
+
+type Graph = { nodes: { id: string }[]; outputs: string[] } & Record<
+  string,
+  unknown
+>;

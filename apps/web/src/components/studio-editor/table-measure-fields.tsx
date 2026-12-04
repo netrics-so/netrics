@@ -19,6 +19,7 @@ import {
 } from "@netrics/domain";
 import { ConnectorIcon } from "@/components/sources/connector-icon";
 import {
+  pinStatus,
   usePreparationVersions,
   type PreparationVersion,
 } from "@/lib/use-preparation-versions";
@@ -35,6 +36,8 @@ import {
   tableAtVersion,
   tableBindingFor,
   tableFormulaRefs,
+  tableGroupByForView,
+  tableOffersLine,
   tableCatalogModel,
   tablePreparationId,
   tableValueOps,
@@ -45,7 +48,6 @@ import {
 } from "@/lib/studio-tables";
 import {
   GroupByField,
-  groupByForView,
   InteractionField,
   limitForView,
   optionsForModel,
@@ -220,10 +222,13 @@ export function TableSourceSummary({
 /**
  * A preparation output's version (#947, owner decision): the latest
  * published, which a widget follows by default, or one pinned version.
+ * Only versions whose outputs include this output are offered; a saved
+ * pin to one without it stays listed, marked, so it can be repaired.
  */
 export function TableVersionField({
   id,
   latest,
+  output,
   pinned,
   versions,
   failed = false,
@@ -232,11 +237,22 @@ export function TableVersionField({
   onChange,
 }: {
   id: string;
-  /** The version the table is listed at: the latest published. */
-  latest: number;
+  /**
+   * The version the output is listed at, the latest published; absent
+   * when the latest version no longer has the output.
+   */
+  latest: number | undefined;
+  /** The output node the widget reads (`prepared:<id>:<output>`). */
+  output: string;
   pinned: number | undefined;
   /** Published versions, newest first; null while loading. */
-  versions: readonly { version: number; createdAt: string }[] | null;
+  versions:
+    | readonly {
+        version: number;
+        createdAt: string;
+        outputs?: Record<string, unknown>;
+      }[]
+    | null;
   failed?: boolean;
   /** Whether older versions can be loaded (`nextBeforeVersion`). */
   hasMore?: boolean;
@@ -250,9 +266,27 @@ export function TableVersionField({
     dateStyle: "medium",
     timeZone: zone,
   });
-  const listed = [...(versions ?? [])];
-  if (pinned !== undefined && !listed.some((v) => v.version === pinned))
-    listed.push({ version: pinned, createdAt: "" });
+  const hasOutput = (entry: { outputs?: Record<string, unknown> }) =>
+    !entry.outputs || Object.hasOwn(entry.outputs, output);
+  const offered = (versions ?? []).filter(hasOutput);
+  const saved =
+    pinned === undefined
+      ? undefined
+      : (versions?.find((entry) => entry.version === pinned) ?? null);
+  // A saved pin whose version lacks the output, or is not published.
+  const invalid =
+    pinned !== undefined &&
+    ((saved !== null && saved !== undefined && !hasOutput(saved)) ||
+      (saved === null && versions !== null && !hasMore && !failed));
+  const listed: { version: number; createdAt: string; invalid?: boolean }[] = [
+    ...offered,
+  ];
+  if (pinned !== undefined && !offered.some((v) => v.version === pinned))
+    listed.push({
+      version: pinned,
+      createdAt: saved?.createdAt ?? "",
+      invalid,
+    });
   listed.sort((a, b) => b.version - a.version);
   return (
     <div className="field">
@@ -260,20 +294,27 @@ export function TableVersionField({
       <select
         id={`${id}-version`}
         value={pinned === undefined ? "" : String(pinned)}
+        aria-invalid={invalid || undefined}
         aria-describedby={`${id}-version-help`}
         onChange={(event) =>
           onChange(event.target.value ? Number(event.target.value) : undefined)
         }
       >
-        <option value="">{t("table.followLatest", { version: latest })}</option>
+        <option value="" disabled={latest === undefined}>
+          {latest === undefined
+            ? t("table.followLatestUnavailable")
+            : t("table.followLatest", { version: latest })}
+        </option>
         {listed.map((entry) => (
           <option key={entry.version} value={String(entry.version)}>
-            {entry.createdAt
-              ? t("table.pinnedAt", {
-                  version: entry.version,
-                  date: date.format(new Date(entry.createdAt)),
-                })
-              : t("table.pinned", { version: entry.version })}
+            {entry.invalid
+              ? t("table.pinnedInvalid", { version: entry.version })
+              : entry.createdAt
+                ? t("table.pinnedAt", {
+                    version: entry.version,
+                    date: date.format(new Date(entry.createdAt)),
+                  })
+                : t("table.pinned", { version: entry.version })}
           </option>
         ))}
       </select>
@@ -519,24 +560,55 @@ export function TableMeasureFields({
     id = useId();
   const binding = widget.binding;
   const listed = findTable(tables, binding.table.ref);
-  const preparationId =
-    listed?.kind === "prepared"
-      ? tablePreparationId(binding.table.ref)
-      : undefined;
+  // From the saved ref: a pinned output a later version removed is listed
+  // nowhere, but its pinned version still has it (#947 review).
+  const preparationId = tablePreparationId(binding.table.ref);
+  const output = binding.table.ref.split(":").slice(2).join(":");
   const loaded = usePreparationVersions(
     workspaceId,
     givenVersions ? undefined : preparationId,
     binding.table.version,
   );
   const versions = givenVersions ?? loaded.versions;
+  const pin = givenVersions
+    ? pinStatus({
+        pinned: binding.table.version,
+        versions: givenVersions,
+        next: null,
+        failed: false,
+      })
+    : loaded.pin;
   // A pinned version reads that version's output, whose fields may differ
   // from the latest one's (#947 review): values, grouping, the filter and
-  // the mappings offer those.
+  // the mappings offer those. Until they are known nothing falls back to
+  // the latest output's fields.
   const pinned =
     binding.table.version === undefined
       ? undefined
       : versions?.find((entry) => entry.version === binding.table.version);
-  const table = listed && pinned ? tableAtVersion(listed, pinned) : listed;
+  const base: BindableTable | undefined =
+    listed ??
+    (preparationId !== undefined && pinned
+      ? {
+          id: binding.table.ref,
+          name: output,
+          kind: "prepared",
+          fields: [],
+          generationId: null,
+          rowCount: null,
+          schemaVersion: pinned.version,
+          aggregated: false,
+          expiresAt: null,
+          connectionId: null,
+        }
+      : undefined);
+  const table =
+    pin === "none"
+      ? listed
+      : pin === "ready" && base
+        ? tableAtVersion(base, pinned)
+        : undefined;
+  const unresolved = pin === "loading" || pin === "failed";
   const model = table ? tableCatalogModel(table, binding) : undefined;
   // Only fields it can query: a JSON field is no dimension (#947 review).
   const refs = tableFormulaRefs(table?.fields ?? []);
@@ -632,10 +704,11 @@ export function TableMeasureFields({
       {table ? (
         <TableSourceSummary table={table} connections={connections} />
       ) : null}
-      {table?.kind === "prepared" ? (
+      {preparationId !== undefined ? (
         <TableVersionField
           id={id}
-          latest={table.schemaVersion}
+          latest={listed?.schemaVersion}
+          output={output}
           pinned={binding.table.version}
           versions={versions}
           failed={loaded.failed}
@@ -661,296 +734,337 @@ export function TableMeasureFields({
           {t("table.editData")}
         </Link>
       </p>
-      <div className="field">
-        <label htmlFor={`${id}-view`}>{t("view")}</label>
-        <select
-          id={`${id}-view`}
-          value={view}
-          onChange={(event) => {
-            const next = event.target.value as DashboardMeasureView;
-            update(
-              {
-                values: tableValuesForView(next, binding.values),
-                groupBy: groupByForView(next, binding.groupBy, model),
-              },
-              [],
-              {
-                ...widget.options,
-                view: next,
-                limit: limitForView(next, widget.options.limit),
-              },
-            );
-          }}
-        >
-          {(["value", "table", "bar", "line"] as const).map((option) => (
-            <option key={option} value={option}>
-              {t(`views.${option}`)}
-            </option>
-          ))}
-        </select>
-      </div>
-      <fieldset>
-        <legend>{t("table.values")}</legend>
-        {binding.values.map((value, index) => (
-          <TableValueRow
-            key={index}
-            id={id}
-            index={index}
-            value={value}
-            table={table}
-            removable={binding.values.length > 1}
-            onChange={(next) =>
-              update(
-                {
-                  values: binding.values.map((entry, at) =>
-                    at === index ? next : entry,
-                  ),
-                },
-                // The field chosen; one no longer read drops its type
-                // anyway, one still read elsewhere keeps it.
-                next.fieldId === undefined ? [] : [next.fieldId],
-              )
-            }
-            onRemove={() =>
-              update(
-                {
-                  values: binding.values.filter((_, at) => at !== index),
-                },
-                [],
-                optionsWithoutValue(
-                  widget.options,
-                  index,
-                  binding.values.length,
-                ),
-              )
-            }
-          />
-        ))}
-        {view === "table" ? (
-          <button
-            type="button"
-            disabled={
-              !table || binding.values.length >= TABLE_MEASURE_VALUES_MAX
-            }
-            onClick={() =>
-              update({ values: [...binding.values, { op: "count" }] })
-            }
-          >
-            {t("table.addValue")}
-          </button>
-        ) : null}
-        <p className="help">{t("table.valuesHelp")}</p>
-      </fieldset>
-      <GroupByField
-        view={view}
-        dimensions={model?.dimensions ?? []}
-        // A grouped field the table no longer has stays, to be removed.
-        unavailable={binding.groupBy.filter(
-          (field) =>
-            !model?.dimensions.some((dimension) => dimension.id === field),
-        )}
-        groupBy={binding.groupBy}
-        grains={binding.groupByGrain ?? {}}
-        fixed={new Set()}
-        onChange={(groupBy) =>
-          // Only the fields newly grouped are chosen again.
-          update(
-            { groupBy },
-            groupBy.filter((field) => !binding.groupBy.includes(field)),
-          )
-        }
-        onGrainChange={(groupByGrain) => update({ groupByGrain })}
-      />
-      {view !== "value" || binding.groupBy.length ? (
-        <div className="field">
-          <label htmlFor={`${id}-limit`}>{t("limit")}</label>
-          <input
-            id={`${id}-limit`}
-            type="number"
-            min="1"
-            max="1000"
-            value={widget.options.limit}
-            onChange={(event) =>
-              dispatch({
-                type: "updateWidget",
-                widgetId: widget.id,
-                patch: {
-                  options: {
-                    ...widget.options,
-                    limit: Number(event.target.value),
-                  },
-                },
-              })
-            }
-          />
-        </div>
-      ) : null}
-      <div className="field-pair">
-        <div className="field">
-          <label htmlFor={`${id}-period`}>{t("table.period")}</label>
-          <select
-            id={`${id}-period`}
-            value={widget.options.period ?? ""}
-            aria-describedby={`${id}-period-help`}
-            onChange={(event) => {
-              const { period: _period, ...rest } = widget.options;
-              // Without a period its date is no longer read: its saved
-              // type goes with it (#947 review).
-              update(
-                {},
-                [],
-                event.target.value
-                  ? {
-                      ...rest,
-                      period: event.target.value as (typeof PERIODS)[number],
-                    }
-                  : rest,
-              );
-            }}
-          >
-            <option value="">{t("table.periodFilters")}</option>
-            {PERIODS.map((period) => (
-              <option key={period} value={period}>
-                {periodLabel(period, locale)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor={`${id}-date`}>{t("table.dateField")}</label>
-          <select
-            id={`${id}-date`}
-            value={binding.dateFieldId ?? ""}
-            aria-describedby={`${id}-period-help`}
-            onChange={(event) => {
-              const dateFieldId = event.target.value || undefined;
-              const { dateFieldId: _previous, ...rest } = binding;
-              dispatch({
-                type: "updateWidget",
-                widgetId: widget.id,
-                patch: tableWidgetPatch(
-                  widget,
-                  dateFieldId === undefined ? rest : { ...rest, dateFieldId },
-                  table,
-                  filters,
-                  dateFieldId === undefined ? [] : [dateFieldId],
-                ),
-              });
-            }}
-          >
-            <option value="">
-              {reporting
-                ? t("table.dateFieldDefault", { name: reporting.name })
-                : t("table.dateFieldNone")}
-            </option>
-            {binding.dateFieldId !== undefined &&
-            !dateFields?.some((field) => field.id === binding.dateFieldId) ? (
-              <option value={binding.dateFieldId}>{binding.dateFieldId}</option>
-            ) : null}
-            {dateFields?.map((field) => (
-              <option key={field.id} value={field.id}>
-                {field.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-      <p className="help" id={`${id}-period-help`}>
-        {widget.options.period !== undefined &&
-        binding.dateFieldId === undefined &&
-        !reporting
-          ? t("table.periodNeedsDate")
-          : t("table.periodHelp")}
-      </p>
-      <div className="field">
-        <label htmlFor={`${id}-filter`}>{t("widgetFilter")}</label>
-        <textarea
-          id={`${id}-filter`}
-          value={formula}
-          placeholder={t("formulaPlaceholder")}
-          onChange={(event) => {
-            setFormula(event.target.value);
-            onFilterDraftChange?.(
-              event.target.value === publishedFormula
-                ? undefined
-                : event.target.value,
-            );
-          }}
-        />
-        <button
-          type="button"
-          onClick={() => {
-            try {
-              const filter = formula.trim()
-                ? parseDataFormula(formula, refs)
-                : undefined;
-              const { filter: _previous, ...rest } = binding;
-              // Applying a filter chooses the fields it names again.
-              const touched = filter
-                ? tableBindingFieldIds({ values: [], groupBy: [], filter })
-                : [];
-              dispatch({
-                type: "updateWidget",
-                widgetId: widget.id,
-                patch: tableWidgetPatch(
-                  widget,
-                  filter ? { ...rest, filter } : rest,
-                  table,
-                  filters,
-                  touched,
-                ),
-              });
-              onFilterDraftChange?.(undefined);
-              setError(null);
-            } catch (failure) {
-              setError(errors(dataErrorKey(failure)));
-            }
-          }}
-        >
-          {t("applyFilter")}
-        </button>
-        {unapplied ? (
-          <>
-            <p className="help" role="status">
-              {t("applyBeforeSave")}
+      {unresolved ? (
+        // The pinned version's fields are not known (yet): nothing that
+        // depends on them is offered (#947 review).
+        pin === "loading" ? (
+          <p className="help" role="status">
+            {t("table.pinLoading", { version: binding.table.version! })}
+          </p>
+        ) : (
+          <div className="field">
+            <p className="error" role="alert">
+              {t("table.pinFailed", { version: binding.table.version! })}
             </p>
+            <button type="button" onClick={loaded.retry}>
+              {t("retry")}
+            </button>
+          </div>
+        )
+      ) : null}
+      {unresolved ? null : (
+        <>
+          <div className="field">
+            <label htmlFor={`${id}-view`}>{t("view")}</label>
+            <select
+              id={`${id}-view`}
+              value={view}
+              onChange={(event) => {
+                const next = event.target.value as DashboardMeasureView;
+                update(
+                  {
+                    values: tableValuesForView(next, binding.values),
+                    // A line keeps a date it groups by, else takes one.
+                    groupBy: table
+                      ? tableGroupByForView(next, binding.groupBy, table)
+                      : [],
+                  },
+                  [],
+                  {
+                    ...widget.options,
+                    view: next,
+                    limit: limitForView(next, widget.options.limit),
+                  },
+                );
+              }}
+            >
+              {(["value", "table", "bar", "line"] as const).map((option) => (
+                <option
+                  key={option}
+                  value={option}
+                  // A line needs a date or timestamp field.
+                  disabled={
+                    option === "line" &&
+                    option !== view &&
+                    !(table && tableOffersLine(table))
+                  }
+                >
+                  {t(`views.${option}`)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <fieldset>
+            <legend>{t("table.values")}</legend>
+            {binding.values.map((value, index) => (
+              <TableValueRow
+                key={index}
+                id={id}
+                index={index}
+                value={value}
+                table={table}
+                removable={binding.values.length > 1}
+                onChange={(next) =>
+                  update(
+                    {
+                      values: binding.values.map((entry, at) =>
+                        at === index ? next : entry,
+                      ),
+                    },
+                    // The field chosen; one no longer read drops its type
+                    // anyway, one still read elsewhere keeps it.
+                    next.fieldId === undefined ? [] : [next.fieldId],
+                  )
+                }
+                onRemove={() =>
+                  update(
+                    {
+                      values: binding.values.filter((_, at) => at !== index),
+                    },
+                    [],
+                    optionsWithoutValue(
+                      widget.options,
+                      index,
+                      binding.values.length,
+                    ),
+                  )
+                }
+              />
+            ))}
+            {view === "table" ? (
+              <button
+                type="button"
+                disabled={
+                  !table || binding.values.length >= TABLE_MEASURE_VALUES_MAX
+                }
+                onClick={() =>
+                  update({ values: [...binding.values, { op: "count" }] })
+                }
+              >
+                {t("table.addValue")}
+              </button>
+            ) : null}
+            <p className="help">{t("table.valuesHelp")}</p>
+          </fieldset>
+          <GroupByField
+            view={view}
+            dimensions={model?.dimensions ?? []}
+            // A grouped field the table no longer has stays, to be removed.
+            unavailable={binding.groupBy.filter(
+              (field) =>
+                !model?.dimensions.some((dimension) => dimension.id === field),
+            )}
+            groupBy={binding.groupBy}
+            grains={binding.groupByGrain ?? {}}
+            fixed={new Set()}
+            onChange={(groupBy) =>
+              // Only the fields newly grouped are chosen again.
+              update(
+                { groupBy },
+                groupBy.filter((field) => !binding.groupBy.includes(field)),
+              )
+            }
+            onGrainChange={(groupByGrain) => update({ groupByGrain })}
+          />
+          {view !== "value" || binding.groupBy.length ? (
+            <div className="field">
+              <label htmlFor={`${id}-limit`}>{t("limit")}</label>
+              <input
+                id={`${id}-limit`}
+                type="number"
+                min="1"
+                max="1000"
+                value={widget.options.limit}
+                onChange={(event) =>
+                  dispatch({
+                    type: "updateWidget",
+                    widgetId: widget.id,
+                    patch: {
+                      options: {
+                        ...widget.options,
+                        limit: Number(event.target.value),
+                      },
+                    },
+                  })
+                }
+              />
+            </div>
+          ) : null}
+          <div className="field-pair">
+            <div className="field">
+              <label htmlFor={`${id}-period`}>{t("table.period")}</label>
+              <select
+                id={`${id}-period`}
+                value={widget.options.period ?? ""}
+                aria-describedby={`${id}-period-help`}
+                onChange={(event) => {
+                  const { period: _period, ...rest } = widget.options;
+                  // Without a period its date is no longer read: its saved
+                  // type goes with it (#947 review).
+                  update(
+                    {},
+                    [],
+                    event.target.value
+                      ? {
+                          ...rest,
+                          period: event.target
+                            .value as (typeof PERIODS)[number],
+                        }
+                      : rest,
+                  );
+                }}
+              >
+                <option value="">{t("table.periodFilters")}</option>
+                {PERIODS.map((period) => (
+                  <option key={period} value={period}>
+                    {periodLabel(period, locale)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor={`${id}-date`}>{t("table.dateField")}</label>
+              <select
+                id={`${id}-date`}
+                value={binding.dateFieldId ?? ""}
+                aria-describedby={`${id}-period-help`}
+                onChange={(event) => {
+                  const dateFieldId = event.target.value || undefined;
+                  const { dateFieldId: _previous, ...rest } = binding;
+                  dispatch({
+                    type: "updateWidget",
+                    widgetId: widget.id,
+                    patch: tableWidgetPatch(
+                      widget,
+                      dateFieldId === undefined
+                        ? rest
+                        : { ...rest, dateFieldId },
+                      table,
+                      filters,
+                      dateFieldId === undefined ? [] : [dateFieldId],
+                    ),
+                  });
+                }}
+              >
+                <option value="">
+                  {reporting
+                    ? t("table.dateFieldDefault", { name: reporting.name })
+                    : t("table.dateFieldNone")}
+                </option>
+                {binding.dateFieldId !== undefined &&
+                !dateFields?.some(
+                  (field) => field.id === binding.dateFieldId,
+                ) ? (
+                  <option value={binding.dateFieldId}>
+                    {binding.dateFieldId}
+                  </option>
+                ) : null}
+                {dateFields?.map((field) => (
+                  <option key={field.id} value={field.id}>
+                    {field.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <p className="help" id={`${id}-period-help`}>
+            {widget.options.period !== undefined &&
+            binding.dateFieldId === undefined &&
+            !reporting
+              ? t("table.periodNeedsDate")
+              : t("table.periodHelp")}
+          </p>
+          <div className="field">
+            <label htmlFor={`${id}-filter`}>{t("widgetFilter")}</label>
+            <textarea
+              id={`${id}-filter`}
+              value={formula}
+              placeholder={t("formulaPlaceholder")}
+              onChange={(event) => {
+                setFormula(event.target.value);
+                onFilterDraftChange?.(
+                  event.target.value === publishedFormula
+                    ? undefined
+                    : event.target.value,
+                );
+              }}
+            />
             <button
               type="button"
               onClick={() => {
-                setFormula(publishedFormula);
-                onFilterDraftChange?.(undefined);
-                setError(null);
+                try {
+                  const filter = formula.trim()
+                    ? parseDataFormula(formula, refs)
+                    : undefined;
+                  const { filter: _previous, ...rest } = binding;
+                  // Applying a filter chooses the fields it names again.
+                  const touched = filter
+                    ? tableBindingFieldIds({ values: [], groupBy: [], filter })
+                    : [];
+                  dispatch({
+                    type: "updateWidget",
+                    widgetId: widget.id,
+                    patch: tableWidgetPatch(
+                      widget,
+                      filter ? { ...rest, filter } : rest,
+                      table,
+                      filters,
+                      touched,
+                    ),
+                  });
+                  onFilterDraftChange?.(undefined);
+                  setError(null);
+                } catch (failure) {
+                  setError(errors(dataErrorKey(failure)));
+                }
               }}
             >
-              {t("discardFilter")}
+              {t("applyFilter")}
             </button>
-          </>
-        ) : null}
-        {error ? (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        ) : null}
-      </div>
-      {table ? (
-        <TableFilterMappings
-          id={id}
-          table={table}
-          filters={filters}
-          exclusions={binding.exclusions}
-          onChange={setFilters}
-        />
-      ) : null}
-      <FilterExclusions
-        filters={filters}
-        exclusions={binding.exclusions}
-        onChange={(exclusions) => update({ exclusions })}
-      />
-      <InteractionField
-        widget={{ ...widget, binding: measureQueryBinding(binding) }}
-        filters={filters}
-        update={(patch) => update(patch)}
-      />
+            {unapplied ? (
+              <>
+                <p className="help" role="status">
+                  {t("applyBeforeSave")}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFormula(publishedFormula);
+                    onFilterDraftChange?.(undefined);
+                    setError(null);
+                  }}
+                >
+                  {t("discardFilter")}
+                </button>
+              </>
+            ) : null}
+            {error ? (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            ) : null}
+          </div>
+          {table ? (
+            <TableFilterMappings
+              id={id}
+              table={table}
+              filters={filters}
+              exclusions={binding.exclusions}
+              onChange={setFilters}
+            />
+          ) : null}
+          <FilterExclusions
+            filters={filters}
+            exclusions={binding.exclusions}
+            onChange={(exclusions) => update({ exclusions })}
+          />
+          <InteractionField
+            widget={{ ...widget, binding: measureQueryBinding(binding) }}
+            filters={filters}
+            update={(patch) => update(patch)}
+          />
+        </>
+      )}
     </fieldset>
   );
 }

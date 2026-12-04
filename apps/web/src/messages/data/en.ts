@@ -132,6 +132,12 @@ export const dataEn = {
           "Choose the field each filter narrows. A filter without a field must be turned off for this widget, with a reason.",
         missingField: "{name} (not in the table)",
         olderVersions: "Load older versions",
+        followLatestUnavailable:
+          "Follow latest published (the latest version no longer has this table)",
+        pinnedInvalid: "Version {version} (does not have this table)",
+        pinLoading: "Loading the fields of version {version}…",
+        pinFailed:
+          "The fields of version {version} could not be loaded. Try again, or choose another version.",
         mapTables: "Fields in each table",
       },
       filterProblem:

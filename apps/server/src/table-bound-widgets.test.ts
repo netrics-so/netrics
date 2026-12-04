@@ -1360,6 +1360,34 @@ describe("table-bound measure widgets (#947)", () => {
     });
   });
 
+  it("names dimension sources only for those who may preview data (review 2 of #1014)", async () => {
+    const team = async (cookie?: string) =>
+      publishedModelCatalogSchema
+        .parse(
+          (
+            await f.call(
+              "GET",
+              "/dashboards/published-models",
+              undefined,
+              cookie,
+            )
+          ).json(),
+        )
+        .models.find((model) => model.modelId === f.modelId)
+        ?.dimensions.find((dimension) => dimension.id === "team");
+    // Viewers read saved dashboards only (#1015): the catalogue as before.
+    expect(await team(await member("viewer"))).toEqual({
+      id: "team",
+      name: "team",
+      type: "string",
+    });
+    // Editors propose table mappings from them.
+    expect(await team(await member("editor"))).toMatchObject({
+      datasetId: f.datasetId,
+      fieldId: "team",
+    });
+  });
+
   it("lists each published version's output fields, for a pinned widget (review of #1014)", async () => {
     const response = await f.call(
       "GET",

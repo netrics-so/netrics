@@ -384,6 +384,38 @@ export function optionsWithoutValue<O extends MeasureOptions>(
   } as O;
 }
 
+const temporal = (type: DataType) => type === "date" || type === "timestamp";
+
+/** Whether a table can be a line chart: it has a date or timestamp field. */
+export function tableOffersLine(table: Pick<BindableTable, "fields">): boolean {
+  return table.fields.some((field) => temporal(field.type));
+}
+
+/**
+ * What a table widget groups by in another view (#947 review): a line
+ * chart keeps a date or timestamp it groups by, else takes the table's
+ * first one (none: no line); a table keeps three, a bar chart one, and a
+ * table or bar chart without a grouping starts on the first field.
+ */
+export function tableGroupByForView(
+  view: DashboardMeasureView,
+  groupBy: readonly string[],
+  table: Pick<BindableTable, "fields">,
+): string[] {
+  const fields = table.fields.filter((field) => field.type !== "json");
+  if (view === "line") {
+    const kept = groupBy.find((id) =>
+      fields.some((field) => field.id === id && temporal(field.type)),
+    );
+    const first = fields.find((field) => temporal(field.type))?.id;
+    const chosen = kept ?? first;
+    return chosen === undefined ? [] : [chosen];
+  }
+  if (view === "value") return [...groupBy];
+  if (groupBy.length) return groupBy.slice(0, view === "table" ? 3 : 1);
+  return fields.slice(0, 1).map((field) => field.id);
+}
+
 /** How many values a view shows: a table all, a value or chart one. */
 export function tableValuesForView(
   view: DashboardMeasureView,

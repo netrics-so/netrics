@@ -373,6 +373,7 @@ describe("a preparation's version (#947)", () => {
     const html = renderI18n(
       <TableVersionField
         id="v"
+        output="kept"
         latest={3}
         pinned={2}
         versions={null}
@@ -497,6 +498,7 @@ describe("review of #1014", () => {
     const html = renderI18n(
       <TableVersionField
         id="v"
+        output="kept"
         latest={30}
         pinned={undefined}
         versions={[]}
@@ -510,6 +512,7 @@ describe("review of #1014", () => {
       renderI18n(
         <TableVersionField
           id="v"
+          output="kept"
           latest={30}
           pinned={undefined}
           versions={[]}
@@ -540,6 +543,129 @@ describe("review of #1014", () => {
     );
     expect(select(html, "Region")).toContain(
       '<option value="region" selected="">region (not in the table)</option>',
+    );
+  });
+});
+
+describe("review 2 of #1014", () => {
+  const GONE = "prepared:00000000-0000-4000-8000-0000000000dd:gone";
+  const version = (n: number, outputs: Record<string, string[]>) => ({
+    version: n,
+    createdAt: "2026-11-20T10:00:00.000Z",
+    active: false,
+    outputs: Object.fromEntries(
+      Object.entries(outputs).map(([output, ids]) => [
+        output,
+        ids.map((field) => ({
+          id: field,
+          name: field.toUpperCase(),
+          type: "number" as const,
+          nullable: false,
+        })),
+      ]),
+    ),
+  });
+  const pinnedTo = (
+    ref: string,
+    pinned: number,
+    versions: ReturnType<typeof version>[],
+    locale: "en" | "de" = "en",
+  ) =>
+    renderI18n(
+      <TableMeasureFields
+        widget={widget({
+          table: { ref, version: pinned },
+          values: [{ op: "count" }],
+        })}
+        models={models}
+        tables={tables}
+        filters={[]}
+        dispatch={() => {}}
+        workspaceId="workspace"
+        versions={versions}
+      />,
+      locale,
+    );
+
+  it("keeps a pinned output a later version removed editable", () => {
+    // Version 2 removed the output: the catalogue lists it nowhere.
+    const html = pinnedTo(GONE, 1, [
+      version(2, { kept: ["team"] }),
+      version(1, { gone: ["amount"], kept: ["team"] }),
+    ]);
+    expect(options(select(html, "Field"))).toEqual(["Rows", "AMOUNT"]);
+    const picker = select(html, "Version");
+    expect(options(picker)).toEqual([
+      "Follow latest published (the latest version no longer has this table)",
+      "Version 1, published Nov 20, 2026",
+    ]);
+    expect(picker).toMatch(/<option value="" disabled="">/);
+  });
+
+  it("never falls back to the latest fields for an unresolved pin", () => {
+    // Version 5 is not among the published ones.
+    const html = pinnedTo(PREPARED, 5, [version(3, { kept: ["team"] })]);
+    expect(html).toContain(
+      "The fields of version 5 could not be loaded. Try again, or choose another version.",
+    );
+    expect(html).toContain(">Try again</button>");
+    expect(select(html, "Field")).toBe("");
+    expect(html).not.toContain("Group by");
+    expect(
+      pinnedTo(PREPARED, 5, [version(3, { kept: ["team"] })], "de"),
+    ).toContain("Die Felder von Version 5 konnten nicht geladen werden.");
+  });
+
+  it("offers only versions with the output, and marks a saved one without it", () => {
+    const versions = [
+      version(4, { other: ["x"] }),
+      version(3, { kept: ["team"], other: ["x"] }),
+      version(2, { kept: ["team"] }),
+    ];
+    const html = renderI18n(
+      <TableVersionField
+        id="v"
+        output="kept"
+        latest={3}
+        pinned={undefined}
+        versions={versions}
+        onChange={() => {}}
+      />,
+    );
+    expect(options(html)).toEqual([
+      "Follow latest published (now version 3)",
+      "Version 3, published Nov 20, 2026",
+      "Version 2, published Nov 20, 2026",
+    ]);
+    const invalid = renderI18n(
+      <TableVersionField
+        id="v"
+        output="kept"
+        latest={3}
+        pinned={4}
+        versions={versions}
+        onChange={() => {}}
+      />,
+    );
+    expect(invalid).toContain('aria-invalid="true"');
+    expect(invalid).toContain(
+      '<option value="4" selected="">Version 4 (does not have this table)</option>',
+    );
+  });
+
+  it("offers a line chart only for a table with a date or timestamp", () => {
+    // Targets has no date.
+    const html = render(
+      widget({
+        table: { ref: tables[2]!.id },
+        values: [{ op: "sum", fieldId: "goal" }],
+      }),
+    );
+    expect(select(html, "Show as")).toContain(
+      '<option value="line" disabled="">Line chart</option>',
+    );
+    expect(select(render(widget()), "Show as")).toContain(
+      '<option value="line">Line chart</option>',
     );
   });
 });
