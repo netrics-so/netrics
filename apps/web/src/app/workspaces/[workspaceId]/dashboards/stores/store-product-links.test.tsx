@@ -14,6 +14,8 @@ const W = "00000000-0000-4000-8000-000000000001";
 const REQUEST = "00000000-0000-4000-8000-0000000000f1";
 const APPLE = "00000000-0000-4000-8000-0000000000a1";
 const PLAY = "00000000-0000-4000-8000-0000000000a2";
+const PRODUCTS_TABLE = "00000000-0000-4000-8000-0000000000b1";
+const MAPPING_TABLE = "00000000-0000-4000-8000-0000000000b2";
 
 type Product = StoreTemplateProducts["products"][number];
 const product = (
@@ -51,6 +53,7 @@ const products: StoreTemplateProducts = {
     product(`${APPLE}:3`, "Alone", [[APPLE, "3", "app-store-connect"]]),
   ],
   websites: [],
+  tables: { products: PRODUCTS_TABLE, mapping: MAPPING_TABLE },
 };
 const accounts = new Map([
   [APPLE, "Apple team"],
@@ -91,7 +94,7 @@ describe("linking the same product on the install page (#783)", () => {
     expect(render({}, "de")).toContain("1 Produkt verknüpfen");
   });
 
-  it("keeps the linked products and adds the confirmed suggestions", () => {
+  it("sends only the change, on the tables it was made on", () => {
     const suggestion = sameNameSuggestions(
       products.products
         .filter((entry) => !isLinked(entry))
@@ -103,17 +106,15 @@ describe("linking the same product on the install page (#783)", () => {
       "en",
     );
     expect(suggestion).toHaveLength(1);
-    expect(linkRequest(products.products, suggestion)).toEqual({
-      products: [
+    const productId = "product:00000000-0000-4000-8000-0000000000c1";
+    // The linked Focus is not sent: it stays as it is.
+    expect(
+      linkRequest(products, [{ productId, apps: suggestion[0]! }]),
+    ).toEqual({
+      tables: { products: PRODUCTS_TABLE, mapping: MAPPING_TABLE },
+      link: [
         {
-          productId: "product:focus",
-          name: "Focus",
-          apps: [
-            { connectionId: APPLE, appId: "1" },
-            { connectionId: PLAY, appId: "com.focus" },
-          ],
-        },
-        {
+          productId,
           name: "Habit",
           apps: [
             { connectionId: APPLE, appId: "2" },
@@ -121,10 +122,12 @@ describe("linking the same product on the install page (#783)", () => {
           ],
         },
       ],
+      unlink: [],
     });
-    // Unlinking leaves the product out; its apps are their own again.
-    expect(linkRequest(products.products, [], "product:focus")).toEqual({
-      products: [],
+    expect(linkRequest(products, [], ["product:focus"])).toEqual({
+      tables: { products: PRODUCTS_TABLE, mapping: MAPPING_TABLE },
+      link: [],
+      unlink: ["product:focus"],
     });
   });
 

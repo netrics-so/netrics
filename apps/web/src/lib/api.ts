@@ -16,6 +16,8 @@ import {
   type CustomApiVersionHistory,
   type CustomApiVersionResponse,
   IMAGE_NAME_HEADER,
+  dataImpactResponseSchema,
+  type DataImpact,
   storeTemplateApplyRequestSchema,
   storeTemplateCopyRequestSchema,
   storeTemplateDashboardErrorSchema,
@@ -2044,6 +2046,22 @@ export function linkStoreTemplateProducts(
     "PUT",
     `${storesPath(workspaceId)}/installs/${requestId}/links`,
     storeTemplateLinksRequestSchema.parse(body),
+  );
+}
+/**
+ * What depends on an applied update's unpublished drafts, each once (#783),
+ * read on the server against one graph.
+ */
+export function readStoreTemplateDraftsImpact(
+  workspaceId: string,
+  requestId: string,
+  updateId: string,
+  template: TemplateKind = "stores",
+): Promise<DataImpact> {
+  return browserSend(
+    dataImpactResponseSchema,
+    "GET",
+    `${storesPath(workspaceId, template)}/installs/${requestId}/updates/${updateId}/impact`,
   );
 }
 /**

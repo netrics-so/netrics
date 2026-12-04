@@ -22,12 +22,12 @@ import {
   createStoreTemplateCopy,
   getStoreTemplatePlan,
   publishStoreTemplateDrafts,
+  readStoreTemplateDraftsImpact,
   readStoreTemplateInstalls,
   swapBackStoreTemplateDashboard,
   swapStoreTemplateDashboard,
   type TemplateKind,
 } from "@/lib/api";
-import { readDataImpact } from "@/lib/data-api";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { useLocale, useT } from "@/lib/i18n/client";
 import {
@@ -36,7 +36,6 @@ import {
   groupItems,
   itemSubject,
   itemValue,
-  mergeImpacts,
   missingDecisions,
   needsDecision,
   progressStep,
@@ -251,18 +250,13 @@ export function StoreUpdateReview({
   async function publishAll() {
     const open = install.openUpdate;
     if (!open) return;
-    const drafts = open.drafts.filter((draft) => !draft.published);
+    // One read on the server, against one graph, for all the drafts.
     const confirmed = await impactConfirmation.ask(async () => ({
-      impact: mergeImpacts(
-        await Promise.all(
-          drafts.map((draft) =>
-            readDataImpact(workspaceId, {
-              kind: draft.kind,
-              id: draft.recordId,
-            }),
-          ),
-        ),
-        new Set(drafts.map((draft) => draft.recordId)),
+      impact: await readStoreTemplateDraftsImpact(
+        workspaceId,
+        requestId,
+        open.id,
+        template,
       ),
     }));
     if (!confirmed) return;

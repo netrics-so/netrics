@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { can, DataProcessingError } from "@netrics/domain";
 import {
+  dataImpactResponseSchema,
   storeTemplateApplyErrorSchema,
   storeTemplateApplyRequestSchema,
   storeTemplateCopyRequestSchema,
@@ -257,6 +258,39 @@ export function registerTemplateDashboardRoutes(
         reply.header("cache-control", "no-store");
         return storeTemplatePublishResultSchema.parse(
           await updates.publishDrafts(
+            access,
+            params.data.requestId,
+            params.data.updateId,
+          ),
+        );
+      } catch (error) {
+        rethrowWorkspaceGone(error);
+        return sendError(reply, ...failed(error));
+      }
+    },
+  );
+  scope.get(
+    `${path}/installs/:requestId/updates/:updateId/impact`,
+    {
+      schema: routeSchema({
+        summary: `List what depends on an applied ${label} update's unpublished drafts, each once, before publishing them all`,
+        tags: ["dashboards"],
+        response: dataImpactResponseSchema,
+        errors: [403, 404, 409, 503],
+      }),
+    },
+    async (request, reply) => {
+      const access = await resolveAccess(deps.db, request, reply);
+      if (!access) return;
+      if (!can(access.role, "data:edit"))
+        return sendError(reply, 403, "forbidden");
+      const params = updateParamsSchema.safeParse(request.params);
+      if (!params.success)
+        return sendError(reply, 404, "store_template_update_not_found");
+      try {
+        reply.header("cache-control", "no-store");
+        return dataImpactResponseSchema.parse(
+          await updates.draftsImpact(
             access,
             params.data.requestId,
             params.data.updateId,

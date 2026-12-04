@@ -17,6 +17,11 @@ export const apiErrorsEn = {
     state_dimensions_not_distinct: "Pick a different field for each part.",
     store_mapping_duplicate: "Each app can belong to only one linked product.",
     store_scope_invalid: "Choose an app from one of the selected connections.",
+    store_links_stale:
+      "The product links changed meanwhile. Reload the page and link again.",
+    store_update_draft_stale:
+      "Published, but it still reads earlier versions of the drafts above it (it restores an older version). Open it in data settings and publish it again.",
+    store_update_nothing_to_publish: "Every draft of this update is published.",
     store_links_fixed_app:
       "This dashboard shows one app: edit its product links in the mapping table.",
     store_website_invalid:

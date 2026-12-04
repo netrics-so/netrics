@@ -43,6 +43,7 @@ import {
 import { createDeviceService } from "../devices/service.js";
 import { createDashboardService } from "./service.js";
 import { createStoreTemplateService } from "./store-template-service.js";
+import { createStoreProductService } from "./store-template-products.js";
 import { createStoreTemplateUpdateService } from "./store-template-updates.js";
 import { ensureInstallCompleted } from "./store-template-legacy.js";
 import {
@@ -3441,11 +3442,14 @@ describe("store-template update routes", { timeout: TIMEOUT_MS }, () => {
         headers: { cookie },
         payload,
       });
-    expect((await link(viewer, { products: [] })).statusCode).toBe(403);
-    expect((await link(editor, { products: [{}] })).statusCode).toBe(400);
+    const tables = { products: null, mapping: null };
+    expect((await link(viewer, { tables })).statusCode).toBe(403);
+    expect((await link(editor, { tables, link: [{}] })).statusCode).toBe(400);
     const unknown = await link(editor, {
-      products: [
+      tables,
+      link: [
         {
+          productId: "product:" + randomUUID(),
           name: "Nothing",
           apps: [{ connectionId: randomUUID(), appId: "nope" }],
         },
@@ -3453,11 +3457,18 @@ describe("store-template update routes", { timeout: TIMEOUT_MS }, () => {
     });
     expect(unknown.statusCode).toBe(400);
     expect(unknown.json()).toEqual({ error: "store_product_unknown" });
-    const none = await link(editor, { products: [] });
+    // Nothing asked: nothing to change, whatever the tables are at.
+    const none = await link(editor, { tables });
     expect(none.statusCode).toBe(200);
     expect(storeTemplateProductsSchema.parse(none.json()).requestId).toBe(
       requestId,
     );
+    const impact = await updated.inject({
+      method: "GET",
+      url: `/v1/workspaces/${workspaceId}/dashboard-templates/stores/installs/${requestId}/updates/${update.id}/impact`,
+      headers: { cookie: viewer },
+    });
+    expect(impact.statusCode).toBe(403);
   });
 
   it("swaps and swaps back for those who manage screens only", async () => {
@@ -4236,5 +4247,184 @@ describe("fewer steps for an update (#783)", { timeout: TIMEOUT_MS }, () => {
     await expect(
       updates(v2).publishDrafts(actor(workspaceId), requestId, update.id),
     ).rejects.toMatchObject({ code: "store_update_closed", status: 409 });
+  });
+});
+
+describe("#783 review round 1", { timeout: TIMEOUT_MS }, () => {
+  it("publishes nothing of an update closed while the run waits for the install", async () => {
+    const { workspaceId, requestId, update } = await appliedUpdate();
+    let run: Promise<unknown> | undefined;
+    await owner.begin(async (sql) => {
+      await sql`select pg_advisory_xact_lock(hashtext('netrics.store_template'),hashtext(${workspaceId + ":" + requestId}))`;
+      run = updates(v2)
+        .publishDrafts(actor(workspaceId), requestId, update.id)
+        .catch((error: unknown) => error);
+      // The run has read the update as open and waits for the lock.
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await sql`update data_template_updates set closed_at = now() where id = ${update.id}`;
+    });
+    expect(await run).toMatchObject({
+      code: "store_update_closed",
+      status: 409,
+    });
+    // Nothing published since the apply.
+    const after = (await updates(v2).list(actor(workspaceId))).installs.find(
+      (install) => install.requestId === requestId,
+    )!.lastUpdate!;
+    expect(after.drafts.map((draft) => draft.published)).toEqual(
+      update.drafts.map((draft) => draft.published),
+    );
+  });
+
+  it("stops at a draft a publish leaves stale (a restored release keeps its pins)", async () => {
+    const { workspaceId, requestId, update } = await appliedUpdate();
+    const model = update.drafts.find((draft) => draft.kind === "model")!;
+    // The model's draft restores its live release: published again, it
+    // keeps that release's input versions.
+    await owner`update data_models set restored_from_version = published_version
+      where id = ${model.recordId}`;
+    const result = await updates(v2).publishDrafts(
+      actor(workspaceId),
+      requestId,
+      update.id,
+    );
+    expect(result.failed).toMatchObject({
+      recordId: model.recordId,
+      error: "store_update_draft_stale",
+    });
+    expect(result.published).toBe(
+      update.drafts.filter((draft) => draft.kind === "preparation").length,
+    );
+  });
+
+  it("names what depends on all drafts once, without the drafts", async () => {
+    const { workspaceId, requestId, update, installed } = await appliedUpdate();
+    const impact = await updates(v2).draftsImpact(
+      { ...actor(workspaceId), role: "owner" },
+      requestId,
+      update.id,
+    );
+    const ids = update.drafts.map((draft) => draft.recordId);
+    expect(impact.preparations.some((p) => ids.includes(p.id))).toBe(false);
+    expect(impact.models.some((m) => ids.includes(m.id))).toBe(false);
+    expect(
+      impact.dashboards.filter((d) => d.id === installed.dashboardId),
+    ).toHaveLength(1);
+  });
+
+  it("restores a long name in full when switching back", async () => {
+    const long = "A".repeat(100);
+    const { workspaceId, installed, update } = await appliedUpdate(
+      v2,
+      async (install) => {
+        await owner`update dashboards set name=${long} where id=${install.installed.dashboardId}`;
+      },
+    );
+    await publishDrafts(workspaceId, update);
+    const copyId = (
+      await updates(v2).createCopy(
+        actor(workspaceId),
+        update.id,
+        "dashboard:portfolio",
+      )
+    ).dashboards[0]!.copyId!;
+    const name = async (id: string) =>
+      (await readDashboard(workspaceId, id)).name;
+    await updates(v2).swap(
+      actor(workspaceId),
+      update.id,
+      "dashboard:portfolio",
+    );
+    expect(await name(installed.dashboardId)).toHaveLength(100);
+    expect(await name(installed.dashboardId)).toMatch(/\(archived /);
+    await updates(v2).swapBack(
+      actor(workspaceId),
+      update.id,
+      "dashboard:portfolio",
+    );
+    expect(await name(installed.dashboardId)).toBe(long);
+    // And the copy, archived now, comes back whole too.
+    await updates(v2).swap(
+      actor(workspaceId),
+      update.id,
+      "dashboard:portfolio",
+    );
+    expect(await name(copyId)).toBe(long);
+  });
+
+  it("fixes the app scope to the product the mapping links the app to now", async () => {
+    const workspaceId = await createWorkspace(db, {
+      name: "Stores " + randomUUID().slice(0, 8),
+      ownerUserId: userId,
+    });
+    const [apple, play] = await Promise.all([
+      newConnection(workspaceId, "app-store-connect"),
+      newConnection(workspaceId, "google-play"),
+    ]);
+    for (const [connection, app] of [
+      [apple!, "x"],
+      [play!, "y"],
+    ] as const)
+      await owner`insert into connection_resources
+          (connection_id, workspace_id, resource_id, name, kind)
+        values (${connection.id}, ${workspaceId}, ${app}, 'Focus', 'app')`;
+    const requestId = randomUUID();
+    await createStoreTemplateService({
+      db,
+      registry,
+      now: () => new Date(now),
+      template: storeTemplateV1,
+    }).install(actor(workspaceId), {
+      requestId,
+      name: "App portfolio",
+      connections: [apple!.id, play!.id],
+      groups: [],
+    });
+    const products = createStoreProductService({
+      db,
+      now: () => new Date(now),
+    });
+    const before = await products.read(actor(workspaceId), requestId);
+    const productId = "product:" + randomUUID();
+    await products.link(actor(workspaceId), requestId, {
+      tables: before.tables,
+      link: [
+        {
+          productId,
+          name: "Focus",
+          apps: [
+            { connectionId: apple!.id, appId: "x" },
+            { connectionId: play!.id, appId: "y" },
+          ],
+        },
+      ],
+      unlink: [],
+    });
+    const choice = {
+      connections: [apple!.id, play!.id].sort(),
+      appScope: { connectionId: play!.id, appId: "y" },
+    };
+    const plan = await updates().scopePlan(
+      actor(workspaceId),
+      requestId,
+      choice,
+    );
+    await updates().changeScope(actor(workspaceId), requestId, {
+      ...choice,
+      basis: plan.basis,
+      decisions: choices(plan, "template"),
+    });
+    const [install] =
+      await owner`select inputs from data_template_installs where request_id=${requestId}`;
+    expect(
+      (install!.inputs as { fixedProduct: string | null }).fixedProduct,
+    ).toBe(productId);
+    // Read back: an app of the linked product.
+    expect([
+      { connectionId: apple!.id, appId: "x" },
+      { connectionId: play!.id, appId: "y" },
+    ]).toContainEqual(
+      (await updates().scope(actor(workspaceId), requestId)).appScope,
+    );
   });
 });

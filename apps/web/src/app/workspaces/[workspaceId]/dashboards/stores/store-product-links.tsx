@@ -1,11 +1,16 @@
 "use client";
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type {
   StoreTemplateLinksRequest,
   StoreTemplateProducts,
 } from "@netrics/contracts";
-import { apiErrorMessage, linkStoreTemplateProducts } from "@/lib/api";
+import {
+  ApiError,
+  apiErrorMessage,
+  getStoreTemplateProducts,
+  linkStoreTemplateProducts,
+} from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { sameNameSuggestions } from "@/lib/product-links";
 
@@ -21,31 +26,24 @@ export const isLinked = (product: Product) =>
   );
 
 /**
- * The products a link request keeps: every linked product as it is, plus
- * `added` (groups of apps, each named after its first app).
+ * A link change made on the tables `products` was read from: new products
+ * of apps (`link`, each named after its first app, with the id the client
+ * chose, so a retry links the same product) and products to unlink.
+ * Nothing else is sent: the other products stay as they are.
  */
 export function linkRequest(
-  products: readonly Product[],
-  added: readonly (readonly App[])[],
-  without: string | null = null,
+  products: StoreTemplateProducts,
+  link: readonly { productId: string; apps: readonly App[] }[],
+  unlink: readonly string[] = [],
 ): StoreTemplateLinksRequest {
   return {
-    products: [
-      ...products
-        .filter((product) => isLinked(product) && product.productId !== without)
-        .map((product) => ({
-          productId: product.productId,
-          name: product.name,
-          apps: product.apps.map(({ connectionId, appId }) => ({
-            connectionId,
-            appId,
-          })),
-        })),
-      ...added.map((apps) => ({
-        name: apps[0]!.name,
-        apps: apps.map(({ connectionId, appId }) => ({ connectionId, appId })),
-      })),
-    ],
+    tables: products.tables,
+    link: link.map(({ productId, apps }) => ({
+      productId,
+      name: apps[0]!.name,
+      apps: apps.map(({ connectionId, appId }) => ({ connectionId, appId })),
+    })),
+    unlink: [...unlink],
   };
 }
 
@@ -54,7 +52,8 @@ export function linkRequest(
  * install page (#783): the linked products, and the apps of the same name
  * in different stores as suggestions, ticked, so one click confirms them.
  * Saved on their own, like the app identity; the app slides follow through
- * the dashboard update the changed apps offer.
+ * the dashboard update the changed apps offer. A change made on tables
+ * edited meanwhile is refused: the section reads them again and says so.
  */
 export function StoreProductLinks({
   workspaceId,
@@ -65,6 +64,7 @@ export function StoreProductLinks({
   blocked,
   updatePath,
   onLinked,
+  onPending,
 }: {
   workspaceId: string;
   requestId: string;
@@ -77,7 +77,10 @@ export function StoreProductLinks({
   blocked: string | null;
   /** Where the dashboard update is reviewed once the links changed. */
   updatePath: string;
+  /** The products after a link, or read again after a refused one. */
   onLinked: (products: StoreTemplateProducts) => void;
+  /** Whether a link is being saved, for the identity beside it. */
+  onPending?: (pending: boolean) => void;
 }) {
   const t = useT("storeTemplate"),
     locale = useLocale(),
@@ -86,6 +89,20 @@ export function StoreProductLinks({
     [pending, setPending] = useState(false),
     [error, setError] = useState<string | null>(null),
     [linked, setLinked] = useState(false);
+  // A new product's id, chosen once per suggestion: a retry of the same
+  // link (after a lost answer) links the same product, never a second.
+  const productIds = useRef(new Map<string, string>());
+  const productIdOf = (key: string) => {
+    let productId = productIds.current.get(key);
+    if (!productId) {
+      productId = "product:" + crypto.randomUUID();
+      productIds.current.set(key, productId);
+    }
+    return productId;
+  };
+  useEffect(() => {
+    onPending?.(pending);
+  }, [pending, onPending]);
   const store = (app: App) =>
     `${app.connectorId === "google-play" ? t("googlePlay") : t("appStoreConnect")} · ${
       accounts.get(app.connectionId) ?? app.connectionId
@@ -101,7 +118,6 @@ export function StoreProductLinks({
     locale,
   );
   const chosen = suggestions.filter((group) => !skipped.has(group[0]!.key));
-  const notEditable = groups.some((product) => product.notEditable);
   const dataLink = (
     <p className="help">
       <Link href={`/workspaces/${workspaceId}/data`}>
@@ -120,21 +136,28 @@ export function StoreProductLinks({
         body,
       );
       setSkipped(new Set());
+      productIds.current.clear();
       setLinked(true);
       onLinked(next);
     } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
+      if (cause instanceof ApiError && cause.code === "store_links_stale") {
+        // Someone changed the tables: show them as they are now.
+        setError(t("linksStale"));
+        const fresh = await getStoreTemplateProducts(
+          workspaceId,
+          requestId,
+        ).catch(() => null);
+        if (fresh) onLinked(fresh);
+      } else setError(apiErrorMessage(cause, locale));
     } finally {
       setPending(false);
     }
   }
-  if (fixedApp || notEditable)
+  if (fixedApp)
     return (
       <section className="card stack store-product-links">
         <h2>{t("links")}</h2>
-        <p className="muted">
-          {fixedApp ? t("linksFixedApp") : t("linksNotEditable")}
-        </p>
+        <p className="muted">{t("linksFixedApp")}</p>
         {dataLink}
       </section>
     );
@@ -160,12 +183,10 @@ export function StoreProductLinks({
               </span>
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || product.notEditable !== null}
                 aria-label={t("unlinkNamed", { name: product.name })}
                 onClick={() =>
-                  void save(
-                    linkRequest(products.products, [], product.productId),
-                  )
+                  void save(linkRequest(products, [], [product.productId]))
                 }
               >
                 {t("unlink")}
@@ -214,7 +235,17 @@ export function StoreProductLinks({
             type="button"
             className="primary"
             disabled={busy || !chosen.length}
-            onClick={() => void save(linkRequest(products.products, chosen))}
+            onClick={() =>
+              void save(
+                linkRequest(
+                  products,
+                  chosen.map((apps) => ({
+                    productId: productIdOf(apps[0]!.key),
+                    apps,
+                  })),
+                ),
+              )
+            }
           >
             {pending
               ? t("linking")

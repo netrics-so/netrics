@@ -112,8 +112,8 @@ export const dashboardsEn = {
     unlinkNamed: "Unlink {name}",
     linksFixedApp:
       "This dashboard shows one app, so its product links stay as they are here. Edit them in the mapping table.",
-    linksNotEditable:
-      "A product in the mapping table has an ID that can’t be edited here. Edit the links in the mapping table.",
+    linksStale:
+      "Someone changed these links meanwhile. They are shown as they are now; check them and link again.",
     linksApplying: "Linking waits while the app change is applied.",
     linksIdentityUnsaved:
       "Save or discard the app identity changes below before linking.",

@@ -1,5 +1,4 @@
 import type {
-  DataImpact,
   Device,
   StoreTemplateApplyRequest,
   StoreTemplateInstallList,
@@ -287,70 +286,6 @@ export function removalGroups(
       ];
     return alone.includes(item) ? [{ lead: item, members: [item] }] : [];
   });
-}
-
-/**
- * What depends on several drafts published in one step (#783), merged into
- * one impact for one confirmation: each dependent once, without the drafts
- * themselves (they are what is published). Hidden counts are the largest
- * of the parts, never their sum: the same unreadable item would count
- * once per draft.
- */
-export function mergeImpacts(
-  impacts: readonly DataImpact[],
-  own: ReadonlySet<string>,
-): DataImpact {
-  const unique = <T>(items: T[], key: (item: T) => string) => [
-    ...new Map(items.map((item) => [key(item), item])).values(),
-  ];
-  const all = <K extends "preparations" | "models" | "measures" | "screens">(
-    kind: K,
-  ) => impacts.flatMap((impact) => impact[kind] as DataImpact[K][number][]);
-  const dashboards = new Map<string, DataImpact["dashboards"][number]>();
-  for (const dashboard of impacts.flatMap((impact) => impact.dashboards)) {
-    const known = dashboards.get(dashboard.id);
-    dashboards.set(
-      dashboard.id,
-      known
-        ? {
-            ...known,
-            widgets: unique(
-              [...known.widgets, ...dashboard.widgets],
-              (widget) => widget.id,
-            ),
-            viaFilter: known.viaFilter && dashboard.viaFilter,
-          }
-        : dashboard,
-    );
-  }
-  const max = (kind: keyof DataImpact["hidden"]) =>
-    Math.max(0, ...impacts.map((impact) => impact.hidden[kind]));
-  const changed = impacts.flatMap((impact) => impact.changedMeasureIds ?? []);
-  return {
-    // A preparation's target says its models may read an earlier version.
-    target: (
-      impacts.find((impact) => impact.target.kind === "preparation") ??
-      impacts[0]!
-    ).target,
-    preparations: unique(all("preparations"), (p) => p.id).filter(
-      (p) => !own.has(p.id),
-    ),
-    models: unique(all("models"), (m) => m.id).filter((m) => !own.has(m.id)),
-    measures: unique(all("measures"), (m) => `${m.modelId}:${m.id}`),
-    dashboards: [...dashboards.values()],
-    screens: unique(all("screens"), (s) => s.id),
-    hidden: {
-      preparations: max("preparations"),
-      models: max("models"),
-      dashboards: max("dashboards"),
-      screens: max("screens"),
-    },
-    changedMeasureIds: impacts.some(
-      (impact) => impact.changedMeasureIds !== null,
-    )
-      ? [...new Set(changed)]
-      : null,
-  };
 }
 
 /** What a record's change is about, in the customer's words. */

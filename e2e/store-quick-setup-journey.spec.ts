@@ -75,6 +75,17 @@ test("links the same app across stores and updates the screens in a few clicks",
   });
   await expect(suggestion).toBeChecked();
   await expect(links.getByText("Notes")).toHaveCount(0);
+  // While the link saves (held here), the app identity beside it cannot
+  // be edited: it starts again from the linked products afterwards.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const linksRoute = `**/installs/${requestId}/links`;
+  await page.route(linksRoute, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const identity = page.locator("section.store-product-identity");
+  await expect(identity.locator("select").first()).toBeEnabled();
   await links
     .getByRole("button", {
       name: s.linkConfirm
@@ -82,7 +93,13 @@ test("links the same app across stores and updates the screens in a few clicks",
         .replace("#", "1"),
     })
     .click();
+  await expect(links.getByRole("button", { name: s.linking })).toBeVisible();
+  for (const select of await identity.locator("select").all())
+    await expect(select).toBeDisabled();
+  release();
   await expect(links.getByRole("status")).toContainText(s.linked);
+  await page.unroute(linksRoute);
+  await expect(identity.locator("select").first()).toBeEnabled();
   await expect(
     links.getByRole("button", {
       name: fill(s.unlinkNamed, { name: "Focus" }),

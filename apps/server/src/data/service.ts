@@ -79,6 +79,7 @@ import {
 } from "@netrics/database";
 import {
   collectDataImpact,
+  mergeDataImpacts,
   collectDataUsers,
   loadImpactGraph,
   redactDataImpact,
@@ -2075,6 +2076,34 @@ export function createDataService(
       "read committed",
     );
   /**
+   * What depends on several preparations and models published in one step
+   * (#783), against one read of the workspace's graph: each dependent
+   * once, the targets themselves left out (mergeDataImpacts).
+   */
+  const impactOfMany = (
+    actor: DataActor & { role: WorkspaceRole },
+    targets: readonly { kind: "preparation" | "model"; id: string }[],
+  ) =>
+    run(
+      actor,
+      async (tx): Promise<DataImpact> => {
+        const graph = await loadImpactGraph(tx, actor.workspaceId);
+        return redactDataImpact(
+          mergeDataImpacts(
+            targets.map((target) => collectDataImpact(graph, target)),
+            new Set(targets.map((target) => target.id)),
+          ),
+          {
+            data: can(actor.role, "data:edit"),
+            dashboards: can(actor.role, "dashboards:view"),
+            screens: can(actor.role, "devices:view"),
+          },
+        );
+      },
+      db,
+      "read committed",
+    );
+  /**
    * The store-template installs `id` belongs to (#671): a record of the
    * install that is not detached, of an install whose dashboard still
    * exists, or a draft of the install's open update. An install whose
@@ -2274,6 +2303,7 @@ export function createDataService(
     listSources,
     setProject,
     impact,
+    impactOfMany,
     remove,
     previewModel: (
       actor: DataActor,

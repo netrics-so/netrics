@@ -115,8 +115,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     unlinkNamed: "Verknüpfung von {name} lösen",
     linksFixedApp:
       "Dieses Dashboard zeigt eine App, daher bleiben seine Produkt-Verknüpfungen hier, wie sie sind. Bearbeite sie in der Zuordnungstabelle.",
-    linksNotEditable:
-      "Ein Produkt in der Zuordnungstabelle hat eine ID, die hier nicht bearbeitet werden kann. Bearbeite die Verknüpfungen in der Zuordnungstabelle.",
+    linksStale:
+      "Jemand hat diese Verknüpfungen inzwischen geändert. Sie werden jetzt so angezeigt, wie sie sind; prüfe sie und verknüpfe erneut.",
     linksApplying:
       "Das Verknüpfen wartet, während die App-Änderung angewendet wird.",
     linksIdentityUnsaved:

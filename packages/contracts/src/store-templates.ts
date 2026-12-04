@@ -4,6 +4,11 @@ const app = z.strictObject({
   connectionId: z.uuid(),
   appId: z.string().trim().min(1).max(65536),
 });
+/** An install's products and mapping table snapshots (#783). */
+const tableGenerationsSchema = z.strictObject({
+  products: z.uuid().nullable(),
+  mapping: z.uuid().nullable(),
+});
 export const storeTemplateRequestSchema = z.strictObject({
   requestId: z.uuid(),
   name: z.string().trim().min(1).max(100),
@@ -366,6 +371,12 @@ export const storeTemplateProductsSchema = z.object({
       projects: z.array(z.object({ id: z.string(), name: z.string() })),
     }),
   ),
+  /**
+   * The snapshots of the products and mapping tables these products were
+   * read from (null: none yet); a link (#783) sends them back, and is
+   * refused when a table changed since (409 store_links_stale).
+   */
+  tables: tableGenerationsSchema,
 });
 export type StoreTemplateProducts = z.infer<typeof storeTemplateProductsSchema>;
 /**
@@ -419,23 +430,34 @@ export type StoreTemplatePublishResult = z.infer<
 >;
 /**
  * Linking an install's apps into products (#783), the install wizard's
- * "Link the same product" step after install: every product that groups
- * apps, as the mapping table should hold them. An app not listed is its own
- * product again. `productId` keeps an existing product (its settings stay);
- * without it the product is new, and takes the settings of its first app
- * that has some. Each app at most once (400 store_mapping_duplicate), and
- * one of the install's (400 store_product_unknown).
+ * "Link the same product" step after install, as a change of the products
+ * and mapping tables: `link` makes new products of apps (an app moves out
+ * of the product it was in; a product left without apps goes), `unlink`
+ * makes a product's apps their own products again. Every other row stays
+ * as it is, other columns of a changed row included. `tables` are the
+ * snapshots the change was made on (StoreTemplateProducts.tables); a table
+ * changed since answers 409 store_links_stale, unless it already holds the
+ * change (a repeated request). A new product's id is the client's, so a
+ * retry links the same product; it takes the settings of its first app's
+ * current product. Each app at most once (400 store_mapping_duplicate),
+ * and one of the install's (400 store_product_unknown).
  */
 export const storeTemplateLinksRequestSchema = z.strictObject({
-  products: z
+  tables: tableGenerationsSchema,
+  link: z
     .array(
       z.strictObject({
-        productId: z.string().min(1).max(STORE_PRODUCT_ID_MAX).optional(),
+        productId: z.string().regex(/^product:[0-9a-f-]{36}$/),
         name: z.string().trim().min(1).max(100),
         apps: z.array(app).min(1).max(100),
       }),
     )
-    .max(1000),
+    .max(100)
+    .default([]),
+  unlink: z
+    .array(z.string().min(1).max(STORE_PRODUCT_ID_MAX))
+    .max(1000)
+    .default([]),
 });
 export type StoreTemplateLinksRequest = z.infer<
   typeof storeTemplateLinksRequestSchema

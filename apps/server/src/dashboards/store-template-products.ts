@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   STORE_PRODUCT_ID_MAX,
@@ -551,6 +550,90 @@ export async function readStoreProducts(
       };
     }),
     websites,
+    tables: {
+      products:
+        (await latestGeneration(tx, workspaceId, result.productDatasetId))
+          ?.id ?? null,
+      mapping:
+        (await latestGeneration(tx, workspaceId, result.mappingDatasetId))
+          ?.id ?? null,
+    },
+  };
+}
+
+/**
+ * A manual table's newest snapshot, the one a save must be made on
+ * (saveManual's generationId check).
+ */
+async function latestGeneration(
+  tx: Transaction,
+  workspaceId: string,
+  datasetId: string,
+) {
+  const [generation] = await tx
+    .select()
+    .from(schema.dataGenerations)
+    .where(
+      and(
+        eq(schema.dataGenerations.workspaceId, workspaceId),
+        eq(schema.dataGenerations.datasetId, datasetId),
+      ),
+    )
+    .orderBy(desc(schema.dataGenerations.sequence))
+    .limit(1);
+  return generation;
+}
+
+/**
+ * A manual table as an edit reads it (#783): its newest snapshot, the
+ * schema it was written with, and every row with all its values. Rows past
+ * the workspace's retention are not readable, and a snapshot missing some
+ * is refused (409 data_source_expired) rather than written back shorter,
+ * as the reference-table editor does.
+ */
+async function readManualTable(
+  tx: Transaction,
+  workspaceId: string,
+  datasetId: string,
+  at: Date,
+  policy: DataPolicy,
+) {
+  const generation = await latestGeneration(tx, workspaceId, datasetId);
+  const [version] = await tx
+    .select({ definition: schema.dataSchemaVersions.definition })
+    .from(schema.dataSchemaVersions)
+    .where(
+      and(
+        eq(schema.dataSchemaVersions.workspaceId, workspaceId),
+        eq(schema.dataSchemaVersions.datasetId, datasetId),
+        ...(generation
+          ? [eq(schema.dataSchemaVersions.version, generation.schemaVersion)]
+          : []),
+      ),
+    )
+    .orderBy(desc(schema.dataSchemaVersions.version))
+    .limit(1);
+  if (!version) reject("data_schema_not_found", 409);
+  if (!generation)
+    return {
+      generationId: null,
+      definition: sourceDatasetSchema.parse(version.definition),
+      rows: [] as Record<string, unknown>[],
+    };
+  if (generation.expiresAt && generation.expiresAt <= at)
+    reject("data_source_expired", 409);
+  if (exceedsDataPolicy(generation.rowCount, policy.queryRows))
+    reject("data_source_row_limit", 413);
+  const rows = await tx
+    .select({ values: schema.dataRecords.values })
+    .from(schema.dataRecords)
+    .where(readableRecords(workspaceId, generation.id, at, policy))
+    .orderBy(asc(schema.dataRecords.recordKey));
+  if (rows.length !== generation.rowCount) reject("data_source_expired", 409);
+  return {
+    generationId: generation.id,
+    definition: sourceDatasetSchema.parse(version.definition),
+    rows: rows.map((row) => ({ ...(row.values as Record<string, unknown>) })),
   };
 }
 
@@ -632,13 +715,23 @@ export function createStoreProductService(deps: {
   return {
     read,
     /**
-     * Links the install's apps into products (#783): rewrites the products
-     * and mapping tables (the same reference tables Data & measures edits)
-     * as one new snapshot each, from the products that group apps. Rows of
-     * the products table no mapping names (each connection's unallocated
-     * row, the customer's own) stay. A new product takes the pricing and
-     * website of its first app that had some. The slides follow through the
-     * template update the changed apps offer (#709).
+     * Links the install's apps into products (#783), as a change of its
+     * products and mapping tables (the reference tables Data & measures
+     * edits), made on the snapshots the owner reviewed (`tables`):
+     *
+     * - only the rows the change concerns are written: the mapping rows of
+     *   the apps it links and of the products it unlinks, the Products rows
+     *   of the products it makes and of those it leaves without any mapping
+     *   row; every other row stays, of connections out of the install's
+     *   scope too, and a written row keeps its other columns;
+     * - a table changed since its reviewed snapshot refuses the change
+     *   (409 store_links_stale), unless the tables already hold it (a
+     *   repeated request answers as the first did);
+     * - a new product takes the pricing and website of its first app's
+     *   current product.
+     *
+     * The slides follow through the template update the changed apps offer
+     * (#709).
      */
     link(
       actor: Actor,
@@ -650,6 +743,11 @@ export function createStoreProductService(deps: {
         { workspaceId: actor.workspaceId, userId: actor.callerId },
         async (tx) => {
           const at = now();
+          // The install's lock: one link at a time per install, and never
+          // halfway through an update's apply.
+          await tx.execute(
+            sql`select pg_advisory_xact_lock(hashtext('netrics.store_template'),hashtext(${actor.workspaceId + ":" + requestId}))`,
+          );
           const current = await readStoreProducts(
             tx,
             actor.workspaceId,
@@ -657,11 +755,20 @@ export function createStoreProductService(deps: {
             at,
             policy,
           );
+          const completion = await deriveInstallCompletion(
+            tx,
+            actor.workspaceId,
+            requestId,
+          );
+          if (!completion.ok)
+            reject("store_template_baseline_unavailable", 409);
+          // A dashboard fixed to one app filters by its product id, which
+          // linking would change under it; installs made before versions
+          // (no stored inputs) included.
+          if (completion.inputs.fixedProduct)
+            reject("store_links_fixed_app", 409);
           const [install] = await tx
-            .select({
-              result: schema.dataTemplateInstalls.result,
-              inputs: schema.dataTemplateInstalls.inputs,
-            })
+            .select({ result: schema.dataTemplateInstalls.result })
             .from(schema.dataTemplateInstalls)
             .where(
               and(
@@ -669,129 +776,91 @@ export function createStoreProductService(deps: {
                 eq(schema.dataTemplateInstalls.requestId, requestId),
               ),
             );
-          // A dashboard fixed to one app filters by its product id, which
-          // linking would change under it.
-          if (
-            (install?.inputs as { fixedProduct?: unknown } | null)?.fixedProduct
-          )
-            reject("store_links_fixed_app", 409);
           const result = storeTemplateResultSchema.parse(install!.result);
           const known = new Set(
             current.products.flatMap((product) =>
-              product.apps.map((app) => app.connectionId + ":" + app.appId),
+              product.apps.map((app) => appKeyOf(app)),
             ),
           );
-          const existing = new Set(
-            current.products.map((product) => product.productId),
-          );
-          const seen = new Set<string>(),
-            ids = new Set<string>();
-          for (const product of input.products) {
-            if (product.productId !== undefined) {
-              if (
-                !existing.has(product.productId) ||
-                ids.has(product.productId)
-              )
-                reject("store_product_unknown");
-              ids.add(product.productId);
-            }
+          const seen = new Set<string>();
+          for (const product of input.link)
             for (const app of product.apps) {
-              const key = app.connectionId + ":" + app.appId;
+              const key = appKeyOf(app);
               if (!known.has(key)) reject("store_product_unknown");
               if (seen.has(key)) reject("store_mapping_duplicate");
               seen.add(key);
             }
-          }
-          const tables = await readInstallData(tx, actor.workspaceId, {
-            productDatasetId: result.productDatasetId,
-            mappingDatasetId: result.mappingDatasetId,
-            connectionIds: [],
-            since: at.toISOString().slice(0, 10),
-            now: at,
-            policy,
-          });
-          const products = input.products.map((product) => ({
-            ...product,
-            productId: product.productId ?? "product:" + randomUUID(),
-          }));
-          // Product ids the old mapping used, and the ones written now:
-          // their rows are replaced; every other row stays as it was.
-          const replaced = new Set([
-            ...tables.mapping.flatMap((row) =>
-              typeof row.product_id === "string" ? [row.product_id] : [],
+          if (
+            new Set(input.link.map((p) => p.productId)).size < input.link.length
+          )
+            reject("store_mapping_duplicate");
+          // The workspace's own retention and row limits, as the products
+          // were read with.
+          const resolved = (
+            await resolveDataPolicy(tx, actor.workspaceId, policy)
+          ).policy;
+          const [products, mapping] = await Promise.all([
+            readManualTable(
+              tx,
+              actor.workspaceId,
+              result.productDatasetId,
+              at,
+              resolved,
             ),
-            ...products.map((product) => product.productId),
+            readManualTable(
+              tx,
+              actor.workspaceId,
+              result.mappingDatasetId,
+              at,
+              resolved,
+            ),
           ]);
-          const productRows = [
-            ...tables.products.filter(
-              (row) =>
-                typeof row.product_id !== "string" ||
-                !replaced.has(row.product_id),
-            ),
-            ...products.map((product) => ({
-              product_id: product.productId,
-              product_name: product.name,
-            })),
-          ];
-          const mappingRows = products.flatMap((product) =>
-            product.apps.map((app) => ({
-              app_key: app.connectionId + ":" + app.appId,
-              product_id: product.productId,
-            })),
-          );
+          const change = applyLinks(products.rows, mapping.rows, input);
+          if (!change.changed)
+            // Already as asked: a repeated request.
+            return readStoreProducts(
+              tx,
+              actor.workspaceId,
+              requestId,
+              at,
+              policy,
+            );
+          if (
+            input.tables.products !== products.generationId ||
+            input.tables.mapping !== mapping.generationId ||
+            change.conflict
+          )
+            reject("store_links_stale", 409);
           const data = createDataService(tx, now, policy, undefined, {
             batch: true,
           });
-          for (const [datasetId, rows] of [
-            [result.productDatasetId, productRows],
-            [result.mappingDatasetId, mappingRows],
-          ] as const) {
-            const [generation] = await tx
-              .select({
-                id: schema.dataGenerations.id,
-                schemaVersion: schema.dataGenerations.schemaVersion,
-              })
-              .from(schema.dataGenerations)
-              .where(
-                and(
-                  eq(schema.dataGenerations.workspaceId, actor.workspaceId),
-                  eq(schema.dataGenerations.datasetId, datasetId),
-                ),
-              )
-              .orderBy(desc(schema.dataGenerations.sequence))
-              .limit(1);
-            const [version] = await tx
-              .select({ definition: schema.dataSchemaVersions.definition })
-              .from(schema.dataSchemaVersions)
-              .where(
-                and(
-                  eq(schema.dataSchemaVersions.workspaceId, actor.workspaceId),
-                  eq(schema.dataSchemaVersions.datasetId, datasetId),
-                  ...(generation
-                    ? [
-                        eq(
-                          schema.dataSchemaVersions.version,
-                          generation.schemaVersion,
-                        ),
-                      ]
-                    : []),
-                ),
-              )
-              .orderBy(desc(schema.dataSchemaVersions.version))
-              .limit(1);
-            if (!version) reject("data_schema_not_found", 409);
-            await data.saveManual(
-              actor,
-              {
-                definition: sourceDatasetSchema.parse(version.definition),
-                records: rows.map((values) => ({ values })),
-                generationId: generation?.id ?? null,
-              },
-              datasetId,
-            );
-          }
-          // A new product starts with the settings of its first app that
-          // had some (its own product until now).
+          for (const [datasetId, table, rows] of [
+            [result.productDatasetId, products, change.products],
+            [result.mappingDatasetId, mapping, change.mapping],
+          ] as const)
+            if (rows !== table.rows)
+              await data.saveManual(
+                actor,
+                {
+                  definition: table.definition,
+                  // A new row has no value for the owner's own columns:
+                  // empty where the column may be (a required one fails).
+                  records: rows.map((values) => ({
+                    values: Object.fromEntries([
+                      ...table.definition.fields
+                        .filter(
+                          (field) => field.nullable && !(field.id in values),
+                        )
+                        .map((field) => [field.id, null]),
+                      ...Object.entries(values),
+                    ]),
+                  })),
+                  generationId: table.generationId,
+                },
+                datasetId,
+              );
+          // A new product starts with the settings of its first app's
+          // current product that has some.
           const settings = await tx
             .select()
             .from(schema.dataTemplateProducts)
@@ -804,17 +873,17 @@ export function createStoreProductService(deps: {
           const settingOf = new Map(
             settings.map((row) => [row.productId, row]),
           );
-          const carried = input.products.flatMap((product, index) => {
-            if (product.productId !== undefined) return [];
+          const carried = input.link.flatMap((product) => {
+            if (settingOf.has(product.productId)) return [];
             const from = product.apps
-              .map((app) => settingOf.get(app.connectionId + ":" + app.appId))
+              .map((app) => settingOf.get(change.productBefore(appKeyOf(app))))
               .find((row) => row !== undefined);
             return from
               ? [
                   {
                     workspaceId: actor.workspaceId,
                     requestId,
-                    productId: products[index]!.productId,
+                    productId: product.productId,
                     pricing: from.pricing,
                     websiteConnectionId: from.websiteConnectionId,
                     websiteResourceId: from.websiteResourceId,
@@ -831,8 +900,9 @@ export function createStoreProductService(deps: {
             action: "data.store_products_linked",
             target: requestId,
             metadata: {
-              products: products.length,
-              apps: mappingRows.length,
+              linked: input.link.map((product) => product.productId),
+              unlinked: input.unlink.length,
+              apps: seen.size,
             },
           });
           return readStoreProducts(
@@ -1155,4 +1225,123 @@ export async function installIconSources(
       });
   }
   return sources;
+}
+
+type TableRow = Record<string, unknown>;
+const appKeyOf = (app: { connectionId: string; appId: string }) =>
+  app.connectionId + ":" + app.appId;
+const text = (value: unknown) => (typeof value === "string" ? value : null);
+
+/**
+ * A link change applied to the rows of an install's products and mapping
+ * tables (#783), pure. Only the rows it concerns change: the mapping rows
+ * of the apps it links (merged into the app's first row, other columns
+ * kept) and of the products it unlinks, the Products row of each product it
+ * makes (merged likewise) and of each product left without any mapping row.
+ * `changed` is false when the tables already hold the change (a repeated
+ * request); `conflict` when the change no longer fits them (a new product
+ * id taken, an unlinked product gone). A table it leaves alone is answered
+ * as the same array. `productBefore` is an app's product before the change.
+ */
+export function applyLinks(
+  productRows: readonly TableRow[],
+  mappingRows: readonly TableRow[],
+  input: Pick<StoreTemplateLinksRequest, "link" | "unlink">,
+): {
+  changed: boolean;
+  conflict: boolean;
+  products: readonly TableRow[];
+  mapping: readonly TableRow[];
+  productBefore: (appKey: string) => string;
+} {
+  const productOf = new Map<string, string>();
+  for (const row of mappingRows) {
+    const key = text(row.app_key),
+      product = text(row.product_id);
+    if (key !== null && product !== null && !productOf.has(key))
+      productOf.set(key, product);
+  }
+  const productBefore = (key: string) => productOf.get(key) ?? key;
+  const referenced = (rows: readonly TableRow[]) =>
+    new Set(
+      rows.flatMap((row) => {
+        const product = text(row.product_id);
+        return product === null ? [] : [product];
+      }),
+    );
+  const before = referenced(mappingRows);
+  const named = new Map<string, TableRow>();
+  for (const row of productRows) {
+    const product = text(row.product_id);
+    if (product !== null && !named.has(product)) named.set(product, row);
+  }
+  const done =
+    input.link.every(
+      (product) =>
+        product.apps.every(
+          (app) => productOf.get(appKeyOf(app)) === product.productId,
+        ) &&
+        [...productOf.values()].filter((id) => id === product.productId)
+          .length === product.apps.length &&
+        named.get(product.productId)?.product_name === product.name,
+    ) && input.unlink.every((id) => !before.has(id));
+  if (done)
+    return {
+      changed: false,
+      conflict: false,
+      products: productRows,
+      mapping: mappingRows,
+      productBefore,
+    };
+  const conflict =
+    input.link.some(
+      (product) =>
+        before.has(product.productId) || named.has(product.productId),
+    ) || input.unlink.some((id) => !before.has(id));
+  const linked = new Map(
+    input.link.flatMap((product) =>
+      product.apps.map((app) => [appKeyOf(app), product.productId] as const),
+    ),
+  );
+  const unlinked = new Set(input.unlink);
+  const firstRow = new Map<string, TableRow>();
+  const mapping: TableRow[] = [];
+  for (const row of mappingRows) {
+    const key = text(row.app_key),
+      product = text(row.product_id);
+    if (key !== null && linked.has(key)) {
+      if (!firstRow.has(key)) firstRow.set(key, row);
+      continue;
+    }
+    if (product !== null && unlinked.has(product)) continue;
+    mapping.push(row);
+  }
+  for (const [key, product] of linked)
+    mapping.push({ ...firstRow.get(key), app_key: key, product_id: product });
+  const after = referenced(mapping);
+  const made = new Map(
+    input.link.map((product) => [product.productId, product.name]),
+  );
+  const products: TableRow[] = productRows.filter((row) => {
+    const product = text(row.product_id);
+    return (
+      product === null ||
+      (!made.has(product) && !(before.has(product) && !after.has(product)))
+    );
+  });
+  for (const [product, name] of made)
+    products.push({
+      ...named.get(product),
+      product_id: product,
+      product_name: name,
+    });
+  const same = (a: readonly TableRow[], b: readonly TableRow[]) =>
+    JSON.stringify(a) === JSON.stringify(b);
+  return {
+    changed: true,
+    conflict,
+    products: same(products, productRows) ? productRows : products,
+    mapping: same(mapping, mappingRows) ? mappingRows : mapping,
+    productBefore,
+  };
 }

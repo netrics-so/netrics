@@ -79,6 +79,7 @@ const products: StoreTemplateProducts = {
       projects: [{ id: "prj_focus", name: "focus.app" }],
     },
   ],
+  tables: { products: null, mapping: null },
 };
 const selected = (html: string) =>
   [...html.matchAll(/<option[^>]*selected=""[^>]*>([^<]*)</g)].map(

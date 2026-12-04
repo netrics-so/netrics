@@ -48,6 +48,7 @@ export function StoreInstallEditor({
     [applying, setApplying] = useState(false),
     [scopeUnsaved, setScopeUnsaved] = useState(false),
     [identityUnsaved, setIdentityUnsaved] = useState(false),
+    [linking, setLinking] = useState(false),
     [current, setCurrent] = useState(products),
     // The identity starts again from the products a link answered.
     [revision, setRevision] = useState(0);
@@ -84,6 +85,7 @@ export function StoreInstallEditor({
                   : null
             }
             updatePath={storeUpdatePath(workspaceId, install.requestId)}
+            onPending={setLinking}
             onLinked={(value) => {
               setCurrent({ value });
               setRevision((count) => count + 1);
@@ -101,7 +103,8 @@ export function StoreInstallEditor({
             requestId={install.requestId}
             initial={current.value}
             guard={guard}
-            locked={applying}
+            // Locked while a link saves: it remounts with the products after.
+            locked={applying || linking}
             onUnsaved={setIdentityUnsaved}
           />
         ) : (

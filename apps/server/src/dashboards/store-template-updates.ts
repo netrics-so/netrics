@@ -12,6 +12,7 @@ import {
   type StoreTemplatePlan,
   type StoreTemplateScope,
   type StoreTemplateScopeRequest,
+  type DataImpact,
   type StoreTemplatePublishResult,
   type StoreTemplateUpdate,
 } from "@netrics/contracts";
@@ -27,11 +28,13 @@ import {
   type Transaction,
   notDraftConnection,
   rethrowWorkspaceGone,
+  resolveDataPolicy,
 } from "@netrics/database";
 import {
   DataProcessingError,
   DEFAULT_DATA_POLICY,
   type DataPolicy,
+  type WorkspaceRole,
   type Locale,
   type PreparationGraph,
   type SemanticModelDefinition,
@@ -101,6 +104,7 @@ import {
 } from "./store-template-service.js";
 import {
   missingIconSources,
+  readInstallData,
   readStoreProducts,
 } from "./store-template-products.js";
 
@@ -226,6 +230,8 @@ const storedDashboardsSchema = z.array(
     copyVersion: z.number().int().optional(),
     /** A newer update of the install replaced this one: no more swaps. */
     superseded: z.boolean().optional(),
+    /** Full names before archiving, by dashboard id (#783). */
+    names: z.record(z.string(), z.string()).optional(),
   }),
 );
 type StoredDashboard = z.infer<typeof storedDashboardsSchema>[number];
@@ -1444,22 +1450,62 @@ export function createStoreTemplateUpdateService(deps: {
       ids.filter((id) => !kept.some((c) => c.id === id)),
       { register },
     );
-    const group = appScope
-      ? base.groups?.find((candidate) =>
-          candidate.apps.some((app) => appKeyOf(app) === appKeyOf(appScope)),
-        )
-      : undefined;
+    // The app's product as the preparations resolve it now (#783): its
+    // mapping row's product, else its own key. The install-time groups
+    // are only where the mapping started; links change since.
+    const mapping = appScope
+      ? await currentMapping(tx, workspaceId, requestId)
+      : new Map<string, string>();
     return {
       ...base,
       connections: [...kept, ...added].sort((a, b) =>
         a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
       ),
       fixedProduct: appScope
-        ? group
-          ? "product:" + group.id
-          : appKeyOf(appScope)
+        ? (mapping.get(appKeyOf(appScope)) ?? appKeyOf(appScope))
         : null,
     };
+  }
+
+  /**
+   * The install's mapping table as the preparations read it: app key → its
+   * product id, the first row of a key winning; empty for an install
+   * without tables. Read under the workspace's resolved data policy.
+   */
+  async function currentMapping(
+    tx: Transaction,
+    workspaceId: string,
+    requestId: string,
+  ): Promise<Map<string, string>> {
+    const [install] = await tx
+      .select({ result: schema.dataTemplateInstalls.result })
+      .from(schema.dataTemplateInstalls)
+      .where(
+        and(
+          eq(schema.dataTemplateInstalls.workspaceId, workspaceId),
+          eq(schema.dataTemplateInstalls.requestId, requestId),
+        ),
+      );
+    const result = storeTemplateResultSchema.safeParse(install?.result);
+    if (!result.success) return new Map();
+    const at = now();
+    const { mapping } = await readInstallData(tx, workspaceId, {
+      productDatasetId: result.data.productDatasetId,
+      mappingDatasetId: result.data.mappingDatasetId,
+      connectionIds: [],
+      since: at.toISOString().slice(0, 10),
+      now: at,
+      policy: (await resolveDataPolicy(tx, workspaceId, policy)).policy,
+    });
+    const products = new Map<string, string>();
+    for (const row of mapping)
+      if (
+        typeof row.app_key === "string" &&
+        typeof row.product_id === "string" &&
+        !products.has(row.app_key)
+      )
+        products.set(row.app_key, row.product_id);
+    return products;
   }
 
   /**
@@ -1506,10 +1552,31 @@ export function createStoreTemplateUpdateService(deps: {
   }
 
   /** The app scope an install's inputs describe (scopeInputs reversed). */
-  function scopeOf(inputs: StoreTemplateInputs): ScopeChoice {
+  function scopeOf(
+    inputs: StoreTemplateInputs,
+    /** The current mapping (currentMapping): app key → product id. */
+    mapping: ReadonlyMap<string, string> = new Map(),
+  ): ScopeChoice {
     const fixed = inputs.fixedProduct;
     let appScope: ScopeChoice["appScope"] = null;
-    if (fixed?.startsWith("product:")) {
+    // An app the mapping assigns to the fixed product now, of a connection
+    // the install still reads (#783).
+    const mapped = fixed
+      ? [...mapping]
+          .filter(([, product]) => product === fixed)
+          .map(([key]) => {
+            const cut = key.indexOf(":");
+            return {
+              connectionId: key.slice(0, cut),
+              appId: key.slice(cut + 1),
+            };
+          })
+          .find((app) =>
+            inputs.connections.some((c) => c.id === app.connectionId),
+          )
+      : undefined;
+    if (mapped) appScope = mapped;
+    else if (fixed?.startsWith("product:")) {
       const group = inputs.groups?.find(
         (candidate) => "product:" + candidate.id === fixed,
       );
@@ -2402,8 +2469,10 @@ export function createStoreTemplateUpdateService(deps: {
    * Names after a swap or a swap back (#783): the dashboard going on the
    * screens has its name without update suffixes (an updated copy is named
    * like its original), the one leaving them is archived under its name and
-   * the day. Versions stay: a rename is no edit of the dashboard, and
-   * swapping again compares versions.
+   * the day. The full name it had is kept in the update (`names`), so it
+   * comes back whole when it returns, even when the dated suffix had to
+   * shorten it. Versions stay: a rename is no edit of the dashboard, and
+   * swapping again compares versions. Answers the names to store.
    */
   async function renameForSwap(
     tx: Transaction,
@@ -2411,7 +2480,8 @@ export function createStoreTemplateUpdateService(deps: {
     from: string,
     to: string,
     at: Date,
-  ) {
+    names: Readonly<Record<string, string>>,
+  ): Promise<Record<string, string>> {
     const rows = await tx
       .select({ id: schema.dashboards.id, name: schema.dashboards.name })
       .from(schema.dashboards)
@@ -2424,9 +2494,20 @@ export function createStoreTemplateUpdateService(deps: {
     const nameOf = (id: string) => rows.find((row) => row.id === id)?.name;
     const leaving = nameOf(from),
       arriving = nameOf(to);
+    const kept = names[to],
+      base = arriving === undefined ? undefined : baseDashboardName(arriving);
+    // The full name it had before it was archived; one renamed since (no
+    // longer the start of that name) keeps its own.
+    const restored =
+      base !== undefined && kept !== undefined && kept.startsWith(base)
+        ? kept
+        : base;
+    const next: Record<string, string> = { ...names };
+    delete next[to];
+    if (leaving !== undefined) next[from] = baseDashboardName(leaving);
     for (const [id, name] of [
       [from, leaving && archivedDashboardName(leaving, at, actor.locale)],
-      [to, arriving && baseDashboardName(arriving)],
+      [to, restored],
     ] as const)
       if (name && name !== nameOf(id))
         await tx
@@ -2438,6 +2519,7 @@ export function createStoreTemplateUpdateService(deps: {
               eq(schema.dashboards.id, id),
             ),
           );
+    return next;
   }
 
   async function dashboardRecord(
@@ -2548,7 +2630,14 @@ export function createStoreTemplateUpdateService(deps: {
     const devices = await moveScreens(tx, actor.workspaceId, from, to);
     await setArchived(tx, actor.workspaceId, from, at);
     await setArchived(tx, actor.workspaceId, to, null);
-    await renameForSwap(tx, actor, from, to, at);
+    const names = await renameForSwap(
+      tx,
+      actor,
+      from,
+      to,
+      at,
+      entry.names ?? {},
+    );
     let next: StoredDashboard;
     if (direction === "swap") {
       await setRecord(tx, actor.workspaceId, row.requestId, key, {
@@ -2570,6 +2659,7 @@ export function createStoreTemplateUpdateService(deps: {
           string
         > | null,
         previousTemplateVersion: record.templateVersion,
+        names,
       };
     } else {
       await setRecord(tx, actor.workspaceId, row.requestId, key, {
@@ -2579,7 +2669,7 @@ export function createStoreTemplateUpdateService(deps: {
         templateVersion:
           entry.previousTemplateVersion ?? record.templateVersion,
       });
-      next = { ...entry, swappedBackAt: at.toISOString() };
+      next = { ...entry, swappedBackAt: at.toISOString(), names };
     }
     const nextEntries = entries.map((candidate) =>
       candidate.key === key ? next : candidate,
@@ -2676,24 +2766,19 @@ export function createStoreTemplateUpdateService(deps: {
       );
     },
     /**
-     * Publishes an open update's unpublished drafts (#783), stale ones
-     * included, in the order the update lists them (its inputs first),
-     * each through the data service as a publish in data settings would,
-     * at the record's current version (edits made since are the
-     * customer's, and published with it). Stops at the first that fails
-     * and names it; the ones before it stay published.
+     * What depends on an update's unpublished drafts (#783), for the one
+     * confirmation before publishing them all: one read of the workspace's
+     * impact graph, each dependent once, the drafts left out.
      */
-    async publishDrafts(
-      actor: Actor,
+    async draftsImpact(
+      actor: Actor & { role: WorkspaceRole },
       requestId: string,
       updateId: string,
-    ): Promise<StoreTemplatePublishResult> {
-      const session = {
-        workspaceId: actor.workspaceId,
-        userId: actor.callerId,
-      };
-      const read = () =>
-        withWorkspace(deps.db, session, async (tx) => {
+    ): Promise<DataImpact> {
+      const drafts = await withWorkspace(
+        deps.db,
+        { workspaceId: actor.workspaceId, userId: actor.callerId },
+        async (tx) => {
           const [row] = await tx
             .select()
             .from(schema.dataTemplateUpdates)
@@ -2704,59 +2789,159 @@ export function createStoreTemplateUpdateService(deps: {
                 eq(schema.dataTemplateUpdates.id, updateId),
               ),
             );
-          // Another template's install (#876) is not this route's.
           if (!row || !(await installRow(tx, actor.workspaceId, requestId)))
             reject("store_template_update_not_found", 404);
-          return { row, view: await updateView(tx, actor.workspaceId, row) };
-        });
+          return (await updateView(tx, actor.workspaceId, row)).drafts.filter(
+            (draft) => !draft.published,
+          );
+        },
+      );
+      if (!drafts.length) reject("store_update_nothing_to_publish", 409);
+      return createDataService(deps.db, now, policy).impactOfMany(
+        actor,
+        drafts.map((draft) => ({ kind: draft.kind, id: draft.recordId })),
+      );
+    },
+    /**
+     * Publishes an open update's unpublished drafts (#783), stale ones
+     * included, in the order the update lists them (its inputs first),
+     * each through the data service as a publish in data settings would,
+     * at the record's current version (edits made since are the
+     * customer's, and published with it). Each step is its own
+     * transaction under the install's lock that first checks the update
+     * is still open (a replacement applied meanwhile is never published
+     * unreviewed: 409 store_update_closed), and then that the publish did
+     * what the update needs: a draft still stale after it (a restored
+     * version keeps its input pins) stops the run as
+     * `store_update_draft_stale`. Stops at the first that fails and names
+     * it; the ones before it stay published.
+     */
+    async publishDrafts(
+      actor: Actor,
+      requestId: string,
+      updateId: string,
+    ): Promise<StoreTemplatePublishResult> {
+      const session = {
+        workspaceId: actor.workspaceId,
+        userId: actor.callerId,
+      };
+      const readIn = async (tx: Transaction, lock = false) => {
+        const query = tx
+          .select()
+          .from(schema.dataTemplateUpdates)
+          .where(
+            and(
+              eq(schema.dataTemplateUpdates.workspaceId, actor.workspaceId),
+              eq(schema.dataTemplateUpdates.requestId, requestId),
+              eq(schema.dataTemplateUpdates.id, updateId),
+            ),
+          );
+        // Locked in a step: the step's snapshot is taken before it waits
+        // for the install's lock, so a close committed meanwhile (or an
+        // apply that closed it) is a serialization failure, retried with a
+        // fresh snapshot, never a stale "open".
+        const [row] = await (lock ? query.for("update") : query);
+        // Another template's install (#876) is not this route's.
+        if (!row || !(await installRow(tx, actor.workspaceId, requestId)))
+          reject("store_template_update_not_found", 404);
+        return { row, view: await updateView(tx, actor.workspaceId, row) };
+      };
+      type Step =
+        | { kind: "done" }
+        | { kind: "published"; draft: StoreTemplateUpdate["drafts"][number] }
+        | {
+            kind: "failed";
+            failed: NonNullable<StoreTemplatePublishResult["failed"]>;
+          };
+      /** Publishes the first unpublished draft, if the update is open. */
+      const step = () =>
+        retryOnSerializationFailure(
+          () =>
+            withWorkspace(
+              deps.db,
+              session,
+              async (tx): Promise<Step> => {
+                await tx.execute(
+                  sql`select pg_advisory_xact_lock(hashtext('netrics.store_template'),hashtext(${actor.workspaceId + ":" + requestId}))`,
+                );
+                const { row, view } = await readIn(tx, true);
+                if (row.closedAt !== null) reject("store_update_closed", 409);
+                const draft = view.drafts.find((d) => !d.published);
+                if (!draft) return { kind: "done" };
+                const failure = (error: string): Step => ({
+                  kind: "failed",
+                  failed: {
+                    key: draft.key,
+                    kind: draft.kind,
+                    recordId: draft.recordId,
+                    name: draft.name,
+                    error,
+                  },
+                });
+                const table =
+                  draft.kind === "preparation"
+                    ? schema.dataPreparations
+                    : schema.dataModels;
+                const [record] = await tx
+                  .select({ version: table.version })
+                  .from(table)
+                  .where(
+                    and(
+                      eq(table.workspaceId, actor.workspaceId),
+                      eq(table.id, draft.recordId),
+                    ),
+                  );
+                if (!record) return failure("data_source_not_found");
+                // In this transaction, under the lock: a savepoint of its
+                // own, so a refused publish leaves the step's reads usable.
+                const data = createDataService(tx, now, policy);
+                try {
+                  if (draft.kind === "preparation")
+                    await data.publishPreparation(
+                      actor,
+                      draft.recordId,
+                      record.version,
+                    );
+                  else
+                    await data.publishModel(
+                      actor,
+                      draft.recordId,
+                      record.version,
+                    );
+                } catch (error) {
+                  rethrowWorkspaceGone(error);
+                  if (
+                    error instanceof DataServiceError ||
+                    error instanceof DataProcessingError
+                  )
+                    return failure(error.code);
+                  throw error;
+                }
+                const after = (
+                  await updateView(tx, actor.workspaceId, row)
+                ).drafts.find((d) => d.recordId === draft.recordId);
+                if (!after?.published)
+                  return failure("store_update_draft_stale");
+                return { kind: "published", draft };
+              },
+              { isolationLevel: "serializable" },
+            ),
+          { retryable: isRetryableDataConflict },
+        );
+      const read = () => withWorkspace(deps.db, session, (tx) => readIn(tx));
       const before = await read();
       if (before.row.closedAt !== null) reject("store_update_closed", 409);
-      const data = createDataService(deps.db, now, policy);
       let published = 0,
         failed: StoreTemplatePublishResult["failed"] = null;
-      for (const draft of before.view.drafts) {
-        if (draft.published) continue;
-        try {
-          const table =
-            draft.kind === "preparation"
-              ? schema.dataPreparations
-              : schema.dataModels;
-          const [record] = await withWorkspace(deps.db, session, (tx) =>
-            tx
-              .select({ version: table.version })
-              .from(table)
-              .where(
-                and(
-                  eq(table.workspaceId, actor.workspaceId),
-                  eq(table.id, draft.recordId),
-                ),
-              ),
-          );
-          if (!record) reject("data_source_not_found", 404);
-          if (draft.kind === "preparation")
-            await data.publishPreparation(
-              actor,
-              draft.recordId,
-              record.version,
-            );
-          else await data.publishModel(actor, draft.recordId, record.version);
-          published++;
-        } catch (error) {
-          rethrowWorkspaceGone(error);
-          if (
-            !(error instanceof DataServiceError) &&
-            !(error instanceof DataProcessingError)
-          )
-            throw error;
-          failed = {
-            key: draft.key,
-            kind: draft.kind,
-            recordId: draft.recordId,
-            name: draft.name,
-            error: error.code,
-          };
+      // At most one step per draft: each publishes the next one.
+      for (let index = 0; index < before.view.drafts.length; index++) {
+        const result = await step();
+        if (result.kind === "done") break;
+        if (result.kind === "failed") {
+          failed = result.failed;
           break;
         }
+        published++;
       }
       if (published)
         await withWorkspace(deps.db, session, (tx) =>
@@ -2883,7 +3068,12 @@ export function createStoreTemplateUpdateService(deps: {
           );
           if (!completion.ok)
             reject("store_template_baseline_unavailable", 409);
-          const { connections, appScope } = scopeOf(completion.inputs);
+          const { connections, appScope } = scopeOf(
+            completion.inputs,
+            completion.inputs.fixedProduct
+              ? await currentMapping(tx, actor.workspaceId, requestId)
+              : new Map(),
+          );
           return { requestId, connections, appScope: appScope ?? null };
         },
       );
