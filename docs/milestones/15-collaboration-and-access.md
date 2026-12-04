@@ -5,6 +5,8 @@
 Netrics has complete v1 collaboration, sharing, identity, and administrative
 capabilities for small teams and enterprise identity environments.
 
+GitHub milestone "15 Collaboration and access": #973–#978.
+
 ## Dependencies
 
 - Milestones 02, 04, 09, and 14
@@ -26,7 +28,8 @@ capabilities for small teams and enterprise identity environments.
 
 ## Out of scope
 
-- Project-specific memberships
+- Project-specific memberships and access per dashboard (owner decision
+  2026-12-04, #972: workspace-wide roles only in v1)
 - Custom roles beyond the four v1 roles
 - Public connector installation by viewers
 - White-labeling

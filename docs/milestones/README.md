@@ -70,6 +70,7 @@ distribution runs the signed images.
 | [13 — Custom API connector](./13-custom-api-connector.md) (done 2026-11-21)               | Safe declarative connection builder                              |
 | [13.1 — Developer sources](./13.1-developer-sources.md)                                   | Railway, Vercel deploys, Hetzner, PostHog, health checks on TV   |
 | [13.2 — Quick setup and live TV](./13.2-setup-and-live-tv.md)                             | Few-step product setup, TV applies changes within seconds        |
+| [13.3 — Data to dashboards](./13.3-data-to-dashboards.md)                                 | Widgets use tables directly, formats, previews, logos            |
 | [14 — Alerts and notifications](./14-alerts-and-notifications.md)                         | Stateful rules deliver email and webhooks                        |
 | [12 — Community connector system](./12-community-connectors.md)                           | Public SDK, template, catalog, and review pipeline               |
 | [15 — Collaboration and access](./15-collaboration-and-access.md)                         | Complete sharing, identity, and administration                   |
@@ -103,6 +104,7 @@ distribution runs the signed images.
                                             └── 13 custom API (needs only the dataset contract of 11)
                                                 ├── 13.1 developer sources (also after 11.2)
                                                 │   └── 13.2 quick setup and live TV
+                                                │       └── 13.3 data to dashboards (also after 11)
                                                 └── 14 alerts
                                                     └── 15 collaboration
                                                         └── 16 SaaS control plane
@@ -190,6 +192,14 @@ State on 2026-11-14.
   #789), then 14 (alerts), then the slide design pass. Milestone 12
   (community connectors) moves after 14. The dependency map shows
   technical prerequisites; the sequence table shows the delivery order.
+- Priority update 2026-12-04: a gap audit of the product goals against
+  `main` (#983) filed every gap as an issue (#947–#982). The owner placed
+  [13.3 data to dashboards](./13.3-data-to-dashboards.md) after 13.2 and
+  before 14: widgets bound directly to tables, field formats, automatic
+  previews, type inference, per-connection sync interval and dataset
+  selection, and real provider logos. The remaining gaps stay in the
+  backlog. Milestone 12 (#979–#982) and 15 (#973–#978) now have GitHub
+  milestones. v1 keeps workspace-wide roles only (#972).
 - Tracking: GitHub milestones, issues and the "netrics roadmap" project
   board; hosted-service steps are tracked in the private cloud repository
 
