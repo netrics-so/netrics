@@ -98,6 +98,7 @@ import {
 import {
   checkTableMeasure,
   loadBoundTable,
+  tableFields,
   withQueryTimeout,
   tableMeasureMetadata,
   tableSourceRelease,
@@ -1260,78 +1261,112 @@ function allOf(
   return present.length > 1 ? callOf("and", ...present) : present[0];
 }
 
+/** A short stable id part for an internal measure or dimension. */
+const idPart = (text: string) =>
+  createHash("sha256").update(text).digest("hex").slice(0, 16);
+
 /**
- * A search of a filter's values as a predicate on its dimension or field
- * (#1007 review): its value as text contains the search, case-insensitively,
- * or it is one of `labelled` (the values whose label matches). In the
- * query, so a search reaches past the first FILTER_VALUES_PER_WIDGET
- * groups.
+ * A search of a filter's values as a predicate (#1007 review): the value
+ * as text contains the search, case-insensitively, or so does its label
+ * (`labelId`, the label field as an internal dimension of the query). In
+ * the query, so a search reaches past the first FILTER_VALUES_PER_WIDGET
+ * groups, whatever the number of matching labels.
  */
 function searchPredicate(
   fieldId: string,
   search: string,
-  labelled: readonly unknown[] = [],
+  labelId?: string,
 ): DataExpression | undefined {
   if (!search) return undefined;
-  const field: DataExpression = { kind: "field", fieldId };
-  const matches = callOf(
-    "contains",
-    callOf("lower", callOf("to_string", field)),
-    { kind: "literal", type: "string", value: search.toLowerCase() },
-  );
-  return labelled.length
-    ? callOf(
-        "or",
-        matches,
-        callOf("in", field, {
-          kind: "literal",
-          type: "json",
-          value: [...labelled],
-        }),
-      )
-    : matches;
+  const needle: DataExpression = {
+    kind: "literal",
+    type: "string",
+    value: search.toLowerCase(),
+  };
+  const contains = (id: string) =>
+    callOf(
+      "contains",
+      callOf("lower", callOf("to_string", { kind: "field", fieldId: id })),
+      needle,
+    );
+  return labelId
+    ? callOf("or", contains(fieldId), contains(labelId))
+    : contains(fieldId);
+}
+
+/** The field ids an expression reads. */
+function expressionFields(
+  expression: DataExpression | undefined,
+  into = new Set<string>(),
+): Set<string> {
+  if (expression?.kind === "field") into.add(expression.fieldId);
+  else if (expression?.kind === "call")
+    for (const arg of expression.args) expressionFields(arg, into);
+  return into;
 }
 
 /**
- * The datasets whose rows a model's measures count, sum or average: an
- * aggregate's own dataset, and those of the measures a formula or a
- * windowed measure reads, through every level.
+ * What a model's measures count, sum or average, per dataset: the rows of
+ * each aggregate's dataset that its own filter keeps (through formulas and
+ * windowed measures, every level). Several aggregates on one dataset keep
+ * the rows any of them reads; one without a filter keeps every row.
  */
 function measureDatasets(
   definition: SemanticModelDefinition,
   measureIds: readonly string[],
-): string[] {
+): WidgetRows[] {
   const byId = new Map(
     definition.measures.map((measure) => [measure.id, measure]),
   );
-  const datasets = new Set<string>(),
+  // Per dataset, its aggregates' filters; null once one reads every row.
+  const datasets = new Map<string, DataExpression[] | null>(),
     seen = new Set<string>();
   const visit = (id: string) => {
     if (seen.has(id)) return;
     seen.add(id);
     const measure = byId.get(id);
     if (!measure) throw new DataServiceError("model_measure_not_found");
-    if (measure.kind === "aggregate") datasets.add(measure.datasetId);
-    else
+    if (measure.kind !== "aggregate") {
       for (const dependency of measureDependencies(measure)) visit(dependency);
+      return;
+    }
+    const filters = datasets.get(measure.datasetId);
+    const own = measure.aggregate.filter;
+    if (!own) datasets.set(measure.datasetId, null);
+    else if (filters !== null)
+      datasets.set(measure.datasetId, [...(filters ?? []), own]);
   };
   for (const id of measureIds) visit(id);
-  return [...datasets];
+  return [...datasets].map(([datasetId, filters]) => ({
+    datasetId,
+    ...(filters?.length
+      ? {
+          filter: filters.length > 1 ? callOf("or", ...filters) : filters[0]!,
+        }
+      : {}),
+  }));
+}
+
+/** The rows of a dataset a widget reads: all, or those `filter` keeps. */
+interface WidgetRows {
+  datasetId: string;
+  filter?: DataExpression;
 }
 
 /**
  * The values a model-bound widget (measure, latest items, state) can show
- * for a dimension (#1007): the rows of the datasets the widget reads (its
- * measures' facts, an items widget's images, a state widget's states),
- * counted per value of the dimension through the model's relationships,
- * under the predicate its own query reads (`prepare`: its filter and
- * period and, through `dashboardModelQuery`, the dashboard's fixed values
- * and its slide's scope). Groups without rows are left out, so a value
- * that only its dimension's own dataset knows is not offered. The query
- * reads internal counts in place of the model's measures, never more
- * than the model's own, and at most FILTER_VALUES_PER_WIDGET groups after
- * the search. `prepare` validates the saved binding against the current
- * release first; a broken widget offers nothing.
+ * for a dimension (#1007): the rows the widget reads (its measures'
+ * facts under their aggregates' own filters, an items widget's images, a
+ * state widget's states), counted per value of the dimension through the
+ * model's relationships, under the predicate its own query reads
+ * (`prepare`: its filter and period and, through `dashboardModelQuery`,
+ * the dashboard's fixed values and its slide's scope) and the search.
+ * Groups without rows are left out, so a value no row of the widget
+ * reaches is not offered. The query reads internal counts in place of the
+ * model's measures, and only the dimensions it names, so it stays within
+ * the model's limits; at most FILTER_VALUES_PER_WIDGET groups. `prepare`
+ * validates the saved binding against the current release first; a
+ * broken widget offers nothing.
  */
 async function modelWidgetFilterValues(
   tx: Transaction,
@@ -1344,7 +1379,7 @@ async function modelWidgetFilterValues(
     savepoint: Transaction,
     definition: SemanticModelDefinition,
   ) => Promise<{
-    datasets: string[];
+    rows: WidgetRows[];
     predicate: DataExpression | undefined;
   }>,
   now: Date,
@@ -1362,11 +1397,8 @@ async function modelWidgetFilterValues(
       )?.type !== filter.type
     )
       throw new FilterMappingTypeChanged();
-    const { datasets, predicate } = await prepare(
-      savepoint,
-      release.definition,
-    );
-    if (!datasets.length) return [];
+    const { rows, predicate } = await prepare(savepoint, release.definition);
+    if (!rows.length) return [];
     const { policy } = await resolveDataPolicy(
       savepoint,
       workspaceId,
@@ -1375,47 +1407,39 @@ async function modelWidgetFilterValues(
     await savepoint.execute(
       sql`select set_config('statement_timeout', ${String(policy.queryTimeoutMs ?? 0)}, true)`,
     );
-    // The values whose label matches the search, for its predicate.
-    let labelled: unknown[] = [];
-    if (search && dimension.labelFieldId) {
-      const loader = createDataLoader(savepoint, workspaceId, now, {
-        policy,
-        dependencies: release.dependencies,
-        allowPendingResults: true,
-      });
-      const table = await loader.load(dimension.datasetId);
-      const found = new Map<string, unknown>(),
-        lower = search.toLowerCase();
-      for (const row of table.rows) {
-        loader.budget.tick();
-        const value = row[dimension.fieldId],
-          label = row[dimension.labelFieldId];
-        if (
-          value !== null &&
-          value !== undefined &&
-          typeof label === "string" &&
-          label.toLowerCase().includes(lower)
-        )
-          found.set(JSON.stringify(value), value);
-      }
-      labelled = [...found.values()];
-    }
-    // One count per dataset, named by it: queries of different widgets
-    // never share a snapshot under the same measure id.
-    const measures = datasets.map((datasetId) => {
-      const id = `__filter_values_${createHash("sha256").update(datasetId).digest("hex").slice(0, 16)}`;
+    // A labelled dimension is searched by its label too: the label field
+    // as an internal dimension the search reads in the query.
+    const label =
+      search && dimension.labelFieldId
+        ? {
+            id: `__filter_label_${idPart(dimension.id)}`,
+            name: "label",
+            datasetId: dimension.datasetId,
+            fieldId: dimension.labelFieldId,
+          }
+        : undefined;
+    // One count per dataset and filter, named by them: queries of
+    // different widgets never share a snapshot under the same measure id.
+    const measures = rows.map(({ datasetId, filter }) => {
+      const id = `__filter_values_${idPart(JSON.stringify([datasetId, filter ?? null]))}`;
       return {
         id,
         name: "rows",
         kind: "aggregate" as const,
         datasetId,
-        aggregate: { id, name: "rows", op: "count" as const },
+        aggregate: {
+          id,
+          name: "rows",
+          op: "count" as const,
+          ...(filter ? { filter } : {}),
+        },
       };
     });
     const where = allOf(
       predicate,
-      searchPredicate(dimensionId, search, labelled),
+      searchPredicate(dimensionId, search, label?.id),
     );
+    const named = expressionFields(where).add(dimensionId);
     const result = await queryDataModel(
       savepoint,
       workspaceId,
@@ -1431,8 +1455,18 @@ async function modelWidgetFilterValues(
       false,
       undefined,
       true,
-      // The counts in place of the model's measures, as a state query.
-      (definition) => ({ ...definition, measures }),
+      // The counts in place of the model's measures, as a state query,
+      // and only the dimensions the query names.
+      (definition) => ({
+        ...definition,
+        dimensions: [
+          ...definition.dimensions.filter((dimension) =>
+            named.has(dimension.id),
+          ),
+          ...(label ? [label] : []),
+        ],
+        measures,
+      }),
     );
     return result.rows
       .filter((row) =>
@@ -1447,33 +1481,6 @@ async function modelWidgetFilterValues(
           ...(label !== undefined ? { label } : {}),
         };
       });
-  });
-}
-
-/** A bound table's field's current type, at the version the binding pins. */
-async function boundTableFieldType(
-  tx: Transaction,
-  workspaceId: string,
-  binding: TableBindingRef,
-  fieldId: string,
-  now: Date,
-  defaults: DataPolicy,
-): Promise<string | undefined> {
-  return tx.transaction(async (savepoint) => {
-    const { policy } = await resolveDataPolicy(
-      savepoint,
-      workspaceId,
-      defaults,
-    );
-    const loader = createTableLoader(
-      savepoint,
-      workspaceId,
-      now,
-      policy,
-      tableBindingDependencies(binding),
-    );
-    const table = await loader.load(tableRefKey(binding.ref));
-    return table.fields.find((field) => field.id === fieldId)?.type;
   });
 }
 
@@ -1534,7 +1541,9 @@ async function widgetFilterValues(
         );
         return {
           // What the widget counts: its images' rows.
-          datasets: [dimensionOf(definition, binding.imageDimensionId)],
+          rows: [
+            { datasetId: dimensionOf(definition, binding.imageDimensionId) },
+          ],
           predicate: itemsModelQuery(
             definition,
             filters,
@@ -1576,7 +1585,9 @@ async function widgetFilterValues(
         );
         return {
           // What the widget counts: its states' rows.
-          datasets: [dimensionOf(definition, binding.stateDimensionId)],
+          rows: [
+            { datasetId: dimensionOf(definition, binding.stateDimensionId) },
+          ],
           predicate: stateModelQuery(
             definition,
             filters,
@@ -1639,7 +1650,7 @@ async function widgetFilterValues(
           : binding;
         return {
           // What the widget's measures read: their facts' rows.
-          datasets: measureDatasets(definition, binding.measureIds),
+          rows: measureDatasets(definition, binding.measureIds),
           predicate: dashboardModelQuery(
             filters,
             open,
@@ -1654,22 +1665,53 @@ async function widgetFilterValues(
       now,
       defaults,
     );
-  // A table-bound widget: its saved values, date field, field types (its
-  // grouping's too) and filter, checked as on every query, grouped by the
-  // filter's field instead of its own grouping.
-  const { groupByGrain: _grain, interaction: _interaction, ...saved } = binding;
-  const searched = searchPredicate(dimensionId, search);
+  // A table-bound widget. The requested filter's field, at the version
+  // the widget pins, from the table's schema (under the query timeout):
+  // its own changed type fails the answer.
+  const { policy } = await resolveDataPolicy(tx, workspaceId, defaults);
+  const fields = await withQueryTimeout(tx, policy, (savepoint) =>
+    tableFields(savepoint, workspaceId, binding.table),
+  );
+  if (fields.find((field) => field.id === dimensionId)?.type !== filter.type)
+    throw new FilterMappingTypeChanged();
+  // The saved binding at its saved grain, as every query checks it (its
+  // values, grouping, field types, view and mappings); a broken one offers
+  // nothing.
+  await tx.transaction((savepoint) =>
+    validateDashboardMeasure(
+      savepoint,
+      workspaceId,
+      filters,
+      binding,
+      options,
+      slideScope,
+      { policy: defaults, now: () => now },
+    ),
+  );
+  // Then the filter's field with a row count, not the saved aggregates
+  // regrouped (a sum over several currencies would fail): under the
+  // widget's filter, period, slide scope and the dashboard's fixed values.
   const data = await queryDashboardMeasure(
     tx,
     workspaceId,
     {
       id: widget.id,
       binding: {
-        ...saved,
+        table: binding.table,
+        values: [{ op: "count" }],
         groupBy: [dimensionId],
-        ...(allOf(binding.filter, searched)
-          ? { filter: allOf(binding.filter, searched)! }
+        ...(binding.dateFieldId !== undefined
+          ? { dateFieldId: binding.dateFieldId }
           : {}),
+        ...(allOf(binding.filter, searchPredicate(dimensionId, search))
+          ? {
+              filter: allOf(
+                binding.filter,
+                searchPredicate(dimensionId, search),
+              )!,
+            }
+          : {}),
+        exclusions: binding.exclusions,
       },
       options: {
         view: "table",
@@ -1689,21 +1731,6 @@ async function widgetFilterValues(
     {},
     slideScope,
   );
-  const type =
-    data.error === null
-      ? data.metadata?.dimensions.find(
-          (dimension) => dimension.id === dimensionId,
-        )?.type
-      : // Whether the failure is the requested filter's own field.
-        await boundTableFieldType(
-          tx,
-          workspaceId,
-          binding.table,
-          dimensionId,
-          now,
-          defaults,
-        );
-  if (type !== filter.type) throw new FilterMappingTypeChanged();
   if (data.error !== null) throw new DataServiceError(data.error);
   return (data.result?.rows ?? []).map((row) => ({
     value: row.dimensions[dimensionId] ?? null,

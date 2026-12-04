@@ -298,7 +298,7 @@ describe("filter values from the widgets' own facts (review of #1013)", () => {
   });
   async function manual(
     key: string,
-    fields: Array<[string, string]>,
+    fields: Array<[string, string, object?]>,
     rows: Array<Record<string, unknown>>,
   ) {
     const response = await f.call("POST", "/data/manual", {
@@ -309,7 +309,10 @@ describe("filter values from the widgets' own facts (review of #1013)", () => {
         mode: "snapshot",
         grain: `one ${key}`,
         keyFields: ["id"],
-        fields: fields.map(([id, type]) => field(id, type)),
+        fields: fields.map(([id, type, extra]) => ({
+          ...field(id, type),
+          ...extra,
+        })),
       },
       records: rows.map((values) => ({ values })),
     });
@@ -594,5 +597,278 @@ describe("filter values from the widgets' own facts (review of #1013)", () => {
     expect(region.json()).toMatchObject({
       error: "dashboard_filter_type_changed",
     });
+  });
+  it("[R1] counts only the rows a filtered aggregate reads", async () => {
+    // api had a failed deploy; web's deploys all succeeded.
+    const deploys = await manual(
+      "deploys",
+      [
+        ["id", "string"],
+        ["service", "string"],
+        ["status", "string"],
+      ],
+      [
+        { id: "d1", service: "api", status: "failed" },
+        { id: "d2", service: "api", status: "ok" },
+        { id: "d3", service: "web", status: "ok" },
+        { id: "d4", service: "web", status: "ok" },
+      ],
+    );
+    const model = await publish("Deploys", {
+      version: 1,
+      datasets: [deploys],
+      relationships: [],
+      dimensions: ["service", "status"].map((id) => ({
+        id,
+        name: id,
+        datasetId: deploys,
+        fieldId: id,
+      })),
+      measures: [
+        {
+          id: "failed_deploys",
+          name: "Failed deploys",
+          kind: "aggregate",
+          datasetId: deploys,
+          aggregate: {
+            id: "failed_deploys",
+            name: "Failed deploys",
+            op: "count",
+            filter: {
+              kind: "call",
+              fn: "eq",
+              args: [
+                { kind: "field", fieldId: "status" },
+                { kind: "literal", type: "string", value: "failed" },
+              ],
+            },
+          },
+        },
+        {
+          // Through a formula too.
+          id: "failed_twice",
+          name: "Failed twice",
+          kind: "formula",
+          expression: {
+            kind: "call",
+            fn: "multiply",
+            args: [
+              { kind: "field", fieldId: "failed_deploys" },
+              { kind: "literal", type: "integer", value: 2 },
+            ],
+          },
+        },
+      ],
+    });
+    const service = {
+      id: "service",
+      name: "Service",
+      type: "string",
+      mode: "values",
+      mappings: [{ modelId: model, dimensionId: "service" }],
+      defaultValue: null,
+    };
+    for (const measureIds of [["failed_deploys"], ["failed_twice"]]) {
+      const id = await save(
+        [
+          {
+            widgets: [ordersWidget(model, { measureIds, groupBy: ["status"] })],
+          },
+        ],
+        [service],
+      );
+      const response = await filterValues(id, "service");
+      expect(response.json(), measureIds[0]).toMatchObject({
+        values: ["api"],
+      });
+    }
+  });
+
+  it("[R2] lists a table's field under a money sum without regrouping it", async () => {
+    const payments = await manual(
+      "payments",
+      [
+        ["id", "string"],
+        ["region", "string"],
+        ["amount", "decimal", { unit: "currency", currencyField: "currency" }],
+        ["currency", "string", { nullable: false }],
+      ],
+      [
+        { id: "p1", region: "EU", amount: "10.00", currency: "EUR" },
+        { id: "p2", region: "US", amount: "20.00", currency: "USD" },
+        { id: "p3", region: "EU", amount: "5.00", currency: "USD" },
+      ],
+    );
+    const id = await save(
+      [
+        {
+          widgets: [
+            {
+              type: "measure",
+              x: 0,
+              y: 0,
+              w: 6,
+              h: 4,
+              binding: {
+                table: { ref: payments },
+                values: [{ op: "sum", fieldId: "amount" }],
+                groupBy: ["currency"],
+              },
+              options: { view: "table", limit: 20 },
+            },
+          ],
+        },
+      ],
+      [
+        {
+          id: "region",
+          name: "Region",
+          type: "string",
+          mode: "values",
+          mappings: [{ table: payments, fieldId: "region" }],
+          defaultValue: null,
+        },
+      ],
+    );
+    const response = await filterValues(id, "region");
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json()).toEqual({
+      values: ["EU", "US"],
+      total: 2,
+      offset: 0,
+    });
+  });
+
+  it("[R3] searches thousands of labels in the query", async () => {
+    const rows = Array.from({ length: 3200 }, (_, index) => {
+      const n = String(index).padStart(4, "0");
+      return { id: `k${n}`, name: `Customer ${n}` };
+    });
+    const labelled = await manual(
+      "labelled",
+      [
+        ["id", "string"],
+        ["name", "string"],
+      ],
+      rows,
+    );
+    const model = await publish("Labelled customers", {
+      version: 1,
+      datasets: [labelled],
+      relationships: [],
+      dimensions: [
+        {
+          id: "customer",
+          name: "Customer",
+          datasetId: labelled,
+          fieldId: "id",
+          labelFieldId: "name",
+        },
+      ],
+      measures: [count("orders", labelled)],
+    });
+    const id = await save(
+      [{ widgets: [ordersWidget(model, { groupBy: [] })] }],
+      [customerFilter(model)],
+    );
+    // Every label matches: the widget's first 1,000, by value.
+    const common = await filterValues(id, "customer", {
+      search: "CUSTOMER",
+      limit: 2,
+    });
+    expect(common.statusCode, common.body).toBe(200);
+    expect(common.json()).toEqual({
+      values: ["k0000", "k0001"],
+      labels: ["Customer 0000", "Customer 0001"],
+      total: 1000,
+      offset: 0,
+    });
+    // A label past the first 1,000.
+    const last = await filterValues(id, "customer", { search: "omer 3199" });
+    expect(last.json()).toEqual({
+      values: ["k3199"],
+      labels: ["Customer 3199"],
+      total: 1,
+      offset: 0,
+    });
+  });
+  it("[R4] reads a changed table field's type from the table's schema", async () => {
+    const definition = (tierType: string, version: number) => ({
+      key: "tiers",
+      name: "tiers",
+      version,
+      mode: "snapshot",
+      grain: "one tier",
+      keyFields: ["id"],
+      fields: [field("id", "string"), field("tier", tierType)],
+    });
+    const created = await f.call("POST", "/data/manual", {
+      definition: definition("string", 1),
+      records: ["1", "2", "3", "4", "5"].map((id) => ({
+        values: { id, tier: `t${id}` },
+      })),
+    });
+    expect(created.statusCode, created.body).toBe(200);
+    const tiers = created.json().datasetId as string;
+    const id = await save(
+      [
+        {
+          widgets: [
+            {
+              type: "measure",
+              x: 0,
+              y: 0,
+              w: 6,
+              h: 4,
+              binding: {
+                table: { ref: tiers },
+                values: [{ op: "count" }],
+                groupBy: ["tier"],
+              },
+              options: { view: "table", limit: 20 },
+            },
+          ],
+        },
+      ],
+      [
+        {
+          id: "tier",
+          name: "Tier",
+          type: "string",
+          mode: "values",
+          mappings: [{ table: tiers, fieldId: "tier" }],
+          defaultValue: null,
+        },
+      ],
+    );
+    expect((await filterValues(id, "tier")).json()).toMatchObject({
+      values: ["t1", "t2", "t3", "t4", "t5"],
+    });
+    // The field becomes a number, and the workspace reads at most two rows
+    // per query: the filter's own changed type still answers, from the
+    // table's schema rather than a load of its rows.
+    const changed = await f.call("PUT", `/data/manual/${tiers}`, {
+      generationId: created.json().generationId,
+      definition: definition("integer", 2),
+      records: ["1", "2", "3", "4", "5"].map((id) => ({
+        values: { id, tier: Number(id) },
+      })),
+    });
+    expect(changed.statusCode, changed.body).toBe(200);
+    await f.admin`
+      insert into data_workspace_policies (workspace_id, overrides)
+      values (${f.workspaceId}, ${f.admin.json({ queryRows: 2 })})
+      on conflict (workspace_id) do update set overrides = excluded.overrides`;
+    try {
+      const response = await filterValues(id, "tier");
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toEqual({
+        error: "dashboard_filter_type_changed",
+      });
+    } finally {
+      await f.admin`
+        delete from data_workspace_policies
+        where workspace_id = ${f.workspaceId}`;
+    }
   });
 });
