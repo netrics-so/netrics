@@ -4,14 +4,17 @@ import { describe, expect, it } from "vitest";
 import type { DashboardWidgetData } from "@netrics/contracts";
 import { renderI18n } from "@/lib/i18n/test-render";
 import {
+  effectiveFormat,
+  formatMeasureCell,
   measureTableColumnWidths,
   type DashboardDataFilter,
+  type FieldFormat,
 } from "@netrics/domain";
 import { contentBox } from "@/lib/studio-render";
 import type { StudioEnv } from "@/lib/studio-widgets";
 import {
-  formatMeasureCell,
   liveInteraction,
+  measureCellText,
   MeasureWidgetView,
   type MeasureWidget,
 } from "./measure-widget";
@@ -23,14 +26,8 @@ const format = (
   unit?: string,
 ) =>
   formatMeasureCell(
-    value,
-    type,
-    currency,
-    locale,
-    "True",
-    "False",
-    unit,
-    "UTC",
+    { value, type, unit, currency },
+    { locale, yes: "True", no: "False", timeZone: "UTC" },
   );
 describe("semantic value display", () => {
   it("preserves exact decimal amounts beyond IEEE-754 precision and localizes separators", () => {
@@ -1102,20 +1099,106 @@ describe("measure cell vectors, shared with tvOS (#619, #835)", () => {
     }>;
   };
   it.each(vectors.cases)("$value $type $unit single=$single", (c) => {
-    for (const locale of ["en", "de"] as const)
+    for (const locale of ["en", "de"] as const) {
+      const cell = {
+        value: c.value,
+        type: c.type,
+        unit: c.unit,
+        currency: c.currency,
+      };
+      const options = {
+        locale,
+        yes: "True",
+        no: "False",
+        timeZone: "UTC",
+        single: c.single,
+      };
+      expect(formatMeasureCell(cell, options)).toBe(c[locale]);
+      // What the unit or currency implies reads exactly as no format (#959).
       expect(
-        formatMeasureCell(
-          c.value,
-          c.type,
-          c.currency,
-          locale,
-          "True",
-          "False",
-          c.unit,
-          "UTC",
-          c.single,
-        ),
+        formatMeasureCell(cell, {
+          ...options,
+          format: effectiveFormat({ unit: c.unit, currency: c.currency }),
+        }),
       ).toBe(c[locale]);
+    }
+  });
+});
+
+describe("field format vectors, shared with tvOS (#959)", () => {
+  const vectors = JSON.parse(
+    readFileSync(
+      new URL(
+        "../../../../../packages/domain/test-vectors/field-formats.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ) as {
+    cases: Array<{
+      format?: FieldFormat;
+      value: unknown;
+      type: string;
+      unit?: string;
+      currency?: string;
+      single: boolean;
+      signed?: boolean;
+      en: string;
+      de: string;
+    }>;
+  };
+  it("covers every kind", () => {
+    expect(
+      new Set(vectors.cases.flatMap((c) => (c.format ? [c.format.kind] : []))),
+    ).toEqual(new Set(["number", "count", "percent", "currency", "duration"]));
+  });
+  it.each(vectors.cases)(
+    "$format.kind $value $type $unit $currency single=$single signed=$signed",
+    (c) => {
+      for (const [locale, yes, no] of [
+        ["en", "True", "False"],
+        ["de", "Wahr", "Falsch"],
+      ] as const)
+        // As the widget shows it: a signed case is a percent-change measure.
+        expect(
+          measureCellText(
+            {
+              value: c.value,
+              type: c.type as "decimal",
+              unit: c.unit,
+              currency: c.currency,
+            },
+            {
+              locale,
+              yes,
+              no,
+              timeZone: "UTC",
+              single: c.single,
+              percentChange: c.signed ?? false,
+              format: c.format,
+            },
+          ),
+        ).toBe(c[locale]);
+    },
+  );
+  it("shows a percent change as before without a format, in its precision with one", () => {
+    const cell = { value: 0.125, type: "number" as const };
+    const options = {
+      locale: "en" as const,
+      yes: "True",
+      no: "False",
+      timeZone: "UTC",
+    };
+    expect(measureCellText(cell, { ...options, percentChange: true })).toBe(
+      "+13%",
+    );
+    expect(
+      measureCellText(cell, {
+        ...options,
+        percentChange: true,
+        format: { kind: "percent", base: "ratio", decimals: 2 },
+      }),
+    ).toBe("+12.50%");
   });
 });
 

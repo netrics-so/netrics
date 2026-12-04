@@ -1,0 +1,140 @@
+import Foundation
+import Testing
+
+@testable import NetricsKit
+
+// Runs the field-format vectors the web's formatMeasureCell passes too
+// (packages/domain/test-vectors/field-formats.json, #959), read straight
+// from the repository: every format reads the same on the TV.
+
+@Suite struct FieldFormatVectorTests {
+    static let vectors = MeasureCellVectorTests.url
+        .deletingLastPathComponent()
+        .appendingPathComponent("field-formats.json")
+
+    static func cell(_ c: [String: Any]) throws -> MeasureCell {
+        var object: [String: Any] = ["value": c["value"]!, "type": c["type"]!, "status": "ok"]
+        object["unit"] = c["unit"] ?? NSNull()
+        object["currency"] = c["currency"] ?? NSNull()
+        return try JSONDecoder().decode(MeasureCell.self, from: JSONSerialization.data(withJSONObject: object))
+    }
+
+    @Test func everyCaseReadsAsOnTheWeb() throws {
+        let data = try Data(contentsOf: Self.vectors)
+        let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let cases = try #require(root["cases"] as? [[String: Any]])
+        var kinds = Set<String>()
+        for c in cases {
+            let cell = try Self.cell(c)
+            let single = c["single"] as? Bool ?? false
+            // A signed case is a percent-change measure, as the widget shows it.
+            let percentChange = c["signed"] as? Bool ?? false
+            let utc = TimeZone(identifier: "UTC")!
+            guard let formatObject = c["format"] as? [String: Any] else {
+                // No format stored: the widget's own entry point, as on the web.
+                let data = MeasureWidgetData(
+                    scope: nil,
+                    metadata: MeasureMetadata(
+                        modelId: "m", modelName: "Model",
+                        measures: [MeasureNamedField(id: "v", name: "Value", percentChange: percentChange)],
+                        dimensions: []),
+                    result: nil, error: nil, exclusions: [])
+                for language in [ScreenLanguage.en, .de] {
+                    #expect(
+                        data.text(cell, measure: "v", language: language, timeZone: utc, single: single)
+                            == c[language.rawValue] as? String, "\(c)")
+                }
+                continue
+            }
+            kinds.insert(try #require(formatObject["kind"] as? String))
+            let format = try JSONDecoder().decode(
+                FieldFormat.self, from: JSONSerialization.data(withJSONObject: formatObject))
+            for language in [ScreenLanguage.en, .de] {
+                #expect(
+                    cell.text(
+                        language: language, percentChange: percentChange, timeZone: utc, single: single,
+                        format: format)
+                        == c[language.rawValue] as? String, "\(c)")
+            }
+        }
+        #expect(kinds == ["number", "count", "percent", "currency", "duration"])
+    }
+
+    /// What the unit or currency implies reads exactly as no format.
+    @Test func impliedFormatsReadAsWithout() throws {
+        let data = try Data(contentsOf: MeasureCellVectorTests.url)
+        let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        for c in try #require(root["cases"] as? [[String: Any]]) {
+            let cell = try Self.cell(c)
+            let format = FieldFormat.effective(unit: cell.unit, currency: cell.currency)
+            let single = c["single"] as? Bool ?? false
+            for language in [ScreenLanguage.en, .de] {
+                #expect(
+                    cell.text(language: language, timeZone: TimeZone(identifier: "UTC")!, single: single, format: format)
+                        == c[language.rawValue] as? String, "\(c)")
+            }
+        }
+    }
+
+    @Test func precedence() {
+        let override = FieldFormat.number(decimals: 1)
+        #expect(FieldFormat.effective(override: override, measure: .count, field: .count) == override)
+        #expect(FieldFormat.effective(measure: .count, field: .number()) == .count)
+        #expect(FieldFormat.effective(field: .number(), unit: "percent", currency: "EUR") == .number())
+        #expect(FieldFormat.effective(unit: "currency", currency: "EUR") == .currency())
+        #expect(FieldFormat.effective(unit: "percent") == .percent(base: .points))
+        #expect(FieldFormat.effective(unit: "downloads") == nil)
+    }
+
+    @Test func nanReadsAsMissing() {
+        for number in [Double.nan, .infinity, -.infinity] {
+            let cell = MeasureCell(value: .number(number), type: "number", status: "ok")
+            #expect(cell.text(language: .en, format: .number()) == "—")
+        }
+    }
+
+    /// Decimals outside 0…6 and codes that are no ISO 4217 code do not
+    /// decode (fieldFormatSchema); a format built in code is clamped, never traps.
+    @Test func decimalsOutOfRange() throws {
+        for json in [
+            #"{"kind":"number","decimals":-1}"#, #"{"kind":"percent","base":"ratio","decimals":7}"#,
+            #"{"kind":"currency","decimals":-3}"#, #"{"kind":"currency","currency":"eur"}"#,
+        ] {
+            #expect(throws: DecodingError.self) { try JSONDecoder().decode(FieldFormat.self, from: Data(json.utf8)) }
+        }
+        let cell = MeasureCell(value: .text("2.5"), type: "decimal", status: "ok")
+        #expect(cell.text(language: .en, format: .number(decimals: -1)) == "3")
+        #expect(cell.text(language: .en, format: .percent(base: .points, decimals: 9)) == "2.500000%")
+        #expect(cell.text(language: .en, format: .currency(code: "EUR", decimals: -2)) == "3 EUR")
+    }
+
+    /// A NaN or infinity reads as missing on every path, a format or none.
+    @Test func nonFiniteOnEveryPath() {
+        for number in [Double.nan, .infinity] {
+            for (unit, currency) in [("percent", nil), ("currency_minor", "EUR"), (nil, nil)] as [(String?, String?)] {
+                let cell = MeasureCell(value: .number(number), type: "number", unit: unit, currency: currency, status: "ok")
+                #expect(cell.text(language: .en) == "—")
+                #expect(cell.text(language: .en, format: FieldFormat.effective(unit: unit, currency: currency)) == "—")
+            }
+        }
+    }
+
+    /// A percent change without a format keeps the compare widgets' wording.
+    @Test func percentChangeWithoutFormat() {
+        let cell = MeasureCell(value: .number(0.125), type: "number", status: "ok")
+        #expect(cell.text(language: .en, percentChange: true) == "+13%")
+        #expect(
+            cell.text(language: .en, percentChange: true, format: .percent(base: .ratio, decimals: 2)) == "+12.50%")
+    }
+
+    @Test func formatsRoundTrip() throws {
+        let formats: [FieldFormat] = [
+            .number(), .number(decimals: 2), .count, .percent(base: .ratio), .percent(base: .points, decimals: 1),
+            .currency(), .currency(code: "EUR", decimals: 0), .duration(unit: .min),
+        ]
+        for format in formats {
+            let data = try JSONEncoder().encode(format)
+            #expect(try JSONDecoder().decode(FieldFormat.self, from: data) == format)
+        }
+    }
+}

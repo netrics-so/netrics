@@ -60,15 +60,22 @@ public struct MeasureCell: Codable, Sendable, Equatable {
     public var status: String
 
     /// A percent-change measure's ratio shows as the signed percentage compare
-    /// widgets use ("+8.3%", "−60%"); anything else as `text(language:)`.
-    public func text(language: ScreenLanguage, percentChange: Bool, timeZone: TimeZone = .current, single: Bool = false)
-        -> String
-    {
+    /// widgets use ("+8.3%", "−60%"); with a format (#959), signed in the
+    /// format's precision ("+12.50%"); anything else as `text(language:)`.
+    public func text(
+        language: ScreenLanguage, percentChange: Bool, timeZone: TimeZone = .current, single: Bool = false,
+        format: FieldFormat? = nil
+    ) -> String {
+        if percentChange, let format {
+            let shown = shown(language: language, timeZone: timeZone, single: single, format: format)
+            guard shown.numeric, Self.numericTypes.contains(type) else { return shown.text + shown.suffix }
+            return Self.signedNumber(shown.text) + shown.suffix
+        }
         guard percentChange, let ratio = value.chartNumber else {
-            return text(language: language, timeZone: timeZone, single: single)
+            return text(language: language, timeZone: timeZone, single: single, format: format)
         }
         return MetricFormat.change(delta: ratio, ratio: ratio, unit: "count", language: language)?.text
-            ?? text(language: language, timeZone: timeZone, single: single)
+            ?? text(language: language, timeZone: timeZone, single: single, format: format)
     }
     /**
      * The cell as shown (formatMeasureCell on the web, #619): days and
@@ -78,13 +85,36 @@ public struct MeasureCell: Codable, Sendable, Equatable {
      * total and split lines) without one to `DataFormat.valueFractionDigits`
      * unless it is money (#835); then its currency, or its unit's word
      * (`DataFormat.unitSuffix`). The value itself stays exact.
+     *
+     * With a `format` (#959) the cell reads as it says (FieldFormat.swift);
+     * a format its unit or currency already implies changes nothing.
      */
-    public func text(language: ScreenLanguage, timeZone: TimeZone = .current, single: Bool = false) -> String {
+    public func text(
+        language: ScreenLanguage, timeZone: TimeZone = .current, single: Bool = false, format: FieldFormat? = nil
+    ) -> String {
+        let shown = shown(language: language, timeZone: timeZone, single: single, format: format)
+        return shown.text + shown.suffix
+    }
+    /// The cell as shown (cellParts on the web): a number and what follows
+    /// it ("12.5", "%"), or text (a day, yes or no, a label, "—"), which
+    /// takes no sign.
+    func shown(language: ScreenLanguage, timeZone: TimeZone, single: Bool, format: FieldFormat?) -> (
+        text: String, suffix: String, numeric: Bool
+    ) {
+        // A NaN or infinity is no value to show, with a format or without.
+        if isNonFinite { return ("—", "", false) }
+        // Formats are for numbers: yes/no, days, times and text (a label that
+        // looks like a number, "01234") read as without one.
+        if let format, Self.numericTypes.contains(type), !format.isImplied(by: self) {
+            return formattedText(format, language: language, single: single)
+        }
         switch value {
-        case .null: return "—"
-        case .boolean: return value.text(language: language)
+        case .null: return ("—", "", false)
+        case .boolean: return (value.text(language: language), "", false)
         case .text(let text):
-            if let date = DataFormat.date(text, type: type, language: language, timeZone: timeZone) { return date }
+            if let date = DataFormat.date(text, type: type, language: language, timeZone: timeZone) {
+                return (date, "", false)
+            }
         case .number: break
         }
         let fractionDigits =
@@ -101,10 +131,11 @@ public struct MeasureCell: Codable, Sendable, Equatable {
                 .number.locale(language.numberLocale).precision(.fractionLength(0...(fractionDigits ?? 18)))
                     .rounded(rule: .toNearestOrAwayFromZero))
         } else {
-            text = value.text(language: language)
+            // Other text keeps its currency or unit too, as before formats existed.
+            return (value.text(language: language), currency.map { " \($0)" } ?? DataFormat.unitSuffix(unit, language: language), false)
         }
-        if let currency { return "\(text) \(currency)" }
-        return text + DataFormat.unitSuffix(unit, language: language)
+        if let currency { return (text, " \(currency)", true) }
+        return (text, DataFormat.unitSuffix(unit, language: language), true)
     }
     /// The value as a plain decimal string ("-1234.5"), minor units shifted to
     /// major ones; nil when it is none (text, or a number beyond exact integers).
@@ -121,7 +152,8 @@ public struct MeasureCell: Codable, Sendable, Equatable {
         default: return nil
         }
         if let minor {
-            raw = Self.majorAmount(raw, exponent: MetricFormat.exponent(of: minor))
+            // Trailing zeros off, as the web's exact division: "1.50" JPY reads 1.5 (#959).
+            raw = Self.normalizedDecimal(Self.majorAmount(raw, exponent: MetricFormat.exponent(of: minor)))
         }
         return raw.wholeMatch(of: /-?[0-9]+(\.[0-9]+)?/) == nil ? nil : raw
     }
@@ -157,7 +189,9 @@ public struct MeasureCell: Codable, Sendable, Equatable {
         if text == "—" { return text }
         let negative = text.hasPrefix("-")
         let parts = (negative ? String(text.dropFirst()) : text).split(separator: ".", omittingEmptySubsequences: false)
-        let whole = String(parts.first ?? "0")
+        // Leading zeros off, as the web's grouping of the whole part ("007.5" → 7.5).
+        var whole = String(parts.first ?? "0")
+        while whole.count > 1 && whole.first == "0" { whole.removeFirst() }
         let fraction = parts.count > 1 ? String(parts[1]) : ""
         let padded = fraction + String(repeating: "0", count: max(0, minimumFraction - fraction.count))
         var groups: [String] = []

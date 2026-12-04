@@ -24,14 +24,10 @@ import { useViewerTimeZone } from "@/lib/viewer-time-zone";
 import { contentBox, type ScreenPlacement } from "@/lib/studio-render";
 import { useNow } from "./clock-widget";
 import {
-  currencyExponent,
-  displayMeasureAmount,
-  formatDataDate,
-  MEASURE_UNIT_FRACTION_DIGITS,
-  MEASURE_VALUE_FRACTION_DIGITS,
-  measureUnitSuffix,
-  roundDecimalText,
+  formatMeasureCell,
   measureInteractionDimension,
+  type FieldFormat,
+  type Locale,
   measureInteractionSelected,
   measureInteractionValue,
   measureTableRowsShown,
@@ -56,71 +52,46 @@ export interface MeasureInteraction {
 type ModelCell = NonNullable<
   DashboardWidgetData["result"]
 >["rows"][number]["measures"][string];
-export function formatMeasureCell(
-  value: unknown,
-  type: string,
-  currency: string | undefined,
-  locale: string,
-  yes: string,
-  no: string,
-  unit: string | undefined,
-  /** The viewer's zone (#749), for timestamps; days are never converted. */
-  timeZone: string,
-  /**
-   * A single value (the value view, its total and split lines): at most
-   * MEASURE_VALUE_FRACTION_DIGITS where the unit sets no precision and it
-   * is no amount of money (#835). Tables and charts keep every digit.
-   */
-  single = false,
+/**
+ * A measure cell as the widget shows it (#959): a percent change without a
+ * format as a signed percentage ("+8.3%"); with one, signed in the
+ * format's precision ("+12.50%"); anything else in its format, else as its
+ * unit or currency implies.
+ */
+export function measureCellText(
+  cell: Pick<ModelCell, "value" | "type" | "unit" | "currency"> | undefined,
+  options: {
+    locale: Locale;
+    yes: string;
+    no: string;
+    timeZone: string;
+    single?: boolean;
+    percentChange?: boolean;
+    /**
+     * The widget's, measure's or field's format; none: the cell reads as
+     * before formats existed, as on netrics TV (`MeasureWidgetData.text`).
+     */
+    format?: FieldFormat | null;
+  },
 ): string {
-  value = displayMeasureAmount(value, unit, currency);
-  if (value === null || value === undefined) return "—";
-  if (type === "boolean") return value ? yes : no;
-  // Days and timestamps as people read them; the viewer's time zone for times.
-  const date = formatDataDate(value, type, locale, timeZone);
-  if (date !== null) return date;
-  // A unit with a display precision (ratings) is rounded, and so is a single
-  // value without one; the value stays exact.
-  const fractionDigits =
-    (unit ? MEASURE_UNIT_FRACTION_DIGITS[unit] : undefined) ??
-    (single && !currency ? MEASURE_VALUE_FRACTION_DIGITS : undefined);
-  // Decimal strings must never pass through Number, including beyond IEEE-754 precision.
-  let text: string;
-  if (
-    (typeof value === "string" ||
-      (typeof value === "number" && Number.isSafeInteger(value))) &&
-    (type === "decimal" || currency) &&
-    /^-?\d+(?:\.\d+)?$/.test(String(value))
-  ) {
-    const raw =
-      fractionDigits === undefined
-        ? String(value)
-        : roundDecimalText(String(value), fractionDigits);
-    const negative = raw.startsWith("-");
-    const [whole = "0", fraction = ""] = (negative ? raw.slice(1) : raw).split(
-      ".",
-    );
-    const digits = currency
-      ? fraction.padEnd(currencyExponent(currency), "0")
-      : fraction;
-    const grouped = new Intl.NumberFormat(locale).format(BigInt(whole));
-    const separator =
-      new Intl.NumberFormat(locale)
-        .formatToParts(1.1)
-        .find((part) => part.type === "decimal")?.value ?? ".";
-    text = `${negative ? "-" : ""}${grouped}${digits ? separator + digits : ""}`;
-  } else
-    text =
-      typeof value === "number"
-        ? new Intl.NumberFormat(locale, {
-            maximumFractionDigits: fractionDigits ?? 18,
-          }).format(value)
-        : String(value);
-  // Its currency, or its unit's word (#835): "%", "★", "downloads", "°C".
-  return currency
-    ? `${text} ${currency}`
-    : text + measureUnitSuffix(unit, locale);
+  if (options.percentChange && !options.format)
+    return formatPercentChange(cell?.value, options.locale);
+  const unit = cell?.unit;
+  const currency = cell?.currency;
+  return formatMeasureCell(
+    { value: cell?.value, type: cell?.type ?? "decimal", unit, currency },
+    {
+      locale: options.locale,
+      yes: options.yes,
+      no: options.no,
+      timeZone: options.timeZone,
+      single: options.single ?? false,
+      signed: options.percentChange ?? false,
+      format: options.format ?? null,
+    },
+  );
 }
+
 /** Source states that are the measure widget's warnings (precedence 1). */
 const FAILING_SOURCES = new Set([
   "auth_failed",
@@ -386,15 +357,15 @@ export function MeasureWidgetView({
     single = false,
   ) =>
     formatMeasureCell(
-      value,
-      type,
-      currency,
-      locale,
-      t("true"),
-      t("false"),
-      unit,
-      timeZone,
-      single,
+      { value, type, unit, currency },
+      {
+        locale,
+        yes: t("true"),
+        no: t("false"),
+        timeZone,
+        single,
+        // No stored formats yet (#959): as without one, as on netrics TV.
+      },
     );
   const percentChange = new Set(
     data?.metadata?.measures
@@ -406,15 +377,16 @@ export function MeasureWidgetView({
    * `single`: the value view's value, total or split line (#835).
    */
   const cellText = (id: string, cell: ModelCell | undefined, single = false) =>
-    percentChange.has(id)
-      ? formatPercentChange(cell?.value, locale)
-      : format(
-          cell?.value,
-          cell?.type ?? "decimal",
-          cell?.currency,
-          cell?.unit,
-          single,
-        );
+    measureCellText(cell, {
+      locale,
+      yes: t("true"),
+      no: t("false"),
+      timeZone,
+      single,
+      percentChange: percentChange.has(id),
+      // No stored formats yet (#959).
+      format: null,
+    });
   /** A dimension value as a filter button when the widget declares it. */
   const choice = (dimensionId: string, value: unknown, text: string) =>
     interaction && interaction.dimensionId === dimensionId ? (
