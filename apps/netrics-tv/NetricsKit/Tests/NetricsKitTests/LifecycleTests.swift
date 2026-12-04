@@ -316,7 +316,8 @@ private func withTimeout(_ task: Task<Bool, Never>) async throws -> Bool? {
                 == "Offline — last update 11:00")
 
         await h.advance(5 + 10)
-        #expect(h.api.callsTo(dashboardRoute).map(\.at) == [0, 5, 15])
+        // The first request asked for a wait (#789): retried at once without it.
+        #expect(h.api.callsTo(dashboardRoute).map(\.at) == [0, 0, 5, 15])
         online.withLock { $0 = true }
         await h.advance(20)
         state = await h.state
@@ -360,6 +361,30 @@ private func withTimeout(_ task: Task<Bool, Never>) async throws -> Bool? {
 // poll and returns once it is answered; the heartbeat keeps its schedule.
 
 /** A dashboard route like `versionedDashboard` whose answer asks for the next poll in an hour. */
+/** Counts from any task. */
+final class Counter: Sendable {
+    private let count = Mutex(0)
+    var value: Int { count.withLock { $0 } }
+    func increment() { count.withLock { $0 += 1 } }
+}
+
+/**
+ * A live server's dashboard route (#789): a request with `wait` and the
+ * current ETag is held for 3 s; any other is answered at once.
+ */
+private func heldWhenAsked() -> Handler {
+    { call in
+        let headers = ["etag": "\"v1\"", "netrics-wait": "25"]
+        if call.header("if-none-match") != "\"v1\"" {
+            return json(dashboard("v1"), headers: headers)
+        }
+        if call.query?.contains("wait=") == true {
+            try await Task.sleep(for: .seconds(3))
+        }
+        return HTTPResponse(status: 304, headers: headers)
+    }
+}
+
 private func hourlyDashboard(_ version: @escaping @Sendable () -> String) -> Handler {
     { call in
         let current = version()
@@ -392,6 +417,93 @@ private func hourlyDashboard(_ version: @escaping @Sendable () -> String) -> Han
         #expect(r.count(dashboardRoute) == 3)
         #expect(r.count(heartbeatRoute) == beats)
         #expect(await r.client.state.dashboard?.version == "v2")
+    }
+
+    @Test func doesNotWaitForAHeldLivePoll() async throws {
+        // A live server (#789): a request with `wait` and the current ETag
+        // is held until something changes (2.5 s here); one without is
+        // answered at once.
+        let version = Version("v1")
+        let heldSent = Counter()
+        /** The held requests that answered, by the order they were sent in. */
+        let heldAnswered = Mutex<[Int]>([])
+        let r = RunningClient { _ in
+            [
+                dashboardRoute: { call in
+                    let current = version.value
+                    let headers = ["etag": "\"\(current)\"", "netrics-wait": "25"]
+                    if call.header("if-none-match") != "\"\(current)\"" {
+                        return json(dashboard(current), headers: headers)
+                    }
+                    if call.query?.contains("wait=") == true {
+                        heldSent.increment()
+                        let number = heldSent.value
+                        try await Task.sleep(for: .milliseconds(2500))
+                        heldAnswered.withLock { $0.append(number) }
+                    }
+                    return HTTPResponse(status: 304, headers: headers)
+                }
+            ]
+        }
+        r.run()
+        // The first answer, then a held poll under way.
+        #expect(await eventually { r.count(dashboardRoute) == 2 })
+        let started = ContinuousClock.now
+        await r.client.refreshNow()
+        #expect(ContinuousClock.now - started < .seconds(1))
+        let calls = r.api.callsTo(dashboardRoute)
+        #expect(calls.count == 3)
+        #expect(calls[2].query == nil)
+        #expect(calls[2].header("if-none-match") == "\"v1\"")
+        #expect(await r.client.state.live)
+        // The held request was ended, not left to answer later: one
+        // dashboard request at a time, so no older answer can land last.
+        try await Task.sleep(for: .milliseconds(3000))
+        #expect(!heldAnswered.withLock { $0 }.contains(1))
+        // And a change is on screen at once.
+        version.value = "v2"
+        await r.client.refreshNow()
+        #expect(await r.client.state.dashboard?.version == "v2")
+    }
+
+    @Test func answersARefreshAskedDuringTheTokenRefreshWithoutWaiting() async throws {
+        // The token is due: the step refreshes it first (slowly), and a pull
+        // comes in meanwhile. The same step's dashboard request answers it
+        // without a wait (#789).
+        let r = RunningClient(
+            accessExpiresIn: 60,
+            cached: CachedDashboard(etag: "\"v1\"", payload: dashboard("v1"), updatedAt: T0)
+        ) { clock in
+            [
+                tokenRoute: { _ in
+                    try await Task.sleep(for: .milliseconds(300))
+                    return json(RefreshDeviceTokenResponse(credentials: credentialsFor("new", at: clock.now)))
+                },
+                dashboardRoute: heldWhenAsked(),
+            ]
+        }
+        r.run()
+        #expect(await eventually { r.count(tokenRoute) == 1 })
+        let started = ContinuousClock.now
+        await r.client.refreshNow()
+        #expect(ContinuousClock.now - started < .seconds(2))
+        #expect(r.api.callsTo(dashboardRoute).first?.query == nil)
+    }
+
+    @Test func pollsWithoutWaitingOnReturnToTheForeground() async throws {
+        let r = RunningClient { _ in [dashboardRoute: heldWhenAsked()] }
+        r.run()
+        #expect(await eventually { r.count(dashboardRoute) >= 1 && r.count(heartbeatRoute) >= 1 })
+        await r.client.enterBackground()
+        try await Task.sleep(for: .milliseconds(50))
+        let before = r.count(dashboardRoute)
+        let beats = r.count(heartbeatRoute)
+        let started = ContinuousClock.now
+        await r.client.enterForeground()
+        // The poll and the heartbeat on return come at once, not after a held poll.
+        #expect(await eventually(timeout: .seconds(2)) { r.count(heartbeatRoute) > beats })
+        #expect(ContinuousClock.now - started < .seconds(2))
+        #expect(r.api.callsTo(dashboardRoute).dropFirst(before).first.map { $0.query == nil } == true)
     }
 
     @Test func returnsAtOnceInTheBackgroundAndWithoutTheRunLoop() async throws {

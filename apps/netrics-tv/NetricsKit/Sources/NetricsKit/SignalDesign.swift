@@ -543,6 +543,16 @@ public struct RefreshCountdown: Sendable, Equatable {
         return fit.width - used >= countdown
     }
 
+    /**
+     * Whether the header says "live updates" instead of counting down
+     * (#789): the server answers changes at once, so there is no next
+     * refresh to count down to. Only while the countdown would show (not
+     * offline, not stale).
+     */
+    public static func showsLive(live: Bool, cycle: (since: Date, every: TimeInterval)?) -> Bool {
+        live && cycle != nil
+    }
+
     /** The widest text the countdown reserves room for. */
     public static func sample(_ language: ScreenLanguage) -> String {
         KitStrings.text(.nextRefresh, language, 88)

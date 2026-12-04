@@ -621,6 +621,20 @@ describe("SlidePlayer polish (ADR 0018 section 5, #309)", () => {
     expect(html).toContain(">nächste Aktualisierung in 30 s</span>");
   });
 
+  it("says live updates instead of the countdown on a live screen (#789)", () => {
+    const refresh = { since: Date.now(), everyMs: 60_000 };
+    const html = player({ refresh, live: true });
+    expect(html).toContain(">live updates</span>");
+    expect(html).not.toContain("next refresh in");
+    expect(player({ refresh, live: true }, { locale: "de" })).toContain(
+      ">Live-Aktualisierung</span>",
+    );
+    // Offline wins: the marker, neither label.
+    const offline = player({ refresh, live: true, offline: true });
+    expect(offline).not.toContain("live updates");
+    expect(offline).toContain("studio-offline");
+  });
+
   it("counts down to the next refresh in the header when it has a cadence", () => {
     const html = player({ refresh: { since: Date.now(), everyMs: 60_000 } });
     expect(html).toContain(">next refresh in 60 s</span>");

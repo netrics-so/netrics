@@ -316,6 +316,33 @@ describe("the device image route's cost and edges (#810)", () => {
     expect(calls).toEqual([all.deviceId, all.deviceId]);
   });
 
+  it("asks again within the TTL once the workspace changed (#789)", async () => {
+    const clock = { at: 1_000 };
+    const calls: string[] = [];
+    let generation = "1.0";
+    const service = createDeviceImageService({
+      db: f.db,
+      changeGeneration: () => generation,
+      itemImages: createDeviceItemImages({
+        ttlMs: 10_000,
+        clock: () => clock.at,
+        compute: (...args) => {
+          calls.push(args[2].id);
+          return deviceItemImageIds(...args);
+        },
+      }),
+    });
+    expect((await service.read(principal(), imageF, undefined)).ok).toBe(true);
+    clock.at += 1_000;
+    expect((await service.read(principal(), imageE, undefined)).ok).toBe(true);
+    expect(calls).toEqual([all.deviceId]);
+    // A notified change (a sync with new items): a live screen was just
+    // sent a payload with new images; the memo must not answer for it.
+    generation = "1.1";
+    expect((await service.read(principal(), imageF, undefined)).ok).toBe(true);
+    expect(calls).toEqual([all.deviceId, all.deviceId]);
+  });
+
   it("refuses an unassigned device and a revoked one", async () => {
     const unassigned = await f.pairScreen(null);
     expect((await deviceImage(unassigned.token, imageF)).statusCode).toBe(404);

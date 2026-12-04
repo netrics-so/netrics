@@ -8,12 +8,21 @@ public struct HTTPRequest: Sendable, Equatable {
     public var method: String
     public var headers: [String: String]
     public var body: Data?
+    /**
+     * How long the transport waits for the response, when not its default:
+     * a request the server may hold (a live dashboard request, #789).
+     */
+    public var timeout: TimeInterval?
 
-    public init(url: URL, method: String = "GET", headers: [String: String] = [:], body: Data? = nil) {
+    public init(
+        url: URL, method: String = "GET", headers: [String: String] = [:], body: Data? = nil,
+        timeout: TimeInterval? = nil
+    ) {
         self.url = url
         self.method = method
         self.headers = headers
         self.body = body
+        self.timeout = timeout
     }
 
     /** A header by case-insensitive name. */

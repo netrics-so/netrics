@@ -76,7 +76,10 @@ public final class URLSessionTransport: HTTPTransport {
         self.policy = policy
         self.trust = trust
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = Self.requestTimeout
+        // The session's bound leaves room for a held dashboard request
+        // (#789); every request sets its own, normally `requestTimeout`.
+        configuration.timeoutIntervalForRequest =
+            Self.requestTimeout + TimeInterval(DeviceClient.maxLiveWaitSeconds)
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
@@ -98,7 +101,7 @@ public final class URLSessionTransport: HTTPTransport {
         var urlRequest = URLRequest(url: request.url)
         urlRequest.httpMethod = request.method
         urlRequest.httpBody = request.body
-        urlRequest.timeoutInterval = Self.requestTimeout
+        urlRequest.timeoutInterval = request.timeout ?? Self.requestTimeout
         for (name, value) in request.headers {
             urlRequest.setValue(value, forHTTPHeaderField: name)
         }

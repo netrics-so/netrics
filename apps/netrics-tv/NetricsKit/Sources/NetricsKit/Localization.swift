@@ -78,7 +78,7 @@ public enum KitText: String, Sendable, CaseIterable {
     case goalTarget, goalToGo, goalDaysLeftOne, goalDaysLeftOther, goalLastDay, goalHoursLeft, goalUnderHour
     case goalReached, goalEarlyOne, goalEarlyOther, goalDeleted, goalDeletedHint
     case updated, updatedFrom, reconnect, reconnectSource, reconnectHint, loadingHistory
-    case nextRefresh, slidePosition, nextSlide
+    case nextRefresh, liveUpdates, slidePosition, nextSlide
     case sourceConnected, goalPercent
     case serverInvalidAddress, serverPlainHTTPToPublicHost, serverPlainHTTPNeedsSetting, serverUnreachable
     case serverTimedOut, serverUntrustedCertificateSettingHelps, serverUntrustedCertificate
@@ -225,6 +225,7 @@ public enum KitStrings {
         .reconnectHint: "Access was rejected. An admin can fix this under Connections.",
         .loadingHistory: "Loading history…",
         .nextRefresh: "next refresh in %d s",
+        .liveUpdates: "live updates",
         .slidePosition: "%d / %d",
         .nextSlide: "next: %@",
         .sourceConnected: "Connected",
@@ -404,6 +405,7 @@ public enum KitStrings {
         .reconnectHint: "Der Zugriff wurde abgelehnt. Ein Admin kann das unter Verbindungen beheben.",
         .loadingHistory: "Verlauf wird geladen …",
         .nextRefresh: "nächste Aktualisierung in %d s",
+        .liveUpdates: "Live-Aktualisierung",
         .slidePosition: "%d / %d",
         .nextSlide: "als Nächstes: %@",
         .sourceConnected: "Verbunden",

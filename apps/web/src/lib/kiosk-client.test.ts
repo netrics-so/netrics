@@ -114,6 +114,7 @@ interface Call {
   search: string;
   headers: Headers;
   body: unknown;
+  signal?: AbortSignal;
   at: number;
 }
 
@@ -131,6 +132,7 @@ function fakeApi(routes: Record<string, Handler>) {
         search: url.search,
         headers: new Headers(init.headers),
         body: typeof init.body === "string" ? JSON.parse(init.body) : null,
+        ...(init.signal ? { signal: init.signal } : {}),
         at: Date.now(),
       };
       calls.push(call);
@@ -298,6 +300,218 @@ describe("kiosk pairing", () => {
   });
 });
 
+describe("kiosk live updates (#789)", () => {
+  function paired() {
+    return memoryStorage({
+      [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 24 * 3600 * 1000)),
+    });
+  }
+
+  it("asks again as soon as a granted wait ends, and says it is live", async () => {
+    const { storage } = paired();
+    let version = "v1";
+    const api = fakeApi({
+      // The server holds the request for 25 s unless the dashboard changed.
+      "GET /v1/device/dashboard": async (call) => {
+        const headers = { etag: `"${version}"`, "netrics-wait": "25" };
+        if (call.headers.get("if-none-match") !== `"${version}"`) {
+          return json(dashboard(version), { headers });
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25_000));
+        return reply(304, null, headers);
+      },
+    });
+    const kiosk = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kiosk.getState().dashboard?.version).toBe("v1");
+    expect(kiosk.getState().live).toBe(true);
+    const calls = () => api.callsTo("GET /v1/device/dashboard");
+    expect(calls()[0]!.search).toBe("?wait=25");
+
+    // Not a minute later: right away (the minimum cycle), with the ETag.
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(calls()).toHaveLength(2);
+    expect(calls()[1]!.at - T0).toBe(2000);
+    expect(calls()[1]!.headers.get("if-none-match")).toBe('"v1"');
+
+    // The held request ends with 304 after 25 s; the next follows at once.
+    await vi.advanceTimersByTimeAsync(25_001);
+    expect(calls()).toHaveLength(3);
+    // (A timer of 0 ms fires 1 ms later under fake timers.)
+    expect(calls()[2]!.at - T0).toBeLessThanOrEqual(27_001);
+    expect(kiosk.getState().updatedAt).toBe(T0 + 27_000);
+    expect(kiosk.getState().offline).toBe(false);
+
+    // A change answers the next request with the new payload.
+    version = "v2";
+    await vi.advanceTimersByTimeAsync(26_000);
+    expect(kiosk.getState().dashboard?.version).toBe("v2");
+  });
+
+  it("polls every refreshAfterSec when the server does not confirm the wait", async () => {
+    const { storage } = paired();
+    const api = fakeApi({
+      // An older server: it ignores ?wait= and answers at once.
+      "GET /v1/device/dashboard": (call) =>
+        call.headers.get("if-none-match") === '"v1"'
+          ? reply(304, null, { etag: '"v1"' })
+          : json(dashboard("v1"), { headers: { etag: '"v1"' } }),
+    });
+    const kiosk = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(api.callsTo("GET /v1/device/dashboard")).toHaveLength(1);
+    expect(kiosk.getState().live).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(api.callsTo("GET /v1/device/dashboard")).toHaveLength(2);
+  });
+
+  it("waits at most one refresh, and stops being live when a request fails", async () => {
+    const { storage } = paired();
+    let up = true;
+    const api = fakeApi({
+      "GET /v1/device/dashboard": () => {
+        if (!up) throw new TypeError("fetch failed");
+        return json(
+          { ...dashboard("v1"), refreshAfterSec: 10 },
+          { headers: { etag: '"v1"', "netrics-wait": "10" } },
+        );
+      },
+    });
+    const kiosk = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kiosk.getState().live).toBe(true);
+    up = false;
+    await vi.advanceTimersByTimeAsync(2001);
+    const calls = api.callsTo("GET /v1/device/dashboard");
+    expect(calls[1]!.search).toBe("?wait=10");
+    // The held request failed: one plain request at once, which fails too.
+    expect(calls[2]!.search).toBe("");
+    expect(calls).toHaveLength(3);
+    expect(kiosk.getState().live).toBe(false);
+    expect(kiosk.getState().offline).toBe(true);
+  });
+
+  it("falls back to plain polls when the first request after a restart is cut", async () => {
+    // A cached current ETag: the server holds the very first request,
+    // before any answer said the screen is live.
+    const { storage } = memoryStorage({
+      [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 24 * 3600 * 1000)),
+      [DASHBOARD_KEY]: JSON.stringify({
+        etag: '"v1"',
+        payload: dashboard("v1"),
+        updatedAt: T0 - 60_000,
+      }),
+    });
+    const api = fakeApi({
+      "GET /v1/device/dashboard": async (call) => {
+        if (!call.search.includes("wait=")) {
+          return reply(304, null, { etag: '"v1"' });
+        }
+        // A proxy that cuts idle requests after 10 s.
+        await new Promise((resolve) => setTimeout(resolve, 10_000));
+        throw new TypeError("fetch failed");
+      },
+    });
+    const kiosk = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(10_001);
+    expect(
+      api.callsTo("GET /v1/device/dashboard").map((call) => call.search),
+    ).toEqual(["?wait=25", ""]);
+    expect(kiosk.getState().offline).toBe(false);
+    // Plain polls from then on: never offline on an unchanged dashboard.
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(kiosk.getState().offline).toBe(false);
+    expect(kiosk.getState().updatedAt).toBeGreaterThan(T0 + 4 * 60_000);
+  });
+
+  for (const end of ["stop", "unpair"] as const)
+    it(`ends a held request on ${end}`, async () => {
+      const { storage } = paired();
+      const held: AbortSignal[] = [];
+      const api = fakeApi({
+        "GET /v1/device/dashboard": (call) => {
+          if (call.headers.get("if-none-match") !== '"v1"') {
+            return json(dashboard("v1"), {
+              headers: { etag: '"v1"', "netrics-wait": "25" },
+            });
+          }
+          held.push(call.signal!);
+          return new Promise<Response>(() => undefined);
+        },
+        "POST /v1/device/me/revoke": () => reply(204, null),
+        "POST /v1/device/pairings": () => pairingResponse(),
+      });
+      const kiosk = start({ fetch: api.fetch, storage });
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(held).toHaveLength(1);
+      expect(held[0]!.aborted).toBe(false);
+      if (end === "stop") kiosk.stop();
+      else await kiosk.unpair();
+      expect(held[0]!.aborted).toBe(true);
+    });
+
+  for (const cut of ["dropped", "504", "502", "timeout"] as const)
+    it(`polls plainly for a while when a proxy cuts held requests (${cut})`, async () => {
+      const { storage } = paired();
+      const api = fakeApi({
+        // A proxy that ends idle requests after 10 s: every held request
+        // whose dashboard did not change is cut.
+        "GET /v1/device/dashboard": async (call) => {
+          const headers = { etag: '"v1"', "netrics-wait": "25" };
+          if (call.headers.get("if-none-match") !== '"v1"') {
+            return json(dashboard("v1"), { headers });
+          }
+          if (!call.search.includes("wait=")) {
+            return reply(304, null, { etag: '"v1"' });
+          }
+          if (cut === "timeout") {
+            // Never answered: the kiosk's own request timeout ends it.
+            return new Promise<Response>((_resolve, reject) =>
+              call.signal?.addEventListener("abort", () =>
+                reject(new DOMException("aborted", "AbortError")),
+              ),
+            );
+          }
+          await new Promise((resolve) => setTimeout(resolve, 10_000));
+          if (cut === "dropped") throw new TypeError("fetch failed");
+          return json(
+            { error: "upstream" },
+            { status: cut === "504" ? 504 : 502 },
+          );
+        },
+      });
+      const kiosk = start({ fetch: api.fetch, storage });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(kiosk.getState().live).toBe(true);
+      const calls = () => api.callsTo("GET /v1/device/dashboard");
+      // The held request is cut; a plain one follows at once and works.
+      await vi.advanceTimersByTimeAsync(
+        2000 + (cut === "timeout" ? 15_000 + 25_000 : 10_000) + 1,
+      );
+      expect(calls().map((c) => c.search)).toEqual([
+        "?wait=25",
+        "?wait=25",
+        "",
+      ]);
+      expect(kiosk.getState().offline).toBe(false);
+      expect(kiosk.getState().live).toBe(false);
+      // Plain polls every refreshAfterSec during the cooldown…
+      await vi.advanceTimersByTimeAsync(9 * 60_000);
+      expect(
+        calls()
+          .slice(3)
+          .every((c) => c.search === ""),
+      ).toBe(true);
+      expect(calls().length).toBeGreaterThanOrEqual(11);
+      expect(kiosk.getState().offline).toBe(false);
+      // …then it asks for live updates again.
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      expect(calls().some((c, i) => i > 3 && c.search === "?wait=25")).toBe(
+        true,
+      );
+    });
+});
+
 describe("kiosk dashboard loop", () => {
   it("sends the ETag and keeps the payload on 304", async () => {
     const { storage } = memoryStorage({
@@ -447,7 +661,9 @@ describe("kiosk dashboard loop", () => {
     expect(before?.version).toBe("v2");
 
     mode = "down";
-    await vi.advanceTimersByTimeAsync(60_000);
+    // The poll asks for a wait (#789): a failure is retried once at once
+    // without it, then the screen is offline.
+    await vi.advanceTimersByTimeAsync(60_001);
     expect(kiosk.getState().offline).toBe(true);
     expect(kiosk.getState().dashboard).toBe(before);
     expect(kiosk.getState().updatedAt).toBe(T0);
@@ -457,8 +673,12 @@ describe("kiosk dashboard loop", () => {
     const failuresAt = () =>
       api.callsTo("GET /v1/device/dashboard").map((call) => call.at - T0);
     await vi.advanceTimersByTimeAsync(5000 + 10_000 + 20_000);
-    // 60 s (down), then 5 s, 10 s and 20 s later (502s).
-    expect(failuresAt()).toEqual([0, 60_000, 65_000, 75_000, 95_000]);
+    // 60 s (down, and its plain retry), then 5 s, 10 s and 20 s later
+    // (502s): plain requests only while the API is away.
+    expect(failuresAt()).toEqual([0, 60_000, 60_001, 65_001, 75_001, 95_001]);
+    expect(
+      api.callsTo("GET /v1/device/dashboard").map((call) => call.search),
+    ).toEqual(["?wait=25", "?wait=25", "", "", "", ""]);
     expect(kiosk.getState().offline).toBe(true);
     expect(kiosk.getState().dashboard).toBe(before);
 
@@ -466,7 +686,7 @@ describe("kiosk dashboard loop", () => {
     await vi.advanceTimersByTimeAsync(40_000);
     expect(kiosk.getState().offline).toBe(false);
     expect(kiosk.getState().lastError).toBeNull();
-    expect(kiosk.getState().updatedAt).toBe(T0 + 135_000);
+    expect(kiosk.getState().updatedAt).toBe(T0 + 135_001);
     expect(seen).toBeGreaterThan(0);
   });
 
@@ -922,7 +1142,7 @@ describe("kiosk payload schema", () => {
       .map(([input]) => String(input))
       .find((input) => input.startsWith("/v1/device/dashboard"));
     expect(url).toBe(
-      "/v1/device/dashboard?schema=2&features=measure_split,items,state",
+      "/v1/device/dashboard?schema=2&features=measure_split,items,state&wait=25",
     );
     expect(request!.headers.get("authorization")).toBe("Bearer access-a");
     const state = kiosk.getState().dashboard!;
@@ -948,7 +1168,7 @@ describe("kiosk payload schema", () => {
     const kiosk = startWith({ fetch: fetchSpy, storage });
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(urls).toContain("/v1/device/dashboard");
+    expect(urls).toContain("/v1/device/dashboard?wait=25");
     expect(urls.some((url) => url.includes("schema="))).toBe(false);
     const state = kiosk.getState().dashboard!;
     expect(isSlidesDashboard(state)).toBe(false);
@@ -985,7 +1205,7 @@ describe("kiosk payload schema", () => {
     expect(
       urls.filter((url) => url.startsWith("/v1/device/dashboard")),
     ).toEqual([
-      "/v1/device/dashboard?schema=2&features=measure_split,items,state",
+      "/v1/device/dashboard?schema=2&features=measure_split,items,state&wait=25",
     ]);
     // Same schema: the ETag is offered and the screen keeps its slides.
     expect(
@@ -1061,7 +1281,7 @@ describe("kiosk payload schema 3 (#277)", () => {
     const kiosk = startWith({ fetch: api.fetch, storage });
     await vi.advanceTimersByTimeAsync(0);
     expect(dashboardUrls(api)).toEqual([
-      "/v1/device/dashboard?schema=2&features=measure_split,items,state",
+      "/v1/device/dashboard?schema=2&features=measure_split,items,state&wait=25",
     ]);
     expect(isSlidesDashboard(kiosk.getState().dashboard!)).toBe(true);
   });
@@ -1076,7 +1296,7 @@ describe("kiosk payload schema 3 (#277)", () => {
     });
     await vi.advanceTimersByTimeAsync(0);
     expect(dashboardUrls(api)).toEqual([
-      "/v1/device/dashboard?schema=3&features=measure_split,items,state",
+      "/v1/device/dashboard?schema=3&features=measure_split,items,state&wait=25",
     ]);
     const payload = kiosk.getState().dashboard!;
     expect(isFormatsDashboard(payload)).toBe(true);
@@ -1105,7 +1325,7 @@ describe("kiosk payload schema 3 (#277)", () => {
     });
     await vi.advanceTimersByTimeAsync(0);
     expect(dashboardUrls(api)).toEqual([
-      "/v1/device/dashboard?schema=2&features=measure_split,items,state",
+      "/v1/device/dashboard?schema=2&features=measure_split,items,state&wait=25",
     ]);
     expect(isSlidesDashboard(kiosk.getState().dashboard!)).toBe(true);
   });
@@ -1128,8 +1348,12 @@ describe("kiosk payload schema 3 (#277)", () => {
     const kiosk = startWith({ fetch: api.fetch, storage });
     await vi.advanceTimersByTimeAsync(0);
     expect(kiosk.getState().dashboard).toBeNull();
-    // Nor is its ETag offered for another schema.
-    expect(dashboardUrls(api)).toEqual(["/v1/device/dashboard"]);
+    // Nor is its ETag offered for another schema. (The failed request
+    // asked for a wait: it is retried at once without one, #789.)
+    expect(dashboardUrls(api)).toEqual([
+      "/v1/device/dashboard?wait=25",
+      "/v1/device/dashboard",
+    ]);
     expect(
       api
         .callsTo("GET /v1/device/dashboard")[0]

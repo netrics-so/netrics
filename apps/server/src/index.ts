@@ -5,6 +5,10 @@ import {
 } from "@netrics/database";
 
 import { buildApp } from "./app.js";
+import {
+  createScreenChanges,
+  postgresScreenChangeSource,
+} from "./devices/screen-changes.js";
 import { ConfigError, loadConfig } from "./env.js";
 import {
   createOAuthProviders,
@@ -67,7 +71,16 @@ if (config.role === "worker") {
 } else {
   const db = createDatabase(config.databaseUrl);
   const oauthProviders = createOAuthProviders(config);
-  const app = await buildApp(config, { db, oauthProviders });
+  // One LISTEN connection per API process (#789, ADR 0031).
+  let logListener: (message: string, error?: unknown) => void = (message) =>
+    console.warn(message);
+  const screenChanges = createScreenChanges(
+    postgresScreenChangeSource(config.databaseUrl, {
+      log: (message, error) => logListener(message, error),
+    }),
+  );
+  const app = await buildApp(config, { db, oauthProviders, screenChanges });
+  logListener = (message, error) => app.log.warn({ err: error }, message);
   await prepareInstallationSetup(config, db, app.log);
 
   try {

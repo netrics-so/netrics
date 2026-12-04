@@ -419,6 +419,7 @@ function KioskSlides({
               ? null
               : clockTime(state.updatedAt, viewerZone, locale),
           refresh: kioskRefreshCycle({ ...state, offline }, payload),
+          live: state.live === true,
         }}
         screen={screen}
         corner={

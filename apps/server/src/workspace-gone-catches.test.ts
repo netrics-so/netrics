@@ -32,6 +32,7 @@ const EXEMPT: Record<string, string> = {
   "scheduler.ts": "scheduler role, no tenant transaction",
   "worker.ts": "ends the job itself (isWorkspaceDeleted)",
   "workspaces/purge.ts": "runs for the deleted workspace",
+  "devices/screen-changes.ts": "LISTEN connection, no tenant transaction",
 };
 
 /**

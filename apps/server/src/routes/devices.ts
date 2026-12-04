@@ -5,7 +5,9 @@ import { deviceFeatures } from "../devices/measure-compat.js";
 
 import {
   DEVICE_API_VERSION,
+  DEVICE_DASHBOARD_MAX_WAIT_SECONDS,
   DEVICE_DASHBOARD_SCHEMAS,
+  DEVICE_DASHBOARD_WAIT_HEADER,
   approveDeviceRequestSchema,
   createPairingRequestSchema,
   createPairingResponseSchema,
@@ -31,7 +33,12 @@ import { can, type Locale, type WorkspaceAction } from "@netrics/domain";
 
 import type { AuthService } from "../auth/index.js";
 import type { CredentialKeyring } from "../credentials.js";
-import { createDeviceService, type Result } from "../devices/service.js";
+import type { ScreenChanges } from "../devices/screen-changes.js";
+import {
+  createDeviceService,
+  type DeviceDashboardPayload,
+  type Result,
+} from "../devices/service.js";
 import {
   parseBody,
   resolveAccess,
@@ -64,9 +71,20 @@ export interface DeviceRouteDeps {
   registry?: FreshnessManifests;
   /** The device API's request limit, shared with the image routes (#829). */
   deviceLimiter?: DeviceRateLimiter;
+  /**
+   * Changes of workspaces as the database notifies them (#789): without
+   * it, payload requests never wait.
+   */
+  screenChanges?: ScreenChanges;
 }
 
 const deviceParamsSchema = z.object({ deviceId: z.uuid() });
+
+/**
+ * A held request rebuilds after a change only with at least this much of
+ * its wait left (#789), so the answer stays within the wait.
+ */
+export const LIVE_REBUILD_MIN_MS = 1000;
 
 /** Whether an If-None-Match header names this entity tag. */
 export function matchesEtag(header: string | undefined, etag: string): boolean {
@@ -87,6 +105,26 @@ function unwrap<T>(result: Result<T>, reply: FastifyReply): T | null {
   return result.value;
 }
 
+/** The payload, or 304 when the request's ETag names its version. */
+function sendDashboard(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  dashboard: DeviceDashboardPayload,
+) {
+  const etag = `"${dashboard.version}"`;
+  // Private data: caches must ask again every time.
+  void reply.header("etag", etag).header("cache-control", "no-cache");
+  if (matchesEtag(request.headers["if-none-match"], etag)) {
+    return reply.code(304).send();
+  }
+  if (!("schema" in dashboard)) {
+    return deviceDashboardResponseSchema.parse(dashboard);
+  }
+  return dashboard.schema === 3
+    ? deviceDashboardV3ResponseSchema.parse(dashboard)
+    : deviceDashboardV2ResponseSchema.parse(dashboard);
+}
+
 export function registerDeviceRoutes(
   app: FastifyInstance,
   deps: DeviceRouteDeps,
@@ -96,6 +134,7 @@ export function registerDeviceRoutes(
     db: deps.db,
     ...(deps.deviceLimiter ? { limiter: deps.deviceLimiter } : {}),
   });
+  const changes = deps.screenChanges;
   const devices = createDeviceService(deps);
 
   async function authorize(
@@ -265,7 +304,11 @@ export function registerDeviceRoutes(
               "latest-items widgets and ?features=state state widgets " +
               "(others get a text in their place); " +
               "ETags are per schema and features: send If-None-Match with " +
-              "the last ETag to get 304 when nothing changed",
+              "the last ETag to get 304 when nothing changed; with " +
+              "?wait=<seconds> (at most 25) as well, the request waits for " +
+              "a change and answers 200 as soon as there is one, else 304 " +
+              "when the wait ends (live screens): a granted wait is " +
+              "confirmed by the netrics-wait response header",
             tags: ["devices"],
             querystring: deviceDashboardQuerySchema,
             response: z.union([
@@ -281,30 +324,83 @@ export function registerDeviceRoutes(
           const query = deviceDashboardQuerySchema.parse(request.query);
           const schema =
             query.schema === "3" ? 3 : query.schema === "2" ? 2 : 1;
-          const dashboard = unwrap(
-            await devices.dashboard(
-              request.device!,
-              request.log,
-              schema,
-              deviceFeatures(query.features),
-            ),
-            reply,
-          );
-          if (!dashboard) {
-            return;
+          const features = deviceFeatures(query.features);
+          const principal = request.device!;
+          // The wait's budget counts from the request's arrival, so a slow
+          // build never stretches the answer past the proxies' timeouts.
+          const arrivedAt = Date.now() - reply.elapsedTime;
+          // A client that goes away ends its wait; watched from the start,
+          // so one that leaves during the first build never waits at all.
+          const gone = new AbortController();
+          const onClose = () => gone.abort();
+          reply.raw.once("close", onClose);
+          const clientGone = () =>
+            gone.signal.aborted ||
+            reply.raw.destroyed ||
+            reply.raw.socket?.destroyed === true;
+          try {
+            // Live screens (#789): granted only while changes reach this
+            // process; otherwise the device polls as before.
+            const waitSeconds = Math.min(
+              Number(query.wait ?? 0),
+              DEVICE_DASHBOARD_MAX_WAIT_SECONDS,
+            );
+            const waiting = waitSeconds > 0 && changes?.isLive() === true;
+            // Taken before each build's transaction (its snapshot): the
+            // build is memoized under it, and a change committed during the
+            // build makes the wait below answer at once.
+            let since = changes?.generation(principal.workspaceId) ?? "";
+            const build = () =>
+              devices.dashboard(
+                principal,
+                request.log,
+                schema,
+                features,
+                since,
+              );
+            let dashboard = unwrap(await build(), reply);
+            if (!dashboard) {
+              return;
+            }
+            if (waiting && changes) {
+              void reply.header(
+                DEVICE_DASHBOARD_WAIT_HEADER,
+                String(waitSeconds),
+              );
+              const deadline = arrivedAt + waitSeconds * 1000;
+              while (
+                !clientGone() &&
+                matchesEtag(
+                  request.headers["if-none-match"],
+                  `"${dashboard.version}"`,
+                )
+              ) {
+                const left = deadline - Date.now();
+                if (left <= 0) break;
+                const outcome = await changes.wait(
+                  principal.workspaceId,
+                  since,
+                  left,
+                  gone.signal,
+                );
+                if (outcome !== "changed") break;
+                // Too little of the budget left for a rebuild: end the hold
+                // with 304; the next request (at once) builds the change.
+                if (deadline - Date.now() < LIVE_REBUILD_MIN_MS) break;
+                // No pool connection was held while waiting; the rebuild
+                // takes one as any poll does (the device's workspace, RLS).
+                since = changes.generation(principal.workspaceId);
+                const next = unwrap(await build(), reply);
+                if (!next) {
+                  return;
+                }
+                dashboard = next;
+              }
+            }
+            return sendDashboard(request, reply, dashboard);
+          } finally {
+            reply.raw.removeListener("close", onClose);
           }
-          const etag = `"${dashboard.version}"`;
-          // Private data: caches must ask again every time.
-          void reply.header("etag", etag).header("cache-control", "no-cache");
-          if (matchesEtag(request.headers["if-none-match"], etag)) {
-            return reply.code(304).send();
-          }
-          if (!("schema" in dashboard)) {
-            return deviceDashboardResponseSchema.parse(dashboard);
-          }
-          return dashboard.schema === 3
-            ? deviceDashboardV3ResponseSchema.parse(dashboard)
-            : deviceDashboardV2ResponseSchema.parse(dashboard);
         },
       );
 

@@ -161,6 +161,34 @@ describe("api proxy requests", () => {
     expect(response.headers.get("etag")).toBe('"v1"');
   });
 
+  it("ends the upstream request when the browser goes away (#789)", async () => {
+    vi.stubEnv("NETRICS_API_URL", "http://api.internal:3001");
+    // Holds the request until its signal aborts, as the API holds a live
+    // screen's dashboard request.
+    const upstream = vi.fn(
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(new DOMException("aborted", "AbortError")),
+          );
+        }),
+    );
+    vi.stubGlobal("fetch", upstream);
+    const browser = new AbortController();
+    const answered = proxyToApi(
+      new Request("https://netrics.example.com/v1/device/dashboard?wait=25", {
+        headers: { authorization: "Bearer device-token" },
+        signal: browser.signal,
+      }),
+    );
+    await vi.waitFor(() => expect(upstream).toHaveBeenCalledOnce());
+    const signal = upstream.mock.calls[0]![1]!.signal!;
+    expect(signal.aborted).toBe(false);
+    browser.abort();
+    expect(signal.aborted).toBe(true);
+    expect((await answered).status).toBe(502);
+  });
+
   it("passes image uploads and image bytes with their headers through (#217)", async () => {
     vi.stubEnv("NETRICS_API_URL", "http://api.internal:3001");
     const png = new Uint8Array([

@@ -325,6 +325,8 @@ export function createDeviceImageService(deps: {
   dataPolicy?: DataPolicy;
   /** The item images a device's payload shows, memoized (#810). */
   itemImages?: DeviceItemImages;
+  /** Each workspace's change generation (#789): part of that memo's key. */
+  changeGeneration?: (workspaceId: string) => string;
 }) {
   const store = deps.store ?? postgresImageStore;
   const now = deps.now ?? (() => new Date());
@@ -335,6 +337,8 @@ export function createDeviceImageService(deps: {
       imageId: string,
       version: string | undefined,
     ): Promise<Result<ImageRow>> {
+      // Before the transaction's snapshot, as for the payload (#789).
+      const generation = deps.changeGeneration?.(device.workspaceId) ?? "";
       const image = await withWorkspace(
         deps.db,
         { workspaceId: device.workspaceId },
@@ -367,6 +371,7 @@ export function createDeviceImageService(deps: {
             device.deviceId,
             now(),
             deps.dataPolicy,
+            generation,
           );
           return referenced.has(imageId) ? found : null;
         },

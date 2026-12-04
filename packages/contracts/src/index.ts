@@ -3417,6 +3417,20 @@ export type UpdateDeviceRequest = z.infer<typeof updateDeviceRequestSchema>;
 export const DEVICE_REFRESH_AFTER_SECONDS = 60;
 
 /**
+ * The longest a device payload request waits for a change (`?wait=`, #789,
+ * ADR 0031): below the idle timeouts of the usual proxies.
+ */
+export const DEVICE_DASHBOARD_MAX_WAIT_SECONDS = 25;
+
+/**
+ * The response header that confirms a wait (#789): its value is the wait
+ * in seconds the server granted. A response without it did not wait (an
+ * older server, or changes do not reach this one now), so the device asks
+ * again after `refreshAfterSec` as before.
+ */
+export const DEVICE_DASHBOARD_WAIT_HEADER = "netrics-wait";
+
+/**
  * How a tile's numbers can be trusted:
  * ok (fresh), stale (last sync too long ago, or none yet), auth_failed and
  * outage (the connection is failing), no_data (nothing to show),
@@ -3548,6 +3562,18 @@ export const deviceDashboardQuerySchema = z.object({
    * widget saying the app needs an update. Unknown names are ignored.
    */
   features: z.string().max(200).optional(),
+  /**
+   * Live screens (#789, ADR 0031): with If-None-Match naming the current
+   * version, wait up to this many seconds (at most
+   * `DEVICE_DASHBOARD_MAX_WAIT_SECONDS`) for a change before answering
+   * 304; a change answers 200 at once. Without it, or 0, the endpoint
+   * answers at once as before. A wait is confirmed by the
+   * `DEVICE_DASHBOARD_WAIT_HEADER` response header.
+   */
+  wait: z
+    .string()
+    .regex(/^\d{1,4}$/)
+    .optional(),
 });
 export type DeviceDashboardQuery = z.infer<typeof deviceDashboardQuerySchema>;
 
