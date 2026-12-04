@@ -332,6 +332,13 @@ export const dataHistoryResponseSchema = z.object({
         version: z.number().int().positive(),
         createdAt: z.iso.datetime(),
         active: z.boolean(),
+        /**
+         * A preparation version's outputs with their fields, by output
+         * node (#947): what a widget that pins the version reads.
+         */
+        outputs: z
+          .record(z.string(), z.array(dataFieldViewSchema).max(1000))
+          .optional(),
       }),
     )
     .max(50),

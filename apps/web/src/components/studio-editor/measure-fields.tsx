@@ -25,7 +25,11 @@ import { useT } from "@/lib/i18n/client";
 import type { StudioAction } from "@/lib/studio-document";
 import { FilterExclusions } from "./shared-filters";
 import { MeasureSourcePicker } from "./table-measure-fields";
-import { tableBindingFor, type BindableTable } from "@/lib/studio-tables";
+import {
+  optionsForTable,
+  tableBindingFor,
+  type BindableTable,
+} from "@/lib/studio-tables";
 import type { StudioConnection } from "@/lib/studio-widgets";
 
 type CatalogModel = PublishedModelCatalog["models"][number];
@@ -383,7 +387,8 @@ export function MeasureFields({
             widgetId: widget.id,
             patch: {
               binding: made.binding,
-              options: optionsForModel(widget.options, { measures: [] }),
+              // No own period, nor its window or zone (#947 review).
+              options: optionsForTable(widget.options),
             },
           });
           if (made.filters.some((filter, index) => filter !== filters[index]))
@@ -603,11 +608,17 @@ export function GroupByField({
   groupBy,
   grains,
   fixed,
+  unavailable = [],
   onChange,
   onGrainChange,
 }: {
   view: MeasureView;
   dimensions: CatalogModel["dimensions"];
+  /**
+   * Grouped ids the source no longer has (a table's removed field, #947):
+   * shown ticked, so they can be removed.
+   */
+  unavailable?: readonly string[];
   groupBy: string[];
   grains: Record<string, TimeGrain>;
   /** The dimensions the chosen measures are read per value of. */
@@ -701,6 +712,21 @@ export function GroupByField({
           </div>
         );
       })}
+      {unavailable.map((missing) => (
+        <div key={missing} className="group-by-choice">
+          <label className="check">
+            <input
+              type="checkbox"
+              name={`${id}-group`}
+              checked={groupBy.includes(missing)}
+              onChange={() =>
+                onChange(groupBy.filter((entry) => entry !== missing))
+              }
+            />
+            {t("table.missingField", { name: missing })}
+          </label>
+        </div>
+      ))}
       {view === "value" ? (
         <p className="help" id={`${id}-help`}>
           {t("splitByHelp")}

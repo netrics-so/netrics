@@ -12,7 +12,12 @@ import {
 import { newDataId } from "@/lib/data-editing";
 import type { FilterValuesFrom } from "@/lib/dashboard-data-api";
 import { useT } from "@/lib/i18n/client";
-import type { BindableTable } from "@/lib/studio-tables";
+import {
+  tableAtVersion,
+  tablePreparationId,
+  type BindableTable,
+} from "@/lib/studio-tables";
+import { usePreparationVersions } from "@/lib/use-preparation-versions";
 import { DashboardFilterInput } from "@/components/studio/shared-filters";
 export function FilterExclusions({
   filters,
@@ -269,52 +274,17 @@ export function SharedFilterEditor({
           {tables.length ? (
             <fieldset>
               <legend>{t("table.mapTables")}</legend>
-              {tables.map((table) => {
-                const key = tableRefKey(table.id);
-                return (
-                  <div className="field" key={key}>
-                    <label htmlFor={`${id}-${filter.id}-table-${key}`}>
-                      {table.name}
-                    </label>
-                    <select
-                      id={`${id}-${filter.id}-table-${key}`}
-                      value={
-                        filterMappingDimensions(filter, {
-                          table: { ref: table.id },
-                        })[0] ?? ""
-                      }
-                      onChange={(event) =>
-                        update(filter.id, {
-                          mappings: [
-                            ...filter.mappings.filter(
-                              (mapping) =>
-                                isModelFilterMapping(mapping) ||
-                                tableRefKey(mapping.table) !== key,
-                            ),
-                            ...(event.target.value
-                              ? [
-                                  {
-                                    table: table.id,
-                                    fieldId: event.target.value,
-                                  },
-                                ]
-                              : []),
-                          ],
-                        })
-                      }
-                    >
-                      <option value="">{t("notMapped")}</option>
-                      {table.fields
-                        .filter((field) => field.type === filter.type)
-                        .map((field) => (
-                          <option key={field.id} value={field.id}>
-                            {field.name}
-                          </option>
-                        ))}
-                    </select>
-                  </div>
-                );
-              })}
+              {tables.map((table) => (
+                <TableMappingRow
+                  key={tableRefKey(table.id)}
+                  id={`${id}-${filter.id}-table-${tableRefKey(table.id)}`}
+                  workspaceId={workspaceId}
+                  table={table}
+                  version={valuesFrom?.versions?.[tableRefKey(table.id)]}
+                  filter={filter}
+                  onChange={(mappings) => update(filter.id, { mappings })}
+                />
+              ))}
             </fieldset>
           ) : null}
           <fieldset>
@@ -357,5 +327,76 @@ export function SharedFilterEditor({
         {t("addFilter")}
       </button>
     </section>
+  );
+}
+
+/**
+ * A shared filter's field on one table (#947): the fields of the filter's
+ * type, as the version the dashboard's widgets pin has them, and a mapped
+ * field the table no longer has, so the mapping can be removed.
+ */
+function TableMappingRow({
+  id,
+  workspaceId,
+  table,
+  version,
+  filter,
+  onChange,
+}: {
+  id: string;
+  workspaceId?: string;
+  table: Pick<BindableTable, "id" | "name" | "fields">;
+  version: number | undefined;
+  filter: DashboardDataFilter;
+  onChange: (mappings: DashboardDataFilter["mappings"]) => void;
+}) {
+  const t = useT("data.dashboard");
+  const key = tableRefKey(table.id);
+  const pinned = usePreparationVersions(
+    workspaceId ?? "",
+    workspaceId && version !== undefined
+      ? tablePreparationId(table.id)
+      : undefined,
+    version,
+  ).versions?.find((entry) => entry.version === version);
+  const fields = tableAtVersion(table, pinned).fields.filter(
+    (field) => field.type === filter.type,
+  );
+  const mapped = filterMappingDimensions(filter, {
+    table: { ref: table.id },
+  })[0];
+  return (
+    <div className="field">
+      <label htmlFor={id}>{table.name}</label>
+      <select
+        id={id}
+        value={mapped ?? ""}
+        onChange={(event) =>
+          onChange([
+            ...filter.mappings.filter(
+              (mapping) =>
+                isModelFilterMapping(mapping) ||
+                tableRefKey(mapping.table) !== key,
+            ),
+            ...(event.target.value
+              ? [{ table: table.id, fieldId: event.target.value }]
+              : []),
+          ])
+        }
+      >
+        <option value="">{t("notMapped")}</option>
+        {mapped !== undefined &&
+        !fields.some((field) => field.id === mapped) ? (
+          <option value={mapped}>
+            {t("table.missingField", { name: mapped })}
+          </option>
+        ) : null}
+        {fields.map((field) => (
+          <option key={field.id} value={field.id}>
+            {field.name}
+          </option>
+        ))}
+      </select>
+    </div>
   );
 }

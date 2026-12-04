@@ -2814,6 +2814,7 @@ export function createDataService(
           .select({
             version: schema.dataPreparationVersions.version,
             createdAt: schema.dataPreparationVersions.createdAt,
+            outputSchemas: schema.dataPreparationVersions.outputSchemas,
           })
           .from(schema.dataPreparationVersions)
           .where(
@@ -2838,6 +2839,13 @@ export function createDataService(
             version: v.version,
             createdAt: v.createdAt.toISOString(),
             active: v.version === current.publishedVersion,
+            // Each output's fields at this version: a widget that pins it
+            // reads these, not the latest output's (#947).
+            outputs: Object.fromEntries(
+              Object.entries(
+                v.outputSchemas as Record<string, OutputSchema>,
+              ).map(([node, output]) => [node, output.fields]),
+            ),
           })),
           nextBeforeVersion:
             versions.length > input.limit ? page.at(-1)!.version : null,

@@ -61527,6 +61527,74 @@
                           },
                           "active": {
                             "type": "boolean"
+                          },
+                          "outputs": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {
+                              "maxItems": 1000,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "string",
+                                      "boolean",
+                                      "integer",
+                                      "number",
+                                      "decimal",
+                                      "date",
+                                      "timestamp",
+                                      "json"
+                                    ]
+                                  },
+                                  "nullable": {
+                                    "type": "boolean"
+                                  },
+                                  "unit": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "currencyField": {
+                                    "type": "string",
+                                    "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                  },
+                                  "scale": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 18
+                                  },
+                                  "role": {
+                                    "description": "Presentation role of a string field. \"image\": the value is an image URL (dataset contract v1, SDK 0.2.17).",
+                                    "type": "string",
+                                    "enum": [
+                                      "image"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "type",
+                                  "nullable"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
                           }
                         },
                         "required": [
@@ -64477,6 +64545,74 @@
                           },
                           "active": {
                             "type": "boolean"
+                          },
+                          "outputs": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {
+                              "maxItems": 1000,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "string",
+                                      "boolean",
+                                      "integer",
+                                      "number",
+                                      "decimal",
+                                      "date",
+                                      "timestamp",
+                                      "json"
+                                    ]
+                                  },
+                                  "nullable": {
+                                    "type": "boolean"
+                                  },
+                                  "unit": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "currencyField": {
+                                    "type": "string",
+                                    "pattern": "^[a-z][a-z0-9_.-]{0,99}$"
+                                  },
+                                  "scale": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 18
+                                  },
+                                  "role": {
+                                    "description": "Presentation role of a string field. \"image\": the value is an image URL (dataset contract v1, SDK 0.2.17).",
+                                    "type": "string",
+                                    "enum": [
+                                      "image"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "type",
+                                  "nullable"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
                           }
                         },
                         "required": [

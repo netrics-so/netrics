@@ -41,6 +41,7 @@ const tables: BindableTable[] = [
       { id: "amount", name: "Amount", type: "number", nullable: false },
       { id: "ordered_on", name: "Ordered on", type: "date", nullable: false },
       { id: "country", name: "Country", type: "string", nullable: true },
+      { id: "raw", name: "Raw", type: "json", nullable: true },
     ],
   }),
   table({
@@ -117,8 +118,19 @@ const render = (
       dispatch={() => {}}
       workspaceId="workspace"
       versions={[
-        { version: 3, createdAt: "2026-12-02T10:00:00.000Z" },
-        { version: 1, createdAt: "2026-11-20T10:00:00.000Z" },
+        { version: 3, createdAt: "2026-12-02T10:00:00.000Z", active: true },
+        {
+          version: 1,
+          createdAt: "2026-11-20T10:00:00.000Z",
+          active: false,
+          // Version 1's output had an amount the latest one lacks.
+          outputs: {
+            kept: [
+              { id: "team", name: "Team", type: "string", nullable: false },
+              { id: "amount", name: "Amount", type: "number", nullable: false },
+            ],
+          },
+        },
       ]}
     />,
     locale,
@@ -437,6 +449,97 @@ describe("shared filters on a table (#947, ADR 0032 §4)", () => {
     );
     expect(render(widget(), "en", [])).not.toContain(
       "Shared filters on this table",
+    );
+  });
+});
+
+describe("review of #1014", () => {
+  it("offers a pinned version's own fields, not the latest output's", () => {
+    const latest = render(
+      widget({ table: { ref: PREPARED }, values: [{ op: "count" }] }),
+    );
+    expect(options(select(latest, "Field"))).toEqual(["Rows", "Team"]);
+    const pinned = render(
+      widget({
+        table: { ref: PREPARED, version: 1 },
+        values: [{ op: "sum", fieldId: "amount" }],
+      }),
+    );
+    expect(options(select(pinned, "Field"))).toEqual([
+      "Rows",
+      "Team",
+      "Amount",
+    ]);
+    expect(select(pinned, "Field")).toContain(
+      '<option value="amount" selected="">Amount</option>',
+    );
+    // Grouping offers it too.
+    expect(pinned).toMatch(/<input type="checkbox"[^>]*\/>Amount/);
+  });
+
+  it("offers JSON fields, which only count", () => {
+    const html = render(widget({ values: [{ op: "count", fieldId: "raw" }] }));
+    expect(options(select(html, "Field"))).toContain("Raw");
+    expect(options(select(html, "Aggregation"))).toEqual(["Count"]);
+  });
+
+  it("keeps a grouped field the table lost, to be removed", () => {
+    const html = render(widget({ groupBy: ["gone"] }, "table"));
+    expect(html).toMatch(
+      /<input type="checkbox"[^>]*checked=""[^>]*\/>gone \(not in the table\)/,
+    );
+    expect(render(widget({ groupBy: ["gone"] }, "table"), "de")).toContain(
+      "gone (nicht in der Tabelle)",
+    );
+  });
+
+  it("loads older versions of a preparation on request", () => {
+    const html = renderI18n(
+      <TableVersionField
+        id="v"
+        latest={30}
+        pinned={undefined}
+        versions={[]}
+        hasMore
+        onLoadMore={() => {}}
+        onChange={() => {}}
+      />,
+    );
+    expect(html).toContain(">Load older versions</button>");
+    expect(
+      renderI18n(
+        <TableVersionField
+          id="v"
+          latest={30}
+          pinned={undefined}
+          versions={[]}
+          onChange={() => {}}
+        />,
+      ),
+    ).not.toContain("Load older versions");
+  });
+
+  it("shows a mapped field the table lost, so the mapping can be removed", () => {
+    const html = renderI18n(
+      <TableFilterMappings
+        id="m"
+        table={tables[0]!}
+        filters={[
+          {
+            id: "region",
+            name: "Region",
+            type: "string",
+            mode: "values",
+            mappings: [{ table: DATASET, fieldId: "region" }],
+            defaultValue: null,
+          },
+        ]}
+        exclusions={[]}
+        onChange={() => {}}
+      />,
+    );
+    expect(select(html, "Region")).toContain(
+      '<option value="region" selected="">region (not in the table)</option>',
     );
   });
 });

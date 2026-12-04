@@ -13,6 +13,10 @@ import {
   tableCatalogModel,
   tableValueOps,
   tableValuesForView,
+  documentFilterTables,
+  optionsForTable,
+  tableAtVersion,
+  tableFormulaRefs,
   tableWidgetPatch,
   withFieldTypesAfterEdit,
   type BindableTable,
@@ -30,7 +34,16 @@ const orders: BindableTable = {
     { id: "placed_at", name: "Placed", type: "timestamp", nullable: true },
     { id: "country", name: "Country", type: "string", nullable: true },
     { id: "raw", name: "Raw", type: "json", nullable: true },
+    {
+      id: "price",
+      name: "Price",
+      type: "decimal",
+      nullable: true,
+      currencyField: "currency",
+    },
+    { id: "currency", name: "Currency", type: "string", nullable: true },
   ],
+  reportingFieldId: "ordered_on",
   generationId: null,
   rowCount: 4,
   schemaVersion: 1,
@@ -127,7 +140,9 @@ describe("tables a widget binds (#947)", () => {
     expect(defaultTableValue(orders)).toEqual({ op: "sum", fieldId: "amount" });
     expect(
       defaultTableValue({
-        fields: orders.fields.filter((field) => field.type !== "number"),
+        fields: orders.fields.filter(
+          (field) => field.type !== "number" && field.type !== "decimal",
+        ),
       }),
     ).toEqual({ op: "count" });
   });
@@ -146,6 +161,8 @@ describe("tables a widget binds (#947)", () => {
       "ordered_on",
       "placed_at",
       "country",
+      "price",
+      "currency",
     ]);
   });
 });
@@ -242,24 +259,93 @@ describe("re-authoring a table binding (ADR 0032 §3)", () => {
     fieldTypes: { amount: "number", country: "string" },
   };
 
+  const edit = (
+    next: Partial<TableMeasureWidgetBinding>,
+    touched: string[] = [],
+    from: { binding?: TableMeasureWidgetBinding; period?: "this_month" } = {},
+    period: "this_month" | null = from.period ?? null,
+  ) =>
+    withFieldTypesAfterEdit(
+      {
+        binding: from.binding ?? saved,
+        options: from.period ? { period: from.period } : {},
+      },
+      {
+        binding: { ...(from.binding ?? saved), ...next },
+        options: period ? { period } : {},
+      },
+      touched,
+      orders,
+    ).fieldTypes;
+
   it("keeps the saved types of fields an edit leaves alone", () => {
-    expect(
-      withFieldTypesAfterEdit(saved, { ...saved, groupByGrain: {} }).fieldTypes,
-    ).toEqual({ amount: "number", country: "string" });
+    expect(edit({ groupByGrain: {} })).toEqual({
+      amount: "number",
+      country: "string",
+    });
   });
 
   it("drops the type of a field chosen again or no longer read", () => {
     // Choosing Amount again records its type as the table has it now.
-    expect(
-      withFieldTypesAfterEdit(saved, saved, ["amount"]).fieldTypes,
-    ).toEqual({ country: "string" });
+    expect(edit({}, ["amount"])).toEqual({ country: "string" });
     // Ungrouped, Country is no longer read: its old type cannot block.
+    expect(edit({ groupBy: [] })).toEqual({ amount: "number" });
+    expect(edit({ groupBy: [] }, ["amount"])).toBeUndefined();
+  });
+
+  it("keeps the type of a field still read when another slot leaves it (#947 review)", () => {
+    // Amount is summed and grouped; the value moves to a row count: the
+    // grouping still reads Amount, whose saved type stays.
+    const both: TableMeasureWidgetBinding = {
+      ...saved,
+      groupBy: ["amount"],
+      fieldTypes: { amount: "number" },
+    };
+    expect(edit({ values: [{ op: "count" }] }, [], { binding: both })).toEqual({
+      amount: "number",
+    });
+  });
+
+  it("drops an amount's currency with the value that read it, not otherwise (#947 review)", () => {
+    const priced: TableMeasureWidgetBinding = {
+      ...saved,
+      values: [{ op: "sum", fieldId: "price" }],
+      fieldTypes: { price: "decimal", currency: "string", country: "string" },
+    };
+    // An unrelated edit keeps the implied currency.
+    expect(edit({ groupByGrain: {} }, [], { binding: priced })).toEqual({
+      price: "decimal",
+      currency: "string",
+      country: "string",
+    });
+    // Summing Amount instead: Price and its currency are no longer read.
     expect(
-      withFieldTypesAfterEdit(saved, { ...saved, groupBy: [] }).fieldTypes,
-    ).toEqual({ amount: "number" });
+      edit({ values: [{ op: "sum", fieldId: "amount" }] }, ["amount"], {
+        binding: priced,
+      }),
+    ).toEqual({ country: "string" });
+    // Choosing Price again re-records its currency as well.
+    expect(edit({}, ["price"], { binding: priced })).toEqual({
+      country: "string",
+    });
+  });
+
+  it("drops the period's implied date with the period or date, not otherwise (#947 review)", () => {
+    const dated: TableMeasureWidgetBinding = {
+      ...saved,
+      fieldTypes: { ...saved.fieldTypes, ordered_on: "date" },
+    };
+    const withPeriod = { binding: dated, period: "this_month" as const };
+    // The reporting date a period reads stays on an unrelated edit.
+    expect(edit({ groupByGrain: {} }, [], withPeriod)).toHaveProperty(
+      "ordered_on",
+    );
+    // Without the period the date is no longer read.
+    expect(edit({}, [], withPeriod, null)).not.toHaveProperty("ordered_on");
+    // Another date for the period: the reporting date goes.
     expect(
-      withFieldTypesAfterEdit(saved, { ...saved, groupBy: [] }, ["amount"]),
-    ).not.toHaveProperty("fieldTypes");
+      edit({ dateFieldId: "placed_at" }, ["placed_at"], withPeriod),
+    ).not.toHaveProperty("ordered_on");
   });
 
   it("an edit through the fields keeps grains and options consistent", () => {
@@ -323,5 +409,59 @@ describe("re-authoring a table binding (ADR 0032 §3)", () => {
     expect(tableValuesForView("table", values)).toEqual(values);
     expect(tableValuesForView("bar", values)).toEqual([values[0]]);
     expect(tableValuesForView("value", values)).toEqual([values[0]]);
+  });
+});
+
+describe("review of #1014", () => {
+  it("rebinding to a table clears the own period with its window and zone", () => {
+    expect(
+      optionsForTable({
+        view: "table",
+        limit: 20,
+        period: "today",
+        periodWindow: "previous",
+        periodTimeZone: "UTC",
+        labels: { revenue: "Revenue" },
+        order: { measureId: "revenue", direction: "desc" },
+      }),
+    ).toEqual({ view: "value", limit: 20 });
+  });
+
+  it("reads a pinned version's own output fields", () => {
+    const number = (id: string) => ({
+      id,
+      name: id,
+      type: "number" as const,
+      nullable: false,
+    });
+    const prepared = {
+      id: "prepared:00000000-0000-4000-8000-0000000000dd:kept",
+      fields: [number("total")],
+    };
+    expect(
+      tableAtVersion(prepared, { outputs: { kept: [number("amount")] } })
+        .fields,
+    ).toEqual([number("amount")]);
+    // Not loaded yet: the table as listed. An output the version lacks: none.
+    expect(tableAtVersion(prepared, undefined)).toBe(prepared);
+    expect(tableAtVersion(prepared, { outputs: {} }).fields).toEqual([]);
+  });
+
+  it("lets the row filter name only fields it can query", () => {
+    expect(tableFormulaRefs(orders.fields).map((ref) => ref.id)).not.toContain(
+      "raw",
+    );
+  });
+
+  it("lists tables a saved mapping names, also ones the catalogue lacks", () => {
+    const gone = "prepared:00000000-0000-4000-8000-0000000000ee:out";
+    const listed = documentFilterTables([orders], new Set(), [
+      filter([
+        { table: DATASET.toUpperCase(), fieldId: "country" },
+        { table: gone, fieldId: "team" },
+      ]),
+    ]);
+    expect(listed.map((table) => table.id)).toEqual([DATASET, gone]);
+    expect(listed[1]).toEqual({ id: gone, name: gone, fields: [] });
   });
 });

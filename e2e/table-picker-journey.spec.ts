@@ -22,6 +22,8 @@ const catalogs = (locale: Locale) => {
     data: labels(locale).dashboard,
     addType: studio.addMenu.addType,
     title: studio.widgetPanel.title,
+    done: ((de ? commonDe : commonEn).common as (typeof commonEn)["common"])
+      .done,
     save: ((de ? commonDe : commonEn).common as (typeof commonEn)["common"])
       .save,
     kiosk: ((de ? screenDe : screenEn).screen as (typeof screenEn)["screen"])
@@ -90,7 +92,18 @@ test("widgets bind tables directly in the Studio", async ({
       { id: "o4", amount: 40, ordered_on: "2026-11-15", team: "red" },
     ],
   });
-  // A preparation whose second version keeps the red team alone.
+  // Another table a shared filter maps, that no widget reads.
+  const targetsId = await seedReferenceTable(page, workspaceId, {
+    name: "Targets",
+    key: "targets",
+    fields: [
+      { id: "id", name: "ID", type: "string", nullable: false },
+      { id: "team", name: "Team", type: "string", nullable: false },
+    ],
+    rows: [{ id: "t1", team: "red" }],
+  });
+  // A preparation whose version 1 outputs an amount, and whose version 2
+  // keeps the red team alone with that amount as a total instead.
   const graph = (only?: string) => ({
     version: 1,
     nodes: [
@@ -110,13 +123,21 @@ test("widgets bind tables directly in the Studio", async ({
                 ],
               },
             },
+            {
+              id: "totals",
+              type: "calculate",
+              input: "only",
+              fieldId: "total",
+              name: "Total",
+              expression: { kind: "field", fieldId: "amount" },
+            },
           ]
         : []),
       {
         id: "kept",
         type: "select",
-        input: only ? "only" : "source",
-        fields: ["id", "team"],
+        input: only ? "totals" : "source",
+        fields: ["id", "team", only ? "total" : "amount"],
       },
     ],
     outputs: ["kept"],
@@ -145,6 +166,21 @@ test("widgets bind tables directly in the Studio", async ({
   const preparedRef = `prepared:${preparationId}:kept`;
   const dashboard = (await send(page, "POST", `${ws}/dashboards`, {
     name: "Orders board",
+    settings: {
+      dataFilters: [
+        {
+          id: "team",
+          name: "Team",
+          type: "string",
+          mode: "values",
+          mappings: [
+            { table: datasetId, fieldId: "team" },
+            { table: targetsId, fieldId: "team" },
+          ],
+          defaultValue: null,
+        },
+      ],
+    },
     slides: [{ widgets: [] }],
   })) as { dashboard: { id: string } };
   const dashboardId = dashboard.dashboard.id;
@@ -226,6 +262,15 @@ test("widgets bind tables directly in the Studio", async ({
   await add.click();
   await title.fill("Teams then");
   await source.selectOption(`table:${preparedRef}`);
+  // The shared filter maps no field of this table yet (no model proposes
+  // one): the widget asks for its field, and the editor maps its team.
+  const teamFilter = fields.getByRole("combobox", {
+    name: "Team",
+    exact: true,
+  });
+  await expect(teamFilter).toHaveValue("");
+  await expect(teamFilter).toHaveAttribute("aria-invalid", "true");
+  await teamFilter.selectOption("team");
   const version = fields.getByRole("combobox", {
     name: t.data.table.version,
     exact: true,
@@ -236,20 +281,55 @@ test("widgets bind tables directly in the Studio", async ({
     .getByRole("combobox", { name: t.data.view, exact: true })
     .selectOption("table");
   // A table starts grouped by the first field; count per team instead.
-  await fields.getByRole("checkbox", { name: "Team", exact: true }).check();
-  await fields.getByRole("checkbox", { name: "ID", exact: true }).uncheck();
-  await expect(
-    fields.getByRole("combobox", { name: t.data.table.field, exact: true }),
-  ).toHaveValue("");
+  const groups = fields.locator(".group-by-choice");
+  await groups.getByRole("checkbox", { name: "Team", exact: true }).check();
+  await groups.getByRole("checkbox", { name: "ID", exact: true }).uncheck();
   const teams = page.locator("article.sw-measure").filter({
     has: page.getByRole("heading", { name: "Teams then", exact: true }),
   });
-  // Following the latest version: red alone.
+  const valueField = fields.getByRole("combobox", {
+    name: t.data.table.field,
+    exact: true,
+  });
+  // Following the latest version: red alone, and its fields, whose number
+  // is a total the widget sums.
+  await expect(valueField).toHaveValue("total");
   await expect(teams.locator("tbody tr")).toHaveCount(1);
   await expect(teams).not.toContainText("blue");
-  // Pinned to version 1: every team (the widget fits two of them).
+  await expect(valueField.locator("option")).toHaveText([
+    t.data.table.rows,
+    "ID",
+    "Team",
+    "Total",
+  ]);
+  // Pinned to version 1: the fields version 1 has, an amount and no total,
+  // which stays listed as missing until the widget counts rows instead.
   await version.selectOption("1");
+  await expect(valueField.locator("option")).toHaveText([
+    t.data.table.rows,
+    fill(t.data.table.missingField, { name: "total" }),
+    "ID",
+    "Team",
+    "Amount",
+  ]);
+  await valueField.selectOption("");
+  await expect(valueField.locator("option")).toHaveText([
+    t.data.table.rows,
+    "ID",
+    "Team",
+    "Amount",
+  ]);
+  // Every team (the widget fits two of them).
   await expect(teams).toContainText("blue");
+  await expect(
+    groups.getByRole("checkbox", { name: "Amount", exact: true }),
+  ).toBeVisible();
+
+  // ── The dashboard's filter: a table no widget reads is unmapped ───────
+  await page.getByRole("button", { name: t.done, exact: true }).click();
+  const targets = page.getByRole("combobox", { name: "Targets", exact: true });
+  await expect(targets).toHaveValue("team");
+  await targets.selectOption("");
 
   const saved = page.waitForResponse(
     (response) =>
@@ -262,9 +342,14 @@ test("widgets bind tables directly in the Studio", async ({
     await page.request.get(`${ws}/dashboards/${dashboardId}`)
   ).json()) as {
     dashboard: {
+      settings: { dataFilters: { mappings: unknown[] }[] };
       slides: { widgets: { title: string; binding: unknown }[] }[];
     };
   };
+  expect(stored.dashboard.settings.dataFilters[0]!.mappings).toEqual([
+    { table: datasetId, fieldId: "team" },
+    { table: preparedRef, fieldId: "team" },
+  ]);
   const bindings = Object.fromEntries(
     stored.dashboard.slides[0]!.widgets.map((widget) => [
       widget.title,

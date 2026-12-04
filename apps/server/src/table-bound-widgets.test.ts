@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   dashboardDataResponseSchema,
   dashboardResponseSchema,
+  dataHistoryResponseSchema,
   dataSourcesResponseSchema,
   deviceDashboardV2ResponseSchema,
   deviceDashboardV3ResponseSchema,
@@ -1357,6 +1358,21 @@ describe("table-bound measure widgets (#947)", () => {
       datasetId: f.datasetId,
       fieldId: "team",
     });
+  });
+
+  it("lists each published version's output fields, for a pinned widget (review of #1014)", async () => {
+    const response = await f.call(
+      "GET",
+      `/data/preparations/${preparationId}/history`,
+    );
+    expect(response.statusCode, response.body).toBe(200);
+    const first = dataHistoryResponseSchema
+      .parse(response.json())
+      .versions.find((entry) => entry.version === 1);
+    expect(first?.outputs?.kept?.map((field) => field.id)).toEqual([
+      "id",
+      "team",
+    ]);
   });
 
   it("wakes waiting screens when its table gets new rows", async () => {

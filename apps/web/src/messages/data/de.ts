@@ -137,6 +137,8 @@ export const dataDe: Catalog<typeof dataEn> = {
         mappings: "Gemeinsame Filter auf dieser Tabelle",
         mappingsHelp:
           "Wähle das Feld, das jeder Filter eingrenzt. Ein Filter ohne Feld muss für dieses Widget mit Begründung ausgeschaltet werden.",
+        missingField: "{name} (nicht in der Tabelle)",
+        olderVersions: "Ältere Versionen laden",
         mapTables: "Felder in jeder Tabelle",
       },
       filterProblem:

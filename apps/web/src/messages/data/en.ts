@@ -130,6 +130,8 @@ export const dataEn = {
         mappings: "Shared filters on this table",
         mappingsHelp:
           "Choose the field each filter narrows. A filter without a field must be turned off for this widget, with a reason.",
+        missingField: "{name} (not in the table)",
+        olderVersions: "Load older versions",
         mapTables: "Fields in each table",
       },
       filterProblem:

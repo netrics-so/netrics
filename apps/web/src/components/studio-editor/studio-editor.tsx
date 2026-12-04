@@ -2,7 +2,11 @@
 import { DashboardDataProvider } from "@/components/studio/dashboard-data-provider";
 import { usePublishedModels } from "@/lib/use-published-models";
 import { boundTableRefs, useBindableTables } from "@/lib/use-bindable-tables";
-import { findTable, tableCatalogModel } from "@/lib/studio-tables";
+import {
+  documentFilterTables,
+  findTable,
+  tableCatalogModel,
+} from "@/lib/studio-tables";
 import {
   boundMetricKeys,
   pickableMetrics,
@@ -41,7 +45,6 @@ import {
   sourcesLabel,
   type ScreenFormat,
   measureQueryBinding,
-  tableRefKey,
 } from "@netrics/domain";
 
 import {
@@ -226,12 +229,16 @@ export function StudioEditor({
     query: pickerQuery(scope),
     keep: boundTables,
   });
+  // Bound tables and those a saved filter mapping names, so an orphaned
+  // mapping can be removed (#947 review).
   const documentTables = useMemo(
     () =>
-      tableCatalog.tables.filter((table) =>
-        boundTables.has(tableRefKey(table.id)),
+      documentFilterTables(
+        tableCatalog.tables,
+        boundTables,
+        state.draft.settings.dataFilters ?? [],
       ),
-    [tableCatalog.tables, boundTables],
+    [tableCatalog.tables, boundTables, state.draft.settings.dataFilters],
   );
   const pickerMetrics = useMemo(
     () =>

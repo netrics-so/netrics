@@ -1,25 +1,9 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ProjectFilterQuery } from "@netrics/contracts";
 import { tableRefKey } from "@netrics/domain";
-import { getDataSources } from "./data-api";
+import { getDataSources, type DataSource } from "./data-api";
 import { bindableTables, type BindableTable } from "./studio-tables";
-
-/**
- * The tables a picker offers (#947): those in the picker scope, plus the
- * ones `keep` names (bound already, by `tableRefKey`), as models are kept.
- */
-export function pickableTables(
-  all: readonly BindableTable[],
-  inScope: ReadonlySet<string> | null,
-  keep: ReadonlySet<string>,
-): BindableTable[] {
-  if (!inScope) return [...all];
-  return all.filter(
-    (table) =>
-      inScope.has(tableRefKey(table.id)) || keep.has(tableRefKey(table.id)),
-  );
-}
 
 /** The table refs a dashboard draft's widgets bind, by `tableRefKey`. */
 export function boundTableRefs(
@@ -41,6 +25,40 @@ export function boundTableRefs(
   return refs;
 }
 
+/** The refs of `keep` that `tables` does not list. */
+export function missingTableRefs(
+  tables: readonly Pick<BindableTable, "id">[],
+  keep: ReadonlySet<string>,
+): string[] {
+  const listed = new Set(tables.map((table) => tableRefKey(table.id)));
+  return [...keep].filter((ref) => !listed.has(ref));
+}
+
+/**
+ * The tables a picker offers (#947): those in the picker scope, read first
+ * and alone, and only when a table the draft binds (`keep`) is not among
+ * them, the whole workspace's, of which the missing ones are added, as the
+ * data editors add their `missingSources`.
+ */
+export async function loadBindableTables(
+  load: (query?: ProjectFilterQuery) => Promise<DataSource[]>,
+  query: ProjectFilterQuery | null,
+  keep: ReadonlySet<string>,
+): Promise<{ tables: BindableTable[]; complete: boolean }> {
+  const scoped = bindableTables(await load(query ?? undefined));
+  if (!query) return { tables: scoped, complete: true };
+  const missing = new Set(missingTableRefs(scoped, keep));
+  if (!missing.size) return { tables: scoped, complete: false };
+  const all = bindableTables(await load());
+  return {
+    tables: [
+      ...scoped,
+      ...all.filter((table) => missing.has(tableRefKey(table.id))),
+    ],
+    complete: false,
+  };
+}
+
 /**
  * Tables for the Studio's widget source picker (#947), narrowed to the
  * picker scope like published models, keeping the tables in `keep`. Listing
@@ -52,31 +70,35 @@ export function useBindableTables(
   scope?: { query: ProjectFilterQuery; keep: ReadonlySet<string> },
 ) {
   const [loaded, setLoaded] = useState<{
-    all: BindableTable[];
-    inScope: ReadonlySet<string> | null;
-  }>({ all: [], inScope: null });
+    tables: BindableTable[];
+    complete: boolean;
+  }>({ tables: [], complete: true });
   const [error, setError] = useState(false),
     [revision, setRevision] = useState(0);
   const queryKey = scope ? JSON.stringify(scope.query) : "";
+  // What the draft binds, read when the catalogue loads; a table bound
+  // later from the list is in it already.
+  const keep = scope?.keep;
+  const keepRef = useRef(keep);
+  keepRef.current = keep;
+  const load = useCallback(
+    (query?: ProjectFilterQuery) =>
+      getDataSources(workspaceId, undefined, query),
+    [workspaceId],
+  );
   useEffect(() => {
     let alive = true;
     setError(false);
     const query = queryKey
       ? (JSON.parse(queryKey) as ProjectFilterQuery)
       : null;
-    const scoped = query && Object.keys(query).length ? query : null;
-    Promise.all([
-      getDataSources(workspaceId),
-      scoped ? getDataSources(workspaceId, undefined, scoped) : null,
-    ])
-      .then(([all, inScope]) => {
-        if (alive)
-          setLoaded({
-            all: bindableTables(all),
-            inScope: inScope
-              ? new Set(inScope.map((source) => tableRefKey(source.id)))
-              : null,
-          });
+    loadBindableTables(
+      load,
+      query && Object.keys(query).length ? query : null,
+      keepRef.current ?? new Set(),
+    )
+      .then((result) => {
+        if (alive) setLoaded(result);
       })
       .catch(() => {
         if (alive) setError(true);
@@ -84,12 +106,8 @@ export function useBindableTables(
     return () => {
       alive = false;
     };
-  }, [workspaceId, queryKey, revision]);
+  }, [load, queryKey, revision]);
   const retry = useCallback(() => setRevision((value) => value + 1), []);
-  const keep = scope?.keep;
-  const tables = useMemo(
-    () => pickableTables(loaded.all, loaded.inScope, keep ?? new Set()),
-    [loaded, keep],
-  );
+  const tables = useMemo(() => loaded.tables, [loaded]);
   return { tables, error, retry };
 }

@@ -60,6 +60,21 @@ export function tablePreparationId(ref: string): string | undefined {
 }
 
 /**
+ * A preparation output as a pinned version has it (#947): the fields of
+ * that version's output, which may differ from the latest one's. Without
+ * the version's outputs (still loading, or nothing pinned), the table as
+ * listed; an output the version lacks has no fields.
+ */
+export function tableAtVersion<T extends Pick<BindableTable, "id" | "fields">>(
+  table: T,
+  version: { outputs?: Record<string, BindableTable["fields"]> } | undefined,
+): T {
+  if (!version?.outputs) return table;
+  const output = table.id.split(":").slice(2).join(":");
+  return { ...table, fields: version.outputs[output] ?? [] };
+}
+
+/**
  * A table-bound widget's measure widget: what its fields edit (#947).
  */
 export type TableMeasureWidget = Omit<
@@ -193,32 +208,146 @@ export function proposeTableMappings(
   });
 }
 
+type FieldsOf = Pick<BindableTable, "fields"> &
+  Partial<Pick<BindableTable, "reportingFieldId">>;
+type BindingReads = Pick<
+  TableMeasureWidgetBinding,
+  "values" | "groupBy" | "dateFieldId" | "filter"
+>;
+
+/** The fields a binding's own filter names. */
+function filterFieldIds(binding: Pick<BindingReads, "filter">): string[] {
+  return binding.filter
+    ? tableBindingFieldIds({ values: [], groupBy: [], filter: binding.filter })
+    : [];
+}
+
+/**
+ * Every field whose type a save records for a binding, as the server's
+ * `tableBindingFieldTypes` reads them (ADR 0032 §3): its values, grouping,
+ * date field and filter, the currency field of each amount it reads, and
+ * with an own period the date that period reads (its `dateFieldId`, else
+ * the table's reporting date).
+ */
+export function tableBindingReads(
+  binding: BindingReads,
+  options: { period?: unknown },
+  table?: FieldsOf,
+): Set<string> {
+  const reads = new Set(tableBindingFieldIds(binding));
+  const fieldOf = (id: string | undefined) =>
+    id === undefined
+      ? undefined
+      : table?.fields.find((field) => field.id === id);
+  const amounts = [
+    ...binding.values.flatMap((value) =>
+      value.fieldId === undefined ||
+      value.op === "count" ||
+      value.op === "distinct_count"
+        ? []
+        : [value.fieldId],
+    ),
+    ...binding.groupBy,
+    ...filterFieldIds(binding),
+  ];
+  for (const id of amounts) {
+    const currency = fieldOf(id)?.currencyField;
+    if (currency !== undefined) reads.add(currency);
+  }
+  if (options.period !== undefined) {
+    const reporting = fieldOf(table?.reportingFieldId);
+    const date =
+      binding.dateFieldId ??
+      (reporting?.type === "date" ? reporting.id : undefined);
+    if (date !== undefined) reads.add(date);
+  }
+  return reads;
+}
+
 /**
  * The saved field types a table binding keeps after an edit (#947, ADR
  * 0032 §3): the server keeps a type for every field the binding still
  * reads, so a field that changed type keeps failing with
  * `table_field_changed` until the editor chooses it again. Choosing a
- * field (`touched`) drops its type, as does no longer reading it, so the
- * next save records what the table has now.
+ * field (`touched`) drops its type and its currency field's; a field the
+ * edit no longer reads (directly, as an amount's currency, or as the date
+ * an own period reads) drops its type too, so the next save records what
+ * the table has now. Unrelated edits keep every type.
  */
 export function withFieldTypesAfterEdit(
-  previous: Pick<
-    TableMeasureWidgetBinding,
-    "values" | "groupBy" | "dateFieldId" | "filter"
-  >,
-  next: TableMeasureWidgetBinding,
+  previous: { binding: BindingReads; options: { period?: unknown } },
+  next: { binding: TableMeasureWidgetBinding; options: { period?: unknown } },
   touched: readonly string[] = [],
+  table?: FieldsOf,
 ): TableMeasureWidgetBinding {
-  const { fieldTypes, ...rest } = next;
+  const { fieldTypes, ...rest } = next.binding;
   if (!fieldTypes) return rest;
-  const before = new Set(tableBindingFieldIds(previous));
-  const after = new Set(tableBindingFieldIds(next));
+  const before = tableBindingReads(previous.binding, previous.options, table);
+  const after = tableBindingReads(next.binding, next.options, table);
   const dropped = new Set([
     ...touched,
+    ...touched.flatMap((id) => {
+      const currency = table?.fields.find(
+        (field) => field.id === id,
+      )?.currencyField;
+      return currency === undefined ? [] : [currency];
+    }),
     ...[...before].filter((id) => !after.has(id)),
   ]);
   const kept = Object.entries(fieldTypes).filter(([id]) => !dropped.has(id));
   return kept.length ? { ...rest, fieldTypes: Object.fromEntries(kept) } : rest;
+}
+
+/**
+ * A measure widget's options when it is bound to another table or turned
+ * into a table binding (#947): a single value, without the old own period
+ * nor the window and time zone that period was read with, and without the
+ * old values' order and labels.
+ */
+export function optionsForTable<O extends MeasureOptions>(options: O): O {
+  const {
+    period: _period,
+    periodWindow: _window,
+    periodTimeZone: _zone,
+    ...rest
+  } = options;
+  return {
+    ...measureOptionsForBinding({ measureIds: [], groupBy: [] }, rest as O),
+    view: "value",
+  };
+}
+
+/** The fields a table's row filter may name: those it queries (no JSON). */
+export function tableFormulaRefs(
+  fields: readonly { id: string; name: string; type: DataType }[],
+): { id: string; name: string }[] {
+  return fields
+    .filter((field) => field.type !== "json")
+    .map((field) => ({ id: field.id, name: field.name }));
+}
+
+/**
+ * The tables the dashboard's filter editor lists (#947): those its widgets
+ * bind, and those a saved filter mapping names, so a mapping to a table no
+ * widget reads any more, or one that is gone, can still be removed. A table
+ * the catalogue does not list is named by its ref, without fields.
+ */
+export function documentFilterTables(
+  tables: readonly BindableTable[],
+  bound: ReadonlySet<string>,
+  filters: readonly DashboardDataFilter[],
+): Pick<BindableTable, "id" | "name" | "fields">[] {
+  const refs = new Map<string, string>();
+  for (const table of tables)
+    if (bound.has(tableRefKey(table.id)))
+      refs.set(tableRefKey(table.id), table.id);
+  for (const filter of filters)
+    for (const mapping of filter.mappings)
+      if ("table" in mapping && !refs.has(tableRefKey(mapping.table)))
+        refs.set(tableRefKey(mapping.table), mapping.table);
+  return [...refs.values()].map(
+    (ref) => findTable(tables, ref) ?? { id: ref, name: ref, fields: [] },
+  );
 }
 
 /**
@@ -312,7 +441,7 @@ export function tableBindingWithStartingGrains(
 export function tableWidgetPatch(
   widget: Pick<TableMeasureWidget, "binding" | "options">,
   next: TableMeasureWidgetBinding,
-  table: Pick<BindableTable, "fields"> | undefined,
+  table: FieldsOf | undefined,
   filters: readonly DashboardDataFilter[] = [],
   touched: readonly string[] = [],
   options: MeasureOptions = widget.options,
@@ -326,9 +455,16 @@ export function tableWidgetPatch(
       )
     : next;
   const binding = withFieldTypesAfterEdit(
-    widget.binding,
-    measureBindingGrains(grouped, table && { dimensions: table.fields }),
+    widget,
+    {
+      binding: measureBindingGrains(
+        grouped,
+        table && { dimensions: table.fields },
+      ),
+      options,
+    },
     touched,
+    table,
   );
   return {
     binding,

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 import type { PublishedModelCatalog } from "@netrics/contracts";
 import {
@@ -18,7 +18,10 @@ import {
   type TableMeasureWidgetBinding,
 } from "@netrics/domain";
 import { ConnectorIcon } from "@/components/sources/connector-icon";
-import { readDefinitionHistory } from "@/lib/data-api";
+import {
+  usePreparationVersions,
+  type PreparationVersion,
+} from "@/lib/use-preparation-versions";
 import { dataErrorKey } from "@/lib/data-editing";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useViewerTimeZone } from "@/lib/viewer-time-zone";
@@ -27,8 +30,11 @@ import type { StudioConnection } from "@/lib/studio-widgets";
 import {
   defaultTableOp,
   findTable,
+  optionsForTable,
   optionsWithoutValue,
+  tableAtVersion,
   tableBindingFor,
+  tableFormulaRefs,
   tableCatalogModel,
   tablePreparationId,
   tableValueOps,
@@ -221,6 +227,8 @@ export function TableVersionField({
   pinned,
   versions,
   failed = false,
+  hasMore = false,
+  onLoadMore,
   onChange,
 }: {
   id: string;
@@ -230,6 +238,9 @@ export function TableVersionField({
   /** Published versions, newest first; null while loading. */
   versions: readonly { version: number; createdAt: string }[] | null;
   failed?: boolean;
+  /** Whether older versions can be loaded (`nextBeforeVersion`). */
+  hasMore?: boolean;
+  onLoadMore?: () => void;
   onChange: (version: number | undefined) => void;
 }) {
   const t = useT("data.dashboard"),
@@ -266,43 +277,16 @@ export function TableVersionField({
           </option>
         ))}
       </select>
+      {hasMore && onLoadMore ? (
+        <button type="button" onClick={onLoadMore}>
+          {t("table.olderVersions")}
+        </button>
+      ) : null}
       <p className="help" id={`${id}-version-help`}>
         {failed ? t("table.versionsFailed") : t("table.versionHelp")}
       </p>
     </div>
   );
-}
-
-/** A preparation's published versions, newest first (the first page). */
-function usePreparationVersions(
-  workspaceId: string,
-  preparationId: string | undefined,
-) {
-  const [state, setState] = useState<{
-    id: string | undefined;
-    versions: { version: number; createdAt: string }[] | null;
-    failed: boolean;
-  }>({ id: undefined, versions: null, failed: false });
-  useEffect(() => {
-    if (!preparationId) return;
-    let alive = true;
-    readDefinitionHistory(workspaceId, "preparations", preparationId)
-      .then((history) => {
-        if (alive)
-          setState({
-            id: preparationId,
-            versions: history.versions,
-            failed: false,
-          });
-      })
-      .catch(() => {
-        if (alive) setState({ id: preparationId, versions: [], failed: true });
-      });
-    return () => {
-      alive = false;
-    };
-  }, [workspaceId, preparationId]);
-  return state.id === preparationId ? state : { versions: null, failed: false };
 }
 
 /**
@@ -378,6 +362,13 @@ export function TableFilterMappings({
               }
             >
               <option value="">{t("notMapped")}</option>
+              {mapped &&
+              "fieldId" in mapped &&
+              !fields.some((field) => field.id === mapped.fieldId) ? (
+                <option value={mapped.fieldId}>
+                  {t("table.missingField", { name: mapped.fieldId })}
+                </option>
+              ) : null}
               {fields.map((field) => (
                 <option key={field.id} value={field.id}>
                   {field.name}
@@ -444,15 +435,16 @@ function TableValueRow({
           >
             <option value="">{t("table.rows")}</option>
             {value.fieldId !== undefined && !field ? (
-              <option value={value.fieldId}>{value.fieldId}</option>
+              <option value={value.fieldId}>
+                {t("table.missingField", { name: value.fieldId })}
+              </option>
             ) : null}
-            {table?.fields
-              .filter((entry) => entry.type !== "json")
-              .map((entry) => (
-                <option key={entry.id} value={entry.id}>
-                  {entry.name}
-                </option>
-              ))}
+            {/* JSON fields too: they offer a count only (`tableValueOps`). */}
+            {table?.fields.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.name}
+              </option>
+            ))}
           </select>
         </div>
         <div className="field">
@@ -519,26 +511,35 @@ export function TableMeasureFields({
   filterDraft?: string;
   onFilterDraftChange?: (value: string | undefined) => void;
   /** Published versions, for tests; otherwise loaded. */
-  versions?: { version: number; createdAt: string }[];
+  versions?: PreparationVersion[];
 }) {
   const t = useT("data.dashboard"),
     errors = useT("data.errors"),
     locale = useLocale(),
     id = useId();
   const binding = widget.binding;
-  const table = findTable(tables, binding.table.ref);
-  const model = table ? tableCatalogModel(table, binding) : undefined;
+  const listed = findTable(tables, binding.table.ref);
   const preparationId =
-    table?.kind === "prepared"
+    listed?.kind === "prepared"
       ? tablePreparationId(binding.table.ref)
       : undefined;
   const loaded = usePreparationVersions(
     workspaceId,
     givenVersions ? undefined : preparationId,
+    binding.table.version,
   );
   const versions = givenVersions ?? loaded.versions;
-  const refs =
-    table?.fields.map((field) => ({ id: field.id, name: field.name })) ?? [];
+  // A pinned version reads that version's output, whose fields may differ
+  // from the latest one's (#947 review): values, grouping, the filter and
+  // the mappings offer those.
+  const pinned =
+    binding.table.version === undefined
+      ? undefined
+      : versions?.find((entry) => entry.version === binding.table.version);
+  const table = listed && pinned ? tableAtVersion(listed, pinned) : listed;
+  const model = table ? tableCatalogModel(table, binding) : undefined;
+  // Only fields it can query: a JSON field is no dimension (#947 review).
+  const refs = tableFormulaRefs(table?.fields ?? []);
   const publishedFormula = binding.filter
     ? formatDataFormula(binding.filter, refs)
     : "";
@@ -621,7 +622,7 @@ export function TableMeasureFields({
             widgetId: widget.id,
             patch: {
               binding: made.binding,
-              options: optionsForModel(widget.options, { measures: [] }),
+              options: optionsForTable(widget.options),
             },
           });
           if (made.filters.some((filter, index) => filter !== filters[index]))
@@ -638,6 +639,8 @@ export function TableMeasureFields({
           pinned={binding.table.version}
           versions={versions}
           failed={loaded.failed}
+          hasMore={!givenVersions && loaded.hasMore}
+          onLoadMore={loaded.loadMore}
           onChange={(version) =>
             // Another version may type its fields otherwise: the next save
             // records them as that version has them.
@@ -703,9 +706,9 @@ export function TableMeasureFields({
                     at === index ? next : entry,
                   ),
                 },
-                [value.fieldId, next.fieldId].filter(
-                  (fieldId): fieldId is string => fieldId !== undefined,
-                ),
+                // The field chosen; one no longer read drops its type
+                // anyway, one still read elsewhere keeps it.
+                next.fieldId === undefined ? [] : [next.fieldId],
               )
             }
             onRemove={() =>
@@ -741,14 +744,20 @@ export function TableMeasureFields({
       <GroupByField
         view={view}
         dimensions={model?.dimensions ?? []}
+        // A grouped field the table no longer has stays, to be removed.
+        unavailable={binding.groupBy.filter(
+          (field) =>
+            !model?.dimensions.some((dimension) => dimension.id === field),
+        )}
         groupBy={binding.groupBy}
         grains={binding.groupByGrain ?? {}}
         fixed={new Set()}
         onChange={(groupBy) =>
-          update({ groupBy }, [
-            ...groupBy.filter((field) => !binding.groupBy.includes(field)),
-            ...binding.groupBy.filter((field) => !groupBy.includes(field)),
-          ])
+          // Only the fields newly grouped are chosen again.
+          update(
+            { groupBy },
+            groupBy.filter((field) => !binding.groupBy.includes(field)),
+          )
         }
         onGrainChange={(groupByGrain) => update({ groupByGrain })}
       />
@@ -785,18 +794,18 @@ export function TableMeasureFields({
             aria-describedby={`${id}-period-help`}
             onChange={(event) => {
               const { period: _period, ...rest } = widget.options;
-              dispatch({
-                type: "updateWidget",
-                widgetId: widget.id,
-                patch: {
-                  options: event.target.value
-                    ? {
-                        ...rest,
-                        period: event.target.value as (typeof PERIODS)[number],
-                      }
-                    : rest,
-                },
-              });
+              // Without a period its date is no longer read: its saved
+              // type goes with it (#947 review).
+              update(
+                {},
+                [],
+                event.target.value
+                  ? {
+                      ...rest,
+                      period: event.target.value as (typeof PERIODS)[number],
+                    }
+                  : rest,
+              );
             }}
           >
             <option value="">{t("table.periodFilters")}</option>
@@ -824,9 +833,7 @@ export function TableMeasureFields({
                   dateFieldId === undefined ? rest : { ...rest, dateFieldId },
                   table,
                   filters,
-                  [binding.dateFieldId, dateFieldId].filter(
-                    (field): field is string => field !== undefined,
-                  ),
+                  dateFieldId === undefined ? [] : [dateFieldId],
                 ),
               });
             }}
