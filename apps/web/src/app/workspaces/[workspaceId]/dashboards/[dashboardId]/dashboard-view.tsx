@@ -210,6 +210,7 @@ export function DashboardView({
   const filterBar = (
     <DashboardFilters
       workspaceId={workspaceId}
+      valuesFrom={{ dashboardId: dashboard.id }}
       filters={dashboard.settings.dataFilters ?? []}
       values={filterValues}
       onChange={setFilterValues}
@@ -265,6 +266,7 @@ export function DashboardView({
         {filterBar}
         <DashboardDataProvider
           workspaceId={workspaceId}
+          dashboardId={dashboard.id}
           slides={dashboard.slides}
           filters={dashboard.settings.dataFilters ?? []}
           values={filterValues}
@@ -297,6 +299,7 @@ export function DashboardView({
       {mode === "screen" ? (
         <DashboardDataProvider
           workspaceId={workspaceId}
+          dashboardId={dashboard.id}
           slides={dashboard.slides}
           filters={dashboard.settings.dataFilters ?? []}
           values={filterValues}

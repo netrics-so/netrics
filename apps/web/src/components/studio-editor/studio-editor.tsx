@@ -10,6 +10,7 @@ import { pickerQuery, projectScope } from "@/lib/project-scope";
 import { SharedFilterEditor } from "./shared-filters";
 import { useConfirmation } from "@/components/confirm-dialog";
 import { DashboardFilters } from "@/components/studio/shared-filters";
+import { pinnedTableVersions } from "@/lib/dashboard-data-api";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -972,6 +973,7 @@ export function StudioEditor({
         ) : null}
         <DashboardFilters
           workspaceId={workspaceId}
+          valuesFrom={{ versions: pinnedTableVersions(draft.slides) }}
           filters={draft.settings.dataFilters ?? []}
           values={filterValues}
           onChange={setFilterValues}
@@ -1218,6 +1220,7 @@ export function StudioEditor({
                 ) : null}
                 <SharedFilterEditor
                   workspaceId={workspaceId}
+                  valuesFrom={{ versions: pinnedTableVersions(draft.slides) }}
                   filters={draft.settings.dataFilters ?? []}
                   models={catalog.models}
                   onChange={(dataFilters) => {

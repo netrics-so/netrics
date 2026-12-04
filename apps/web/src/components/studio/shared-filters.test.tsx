@@ -13,7 +13,15 @@ import {
   DashboardFilterInput,
   DashboardFilters,
   filterValueText,
+  hasValueLabels,
 } from "./shared-filters";
+
+describe("display names of chosen values (#947 review)", () => {
+  it("looks them up for a model dimension, never for a table field", () => {
+    expect(hasValueLabels({ modelId: W, dimensionId: "app" })).toBe(true);
+    expect(hasValueLabels({ table: W, fieldId: "team" })).toBe(false);
+  });
+});
 
 const W = "00000000-0000-4000-8000-000000000001";
 const filter = (id: string, name: string): DashboardDataFilter => ({

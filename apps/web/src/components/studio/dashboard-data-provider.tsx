@@ -18,7 +18,10 @@ import type {
   DashboardFilterValue,
   SlideFilterScope,
 } from "@netrics/domain";
-import { previewDashboardMeasures } from "@/lib/dashboard-data-api";
+import {
+  loadSavedDashboardData,
+  previewDashboardMeasures,
+} from "@/lib/dashboard-data-api";
 const Context = createContext<{
   widgets: ReadonlyMap<string, DashboardWidgetData>;
   /** Latest-items widgets' data (#810); absent in older test doubles. */
@@ -165,6 +168,7 @@ export function failedWidgets(
 }
 export function DashboardDataProvider({
   workspaceId,
+  dashboardId,
   slides,
   filters = [],
   values = {},
@@ -173,6 +177,12 @@ export function DashboardDataProvider({
   children,
 }: {
   workspaceId: string;
+  /**
+   * A saved dashboard shown as saved: its data comes from its own route,
+   * which viewers may read (#947 review). Absent: the slides are unsaved
+   * (the Studio) and are previewed.
+   */
+  dashboardId?: string;
   /** The slides whose measure widgets to load, each with its scope. */
   slides: readonly {
     scope?: SlideFilterScope;
@@ -300,14 +310,20 @@ export function DashboardDataProvider({
       let states = new Map<string, StateWidgetData>();
       const result = await loadDashboardData(
         async () => {
-          const response = await previewDashboardMeasures(
-            workspaceId,
-            input.filters,
-            input.values,
-            input.widgets,
-            input.items,
-            input.states,
-          );
+          const response = dashboardId
+            ? await loadSavedDashboardData(
+                workspaceId,
+                dashboardId,
+                input.values,
+              )
+            : await previewDashboardMeasures(
+                workspaceId,
+                input.filters,
+                input.values,
+                input.widgets,
+                input.items,
+                input.states,
+              );
           items = new Map(response.items.map((data) => [data.widgetId, data]));
           states = new Map(
             response.states.map((data) => [data.widgetId, data]),
@@ -348,7 +364,7 @@ export function DashboardDataProvider({
       clearTimeout(first);
       clearInterval(interval);
     };
-  }, [workspaceId, key, keepLastGood]);
+  }, [workspaceId, dashboardId, key, keepLastGood]);
   return (
     <Context
       value={

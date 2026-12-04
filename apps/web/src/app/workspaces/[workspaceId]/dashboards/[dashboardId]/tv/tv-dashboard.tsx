@@ -121,6 +121,7 @@ export function TvDashboard({
     >
       <DashboardDataProvider
         workspaceId={workspaceId}
+        dashboardId={dashboard.id}
         slides={dashboard.slides}
         filters={dashboard.settings.dataFilters ?? []}
         onLoaded={setUpdatedAt}

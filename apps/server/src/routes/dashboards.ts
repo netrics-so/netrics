@@ -7,6 +7,7 @@ import { DEFAULT_DATA_POLICY, type DataPolicy } from "@netrics/domain";
 import {
   dashboardDimensionValuesInputSchema,
   dashboardDimensionValuesResponseSchema,
+  dashboardTableValuesInputSchema,
   dashboardDataQuerySchema,
   dashboardDataResponseSchema,
   dashboardMeasurePreviewSchema,
@@ -28,6 +29,8 @@ import {
 } from "../dashboards/freshness.js";
 import {
   dashboardDimensionValues,
+  dashboardTableValues,
+  dashboardFilterValues,
   queryDashboardData,
   dashboardProductApps,
   queryDashboardMeasure,
@@ -47,7 +50,8 @@ import {
   replaceDashboardRequestSchema,
 } from "@netrics/contracts";
 import type { Database } from "@netrics/database";
-import { can, type WorkspaceAction } from "@netrics/domain";
+import { can, isTableBinding, type WorkspaceAction } from "@netrics/domain";
+import { DataServiceError } from "../data/service.js";
 
 import type { AuthService } from "../auth/index.js";
 import {
@@ -172,6 +176,83 @@ export function registerDashboardRoutes(
           }
         },
       );
+      scope.post(
+        "/workspaces/:workspaceId/dashboards/tables/values",
+        {
+          schema: routeSchema({
+            summary: "Search a table field's values for a shared filter",
+            tags: ["dashboards"],
+            body: dashboardTableValuesInputSchema,
+            response: dashboardDimensionValuesResponseSchema,
+            errors: [400, 403, 404],
+          }),
+        },
+        async (request, reply) => {
+          const access = await authorize(request, reply, "data:query");
+          if (!access) return;
+          const body = parseBody(
+            dashboardTableValuesInputSchema,
+            request,
+            reply,
+          );
+          if (!body) return;
+          // Any table's field is raw data (ADR 0022: preview permission);
+          // a saved dashboard's filter reads only the field it maps to.
+          if ("table" in body && !can(access.role, "data:preview"))
+            return sendError(reply, 403, "forbidden");
+          try {
+            return await withWorkspace(
+              deps.db,
+              { workspaceId: access.workspaceId, userId: access.callerId },
+              async (tx) => {
+                const page = {
+                  search: body.search,
+                  offset: body.offset,
+                  limit: body.limit,
+                };
+                if ("table" in body)
+                  return dashboardTableValues(
+                    tx,
+                    access.workspaceId,
+                    body.table,
+                    body.fieldId,
+                    page,
+                    deps.now?.() ?? new Date(),
+                    deps.policy,
+                  );
+                // A viewer: the values the dashboard's own widgets on that
+                // table show, under their saved scopes (ADR 0022 §5).
+                const dashboard = await findDashboard(
+                  tx,
+                  access.workspaceId,
+                  body.dashboardId,
+                );
+                if (!dashboard)
+                  throw new DataServiceError("dashboard_not_found", 404);
+                return dashboardFilterValues(
+                  tx,
+                  access.workspaceId,
+                  dashboard,
+                  body.filterId,
+                  page,
+                  deps.now?.() ?? new Date(),
+                  deps.policy,
+                );
+              },
+              { isolationLevel: "repeatable read" },
+            );
+          } catch (error) {
+            rethrowWorkspaceGone(error);
+            return sendError(
+              reply,
+              error instanceof DataServiceError && error.status === 404
+                ? 404
+                : 400,
+              safeDataError(error),
+            );
+          }
+        },
+      );
       scope.get(
         "/workspaces/:workspaceId/dashboards/published-models",
         {
@@ -237,7 +318,7 @@ export function registerDashboardRoutes(
         "/workspaces/:workspaceId/dashboards/data/preview",
         {
           schema: routeSchema({
-            summary: "Query unsaved widgets against published models",
+            summary: "Query unsaved widgets against published models or tables",
             tags: ["dashboards"],
             body: dashboardMeasurePreviewSchema,
             response: dashboardDataResponseSchema,
@@ -249,6 +330,14 @@ export function registerDashboardRoutes(
           if (!access) return;
           const body = parseBody(dashboardMeasurePreviewSchema, request, reply);
           if (!body) return;
+          // An unsaved table binding reads raw table data (ADR 0022:
+          // preview permission); viewers read saved widgets through
+          // dashboards/:id/data.
+          if (
+            body.widgets.some((widget) => isTableBinding(widget.binding)) &&
+            !can(access.role, "data:preview")
+          )
+            return sendError(reply, 403, "forbidden");
           return withWorkspace(
             deps.db,
             { workspaceId: access.workspaceId, userId: access.callerId },

@@ -16,7 +16,8 @@ export const dataEn = {
       hidden:
         "{count, plural, one {# more you can't open} other {# more you can't open}}",
       pinned: "Uses version {version} until the model is published again.",
-      pinnedSection: "These change only after the model is published again.",
+      pinnedSection:
+        "What reads it through a pinned model changes only after that model is published again, and widgets pinned to a version keep it; only widgets that follow the latest published version change at once.",
       viaFilter: "Through a shared filter",
       untitledWidget: "Untitled widget",
       changed: "Changed",

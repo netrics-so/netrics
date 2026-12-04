@@ -551,6 +551,27 @@ export const dashboardDimensionValuesInputSchema = z.strictObject({
     .default(0),
   limit: z.number().int().min(1).max(1000).default(100),
 });
+/**
+ * A table field's values for a shared filter mapped to it (#947): the
+ * table as a table-bound widget reads it, searched and paged alike. Either
+ * any table's field (`table`, `fieldId`: needs `data:preview`, as for
+ * editing), or the table field a saved dashboard's filter maps to
+ * (`dashboardId`, `filterId`: what viewers browse), read at the version a
+ * widget of that dashboard pins.
+ */
+export const dashboardTableValuesInputSchema = z.union([
+  dashboardDimensionValuesInputSchema.extend({
+    table: z.strictObject({
+      ref: dataSourceIdSchema,
+      version: z.number().int().positive().optional(),
+    }),
+    fieldId: id,
+  }),
+  dashboardDimensionValuesInputSchema.extend({
+    dashboardId: z.uuid(),
+    filterId: id,
+  }),
+]);
 export const dashboardDimensionValuesResponseSchema = z.object({
   values: z.array(scalar).max(1000),
   labels: z.array(z.string()).max(1000).optional(),

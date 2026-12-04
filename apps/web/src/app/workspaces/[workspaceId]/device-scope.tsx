@@ -121,6 +121,7 @@ export function DeviceScope({
               <DashboardFilterInput
                 filter={filter}
                 workspaceId={workspaceId}
+                valuesFrom={{ dashboardId: device.dashboardId ?? undefined }}
                 initialBrowse={filter.mode === "values"}
                 value={draft[filter.id] ?? null}
                 onChange={(value) =>

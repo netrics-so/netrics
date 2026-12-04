@@ -9,6 +9,7 @@ import {
   type DashboardFilterValue,
 } from "@netrics/domain";
 import { newDataId } from "@/lib/data-editing";
+import type { FilterValuesFrom } from "@/lib/dashboard-data-api";
 import { useT } from "@/lib/i18n/client";
 import { DashboardFilterInput } from "@/components/studio/shared-filters";
 export function FilterExclusions({
@@ -80,11 +81,14 @@ export function FilterExclusions({
 }
 export function SharedFilterEditor({
   workspaceId,
+  valuesFrom,
   filters,
   models,
   onChange,
 }: {
   workspaceId?: string;
+  /** Where table values are read: the versions the widgets pin (#947). */
+  valuesFrom?: Omit<FilterValuesFrom, "filterId">;
   filters: DashboardDataFilter[];
   models: PublishedModelCatalog["models"];
   onChange: (value: DashboardDataFilter[]) => void;
@@ -236,6 +240,7 @@ export function SharedFilterEditor({
             <legend>{t("defaultValue")}</legend>
             <DashboardFilterInput
               workspaceId={workspaceId}
+              valuesFrom={valuesFrom}
               filter={filter}
               value={filter.defaultValue}
               onChange={(defaultValue: DashboardFilterValue) =>
@@ -248,6 +253,7 @@ export function SharedFilterEditor({
             <p className="help">{t("fixedScopeHint")}</p>
             <DashboardFilterInput
               workspaceId={workspaceId}
+              valuesFrom={valuesFrom}
               filter={filter}
               value={filter.fixedValue ?? null}
               onChange={(fixedValue: DashboardFilterValue) =>

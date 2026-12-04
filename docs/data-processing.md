@@ -734,6 +734,30 @@ Existing observation dashboards keep their existing cache and payload behavior.
 Older native builds keep their existing unknown-widget fallback and need an
 update to display the new measure type.
 
+### Widgets bound directly to a table
+
+A measure widget can also read a table without a model
+([#947](https://github.com/netrics-so/netrics/issues/947),
+[ADR 0032](./decisions/0032-table-bindings-rows-widget-field-formats.md)):
+its binding names a connector dataset, a manual table or a preparation's
+published output (`table.ref`, optionally a pinned preparation `version`),
+one to ten values (`sum`, `count`, `distinct_count`, `avg`, `min`, `max`
+of a field, or a row count) and up to three fields to group by. The server
+builds a single-table model in memory (`tableModelDefinition`) and runs it
+through the same semantic engine (`queryDataTable`), so filters, time
+grains, a widget's own period (on the binding's `dateFieldId` or the
+dataset's reporting date), order, totals, freshness and source health
+behave as for a model. Measure ids are `v1`…`v10` by position; dimension
+ids are field ids. Saving records the type of every field the binding reads
+(`fieldTypes`); a field that later disappears or changes type fails with
+`table_field_changed`. Shared filters map to a table's field
+(`{ table, fieldId }`), and `dashboards/tables/values` lists a field's
+values for the filter bar. Devices receive the widget as any measure
+widget, with a UUIDv5 `modelId` derived from the table, so released TV
+builds show it. Without a release a failed query shows the error state (a
+last-valid fallback is #995). Impact analysis and preparation deletion count
+widgets and filters bound to a preparation's output.
+
 Saving a compare widget as a reusable measure,
 advanced device-specific scope controls and remaining authoring/history work
 stay in [#443](https://github.com/netrics-so/netrics/issues/443) and the other

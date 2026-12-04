@@ -11,10 +11,13 @@ import { createPortal } from "react-dom";
 import {
   formatDataDate,
   type DashboardDataFilter,
+  type DashboardFilterMapping,
   type DashboardFilterValue,
-  isModelFilterMapping,
 } from "@netrics/domain";
-import { loadDimensionValues } from "@/lib/dashboard-data-api";
+import {
+  loadDimensionValues,
+  type FilterValuesFrom,
+} from "@/lib/dashboard-data-api";
 import { enteredValue } from "@/lib/data-editing";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useViewerTimeZone } from "@/lib/viewer-time-zone";
@@ -23,6 +26,14 @@ import { useViewerTimeZone } from "@/lib/viewer-time-zone";
  * A filter value as shown: days and timestamps in the locale's format; a
  * timestamp in the viewer's zone (#749), a day as it is.
  */
+/**
+ * Whether a mapping's values can have display names to look up: a model
+ * dimension's can (its label field); a table field's values are their own
+ * labels (#947 review), so the chosen values need no lookups.
+ */
+export function hasValueLabels(mapping: DashboardFilterMapping): boolean {
+  return "modelId" in mapping;
+}
 export function filterValueText(
   filter: Pick<DashboardDataFilter, "type">,
   value: unknown,
@@ -34,6 +45,7 @@ export function filterValueText(
 export function DashboardFilterInput({
   filter,
   workspaceId,
+  valuesFrom,
   initialBrowse = false,
   value,
   onChange,
@@ -41,6 +53,8 @@ export function DashboardFilterInput({
 }: {
   filter: DashboardDataFilter;
   workspaceId?: string;
+  /** Where its table values are read (#947 review); see FilterValuesFrom. */
+  valuesFrom?: Omit<FilterValuesFrom, "filterId">;
   initialBrowse?: boolean;
   value: DashboardFilterValue;
   onChange: (value: DashboardFilterValue) => void;
@@ -66,9 +80,9 @@ export function DashboardFilterInput({
   const [labelCache, setLabelCache] = useState<Record<string, string>>({});
   const searchRef = useRef<HTMLInputElement>(null),
     focusSearch = useRef(false);
-  // Values are browsed through a model's dimension; table mappings (#947)
-  // are not browsed yet.
-  const mapping = filter.mappings.find(isModelFilterMapping);
+  const mapping = filter.mappings[0];
+  const mappingKey = JSON.stringify(mapping ?? null);
+  const valuesFromKey = JSON.stringify(valuesFrom ?? null);
   // "Browse values" only expands the list (#624); focus then moves to its
   // search field, since the button that had it is gone.
   useEffect(() => {
@@ -79,7 +93,7 @@ export function DashboardFilterInput({
   }, [browse]);
   useEffect(() => {
     setLabelCache({});
-  }, [mapping?.modelId, mapping?.dimensionId]);
+  }, [mappingKey]);
   useEffect(() => {
     if (!browse || !workspaceId || !mapping || filter.mode !== "values") return;
     let alive = true;
@@ -87,13 +101,10 @@ export function DashboardFilterInput({
     setChoicesError(false);
     setChoicesLoading(true);
     const timer = setTimeout(() => {
-      loadDimensionValues(
-        workspaceId,
-        mapping.modelId,
-        mapping.dimensionId,
-        search,
-        offset,
-      )
+      loadDimensionValues(workspaceId, mapping, search, offset, {
+        ...valuesFrom,
+        filterId: filter.id,
+      })
         .then((response) => {
           if (alive) {
             setChoices(response);
@@ -132,8 +143,8 @@ export function DashboardFilterInput({
   }, [
     browse,
     workspaceId,
-    mapping?.modelId,
-    mapping?.dimensionId,
+    mappingKey,
+    valuesFromKey,
     filter.mode,
     search,
     offset,
@@ -383,6 +394,7 @@ function CompactFilter({
   filter,
   value,
   workspaceId,
+  valuesFrom,
   open,
   onOpenChange,
   sheet,
@@ -391,6 +403,7 @@ function CompactFilter({
   filter: DashboardDataFilter;
   value: DashboardFilterValue;
   workspaceId?: string;
+  valuesFrom?: Omit<FilterValuesFrom, "filterId">;
   /** One popover at a time (#624): the filter bar owns which is open. */
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -452,14 +465,14 @@ function CompactFilter({
       setLabels((current) => ({ ...current, ...next })),
     [],
   );
-  // Values are browsed through a model's dimension; table mappings (#947)
-  // are not browsed yet.
-  const mapping = filter.mappings.find(isModelFilterMapping);
+  const mapping = filter.mappings[0];
+  const mappingKey = JSON.stringify(mapping ?? null);
+  const valuesFromKey = JSON.stringify(valuesFrom ?? null);
   const selectedKey = JSON.stringify(
     value?.kind === "values" ? value.values : [],
   );
   useEffect(() => {
-    if (!workspaceId || !mapping) return;
+    if (!workspaceId || !mapping || !hasValueLabels(mapping)) return;
     let alive = true;
     const selected = JSON.parse(selectedKey) as unknown[];
     const load = async () => {
@@ -469,9 +482,10 @@ function CompactFilter({
             if (value === null) return {};
             const response = await loadDimensionValues(
               workspaceId,
-              mapping.modelId,
-              mapping.dimensionId,
+              mapping,
               String(value),
+              0,
+              { ...valuesFrom, filterId: filter.id },
             );
             const index = response.values.findIndex(
               (candidate) =>
@@ -491,13 +505,7 @@ function CompactFilter({
     return () => {
       alive = false;
     };
-  }, [
-    workspaceId,
-    mapping?.modelId,
-    mapping?.dimensionId,
-    selectedKey,
-    receiveLabels,
-  ]);
+  }, [workspaceId, mappingKey, valuesFromKey, selectedKey, receiveLabels]);
   const label =
     value === null
       ? t("allValues")
@@ -601,6 +609,7 @@ function CompactFilter({
             <DashboardFilterInput
               initialBrowse
               workspaceId={workspaceId}
+              valuesFrom={valuesFrom}
               filter={filter}
               value={value}
               onChange={onChange}
@@ -627,11 +636,17 @@ function Sheet({
 }
 export function DashboardFilters({
   workspaceId,
+  valuesFrom,
   filters,
   values,
   onChange,
 }: {
   workspaceId?: string;
+  /**
+   * Where table values are read (#947 review): a saved dashboard's own
+   * filters (viewers), or the tables at the versions its widgets pin.
+   */
+  valuesFrom?: Omit<FilterValuesFrom, "filterId">;
   filters: DashboardDataFilter[];
   values: Record<string, DashboardFilterValue>;
   onChange: (value: Record<string, DashboardFilterValue>) => void;
@@ -683,6 +698,7 @@ export function DashboardFilters({
               key={key}
               filter={filter}
               workspaceId={workspaceId}
+              valuesFrom={valuesFrom}
               open={openKey === key}
               sheet={stacked ? sheet : null}
               onOpenChange={(open) =>
