@@ -688,16 +688,122 @@ describe("device credentials", () => {
     );
   });
 
-  it("treats a quick repeat of a rotated token as a retry", async () => {
+  it("treats a quick repeat of a rotated token as a retry, keeping the first pair (#992)", async () => {
     const first = await pair();
     const lost = (await refresh(first.refreshToken)).credentials!;
     const retried = await refresh(first.refreshToken);
     expect(retried.response.statusCode).toBe(200);
-    // The lost pair is replaced; the device keeps working.
-    expect(await resolves(lost.accessToken)).toBe(false);
-    expect(await resolves(lost.refreshToken)).toBe(false);
+    // Both pairs work: whichever one a browser's storage keeps, the screen
+    // stays paired.
+    for (const token of [
+      lost.accessToken,
+      lost.refreshToken,
+      retried.credentials!.accessToken,
+      retried.credentials!.refreshToken,
+    ]) {
+      expect(await resolves(token)).toBe(true);
+    }
+    expect((await me(lost.accessToken)).statusCode).toBe(200);
     expect((await me(retried.credentials!.accessToken)).statusCode).toBe(200);
     expect(await deviceRevoked(first.device.id)).toBe(false);
+    // Each access token names the refresh token issued with it.
+    const rows = await admin<{ token_hash: string; refresh: string | null }[]>`
+      select a.token_hash, r.token_hash as refresh
+      from principal_tokens a
+      left join principal_tokens r on r.id = a.refresh_id
+      where a.token_hash in ${admin([
+        hashToken(lost.accessToken),
+        hashToken(retried.credentials!.accessToken),
+      ])}`;
+    expect(
+      Object.fromEntries(rows.map((row) => [row.token_hash, row.refresh])),
+    ).toEqual({
+      [hashToken(lost.accessToken)]: hashToken(lost.refreshToken),
+      [hashToken(retried.credentials!.accessToken)]: hashToken(
+        retried.credentials!.refreshToken,
+      ),
+    });
+  });
+
+  it("ends the sibling pairs when one of them is rotated (#992)", async () => {
+    const first = await pair();
+    const one = (await refresh(first.refreshToken)).credentials!;
+    const two = (await refresh(first.refreshToken)).credentials!;
+    const three = (await refresh(first.refreshToken)).credentials!;
+    const next = await refresh(two.refreshToken);
+    expect(next.response.statusCode).toBe(200);
+    // The other siblings end, access tokens included.
+    for (const token of [
+      one.accessToken,
+      one.refreshToken,
+      three.accessToken,
+      three.refreshToken,
+    ]) {
+      expect(await resolves(token)).toBe(false);
+    }
+    // The rotated pair's access token stays valid until it expires, as
+    // after every rotation; the new pair works.
+    expect(await resolves(two.accessToken)).toBe(true);
+    expect((await me(next.credentials!.accessToken)).statusCode).toBe(200);
+    // An ended sibling is refused without revoking the device.
+    expectError(
+      (await refresh(one.refreshToken)).response,
+      401,
+      "unauthorized",
+    );
+    expect(await deviceRevoked(first.device.id)).toBe(false);
+    expect(
+      (await refresh(next.credentials!.refreshToken)).response.statusCode,
+    ).toBe(200);
+  });
+
+  it("revokes the device when a token comes back after a sibling was rotated (#992)", async () => {
+    const first = await pair("Sibling TV");
+    const one = (await refresh(first.refreshToken)).credentials!;
+    await refresh(first.refreshToken);
+    const next = (await refresh(one.refreshToken)).credentials!;
+    expectError(
+      (await refresh(first.refreshToken)).response,
+      401,
+      "unauthorized",
+    );
+    expect(await deviceRevoked(first.device.id)).toBe(true);
+    expect(await resolves(next.refreshToken)).toBe(false);
+    expect(await resolves(next.accessToken)).toBe(false);
+  });
+
+  it("treats a sixth refresh token of one rotated token as reuse (#992)", async () => {
+    const first = await pair("Busy TV");
+    const pairs = [];
+    // Its successor and four siblings: retries.
+    for (let i = 0; i < 5; i += 1) {
+      const { response, credentials } = await refresh(first.refreshToken);
+      expect(response.statusCode).toBe(200);
+      pairs.push(credentials!);
+    }
+    expect(await deviceRevoked(first.device.id)).toBe(false);
+    // One more is not a retry any more.
+    expectError(
+      (await refresh(first.refreshToken)).response,
+      401,
+      "unauthorized",
+    );
+    expect(await deviceRevoked(first.device.id)).toBe(true);
+    for (const credentials of pairs) {
+      expect(await resolves(credentials.refreshToken)).toBe(false);
+    }
+  });
+
+  it("treats a late repeat beside sibling pairs as reuse (#992)", async () => {
+    const first = await pair();
+    const one = (await refresh(first.refreshToken)).credentials!;
+    await refresh(first.refreshToken);
+    await admin`
+      update principal_tokens set rotated_at = now() - interval '6 minutes'
+      where token_hash = ${hashToken(first.refreshToken)}`;
+    expect((await refresh(first.refreshToken)).response.statusCode).toBe(401);
+    expect(await deviceRevoked(first.device.id)).toBe(true);
+    expect(await resolves(one.refreshToken)).toBe(false);
   });
 
   it("revokes the device when a replaced refresh token comes back", async () => {
@@ -742,7 +848,7 @@ describe("device credentials", () => {
     expect(await deviceRevoked(first.device.id)).toBe(true);
   });
 
-  it("gives simultaneous refreshes one working pair", async () => {
+  it("gives simultaneous refreshes a working pair each (#992)", async () => {
     const first = await pair();
     const results = await Promise.all([
       refresh(first.refreshToken),
@@ -752,8 +858,33 @@ describe("device credentials", () => {
     const live = await Promise.all(
       results.map((r) => resolves(r.credentials!.refreshToken)),
     );
-    expect(live.filter(Boolean)).toHaveLength(1);
+    expect(live).toEqual([true, true]);
     expect(await deviceRevoked(first.device.id)).toBe(false);
+  });
+
+  it("never leaves a sibling beside a rotated successor (#992)", async () => {
+    // A retry of the parent and a rotation of its successor at once:
+    // either order, but no live pair issued for the parent remains once
+    // a successor of it was rotated.
+    for (let round = 0; round < 3; round += 1) {
+      const first = await pair(`Race TV ${round}`);
+      const one = (await refresh(first.refreshToken)).credentials!;
+      const [rotated, retried] = await Promise.all([
+        refresh(one.refreshToken),
+        refresh(first.refreshToken),
+      ]);
+      if (await deviceRevoked(first.device.id)) {
+        // The rotation came first: the retry was reuse.
+        expect(retried.response.statusCode).toBe(401);
+        continue;
+      }
+      // The retry came first; the rotation ended its sibling pair.
+      expect(rotated.response.statusCode).toBe(200);
+      expect(retried.response.statusCode).toBe(200);
+      expect(await resolves(retried.credentials!.refreshToken)).toBe(false);
+      expect(await resolves(retried.credentials!.accessToken)).toBe(false);
+      expect(await resolves(rotated.credentials!.refreshToken)).toBe(true);
+    }
   });
 
   it("answers 401 on the next request after revocation", async () => {

@@ -86,6 +86,9 @@ export const principalTokens = pgTable(
     // Device refresh rotation (ADR 0011): the refresh token a token pair was
     // issued for, and when a refresh token was exchanged for a new pair.
     parentId: uuid("parent_id"),
+    // An access token issued by a rotation: the refresh token issued with
+    // it (#992), so a pair can be revoked as one when a sibling pair wins.
+    refreshId: uuid("refresh_id"),
     rotatedAt: timestamp("rotated_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()

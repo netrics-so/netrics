@@ -332,7 +332,8 @@ export type RefreshOutcome =
 
 /**
  * Exchanges a refresh token for a new pair (hashes only) through
- * rotate_device_refresh_token(); see migration 0020 for the rules.
+ * rotate_device_refresh_token(); see migrations 0020 and 0102 (#992) for
+ * the rules.
  */
 export async function rotateDeviceRefreshToken(
   db: Executor,
