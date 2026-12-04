@@ -432,8 +432,12 @@ describe("App Store Connect connections", () => {
         .resources.map((resource) => resource.id);
     expect(await discovered(ids.a)).toEqual(["1000000002", "1000000001"]);
     expect(await discovered(ids.b)).toEqual(["2000000001"]);
+    // Each discovery lists the apps and reads their support URLs (#987),
+    // all with its own team's key.
     const issuers = asc.requests.slice(seen).map((request) => request.issuerId);
-    expect(issuers).toEqual([TEAM_A.issuerId, TEAM_B.issuerId]);
+    expect(
+      issuers.filter((issuer, index) => issuer !== issuers[index - 1]),
+    ).toEqual([TEAM_A.issuerId, TEAM_B.issuerId]);
   });
 
   it("previews draft settings with the stored team key without saving or importing", async () => {
