@@ -265,21 +265,15 @@ this connector alone does not complete that customer journey.
 
 ## Domains (#987)
 
-Discovery reads each listing's **contact website** and stores its host as
-the app's domain, which suggests the app's website, health check and Search
-Console property (App Portfolio link step and the Developer Portfolio's
-"Add a product"); a suggestion is never a link by itself.
+Google Play apps have **no domain** in netrics: suggestions for them use the
+app's name (an App Store app and its website matched by domain still bring
+the Google Play app along by name).
 
-- The website is only in the Google Play Developer API's edits. netrics
-  opens an edit (`edits.insert`), reads its details (`edits.details`) and
-  deletes the edit again (`edits.delete`). It never commits an edit, so
-  nothing on the listing changes. At most 25 apps per discovery, five at a
-  time, through `androidpublisher.googleapis.com`.
-- This needs the `androidpublisher` scope, which Google has only as a full
-  scope. netrics asks for it as an **optional** scope when you connect.
-- **Connections made before** it was asked for keep working with the
-  scopes they have: their apps have no domain, and suggestions use the
-  app's name. The connection page says "Reconnect to enable website
-  matching"; one reconnect (allowing the new access) adds the websites.
-- An app the account cannot edit, or a failed read, has no domain and
-  never fails discovery; a listing without a contact website has none.
+The listing's contact website is only readable through the Google Play
+Developer API's edits (`edits.details`), and reading it means opening an
+edit. Google allows one open edit per app and user: opening one discards
+an edit the same account already has open, such as a release being
+prepared in Play Console or by a CI pipeline. netrics will not risk that,
+so it does not ask for the `androidpublisher` scope and does not read the
+website. The public listing's structured data names the app and its
+rating, not the developer's website.

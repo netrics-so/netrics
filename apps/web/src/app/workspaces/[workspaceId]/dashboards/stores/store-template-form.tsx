@@ -17,7 +17,7 @@ import {
 } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/components/studio-editor/use-leave-guard";
-import { sameNameSuggestions } from "@/lib/product-links";
+import { linkSuggestions } from "@/lib/product-links";
 import {
   applyReviewed,
   storeUpdatePath,
@@ -36,8 +36,30 @@ type Choice = {
   name: string;
   account: string;
   connectorId: string;
+  /** Its web domains (#987); none when unknown. */
+  domains: string[];
 };
 type Group = { id: string; name: string; keys: string[] };
+
+/**
+ * The wizard's "Link the same product" suggestions (#783, #987): apps of
+ * no group yet, on one website domain first, then of one name.
+ */
+export function wizardSuggestions<
+  T extends {
+    key: string;
+    name: string;
+    connectorId: string;
+    domains: string[];
+  },
+>(apps: readonly T[], assigned: ReadonlySet<string>, locale: string): T[][] {
+  return linkSuggestions(
+    apps
+      .filter((app) => !assigned.has(app.key))
+      .map((app) => ({ ...app, source: app.connectorId })),
+    locale,
+  ).map((group) => group.resources);
+}
 const PAGE = 50;
 export function StoreTemplateForm({
   workspaceId,
@@ -178,6 +200,7 @@ export function StoreTemplateForm({
       name: app.name,
       account: connection.name,
       connectorId: connection.connectorId,
+      domains: app.domains ?? [],
     })),
   );
   // The install's app stays choosable while its name is not known yet.
@@ -200,14 +223,10 @@ export function StoreTemplateForm({
       name: initialScope.appId,
       account: fixedConnection.name,
       connectorId: fixedConnection.connectorId,
+      domains: [],
     });
   const assigned = new Set(groups.flatMap((group) => group.keys));
-  const suggestions = sameNameSuggestions(
-    apps
-      .filter((app) => !assigned.has(app.key))
-      .map((app) => ({ ...app, source: app.connectorId })),
-    locale,
-  );
+  const suggestions = wizardSuggestions(apps, assigned, locale);
   const visibleSuggestionPage = Math.min(
     suggestionPage,
     Math.max(0, Math.ceil(suggestions.length / 5) - 1),

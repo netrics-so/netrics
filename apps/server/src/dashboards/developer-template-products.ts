@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   developerTemplateResultSchema,
@@ -24,6 +25,7 @@ import {
 import { createDataService, DataServiceError } from "../data/service.js";
 import {
   developerDefaults,
+  developerProjectMembers,
   projectProduct,
   RESOURCE_KIND,
   SELECTED,
@@ -289,6 +291,29 @@ function workspaceProjects(tx: Transaction, workspaceId: string) {
     .orderBy(asc(schema.projects.name), asc(schema.projects.id));
 }
 
+/** The fingerprint of a project's members (sorted resource keys). */
+export function membersFingerprint(keys: readonly string[]): string {
+  return createHash("sha256")
+    .update([...keys].sort().join("\n"))
+    .digest("hex");
+}
+
+/**
+ * The project members (developerProjectMembers) by workspace project id:
+ * the slides' own rule, so the page, a project's unlink and the slides
+ * agree. Product ids that name no workspace project are left out.
+ */
+function membersByProject(
+  ...args: Parameters<typeof developerProjectMembers>
+): Map<string, { name: string; keys: string[] }> {
+  const byProject = new Map<string, { name: string; keys: string[] }>();
+  for (const [productId, member] of developerProjectMembers(...args)) {
+    const projectId = projectOf(productId);
+    if (projectId) byProject.set(projectId, member);
+  }
+  return byProject;
+}
+
 /** The install's products as the owner reviews them (DeveloperProducts). */
 export async function readDeveloperProducts(
   tx: Transaction,
@@ -338,8 +363,35 @@ export async function readDeveloperProducts(
     policy,
   );
   const first = firstRows(linksTable!.rows);
-  const projects = await workspaceProjects(tx, workspaceId);
-  const known = new Set(projects.map((project) => project.id));
+  const members = membersByProject(
+    { projects: projectsTable!.rows, links: linksTable!.rows },
+    sources,
+    workspaceDefaults,
+    inputs.seededNames,
+  );
+  const memberOf = new Map<string, string>();
+  for (const [projectId, { keys }] of members)
+    for (const key of keys) memberOf.set(key, projectId);
+  const workspace = await workspaceProjects(tx, workspaceId);
+  const known = new Set(workspace.map((project) => project.id));
+  // A slide's member no discovery lists (a links-table row of a resource
+  // not selected, or not named yet) is listed by its id, so every slide
+  // has its product here to change or unlink.
+  const discovered = new Set(resources.map(resourceKey));
+  const listed = [
+    ...resources,
+    ...[...memberOf.keys()]
+      .filter((key) => !discovered.has(key))
+      .map((key) => {
+        const cut = key.indexOf(":");
+        return {
+          connectionId: key.slice(0, cut),
+          resourceId: key.slice(cut + 1),
+          name: key.slice(cut + 1),
+          domains: [] as string[],
+        };
+      }),
+  ];
   return {
     requestId,
     name: inputs.name,
@@ -348,22 +400,19 @@ export async function readDeveloperProducts(
         connectionId: source.id,
         name: live.get(source.id)!,
         connectorId: source.connectorId,
-        resources: resources
+        resources: listed
           .filter((resource) => resource.connectionId === source.id)
           .map((resource) => {
-            const now = effectiveProduct(
-              resourceKey(resource),
-              first,
-              workspaceDefaults.links,
-            );
-            const projectId = projectOf(now.product);
+            const key = resourceKey(resource);
+            const projectId = memberOf.get(key) ?? null;
             return {
               id: resource.resourceId,
               name: resource.name,
               domains: resource.domains,
-              // A project archived or gone is no product to show.
-              projectId: projectId && known.has(projectId) ? projectId : null,
-              via: projectId && known.has(projectId) ? now.via : null,
+              projectId,
+              via: projectId
+                ? effectiveProduct(key, first, workspaceDefaults.links).via
+                : null,
             };
           })
           .sort(
@@ -377,7 +426,19 @@ export async function readDeveloperProducts(
           a.name.localeCompare(b.name, "en") ||
           (a.connectionId < b.connectionId ? -1 : 1),
       ),
-    projects,
+    // An archived project that still has a slide is listed too.
+    projects: [
+      ...workspace,
+      ...[...members]
+        .filter(([projectId]) => !known.has(projectId))
+        .map(([id, { name }]) => ({ id, name })),
+    ],
+    memberships: Object.fromEntries(
+      [...members].map(([projectId, { keys }]) => [
+        projectId,
+        membersFingerprint(keys),
+      ]),
+    ),
     tables: {
       projects: projectsTable!.generationId,
       links: linksTable!.generationId,
@@ -494,16 +555,23 @@ export function createDeveloperProductService(deps: {
             input.rename &&
             projects.get(input.rename.projectId) !== input.rename.name
           ) {
+            // Renamed since the owner saw it (another tab, the settings):
+            // theirs to see first. A retry finds the name already set.
+            if (projects.get(input.rename.projectId) !== input.rename.from)
+              reject("developer_links_stale", 409);
             workspaceChanged = true;
-            await tx
+            const renamed = await tx
               .update(schema.projects)
               .set({ name: input.rename.name })
               .where(
                 and(
                   eq(schema.projects.workspaceId, actor.workspaceId),
                   eq(schema.projects.id, input.rename.projectId),
+                  eq(schema.projects.name, input.rename.from),
                 ),
-              );
+              )
+              .returning({ id: schema.projects.id });
+            if (!renamed.length) reject("developer_links_stale", 409);
             await insertAuditEvent(tx, {
               workspaceId: actor.workspaceId,
               actorUserId: actor.callerId,
@@ -539,17 +607,6 @@ export function createDeveloperProductService(deps: {
           const sources = inputs.connections.filter((source) =>
             live.has(source.id),
           );
-          // Every resource of the project, for its unlink as a whole: as
-          // many as the owner saw (bounded by the workspace's row limit,
-          // not by a request's list).
-          const everyResource = input.unlinkProject
-            ? await installResources(
-                tx,
-                actor.workspaceId,
-                sources.map((source) => source.id),
-                resolved,
-              )
-            : [];
           if (keys.size) {
             const known = new Set(
               (
@@ -595,37 +652,42 @@ export function createDeveloperProductService(deps: {
             resolved,
             linksTable.rows,
           );
-          const knownProjects = new Set(projects.keys());
+          // The slides' own membership rule (developerProjectMembers).
+          const members = membersByProject(
+            { projects: projectsTable.rows, links: linksTable.rows },
+            sources,
+            workspaceDefaults,
+            inputs.seededNames,
+          );
+          // The projects as the owner sees them: the workspace's, and an
+          // archived one that still has a slide.
+          const knownProjects = new Set([
+            ...projects.keys(),
+            ...members.keys(),
+          ]);
           let unlink = input.unlink;
           if (input.unlinkProject) {
             const target = input.unlinkProject.projectId;
-            const first = firstRows(linksTable.rows);
-            const members = everyResource.filter((resource) => {
-              const project = projectOf(
-                effectiveProduct(
-                  resourceKey(resource),
-                  first,
-                  workspaceDefaults.links,
-                ).product,
-              );
-              return project === target && knownProjects.has(project);
-            });
-            // None left: done (a repeated request). Another count: the
+            const keysNow = members.get(target)?.keys ?? [];
+            // None left: done (a repeated request). Other members: the
             // project changed since the owner saw it.
             if (
-              members.length &&
-              members.length !== input.unlinkProject.resources
+              keysNow.length &&
+              membersFingerprint(keysNow) !== input.unlinkProject.members
             )
               reject("developer_links_stale", 409);
             unlink = [
               ...unlink,
-              ...members
-                .filter((resource) => !keys.has(resourceKey(resource)))
-                .map((resource) => ({
-                  connectionId: resource.connectionId,
-                  resourceId: resource.resourceId,
-                  projectId: target,
-                })),
+              ...keysNow
+                .filter((key) => !keys.has(key))
+                .map((key) => {
+                  const cut = key.indexOf(":");
+                  return {
+                    connectionId: key.slice(0, cut),
+                    resourceId: key.slice(cut + 1),
+                    projectId: target,
+                  };
+                }),
             ];
           }
           const change = applyDeveloperLinks(

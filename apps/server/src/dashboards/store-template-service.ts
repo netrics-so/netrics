@@ -453,6 +453,7 @@ export function createStoreTemplateService(deps: {
               connectionId: schema.connectionResources.connectionId,
               id: schema.connectionResources.resourceId,
               name: schema.connectionResources.name,
+              domains: schema.connectionResources.domains,
             })
             .from(schema.connectionResources)
             .where(
@@ -489,7 +490,14 @@ export function createStoreTemplateService(deps: {
                       )
                       .map((resource) => [
                         resource.id,
-                        { id: resource.id, name: resource.name },
+                        {
+                          id: resource.id,
+                          name: resource.name,
+                          // Its domains (#987), for the link suggestions.
+                          ...(resource.domains?.length
+                            ? { domains: resource.domains }
+                            : {}),
+                        },
                       ]),
                   ).values(),
                 ],

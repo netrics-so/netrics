@@ -201,19 +201,28 @@ async function slideNames(target: Target) {
   const plan = await updates().plan(target.actor, target.requestId);
   const update = await updates().apply(target.actor, target.requestId, {
     basis: plan.basis,
-    decisions: [],
+    // Slides a change removed go.
+    decisions: plan.records.flatMap((record) =>
+      record.items.flatMap((item) =>
+        item.outcome === "propose_removal"
+          ? [{ ref: item.ref, choice: "remove" as const }]
+          : [],
+      ),
+    ),
   });
-  const impact = await updates().draftsImpact(
-    { ...target.actor, role: "owner" },
-    target.requestId,
-    update.id,
-  );
-  await updates().publishDrafts(
-    target.actor,
-    target.requestId,
-    update.id,
-    impact.versions,
-  );
+  if (update.drafts.some((draft) => !draft.published)) {
+    const impact = await updates().draftsImpact(
+      { ...target.actor, role: "owner" },
+      target.requestId,
+      update.id,
+    );
+    await updates().publishDrafts(
+      target.actor,
+      target.requestId,
+      update.id,
+      impact.versions,
+    );
+  }
   const copied = await updates().createCopy(
     target.actor,
     update.id,
@@ -321,6 +330,51 @@ describe("Developer Portfolio products (#879)", { timeout: TIMEOUT_MS }, () => {
     expect(copy!.slides[2]!.scope).toEqual({
       project: { kind: "values", values: [projectProduct(focus)] },
     });
+  });
+
+  it("marks a record the update redrafted over the customer's own draft, even one it only redrafts for its inputs", async () => {
+    const target = await setup();
+    // The customer saved a draft of the state model, unpublished, with
+    // the same content: the plan has nothing to say about it.
+    const modelId = target.result.models.state!;
+    const [model] = await owner<
+      { name: string; definition: unknown; version: number }[]
+    >`select name, definition, version from data_models
+      where workspace_id = ${target.workspaceId} and id = ${modelId}`;
+    await createDataService(db, at).saveModel(
+      target.actor,
+      {
+        name: model!.name,
+        definition: model!.definition as never,
+        version: model!.version,
+      },
+      modelId,
+    );
+    const read = await products().read(target.actor, target.requestId);
+    await products().change(
+      target.actor,
+      target.requestId,
+      addFocus(target, read, randomUUID()),
+    );
+    const plan = await updates().plan(target.actor, target.requestId);
+    expect(
+      plan.records.some(
+        (record) => record.recordId === modelId && record.hasUnpublishedDraft,
+      ),
+    ).toBe(false);
+    const update = await updates().apply(target.actor, target.requestId, {
+      basis: plan.basis,
+      decisions: [],
+    });
+    // Redrafted because it reads a redrafted preparation, over the draft.
+    expect(
+      update.drafts.find((draft) => draft.recordId === modelId),
+    ).toMatchObject({ overDraft: true });
+    expect(
+      update.drafts
+        .filter((draft) => draft.recordId !== modelId)
+        .every((draft) => !draft.overDraft),
+    ).toBe(true);
   });
 
   it("answers a repeated request as the first, making the project once", async () => {
@@ -497,7 +551,7 @@ describe("Developer Portfolio products (#879)", { timeout: TIMEOUT_MS }, () => {
       target.requestId,
       developerProductsRequestSchema.parse({
         tables: read.tables,
-        rename: { projectId: target.alpha, name: "Alpha One" },
+        rename: { projectId: target.alpha, name: "Alpha One", from: "Alpha" },
       }),
     );
     expect(after.projects).toEqual([{ id: target.alpha, name: "Alpha One" }]);
@@ -542,7 +596,7 @@ describe("Developer Portfolio products (#879)", { timeout: TIMEOUT_MS }, () => {
       target.requestId,
       developerProductsRequestSchema.parse({
         tables: read.tables,
-        rename: { projectId: target.alpha, name: "Alpha One" },
+        rename: { projectId: target.alpha, name: "Alpha One", from: "Alpha" },
       }),
     );
     expect(await projectRows(target)).toEqual([
@@ -582,7 +636,7 @@ describe("Developer Portfolio products (#879)", { timeout: TIMEOUT_MS }, () => {
         target.requestId,
         developerProductsRequestSchema.parse({
           tables: added.tables,
-          rename: { projectId: focus, name: "Focus Pro" },
+          rename: { projectId: focus, name: "Focus Pro", from: "Focus" },
         }),
       ),
     ).rejects.toMatchObject({ code: "developer_links_stale", status: 409 });
@@ -654,7 +708,7 @@ describe("Developer Portfolio products (#879)", { timeout: TIMEOUT_MS }, () => {
     ).toMatchObject({ projectId: target.alpha });
   });
 
-  it("unlinks a whole project by count, refuses another count, and repeats a done one", async () => {
+  it("unlinks a whole project by its members, refuses other members of the same count, and repeats a done one", async () => {
     const target = await setup();
     const read = await products().read(target.actor, target.requestId);
     const focus = randomUUID();
@@ -663,32 +717,147 @@ describe("Developer Portfolio products (#879)", { timeout: TIMEOUT_MS }, () => {
       target.requestId,
       addFocus(target, read, focus),
     );
-    const whole = (resources: number) =>
+    const whole = (members: string, tables = added.tables) =>
+      developerProductsRequestSchema.parse({
+        tables,
+        unlinkProject: { projectId: focus, members },
+      });
+    // Another tab swaps Focus's Vercel project for another: still three.
+    const swapped = await products().change(
+      target.actor,
+      target.requestId,
       developerProductsRequestSchema.parse({
         tables: added.tables,
-        unlinkProject: { projectId: focus, resources },
-      });
+        link: [
+          {
+            connectionId: target.connections.vercel,
+            resourceId: "prj_other",
+            projectId: focus,
+            from: null,
+          },
+        ],
+        unlink: [
+          {
+            connectionId: target.connections.vercel,
+            resourceId: "prj_focus",
+            projectId: focus,
+          },
+        ],
+      }),
+    );
+    // Even on the current tables, the members the owner saw are gone.
     await expect(
-      products().change(target.actor, target.requestId, whole(2)),
+      products().change(
+        target.actor,
+        target.requestId,
+        whole(added.memberships[focus]!, swapped.tables),
+      ),
     ).rejects.toMatchObject({ code: "developer_links_stale", status: 409 });
     const after = await products().change(
       target.actor,
       target.requestId,
-      whole(3),
+      whole(swapped.memberships[focus]!, swapped.tables),
     );
     expect(
       after.sources.flatMap((source) =>
         source.resources.filter((resource) => resource.projectId === focus),
       ),
     ).toEqual([]);
+    expect(after.memberships[focus]).toBeUndefined();
     // Alpha keeps its own.
     expect(
       resourceOf(after, target.connections.railway, "rw-alpha"),
     ).toMatchObject({ projectId: target.alpha });
     // Sent again (a lost answer): answered as the first.
     expect(
-      await products().change(target.actor, target.requestId, whole(3)),
+      await products().change(
+        target.actor,
+        target.requestId,
+        whole(swapped.memberships[focus]!, swapped.tables),
+      ),
     ).toEqual(after);
+  });
+
+  it("lists every member a slide shows, one no discovery lists too, and unlinks it with the project", async () => {
+    const target = await setup();
+    // A links-table row of a resource the Vercel connection never listed
+    // (not selected, or not named yet): Alpha's slide counts it.
+    const data = createDataService(db, at);
+    const table = await data.readManual(
+      target.actor,
+      target.result.linksDatasetId,
+      { offset: 0, limit: 1000 },
+    );
+    await data.saveManual(
+      target.actor,
+      {
+        definition: table.definition,
+        records: [
+          ...table.records.map((record) => ({ values: record.values })),
+          {
+            values: {
+              app_key: `${target.connections.vercel}:prj_ghost`,
+              product_id: projectProduct(target.alpha),
+            },
+          },
+        ],
+        generationId: table.generationId,
+      },
+      target.result.linksDatasetId,
+    );
+    const read = await products().read(target.actor, target.requestId);
+    expect(
+      resourceOf(read, target.connections.vercel, "prj_ghost"),
+    ).toMatchObject({
+      name: "prj_ghost",
+      projectId: target.alpha,
+      via: "link",
+    });
+    const after = await products().change(
+      target.actor,
+      target.requestId,
+      developerProductsRequestSchema.parse({
+        tables: read.tables,
+        unlinkProject: {
+          projectId: target.alpha,
+          members: read.memberships[target.alpha]!,
+        },
+      }),
+    );
+    expect(after.memberships[target.alpha]).toBeUndefined();
+    // No slide is left that the page could not unlink.
+    const names = await slideNames(target);
+    expect(names).toHaveLength(1);
+    expect(names).not.toContain("Alpha");
+  });
+
+  it("refuses a rename made on a name changed since, and repeats a done one", async () => {
+    const target = await setup();
+    const read = await products().read(target.actor, target.requestId);
+    const rename = (name: string) =>
+      developerProductsRequestSchema.parse({
+        tables: read.tables,
+        rename: { projectId: target.alpha, name, from: "Alpha" },
+      });
+    await products().change(
+      target.actor,
+      target.requestId,
+      rename("Alpha One"),
+    );
+    // Another tab renamed it from the same name: refused, not overwritten.
+    await expect(
+      products().change(target.actor, target.requestId, rename("Alpha Two")),
+    ).rejects.toMatchObject({ code: "developer_links_stale", status: 409 });
+    // The first again (a lost answer): done.
+    expect(
+      (
+        await products().change(
+          target.actor,
+          target.requestId,
+          rename("Alpha One"),
+        )
+      ).projects,
+    ).toEqual([{ id: target.alpha, name: "Alpha One" }]);
   });
 
   it("refuses an unknown resource, a resource twice and another workspace's project id", async () => {
@@ -799,7 +968,7 @@ describe("applyDeveloperLinks", () => {
           { connectionId: vercel, resourceId: "b", projectId: p1, from: null },
         ],
         unlink: [{ connectionId: vercel, resourceId: "c", projectId: p1 }],
-        rename: { projectId: p1, name: "One" },
+        rename: { projectId: p1, name: "One", from: "One" },
       },
     );
     expect(change.changed).toBe(false);

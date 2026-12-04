@@ -205,18 +205,30 @@ export async function lookupArtwork(
 }
 
 /**
+ * What a website lookup found (#987): the URLs it found, and the apps it
+ * has a complete answer for (`checked`): one listed without a URL has
+ * none for sure. An app left out of `checked` is unknown (a batch past the
+ * cap, a failed request, the budget spent): its stored domains stay.
+ */
+export interface WebsiteLookup {
+  urls: Map<string, string>;
+  checked: Set<string>;
+}
+
+/**
  * The seller websites of apps (#987), from the public lookup in one
- * storefront: Apple ID → the listing's seller URL. Apps the storefront does
- * not list (unreleased, not sold there) and apps without a seller URL are
- * left out. At most MAX_LOOKUP_REQUESTS requests; a failed request throws.
+ * storefront: Apple ID → the listing's seller URL. An app the storefront
+ * does not list, or lists without a seller URL, is checked with none. At
+ * most MAX_LOOKUP_REQUESTS requests; a failed request leaves its batch
+ * and the ones after unchecked.
  */
 export async function lookupSellerUrls(
   fetch: AscFetch,
   appIds: readonly string[],
   country?: string,
-): Promise<Map<string, string>> {
+): Promise<WebsiteLookup> {
   const ids = [...new Set(appIds)].filter((id) => /^\d+$/.test(id));
-  const sellers = new Map<string, string>();
+  const found: WebsiteLookup = { urls: new Map(), checked: new Set() };
   let requests = 0;
   for (const batch of chunks(ids, LOOKUP_BATCH_SIZE)) {
     if (requests >= MAX_LOOKUP_REQUESTS) break;
@@ -225,21 +237,26 @@ export async function lookupSellerUrls(
     url.searchParams.set("id", batch.join(","));
     url.searchParams.set("entity", "software");
     if (country) url.searchParams.set("country", country.toLowerCase());
-    const response = await fetch(url.toString(), {
-      method: "GET",
-      headers: { accept: "application/json" },
-    });
-    if (response.status !== 200)
-      throw new Error(`The App Store lookup answered ${response.status}.`);
-    const body = lookupSchema.parse(response.json());
+    let body: z.infer<typeof lookupSchema>;
+    try {
+      const response = await fetch(url.toString(), {
+        method: "GET",
+        headers: { accept: "application/json" },
+      });
+      if (response.status !== 200) break;
+      body = lookupSchema.parse(response.json());
+    } catch {
+      break;
+    }
     const wanted = new Set(batch);
     for (const result of body.results) {
       const id = result.trackId === undefined ? "" : String(result.trackId);
-      if (wanted.has(id) && result.sellerUrl && !sellers.has(id))
-        sellers.set(id, result.sellerUrl);
+      if (wanted.has(id) && result.sellerUrl && !found.urls.has(id))
+        found.urls.set(id, result.sellerUrl);
     }
+    for (const id of batch) found.checked.add(id);
   }
-  return sellers;
+  return found;
 }
 
 /** Apps whose support URL one discovery reads at most (one request each). */
@@ -264,10 +281,11 @@ const versionsSchema = z.object({
 
 /**
  * The support URLs of apps (#987), from App Store Connect: per app, one
- * request for its newest App Store version with its localizations' support
- * URL, the first one named. Best effort: an app that answers an error is
- * left out, and a key that may not read versions (403) stops the lookups.
- * At most MAX_SUPPORT_URL_APPS apps, in the order given.
+ * request for its newest App Store version with its localizations'
+ * support URL, the first one named. An app that answers is checked; one
+ * that fails, or past MAX_SUPPORT_URL_APPS, is unknown. A key that may not
+ * read versions (403) has no support URLs at all: every app is checked
+ * with none, so the seller websites alone are the domains.
  */
 export async function lookupSupportUrls(
   client: {
@@ -277,11 +295,10 @@ export async function lookupSupportUrls(
     ): Promise<unknown>;
   },
   appIds: readonly string[],
-): Promise<Map<string, string>> {
-  const urls = new Map<string, string>();
-  const ids = [...new Set(appIds)]
-    .filter((id) => /^\d+$/.test(id))
-    .slice(0, MAX_SUPPORT_URL_APPS);
+): Promise<WebsiteLookup> {
+  const all = [...new Set(appIds)].filter((id) => /^\d+$/.test(id));
+  const ids = all.slice(0, MAX_SUPPORT_URL_APPS);
+  const found: WebsiteLookup = { urls: new Map(), checked: new Set() };
   let refused = false;
   const read = async (id: string) => {
     if (refused) return;
@@ -300,16 +317,42 @@ export async function lookupSupportUrls(
         .filter((entry) => entry.type === "appStoreVersionLocalizations")
         .map((entry) => entry.attributes?.supportUrl)
         .find((value): value is string => typeof value === "string" && !!value);
-      if (url) urls.set(id, url);
+      if (url) found.urls.set(id, url);
+      found.checked.add(id);
     } catch (error) {
       if ((error as { status?: unknown }).status === 403) refused = true;
     }
   };
-  for (let start = 0; start < ids.length; start += SUPPORT_URL_CONCURRENCY)
+  for (let start = 0; start < ids.length; start += SUPPORT_URL_CONCURRENCY) {
     await Promise.all(
       ids.slice(start, start + SUPPORT_URL_CONCURRENCY).map((id) => read(id)),
     );
-  return urls;
+    if (refused) break;
+  }
+  if (refused) return { urls: new Map(), checked: new Set(all) };
+  return found;
+}
+
+/**
+ * A fetch that gives up once `budgetMs` from now are spent (#987): each
+ * request gets the time left as its own limit, and none starts after. For
+ * the optional website lookups, so they never take discovery's own time.
+ */
+export function budgetedFetch(
+  fetch: AscFetch,
+  budgetMs: number,
+  now: () => number = Date.now,
+): AscFetch {
+  const deadline = now() + budgetMs;
+  return (url, init) => {
+    const left = deadline - now();
+    if (left <= 0)
+      return Promise.reject(new Error("website lookup budget spent"));
+    return fetch(url, {
+      ...init,
+      timeoutMs: Math.min(init?.timeoutMs ?? left, left),
+    });
+  };
 }
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];

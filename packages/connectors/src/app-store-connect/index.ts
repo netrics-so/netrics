@@ -35,9 +35,16 @@ import {
   ARTWORK_HOSTS,
   ITUNES_LOOKUP_HOST,
   appIcons,
+  budgetedFetch,
   lookupSellerUrls,
   lookupSupportUrls,
 } from "./icons.js";
+
+/**
+ * The time the optional website lookups of one discovery may take (#987),
+ * well inside discovery's own 15 seconds.
+ */
+export const WEBSITE_LOOKUP_BUDGET_MS = 5_000;
 import { checkKey, vendorNumberOf } from "./probes.js";
 import {
   LISTING_RATINGS_STREAM,
@@ -922,42 +929,44 @@ export function createAppStoreConnectConnector(
     async discover(context, runtime): Promise<Resource[]> {
       const client = createAppStoreConnectClient(runtime.fetch, token(context));
       const apps = await listApps(client);
-      // The seller websites (#987) from the public lookup in the rating
-      // storefront, without the key. Best effort: a failed lookup leaves
-      // the domains unknown (the stored ones stay), never fails discover.
-      // An app the storefront does not list, or listed without a seller
-      // URL, is unknown too.
-      let sellers: Map<string, string> | null = null;
+      // The apps' websites (#987): the seller URL from the public lookup
+      // in the rating storefront (without the key) and the support URL
+      // from App Store Connect, one request per app. Best effort, within
+      // their own time budget, so they never cost discovery its app list:
+      // an app is given domains only when both answered for it (a refresh
+      // that is authoritative); otherwise its stored domains stay.
+      const lookups = budgetedFetch(runtime.fetch, WEBSITE_LOOKUP_BUDGET_MS);
+      const empty = {
+        urls: new Map<string, string>(),
+        checked: new Set<string>(),
+      };
+      let storefront: string | undefined;
       try {
-        sellers = await lookupSellerUrls(
-          runtime.fetch,
-          apps.map((app) => app.id),
-          ratingStorefront(context.config),
-        );
-      } catch (error) {
-        runtime.log?.warn("seller websites not looked up", {
-          error: error instanceof Error ? error.message : "unknown",
-        });
+        storefront = ratingStorefront(context.config);
+      } catch {
+        storefront = undefined;
       }
-      // And their support URLs (#987, owner decision): one request per app
-      // to App Store Connect, best effort like the seller lookup.
-      let support: Map<string, string> | null = null;
-      try {
-        support = await lookupSupportUrls(
-          client,
+      const [sellers, support] = await Promise.all([
+        lookupSellerUrls(
+          lookups,
           apps.map((app) => app.id),
-        );
-      } catch (error) {
-        runtime.log?.warn("support websites not looked up", {
-          error: error instanceof Error ? error.message : "unknown",
-        });
-      }
+          storefront,
+        ).catch(() => empty),
+        lookupSupportUrls(
+          createAppStoreConnectClient(lookups, token(context)),
+          apps.map((app) => app.id),
+        ).catch(() => empty),
+      ]);
       return apps.map((app) => {
-        const found = [
-          ...(sellerDomains(sellers?.get(app.id)) ?? []),
-          ...(sellerDomains(support?.get(app.id)) ?? []),
-        ];
-        const domains = found.length ? [...new Set(found)] : undefined;
+        const domains =
+          sellers.checked.has(app.id) && support.checked.has(app.id)
+            ? [
+                ...new Set([
+                  ...(sellerDomains(sellers.urls.get(app.id)) ?? []),
+                  ...(sellerDomains(support.urls.get(app.id)) ?? []),
+                ]),
+              ]
+            : undefined;
         return {
           id: app.id,
           name: app.name,

@@ -204,6 +204,11 @@ const storedDraftsSchema = z.array(
     kind: z.enum(["preparation", "model"]),
     recordId: z.uuid(),
     version: z.number().int(),
+    /**
+     * The record had an unpublished draft of the customer's when the
+     * update drafted over it (#879): absent in updates stored before.
+     */
+    overDraft: z.boolean().optional(),
   }),
 );
 type StoredDraft = z.infer<typeof storedDraftsSchema>[number];
@@ -1399,7 +1404,11 @@ export function createStoreTemplateUpdateService(deps: {
           drafted,
         ));
       views.push({
-        ...draft,
+        key: draft.key,
+        kind: draft.kind,
+        recordId: draft.recordId,
+        version: draft.version,
+        overDraft: draft.overDraft ?? false,
         name: record.name,
         published: released && !stale,
         stale,
@@ -1897,6 +1906,10 @@ export function createStoreTemplateUpdateService(deps: {
           kind: "preparation",
           recordId: preparation.id,
           version: preparation.version,
+          // Drafted over the customer's own unpublished draft (#879).
+          overDraft:
+            current.publishedVersion === null ||
+            current.version > current.publishedVersion,
         });
       } else {
         const current = plan.models.get(row.recordId);
@@ -1938,6 +1951,9 @@ export function createStoreTemplateUpdateService(deps: {
           kind: "model",
           recordId: model.id,
           version: model.version,
+          overDraft:
+            current.publishedVersion === null ||
+            current.version > current.publishedVersion,
         });
       }
     }

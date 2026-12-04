@@ -64581,6 +64581,12 @@
                                 },
                                 "name": {
                                   "type": "string"
+                                },
+                                "domains": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
                                 }
                               },
                               "required": [
@@ -65347,6 +65353,9 @@
                                         },
                                         "stale": {
                                           "type": "boolean"
+                                        },
+                                        "overDraft": {
+                                          "type": "boolean"
                                         }
                                       },
                                       "required": [
@@ -65504,6 +65513,9 @@
                                           "type": "boolean"
                                         },
                                         "stale": {
+                                          "type": "boolean"
+                                        },
+                                        "overDraft": {
                                           "type": "boolean"
                                         }
                                       },
@@ -66246,6 +66258,9 @@
                           },
                           "stale": {
                             "type": "boolean"
+                          },
+                          "overDraft": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -66889,6 +66904,9 @@
                             "type": "boolean"
                           },
                           "stale": {
+                            "type": "boolean"
+                          },
+                          "overDraft": {
                             "type": "boolean"
                           }
                         },
@@ -70218,6 +70236,9 @@
                               },
                               "stale": {
                                 "type": "boolean"
+                              },
+                              "overDraft": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -71099,6 +71120,9 @@
                           },
                           "stale": {
                             "type": "boolean"
+                          },
+                          "overDraft": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -71535,6 +71559,9 @@
                             "type": "boolean"
                           },
                           "stale": {
+                            "type": "boolean"
+                          },
+                          "overDraft": {
                             "type": "boolean"
                           }
                         },
@@ -71991,6 +72018,9 @@
                             "type": "boolean"
                           },
                           "stale": {
+                            "type": "boolean"
+                          },
+                          "overDraft": {
                             "type": "boolean"
                           }
                         },
@@ -73054,6 +73084,15 @@
                         "additionalProperties": false
                       }
                     },
+                    "memberships": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
                     "tables": {
                       "type": "object",
                       "properties": {
@@ -73094,6 +73133,7 @@
                     "name",
                     "sources",
                     "projects",
+                    "memberships",
                     "tables"
                   ],
                   "additionalProperties": false
@@ -73307,11 +73347,16 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 100
+                      },
+                      "from": {
+                        "type": "string",
+                        "maxLength": 100
                       }
                     },
                     "required": [
                       "projectId",
-                      "name"
+                      "name",
+                      "from"
                     ],
                     "additionalProperties": false
                   },
@@ -73398,15 +73443,14 @@
                         "format": "uuid",
                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                       },
-                      "resources": {
-                        "type": "integer",
-                        "minimum": 1,
-                        "maximum": 9007199254740991
+                      "members": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
                       }
                     },
                     "required": [
                       "projectId",
-                      "resources"
+                      "members"
                     ],
                     "additionalProperties": false
                   }
@@ -73569,6 +73613,15 @@
                         "additionalProperties": false
                       }
                     },
+                    "memberships": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
                     "tables": {
                       "type": "object",
                       "properties": {
@@ -73609,6 +73662,7 @@
                     "name",
                     "sources",
                     "projects",
+                    "memberships",
                     "tables"
                   ],
                   "additionalProperties": false
@@ -74032,6 +74086,9 @@
                                         },
                                         "stale": {
                                           "type": "boolean"
+                                        },
+                                        "overDraft": {
+                                          "type": "boolean"
                                         }
                                       },
                                       "required": [
@@ -74189,6 +74246,9 @@
                                           "type": "boolean"
                                         },
                                         "stale": {
+                                          "type": "boolean"
+                                        },
+                                        "overDraft": {
                                           "type": "boolean"
                                         }
                                       },
@@ -74931,6 +74991,9 @@
                           },
                           "stale": {
                             "type": "boolean"
+                          },
+                          "overDraft": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -75477,6 +75540,9 @@
                                 "type": "boolean"
                               },
                               "stale": {
+                                "type": "boolean"
+                              },
+                              "overDraft": {
                                 "type": "boolean"
                               }
                             },
@@ -76359,6 +76425,9 @@
                           },
                           "stale": {
                             "type": "boolean"
+                          },
+                          "overDraft": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -76795,6 +76864,9 @@
                             "type": "boolean"
                           },
                           "stale": {
+                            "type": "boolean"
+                          },
+                          "overDraft": {
                             "type": "boolean"
                           }
                         },
@@ -77251,6 +77323,9 @@
                             "type": "boolean"
                           },
                           "stale": {
+                            "type": "boolean"
+                          },
+                          "overDraft": {
                             "type": "boolean"
                           }
                         },
@@ -82057,13 +82132,6 @@
                                   ]
                                 },
                                 "grantedScopes": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  }
-                                },
-                                "missingOptionalScopes": {
                                   "type": "array",
                                   "items": {
                                     "type": "string",
@@ -89464,13 +89532,6 @@
                                   ]
                                 },
                                 "grantedScopes": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  }
-                                },
-                                "missingOptionalScopes": {
                                   "type": "array",
                                   "items": {
                                     "type": "string",
@@ -108361,13 +108422,6 @@
                                     "minLength": 1
                                   }
                                 },
-                                "optionalScopes": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  }
-                                },
                                 "tokenLabel": {
                                   "type": "string",
                                   "minLength": 1
@@ -108733,13 +108787,6 @@
                                   ]
                                 },
                                 "grantedScopes": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  }
-                                },
-                                "missingOptionalScopes": {
                                   "type": "array",
                                   "items": {
                                     "type": "string",
@@ -109333,13 +109380,6 @@
                                       "type": "string",
                                       "minLength": 1
                                     }
-                                  },
-                                  "missingOptionalScopes": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string",
-                                      "minLength": 1
-                                    }
                                   }
                                 },
                                 "required": [
@@ -109781,13 +109821,6 @@
                                     ]
                                   },
                                   "grantedScopes": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string",
-                                      "minLength": 1
-                                    }
-                                  },
-                                  "missingOptionalScopes": {
                                     "type": "array",
                                     "items": {
                                       "type": "string",
@@ -110960,13 +110993,6 @@
                                     "type": "string",
                                     "minLength": 1
                                   }
-                                },
-                                "missingOptionalScopes": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  }
                                 }
                               },
                               "required": [
@@ -112036,13 +112062,6 @@
                                   ]
                                 },
                                 "grantedScopes": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  }
-                                },
-                                "missingOptionalScopes": {
                                   "type": "array",
                                   "items": {
                                     "type": "string",
@@ -114274,13 +114293,6 @@
                                     ]
                                   },
                                   "grantedScopes": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string",
-                                      "minLength": 1
-                                    }
-                                  },
-                                  "missingOptionalScopes": {
                                     "type": "array",
                                     "items": {
                                       "type": "string",

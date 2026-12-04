@@ -264,11 +264,14 @@ export const dashboardsEn = {
     stale:
       "The products changed meanwhile (another tab, or the links table under Data). They are shown as they are now: check your choice and save again.",
     doneTitle: "Done",
-    swapQuestion: "Put the updated dashboards on your screens?",
-    swapHelp:
-      "{names}: the updated copies replace the dashboards your screens show now, which are archived. You can switch back from each update.",
-    swapConfirm: "Put them on my screens",
-    swapLater: "Not now",
+    publishQuestion: "Publish and put the updated dashboards on your screens?",
+    publishQuestionNoSwap: "Publish the updated dashboards?",
+    publishImpact: "{install}: what publishing changes",
+    publishNothing:
+      "{install}: nothing to publish, only the dashboard changes.",
+    publishConfirm: "Publish and put them on my screens",
+    publishConfirmNoSwap: "Publish",
+    publishLater: "Not now",
     outcome: {
       linked: "Linked in the Developer Portfolio.",
       store: "{install}: its apps are the product “{product}”.",
@@ -278,8 +281,10 @@ export const dashboardsEn = {
       onScreens: "{install}: the updated dashboard is on your screens.",
       copyReady:
         "{install}: the updated dashboard is ready; put it on your screens from its update.",
-      swapFailed:
-        "{install}: the updated dashboard is ready, but it could not be put on your screens.",
+      ready:
+        "{install}: the update is prepared as drafts; nothing is published yet.",
+      drafts:
+        "{install}: the update touches a draft of yours that is not published; review it there.",
       decisions: "{install}: the update needs a decision from you.",
       stopped: "{install}: the update stopped before the end.",
       review: "Open the update",

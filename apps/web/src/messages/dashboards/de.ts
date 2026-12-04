@@ -272,12 +272,15 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     stale:
       "Die Produkte haben sich inzwischen geändert (in einem anderen Tab oder in der Verknüpfungstabelle unter Daten). Sie werden so gezeigt, wie sie jetzt sind: Prüfe deine Auswahl und speichere erneut.",
     doneTitle: "Erledigt",
-    swapQuestion:
-      "Die aktualisierten Dashboards auf deine Bildschirme bringen?",
-    swapHelp:
-      "{names}: Die aktualisierten Kopien ersetzen die Dashboards, die deine Bildschirme jetzt zeigen; diese werden archiviert. Über jedes Update kannst du zurückwechseln.",
-    swapConfirm: "Auf meine Bildschirme bringen",
-    swapLater: "Jetzt nicht",
+    publishQuestion:
+      "Veröffentlichen und die aktualisierten Dashboards auf deine Bildschirme bringen?",
+    publishQuestionNoSwap: "Die aktualisierten Dashboards veröffentlichen?",
+    publishImpact: "{install}: Was das Veröffentlichen ändert",
+    publishNothing:
+      "{install}: Nichts zu veröffentlichen, nur das Dashboard ändert sich.",
+    publishConfirm: "Veröffentlichen und auf meine Bildschirme bringen",
+    publishConfirmNoSwap: "Veröffentlichen",
+    publishLater: "Jetzt nicht",
     outcome: {
       linked: "Im Developer-Portfolio verknüpft.",
       store: "{install}: Seine Apps sind das Produkt „{product}“.",
@@ -288,8 +291,10 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
         "{install}: Das aktualisierte Dashboard ist auf deinen Bildschirmen.",
       copyReady:
         "{install}: Das aktualisierte Dashboard ist bereit; bring es über sein Update auf deine Bildschirme.",
-      swapFailed:
-        "{install}: Das aktualisierte Dashboard ist bereit, konnte aber nicht auf deine Bildschirme gebracht werden.",
+      ready:
+        "{install}: Das Update ist als Entwürfe vorbereitet; noch ist nichts veröffentlicht.",
+      drafts:
+        "{install}: Das Update betrifft einen unveröffentlichten Entwurf von dir; prüfe es dort.",
       decisions: "{install}: Das Update braucht eine Entscheidung von dir.",
       stopped: "{install}: Das Update hat vor dem Ende angehalten.",
       review: "Update öffnen",

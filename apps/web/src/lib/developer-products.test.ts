@@ -65,6 +65,7 @@ const read: DeveloperProducts = {
     { id: ALPHA, name: "Alpha" },
     { id: FOCUS, name: "Focus" },
   ],
+  memberships: { [ALPHA]: "a".repeat(64) },
   tables: { projects: TABLE, links: TABLE },
 };
 
@@ -102,9 +103,9 @@ describe("the Developer Portfolio's products (#879)", () => {
     });
   });
 
-  it("unlinks a whole product by count, however many resources it has", () => {
-    expect(productUnlink(productsOf(read)[0]!)).toEqual({
-      unlinkProject: { projectId: ALPHA, resources: 2 },
+  it("unlinks a whole product by the members the owner saw, however many", () => {
+    expect(productUnlink(productsOf(read)[0]!, read)).toEqual({
+      unlinkProject: { projectId: ALPHA, members: "a".repeat(64) },
     });
   });
 
@@ -311,6 +312,32 @@ describe("the App Portfolio's side of a product (#879)", () => {
         tables: linked.tables,
         link: [{ productId: NEW, name: "Focus", apps: [IOS_APP] }],
         unlink: [{ productId: "product:old", apps }],
+      },
+    });
+  });
+
+  it("reusing a product that already holds the apps dissolves the old group", () => {
+    // Apple + Play were "Focus app"; the Apple app alone is "product:apple".
+    const both = store([
+      {
+        productId: "product:old",
+        name: "Focus app",
+        apps: [
+          [PLAY, "com.focus"],
+          [PLAY, "com.focus.beta"],
+        ],
+      },
+      { productId: "product:apple", name: "Focus", apps: [[IOS, "1"]] },
+    ]);
+    const before = [PLAY_APP, { connectionId: PLAY, appId: "com.focus.beta" }];
+    expect(
+      valid(storeProductChange(both, before, [IOS_APP], "Focus", NEW)),
+    ).toEqual({
+      productId: "product:apple",
+      dissolved: ["product:old"],
+      request: {
+        tables: both.tables,
+        unlink: [{ productId: "product:old", apps: before }],
       },
     });
   });

@@ -22,7 +22,9 @@ import {
   parseRateLimit,
   probeSalesReport,
   vendorNumberMessage,
+  WEBSITE_LOOKUP_BUDGET_MS,
 } from "./index.js";
+import { budgetedFetch } from "./icons.js";
 import {
   createFakeAppStoreConnect,
   fixture,
@@ -202,12 +204,13 @@ describe("discovery", () => {
         resources.map((resource) => [resource.id, resource.domains]),
       ),
     ).toEqual({
-      // The seller URL's host; an app without one (or with no URL there),
-      // or not in the lookup, has no domains field: unknown.
+      // The seller URL's host. Both lookups answered for every app, so an
+      // app without a seller URL (or with no URL there), or not in the
+      // storefront, has none for sure.
       "1000000001": ["www.fieldnotes.example"],
-      "1000000002": undefined,
-      "1000000003": undefined,
-      "1000000004": undefined,
+      "1000000002": [],
+      "1000000003": [],
+      "1000000004": [],
     });
     // One batch, in the rating storefront, without the key.
     expect(api.lookups).toHaveLength(1);
@@ -242,8 +245,8 @@ describe("discovery", () => {
       // Both the seller website and the support URL.
       "1000000001": ["www.fieldnotes.example", "help.fieldnotes.example"],
       "1000000002": ["ledger.example"],
-      "1000000003": undefined,
-      "1000000004": undefined,
+      "1000000003": [],
+      "1000000004": [],
     });
     const versions = api.requests.filter((request) =>
       request.url.pathname.endsWith("/appStoreVersions"),
@@ -263,6 +266,82 @@ describe("discovery", () => {
     expect(resources.find((r) => r.id === "1000000001")?.domains).toEqual([
       "www.fieldnotes.example",
     ]);
+  });
+
+  it("keeps an app's stored domains when one of its lookups failed, never a subset (#987)", async () => {
+    const api = fake({
+      lookup: () => fixture("itunes-lookup-sellers"),
+      teams: [
+        {
+          ...TEAM_A,
+          supportUrls: { "1000000002": "https://ledger.example/support" },
+          supportErrors: ["1000000001"],
+        },
+      ],
+    });
+    const resources = await connector().discover(context(), api.runtime);
+    expect(
+      Object.fromEntries(
+        resources.map((resource) => [resource.id, resource.domains]),
+      ),
+    ).toEqual({
+      // Its seller website was found, but its support URL is unknown:
+      // not authoritative, so the stored domains stay.
+      "1000000001": undefined,
+      "1000000002": ["ledger.example"],
+      "1000000003": [],
+      "1000000004": [],
+    });
+  });
+
+  it("gives the website lookups their own time budget (#987)", async () => {
+    const asked: (number | undefined)[] = [];
+    const api = fake({
+      lookup: () => fixture("itunes-lookup-sellers"),
+    });
+    const timed: typeof api.runtime = {
+      ...api.runtime,
+      fetch: async (url, init) => {
+        if (
+          new URL(url).hostname === "itunes.apple.com" ||
+          new URL(url).pathname.endsWith("/appStoreVersions")
+        )
+          asked.push(init?.timeoutMs);
+        return api.runtime.fetch(url, init);
+      },
+    };
+    await connector().discover(context(), timed);
+    expect(asked.length).toBeGreaterThan(0);
+    expect(
+      asked.every(
+        (ms) => ms !== undefined && ms > 0 && ms <= WEBSITE_LOOKUP_BUDGET_MS,
+      ),
+    ).toBe(true);
+    // Once spent, no request starts; the time left is each one's limit.
+    let clock = 0;
+    const calls: (number | undefined)[] = [];
+    const lookups = budgetedFetch(
+      async (_url, init) => {
+        calls.push(init?.timeoutMs);
+        return {
+          status: 200,
+          headers: {},
+          text: () => "",
+          json: () => ({}),
+          bytes: () => new Uint8Array(),
+        };
+      },
+      1_000,
+      () => clock,
+    );
+    await lookups("https://itunes.apple.com/lookup");
+    clock = 600;
+    await lookups("https://itunes.apple.com/lookup");
+    clock = 1_000;
+    await expect(lookups("https://itunes.apple.com/lookup")).rejects.toThrow(
+      /budget/,
+    );
+    expect(calls).toEqual([1_000, 400]);
   });
 
   it("still lists the apps when the seller lookup fails (#987)", async () => {

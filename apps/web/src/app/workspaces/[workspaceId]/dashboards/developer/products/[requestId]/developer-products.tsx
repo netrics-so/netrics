@@ -18,6 +18,7 @@ import {
   saveStoreTemplateProducts,
   swapStoreTemplateDashboard,
 } from "@/lib/api";
+import { ImpactList } from "@/components/data/publish-impact-dialog";
 import {
   activeForm,
   CURRENT_MEMBERS,
@@ -37,9 +38,11 @@ import { productSuggestions, type SuggestedBy } from "@/lib/product-links";
 import { storeUpdatePath } from "@/lib/store-updates";
 import {
   productSlideKey,
-  runTemplateUpdate,
-  swapCopies,
+  finishTemplateUpdate,
+  prepareTemplateUpdate,
+  type UpdateFinish,
   type UpdateRun,
+  type UpdateRunApi,
 } from "@/lib/template-update-run";
 
 type Template = "developer" | "stores";
@@ -70,10 +73,8 @@ type Outcome =
       requestId: string;
       install: string;
       run: UpdateRun;
-      /** Its copies are on the screens (after the owner confirmed). */
-      swapped?: boolean;
-      /** Why putting them there was refused. */
-      swapError?: string;
+      /** What publishing and swapping did, once the owner confirmed. */
+      finish?: UpdateFinish;
     };
 
 /** The form: a new product, or the product of `projectId` being changed. */
@@ -122,7 +123,7 @@ export function DeveloperProductsView({
     [pending, setPending] = useState(false),
     [error, setError] = useState<string | null>(null),
     [outcomes, setOutcomes] = useState<Outcome[] | null>(null),
-    // The owner is asked once before copies go on the screens.
+    // The owner is asked once before anything is published or swapped.
     [asking, setAsking] = useState(false);
   const products = productsOf(read);
   // A form whose product is gone (unlinked, a refresh) closes with it.
@@ -131,43 +132,44 @@ export function DeveloperProductsView({
     if (form && !open) setForm(null);
   }, [form, open]);
   const ready = (outcomes ?? []).filter(
-    (outcome): outcome is Extract<Outcome, { kind: "update" }> =>
+    (
+      outcome,
+    ): outcome is Extract<Outcome, { kind: "update" }> & {
+      run: Extract<UpdateRun, { kind: "ready" }>;
+    } =>
       outcome.kind === "update" &&
-      outcome.run.kind === "done" &&
-      outcome.run.copies.length > 0 &&
-      !outcome.swapped,
+      outcome.run.kind === "ready" &&
+      !outcome.finish,
   );
 
-  /** Puts every ready copy on the screens, once the owner confirmed. */
-  async function putOnScreens() {
+  /**
+   * Publishes the confirmed versions, makes the updated copies and puts
+   * them on the screens, once the owner confirmed what was prepared.
+   */
+  async function publishAndSwap() {
     setPending(true);
     setAsking(false);
     const next: Outcome[] = [];
     for (const outcome of outcomes ?? []) {
       if (
         outcome.kind !== "update" ||
-        outcome.run.kind !== "done" ||
-        !outcome.run.copies.length ||
-        outcome.swapped
+        outcome.run.kind !== "ready" ||
+        outcome.finish
       ) {
         next.push(outcome);
         continue;
       }
-      const result = await swapCopies(
-        (updateId, key) =>
-          swapStoreTemplateDashboard(
-            workspaceId,
-            updateId,
-            key,
-            outcome.template,
-          ),
-        outcome.run.copies,
-      ).catch(() => ({ swapped: 0, error: "failed" }));
-      next.push(
-        result.error
-          ? { ...outcome, swapError: result.error }
-          : { ...outcome, swapped: true },
-      );
+      next.push({
+        ...outcome,
+        finish: await finishTemplateUpdate(
+          updateApi(outcome.template, outcome.requestId),
+          outcome.run,
+          { canSwap },
+        ).catch((cause: unknown): UpdateFinish => ({
+          kind: "review",
+          reason: cause instanceof ApiError ? cause.code : "failed",
+        })),
+      });
     }
     setOutcomes(next);
     setPending(false);
@@ -241,13 +243,9 @@ export function DeveloperProductsView({
       });
     setOutcomes(done);
     setAsking(
-      canSwap &&
-        done.some(
-          (outcome) =>
-            outcome.kind === "update" &&
-            outcome.run.kind === "done" &&
-            outcome.run.copies.length > 0,
-        ),
+      done.some(
+        (outcome) => outcome.kind === "update" && outcome.run.kind === "ready",
+      ),
     );
     setPending(false);
     setForm(null);
@@ -260,36 +258,40 @@ export function DeveloperProductsView({
     requestId: string,
     removeSlides: ReadonlySet<string>,
   ) {
-    return runTemplateUpdate(
-      {
-        plan: () => getStoreTemplatePlan(workspaceId, requestId, template),
-        apply: (body) =>
-          applyStoreTemplateUpdate(workspaceId, requestId, body, template),
-        impact: (updateId) =>
-          readStoreTemplateDraftsImpact(
-            workspaceId,
-            requestId,
-            updateId,
-            template,
-          ),
-        publish: (updateId, versions) =>
-          publishStoreTemplateDrafts(
-            workspaceId,
-            requestId,
-            updateId,
-            { versions },
-            template,
-          ),
-        copy: (updateId, key) =>
-          createStoreTemplateCopy(workspaceId, updateId, key, {}, template),
-        swap: (updateId, key) =>
-          swapStoreTemplateDashboard(workspaceId, updateId, key, template),
-      },
-      { removeSlides },
-    ).catch((cause: unknown): UpdateRun => ({
+    return prepareTemplateUpdate(updateApi(template, requestId), {
+      removeSlides,
+    }).catch((cause: unknown): UpdateRun => ({
       kind: "review",
       reason: cause instanceof ApiError ? cause.code : "failed",
     }));
+  }
+
+  function updateApi(template: Template, requestId: string): UpdateRunApi {
+    const api: UpdateRunApi = {
+      plan: () => getStoreTemplatePlan(workspaceId, requestId, template),
+      apply: (body) =>
+        applyStoreTemplateUpdate(workspaceId, requestId, body, template),
+      impact: (updateId) =>
+        readStoreTemplateDraftsImpact(
+          workspaceId,
+          requestId,
+          updateId,
+          template,
+        ),
+      publish: (updateId, versions) =>
+        publishStoreTemplateDrafts(
+          workspaceId,
+          requestId,
+          updateId,
+          { versions },
+          template,
+        ),
+      copy: (updateId, key) =>
+        createStoreTemplateCopy(workspaceId, updateId, key, {}, template),
+      swap: (updateId: string, key: string) =>
+        swapStoreTemplateDashboard(workspaceId, updateId, key, template),
+    };
+    return api;
   }
 
   /** Applies `change` to every App Portfolio install that has the apps. */
@@ -331,7 +333,7 @@ export function DeveloperProductsView({
       () =>
         changeDeveloperProducts(workspaceId, install.requestId, {
           tables: read.tables,
-          ...productUnlink(product),
+          ...productUnlink(product, read),
         }),
       (installs) =>
         eachStore(installs, async (current) => {
@@ -355,7 +357,7 @@ export function DeveloperProductsView({
       () =>
         changeDeveloperProducts(workspaceId, install.requestId, {
           tables: read.tables,
-          rename: { projectId: product.projectId, name },
+          rename: { projectId: product.projectId, name, from: product.name },
         }),
       (installs) =>
         eachStore(installs, async (current) => {
@@ -498,35 +500,45 @@ export function DeveloperProductsView({
           </ul>
           {asking && ready.length ? (
             <div
-              className="stack developer-products-swap"
+              className="stack developer-products-confirm"
               role="group"
-              aria-labelledby={`${id}-swap`}
+              aria-labelledby={`${id}-confirm`}
             >
-              <p id={`${id}-swap`}>
-                <strong>{t("swapQuestion")}</strong>
+              <p id={`${id}-confirm`}>
+                <strong>
+                  {canSwap ? t("publishQuestion") : t("publishQuestionNoSwap")}
+                </strong>
               </p>
-              <p className="help">
-                {t("swapHelp", {
-                  names: new Intl.ListFormat(locale, {
-                    type: "conjunction",
-                  }).format(ready.map((outcome) => outcome.install)),
-                })}
-              </p>
+              {ready.map((outcome) =>
+                outcome.run.publish ? (
+                  <section key={outcome.requestId} className="stack">
+                    <h3>{t("publishImpact", { install: outcome.install })}</h3>
+                    <ImpactList
+                      impact={outcome.run.publish.impact}
+                      changedWidgetIds={new Set()}
+                    />
+                  </section>
+                ) : (
+                  <p key={outcome.requestId} className="help">
+                    {t("publishNothing", { install: outcome.install })}
+                  </p>
+                ),
+              )}
               <div className="actions">
                 <button
                   type="button"
                   disabled={pending}
                   onClick={() => setAsking(false)}
                 >
-                  {t("swapLater")}
+                  {t("publishLater")}
                 </button>
                 <button
                   type="button"
                   className="primary"
                   disabled={pending}
-                  onClick={() => void putOnScreens()}
+                  onClick={() => void publishAndSwap()}
                 >
-                  {t("swapConfirm")}
+                  {canSwap ? t("publishConfirm") : t("publishConfirmNoSwap")}
                 </button>
               </div>
             </div>
@@ -571,20 +583,26 @@ function OutcomeLine({
     outcome.requestId,
     outcome.template,
   );
-  const run = outcome.run;
-  if (run.kind === "upToDate")
-    return <>{t("outcome.upToDate", { install: outcome.install })}</>;
-  if (run.kind === "done" && outcome.swapped)
-    return <>{t("outcome.onScreens", { install: outcome.install })}</>;
+  const { run, finish } = outcome,
+    install = { install: outcome.install };
+  if (run.kind === "upToDate") return <>{t("outcome.upToDate", install)}</>;
+  if (finish?.kind === "done" && finish.swapped)
+    return <>{t("outcome.onScreens", install)}</>;
+  const reason = (code: string) =>
+    code === "decisions"
+      ? t("outcome.decisions", install)
+      : code === "drafts"
+        ? t("outcome.drafts", install)
+        : t("outcome.stopped", install);
   return (
     <>
-      {run.kind === "done"
-        ? outcome.swapError
-          ? t("outcome.swapFailed", { install: outcome.install })
-          : t("outcome.copyReady", { install: outcome.install })
-        : run.reason === "decisions"
-          ? t("outcome.decisions", { install: outcome.install })
-          : t("outcome.stopped", { install: outcome.install })}{" "}
+      {finish
+        ? finish.kind === "done"
+          ? t("outcome.copyReady", install)
+          : reason(finish.reason)
+        : run.kind === "ready"
+          ? t("outcome.ready", install)
+          : reason(run.reason)}{" "}
       <Link href={review}>{t("outcome.review")}</Link>
     </>
   );

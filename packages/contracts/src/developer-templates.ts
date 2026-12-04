@@ -122,8 +122,16 @@ export const developerProductsSchema = z.object({
       ),
     }),
   ),
-  /** The workspace's projects (not archived), by name. */
+  /**
+   * The workspace's projects (not archived), by name, and an archived one
+   * that still has a slide here.
+   */
   projects: z.array(z.object({ id: z.uuid(), name: z.string() })),
+  /**
+   * Per project with a slide: a fingerprint of its members (the resource
+   * keys it links), which a whole-project unlink sends back (#879).
+   */
+  memberships: z.record(z.string(), z.string()),
   tables: z.object({
     projects: z.uuid().nullable(),
     links: z.uuid().nullable(),
@@ -180,6 +188,8 @@ export const developerProductsRequestSchema = z.strictObject({
     .strictObject({
       projectId: z.uuid(),
       name: z.string().trim().min(1).max(100),
+      /** The name the owner saw; another one since answers 409. */
+      from: z.string().max(100),
     })
     .optional(),
   link: z
@@ -198,14 +208,15 @@ export const developerProductsRequestSchema = z.strictObject({
     .default([]),
   /**
    * A whole project unlinked (#879): every resource of the install's that
-   * is in it, as many as the owner saw (`resources`); another count
-   * answers 409 developer_links_stale. Bounded by the workspace's row
-   * limit instead of a request's list.
+   * is in it, exactly the members the owner saw (`members`, their
+   * fingerprint); other members answer 409 developer_links_stale. Not
+   * bounded by a request's list.
    */
   unlinkProject: z
     .strictObject({
       projectId: z.uuid(),
-      resources: z.number().int().min(1),
+      /** DeveloperProducts.memberships of the project, as the owner saw it. */
+      members: z.string().regex(/^[0-9a-f]{64}$/),
     })
     .optional(),
 });

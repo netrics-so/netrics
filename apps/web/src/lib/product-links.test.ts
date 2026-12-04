@@ -122,6 +122,21 @@ describe("product links: a domain match before a name match (#987)", () => {
     ).toEqual([["c:1", "v:1"]]);
   });
 
+  it("suggests a domain group only when every member sees just that group", () => {
+    // The app on api.focus.app sees one website (focus.app), but the
+    // website sees two apps of that store below it: no domain group.
+    expect(
+      linkSuggestions(
+        [
+          { key: "a:1", name: "x", source: "ios", domains: ["api.focus.app"] },
+          { key: "a:2", name: "y", source: "ios", domains: ["shop.focus.app"] },
+          { key: "v:1", name: "z", source: "vercel", domains: ["focus.app"] },
+        ],
+        "en",
+      ),
+    ).toEqual([]);
+  });
+
   it("leaves a domain shared by two apps of one store to the names", () => {
     const groups = linkSuggestions(
       [

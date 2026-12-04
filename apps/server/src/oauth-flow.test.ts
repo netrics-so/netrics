@@ -51,7 +51,6 @@ type InjectResponse = Awaited<ReturnType<FastifyInstance["inject"]>>;
 const CLIENT_ID = "netrics-test.apps.googleusercontent.com";
 const CLIENT_SECRET = "GOCSPX-flow-test-secret";
 const SCOPE = "https://www.googleapis.com/auth/webmasters.readonly";
-const OPTIONAL_SCOPE = "https://www.googleapis.com/auth/androidpublisher";
 const OTHER_ACCOUNT: FixtureAccount = {
   sub: "fixture-sub-2",
   email: "second-account@example.com",
@@ -74,18 +73,6 @@ function registry(): ConnectorRegistry {
     authStrategies: [googleOAuth],
   };
   registry.register({ ...createDemoConnector(), manifest });
-  // A connector with an optional scope (#987), like Google Play's
-  // contact websites.
-  registry.register({
-    ...createDemoConnector(),
-    manifest: {
-      ...manifest,
-      id: "optional-scope-test",
-      name: "Optional scope (test)",
-      sdkVersion: "^0.2.25",
-      authStrategies: [{ ...googleOAuth, optionalScopes: [OPTIONAL_SCOPE] }],
-    },
-  });
   return registry;
 }
 
@@ -1038,48 +1025,6 @@ describe("reauthorization", () => {
     );
     // Its own account backs this connection: nothing is revoked.
     expect(fixture.revoked.length).toBe(revokedBefore);
-  });
-});
-
-describe("optional scopes (#987)", () => {
-  const optional = { connectorId: "optional-scope-test" };
-
-  it("asks for an optional scope, and connects without it, offering a reconnect", async () => {
-    const url = await startUrl(cookies.owner, optional);
-    const asked = new URL(url).searchParams.get("scope")!.split(" ");
-    expect(asked).toEqual(expect.arrayContaining([SCOPE, OPTIONAL_SCOPE]));
-    // The user leaves the optional scope unticked.
-    const result = await callback(
-      cookies.owner,
-      fixture.consent(url, {
-        grantScopes: asked.filter((scope) => scope !== OPTIONAL_SCOPE),
-      }),
-    );
-    expect(result.outcome).toBe("connected");
-    const id = connectionIdOf(result);
-    const connection = await getConnection(id);
-    expect(connection.oauth).toMatchObject({
-      missingOptionalScopes: [OPTIONAL_SCOPE],
-    });
-    expect(connection.state.authState).not.toBe("needs_reauthorization");
-    // Reconnecting with it granted: nothing missing any more.
-    const again = await startUrl(cookies.owner, {
-      ...optional,
-      connectionId: id,
-    });
-    expect(
-      (await callback(cookies.owner, fixture.consent(again))).outcome,
-    ).toBe("reauthorized");
-    const after = await getConnection(id);
-    expect(after.oauth!.missingOptionalScopes).toBeUndefined();
-    expect(after.oauth!.grantedScopes).toContain(OPTIONAL_SCOPE);
-  });
-
-  it("names no optional scope missing for a connector without them", async () => {
-    const id = connectionIdOf(await flow(cookies.owner));
-    expect(
-      (await getConnection(id)).oauth!.missingOptionalScopes,
-    ).toBeUndefined();
   });
 });
 

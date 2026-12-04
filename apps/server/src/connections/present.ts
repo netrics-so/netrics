@@ -8,7 +8,6 @@ import type {
   ConnectionStateView,
 } from "@netrics/contracts";
 import type { ConnectorRegistry } from "@netrics/connector-runtime";
-import type { ConnectorManifest } from "@netrics/connector-sdk";
 import {
   DEFAULT_LOCALE,
   isFreshnessLate,
@@ -100,22 +99,6 @@ function presentCustomApi(
   };
 }
 
-/** The connector's optional scopes the grant lacks (#987), if any. */
-function missingOptional(
-  manifest: ConnectorManifest | undefined,
-  oauth: { provider: string; grantedScopes: readonly string[] },
-): { missingOptionalScopes?: string[] } {
-  const strategy = manifest?.authStrategies.find(
-    (entry) => entry.strategy === "oauth2" && entry.provider === oauth.provider,
-  );
-  const optional =
-    strategy?.strategy === "oauth2" ? (strategy.optionalScopes ?? []) : [];
-  const missing = optional.filter(
-    (scope) => !oauth.grantedScopes.includes(scope),
-  );
-  return missing.length ? { missingOptionalScopes: missing } : {};
-}
-
 export function presentConnection(
   registry: ConnectorRegistry,
   loaded: ConnectionWithState,
@@ -141,7 +124,6 @@ export function presentConnection(
           provider: oauth.provider,
           accountEmail: oauth.accountEmail,
           grantedScopes: [...oauth.grantedScopes],
-          ...missingOptional(manifest, oauth),
         }
       : null,
     setupPending: row.setupPending,

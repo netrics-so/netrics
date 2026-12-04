@@ -481,7 +481,7 @@ keeps loading on every 0.2.x runtime.
 | 0.2.22 | Optional `previousCursor`: a fresh backfill's stored cursor (#893)   |
 | 0.2.23 | Optional final `skipped`; a body failure's egress error has `status` |
 | 0.2.24 | Optional `configOptions`: a config field chosen in a picker (#891)   |
-| 0.2.25 | `Resource.domains`, oauth2 `optionalScopes`, `DELETE` (#987)         |
+| 0.2.25 | Optional `Resource.domains`: a resource's web domains (#987)         |
 
 Since SDK 0.2.24 a manifest may name string config fields that are chosen
 from lists instead of typed (`configOptions`, per resource, at most

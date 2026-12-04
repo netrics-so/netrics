@@ -15,36 +15,49 @@ import {
 } from "./store-updates";
 
 /**
- * A template's dashboard update run in one go (#879): after a product is
- * added, changed, renamed or unlinked, the slides follow without the
- * owner reviewing an update by hand, as long as nothing in it needs a
- * decision. The same steps the update page offers, in its order: apply
- * the plan as drafts, publish the drafts at the versions whose impact was
- * read, and create the updated copy; the owner confirms once before the
- * copies go on the screens (swapCopies). It publishes only the drafts its
- * own apply made, at those versions. The only removals it decides are the slides the owner's change
- * removed (`removeSlides`: a product unlinked, apps merged into one
- * product), with their widgets. Anything else (a choice to make, a step
- * refused) stops the run where it is, for the update page to finish.
+ * A template's dashboard update after a product change (#879), in two
+ * steps, so nothing goes live that the owner has not seen:
+ *
+ * 1. prepareTemplateUpdate, on its own: plan, apply as drafts, and read
+ *    what depends on the drafts (the update page's combined impact, at
+ *    the versions this apply made). It stops for the update page when
+ *    the plan asks a decision, or the update drafted over a draft of the
+ *    customer's (a record of the plan's, or one only redrafted for its
+ *    inputs).
+ * 2. finishTemplateUpdate, once the owner confirmed what was prepared
+ *    (the impact on live dashboards and screens): publish exactly those
+ *    versions, create the updated copy, and put it on the screens.
+ *
+ * "Not now" runs nothing more: the drafts wait on the update page. The
+ * only removals it decides are the slides the owner's change removed
+ * (`removeSlides`), with their widgets.
  */
 export type UpdateRun =
   /** The template's records already match: nothing to do. */
   | { kind: "upToDate" }
   /**
-   * Applied, published and copied: `copies` are ready to go on the
-   * screens, which the owner confirms once (swapCopies), else the update
-   * page swaps them. `complete` is false when a copy was not made.
+   * Applied as drafts, nothing published: `publish` is what the owner
+   * confirms (the versions and their impact), null when the update made
+   * no data drafts.
    */
   | {
-      kind: "done";
-      copies: { updateId: string; key: string }[];
-      complete: boolean;
+      kind: "ready";
+      update: StoreTemplateUpdate;
+      publish: {
+        versions: StoreTemplateDraftsImpact["versions"];
+        impact: StoreTemplateDraftsImpact["impact"];
+      } | null;
     }
   /**
    * Stopped for the update page: `decisions` when the plan asks the owner
-   * something, else the error code of the step that was refused.
+   * something, `drafts` when a customer's draft is involved, else the error
+   * code of the step that was refused.
    */
-  | { kind: "review"; reason: "decisions" | string };
+  | { kind: "review"; reason: string };
+
+/** What finishing a prepared update did. */
+export type UpdateFinish =
+  { kind: "done"; swapped: boolean } | { kind: "review"; reason: string };
 
 export interface UpdateRunApi {
   plan: () => Promise<StoreTemplatePlan>;
@@ -111,9 +124,8 @@ export function slideRemovals(
 }
 
 /**
- * Whether every draft to publish is exactly the version this run's apply
- * made: the impact was read for those, nothing else (a draft edited since
- * the apply, or one that is not the update's).
+ * Whether the versions the impact was read for are exactly the drafts this
+ * run's apply made (none edited since, none that is not the update's).
  */
 function onlyOwnDrafts(
   update: StoreTemplateUpdate,
@@ -130,73 +142,76 @@ function onlyOwnDrafts(
   );
 }
 
-export async function runTemplateUpdate(
+const reviewOf = (error: unknown): { kind: "review"; reason: string } => {
+  if (error instanceof ApiError) return { kind: "review", reason: error.code };
+  throw error;
+};
+
+/** Step 1: plan, apply as drafts and read their impact; publishes nothing. */
+export async function prepareTemplateUpdate(
   api: UpdateRunApi,
   options: { removeSlides?: ReadonlySet<string> } = {},
 ): Promise<UpdateRun> {
-  const stop = (error: unknown): UpdateRun => {
-    if (error instanceof ApiError)
-      return { kind: "review", reason: error.code };
-    throw error;
-  };
   let plan: StoreTemplatePlan;
   try {
     plan = await api.plan();
   } catch (error) {
     if (error instanceof ApiError && error.code === "store_template_up_to_date")
       return { kind: "upToDate" };
-    return stop(error);
+    return reviewOf(error);
   }
-  // A record with a draft of the customer's: applying would build on it,
-  // and publishing would publish it. Theirs to review.
+  // A record with a draft of the customer's: theirs to review.
   if (plan.records.some((record) => record.hasUnpublishedDraft))
     return { kind: "review", reason: "drafts" };
   const decisions = slideRemovals(plan, options.removeSlides ?? new Set());
   if (missingDecisions(plan, decisions).length)
     return { kind: "review", reason: "decisions" };
   try {
-    let update = await api.apply(applyRequest(plan, decisions));
-    if (update.drafts.some((draft) => !draft.published)) {
-      const { versions } = await api.impact(update.id);
-      if (!onlyOwnDrafts(update, versions))
-        return { kind: "review", reason: "store_update_draft_changed" };
-      const published = await api.publish(update.id, versions);
-      if (published.failed)
-        return { kind: "review", reason: published.failed.error };
-      update = published.update;
-    }
-    const copies: { updateId: string; key: string }[] = [];
-    let complete = true;
-    for (const entry of update.dashboards.filter((e) => e.ready)) {
-      const copied = await api.copy(update.id, entry.key);
-      const made = copied.dashboards.find((e) => e.key === entry.key);
-      if (made?.copyId) copies.push({ updateId: update.id, key: entry.key });
-      else complete = false;
-    }
-    return { kind: "done", copies, complete };
+    const update = await api.apply(applyRequest(plan, decisions));
+    // A record only redrafted for its inputs can carry a customer's draft
+    // the plan never showed.
+    if (update.drafts.some((draft) => draft.overDraft))
+      return { kind: "review", reason: "drafts" };
+    if (!update.drafts.some((draft) => !draft.published))
+      return { kind: "ready", update, publish: null };
+    const { versions, impact } = await api.impact(update.id);
+    if (!onlyOwnDrafts(update, versions))
+      return { kind: "review", reason: "store_update_draft_changed" };
+    return { kind: "ready", update, publish: { versions, impact } };
   } catch (error) {
-    return stop(error);
+    return reviewOf(error);
   }
 }
 
 /**
- * Puts the updated copies on the screens (#879), once the owner confirmed
- * it: each swap as the update page makes it. Answers the copies swapped;
- * the first refused stops (its code), the rest stay for the update page.
+ * Step 2, after the owner confirmed `ready`: publishes exactly the
+ * confirmed versions (a draft edited since stops it), creates the updated
+ * copies and, when the owner may, puts them on the screens.
  */
-export async function swapCopies(
-  swap: UpdateRunApi["swap"],
-  copies: readonly { updateId: string; key: string }[],
-): Promise<{ swapped: number; error: string | null }> {
-  let swapped = 0;
-  for (const copy of copies) {
-    try {
-      await swap(copy.updateId, copy.key);
-      swapped += 1;
-    } catch (error) {
-      if (error instanceof ApiError) return { swapped, error: error.code };
-      throw error;
+export async function finishTemplateUpdate(
+  api: UpdateRunApi,
+  ready: Extract<UpdateRun, { kind: "ready" }>,
+  options: { canSwap: boolean },
+): Promise<UpdateFinish> {
+  try {
+    let update = ready.update;
+    if (ready.publish) {
+      const published = await api.publish(update.id, ready.publish.versions);
+      if (published.failed)
+        return { kind: "review", reason: published.failed.error };
+      update = published.update;
     }
+    let swapped = options.canSwap;
+    for (const entry of update.dashboards.filter((e) => e.ready)) {
+      const copied = await api.copy(update.id, entry.key);
+      if (!copied.dashboards.find((e) => e.key === entry.key)?.copyId) {
+        swapped = false;
+        continue;
+      }
+      if (options.canSwap) await api.swap(update.id, entry.key);
+    }
+    return { kind: "done", swapped };
+  } catch (error) {
+    return reviewOf(error);
   }
-  return { swapped, error: null };
 }

@@ -87,6 +87,22 @@ async function install(
   return { requestId, dashboardId };
 }
 
+/** The Developer Portfolio's open update's unpublished drafts. */
+async function unpublishedDrafts(page: Page, workspaceId: string) {
+  const response = await page.request.get(
+    `/v1/workspaces/${workspaceId}/dashboard-templates/developer/installs`,
+  );
+  expect(response.status(), await response.text()).toBe(200);
+  const { installs } = (await response.json()) as {
+    installs: {
+      openUpdate: { drafts: { published: boolean }[] } | null;
+    }[];
+  };
+  return (installs[0]?.openUpdate?.drafts ?? []).filter(
+    (draft) => !draft.published,
+  ).length;
+}
+
 /** The App Portfolio's products, each with its apps' ids. */
 async function storeProducts(
   page: Page,
@@ -196,11 +212,23 @@ test("adds, renames and unlinks a product in one flow, slides included", async (
   );
   // Ready, and nothing on the screens before the owner says so.
   await expect(done).toContainText(
-    fill(p.outcome.copyReady, { install: "Developer portfolio" }),
+    fill(p.outcome.ready, { install: "Developer portfolio" }),
   );
   expect(await screen()).toBe(developerId);
-  await expect(page.getByText(p.swapQuestion)).toBeVisible();
-  await page.getByRole("button", { name: p.swapConfirm, exact: true }).click();
+  await expect(page.getByText(p.publishQuestion)).toBeVisible();
+  // The live dashboard and its screen are what publishing changes.
+  await expect(
+    page.getByRole("heading", {
+      name: fill(p.publishImpact, { install: "Developer portfolio" }),
+    }),
+  ).toBeVisible();
+  await expect(
+    page.locator(".developer-products-confirm").getByText("Office TV"),
+  ).toBeVisible();
+  expect(await unpublishedDrafts(page, workspaceId)).toBeGreaterThan(0);
+  await page
+    .getByRole("button", { name: p.publishConfirm, exact: true })
+    .click();
   await expect(done).toContainText(
     fill(p.outcome.onScreens, { install: "Developer portfolio" }),
   );
@@ -238,8 +266,12 @@ test("adds, renames and unlinks a product in one flow, slides included", async (
   const renamed = page
     .getByRole("status")
     .filter({ hasText: p.outcome.linked });
-  await expect(page.getByText(p.swapQuestion)).toBeVisible({ timeout: 60_000 });
-  await page.getByRole("button", { name: p.swapConfirm, exact: true }).click();
+  await expect(page.getByText(p.publishQuestion)).toBeVisible({
+    timeout: 60_000,
+  });
+  await page
+    .getByRole("button", { name: p.publishConfirm, exact: true })
+    .click();
   await expect(renamed).toContainText(
     fill(p.outcome.onScreens, { install: "Developer portfolio" }),
   );
@@ -272,7 +304,7 @@ test("adds, renames and unlinks a product in one flow, slides included", async (
     { timeout: 60_000 },
   );
   await expect(unlinked).toContainText(
-    fill(p.outcome.copyReady, { install: "Developer portfolio" }),
+    fill(p.outcome.ready, { install: "Developer portfolio" }),
   );
   await expect(page.getByText(p.none)).toBeVisible();
   // The App Portfolio's apps are their own products again.
@@ -282,9 +314,11 @@ test("adds, renames and unlinks a product in one flow, slides included", async (
   ]);
   // "Not now": the copies stay ready, the screen keeps what it shows, and
   // each update is a link away.
-  await page.getByRole("button", { name: p.swapLater, exact: true }).click();
-  await expect(page.getByText(p.swapQuestion)).toHaveCount(0);
+  await page.getByRole("button", { name: p.publishLater, exact: true }).click();
+  await expect(page.getByText(p.publishQuestion)).toHaveCount(0);
   expect(await screen()).toBe(showing);
+  // Nothing was published: the drafts wait on the update page.
+  expect(await unpublishedDrafts(page, workspaceId)).toBeGreaterThan(0);
   await expect(
     unlinked.getByRole("link", { name: p.outcome.review }),
   ).toHaveCount(2);

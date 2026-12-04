@@ -47,6 +47,7 @@ const read: DeveloperProducts = {
     },
   ],
   projects: [{ id: SHOP, name: "Shop" }],
+  memberships: { [SHOP]: "b".repeat(64) },
   tables: { projects: TABLE, links: TABLE },
 };
 

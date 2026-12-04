@@ -29,6 +29,8 @@ export interface FakeTeam {
    * the key may not read versions (403). Unset: no versions (404).
    */
   supportUrls?: Record<string, string> | "forbidden";
+  /** Apps whose versions request fails (500), for partial lookups. */
+  supportErrors?: string[];
   /**
    * Customer review pages (#190) by request path, with `?cursor=<c>` for a
    * page reached through links.next. An app without pages has no reviews.
@@ -223,6 +225,8 @@ export function createFakeAppStoreConnect(
     if (versions && init?.method === "GET") {
       if (team.supportUrls === "forbidden")
         return jsonResponse(403, fixture("error-forbidden-role"), rate());
+      if (team.supportErrors?.includes(versions[1]!))
+        return jsonResponse(500, fixture("error-unexpected"), rate());
       const support = team.supportUrls?.[versions[1]!];
       if (!support)
         return jsonResponse(200, { data: [], included: [] }, rate());

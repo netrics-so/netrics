@@ -56,7 +56,14 @@ export const storeTemplateOptionsSchema = z.object({
       name: z.string(),
       connectorId: z.enum(["app-store-connect", "google-play"]),
       setupPending: z.boolean(),
-      apps: z.array(z.object({ id: z.string(), name: z.string() })),
+      apps: z.array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          /** Its web domains (#987), for suggestions; absent: none known. */
+          domains: z.array(z.string()).optional(),
+        }),
+      ),
     }),
   ),
 });
@@ -109,6 +116,12 @@ export const storeTemplateUpdateSchema = z.object({
        * makes it stale.
        */
       stale: z.boolean(),
+      /**
+       * The update drafted over a draft of the customer's that was not
+       * published (#879), its own edit or a dependency redraft: reviewed
+       * on the update page, never published without it.
+       */
+      overDraft: z.boolean().optional(),
     }),
   ),
   dashboards: z.array(

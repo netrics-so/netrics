@@ -455,11 +455,6 @@ export const workspaceEn = {
       },
       openPermissions: "Open your {name} account permissions",
       askToReconnect: "Ask a workspace owner, admin or editor to reconnect it.",
-      websiteMatching: {
-        title: "Reconnect to enable website matching.",
-        detail:
-          "This connection was authorized before netrics could read each app's contact website, which suggests the app's website, health check and Search Console property. It keeps working as it is; reconnecting {name} once and allowing the new access adds the websites.",
-      },
       revocation: {
         revoked:
           "Disconnected. netrics no longer has access to your {name} account.",

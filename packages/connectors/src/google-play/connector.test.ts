@@ -106,10 +106,6 @@ describe("Google Play account connector", () => {
         strategy: "oauth2",
         provider: "google",
         scopes: [STORAGE_SCOPE, REPORTING_SCOPE],
-        // Owner decision (#987): asked for, never required. Google has no
-        // read-only scope for the edits API; the connector only opens an
-        // edit, reads its details and deletes it (see the test below).
-        optionalScopes: ["https://www.googleapis.com/auth/androidpublisher"],
       },
     ]);
     expect(
@@ -185,76 +181,6 @@ describe("Google Play account connector", () => {
     );
     expect(fallback.map((resource) => resource.id)).toEqual([ALPHA, BETA]);
   });
-  it("reads each listing's contact website through an edit it deletes, never commits (#987)", async () => {
-    const fake = fakePlay();
-    fake.publisher.scope = true;
-    fake.publisher.websites.set(ALPHA, "https://www.alpha-notes.example/help");
-    fake.publisher.websites.set(BETA, null);
-    const resources = await createGooglePlayConnector().discover(
-      context,
-      fake.runtime,
-    );
-    expect(Object.fromEntries(resources.map((r) => [r.id, r.domains]))).toEqual(
-      {
-        [ALPHA]: ["www.alpha-notes.example"],
-        // A listing without a contact website has none.
-        [BETA]: [],
-      },
-    );
-    // Every edit opened was deleted; none was committed.
-    expect(fake.publisher.opened).toBe(2);
-    expect(fake.publisher.open.size).toBe(0);
-    expect(fake.publisher.committed).toBe(0);
-    const methods = fake.calls
-      .filter((call) => call.url.hostname === "androidpublisher.googleapis.com")
-      .map((call) => call.init?.method ?? "GET");
-    expect(methods.sort()).toEqual([
-      "DELETE",
-      "DELETE",
-      "GET",
-      "GET",
-      "POST",
-      "POST",
-    ]);
-    expect(googlePlayManifest.outboundDomains).toContain(
-      "androidpublisher.googleapis.com",
-    );
-  });
-
-  it("keeps a grant without the optional scope working, with no domains (#987)", async () => {
-    const fake = fakePlay();
-    const resources = await createGooglePlayConnector().discover(
-      context,
-      fake.runtime,
-    );
-    expect(resources.map((r) => [r.id, r.domains])).toEqual([
-      [ALPHA, undefined],
-      [BETA, undefined],
-    ]);
-    // One refused request, then none: the scope is missing for all.
-    expect(
-      fake.calls.filter(
-        (call) => call.url.hostname === "androidpublisher.googleapis.com",
-      ).length,
-    ).toBeLessThanOrEqual(2);
-    // An app the account cannot edit is left out; the others are read.
-    fake.publisher.scope = true;
-    fake.publisher.status.set(ALPHA, 404);
-    fake.publisher.websites.set(BETA, "beta.example");
-    const partial = await createGooglePlayConnector().discover(
-      context,
-      fake.runtime,
-    );
-    expect(partial.map((r) => [r.id, r.domains])).toEqual([
-      [ALPHA, undefined],
-      [BETA, ["beta.example"]],
-    ]);
-    const strategy = googlePlayManifest.authStrategies[0]!;
-    expect(strategy.strategy === "oauth2" && strategy.optionalScopes).toEqual([
-      "https://www.googleapis.com/auth/androidpublisher",
-    ]);
-  });
-
   it("keeps signed credentials on private hosts and returns safe public artwork", async () => {
     const fake = fakePlay(),
       connector = createGooglePlayConnector({ now: () => TEST_NOW });

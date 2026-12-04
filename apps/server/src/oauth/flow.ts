@@ -402,8 +402,6 @@ export function createOAuthFlow(deps: OAuthFlowDeps) {
               ...new Set([
                 ...provider.definition.identityScopes,
                 ...strategy.scopes,
-                // Asked for, never required (#987).
-                ...(strategy.optionalScopes ?? []),
               ]),
             ],
           }),
@@ -519,7 +517,6 @@ export function createOAuthFlow(deps: OAuthFlowDeps) {
         const granted = tokens.scopes ?? [
           ...provider.definition.identityScopes,
           ...strategy.scopes,
-          ...(strategy.optionalScopes ?? []),
         ];
         const refusal = strategy.scopes.some(
           (scope) => !granted.includes(scope),

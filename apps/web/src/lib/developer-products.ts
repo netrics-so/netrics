@@ -81,17 +81,18 @@ export function productChange(
 }
 
 /**
- * A product's Unlink: the whole project, with as many resources as the
- * owner saw (the server unlinks every one of them, however many, and
- * refuses another count).
+ * A product's Unlink: the whole project, with the fingerprint of the
+ * members the owner saw (the server unlinks every one of them, however
+ * many, and refuses other members).
  */
 export function productUnlink(
   product: Product,
+  read: Pick<DeveloperProducts, "memberships">,
 ): Pick<DeveloperProductsRequest, "unlinkProject"> {
   return {
     unlinkProject: {
       projectId: product.projectId,
-      resources: product.resources.length,
+      members: read.memberships[product.projectId] ?? "",
     },
   };
 }
@@ -261,20 +262,36 @@ export function storeProductChange(
         }
       : null;
   const current = storeProductOf(products, next);
-  if (current && !alone(current))
+  if (current && !alone(current)) {
+    // Another product already holds exactly these apps: it is reused, and
+    // the old group (with the apps left behind) goes.
+    const leaves = old && old.productId !== current.productId ? old : null;
+    const rename =
+      current.name === name
+        ? []
+        : [{ productId: current.productId, from: current.name, name }];
     return {
       productId: current.productId,
-      dissolved: [],
+      dissolved: leaves ? [leaves.productId] : [],
       request:
-        current.name === name
+        !rename.length && !leaves
           ? null
           : {
               tables: products.tables,
-              rename: [
-                { productId: current.productId, from: current.name, name },
-              ],
+              ...(rename.length ? { rename } : {}),
+              ...(leaves
+                ? {
+                    unlink: [
+                      {
+                        productId: leaves.productId,
+                        apps: leaves.apps.map(appRef),
+                      },
+                    ],
+                  }
+                : {}),
             },
     };
+  }
   const moving = new Set(next.map(appKey));
   const leftBehind =
     old && old.apps.some((app) => !moving.has(appKey(app))) ? old : null;

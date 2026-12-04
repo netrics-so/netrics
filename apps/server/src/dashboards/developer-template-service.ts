@@ -696,6 +696,34 @@ export function developerProjectIdentities(
   const connectors = new Map(
     connections.map((connection) => [connection.id, connection.connectorId]),
   );
+  return [
+    ...developerProjectMembers(tables, connections, defaults, seeded),
+  ].map(([productId, { name, keys }]) => {
+    const set = new Set<DeveloperProjectWidget>();
+    for (const key of keys)
+      for (const widget of CONNECTOR_WIDGETS[
+        connectors.get(key.slice(0, key.indexOf(":")))!
+      ])
+        set.add(widget);
+    return { productId, name, widgets: [...set].sort() };
+  });
+}
+
+/**
+ * The members of every project that has a slide (#879): the resource keys
+ * of the install's connections each project links, resolved as the
+ * preparations resolve each row (a links-table row wins, an empty project
+ * unlinks; else the default link), and the slide's name. The one rule the
+ * slides (developerProjectIdentities), the products page and a project's
+ * unlink share, so a slide always has a product to unlink. In slide order.
+ */
+export function developerProjectMembers(
+  tables: { projects: TableRow[]; links: TableRow[] },
+  connections: Pick<DeveloperSource, "id" | "connectorId">[],
+  defaults: DeveloperDefaults = { links: {}, names: {} },
+  seeded?: Record<string, string>,
+): Map<string, { name: string; keys: string[] }> {
+  const connectors = new Set(connections.map((connection) => connection.id));
   // As the preparations join the table: an app key's first row decides.
   const effective = new Map<string, string>(Object.entries(defaults.links));
   const seen = new Set<string>();
@@ -708,13 +736,11 @@ export function developerProjectIdentities(
       typeof link.product_id === "string" ? link.product_id : "",
     );
   }
-  const widgets = new Map<string, Set<DeveloperProjectWidget>>();
+  const members = new Map<string, string[]>();
   for (const [key, project] of effective) {
-    const connectorId = connectors.get(key.slice(0, key.indexOf(":")));
-    if (!connectorId || !project || key.indexOf(":") < 0) continue;
-    const set = widgets.get(project) ?? new Set();
-    for (const widget of CONNECTOR_WIDGETS[connectorId]) set.add(widget);
-    widgets.set(project, set);
+    if (!project || key.indexOf(":") < 0) continue;
+    if (!connectors.has(key.slice(0, key.indexOf(":")))) continue;
+    members.set(project, [...(members.get(project) ?? []), key]);
   }
   const names = new Map<string, string>(Object.entries(defaults.names));
   for (const row of tables.projects)
@@ -728,22 +754,23 @@ export function developerProjectIdentities(
       )
     )
       names.set(row.product_id, row.product_name);
-  const projects: DeveloperProjectIdentity[] = [...widgets].map(
-    ([productId, set]) => ({
-      productId,
-      name: names.get(productId) ?? productId,
-      widgets: [...set].sort(),
-    }),
-  );
   // Projects the projects table and the defaults do not name are not
   // projects (an app key a customer typed): no slide.
-  return projects
-    .filter((project) => names.has(project.productId))
-    .sort(
-      (a, b) =>
-        a.name.localeCompare(b.name, "en") ||
-        (a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0),
-    );
+  return new Map(
+    [...members]
+      .filter(([productId]) => names.has(productId))
+      .map(([productId, keys]) => ({
+        productId,
+        name: names.get(productId)!,
+        keys: keys.sort(),
+      }))
+      .sort(
+        (a, b) =>
+          a.name.localeCompare(b.name, "en") ||
+          (a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0),
+      )
+      .map(({ productId, name, keys }) => [productId, { name, keys }]),
+  );
 }
 
 function normalize(input: DeveloperTemplateRequest) {

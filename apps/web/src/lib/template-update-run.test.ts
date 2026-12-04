@@ -7,10 +7,11 @@ import type {
 
 import { ApiError } from "./api";
 import {
+  finishTemplateUpdate,
+  prepareTemplateUpdate,
   productSlideKey,
-  runTemplateUpdate,
   slideRemovals,
-  swapCopies,
+  type UpdateRun,
   type UpdateRunApi,
 } from "./template-update-run";
 
@@ -49,7 +50,7 @@ function plan(outcome: "template" | "choose" = "template"): StoreTemplatePlan {
 }
 
 function update(
-  drafts: { published: boolean }[],
+  drafts: { published: boolean; overDraft?: boolean }[],
   copyId: string | null = null,
 ): StoreTemplateUpdate {
   return {
@@ -62,6 +63,7 @@ function update(
       version: 2,
       stale: false,
       published: draft.published,
+      overDraft: draft.overDraft ?? false,
     })),
     dashboards: [
       {
@@ -81,7 +83,7 @@ function api(overrides: Partial<UpdateRunApi> = {}): UpdateRunApi {
     plan: vi.fn(async () => plan()),
     apply: vi.fn(async () => update([{ published: false }])),
     impact: vi.fn(async () => ({
-      impact: { dependents: [] },
+      impact: LIVE,
       versions: [{ recordId: RECORD, version: 2 }],
     })) as unknown as UpdateRunApi["impact"],
     publish: vi.fn(async () => ({
@@ -95,37 +97,67 @@ function api(overrides: Partial<UpdateRunApi> = {}): UpdateRunApi {
   };
 }
 
-const DONE = {
-  kind: "done",
-  copies: [{ updateId: UPDATE, key: "dashboard:portfolio" }],
-  complete: true,
+/** A live dashboard on a screen reads the drafted preparation. */
+const LIVE = {
+  dashboards: [{ id: ORIGINAL, name: "Developer Portfolio", widgets: [] }],
+  screens: [{ id: COPY, name: "Office TV", dashboardId: ORIGINAL }],
 };
 
-describe("running a template's update in one go (#879)", () => {
-  it("applies, publishes its own drafts at the read versions and copies, without swapping", async () => {
+const ready = (calls: UpdateRunApi) =>
+  prepareTemplateUpdate(calls) as Promise<
+    Extract<UpdateRun, { kind: "ready" }>
+  >;
+
+describe("preparing a template's update after a product change (#879)", () => {
+  it("applies as drafts and reads their impact, publishing, copying and swapping nothing", async () => {
     const calls = api();
-    expect(await runTemplateUpdate(calls)).toEqual(DONE);
+    const prepared = await ready(calls);
+    expect(prepared).toMatchObject({
+      kind: "ready",
+      publish: {
+        versions: [{ recordId: RECORD, version: 2 }],
+        // What the owner confirms: the live dashboard and its screen.
+        impact: LIVE,
+      },
+    });
     expect(calls.apply).toHaveBeenCalledWith({
       basis: "a".repeat(64),
       decisions: [],
     });
+    expect(calls.publish).not.toHaveBeenCalled();
+    expect(calls.copy).not.toHaveBeenCalled();
+    expect(calls.swap).not.toHaveBeenCalled();
+  });
+
+  it("finishes only what was confirmed: those versions, then copy and swap", async () => {
+    const calls = api();
+    const prepared = await ready(calls);
+    expect(
+      await finishTemplateUpdate(calls, prepared, { canSwap: true }),
+    ).toEqual({ kind: "done", swapped: true });
     expect(calls.publish).toHaveBeenCalledWith(UPDATE, [
       { recordId: RECORD, version: 2 },
     ]);
     expect(calls.copy).toHaveBeenCalledWith(UPDATE, "dashboard:portfolio");
-    // Only after the owner confirms: swapCopies.
-    expect(calls.swap).not.toHaveBeenCalled();
-    expect(await swapCopies(calls.swap, DONE.copies)).toEqual({
-      swapped: 1,
-      error: null,
-    });
     expect(calls.swap).toHaveBeenCalledWith(UPDATE, "dashboard:portfolio");
+    // Without the right to swap: published and copied, not on the screens.
+    const noSwap = api();
+    expect(
+      await finishTemplateUpdate(noSwap, await ready(noSwap), {
+        canSwap: false,
+      }),
+    ).toEqual({ kind: "done", swapped: false });
+    expect(noSwap.swap).not.toHaveBeenCalled();
   });
 
-  it("copies without publishing when the update made no draft", async () => {
+  it("has nothing to publish when the update made no data draft", async () => {
     const calls = api({ apply: vi.fn(async () => update([])) });
-    expect(await runTemplateUpdate(calls)).toEqual(DONE);
+    const prepared = await ready(calls);
+    expect(prepared.publish).toBeNull();
+    expect(calls.impact).not.toHaveBeenCalled();
+    await finishTemplateUpdate(calls, prepared, { canSwap: true });
     expect(calls.publish).not.toHaveBeenCalled();
+    expect(calls.swap).toHaveBeenCalled();
   });
 
   it("leaves a customer's unpublished draft to the update page, applying nothing", async () => {
@@ -134,19 +166,28 @@ describe("running a template's update in one go (#879)", () => {
       drafted.records[0] as { hasUnpublishedDraft: boolean }
     ).hasUnpublishedDraft = true;
     const calls = api({ plan: vi.fn(async () => drafted) });
-    expect(await runTemplateUpdate(calls)).toEqual({
+    expect(await prepareTemplateUpdate(calls)).toEqual({
       kind: "review",
       reason: "drafts",
     });
     expect(calls.apply).not.toHaveBeenCalled();
+  });
+
+  it("stops at a record only redrafted for its inputs over a customer's draft", async () => {
+    const calls = api({
+      apply: vi.fn(async () => update([{ published: false, overDraft: true }])),
+    });
+    expect(await prepareTemplateUpdate(calls)).toEqual({
+      kind: "review",
+      reason: "drafts",
+    });
+    expect(calls.impact).not.toHaveBeenCalled();
     expect(calls.publish).not.toHaveBeenCalled();
   });
 
-  it("publishes nothing when a draft changed between the apply and the impact", async () => {
+  it("stops when a draft changed between the apply and the impact", async () => {
     for (const versions of [
-      // Edited since the apply.
       [{ recordId: RECORD, version: 3 }],
-      // Another draft than the update's.
       [
         { recordId: RECORD, version: 2 },
         { recordId: "00000000-0000-4000-8000-000000000009", version: 1 },
@@ -154,22 +195,21 @@ describe("running a template's update in one go (#879)", () => {
     ]) {
       const calls = api({
         impact: vi.fn(async () => ({
-          impact: { dependents: [] },
+          impact: LIVE,
           versions,
         })) as unknown as UpdateRunApi["impact"],
       });
-      expect(await runTemplateUpdate(calls)).toEqual({
+      expect(await prepareTemplateUpdate(calls)).toEqual({
         kind: "review",
         reason: "store_update_draft_changed",
       });
       expect(calls.publish).not.toHaveBeenCalled();
-      expect(calls.copy).not.toHaveBeenCalled();
     }
   });
 
   it("stops before applying anything when the plan asks a decision", async () => {
     const calls = api({ plan: vi.fn(async () => plan("choose")) });
-    expect(await runTemplateUpdate(calls)).toEqual({
+    expect(await prepareTemplateUpdate(calls)).toEqual({
       kind: "review",
       reason: "decisions",
     });
@@ -202,28 +242,24 @@ describe("running a template's update in one go (#879)", () => {
       [`dashboard:portfolio#slide:${key}`]: "remove",
       [`dashboard:portfolio#widget:${key}:state`]: "remove",
     });
-    // Another slide's removal is still the owner's to decide.
-    const calls = api({ plan: vi.fn(async () => removing) });
     expect(
-      await runTemplateUpdate(calls, { removeSlides: new Set([key]) }),
-    ).toEqual({ kind: "review", reason: "decisions" });
-    // A widget the template removes from the product's slide while the
-    // slide stays is not this change's: the owner decides it.
-    const surviving = planOf([removal(`widget:${key}:state`)]);
-    expect(slideRemovals(surviving, new Set([key]))).toEqual({});
-    expect(
-      await runTemplateUpdate(api({ plan: vi.fn(async () => surviving) }), {
+      await prepareTemplateUpdate(api({ plan: vi.fn(async () => removing) }), {
         removeSlides: new Set([key]),
       }),
     ).toEqual({ kind: "review", reason: "decisions" });
+    // A widget the template removes from a slide that stays is not this
+    // change's: the owner decides it.
+    const surviving = planOf([removal(`widget:${key}:state`)]);
+    expect(slideRemovals(surviving, new Set([key]))).toEqual({});
     const only = planOf([
       removal(`slide:${key}`),
       removal(`widget:${key}:state`),
     ]);
     const applied = api({ plan: vi.fn(async () => only) });
     expect(
-      await runTemplateUpdate(applied, { removeSlides: new Set([key]) }),
-    ).toEqual(DONE);
+      (await prepareTemplateUpdate(applied, { removeSlides: new Set([key]) }))
+        .kind,
+    ).toBe("ready");
     expect(applied.apply).toHaveBeenCalledWith({
       basis: "a".repeat(64),
       decisions: [
@@ -233,9 +269,9 @@ describe("running a template's update in one go (#879)", () => {
     });
   });
 
-  it("answers up to date, and stops at a refused step, a failed publish or a refused swap", async () => {
+  it("answers up to date, and stops at a refused step or a failed publish", async () => {
     expect(
-      await runTemplateUpdate(
+      await prepareTemplateUpdate(
         api({
           plan: vi.fn(async () => {
             throw new ApiError(409, "store_template_up_to_date");
@@ -244,7 +280,7 @@ describe("running a template's update in one go (#879)", () => {
       ),
     ).toEqual({ kind: "upToDate" });
     expect(
-      await runTemplateUpdate(
+      await prepareTemplateUpdate(
         api({
           apply: vi.fn(async () => {
             throw new ApiError(409, "store_update_open");
@@ -265,18 +301,9 @@ describe("running a template's update in one go (#879)", () => {
         },
       })),
     });
-    expect(await runTemplateUpdate(calls)).toEqual({
-      kind: "review",
-      reason: "store_update_draft_changed",
-    });
-    expect(calls.copy).not.toHaveBeenCalled();
     expect(
-      await swapCopies(
-        vi.fn(async () => {
-          throw new ApiError(409, "store_update_original_changed");
-        }),
-        DONE.copies,
-      ),
-    ).toEqual({ swapped: 0, error: "store_update_original_changed" });
+      await finishTemplateUpdate(calls, await ready(calls), { canSwap: true }),
+    ).toEqual({ kind: "review", reason: "store_update_draft_changed" });
+    expect(calls.copy).not.toHaveBeenCalled();
   });
 });

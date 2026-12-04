@@ -140,20 +140,34 @@ export function linkSuggestions<T extends LinkableResource>(
   );
   const groups: { resources: T[]; by: SuggestedBy }[] = [];
   const taken = new Set<string>();
-  for (const resource of resources) {
-    if (taken.has(resource.key) || !resource.domains?.length) continue;
-    // Every resource on the same site: on one of its domains or their
-    // parents, or below one of its domains.
+  // Every resource on the same site as `resource`, one per source (or
+  // ambiguous): on one of its domains or their parents, or below one.
+  const matchingOf = (resource: T): BySource<T> => {
     const matching: BySource<T> = new Map();
-    for (const domain of resource.domains) {
+    for (const domain of resource.domains ?? []) {
       for (const key of siteKeys(domain)) merge(matching, on.get(key));
       merge(matching, below.get(domain));
     }
+    return matching;
+  };
+  for (const resource of resources) {
+    if (taken.has(resource.key) || !resource.domains?.length) continue;
+    const matching = matchingOf(resource);
     if (matching.get(resource.source) !== resource) continue;
     const group = [...matching.values()].filter(
       (entry): entry is T => entry !== AMBIGUOUS,
     );
     if (group.length < 2 || group.some((member) => taken.has(member.key)))
+      continue;
+    // Unambiguous from every member's side too: each sees exactly this
+    // group in the group's sources (a member on a broader site may see
+    // several resources of a source the seed sees one of).
+    if (
+      !group.every((member) => {
+        const seen = matchingOf(member);
+        return group.every((other) => seen.get(other.source) === other);
+      })
+    )
       continue;
     for (const member of group) taken.add(member.key);
     groups.push({

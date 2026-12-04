@@ -7,7 +7,11 @@ import type {
 import { renderI18n } from "@/lib/i18n/test-render";
 import { storeScopePath } from "@/lib/store-updates";
 
-import { ScopeReview, StoreTemplateForm } from "./store-template-form";
+import {
+  ScopeReview,
+  StoreTemplateForm,
+  wizardSuggestions,
+} from "./store-template-form";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
@@ -79,6 +83,31 @@ describe("store template form", () => {
     expect(storeScopePath(W, REQUEST)).toBe(
       `/workspaces/${W}/dashboards/stores?install=${REQUEST}`,
     );
+  });
+
+  it("suggests apps on one website domain in the install wizard, whatever their names (#987)", () => {
+    const app = (key: string, name: string, connectorId: string) => ({
+      key,
+      name,
+      connectorId,
+      domains: ["focus.app"],
+    });
+    const groups = wizardSuggestions(
+      [
+        app("a:1", "Focus Timer", "app-store-connect"),
+        app("p:1", "Focus", "google-play"),
+        { ...app("p:2", "Notes", "google-play"), domains: [] },
+      ],
+      new Set(),
+      "en",
+    );
+    expect(groups.map((group) => group.map((entry) => entry.key))).toEqual([
+      ["a:1", "p:1"],
+    ]);
+    // An app already in a group is not suggested again.
+    expect(
+      wizardSuggestions([app("a:1", "x", "ios")], new Set(["a:1"]), "en"),
+    ).toEqual([]);
   });
 
   it("keeps the install's app choosable before its name is known", () => {

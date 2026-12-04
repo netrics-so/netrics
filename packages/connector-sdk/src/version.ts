@@ -46,8 +46,7 @@ import { satisfiesRange } from "./semver.js";
 // Connector.configOptions capability: a config field chosen in a picker
 // from choices listed per resource (#891).
 // 0.2.25: optional Resource.domains, the web domains a discovered resource
-// answers on or names as its own, and optional oauth2 optionalScopes,
-// asked for but never required (#987).
+// answers on or names as its own (#987).
 export const SDK_VERSION = "0.2.25";
 
 /**

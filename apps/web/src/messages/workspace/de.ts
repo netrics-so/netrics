@@ -471,11 +471,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       openPermissions: "Berechtigungen deines {name}-Kontos öffnen",
       askToReconnect:
         "Bitte einen Inhaber, Admin oder Bearbeiter des Workspaces, sie neu zu verbinden.",
-      websiteMatching: {
-        title: "Neu verbinden, um Websites zuzuordnen.",
-        detail:
-          "Diese Verbindung wurde autorisiert, bevor netrics die Kontakt-Website jeder App lesen konnte, die die Website, den Health-Check und die Search-Console-Property der App vorschlägt. Sie funktioniert weiter wie bisher; einmal {name} neu verbinden und den neuen Zugriff erlauben ergänzt die Websites.",
-      },
       revocation: {
         revoked:
           "Getrennt. netrics hat keinen Zugriff mehr auf dein {name}-Konto.",

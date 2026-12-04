@@ -180,12 +180,8 @@ export interface DatasetStageWriter {
 }
 
 export interface ConnectorFetchInit {
-  /**
-   * "HEAD" since SDK 0.2.21 (#874): its body is empty. "DELETE" since SDK
-   * 0.2.25 (#987): only to discard what a read made, such as the Google
-   * Play edit a listing is read through.
-   */
-  method?: "GET" | "POST" | "HEAD" | "DELETE";
+  /** "HEAD" since SDK 0.2.21 (#874): its body is empty. */
+  method?: "GET" | "POST" | "HEAD";
   headers?: Record<string, string>;
   body?: string;
   /**
