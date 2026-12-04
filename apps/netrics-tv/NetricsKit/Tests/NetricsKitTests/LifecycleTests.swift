@@ -546,7 +546,41 @@ private func hourlyDashboard(_ version: @escaping @Sendable () -> String) -> Han
         #expect(after.contains("wait=25"))
     }
 
-    @Test func pollsWithoutWaitingWhenTheReturnComesDuringTheTokenRefresh() async throws {
+    @Test func aFailingPlainReplacementOfAHeldPollIsNoProxyCut() async throws {
+        // A refresh ends the held poll; the plain request that replaces it
+        // times out. That is an outage, not a proxy cutting a held request:
+        // no 10-minute fallback to plain polls follows (#990).
+        let plainCalls = Counter()
+        let r = RunningClient { _ in
+            [
+                dashboardRoute: { call in
+                    let headers = ["etag": "\"v1\"", "netrics-wait": "25"]
+                    if call.header("if-none-match") != "\"v1\"" {
+                        return json(dashboard("v1"), headers: headers)
+                    }
+                    if call.query?.contains("wait=") == true {
+                        try await Task.sleep(for: .seconds(3))
+                        return HTTPResponse(status: 304, headers: headers)
+                    }
+                    plainCalls.increment()
+                    if plainCalls.value == 1 { throw TransportError.timedOut }
+                    return HTTPResponse(status: 304, headers: headers)
+                }
+            ]
+        }
+        r.run()
+        #expect(await eventually { r.count(dashboardRoute) == 2 })
+        await r.client.refreshNow()
+        let failedAt = r.count(dashboardRoute)
+        // Live again within moments (a 5 s backoff, then a held poll), not
+        // after the 10-minute fallback (0.6 s here).
+        #expect(
+            await eventually(timeout: .milliseconds(300)) {
+                r.api.callsTo(dashboardRoute).dropFirst(failedAt).contains { $0.query == "wait=25" }
+            })
+    }
+
+        @Test func pollsWithoutWaitingWhenTheReturnComesDuringTheTokenRefresh() async throws {
         // The token is due: the step refreshes it first (slowly), and the
         // app leaves and returns meanwhile. Its dashboard request answers
         // the return without a wait, and the heartbeat follows (#988).

@@ -27,6 +27,9 @@ export const screenEn = {
       noSlides: "This dashboard has no slides to show.",
       noTiles: "This dashboard has no tiles yet.",
       tileFailed: "This tile could not load.",
+      /** A second tab of the kiosk in one browser (#988). */
+      otherTab: "This screen is already open in another tab",
+      useThisTab: "Use this tab",
     },
     tv: {
       allHidden:

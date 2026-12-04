@@ -11,7 +11,6 @@ import { BUILTIN_THEMES, STUDIO_MIN_WIDGET_SIZE } from "@netrics/domain";
 import {
   CREDENTIALS_KEY,
   DASHBOARD_KEY,
-  ROTATION_LOCK,
   backoffMs,
   createKioskClient,
   dashboardSchemaOf,
@@ -461,12 +460,16 @@ describe("kiosk live updates (#789)", () => {
     accessValid?: boolean;
     /** How long each rotation's answer takes, in the order they come. */
     rotateMs?: number | number[];
+    /** Whether `refresh-a` is accepted (false: refused, as revoked). */
+    refreshValid?: boolean;
+    /** Another device's access token the dashboard accepts too. */
+    otherAccess?: string;
   }) {
     let generation = 0;
     const names = "abcdefgh";
     const server = {
       access: options.accessValid === false ? null : "access-a",
-      refresh: "refresh-a",
+      refresh: options.refreshValid === false ? "none" : "refresh-a",
       /** Retired refresh tokens: when, and the pair that replaced them. */
       retired: new Map<string, { at: number; successor: string }>(),
       revoked: false,
@@ -476,9 +479,12 @@ describe("kiosk live updates (#789)", () => {
       abandoned: 0,
     };
     const authorized = (call: Call) =>
-      !server.revoked &&
-      server.access !== null &&
-      call.headers.get("authorization") === `Bearer ${server.access}`;
+      (options.otherAccess !== undefined &&
+        call.headers.get("authorization") ===
+          `Bearer ${options.otherAccess}`) ||
+      (!server.revoked &&
+        server.access !== null &&
+        call.headers.get("authorization") === `Bearer ${server.access}`);
     const issue = () => {
       generation += 1;
       const next = credentialsFor(names[generation]!);
@@ -556,6 +562,13 @@ describe("kiosk live updates (#789)", () => {
       "POST /v1/device/heartbeat": (call) =>
         reply(authorized(call) ? 204 : 401, null),
       "POST /v1/device/pairings": () => pairingResponse(),
+      // Approved at once: the pair `a`, due for rotation within a minute.
+      "POST /v1/device/pairings/poll": () =>
+        json({
+          status: "approved",
+          device: { id: PAIRING_ID, name: "Lobby" },
+          credentials: credentialsFor("a", 60_000),
+        }),
     });
     return { api, server };
   }
@@ -625,41 +638,56 @@ describe("kiosk live updates (#789)", () => {
     expect(server.abandoned).toBe(0);
   });
 
-  it("rotates under the tabs' lock and uses another tab's rotation (#990)", async () => {
-    const { storage, data } = memoryStorage({
-      [CREDENTIALS_KEY]: JSON.stringify(credentialsFor("a", 60_000)),
-    });
-    const { api } = strictServer({});
-    const locked: string[] = [];
-    const locks = {
-      // While this tab waited for the lock, another tab rotated the pair.
-      request: (async (name: string, callback: () => Promise<unknown>) => {
-        locked.push(name);
-        const rotated = await api.fetch("/v1/device/token", {
-          method: "POST",
-          body: JSON.stringify({ refreshToken: "refresh-a" }),
-        });
-        const body = (await rotated.json()) as {
-          credentials: DeviceCredentials;
-        };
-        data.set(CREDENTIALS_KEY, JSON.stringify(body.credentials));
-        return callback();
-      }) as unknown as LockManager["request"],
+  it("keeps rotating a pairing the browser would not store (#990)", async () => {
+    // Storage refuses the credentials (quota, a locked-down browser): the
+    // pairing lives in memory, and so must every rotated pair.
+    const { storage, data } = memoryStorage();
+    const refusing = {
+      ...storage,
+      setItem: (key: string, value: string) => {
+        if (key === CREDENTIALS_KEY) throw new Error("QuotaExceededError");
+        storage.setItem(key, value);
+      },
     };
-    client = createKioskClient({
-      fetch: api.fetch,
-      storage,
-      locks,
-      appVersion: "1.2.3",
-    });
-    client.start();
-    await vi.advanceTimersByTimeAsync(100);
-    expect(locked).toEqual([ROTATION_LOCK]);
-    // No second rotation of the same refresh token: the other tab's pair.
-    expect(api.callsTo("POST /v1/device/token")).toHaveLength(1);
+    const { api, server } = strictServer({});
+    start({ fetch: api.fetch, storage: refusing });
+    // Pairs (the first poll after 5 s), then rotates the due pair once.
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(data.has(CREDENTIALS_KEY)).toBe(false);
+    expect(server.rotations).toBe(1);
+    expect(server.revoked).toBe(false);
     expect(
-      api.callsTo("GET /v1/device/dashboard")[0]?.headers.get("authorization"),
+      api
+        .callsTo("GET /v1/device/dashboard")
+        .at(-1)
+        ?.headers.get("authorization"),
     ).toBe("Bearer access-b");
+  });
+
+  it("adopts another pairing found in storage instead of wiping it (#990)", async () => {
+    // A 401 starts a rotation; meanwhile another tab paired this browser
+    // anew (`z`), and the old pair's refresh token is refused.
+    const { storage, data } = paired();
+    const { api } = strictServer({
+      accessValid: false,
+      refreshValid: false,
+      rotateMs: 1000,
+      otherAccess: "access-z",
+    });
+    const kiosk = start({ fetch: api.fetch, storage });
+    await vi.advanceTimersByTimeAsync(100);
+    const other = JSON.stringify(credentialsFor("z"));
+    data.set(CREDENTIALS_KEY, other);
+    await vi.advanceTimersByTimeAsync(1000);
+    // Never wiped: the screen goes on with that pairing.
+    expect(data.get(CREDENTIALS_KEY)).toBe(other);
+    expect(kiosk.getState().phase).toBe("paired");
+    expect(
+      api
+        .callsTo("GET /v1/device/dashboard")
+        .at(-1)
+        ?.headers.get("authorization"),
+    ).toBe("Bearer access-z");
   });
 
   it("does not store a late rotation over another pairing (#990)", async () => {

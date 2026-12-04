@@ -89,12 +89,26 @@ same dispatch, so a refresh or a return can end its wait as well. Ending
 the run loop ends a held request with it, without a retry. The kiosk ends
 only its dashboard requests on stop and unpair, never the token refresh the
 unpair's revocation needs. Its token rotation is not tied to the loops: a
-rotation under way completes and stores its new pair as long as storage
-still holds the pair it rotated (memory where storage is unreadable), also
-after the kiosk stopped, and unpair waits for it and revokes with the
-newest pair. A refresh token is presented once: a kiosk that remounts joins
-the rotation under way, and tabs rotate under a Web Lock, reading storage
-again under it.
+rotation under way completes and stores its new pair before it resolves,
+as long as storage still holds the pair it rotated, also after the kiosk
+stopped, and unpair waits for it and revokes with the newest pair. A
+pairing the browser refused to store lives in memory, and so do its
+rotated pairs. A pairing found in storage that replaced the one rotated is
+adopted, never wiped. A refresh token is presented once: a kiosk that
+remounts joins the rotation under way.
+
+**One kiosk tab per browser** (owner decision 2026-12-04). A second
+`/kiosk` tab of the same browser does not run: it says that the screen is
+already open in another tab and offers "Use this tab", after which the
+other tab says the same and stops. Only the tab that owns the kiosk runs
+loops, token rotations and dashboard requests, so tabs never rotate the
+device's tokens against each other. Ownership is a record in localStorage
+that the owner renews every 2 s; other tabs hear of a takeover through the
+`storage` event and a BroadcastChannel, a record not renewed for 10 s (a
+closed or frozen tab) may be claimed, and a claim is confirmed after
+300 ms so two tabs opened at once do not both run. This works on plain
+HTTP origins too, where Web Locks are not available, so no Web Lock is
+used.
 
 **Postgres LISTEN/NOTIFY as the change feed.** Migration 0100 adds
 `AFTER` row triggers that `pg_notify('netrics_screens', workspace_id)` on

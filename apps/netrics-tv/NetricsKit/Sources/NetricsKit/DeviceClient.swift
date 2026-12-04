@@ -229,6 +229,12 @@ public actor DeviceClient {
     private var heldRequest: Task<HTTPResponse, any Error>?
     /** `refreshNow()` ended the held request: the step asks again without a wait. */
     private var heldInterrupted = false
+    /**
+     * Whether the last dashboard request sent asked for a wait (#990): a
+     * failure is read as a proxy cutting a held request only then, also
+     * when a refresh replaced the held request with a plain one that fails.
+     */
+    private var lastDispatchWaited = false
     /** `refreshNow()` callers the poll loop's step under way answers. */
     private var stepWaiters: [CheckedContinuation<Void, Never>] = []
     /** The step under way answers a refresh or a return to the foreground: no wait. */
@@ -968,7 +974,7 @@ public actor DeviceClient {
             return block()
         } catch {
             guard at == epoch else { return superseded() }
-            if held, Self.cutByProxy(error) {
+            if held, lastDispatchWaited, Self.cutByProxy(error) {
                 // Perhaps a proxy that cuts idle requests: ask again at
                 // once, without the wait, before calling the screen offline.
                 plainRetry = true
@@ -1041,8 +1047,10 @@ public actor DeviceClient {
         -> (response: HTTPResponse, interrupted: Bool)
     {
         guard wait > 0 else {
+            lastDispatchWaited = false
             return (try await getDashboard(schema: schema, conditional: conditional, wait: 0), false)
         }
+        lastDispatchWaited = true
         heldInterrupted = false
         let task = Task { try await self.getDashboard(schema: schema, conditional: conditional, wait: wait) }
         heldRequest = task
@@ -1061,6 +1069,7 @@ public actor DeviceClient {
             // never while shutting down.
             guard heldInterrupted, running, !Task.isCancelled else { throw error }
             heldInterrupted = false
+            lastDispatchWaited = false
             return (try await getDashboard(schema: schema, conditional: conditional, wait: 0), true)
         }
     }
