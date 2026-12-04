@@ -344,6 +344,48 @@ describe("discovery", () => {
     expect(calls).toEqual([1_000, 400]);
   });
 
+  it("keeps the app list when a slow listing leaves too little of discovery's time for the lookups (#987)", async () => {
+    let clock = 0;
+    const api = fake({ lookup: () => fixture("itunes-lookup-sellers") });
+    const slow: typeof api.runtime = {
+      ...api.runtime,
+      fetch: async (url, init) => {
+        // Each listing page takes 6 s: 12 s of discovery's 15 are gone.
+        if (new URL(url).pathname === "/v1/apps") clock += 6_000;
+        return api.runtime.fetch(url, init);
+      },
+    };
+    const resources = await createAppStoreConnectConnector({
+      now: () => clock,
+    }).discover(context(), slow);
+    expect(resources).toHaveLength(4);
+    // No lookups: the stored domains stay.
+    expect(resources.every((resource) => resource.domains === undefined)).toBe(
+      true,
+    );
+    expect(api.lookups).toHaveLength(0);
+    expect(
+      api.requests.filter((request) =>
+        request.url.pathname.endsWith("/appStoreVersions"),
+      ),
+    ).toHaveLength(0);
+  });
+
+  it("skips the lookups when the key's hourly budget would drop below the minimum (#987)", async () => {
+    // The listing's answers say 102 left; four support reads would leave 98.
+    const api = fake({
+      lookup: () => fixture("itunes-lookup-sellers"),
+      remaining: 102,
+    });
+    const resources = await connector().discover(context(), api.runtime);
+    expect(resources).toHaveLength(4);
+    expect(
+      api.requests.filter((request) =>
+        request.url.pathname.endsWith("/appStoreVersions"),
+      ),
+    ).toHaveLength(0);
+  });
+
   it("still lists the apps when the seller lookup fails (#987)", async () => {
     const api = fake();
     const resources = await connector().discover(context(), api.runtime);

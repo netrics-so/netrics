@@ -25,6 +25,8 @@ const isStore = (source: Pick<Source, "connectorId">) =>
 export interface Product {
   projectId: string;
   name: string;
+  /** Archived, but still with a slide: it can only be unlinked. */
+  archived: boolean;
   resources: { source: Source; resource: Resource }[];
 }
 
@@ -34,6 +36,7 @@ export function productsOf(read: DeveloperProducts): Product[] {
     .map((project) => ({
       projectId: project.id,
       name: project.name,
+      archived: project.archived,
       resources: read.sources.flatMap((source) =>
         source.resources
           .filter((resource) => resource.projectId === project.id)

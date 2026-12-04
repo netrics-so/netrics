@@ -67553,6 +67553,16 @@
                           "type": "string"
                         }
                       }
+                    },
+                    "slides": {
+                      "default": {},
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
@@ -67560,7 +67570,8 @@
                     "products",
                     "websites",
                     "tables",
-                    "domains"
+                    "domains",
+                    "slides"
                   ],
                   "additionalProperties": false
                 }
@@ -68138,6 +68149,16 @@
                           "type": "string"
                         }
                       }
+                    },
+                    "slides": {
+                      "default": {},
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
@@ -68145,7 +68166,8 @@
                     "products",
                     "websites",
                     "tables",
-                    "domains"
+                    "domains",
+                    "slides"
                   ],
                   "additionalProperties": false
                 }
@@ -68674,6 +68696,16 @@
                           "type": "string"
                         }
                       }
+                    },
+                    "slides": {
+                      "default": {},
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
@@ -68681,7 +68713,8 @@
                     "products",
                     "websites",
                     "tables",
-                    "domains"
+                    "domains",
+                    "slides"
                   ],
                   "additionalProperties": false
                 }
@@ -69364,6 +69397,16 @@
                           "type": "string"
                         }
                       }
+                    },
+                    "slides": {
+                      "default": {},
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
@@ -69371,7 +69414,8 @@
                     "products",
                     "websites",
                     "tables",
-                    "domains"
+                    "domains",
+                    "slides"
                   ],
                   "additionalProperties": false
                 }
@@ -73075,13 +73119,26 @@
                           },
                           "name": {
                             "type": "string"
+                          },
+                          "archived": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
                           "id",
-                          "name"
+                          "name",
+                          "archived"
                         ],
                         "additionalProperties": false
+                      }
+                    },
+                    "slides": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "string"
                       }
                     },
                     "memberships": {
@@ -73133,6 +73190,7 @@
                     "name",
                     "sources",
                     "projects",
+                    "slides",
                     "memberships",
                     "tables"
                   ],
@@ -73604,13 +73662,26 @@
                           },
                           "name": {
                             "type": "string"
+                          },
+                          "archived": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
                           "id",
-                          "name"
+                          "name",
+                          "archived"
                         ],
                         "additionalProperties": false
+                      }
+                    },
+                    "slides": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "string"
                       }
                     },
                     "memberships": {
@@ -73662,6 +73733,7 @@
                     "name",
                     "sources",
                     "projects",
+                    "slides",
                     "memberships",
                     "tables"
                   ],

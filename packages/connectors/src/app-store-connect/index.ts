@@ -19,8 +19,10 @@ import {
 
 import {
   APP_STORE_CONNECT_HOST,
+  MIN_REMAINING_REQUESTS,
   createAppStoreConnectClient,
   type AppStoreConnectClient,
+  type AscFetch,
 } from "./api.js";
 import {
   ANALYTICS_APPS_PER_PAGE,
@@ -38,6 +40,7 @@ import {
   budgetedFetch,
   lookupSellerUrls,
   lookupSupportUrls,
+  MAX_SUPPORT_URL_APPS,
 } from "./icons.js";
 
 /**
@@ -45,6 +48,12 @@ import {
  * well inside discovery's own 15 seconds.
  */
 export const WEBSITE_LOOKUP_BUDGET_MS = 5_000;
+/** The host's time for one discovery (executeDiscover), from its start. */
+export const DISCOVER_TIME_MS = 15_000;
+/** Kept free at the end of discovery for the answer itself. */
+const DISCOVER_RESERVE_MS = 2_000;
+/** Less time than this left for the lookups: they are skipped. */
+export const MIN_WEBSITE_LOOKUP_MS = 3_000;
 import { checkKey, vendorNumberOf } from "./probes.js";
 import {
   LISTING_RATINGS_STREAM,
@@ -927,15 +936,49 @@ export function createAppStoreConnectConnector(
     },
 
     async discover(context, runtime): Promise<Resource[]> {
-      const client = createAppStoreConnectClient(runtime.fetch, token(context));
+      // Discovery's own deadline runs from here (the host's 15 s): the
+      // optional lookups get what the listing leaves, never the list.
+      const started = now();
+      // One client, one rate-limit budget: the lookups' requests go through
+      // the listing's client, which knows what the key has left.
+      let route: AscFetch = runtime.fetch;
+      const client = createAppStoreConnectClient(
+        (url, init) => route(url, init),
+        token(context),
+      );
       const apps = await listApps(client);
+      const budget = Math.min(
+        WEBSITE_LOOKUP_BUDGET_MS,
+        started + DISCOVER_TIME_MS - DISCOVER_RESERVE_MS - now(),
+      );
+      const planned = Math.min(apps.length, MAX_SUPPORT_URL_APPS);
+      const left = client.remaining?.();
+      const resource = (app: (typeof apps)[number], domains?: string[]) => ({
+        id: app.id,
+        name: app.name,
+        kind: platformLabel(app.platforms),
+        metadata: {
+          ...(app.bundleId ? { bundleId: app.bundleId } : {}),
+          ...(app.sku ? { sku: app.sku } : {}),
+          platforms: app.platforms,
+        },
+        ...(domains ? { domains } : {}),
+      });
+      // Too little time or rate budget left: no lookups, the stored
+      // domains stay.
+      if (
+        budget < MIN_WEBSITE_LOOKUP_MS ||
+        (left !== undefined && left - planned < MIN_REMAINING_REQUESTS)
+      )
+        return apps.map((app) => resource(app));
       // The apps' websites (#987): the seller URL from the public lookup
       // in the rating storefront (without the key) and the support URL
       // from App Store Connect, one request per app. Best effort, within
       // their own time budget, so they never cost discovery its app list:
       // an app is given domains only when both answered for it (a refresh
       // that is authoritative); otherwise its stored domains stay.
-      const lookups = budgetedFetch(runtime.fetch, WEBSITE_LOOKUP_BUDGET_MS);
+      const lookups = budgetedFetch(runtime.fetch, budget, now);
+      route = lookups;
       const empty = {
         urls: new Map<string, string>(),
         checked: new Set<string>(),
@@ -953,7 +996,7 @@ export function createAppStoreConnectConnector(
           storefront,
         ).catch(() => empty),
         lookupSupportUrls(
-          createAppStoreConnectClient(lookups, token(context)),
+          client,
           apps.map((app) => app.id),
         ).catch(() => empty),
       ]);
@@ -967,17 +1010,7 @@ export function createAppStoreConnectConnector(
                 ]),
               ]
             : undefined;
-        return {
-          id: app.id,
-          name: app.name,
-          kind: platformLabel(app.platforms),
-          metadata: {
-            ...(app.bundleId ? { bundleId: app.bundleId } : {}),
-            ...(app.sku ? { sku: app.sku } : {}),
-            platforms: app.platforms,
-          },
-          ...(domains ? { domains } : {}),
-        };
+        return resource(app, domains);
       });
     },
 

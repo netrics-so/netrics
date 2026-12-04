@@ -22,7 +22,10 @@ import {
   type Locale,
 } from "@netrics/domain";
 
+import { z } from "zod";
+
 import { createDataService, DataServiceError } from "../data/service.js";
+import { projectSlideKey } from "./developer-portfolio.js";
 import {
   developerDefaults,
   developerProjectMembers,
@@ -62,11 +65,13 @@ const resourceKey = (resource: { connectionId: string; resourceId: string }) =>
 
 /** The workspace project a product id names; null for any other value. */
 function projectOf(product: string | null | undefined): string | null {
-  return product?.startsWith(PRODUCT_PREFIX) &&
-    /^[0-9a-f-]{36}$/.test(product.slice(PRODUCT_PREFIX.length))
-    ? product.slice(PRODUCT_PREFIX.length)
-    : null;
+  // The same check the contract's ids pass (z.uuid()): a row naming
+  // anything else is no project here.
+  if (!product?.startsWith(PRODUCT_PREFIX)) return null;
+  const id = product.slice(PRODUCT_PREFIX.length);
+  return PROJECT_ID.safeParse(id).success ? id : null;
 }
+const PROJECT_ID = z.uuid();
 
 /** Each resource key's first links-table row, as the preparations join. */
 function firstRows(rows: readonly TableRow[]): Map<string, TableRow> {
@@ -426,13 +431,21 @@ export async function readDeveloperProducts(
           a.name.localeCompare(b.name, "en") ||
           (a.connectionId < b.connectionId ? -1 : 1),
       ),
-    // An archived project that still has a slide is listed too.
+    // An archived project that still has a slide is listed too, to be
+    // unlinked (it cannot be changed or renamed).
     projects: [
-      ...workspace,
+      ...workspace.map((project) => ({ ...project, archived: false })),
       ...[...members]
         .filter(([projectId]) => !known.has(projectId))
-        .map(([id, { name }]) => ({ id, name })),
+        .map(([id, { name }]) => ({ id, name, archived: true })),
     ],
+    // Each project's slide key in the dashboard, so the client never has
+    // to hash (a plain-HTTP origin has no crypto.subtle).
+    slides: Object.fromEntries(
+      [...workspace.map((project) => project.id), ...members.keys()].map(
+        (projectId) => [projectId, projectSlideKey(projectProduct(projectId))],
+      ),
+    ),
     memberships: Object.fromEntries(
       [...members].map(([projectId, { keys }]) => [
         projectId,

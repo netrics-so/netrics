@@ -233,6 +233,8 @@ export const dashboardsEn = {
     renameNamed: "Rename {name}",
     unlink: "Unlink",
     unlinkNamed: "Unlink {name}",
+    archivedHint:
+      "This project is archived: its slide stays until you unlink it here. Restore the project in the workspace settings to change or rename it.",
     addTitle: "Add a product",
     editTitle: "Change {name}",
     renameTitle: "Rename {name}",

@@ -397,6 +397,12 @@ export const storeTemplateProductsSchema = z.object({
    * any is left out. Suggestions prefer a domain match over a name match.
    */
   domains: z.record(z.string(), z.array(z.string())).default({}),
+  /**
+   * Each product's app slide key in the dashboard (the update plan's
+   * `slide:<key>` refs, #879), so a client deciding the removals its
+   * change asked for never hashes.
+   */
+  slides: z.record(z.string(), z.string()).default({}),
 });
 export type StoreTemplateProducts = z.infer<typeof storeTemplateProductsSchema>;
 /**

@@ -1,9 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DeveloperProducts } from "@netrics/contracts";
 
 import { renderI18n } from "@/lib/i18n/test-render";
 
-import { DeveloperProductsView } from "./developer-products";
+import { DeveloperProductsView, ProductForm } from "./developer-products";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
@@ -46,7 +46,8 @@ const read: DeveloperProducts = {
       ],
     },
   ],
-  projects: [{ id: SHOP, name: "Shop" }],
+  projects: [{ id: SHOP, name: "Shop", archived: false }],
+  slides: { [SHOP]: "project-0000000000000000" },
   memberships: { [SHOP]: "b".repeat(64) },
   tables: { projects: TABLE, links: TABLE },
 };
@@ -79,5 +80,60 @@ describe("the Developer Portfolio's products (#879)", () => {
     const html = view("de");
     expect(html).toContain("Produkt hinzufügen");
     expect(html).toContain('aria-label="Verknüpfung von Shop aufheben"');
+  });
+
+  it("offers only Unlink for an archived project that still has a slide (en, de)", () => {
+    const archived = {
+      ...read,
+      projects: [{ id: SHOP, name: "Shop", archived: true }],
+    };
+    for (const [locale, unlink, hint] of [
+      ["en", "Unlink Shop", "This project is archived"],
+      ["de", "Verknüpfung von Shop aufheben", "Dieses Projekt ist archiviert"],
+    ] as const) {
+      const html = renderI18n(
+        <DeveloperProductsView
+          workspaceId={W}
+          install={{ requestId: REQUEST, name: "Developer Portfolio" }}
+          initial={archived}
+          storeInstalls={[]}
+          canSwap
+          canCreateProject
+          canRename
+        />,
+        locale,
+      );
+      expect(html).toContain(`aria-label="${unlink}"`);
+      expect(html).toContain(hint);
+      expect(html).not.toContain('aria-label="Change Shop"');
+      expect(html).not.toContain('aria-label="Rename Shop"');
+    }
+  });
+});
+
+describe("on a plain-HTTP origin (#879)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("opens the add form without crypto.randomUUID", () => {
+    // An insecure context has getRandomValues, but no randomUUID or subtle.
+    const { getRandomValues } = globalThis.crypto;
+    vi.stubGlobal("crypto", {
+      getRandomValues: getRandomValues.bind(globalThis.crypto),
+    });
+    const html = renderI18n(
+      <ProductForm
+        read={read}
+        editing={null}
+        storeInstalls={[]}
+        canCreateProject
+        pending={false}
+        onCancel={() => {}}
+        onSave={() => {}}
+        eachStore={async () => ({ outcomes: [], touched: [] })}
+        workspaceId={W}
+        requestId={REQUEST}
+      />,
+    );
+    expect(html).toContain("Add a product");
   });
 });

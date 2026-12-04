@@ -42,7 +42,11 @@ import {
   STORE_SOURCE_DATASETS,
   type StoreIconFetcher,
 } from "./store-template-service.js";
-import type { StoreAppIdentity, StoreConnectorId } from "./store-portfolio.js";
+import {
+  appSlideKey,
+  type StoreAppIdentity,
+  type StoreConnectorId,
+} from "./store-portfolio.js";
 
 /**
  * Product identity of a store-template install (#708): per product its
@@ -581,6 +585,12 @@ export async function readStoreProducts(
       mapping: tables?.[1]!.generationId ?? null,
     },
     domains,
+    slides: Object.fromEntries(
+      products.map((product) => [
+        product.productId,
+        appSlideKey(product.productId),
+      ]),
+    ),
   };
 }
 

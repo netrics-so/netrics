@@ -34,10 +34,10 @@ import {
   type Resource,
 } from "@/lib/developer-products";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { randomUuid } from "@/lib/uuid";
 import { productSuggestions, type SuggestedBy } from "@/lib/product-links";
 import { storeUpdatePath } from "@/lib/store-updates";
 import {
-  productSlideKey,
   finishTemplateUpdate,
   prepareTemplateUpdate,
   type UpdateFinish,
@@ -54,8 +54,8 @@ type StoreChange = (
 /** The App Portfolio installs a change touched, and what it said there. */
 interface StoreSteps {
   outcomes: Outcome[];
-  /** Each with the products whose slides the change may remove. */
-  touched: (StoreInstallRef & { dissolved: string[] })[];
+  /** Each with the slides of products the change may remove. */
+  touched: (StoreInstallRef & { slides: string[] })[];
 }
 /** An App Portfolio install of the workspace. */
 export interface StoreInstallRef {
@@ -212,23 +212,16 @@ export function DeveloperProductsView({
       {
         template: "developer" as const,
         ...install,
-        slides: await Promise.all(
-          removed.map((projectId) =>
-            productSlideKey("project-", `product:${projectId}`),
-          ),
+        // The slide keys the server named for these projects.
+        slides: removed.flatMap((projectId) =>
+          read.slides[projectId] ? [read.slides[projectId]] : [],
         ),
       },
-      ...(await Promise.all(
-        followed.touched.map(async (entry) => ({
-          template: "stores" as const,
-          ...entry,
-          slides: await Promise.all(
-            entry.dissolved.map((productId) =>
-              productSlideKey("app-", productId),
-            ),
-          ),
-        })),
-      )),
+      ...followed.touched.map((entry) => ({
+        template: "stores" as const,
+        ...entry,
+        slides: entry.slides,
+      })),
     ])
       done.push({
         kind: "update",
@@ -310,7 +303,14 @@ export function DeveloperProductsView({
         const step = await change(current, entry);
         // undefined: the install has none of the apps.
         if (step === undefined) continue;
-        touched.push({ ...entry, dissolved: step.dissolved });
+        // The slide keys of the products the apps left, as the server
+        // named them (never hashed here: plain HTTP has no crypto.subtle).
+        touched.push({
+          ...entry,
+          slides: step.dissolved.flatMap((productId) =>
+            current.slides[productId] ? [current.slides[productId]] : [],
+          ),
+        });
         outcomes.push({
           kind: "store",
           install: entry.name,
@@ -392,19 +392,24 @@ export function DeveloperProductsView({
                       )
                       .join(" · ")}
                   </small>
+                  {product.archived ? (
+                    <small className="help">{t("archivedHint")}</small>
+                  ) : null}
                 </span>
                 <span className="actions">
-                  <button
-                    type="button"
-                    disabled={pending}
-                    aria-label={t("editNamed", { name: product.name })}
-                    onClick={() =>
-                      setForm({ kind: "edit", projectId: product.projectId })
-                    }
-                  >
-                    {t("edit")}
-                  </button>
-                  {canRename ? (
+                  {product.archived ? null : (
+                    <button
+                      type="button"
+                      disabled={pending}
+                      aria-label={t("editNamed", { name: product.name })}
+                      onClick={() =>
+                        setForm({ kind: "edit", projectId: product.projectId })
+                      }
+                    >
+                      {t("edit")}
+                    </button>
+                  )}
+                  {canRename && !product.archived ? (
                     <button
                       type="button"
                       disabled={pending}
@@ -660,7 +665,7 @@ function RenameForm({
  * has not touched shows its suggestion (or, when changing a product, what
  * it has); "None" is a choice too.
  */
-function ProductForm({
+export function ProductForm({
   read,
   editing,
   storeInstalls,
@@ -710,12 +715,12 @@ function ProductForm({
   const [alsoStores, setAlsoStores] = useState(true);
   // Ids chosen once, so a retry after a lost answer makes the same project
   // and the same App Portfolio products, never a second.
-  const newProjectId = useRef(crypto.randomUUID());
+  const newProjectId = useRef(randomUuid());
   const storeProductIds = useRef(new Map<string, string>());
   const storeProductId = (install: string) => {
     let productId = storeProductIds.current.get(install);
     if (!productId) {
-      productId = "product:" + crypto.randomUUID();
+      productId = "product:" + randomUuid();
       storeProductIds.current.set(install, productId);
     }
     return productId;

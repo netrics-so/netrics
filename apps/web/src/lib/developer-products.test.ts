@@ -62,10 +62,11 @@ const read: DeveloperProducts = {
     },
   ],
   projects: [
-    { id: ALPHA, name: "Alpha" },
-    { id: FOCUS, name: "Focus" },
+    { id: ALPHA, name: "Alpha", archived: false },
+    { id: FOCUS, name: "Focus", archived: false },
   ],
   memberships: { [ALPHA]: "a".repeat(64) },
+  slides: {},
   tables: { projects: TABLE, links: TABLE },
 };
 

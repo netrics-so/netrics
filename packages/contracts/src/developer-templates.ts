@@ -126,7 +126,19 @@ export const developerProductsSchema = z.object({
    * The workspace's projects (not archived), by name, and an archived one
    * that still has a slide here.
    */
-  projects: z.array(z.object({ id: z.uuid(), name: z.string() })),
+  projects: z.array(
+    z.object({
+      id: z.uuid(),
+      name: z.string(),
+      /** Archived (or gone) but still with a slide: it can only be unlinked. */
+      archived: z.boolean(),
+    }),
+  ),
+  /**
+   * Each listed project's slide key in the dashboard (the update plan's
+   * `slide:<key>` refs), for deciding the removals the change asked for.
+   */
+  slides: z.record(z.string(), z.string()),
   /**
    * Per project with a slide: a fingerprint of its members (the resource
    * keys it links), which a whole-project unlink sends back (#879).

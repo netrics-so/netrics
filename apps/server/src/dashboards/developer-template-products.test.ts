@@ -31,8 +31,10 @@ import {
 } from "./developer-template-products.js";
 import {
   createDeveloperTemplateService,
+  developerProjectMembers,
   projectProduct,
 } from "./developer-template-service.js";
+import { projectSlideKey } from "./developer-portfolio.js";
 import { createDeveloperTemplateUpdateService } from "./developer-template-updates.js";
 
 /**
@@ -185,6 +187,50 @@ const decisions = (plan: StoreTemplatePlan) =>
         : [],
     ),
   );
+
+/** Adds a row to the install's links table, as Data & measures can. */
+async function linkRow(target: Target, appKey: string, productId: string) {
+  const data = createDataService(db, at);
+  const table = await data.readManual(
+    target.actor,
+    target.result.linksDatasetId,
+    { offset: 0, limit: 1000 },
+  );
+  await data.saveManual(
+    target.actor,
+    {
+      definition: table.definition,
+      records: [
+        ...table.records.map((record) => ({ values: record.values })),
+        { values: { app_key: appKey, product_id: productId } },
+      ],
+      generationId: table.generationId,
+    },
+    target.result.linksDatasetId,
+  );
+}
+
+/** Adds a row to the install's projects table. */
+async function projectRow(target: Target, productId: string, name: string) {
+  const data = createDataService(db, at);
+  const table = await data.readManual(
+    target.actor,
+    target.result.projectsDatasetId,
+    { offset: 0, limit: 1000 },
+  );
+  await data.saveManual(
+    target.actor,
+    {
+      definition: table.definition,
+      records: [
+        ...table.records.map((record) => ({ values: record.values })),
+        { values: { product_id: productId, product_name: name } },
+      ],
+      generationId: table.generationId,
+    },
+    target.result.projectsDatasetId,
+  );
+}
 
 /** The rows of the install's projects table. */
 async function projectRows(target: Target) {
@@ -554,7 +600,9 @@ describe("Developer Portfolio products (#879)", { timeout: TIMEOUT_MS }, () => {
         rename: { projectId: target.alpha, name: "Alpha One", from: "Alpha" },
       }),
     );
-    expect(after.projects).toEqual([{ id: target.alpha, name: "Alpha One" }]);
+    expect(after.projects).toEqual([
+      { id: target.alpha, name: "Alpha One", archived: false },
+    ]);
     // The row still says its seeded name: no override.
     expect(await projectRows(target)).toEqual([
       { product_id: projectProduct(target.alpha), product_name: "Alpha" },
@@ -857,7 +905,45 @@ describe("Developer Portfolio products (#879)", { timeout: TIMEOUT_MS }, () => {
           rename("Alpha One"),
         )
       ).projects,
-    ).toEqual([{ id: target.alpha, name: "Alpha One" }]);
+    ).toEqual([{ id: target.alpha, name: "Alpha One", archived: false }]);
+  });
+
+  it("lists an archived project that still has a slide as archived, gives every slide key, and skips a malformed project id", async () => {
+    const target = await setup();
+    await linkRow(
+      target,
+      `${target.connections.vercel}:prj_other`,
+      projectProduct(target.alpha),
+    );
+    // 36 hex digits without hyphens: not a project id (z.uuid()).
+    const bogus = "product:" + "a".repeat(36);
+    await linkRow(target, `${target.connections.vercel}:prj_focus`, bogus);
+    await projectRow(target, bogus, "Bogus");
+    await owner`update projects set archived_at = now()
+      where workspace_id = ${target.workspaceId} and id = ${target.alpha}`;
+    const read = await products().read(target.actor, target.requestId);
+    expect(read.projects).toEqual([
+      { id: target.alpha, name: "Alpha", archived: true },
+    ]);
+    expect(read.slides).toEqual({
+      [target.alpha]: projectSlideKey(projectProduct(target.alpha)),
+    });
+    expect(
+      resourceOf(read, target.connections.vercel, "prj_focus"),
+    ).toMatchObject({ projectId: null });
+    // It can be unlinked.
+    const after = await products().change(
+      target.actor,
+      target.requestId,
+      developerProductsRequestSchema.parse({
+        tables: read.tables,
+        unlinkProject: {
+          projectId: target.alpha,
+          members: read.memberships[target.alpha]!,
+        },
+      }),
+    );
+    expect(after.projects).toEqual([]);
   });
 
   it("refuses an unknown resource, a resource twice and another workspace's project id", async () => {
@@ -907,6 +993,24 @@ describe("Developer Portfolio products (#879)", { timeout: TIMEOUT_MS }, () => {
         }),
       ),
     ).rejects.toMatchObject({ code: "project_id_taken", status: 409 });
+  });
+});
+
+describe("developerProjectMembers", () => {
+  it("collects many members of one project in linear time", () => {
+    const connection = "11111111-1111-4111-8111-111111111111";
+    const product = "product:22222222-2222-4222-8222-222222222222";
+    const links = Array.from({ length: 80_000 }, (_, index) => ({
+      app_key: `${connection}:r${index}`,
+      product_id: product,
+    }));
+    const started = performance.now();
+    const members = developerProjectMembers(
+      { projects: [{ product_id: product, product_name: "Big" }], links },
+      [{ id: connection, connectorId: "railway" }],
+    );
+    expect(members.get(product)!.keys).toHaveLength(80_000);
+    expect(performance.now() - started).toBeLessThan(2_000);
   });
 });
 

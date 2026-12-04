@@ -72,29 +72,6 @@ export interface UpdateRunApi {
 }
 
 /**
- * A slide's key in a template's dashboard, as the server builds it: the
- * prefix and the first 16 hex digits of the SHA-256 of the product id
- * (`project-` for the Developer Portfolio's projects, `app-` for the App
- * Portfolio's products).
- */
-export async function productSlideKey(
-  prefix: "project-" | "app-",
-  productId: string,
-): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(productId),
-  );
-  return (
-    prefix +
-    [...new Uint8Array(digest)]
-      .map((byte) => byte.toString(16).padStart(2, "0"))
-      .join("")
-      .slice(0, 16)
-  );
-}
-
-/**
  * The removal decisions for the slides `keys` (the products this change
  * removed) and the widgets on them: only a slide the plan itself proposes
  * to remove, so a template removal on a slide that stays is still the

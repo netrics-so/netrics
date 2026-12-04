@@ -241,6 +241,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     renameNamed: "{name} umbenennen",
     unlink: "Verknüpfung aufheben",
     unlinkNamed: "Verknüpfung von {name} aufheben",
+    archivedHint:
+      "Dieses Projekt ist archiviert: Seine Folie bleibt, bis du die Verknüpfung hier aufhebst. Stelle das Projekt in den Workspace-Einstellungen wieder her, um es zu ändern oder umzubenennen.",
     addTitle: "Produkt hinzufügen",
     editTitle: "{name} ändern",
     renameTitle: "{name} umbenennen",

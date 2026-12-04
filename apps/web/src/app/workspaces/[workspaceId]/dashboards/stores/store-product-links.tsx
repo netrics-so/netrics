@@ -12,6 +12,7 @@ import {
   linkStoreTemplateProducts,
 } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { randomUuid } from "@/lib/uuid";
 import { linkSuggestions } from "@/lib/product-links";
 
 type Product = StoreTemplateProducts["products"][number];
@@ -102,7 +103,7 @@ export function StoreProductLinks({
   const productIdOf = (key: string) => {
     let productId = productIds.current.get(key);
     if (!productId) {
-      productId = "product:" + crypto.randomUUID();
+      productId = "product:" + randomUuid();
       productIds.current.set(key, productId);
     }
     return productId;

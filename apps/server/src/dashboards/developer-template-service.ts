@@ -740,7 +740,9 @@ export function developerProjectMembers(
   for (const [key, project] of effective) {
     if (!project || key.indexOf(":") < 0) continue;
     if (!connectors.has(key.slice(0, key.indexOf(":")))) continue;
-    members.set(project, [...(members.get(project) ?? []), key]);
+    const keys = members.get(project);
+    if (keys) keys.push(key);
+    else members.set(project, [key]);
   }
   const names = new Map<string, string>(Object.entries(defaults.names));
   for (const row of tables.projects)

@@ -1,3 +1,4 @@
+import { appSlideKey } from "./store-portfolio.js";
 import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -998,6 +999,16 @@ describe("linking apps into products (#783)", { timeout: 20_000 }, () => {
       where connection_id = ${t.ios} and resource_id = '1'`;
     const read = await t.service().read(t.by, t.request);
     expect(read.domains).toEqual({ [`${t.ios}:1`]: ["focus.app"] });
+    // And each product's slide key (#879): the client never hashes.
+    expect(read.slides).toEqual(
+      Object.fromEntries(
+        read.products.map((product) => [
+          product.productId,
+          appSlideKey(product.productId),
+        ]),
+      ),
+    );
+    expect(Object.keys(read.slides).length).toBeGreaterThan(0);
   });
 
   it("carries the settings of the app's current product into a new one", async () => {

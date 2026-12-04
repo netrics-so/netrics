@@ -9,7 +9,6 @@ import { ApiError } from "./api";
 import {
   finishTemplateUpdate,
   prepareTemplateUpdate,
-  productSlideKey,
   slideRemovals,
   type UpdateRun,
   type UpdateRunApi,
@@ -217,12 +216,10 @@ describe("preparing a template's update after a product change (#879)", () => {
   });
 
   it("removes only the slides the change removed, with their widgets", async () => {
-    const key = await productSlideKey("project-", "product:p1");
-    // The server's key: the first 16 hex digits of the id's SHA-256.
-    expect(key).toBe(
+    // A slide key as the server names it (DeveloperProducts.slides).
+    const key =
       "project-" +
-        createHash("sha256").update("product:p1").digest("hex").slice(0, 16),
-    );
+      createHash("sha256").update("product:p1").digest("hex").slice(0, 16);
     const removal = (ref: string) => ({
       ref: `dashboard:portfolio#${ref}`,
       change: "removed",
