@@ -161,6 +161,7 @@ describe("custom API records", () => {
           id: "amount",
           path: "amount",
           type: "decimal",
+          unit: "currency",
           currencyField: "currency",
         }),
         field({ id: "currency", path: "currency", nullable: false }),

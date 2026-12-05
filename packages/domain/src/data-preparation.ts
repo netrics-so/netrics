@@ -189,6 +189,10 @@ export function assertDataFields(fields: readonly DataField[]): void {
       !fields.some((f) => f.id === field.currencyField && f.type === "string")
     )
       dataFail("data_currency_field_missing");
+    // A currency field makes an amount money; its unit (currency,
+    // currency_minor) is what arithmetic keeps the currency through (#1024).
+    if (field.currencyField && !field.unit)
+      dataFail("data_currency_unit_required", field.id);
   }
 }
 export function validateDataTable(

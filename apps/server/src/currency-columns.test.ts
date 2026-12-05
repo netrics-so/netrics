@@ -282,12 +282,86 @@ describe("amounts of two currency columns (#1011)", () => {
 
   it("keys prepared generations by the engine that decides currencies per row", () => {
     // Expressions that compiled before can give other results (a value
-    // IF or COALESCE takes is no longer a plain number): outputs cached
-    // by engine 5 are not reused.
-    expect(DATA_EXECUTION_VERSION).toBe(6);
+    // IF or COALESCE takes is no longer a plain number; #1024: an amount
+    // that gained a unit keeps its currency): outputs cached by engines 5
+    // and 6 are not reused.
+    expect(DATA_EXECUTION_VERSION).toBe(7);
     const inputs = [{ source: "sales", provenance: [] }];
-    expect(preparedInputKey(DATA_EXECUTION_VERSION, inputs)).not.toBe(
-      preparedInputKey(5, inputs),
-    );
+    for (const engine of [5, 6])
+      expect(preparedInputKey(DATA_EXECUTION_VERSION, inputs)).not.toBe(
+        preparedInputKey(engine, inputs),
+      );
+  });
+});
+
+describe("a currency column requires a unit (#1024)", () => {
+  it("refuses a table whose amount has a currency column and no unit", async () => {
+    const response = await f.call("POST", "/data/manual", {
+      definition: {
+        key: "no_unit",
+        name: "no_unit",
+        version: 1,
+        mode: "snapshot",
+        grain: "one sale",
+        keyFields: ["id"],
+        fields: [
+          { id: "id", name: "id", type: "string", nullable: false },
+          {
+            id: "price",
+            name: "price",
+            type: "decimal",
+            nullable: true,
+            currencyField: "currency",
+          },
+          { id: "currency", name: "currency", type: "string", nullable: false },
+        ].map((field) => ({ ...field, classification: "internal" })),
+      },
+      records: [{ values: { id: "1", price: "1.00", currency: "EUR" } }],
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: "invalid_request" });
+  });
+
+  it("keeps the currency of price + fee and price * 2 in a preparation", async () => {
+    const response = await f.call("POST", "/data/preparations/preview", {
+      graph: {
+        version: 1,
+        nodes: [
+          { id: "source", type: "source", datasetId: salesId },
+          {
+            id: "total",
+            type: "calculate",
+            input: "source",
+            fieldId: "total",
+            name: "Total",
+            expression: call("add", ref("fee"), ref("fee")),
+          },
+          {
+            id: "double",
+            type: "calculate",
+            input: "total",
+            fieldId: "double",
+            name: "Double",
+            expression: call("multiply", ref("price"), decimal("2")),
+          },
+        ],
+        outputs: ["double"],
+      },
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    const output = preparationPreviewResponseSchema.parse(response.json())
+      .outputs.double!;
+    for (const id of ["total", "double"])
+      expect(output.fields.find((field) => field.id === id)).toMatchObject({
+        unit: "currency",
+        currencyField: `${id}.currency`,
+      });
+    expect(
+      output.rows.map((row) => [row["total.currency"], row["double.currency"]]),
+    ).toEqual([
+      ["EUR", "EUR"],
+      ["USD", "USD"],
+      ["USD", "EUR"],
+    ]);
   });
 });

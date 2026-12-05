@@ -15,6 +15,8 @@ import { syncResultSchema } from "../transport.js";
 // Dataset contract v1 (docs/decisions/0026-dataset-contract-v1.md). The
 // fixtures are frozen: within v1 they only gain entries. A fixture that stops
 // passing is a breaking change and needs contract v2, not a fixture edit.
+// One deliberate exception (owner decision on #1024, ADR 0026 §1): a field
+// with a currency field requires a unit, so "field-formats" gained one.
 interface Entry {
   name: string;
   value: unknown;

@@ -102,6 +102,7 @@ const dailyFields = [
     path: "revenue.amount",
     type: "decimal",
     scale: 2,
+    unit: "currency",
     currencyField: "currency",
   },
   {

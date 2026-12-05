@@ -330,6 +330,39 @@ it("declares exact money and rejects fractional precision/currency mismatches", 
   ).toBe(false);
 });
 
+it("refuses a currency field without a unit (#1024)", () => {
+  const money = (unit?: string) =>
+    sourceDatasetSchema.safeParse({
+      ...definition,
+      fields: [
+        ...definition.fields.map((f) =>
+          f.id === "amount"
+            ? {
+                ...f,
+                scale: 2,
+                currencyField: "currency",
+                ...(unit ? { unit } : {}),
+              }
+            : f,
+        ),
+        {
+          id: "currency",
+          name: "Currency",
+          type: "string",
+          nullable: false,
+          classification: "internal",
+        },
+      ],
+    });
+  const refused = money();
+  expect(refused.success).toBe(false);
+  expect(refused.error?.issues.map((issue) => issue.message)).toContain(
+    "A field with a currency field requires a unit",
+  );
+  for (const unit of ["currency", "currency_minor", "EUR_minor"])
+    expect(money(unit).success, unit).toBe(true);
+});
+
 it("preserves sub-millisecond timestamp identity and replacement boundaries", () => {
   const schema = sourceDatasetSchema.parse({
     ...definition,

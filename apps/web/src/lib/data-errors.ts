@@ -43,6 +43,7 @@ export function dataErrorCodeKey(code: string) {
   if (/incompatible_dimension|relationship_path|filter/.test(code))
     return "filter";
   if (code === "expression_numeric_required") return "numeric";
+  if (code === "data_currency_unit_required") return "currencyUnit";
   if (/unit|currency|numeric|type_mismatch|explicit.*cast/.test(code))
     return "units";
   if (/field.*(missing|not_found|changed)|schema_changed/.test(code))

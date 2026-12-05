@@ -170,6 +170,11 @@ export const sourceDatasetSchema = z
           problem(
             "Money requires exact numeric values and a non-null currency field",
           );
+        // A currency field makes an amount money, so its unit says which
+        // (currency, currency_minor): arithmetic keeps a currency through
+        // the unit (#1024).
+        if (field.currencyField && !field.unit)
+          problem("A field with a currency field requires a unit");
       }
       if (
         field.scale !== undefined &&

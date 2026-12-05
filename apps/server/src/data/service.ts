@@ -753,6 +753,29 @@ async function modelPublication(
   if (!publication) fail("data_publication_not_found", 404);
   return publication;
 }
+/**
+ * Whether a field still has the type, unit and currency a model pinned.
+ * One change is accepted on a prepared output: a calculated amount pinned
+ * without a unit or currency that now has both. Before #1024 an amount
+ * whose currency field had no unit lost its currency through arithmetic;
+ * migration 0108 gave such inputs a unit, so the same pinned preparation
+ * now keeps it. Its inputs are pinned and checked themselves.
+ */
+function sameBinding(source: string, pinned: DataField, current: DataField) {
+  if (current.type !== pinned.type) return false;
+  if (
+    current.unit === pinned.unit &&
+    current.currencyField === pinned.currencyField
+  )
+    return true;
+  return (
+    source.startsWith("prepared:") &&
+    pinned.unit === undefined &&
+    pinned.currencyField === undefined &&
+    current.unit !== undefined &&
+    current.currencyField !== undefined
+  );
+}
 function checkSchemaBindings(
   pinned: Record<string, DataField[]>,
   actual: Record<string, DataField[]>,
@@ -763,12 +786,7 @@ function checkSchemaBindings(
       !nextFields ||
       fields.some((field) => {
         const next = nextFields.find((f) => f.id === field.id);
-        return (
-          !next ||
-          next.type !== field.type ||
-          next.unit !== field.unit ||
-          next.currencyField !== field.currencyField
-        );
+        return !next || !sameBinding(source, field, next);
       })
     )
       fail("data_model_schema_changed", 409);
@@ -811,12 +829,7 @@ function checkRestoredModelBindings(
       for (const field of oldFields) {
         if (!fields.has(field.id)) continue;
         const current = actual.find((candidate) => candidate.id === field.id);
-        if (
-          !current ||
-          current.type !== field.type ||
-          current.unit !== field.unit ||
-          current.currencyField !== field.currencyField
-        )
+        if (!current || !sameBinding(source, field, current))
           fail("data_model_schema_changed", 409);
       }
     }

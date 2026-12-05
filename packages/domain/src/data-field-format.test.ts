@@ -32,6 +32,7 @@ const source: DataTable = {
       name: "Amount",
       type: "decimal",
       nullable: false,
+      unit: "currency",
       currencyField: "currency",
       format: money,
     },

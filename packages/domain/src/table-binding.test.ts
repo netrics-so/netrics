@@ -43,7 +43,11 @@ const orders: BindableTable = {
     field("shipped", "date"),
     field("placed_at", "timestamp"),
     field("country", "string"),
-    field("amount", "decimal", { currencyField: "currency", scale: 2 }),
+    field("amount", "decimal", {
+      unit: "currency",
+      currencyField: "currency",
+      scale: 2,
+    }),
     field("currency", "string"),
     field("items", "integer"),
     field("paid", "boolean"),
@@ -574,7 +578,7 @@ describe("table bindings (#947)", () => {
 describe("amounts read with their currency (review 3 of #1001)", () => {
   const SALES = "00000000-0000-4000-8000-0000000000d4";
   const money = (id: string, currencyField: string): DataField => ({
-    ...field(id, "decimal", { currencyField, scale: 2 }),
+    ...field(id, "decimal", { unit: "currency", currencyField, scale: 2 }),
   });
   const sales = {
     fields: [

@@ -103,6 +103,7 @@ export const CUSTOM_API_ISSUE_CODES = [
   "reporting_field_invalid",
   "mode_window",
   "money_field",
+  "money_unit",
   "scale_type",
   "personal_retention",
   "pagination_param_clash",
@@ -1153,6 +1154,13 @@ function checkDocument(doc: CustomApiDefinition, ctx: z.RefinementCtx): void {
             ),
             "money_field",
             "Money requires exact numeric values and a non-null currency field",
+          );
+        // A currency field needs a unit: currency or currency_minor (#1024).
+        else if (field.currencyField !== undefined && field.unit === undefined)
+          add(
+            fieldAt("unit"),
+            "money_unit",
+            "A field with a currency field requires a unit",
           );
       }
       if (

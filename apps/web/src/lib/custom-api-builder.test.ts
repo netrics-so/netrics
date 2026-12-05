@@ -14,7 +14,9 @@ import {
   environmentIdFromName,
   chooseKey,
   pickRecords,
+  setFieldCurrency,
   setFieldType,
+  updateField,
   stateFromDefinition,
   stepIssues,
   keyHint,
@@ -64,6 +66,7 @@ const SHOP: CustomApiDefinition = customApiDefinitionSchema.parse({
           name: "Revenue",
           path: "revenue.amount",
           type: "decimal",
+          unit: "currency",
           currencyField: "currency",
         },
         {
@@ -303,6 +306,28 @@ describe("custom API builder state", () => {
     expect(byId("prompt")?.nullable).toBe(true);
     expect(byId("count")?.nullable).toBe(false);
     expect(byId("id")?.nullable).toBe(false);
+  });
+
+  it("gives an amount a unit when it gets a currency field (#1024)", () => {
+    let state = pickRecords(basics(), "data");
+    state = toggleField(state, suggestion("amount", "decimal"), true);
+    state = toggleField(state, suggestion("cents", "integer"), true);
+    state = toggleField(state, suggestion("currency", "string"), true);
+    state = updateField(state, "cents", { unit: "currency_minor" });
+    state = setFieldCurrency(state, "amount", "currency");
+    state = setFieldCurrency(state, "cents", "currency");
+    const byId = (id: string) => state.stream.fields.find((f) => f.id === id);
+    expect(byId("amount")).toMatchObject({
+      unit: "currency",
+      currencyField: "currency",
+    });
+    expect(byId("cents")).toMatchObject({
+      unit: "currency_minor",
+      currencyField: "currency",
+    });
+    expect(byId("currency")?.nullable).toBe(false);
+    state = setFieldCurrency(state, "amount", undefined);
+    expect(byId("amount")).not.toHaveProperty("currencyField");
   });
 
   it("ticking a suggested image field maps a string with role image", () => {

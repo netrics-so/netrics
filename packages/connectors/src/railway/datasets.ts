@@ -122,6 +122,7 @@ export const projectUsageDataset: SourceDatasetDefinition = {
     }),
     field("cost_usd", "Estimated cost so far", "decimal", {
       scale: 4,
+      unit: "currency",
       currencyField: "currency",
     }),
     field(
@@ -131,6 +132,7 @@ export const projectUsageDataset: SourceDatasetDefinition = {
       {
         nullable: true,
         scale: 4,
+        unit: "currency",
         currencyField: "currency",
       },
     ),

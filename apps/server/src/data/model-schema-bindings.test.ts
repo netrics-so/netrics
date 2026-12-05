@@ -854,3 +854,85 @@ describe("restored model schema dependencies", () => {
     },
   );
 });
+
+describe("releases pinned before amounts required a unit (#1024)", () => {
+  it("keeps reading a calculated amount that gained its unit and currency, and only that", async () => {
+    const f = await fixture();
+    const raw = await enter(
+      f,
+      "costs",
+      [
+        field("amount", "decimal", {
+          unit: "currency",
+          currencyField: "currency",
+        }),
+        field("currency", "string"),
+      ],
+      [{ id: "a", amount: "5", currency: "EUR" }],
+    );
+    const preparation = await prep(f, {
+      version: 1,
+      nodes: [
+        { id: "source", type: "source", datasetId: raw.id },
+        {
+          id: "output",
+          type: "calculate",
+          input: "source",
+          fieldId: "scaled",
+          name: "Scaled",
+          expression: multiply(ref("amount"), literal(2)),
+        },
+      ],
+      outputs: ["output"],
+    });
+    const prepared = `prepared:${preparation.id}:output`;
+    const model = await publishModel(f, semantic(prepared, "scaled"));
+    expect(
+      (await f.service.query(f.actor, model.id, query)).rows[0]!.measures.total,
+    ).toMatchObject({ value: "10", currency: "EUR" });
+    // The release as published before #1024: `amount` had no unit, so
+    // `scaled` had neither a unit nor a currency field (nor a companion).
+    const pin = async (
+      strip: (bindings: Record<string, unknown[]>) => void,
+    ) => {
+      const [release] = await admin`
+        select schema_bindings from data_model_releases
+        where model_id = ${model.id} and version = 1`;
+      const bindings = structuredClone(
+        release!.schema_bindings as Record<string, unknown[]>,
+      );
+      strip(bindings);
+      await admin`update data_model_releases
+        set schema_bindings = ${admin.json(bindings as never)}
+        where model_id = ${model.id} and version = 1`;
+    };
+    const plain = (fields: unknown[], id: string) =>
+      fields.map((entry) => {
+        const {
+          unit: _unit,
+          currencyField: _currency,
+          ...rest
+        } = entry as {
+          id: string;
+          unit?: string;
+          currencyField?: string;
+        };
+        return rest.id === id ? rest : entry;
+      });
+    await pin((bindings) => {
+      bindings[prepared] = plain(bindings[prepared]!, "scaled").filter(
+        (entry) => (entry as { id: string }).id !== "scaled.currency",
+      );
+    });
+    expect(
+      (await f.service.query(f.actor, model.id, query)).rows[0]!.measures.total,
+    ).toMatchObject({ value: "10", currency: "EUR" });
+    // A source field that lost its unit is still a changed schema.
+    await pin((bindings) => {
+      bindings[raw.id] = plain(bindings[raw.id]!, "amount");
+    });
+    await expect(f.service.query(f.actor, model.id, query)).rejects.toThrow(
+      "data_model_schema_changed",
+    );
+  });
+});

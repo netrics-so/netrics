@@ -1507,6 +1507,26 @@ export function updateField(
   });
 }
 
+/**
+ * Picks a field's currency field (undefined: none). Money needs a currency
+ * that is never empty, and a unit (#1024): an amount without one gets
+ * "currency"; a unit already set (currency_minor) stays.
+ */
+export function setFieldCurrency(
+  state: BuilderState,
+  fieldId: string,
+  currencyField: string | undefined,
+): BuilderState {
+  const field = state.stream.fields.find((f) => f.id === fieldId);
+  let next = updateField(state, fieldId, {
+    currencyField,
+    ...(currencyField && field?.unit === undefined ? { unit: "currency" } : {}),
+  });
+  if (currencyField)
+    next = updateField(next, currencyField, { nullable: false });
+  return next;
+}
+
 /** The user picks the key field (null: back to the default) and the time field. */
 export function chooseKey(
   state: BuilderState,

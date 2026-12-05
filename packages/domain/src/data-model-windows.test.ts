@@ -122,6 +122,7 @@ const sales = (rows: DataRow[] = baseRows): DataTable => ({
       name: "Amount",
       type: "decimal",
       nullable: false,
+      unit: "currency",
       currencyField: "currency",
     },
     { id: "currency", name: "Currency", type: "string", nullable: false },
@@ -267,6 +268,7 @@ describe("rolling and period-offset measures", () => {
     expect(rows.get("2026-10-01")?.measures.rev7).toEqual({
       value: String(expected),
       type: "decimal",
+      unit: "currency",
       currency: "EUR",
       status: "ok",
     });
@@ -562,6 +564,7 @@ describe("rolling and period-offset measures", () => {
     ).toEqual({
       value: "1",
       type: "decimal",
+      unit: "currency",
       currency: "EUR",
       status: "ok",
       comparedTo: { from: "2026-10-01", to: "2026-10-01" },

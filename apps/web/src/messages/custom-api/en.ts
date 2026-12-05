@@ -663,6 +663,8 @@ export const customApiEn = {
           "This storage mode doesn't fit the time window (replace the window needs one, replace everything needs none).",
         money_field:
           "Money needs a whole number or decimal and a currency field that is never empty.",
+        money_unit:
+          "A field with a currency field needs a unit: currency, or currency_minor for amounts in cents.",
         scale_type: "Decimal places need a whole number or decimal.",
         personal_retention: "Personal fields need a number of days to keep.",
         pagination_param_clash:

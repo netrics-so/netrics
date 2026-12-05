@@ -438,6 +438,7 @@
           "type": "decimal",
           "nullable": true,
           "classification": "internal",
+          "unit": "currency",
           "currencyField": "currency",
           "format": {
             "kind": "currency",

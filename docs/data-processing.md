@@ -491,12 +491,28 @@ to such a result has no single currency to take and fails with
 operands. A plain number IF or COALESCE takes in place of one column's amount
 is an amount in that column's currency, so a later sum still checks it. A sum
 whose other operand fixes the currency (a currency literal or one currency
-column) is in that currency; otherwise it stays per row, with or without a
-unit string. In formula measures a measure without a value is still an amount
-of its currency, whatever its unit. Minor units (`currency_minor`,
-`<ISO>_minor`) are a different unit from major units and never mix with them.
-These rules are engine version 6 (`DATA_EXECUTION_VERSION`): prepared
-generations and query snapshots cached by an earlier engine are recomputed.
+column) is in that currency; otherwise it stays per row. In formula measures a
+measure without a value is still an amount of its currency, whatever its unit.
+Minor units (`currency_minor`, `<ISO>_minor`) are a different unit from major
+units and never mix with them.
+
+An amount with a currency column always has a unit (#1024): its currency
+travels through arithmetic with the unit, so `price + fee` and `price * 2`
+keep the row's currency (a calculated column gets its `.currency` companion)
+and so do formula measures over such amounts. Every schema source refuses a
+field that sets `currencyField` without `unit`: connector dataset schemas
+("A field with a currency field requires a unit"), custom API definitions
+(`money_unit`), manual and pasted tables, and preparation outputs and loaded
+tables (`data_currency_unit_required`). The custom API builder and the table
+editor set `unit: "currency"` when a currency column is picked. Migration
+0108 gave every stored field schema (dataset schema versions, the connector
+catalogue, custom API definition versions and builder drafts, preparation
+output schemas, model release bindings) `unit: "currency"` where a currency
+field had no unit. A published model pinned before keeps reading a prepared
+output whose calculated amount gained its unit and currency that way.
+These rules are engine version 7 (`DATA_EXECUTION_VERSION`; 6 was #1011):
+prepared generations and query snapshots cached by an earlier engine are
+recomputed.
 
 Published models pin preparation definition versions while reading newer
 compatible source generations. Editing drafts cannot change live queries.

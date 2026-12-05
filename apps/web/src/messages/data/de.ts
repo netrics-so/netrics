@@ -905,6 +905,8 @@ export const dataDe: Catalog<typeof dataEn> = {
         "Die Zuordnungsseite enthält doppelte Schlüssel. Wähle einen eindeutigen Schlüssel oder entferne vor der Zusammenführung Duplikate.",
       units:
         "Die Werte haben inkompatible Typen, Einheiten oder Währungen. Gleiche sie vor der Berechnung ausdrücklich an.",
+      currencyUnit:
+        "Ein Betrag mit Währungsspalte braucht eine Einheit (currency, oder currency_minor für Beträge in Cent). Lege die Einheit fest und versuche es erneut.",
       limit:
         "Der Vorgang überschreitet die Verarbeitungs- oder Speicherrichtlinie deines Workspaces. Grenze die Daten ein oder bitte deinen Administrator um eine Anpassung.",
       expired:

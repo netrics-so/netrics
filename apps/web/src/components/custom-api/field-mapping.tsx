@@ -8,6 +8,7 @@ import type {
 import {
   chooseKey,
   keyHint,
+  setFieldCurrency,
   setFieldType,
   setNullable,
   updateField,
@@ -145,19 +146,14 @@ export function FieldMapping({
                         aria-label={`${field.path}: ${t("columns.currency")}`}
                         value={field.currencyField ?? ""}
                         onChange={(event) =>
-                          update((current) => {
-                            const currencyField =
-                              event.target.value || undefined;
-                            let next = updateField(current, field.id, {
-                              currencyField,
-                            });
-                            // Money needs a currency that is never empty.
-                            if (currencyField)
-                              next = updateField(next, currencyField, {
-                                nullable: false,
-                              });
-                            return next;
-                          })
+                          update((current) =>
+                            // A currency that is never empty, and a unit.
+                            setFieldCurrency(
+                              current,
+                              field.id,
+                              event.target.value || undefined,
+                            ),
+                          )
                         }
                       >
                         <option value="">{t("columns.currency")}: –</option>

@@ -630,6 +630,29 @@ describe("customApiDefinitionSchema", () => {
       "streams.0.fields.1.currencyField",
     ],
     [
+      "a currency field without a unit (#1024)",
+      doc((d) =>
+        d.streams[0].fields.push(
+          {
+            id: "amount",
+            name: "Amount",
+            path: "amount",
+            type: "decimal",
+            currencyField: "currency",
+          },
+          {
+            id: "currency",
+            name: "Currency",
+            path: "currency",
+            type: "string",
+            nullable: false,
+          },
+        ),
+      ),
+      "money_unit",
+      "streams.0.fields.1.unit",
+    ],
+    [
       "a scale on a string",
       doc((d) => (d.streams[0].fields[0].scale = 2)),
       "scale_type",

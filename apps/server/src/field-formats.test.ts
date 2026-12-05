@@ -51,6 +51,7 @@ const sales = (version: number, formats: boolean) => ({
     field("region", "string"),
     field("currency", "string", { nullable: false }),
     field("amount", "decimal", {
+      unit: "currency",
       currencyField: "currency",
       ...(formats ? { format: { kind: "currency", decimals: 0 } } : {}),
     }),
@@ -233,12 +234,13 @@ describe("field formats (#959)", () => {
       (row) => row.dimensions.region === "north",
     )!;
     // Values are never rewritten; older screens read the legacy fields.
+    // An amount with a currency column has a unit (#1024).
     expect(north.measures.v1).toMatchObject({
       value: "200.5",
+      unit: "currency",
       currency: "EUR",
       format: { kind: "currency", decimals: 0 },
     });
-    expect(north.measures.v1).not.toHaveProperty("unit");
     expect(north.measures.v2).toMatchObject({
       value: "3.75",
       currency: "EUR",
@@ -643,6 +645,7 @@ describe("prepared outputs cached before formats (review of #1019)", () => {
           field("id", "string"),
           field("currency", "string", { nullable: false }),
           field("amount", "decimal", {
+            unit: "currency",
             currencyField: "currency",
             format: { kind: "currency", decimals: 0 },
           }),
