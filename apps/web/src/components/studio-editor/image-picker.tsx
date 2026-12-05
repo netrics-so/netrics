@@ -15,6 +15,8 @@ import {
 } from "@netrics/contracts";
 import type { Locale } from "@netrics/domain";
 
+import { useTrackEdit } from "@/lib/studio-pending";
+
 import {
   apiErrorMessage,
   fetchResourceIcon,
@@ -151,6 +153,8 @@ function AppIconChooser({
   const [choice, setChoice] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // Until the icon is chosen, a save waits (#1022).
+  const track = useTrackEdit();
   if (icons.sources.length === 0) return null;
   const several =
     new Set(icons.sources.map((source) => source.connectionId)).size > 1;
@@ -184,12 +188,12 @@ function AppIconChooser({
           if (!chosen) return;
           setBusy(true);
           setProblem(null);
-          void storeIconOf(chosen, locale)
-            .then((result) => {
+          void track(
+            storeIconOf(chosen, locale).then((result) => {
               if ("imageId" in result) onChange(result.imageId);
               else setProblem(result.problem);
-            })
-            .finally(() => setBusy(false));
+            }),
+          ).finally(() => setBusy(false));
         }}
       >
         {busy ? t("fetching") : t("useAppIcon")}
@@ -231,6 +235,8 @@ export function ImagePicker({
   const t = useT("studio.images");
   const [problem, setProblem] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  // Until the uploaded image is chosen, a save waits (#1022).
+  const track = useTrackEdit();
   const current = images.find((image) => image.id === value) ?? null;
 
   const [dragging, setDragging] = useState(false);
@@ -242,7 +248,7 @@ export function ImagePicker({
     if (local) return;
     setUploading(true);
     try {
-      const uploaded = await onUpload(file);
+      const uploaded = await track(onUpload(file));
       if (uploaded) {
         onChange(uploaded);
       }

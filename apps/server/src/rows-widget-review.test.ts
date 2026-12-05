@@ -1388,3 +1388,63 @@ describe("final review of #1021", () => {
       );
   });
 });
+
+describe("follow-ups of #1021 (#1022)", () => {
+  it("checks an R1 rows widget again on the save that drops its allowPersonal", async () => {
+    const legacy = await manual(
+      "legacy3",
+      [field("id", "string"), field("email", "string", personal)],
+      [{ id: "l1", email: "ada@example.com" }],
+    );
+    const saved = await save(
+      rows({ table: { ref: legacy.id } }, ["id", "email"], {
+        personalFields: ["email"],
+      }),
+    );
+    expect(saved.statusCode, saved.body).toBe(200);
+    const board = dashboardResponseSchema.parse(saved.json()).dashboard.id;
+    // As R1 stored it: no list, the flag.
+    await withWorkspace(f.db, { workspaceId: f.workspaceId }, (tx) =>
+      tx.execute(sql`update dashboard_widgets
+        set model_binding = (model_binding - 'personalFields')
+          || '{"allowPersonal": true}'::jsonb
+        where workspace_id = ${f.workspaceId}
+          and dashboard_id = ${board}`),
+    );
+    const dashboard = dashboardResponseSchema.parse(
+      (await f.call("GET", `/dashboards/${board}`)).json(),
+    ).dashboard;
+    const widget = dashboard.slides[0]!.widgets[0]!;
+    const put = (slideWidget: object) =>
+      f.call("PUT", `/dashboards/${board}`, {
+        name: "Rows review, renamed",
+        version: dashboard.version,
+        projectId: dashboard.projectId,
+        settings: dashboard.settings,
+        slides: [{ widgets: [slideWidget] }],
+      });
+    // An unrelated save (the name) sends the binding as read, without the
+    // flag: refused, naming the widget and the field to confirm.
+    const renamed = await put(widget);
+    expect(renamed.statusCode, renamed.body).toBe(400);
+    expect(renamed.json()).toMatchObject({
+      error: "rows_personal_field_unconfirmed",
+      widgetId: widget.id,
+      personalColumns: ["email"],
+      personalFieldIds: ["email"],
+    });
+    // Confirmed, it goes through, and the flag is gone.
+    const confirmed = await put({
+      ...widget,
+      binding: {
+        ...(widget as { binding: object }).binding,
+        personalFields: ["email"],
+      },
+    });
+    expect(confirmed.statusCode, confirmed.body).toBe(200);
+    const [row] = await f.admin<{ model_binding: object }[]>`
+      select model_binding from dashboard_widgets where id = ${widget.id}`;
+    expect(row!.model_binding).not.toHaveProperty("allowPersonal");
+    expect(row!.model_binding).toMatchObject({ personalFields: ["email"] });
+  });
+});

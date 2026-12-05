@@ -158,7 +158,12 @@ export type StudioAction =
   | { type: "deleteSlide"; slideId: string }
   | { type: "moveSlide"; slideId: string; to: number }
   | { type: "updateSlide"; slideId: string; patch: SlidePatch }
-  | { type: "addWidget"; widget: NewWidget }
+  /**
+   * A new widget in the first free spot; `addMappings` (proposed for its
+   * table, #947) join the filters as they are, in the same step, and only
+   * when the widget is placed (#1022).
+   */
+  | { type: "addWidget"; widget: NewWidget; addMappings?: AddedMapping[] }
   | { type: "updateWidget"; widgetId: string; patch: WidgetPatch }
   | { type: "deleteWidget"; widgetId: string }
   /**
@@ -249,12 +254,26 @@ export type StudioAction =
   /** Cmd/Ctrl+V: a copied widget onto the selected slide. */
   | { type: "pasteWidget"; widget: DashboardWidget }
   /** A new widget dropped from the add menu at a spot on the canvas. */
-  | { type: "addWidgetAt"; widget: NewWidget; placement: StudioPlacement }
+  | {
+      type: "addWidgetAt";
+      widget: NewWidget;
+      placement: StudioPlacement;
+      addMappings?: AddedMapping[];
+    }
   | { type: "undo" }
   | { type: "redo" }
   | { type: "discard" }
-  /** The server's copy after a Save: the new base, the draft follows it. */
-  | { type: "saved"; dashboard: Dashboard }
+  /**
+   * The server's copy after a Save: the new base, the draft follows it.
+   * `sent` is the draft the save sent: when the draft changed while the
+   * save ran, the newer draft stays, on the new base (#1022).
+   */
+  | { type: "saved"; dashboard: Dashboard; sent?: StudioDocument }
+  /**
+   * Personal fields of a rows widget confirmed after a save was refused
+   * (#948 review): added to its binding as it is now (#1022).
+   */
+  | { type: "confirmPersonalFields"; widgetId: string; fields: string[] }
   /** The server's copy replaces the draft (after a conflict). */
   | { type: "reload"; dashboard: Dashboard }
   | { type: "announce"; text: string };
@@ -900,6 +919,27 @@ function announce(state: StudioState, text: string): StudioState {
   };
 }
 
+/**
+ * The document with mappings proposed for a new widget's table added to
+ * its filters as they are (#948 review, #1022).
+ */
+function withMappings(
+  document: StudioDocument,
+  added: readonly AddedMapping[] | undefined,
+): StudioDocument {
+  if (!added?.length) return document;
+  return {
+    ...document,
+    settings: {
+      ...document.settings,
+      dataFilters: withAddedMappings(
+        document.settings.dataFilters ?? [],
+        added,
+      ),
+    },
+  };
+}
+
 /** A new draft, remembered for undo (typing with one key undoes at once). */
 function edit(
   state: StudioState,
@@ -1341,10 +1381,13 @@ export function createStudioReducer(newId: () => string) {
           {
             ...edit(
               state,
-              mapSlide(draft, slide.id, (s) => ({
-                ...s,
-                widgets: [...s.widgets, widget],
-              })),
+              withMappings(
+                mapSlide(draft, slide.id, (s) => ({
+                  ...s,
+                  widgets: [...s.widgets, widget],
+                })),
+                action.addMappings,
+              ),
             ),
             selectedWidgetId: widget.id,
           },
@@ -1493,23 +1536,9 @@ export function createStudioReducer(newId: () => string) {
           widgets: s.widgets.map((w) => (w.id === current.id ? widget : w)),
         }));
         return announce(
-          edit(
-            state,
-            action.addMappings?.length
-              ? {
-                  ...changed,
-                  // Mappings added to filters that exist: nothing else of
-                  // the slides follows them.
-                  settings: {
-                    ...changed.settings,
-                    dataFilters: withAddedMappings(
-                      changed.settings.dataFilters ?? [],
-                      action.addMappings,
-                    ),
-                  },
-                }
-              : changed,
-          ),
+          // Mappings added to filters that exist: nothing else of the
+          // slides follows them.
+          edit(state, withMappings(changed, action.addMappings)),
           t("announce.typeChanged", {
             name: widgetName(current, locale),
             type: to,
@@ -1567,9 +1596,22 @@ export function createStudioReducer(newId: () => string) {
           t("announce.discarded"),
         );
       case "saved": {
+        const document = toDocument(action.dashboard);
+        // An answer that changed the draft while the save ran (a check
+        // the save did not wait for): the newer draft stays, on the new
+        // base, unsaved (#1022). Ids the server gave are not its own yet;
+        // the next save replaces those it does not know.
+        if (
+          action.sent !== undefined &&
+          draft !== action.sent &&
+          !documentsEqual(draft, action.sent)
+        )
+          return announce(
+            { ...state, version: action.dashboard.version, saved: document },
+            t("announce.saved"),
+          );
         // New slides and widgets got their ids on the server: keep the
         // selection by position.
-        const document = toDocument(action.dashboard);
         const slideIndex = Math.max(
           0,
           draft.slides.findIndex((s) => s.id === state.selectedSlideId),
@@ -1611,6 +1653,30 @@ export function createStudioReducer(newId: () => string) {
             ...keepSelection(state, document),
           },
           t("announce.reloaded"),
+        );
+      }
+      case "confirmPersonalFields": {
+        const slide = draft.slides.find((s) =>
+          s.widgets.some((widget) => widget.id === action.widgetId),
+        );
+        const widget = slide?.widgets.find((w) => w.id === action.widgetId);
+        if (!slide || widget?.type !== "rows") return state;
+        const personalFields = [
+          ...new Set([
+            ...(widget.binding.personalFields ?? []),
+            ...action.fields,
+          ]),
+        ];
+        return edit(
+          state,
+          mapSlide(draft, slide.id, (s) => ({
+            ...s,
+            widgets: s.widgets.map((w) =>
+              w.id === widget.id
+                ? { ...widget, binding: { ...widget.binding, personalFields } }
+                : w,
+            ),
+          })),
         );
       }
       case "announce":
@@ -1841,10 +1907,13 @@ function insertWidget(
     {
       ...edit(
         state,
-        mapSlide(draft, target.id, (s) => ({
-          ...s,
-          widgets: [...s.widgets, widget],
-        })),
+        withMappings(
+          mapSlide(draft, target.id, (s) => ({
+            ...s,
+            widgets: [...s.widgets, widget],
+          })),
+          action.type === "addWidgetAt" ? action.addMappings : undefined,
+        ),
       ),
       selectedSlideId: target.id,
       selectedWidgetId: widget.id,

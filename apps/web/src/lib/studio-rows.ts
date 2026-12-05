@@ -152,6 +152,39 @@ export function rowsSourceFields(
   });
 }
 
+/**
+ * What to confirm for a rows widget a save refused (#948 review): the
+ * fields the server named, and those the catalogue knows. A table pinned
+ * to a version is told by the server's refusal alone (#1022): the
+ * catalogue lists the latest output, whose classification is not the
+ * pinned version's, so only its names count.
+ */
+export function rowsRefusalConsent(
+  widget: Pick<RowsWidget, "binding">,
+  tables: readonly BindableTable[],
+  models: readonly CatalogModel[],
+  server: RowsServerNamed,
+): {
+  confirm: string[] | null;
+  personalFields: string[];
+  fields: RowsField[];
+} {
+  const { source } = widget.binding;
+  const listed = rowsSourceFields(source, tables, models);
+  const fields =
+    "table" in source && source.table.version !== undefined
+      ? listed.map(({ unknown: _unknown, ...field }) => ({
+          ...field,
+          personal: false,
+          personalFields: [],
+        }))
+      : listed;
+  return {
+    ...rowsConsent(widget.binding, widget.binding.columns, fields, server),
+    fields,
+  };
+}
+
 /** Whether showing a field needs the confirmation: personal or unknown. */
 export function needsConsent(field: RowsField | undefined): boolean {
   return field !== undefined && (field.personal || field.unknown === true);

@@ -495,6 +495,9 @@ function TypeField({
   useEffect(() => {
     selected.current = widget.id;
   });
+  // The inspector gone (another slide, nothing selected): a pending
+  // change is dropped (#1022).
+  useEffect(() => () => void sequence.next(), [sequence]);
   const changeType = async (made: {
     widget: import("@/lib/studio-document").NewWidget;
     filters?: import("@netrics/domain").DashboardDataFilter[];

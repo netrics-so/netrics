@@ -15,6 +15,7 @@ import {
   nextColumnField,
   rowsBindingReads,
   rowsConsent,
+  rowsRefusalConsent,
   addColumnField,
   keyedSequence,
   refusedRowsWidget,
@@ -887,7 +888,7 @@ describe("final review of #1021", () => {
       { ...team, mappings: [{ table: TABLE, fieldId: "team" }] },
     ];
     const added = addedMappings([team], proposed);
-    expect(added).toEqual([
+    expect(added).toMatchObject([
       { filterId: "team", mapping: { table: TABLE, fieldId: "team" } },
     ]);
     // Meanwhile a filter was added and the team renamed: both stay.
@@ -922,5 +923,84 @@ describe("final review of #1021", () => {
         { widgetId: rowsWidget.id },
       )?.slideId,
     ).toBe("slide-2");
+  });
+});
+
+describe("follow-ups of #1021 (#1022)", () => {
+  type Mapping =
+    | { table: string; fieldId: string }
+    | { modelId: string; dimensionId: string };
+  const team = (patch: { [key: string]: unknown } = {}) => ({
+    id: "team",
+    name: "Team",
+    type: "string" as const,
+    mode: "values" as const,
+    mappings: [{ modelId: MODEL, dimensionId: "team" }] as Mapping[],
+    defaultValue: null,
+    ...patch,
+  });
+  const proposal = () =>
+    addedMappings(
+      [team()],
+      [
+        team({
+          mappings: [
+            { modelId: MODEL, dimensionId: "team" },
+            { table: TABLE, fieldId: "team" },
+          ],
+        }),
+      ],
+    );
+
+  it("drops a delayed mapping when its filter's type or model dimension changed", () => {
+    const added = proposal();
+    expect(added).toMatchObject([
+      { filterId: "team", mapping: { table: TABLE, fieldId: "team" } },
+    ]);
+    // Renamed meanwhile: the proposal still follows, it is added.
+    expect(withAddedMappings([team({ name: "Squad" })], added)).toEqual([
+      team({
+        name: "Squad",
+        mappings: [
+          { modelId: MODEL, dimensionId: "team" },
+          { table: TABLE, fieldId: "team" },
+        ],
+      }),
+    ]);
+    // Another type: the field matched the old one, nothing is added.
+    const typed = team({ type: "integer" });
+    expect(withAddedMappings([typed], added)).toEqual([typed]);
+    // Another model dimension: the match was made from the old one.
+    const moved = team({
+      mappings: [{ modelId: MODEL, dimensionId: "squad" }],
+    });
+    expect(withAddedMappings([moved], added)).toEqual([moved]);
+  });
+
+  it("asks for a pinned version's refused fields as the server names them", () => {
+    // The latest output classifies the email personal; the pinned version
+    // does not, and the server names only the name.
+    const pinned = {
+      binding: binding({
+        source: { table: { ref: TABLE, version: 2 } },
+        columns: [{ id: "email" }, { id: "name" }],
+      }),
+    };
+    const consent = rowsRefusalConsent(pinned, [customers], models, {
+      checked: true,
+      columns: ["name"],
+      fields: ["name"],
+      byColumn: { name: ["name"] },
+    });
+    expect(consent.personalFields).toEqual(["name"]);
+    expect(consent.confirm).toEqual(["Name"]);
+    // The latest version: the catalogue counts too.
+    const latest = rowsRefusalConsent(
+      { binding: { ...pinned.binding, source: { table: { ref: TABLE } } } },
+      [customers],
+      models,
+      { checked: true, columns: ["name"], fields: ["name"] },
+    );
+    expect(latest.personalFields).toEqual(["email", "name"]);
   });
 });

@@ -14,6 +14,8 @@ export const studioDe: Catalog<typeof studioEn> = {
       imageDeleted: "Bild gelöscht.",
       fixProblems:
         "Behebe die auf den Folien markierten Probleme, bevor du speicherst. Es wurde nichts gespeichert.",
+      editsPending:
+        "Eine Änderung wird noch geprüft. Warte, bis die Prüfung fertig ist, und versuche es dann noch einmal.",
       breadcrumb: "Brotkrümelnavigation",
       dashboards: "Dashboards",
       history: "Rückgängig und Wiederholen",

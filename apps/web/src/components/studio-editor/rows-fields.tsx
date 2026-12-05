@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { PublishedModelCatalog, RowsWidgetData } from "@netrics/contracts";
 import { useRowsData } from "@/components/studio/rows-widget";
 import { probeRowsPersonal } from "@/lib/rows-probe";
+import { useTrackEdit } from "@/lib/studio-pending";
 import {
   ROWS_LIMIT_MAX,
   fieldFits,
@@ -131,12 +132,11 @@ export function useRowsWidgetConsent(
   models: readonly CatalogModel[],
 ) {
   const { confirm, dialog } = usePersonalConfirmation();
-  const prepare = async <W extends { type: string }>(
+  const track = useTrackEdit();
+  const check = async <W extends { type: string }>(
     widget: W,
-    /** Whether it is still wanted once the server answered (#948 review). */
-    isCurrent: () => boolean = () => true,
+    isCurrent: () => boolean,
   ): Promise<W | null> => {
-    if (widget.type !== "rows") return widget;
     const binding = (widget as unknown as { binding: RowsWidgetBinding })
       .binding;
     const server = workspaceId
@@ -155,6 +155,19 @@ export function useRowsWidgetConsent(
       binding: withPersonalFields(binding, consent.personalFields),
     };
   };
+  /**
+   * The widget to make once checked. The check counts as a pending edit
+   * of the Studio until it answers (#1022); the caller's dispatch follows
+   * in the same turn, so no save comes between.
+   */
+  const prepare = <W extends { type: string }>(
+    widget: W,
+    /** Whether it is still wanted once the server answered (#948 review). */
+    isCurrent: () => boolean = () => true,
+  ): Promise<W | null> =>
+    widget.type !== "rows"
+      ? Promise.resolve(widget)
+      : track(check(widget, isCurrent));
   return { prepare, dialog };
 }
 
@@ -245,6 +258,7 @@ export function RowsFields({
     [source, tables, models, table],
   );
   const { confirm, dialog } = usePersonalConfirmation();
+  const track = useTrackEdit();
   // A field classified personal after the widget was chosen (a
   // preparation's input, say): the read refuses it and names the columns
   // (#948 review), which the confirmation then names too.
@@ -343,7 +357,7 @@ export function RowsFields({
    * fields the server or the catalogue name that are not confirmed are
    * asked for first, naming their columns (cancel keeps the columns).
    */
-  const changeColumns = async (
+  const changeColumnsNow = async (
     change: (columns: RowsWidgetColumn[]) => RowsWidgetColumn[] | null,
     touched: readonly string[],
     /** The column's identity: a newer edit of it supersedes this one. */
@@ -388,7 +402,7 @@ export function RowsFields({
    * one keeps every edit, #948 review). The confirmation of the old source
    * does not carry over.
    */
-  const switchSource = async (
+  const switchSourceNow = async (
     made: RowsWidgetBinding,
     sourceFields: readonly RowsField[],
     proposed?: DashboardDataFilter[],
@@ -428,7 +442,7 @@ export function RowsFields({
    * it was given for is cleared, and checked again against the new one
    * (fields it cannot tell yet count as unknown).
    */
-  const switchVersion = async (version: number | undefined) => {
+  const switchVersionNow = async (version: number | undefined) => {
     if (!tableRef) return;
     const entry =
       version === undefined
@@ -493,6 +507,14 @@ export function RowsFields({
       ),
     );
   };
+  // Each counts as a pending edit until its answer is applied or dropped:
+  // the Studio's save waits for it (#1022).
+  const changeColumns = (...args: Parameters<typeof changeColumnsNow>) =>
+    track(changeColumnsNow(...args));
+  const switchSource = (...args: Parameters<typeof switchSourceNow>) =>
+    track(switchSourceNow(...args));
+  const switchVersion = (version: number | undefined) =>
+    track(switchVersionNow(version));
   const firstFree = nextColumnField(binding, fields);
   const directionOf = binding.sort.direction;
 
@@ -828,28 +850,30 @@ export function RowsFields({
                   <button
                     type="button"
                     onClick={() =>
-                      void (async () => {
-                        if (!(await confirm(toConfirm))) return;
-                        rememberRowsAttribution(
-                          widget.id,
-                          latest.current.columns,
-                          fields,
-                          refusal,
-                        );
-                        // Exactly the fields named, on the binding as it is.
-                        const now = rowsConsent(
-                          latest.current,
-                          latest.current.columns,
-                          fields,
-                          refusal,
-                        );
-                        set(
-                          withPersonalFields(
+                      void track(
+                        (async () => {
+                          if (!(await confirm(toConfirm))) return;
+                          rememberRowsAttribution(
+                            widget.id,
+                            latest.current.columns,
+                            fields,
+                            refusal,
+                          );
+                          // Exactly the fields named, on the binding as it is.
+                          const now = rowsConsent(
                             latest.current,
-                            now.personalFields,
-                          ),
-                        );
-                      })()
+                            latest.current.columns,
+                            fields,
+                            refusal,
+                          );
+                          set(
+                            withPersonalFields(
+                              latest.current,
+                              now.personalFields,
+                            ),
+                          );
+                        })(),
+                      )
                     }
                   >
                     {t("personalAllow")}

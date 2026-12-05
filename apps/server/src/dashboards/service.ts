@@ -1658,8 +1658,16 @@ async function validateDataBindings(
         // changed; a table source is stored with its field types.
         const binding = rowsWidgetBindingSchema.parse(widget.modelBinding);
         const previous = widget.id ? storedWidgets.get(widget.id) : undefined;
+        // R1's `allowPersonal` as stored is no confirmation (#948 review):
+        // the save that drops it is a change of the binding, checked like
+        // one, so it says which fields to confirm (#1022).
+        const legacy =
+          previous?.modelBinding !== null &&
+          typeof previous?.modelBinding === "object" &&
+          "allowPersonal" in previous.modelBinding;
         const unchanged =
           previous?.type === "rows" &&
+          !legacy &&
           JSON.stringify(
             storedRowsWidgetBindingSchema.safeParse(previous.modelBinding).data,
           ) === JSON.stringify(binding) &&

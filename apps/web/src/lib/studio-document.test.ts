@@ -802,4 +802,153 @@ describe("rows widgets in the Studio (review of #1021)", () => {
     ]);
     expect(undone.draft.slides[0]!.widgets[0]!.type).toBe("metric");
   });
+
+  // Follow-ups of #1021 (#1022).
+  const team = (mappings: object[] = []) => ({
+    id: "team",
+    name: "Team",
+    type: "string" as const,
+    mode: "values" as const,
+    mappings: mappings as { table: string; fieldId: string }[],
+    defaultValue: null,
+  });
+  const withTeam = (widgets: DashboardWidget[] = [metric]) =>
+    initialStudioState(
+      dashboard({
+        settings: { ...dashboard().settings, dataFilters: [team()] },
+        slides: [{ ...dashboard().slides[0]!, widgets }],
+      }),
+      "en",
+    );
+  const proposed = [
+    { filterId: "team", mapping: { table: TABLE, fieldId: "team" } },
+  ];
+  const { id: _id, x: _x, y: _y, w: _w, h: _h, ...newRows } = rows();
+
+  it("adds a new widget's proposed mappings with it, in the same step", () => {
+    const added = run(withTeam(), {
+      type: "addWidget",
+      widget: newRows as never,
+      addMappings: proposed,
+    });
+    expect(added.draft.slides[0]!.widgets).toHaveLength(2);
+    expect(added.draft.settings.dataFilters).toEqual([
+      team([{ table: TABLE, fieldId: "team" }]),
+    ]);
+    const undone = run(added, { type: "undo" });
+    expect(undone.draft.settings.dataFilters).toEqual([team()]);
+    expect(undone.draft.slides[0]!.widgets).toHaveLength(1);
+    // Dropped at a free spot: the same.
+    const dropped = run(withTeam(), {
+      type: "addWidgetAt",
+      widget: newRows as never,
+      placement: { x: 4, y: 0, w: 6, h: 4 },
+      addMappings: proposed,
+    });
+    expect(dropped.draft.settings.dataFilters).toEqual([
+      team([{ table: TABLE, fieldId: "team" }]),
+    ]);
+  });
+
+  it("adds no proposed mappings when the new widget is refused", () => {
+    // The spot it was dropped on is taken by now.
+    const taken = run(withTeam(), {
+      type: "addWidgetAt",
+      widget: newRows as never,
+      placement: { x: 0, y: 0, w: 6, h: 4 },
+      addMappings: proposed,
+    });
+    expect(taken.draft.slides[0]!.widgets).toHaveLength(1);
+    expect(taken.draft.settings.dataFilters).toEqual([team()]);
+    // The slide is full by now.
+    const full = run(withTeam([{ ...metric, w: 12, h: 8 }]), {
+      type: "addWidget",
+      widget: newRows as never,
+      addMappings: proposed,
+    });
+    expect(full.draft.slides[0]!.widgets).toHaveLength(1);
+    expect(full.draft.settings.dataFilters).toEqual([team()]);
+  });
+
+  it("keeps an edit that landed while the save ran", () => {
+    const before = initialStudioState(
+      dashboard({ slides: [{ ...dashboard().slides[0]!, widgets: [rows()] }] }),
+      "en",
+    );
+    const sent = before.draft;
+    // A column check answered during the PUT: a second column.
+    const edited = run(before, {
+      type: "updateWidget",
+      widgetId: ID(82),
+      patch: {
+        binding: {
+          ...(rows() as Extract<DashboardWidget, { type: "rows" }>).binding,
+          columns: [{ id: "name" }, { id: "team" }],
+        },
+      },
+    });
+    // The server's answer is the document as sent.
+    const response = dashboard({
+      version: 4,
+      slides: [{ ...dashboard().slides[0]!, widgets: [rows()] }],
+    });
+    const saved = run(edited, { type: "saved", dashboard: response, sent });
+    expect(saved.version).toBe(4);
+    const widget = saved.draft.slides[0]!.widgets[0]!;
+    expect(widget.type === "rows" && widget.binding.columns).toEqual([
+      { id: "name" },
+      { id: "team" },
+    ]);
+    // Unsaved: the next save sends it.
+    expect(isDirty(saved)).toBe(true);
+    expect(saved.saved.slides[0]!.widgets[0]).toMatchObject({
+      binding: { columns: [{ id: "name" }] },
+    });
+    // Nothing landed: the draft follows the server's copy.
+    const plain = run(before, { type: "saved", dashboard: response, sent });
+    expect(isDirty(plain)).toBe(false);
+  });
+
+  it("adds fields confirmed after a refused save to the binding as it is now", () => {
+    const state = initialStudioState(
+      dashboard({
+        slides: [
+          {
+            ...dashboard().slides[0]!,
+            widgets: [
+              {
+                ...rows(),
+                binding: {
+                  ...(rows() as Extract<DashboardWidget, { type: "rows" }>)
+                    .binding,
+                  columns: [{ id: "name" }, { id: "email" }],
+                  personalFields: ["name"],
+                },
+              } as DashboardWidget,
+            ],
+          },
+        ],
+      }),
+      "en",
+    );
+    const confirmed = run(state, {
+      type: "confirmPersonalFields",
+      widgetId: ID(82),
+      fields: ["name", "email"],
+    });
+    expect(confirmed.draft.slides[0]!.widgets[0]).toMatchObject({
+      binding: {
+        columns: [{ id: "name" }, { id: "email" }],
+        personalFields: ["name", "email"],
+      },
+    });
+    // Not a rows widget (any more): nothing changes.
+    const other = run(withTeam(), {
+      type: "confirmPersonalFields",
+      widgetId: metric.id,
+      fields: ["email"],
+    });
+    expect(other.draft.slides[0]!.widgets[0]).toEqual(metric);
+    expect(other.past).toEqual([]);
+  });
 });
