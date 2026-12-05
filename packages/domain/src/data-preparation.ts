@@ -199,7 +199,18 @@ export function legacyCurrencyQuotient(
   if (!expression || typeof expression !== "object") return false;
   const e = expression as { kind?: string; fn?: string; args?: unknown[] };
   if (e.kind !== "call" || !Array.isArray(e.args)) return false;
-  if (e.fn === "divide" && e.args.length === 2) {
+  return (
+    legacyQuotientAt(e, fields) ||
+    e.args.some((arg) => legacyCurrencyQuotient(arg, fields))
+  );
+}
+
+/** Whether this call itself is such a quotient (not one in an operand). */
+function legacyQuotientAt(
+  e: { fn?: string; args?: unknown[] },
+  fields: readonly DataField[],
+): boolean {
+  if (e.fn === "divide" && Array.isArray(e.args) && e.args.length === 2) {
     try {
       const a = compileRowExpression(
         e.args[0] as DataExpression,
@@ -220,23 +231,47 @@ export function legacyCurrencyQuotient(
       // Not compilable: not this case.
     }
   }
-  return e.args.some((arg) => legacyCurrencyQuotient(arg, fields));
+  return false;
 }
 
-/** The field ids an expression reads. */
-function expressionReads(expression: unknown, into = new Set<string>()) {
-  if (expression && typeof expression === "object") {
-    const e = expression as {
-      kind?: string;
-      fieldId?: unknown;
-      args?: unknown;
-    };
-    if (e.kind === "field" && typeof e.fieldId === "string")
-      into.add(e.fieldId);
-    if (Array.isArray(e.args))
-      for (const arg of e.args) expressionReads(arg, into);
-  }
-  return into;
+/** Operations whose result keeps an operand's currency (engine 6 too). */
+const CURRENCY_KEEPING = new Set([
+  "add",
+  "subtract",
+  "multiply",
+  "divide",
+  "negate",
+  "abs",
+  "round",
+]);
+
+/**
+ * Whether an expression's value had a currency under engine 6 that it has
+ * no longer (#1024): a legacy quotient, a field of `lost`, or arithmetic,
+ * IF or COALESCE over one. A boolean, text, count or cast of one never had
+ * a currency.
+ */
+function carriesLostCurrency(
+  expression: unknown,
+  lost: ReadonlySet<string>,
+  fields: readonly DataField[] | undefined,
+): boolean {
+  if (!expression || typeof expression !== "object") return false;
+  const e = expression as {
+    kind?: string;
+    fieldId?: unknown;
+    fn?: string;
+    args?: unknown[];
+  };
+  if (e.kind === "field")
+    return typeof e.fieldId === "string" && lost.has(e.fieldId);
+  if (e.kind !== "call" || !Array.isArray(e.args)) return false;
+  if (fields !== undefined && legacyQuotientAt(e, fields)) return true;
+  const carries = (arg: unknown) => carriesLostCurrency(arg, lost, fields);
+  if (CURRENCY_KEEPING.has(e.fn ?? "")) return e.args.some(carries);
+  if (e.fn === "if") return e.args.slice(1).some(carries);
+  if (e.fn === "coalesce") return e.args.some(carries);
+  return false;
 }
 
 /**
@@ -283,17 +318,22 @@ function lostCompanions(
       const input = tableOf(node.input);
       const field = output.fields.find((f) => f.id === node.fieldId);
       lost.delete(node.fieldId);
+      // Only a numeric result that kept the currency under engine 6.
       if (
         field &&
         field.currencyField === undefined &&
-        ([...expressionReads(node.expression)].some((id) => before.has(id)) ||
-          (input !== undefined &&
-            legacyCurrencyQuotient(node.expression, input.fields)))
+        ["integer", "number", "decimal"].includes(field.type) &&
+        carriesLostCurrency(node.expression, before, input?.fields)
       )
         lost.add(node.fieldId);
     } else if (node.type === "group")
       for (const aggregate of node.aggregates)
-        if (aggregate.fieldId !== undefined && before.has(aggregate.fieldId))
+        if (
+          aggregate.fieldId !== undefined &&
+          before.has(aggregate.fieldId) &&
+          // A count, distinct count, any or all never had a currency.
+          !["count", "distinct_count", "any", "all"].includes(aggregate.op)
+        )
           lost.add(aggregate.id);
   }
   return lost;

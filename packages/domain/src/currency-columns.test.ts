@@ -1285,6 +1285,75 @@ describe("a currency field requires a unit (#1024)", () => {
         "pick",
       ),
     ).toThrow("data_field_not_found");
+    // Nor is the `.currency` of a result over the quotient that never had
+    // a currency (round 5 of #1033): a boolean, a count.
+    expect(() =>
+      named(
+        [
+          {
+            id: "missing",
+            type: "calculate",
+            input: "calc",
+            fieldId: "missing",
+            name: "Missing",
+            expression: call("is_null", ref("calc")),
+          },
+          {
+            id: "by",
+            type: "group",
+            input: "missing",
+            keys: ["missing", "missing.currency"],
+            aggregates: [{ id: "n", name: "Rows", op: "count" }],
+          },
+        ],
+        "by",
+      ),
+    ).toThrow("data_field_not_found");
+    expect(() =>
+      named(
+        [
+          {
+            id: "counted",
+            type: "group",
+            input: "calc",
+            keys: [],
+            aggregates: [
+              { id: "n", name: "Rows", op: "count", fieldId: "calc" },
+            ],
+          },
+          {
+            id: "pick",
+            type: "select",
+            input: "counted",
+            fields: ["n", "n.currency"],
+          },
+        ],
+        "pick",
+      ),
+    ).toThrow("data_field_not_found");
+    // A sum of the quotient had one: its companion still goes.
+    expect(
+      named(
+        [
+          {
+            id: "summed",
+            type: "group",
+            input: "calc",
+            keys: [],
+            aggregates: [
+              { id: "total", name: "Total", op: "sum", fieldId: "calc" },
+            ],
+          },
+          {
+            id: "pick",
+            type: "select",
+            input: "summed",
+            fields: ["total", "total.currency"],
+          },
+        ],
+        "pick",
+      ).fields.map((f) => f.id),
+    ).toEqual(["total"]);
     // A raw column's `.currency` is never the upgrade's to drop: a key, a
     // selected field or a mapped column that is missing still fails.
     const raw = (node: object) => () =>
