@@ -5,8 +5,11 @@ import type { FieldFormat } from "./field-format.js";
  * The engine version in cache keys of prepared generations and query
  * snapshots: a result computed by another version is never reused.
  * 5: fields carry their formats through preparations (#959).
+ * 6: IF and COALESCE over amounts of two currency sources decide their
+ * currency per row; a value IF or COALESCE takes is a scalar only when
+ * every operand is (#1011).
  */
-export const DATA_EXECUTION_VERSION = 5;
+export const DATA_EXECUTION_VERSION = 6;
 export const DATA_TYPES = [
   "string",
   "boolean",
@@ -110,6 +113,13 @@ export interface ExpressionType {
   unit?: string;
   currencyField?: string;
   currency?: string;
+  /**
+   * An amount whose currency comes from more than one place (two currency
+   * columns, or literals of two currencies) through IF or COALESCE (#1011):
+   * each row's value carries the currency of the operand it took, so the
+   * result has a currency but no single column or code to name.
+   */
+  currencyPerRow?: boolean;
   scalar?: boolean;
   nullLiteral?: boolean;
 }
@@ -585,6 +595,29 @@ function mergedType(a: ExpressionType, b: ExpressionType): ExpressionType {
   const type = a.type === b.type ? a.type : contextualNumericType(a, b);
   if (a.unit !== b.unit && !a.scalar && !b.scalar)
     dataFail("expression_units_incompatible");
+  // Amounts of two currency sources (two currency columns, a column and a
+  // currency literal, literals of two currencies) are decided per row
+  // (#1011): the value taken keeps its own currency. Without a currency on
+  // one side there is no currency to give its values, so that stays
+  // ambiguous, as does a scalar next to a currency decided per row.
+  const hasCurrency = (t: ExpressionType) =>
+    !!(t.currencyField || t.currency || t.currencyPerRow);
+  const perRow =
+    a.currencyPerRow ||
+    b.currencyPerRow ||
+    (hasCurrency(a) &&
+      hasCurrency(b) &&
+      (a.currencyField !== b.currencyField || a.currency !== b.currency));
+  if (perRow) {
+    if (!hasCurrency(a) || !hasCurrency(b))
+      dataFail("expression_currency_context_ambiguous");
+    return {
+      type,
+      nullable: a.nullable || b.nullable,
+      ...((a.unit ?? b.unit) ? { unit: a.unit ?? b.unit } : {}),
+      currencyPerRow: true,
+    };
+  }
   if (a.currencyField !== b.currencyField && !a.scalar && !b.scalar)
     dataFail("expression_currency_context_ambiguous");
   return {
@@ -844,7 +877,8 @@ export function compileRowExpression(
           !b.scalar
         )
           dataFail("expression_units_incompatible");
-        const unit = ["add", "subtract"].includes(fn)
+        const sum = ["add", "subtract"].includes(fn);
+        const unit = sum
           ? (a.unit ?? b.unit)
           : fn === "divide" && a.unit === b.unit
             ? undefined
@@ -853,6 +887,22 @@ export function compileRowExpression(
               : fn === "divide" && b.unit
                 ? "1/" + b.unit
                 : (a.unit ?? b.unit);
+        // A currency decided per row stays so through arithmetic, unless
+        // the other operand of a sum fixes it (a currency literal or one
+        // currency column, checked per row): then it is that one (#1011).
+        // A sum keeps it without a unit too, as IF and COALESCE do (#1024
+        // covers single columns).
+        // A product or quotient keeps it next to an operand without a
+        // currency (a plain factor or divisor); amount / amount cancels it.
+        const withCurrency = (t: ExpressionType) =>
+          !!(t.currencyField || t.currency || t.currencyPerRow);
+        const fromPerRow = !!(a.currencyPerRow || b.currencyPerRow);
+        const perRow =
+          fromPerRow &&
+          (sum
+            ? !(a.currency || b.currency) &&
+              !(a.currencyField || b.currencyField)
+            : !(withCurrency(a) && withCurrency(b)));
         result = {
           type,
           nullable: result.nullable || fn === "divide",
@@ -861,9 +911,13 @@ export function compileRowExpression(
             ? { currency: a.currency ?? b.currency }
             : {}),
           ...(a.scalar && b.scalar ? { scalar: true } : {}),
-          ...(unit && (a.currencyField ?? b.currencyField)
+          // The column fixing a per-row sum's currency names it, with or
+          // without a unit string (single columns without one: #1024).
+          ...((unit || (sum && fromPerRow)) &&
+          (a.currencyField ?? b.currencyField)
             ? { currencyField: a.currencyField ?? b.currencyField }
             : {}),
+          ...(perRow ? { currencyPerRow: true } : {}),
         };
       } else if (["eq", "ne", "lt", "lte", "gt", "gte"].includes(fn)) {
         arity(2);
@@ -904,6 +958,18 @@ export function compileRowExpression(
       } else if (fn === "coalesce") {
         arity(2, 20);
         result = types.reduce(mergedType);
+        // Once the currency is decided per row, every operand needs one of
+        // its own, wherever it stands: a plain number or an amount without
+        // a code only borrows one where that is one column or code (#1011).
+        if (
+          result.currencyPerRow &&
+          types.some(
+            (t) =>
+              !t.nullLiteral &&
+              !(t.currencyField || t.currency || t.currencyPerRow),
+          )
+        )
+          dataFail("expression_currency_context_ambiguous");
         result.nullable = types.every((t) => t.nullable);
       } else if (fn === "negate" || fn === "abs" || fn === "round") {
         arity(fn === "round" ? 2 : 1);
@@ -977,8 +1043,12 @@ export function compileRowExpression(
         const roundings = budget.decimalRoundings,
           warned = fn === "round" && budget.warnings.has("decimal_rounded");
         const at = (index: number) => args[index]!.run(row, budget);
-        const promote = (cell: DataCell): DataCell => ({
+        // The value taken is what the merged expression is: a plain number
+        // only when every operand is one, else an amount in the currency
+        // it adopted (#1011), which later sums check per row.
+        const promote = ({ scalar: _scalar, ...cell }: DataCell): DataCell => ({
           ...cell,
+          ...(result.scalar ? { scalar: true } : {}),
           type: result.type,
           ...(result.unit ? { unit: result.unit } : {}),
           ...((cell.currency ??
@@ -997,9 +1067,7 @@ export function compileRowExpression(
               ? null
               : result.type === "decimal" && cell.type === "integer"
                 ? String(cell.value)
-                : result.type === "number" &&
-                    cell.type === "decimal" &&
-                    cell.scalar
+                : result.type === "number" && cell.type === "decimal" && _scalar
                   ? Number(cell.value)
                   : cell.value,
         });
@@ -1037,7 +1105,10 @@ export function compileRowExpression(
             type: result.type,
             ...(result.scalar ? { scalar: true } : {}),
             ...(result.unit ? { unit: result.unit } : {}),
-            ...(result.unit && (a.currency ?? b?.currency)
+            ...((result.unit ||
+              result.currencyPerRow ||
+              result.currencyField) &&
+            (a.currency ?? b?.currency)
               ? { currency: a.currency ?? b?.currency }
               : {}),
           };

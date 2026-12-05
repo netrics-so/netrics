@@ -772,7 +772,9 @@ export function executePreparation(
           dataFail("preparation_field_exists");
         const expression = compileRowExpression(node.expression, input.fields);
         const currencyId =
-          expression.result.currencyField || expression.result.currency
+          expression.result.currencyField ||
+          expression.result.currency ||
+          expression.result.currencyPerRow
             ? node.fieldId.slice(0, 90) + ".currency"
             : undefined;
         const field: DataField = {

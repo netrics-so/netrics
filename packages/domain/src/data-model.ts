@@ -569,7 +569,7 @@ export function missingModelMeasureScope(
 function formulaFields(
   dependencies: ReadonlyArray<readonly [string, DataCell]>,
   nameOf: (id: string) => string,
-  hasCurrency: (cell: DataCell) => boolean,
+  hasCurrency: (ref: string, cell: DataCell) => boolean,
 ): { measures: DataField[]; currencies: DataField[] } {
   const measures: DataField[] = [],
     currencies: DataField[] = [];
@@ -582,7 +582,7 @@ function formulaFields(
       nullable: true,
       ...(result.unit ? { unit: result.unit } : {}),
     };
-    if (hasCurrency(result)) {
+    if (hasCurrency(ref, result)) {
       let currencyId = ref + ".currency";
       while (usedIds.has(currencyId)) currencyId += ".currency";
       usedIds.add(currencyId);
@@ -599,17 +599,59 @@ function formulaFields(
   return { measures, currencies };
 }
 
+/**
+ * Which measures' amounts have a currency, whatever their value (#1011):
+ * an aggregate of a field with a currency field that keeps its unit, a
+ * window over one (not its percent change), a formula whose result has a
+ * currency context (recorded in `formulas` as it is evaluated, after its
+ * dependencies). A measure without a value has no currency in its cell,
+ * but is still an amount of one.
+ */
+function currencyCompanions(
+  model: SemanticModelDefinition,
+  sources: ReadonlyMap<string, Pick<DataTable, "fields">>,
+) {
+  const measures = new Map(model.measures.map((m) => [m.id, m]));
+  const formulas = new Map<string, boolean>();
+  const has = (id: string, depth = 0): boolean => {
+    const m = measures.get(id);
+    if (!m || depth > model.measures.length) return false;
+    if (m.kind === "aggregate") {
+      if (m.aggregate.fieldId === undefined) return false;
+      const field = sources
+        .get(m.datasetId)
+        ?.fields.find((f) => f.id === m.aggregate.fieldId);
+      return (
+        !!field?.currencyField &&
+        !["count", "distinct_count", "any", "all"].includes(m.aggregate.op)
+      );
+    }
+    if (m.kind === "formula") return formulas.get(id) ?? false;
+    if (m.kind === "period_offset" && m.output === "percent_change")
+      return false;
+    return has(m.baseMeasureId, depth + 1);
+  };
+  return { has, formulas };
+}
+type CurrencyCompanions = ReturnType<typeof currencyCompanions>;
+
 /** A formula over its dependencies' cells; currencies become currency fields. */
 function evaluateFormula(
+  id: string,
   expression: DataExpression,
   dependencies: ReadonlyArray<readonly [string, DataCell]>,
   nameOf: (id: string) => string,
   budget: ProcessingBudget,
+  companions: CurrencyCompanions,
 ): DataCell {
+  // An amount without a value has no currency, but it is still an amount
+  // (of any unit, minor units too): it gets a currency field, so IF and
+  // COALESCE over amounts of two measures decide per row (#1011).
   const { measures, currencies } = formulaFields(
     dependencies,
     nameOf,
-    (cell) => !!cell.currency,
+    (ref, cell) =>
+      !!cell.currency || (cell.value === null && companions.has(ref)),
   );
   const row: DataRow = {},
     sources: Record<string, DataCell> = {};
@@ -620,9 +662,14 @@ function evaluateFormula(
     if (currencyField) row[currencyField] = result.currency;
   });
   // The result's error bound lets the caller defer its rounding (#680).
-  return compileRowExpression(expression, [...currencies, ...measures], {
-    traceResult: true,
-  }).evaluate(row, budget, sources);
+  const compiled = compileRowExpression(
+    expression,
+    [...currencies, ...measures],
+    { traceResult: true },
+  );
+  const { currencyField, currency, currencyPerRow } = compiled.result;
+  companions.formulas.set(id, !!(currencyField || currency || currencyPerRow));
+  return compiled.evaluate(row, budget, sources);
 }
 
 /**
@@ -686,7 +733,7 @@ export function formulaMeasureFields(
   return formulaFields(
     cells,
     (id) => names.get(id)!,
-    (cell) => !!cell.currency || cell.unit === "currency",
+    (_ref, cell) => !!cell.currency || cell.unit === "currency",
   ).measures;
 }
 
@@ -702,6 +749,7 @@ export function measureTypeProbe(
   budget = new ProcessingBudget(),
 ): Map<string, DataCell> {
   const measures = new Map(model.measures.map((m) => [m.id, m]));
+  const companions = currencyCompanions(model, sources);
   const cells = new Map<string, DataCell>(),
     visiting = new Set<string>();
   const visit = (id: string): DataCell => {
@@ -726,10 +774,12 @@ export function measureTypeProbe(
       cell = aggregated;
     } else if (m.kind === "formula")
       cell = evaluateFormula(
+        m.id,
         m.expression,
         [...references(m.expression)].map((ref) => [ref, visit(ref)] as const),
         (ref) => measures.get(ref)!.name,
         budget,
+        companions,
       );
     else {
       validateWindowDefinition(m);
@@ -1315,15 +1365,19 @@ export function querySemanticModel(
     query.window === "last"
       ? Math.max(0, orderedGroups.length - offset)
       : offset + limit;
+  const companions = currencyCompanions(model, sources);
   const formulaCell = (
+    id: string,
     expression: DataExpression,
     dependencies: ReadonlyArray<readonly [string, ModelMeasureResult]>,
   ): DataCell =>
     evaluateFormula(
+      id,
       expression,
       dependencies,
       (id) => measures.get(id)!.name,
       budget,
+      companions,
     );
   // Windowed evaluation: each measure at (partition, interval), cached across
   // groups so neighbouring dates and offsets reuse results.
@@ -1403,7 +1457,7 @@ export function querySemanticModel(
         (ref) =>
           [ref, evaluateWindowed(partition, ref, from, to, derived)] as const,
       );
-      cell = computed = formulaCell(m.expression, dependencies);
+      cell = computed = formulaCell(m.id, m.expression, dependencies);
       partial = dependencies.some(([, result]) => result.status !== "ok");
       incomplete = dependencies.some(([, result]) => result.incomplete);
     } else if (m.kind === "rolling") {
@@ -1500,7 +1554,7 @@ export function querySemanticModel(
       const dependencies = [...references(m.expression)].map(
         (ref) => [ref, evaluateUndated(partition, ref)] as const,
       );
-      cell = computed = formulaCell(m.expression, dependencies);
+      cell = computed = formulaCell(m.id, m.expression, dependencies);
       partial = dependencies.some(([, result]) => result.status !== "ok");
     } else {
       typeProbe ??= measureTypeProbe(model, sources, query.measureIds, budget);
@@ -1579,7 +1633,7 @@ export function querySemanticModel(
         const dependencies = [...references(m.expression)].map(
           (ref) => [ref, evaluate(ref)] as const,
         );
-        cell = computed = formulaCell(m.expression, dependencies);
+        cell = computed = formulaCell(m.id, m.expression, dependencies);
         if (dependencies.some(([, result]) => result.status !== "ok"))
           status = "partial";
       }
