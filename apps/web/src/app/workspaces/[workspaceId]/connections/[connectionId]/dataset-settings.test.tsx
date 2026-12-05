@@ -106,6 +106,56 @@ describe("dataset settings (#964)", () => {
   });
 });
 
+describe("removing a turned-off dataset's stored data (#1023)", () => {
+  /** The remove button of one dataset's row, if any. */
+  const removeOf = (html: string, key: string) =>
+    html
+      .split(`data-testid="dataset-${key}"`)[1]!
+      .split("</li>")[0]!
+      .match(/<button[^>]*>([^<]*)<\/button>/)?.[1] ?? null;
+
+  it("offers it for a dataset turned off with stored data, to who may edit", () => {
+    const datasets = [
+      installs,
+      earnings,
+      ratings,
+      { ...earnings, key: "empty", name: "Empty", hasData: false },
+    ];
+    const html = renderI18n(
+      <DatasetSettings
+        workspaceId="w"
+        connectionId="c"
+        datasets={datasets}
+        canUpdate
+      />,
+    );
+    expect(removeOf(html, "earning_rows")).toBe("Remove stored data");
+    for (const key of ["install_rows", "rating_rows", "empty"])
+      expect(removeOf(html, key)).toBeNull();
+    const german = renderI18n(
+      <DatasetSettings
+        workspaceId="w"
+        connectionId="c"
+        datasets={datasets}
+        canUpdate
+      />,
+      "de",
+    );
+    expect(removeOf(german, "earning_rows")).toBe(
+      "Gespeicherte Daten entfernen",
+    );
+    const viewer = renderI18n(
+      <DatasetSettings
+        workspaceId="w"
+        connectionId="c"
+        datasets={datasets}
+        canUpdate={false}
+      />,
+    );
+    expect(removeOf(viewer, "earning_rows")).toBeNull();
+  });
+});
+
 describe("freshness of a stream turned off (#964)", () => {
   it("says not synced instead of a date or a late warning", () => {
     const stream = {

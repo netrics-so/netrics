@@ -151,6 +151,7 @@ import {
   connectionDatasetsResponseSchema,
   type ConnectionDatasetsResponse,
   updateConnectionDatasetsRequestSchema,
+  removeConnectionDatasetDataRequestSchema,
   connectorListResponseSchema,
   connectionsResponseSchema,
   createConnectionRequestSchema,
@@ -1128,6 +1129,20 @@ export function updateConnectionDatasets(
     "PUT",
     `/v1/workspaces/${workspaceId}/connections/${connectionId}/datasets`,
     updateConnectionDatasetsRequestSchema.parse({ disabled }),
+  );
+}
+
+/** Removes the stored data of a dataset turned off (#1023). */
+export function removeConnectionDatasetData(
+  workspaceId: string,
+  connectionId: string,
+  key: string,
+): Promise<ConnectionDatasetsResponse> {
+  return browserSend(
+    connectionDatasetsResponseSchema,
+    "POST",
+    `/v1/workspaces/${workspaceId}/connections/${connectionId}/datasets/remove-data`,
+    removeConnectionDatasetDataRequestSchema.parse({ key }),
   );
 }
 

@@ -794,6 +794,15 @@ export const workspaceEn = {
       impactFailed: "Could not check what reads it. You can still turn it off.",
       confirm: "Turn off",
       cancel: "Cancel",
+      /** Removing a turned-off table's stored data (#1023). */
+      removeData: "Remove stored data",
+      removeTitle: "Remove the stored data of {name}?",
+      removeText:
+        "netrics deletes the data this table stored for this connection now, instead of when retention removes it. This cannot be undone. The preparations, models and widgets below keep reading the table but show no data from it. Turned on again, it reloads its history like a new table.",
+      removeImpactFailed:
+        "Could not check what reads it. You can still remove its data.",
+      removeConfirm: "Remove data",
+      removed: "The stored data of {name} was removed.",
     },
     retention: {
       title: "Data retention",

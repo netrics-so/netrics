@@ -54,6 +54,19 @@ export type UpdateConnectionDatasetsRequest = z.infer<
   typeof updateConnectionDatasetsRequestSchema
 >;
 
+/**
+ * Removes the stored data of a dataset turned off (#1023), instead of
+ * waiting for retention: its rows, and results derived from them. The
+ * dataset stays, so what reads it keeps its binding; turned on again, it
+ * catches up like a new dataset. Refused (409) while the dataset is on.
+ */
+export const removeConnectionDatasetDataRequestSchema = z.strictObject({
+  key: datasetKeySchema,
+});
+export type RemoveConnectionDatasetDataRequest = z.infer<
+  typeof removeConnectionDatasetDataRequestSchema
+>;
+
 /** `?key=a&key=b`: the datasets that would be turned off. */
 export const connectionDatasetImpactQuerySchema = z.strictObject({
   key: z

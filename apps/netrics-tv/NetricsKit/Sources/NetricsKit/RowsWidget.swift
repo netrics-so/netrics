@@ -112,11 +112,13 @@ public struct RowsWidgetData: Codable, Sendable, Equatable {
      * deadline of the data they were read from (ISO 8601); nil without one.
      */
     public var expiresAt: String?
+    /** The source warnings (#1023), e.g. "data_source_not_synced"; empty without. */
+    public var warnings: [String]
 
     public init(
         status: DeviceTileStatus = .ok, sourceHealth: [MeasureSourceHealth]? = nil, columns: [RowsWidgetColumn],
         rows: [RowsWidgetRow], totalRows: Int? = nil, distinct: Bool = false, freshness: WidgetFreshness? = nil,
-        expiresAt: String? = nil
+        expiresAt: String? = nil, warnings: [String] = []
     ) {
         self.status = status
         self.sourceHealth = sourceHealth
@@ -128,10 +130,11 @@ public struct RowsWidgetData: Codable, Sendable, Equatable {
         self.distinct = distinct
         self.freshness = freshness
         self.expiresAt = expiresAt
+        self.warnings = warnings
     }
 
     private enum CodingKeys: String, CodingKey {
-        case status, sourceHealth, columns, rows, totalRows, distinct, freshness, expiresAt
+        case status, sourceHealth, columns, rows, totalRows, distinct, freshness, expiresAt, warnings
     }
 
     /** The retention deadline as a date; nil without one or when it is unreadable. */
@@ -169,7 +172,7 @@ public struct RowsWidgetData: Codable, Sendable, Equatable {
             status: c.lenient(DeviceTileStatus.self, .status) ?? .ok, sourceHealth: health.isEmpty ? nil : health,
             columns: columns, rows: rows, totalRows: c.lenient(Int.self, .totalRows).map { max(0, $0) },
             distinct: c.lenient(Bool.self, .distinct) ?? false, freshness: c.lenient(WidgetFreshness.self, .freshness),
-            expiresAt: c.lenient(String.self, .expiresAt))
+            expiresAt: c.lenient(String.self, .expiresAt), warnings: c.lossyArray(String.self, .warnings))
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -182,6 +185,7 @@ public struct RowsWidgetData: Codable, Sendable, Equatable {
         try c.encode(distinct, forKey: .distinct)
         try c.encodeIfPresent(freshness, forKey: .freshness)
         try c.encodeIfPresent(expiresAt, forKey: .expiresAt)
+        if !warnings.isEmpty { try c.encode(warnings, forKey: .warnings) }
     }
 }
 
@@ -291,6 +295,13 @@ extension RowsWidgetData {
             && viewerSourceNotices(language: language).isEmpty
     }
 
+    /// "Not synced. Showing earlier data." for rows read from a source
+    /// turned off on its connection (#1023), as a measure tile; nil without
+    /// the warning or when the query failed.
+    public func notSyncedLine(language: ScreenLanguage) -> String? {
+        status == .outage ? nil : MeasureWidgetData.notSyncedLine(warnings, language: language)
+    }
+
     /// "2 sources have problems": the source notices in one line, for a tile
     /// they do not fit (the scroll card and the detail sheet list them all).
     public func sourceSummary(language: ScreenLanguage) -> String? {
@@ -310,6 +321,7 @@ extension RowsWidgetData {
     ) -> [String?] {
         var lines: [String?] = []
         if showsStaleLine(now: now, language: language) { lines.append(KitStrings.text(.measureStale, language)) }
+        if let line = notSyncedLine(language: language) { lines.append(line) }
         if showsFreshnessLine(now: now, language: language) {
             if let warning = freshnessLines(now: now, language: language).warning {
                 lines.append("⚠ \(warning)")

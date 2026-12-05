@@ -330,6 +330,7 @@ export {
   listRecentSyncRuns,
   resetConnectionAuth,
   setConnectionDisabledDatasets,
+  removeConnectionDatasetData,
   setConnectionPollInterval,
   updateConnection,
 } from "./connections.js";

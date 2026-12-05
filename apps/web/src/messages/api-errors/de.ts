@@ -219,6 +219,8 @@ export const apiErrorsDe: Catalog<typeof apiErrorsEn> = {
       "Diese Datentabelle wird immer synchronisiert.",
     connection_datasets_empty:
       "Mindestens eine Datentabelle bleibt eingeschaltet, sonst würde die Verbindung nichts synchronisieren.",
+    connection_dataset_enabled:
+      "Schalte diese Datentabelle aus, bevor du ihre gespeicherten Daten entfernst.",
     custom_api_update_blocked: "Kläre zuerst, was die Aktualisierung braucht.",
     custom_api_update_none: "Diese Verbindung nutzt schon die neueste Version.",
     custom_api_import_invalid:

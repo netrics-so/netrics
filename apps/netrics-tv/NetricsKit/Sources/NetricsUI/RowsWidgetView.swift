@@ -78,6 +78,9 @@ struct RowsWidgetView: View {
                 Text(KitStrings.text(.measureStale, env.language))
                     .font(font(24)).foregroundStyle(env.colors.warning).modifier(footer())
             }
+            if let notSynced = data.notSyncedLine(language: env.language) {
+                Text(verbatim: notSynced).font(font(24)).foregroundStyle(env.colors.warning).modifier(footer())
+            }
             freshness
             if let summary = fit.sourceSummary {
                 // The notices do not fit the tile: one line; the scroll card

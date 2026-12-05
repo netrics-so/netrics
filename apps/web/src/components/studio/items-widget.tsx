@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import type {
-  DashboardWidget,
-  ItemsWidgetData,
-  ItemsWidgetOptions,
+import {
+  SOURCE_NOT_SYNCED_WARNING,
+  type DashboardWidget,
+  type ItemsWidgetData,
+  type ItemsWidgetOptions,
 } from "@netrics/contracts";
 import {
   formatDataDate,
@@ -261,8 +262,12 @@ export function ItemsWidgetView(props: {
   /** The query's error code (editor surfaces name it). */
   error?: string | null;
   loading?: boolean;
+  /** The data's source warnings (#1023): "not synced" is shown. */
+  warnings?: readonly string[] | undefined;
 }) {
   const t = useT("screen.items");
+  const dataText = useT("data");
+  const viewer = props.audience === "viewer";
   const locale = useLocale();
   const viewerZone = useViewerTimeZone();
   const timeZone = props.timeZone ?? viewerZone;
@@ -342,8 +347,16 @@ export function ItemsWidgetView(props: {
           {props.loading ? "…" : t("empty")}
         </p>
       )}
-      {props.error && props.audience !== "viewer" ? (
+      {props.error && !viewer ? (
         <WidgetNotice size={sizes.cell}>{t("unavailable")}</WidgetNotice>
+      ) : !props.error &&
+        props.warnings?.includes(SOURCE_NOT_SYNCED_WARNING) ? (
+        // A source turned off on its connection (#1023): earlier items.
+        <WidgetNotice size={sizes.cell}>
+          {dataText(
+            viewer ? "dashboard.viewer.notSynced" : "dashboard.notSynced",
+          )}
+        </WidgetNotice>
       ) : null}
     </article>
   );
@@ -457,6 +470,7 @@ export function LiveItemsWidget({
       fontScale={env.fontScale}
       audience={env.audience ?? "editor"}
       error={data?.error ?? null}
+      warnings={data?.warnings}
       loading={loading}
     />
   );

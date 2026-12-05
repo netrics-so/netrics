@@ -18,9 +18,12 @@ import { ownerUrl } from "./support/store-template.ts";
 // API connection with two streams; a member turns one off on the
 // connection's page, sees the dashboard that reads it in the confirmation,
 // and confirms. The next sync does not fetch it, and the dashboard's tile
-// still shows its stored rows with a "not synced" note. Turned on again,
-// the note goes. Syncs run in this process (the journeys' API has no
-// worker) against the local fixture server.
+// and rows widget still show its stored rows with a "not synced" note
+// (#1023: beyond a measure tile). The member then removes the stream's
+// stored data, after a confirmation naming the dashboard (#1023). Turned
+// on again, it syncs like a new stream and the note goes. Syncs run in
+// this process (the journeys' API has no worker) against the local
+// fixture server.
 
 const datasetsText = (locale: Locale) =>
   ((locale === "de" ? workspaceDe : workspaceEn) as typeof workspaceEn)
@@ -177,15 +180,33 @@ test("a member turns a stream off and on, and widgets on it say it is not synced
             },
             options: { view: "value", limit: 20 },
           },
+          {
+            type: "rows",
+            x: 6,
+            y: 0,
+            w: 6,
+            h: 4,
+            title: "Item names",
+            binding: {
+              source: { table: { ref: itemsId } },
+              columns: [{ id: "name" }],
+              sort: { columnId: "name", direction: "asc" },
+              limit: 5,
+            },
+            options: {},
+          },
         ],
       },
     ],
   })) as { dashboard: { id: string } };
   const dashboardUrl = `/workspaces/${workspaceId}/dashboards/${dashboard.dashboard.id}`;
-  const tile = page.locator("article.sw-measure");
+  const tile = page.locator("article.sw-measure:not(.sw-rows)");
+  const rows = page.locator("article.sw-rows");
   await page.goto(dashboardUrl);
   await expect(tile.locator(".sw-measure-value")).toHaveText("25");
   await expect(tile.getByText(tiles.notSynced)).toHaveCount(0);
+  await expect(rows.locator("tbody tr").first()).toBeVisible();
+  await expect(rows.getByText(tiles.notSynced)).toHaveCount(0);
 
   // ── Turn the stream off: the confirmation names the dashboard ─────────
   const connectionUrl = `/workspaces/${workspaceId}/connections/${connectionId}`;
@@ -227,12 +248,38 @@ test("a member turns a stream off and on, and widgets on it say it is not synced
     statsBefore,
   );
 
-  // ── The tile keeps its stored rows and says they are not synced ───────
+  // ── The tile and the rows keep their stored rows, "not synced" ──────
   await page.goto(dashboardUrl);
   await expect(tile.locator(".sw-measure-value")).toHaveText("25");
   await expect(tile.getByText(tiles.notSynced)).toBeVisible();
+  await expect(rows.locator("tbody tr").first()).toBeVisible();
+  await expect(rows.getByText(tiles.notSynced)).toBeVisible();
 
-  // ── On again: the note goes, and the next sync reads it ──────────────
+  // ── Remove its stored data: the confirmation names the dashboard ──────
+  await page.goto(connectionUrl);
+  const itemsRow = card.getByTestId("dataset-items");
+  await itemsRow.getByRole("button", { name: t.removeData }).click();
+  const removeDialog = page.getByRole("dialog", {
+    name: formatMessage(locale, t.removeTitle, { name: "Items" }),
+  });
+  await expect(removeDialog.getByText("Stream board")).toBeVisible();
+  await removeDialog.getByRole("button", { name: t.cancel }).click();
+  await expect(removeDialog).toHaveCount(0);
+  expect(await generations(connectionId, "items")).toBe(itemsBefore);
+  await itemsRow.getByRole("button", { name: t.removeData }).click();
+  await expect(removeDialog.getByText("Stream board")).toBeVisible();
+  await removeDialog.getByRole("button", { name: t.removeConfirm }).click();
+  await expect(card.getByRole("status")).toHaveText(
+    formatMessage(locale, t.removed, { name: "Items" }),
+  );
+  await expect(itemsRow).toContainText(t.off);
+  await expect(itemsRow).not.toContainText(t.offWithData);
+  await expect(
+    itemsRow.getByRole("button", { name: t.removeData }),
+  ).toHaveCount(0);
+  expect(await generations(connectionId, "items")).toBe(0);
+
+  // ── On again: a new stream, read by the next sync; the note goes ─────
   await page.goto(connectionUrl);
   await card.getByRole("switch", { name: "Items" }).click();
   await expect(card.getByRole("status")).toHaveText(
@@ -240,8 +287,10 @@ test("a member turns a stream off and on, and widgets on it say it is not synced
   );
   await expect(card.getByRole("switch", { name: "Items" })).toBeChecked();
   await runCustomApiSync(workspaceId, connectionId);
-  expect(await generations(connectionId, "items")).toBeGreaterThan(itemsBefore);
+  expect(await generations(connectionId, "items")).toBeGreaterThan(0);
   await page.goto(dashboardUrl);
   await expect(tile.locator(".sw-measure-value")).toHaveText("25");
   await expect(tile.getByText(tiles.notSynced)).toHaveCount(0);
+  await expect(rows.locator("tbody tr").first()).toBeVisible();
+  await expect(rows.getByText(tiles.notSynced)).toHaveCount(0);
 });

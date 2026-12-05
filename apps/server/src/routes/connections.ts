@@ -39,6 +39,7 @@ import {
   updateConnectionRequestSchema,
   updateConnectionRetentionRequestSchema,
   updateConnectionDatasetsRequestSchema,
+  removeConnectionDatasetDataRequestSchema,
   projectFilterQuerySchema,
 } from "@netrics/contracts";
 import type {
@@ -557,6 +558,45 @@ export function registerConnectionRoutes(
           );
           if (!value) return;
           return connectionDatasetsResponseSchema.parse({ datasets: value });
+        },
+      );
+
+      // Removing a turned-off dataset's stored data (#1023), behind the
+      // settings' confirmation, instead of waiting for retention.
+      scope.post(
+        "/workspaces/:workspaceId/connections/:connectionId/datasets/remove-data",
+        {
+          schema: routeSchema({
+            summary: "Remove the stored data of a dataset turned off",
+            tags: ["connections"],
+            body: removeConnectionDatasetDataRequestSchema,
+            response: connectionDatasetsResponseSchema,
+            errors: [400, 403, 404, 409],
+          }),
+        },
+        async (request, reply) => {
+          const access = await resolveAccess(deps.db, request, reply);
+          if (!access) return;
+          if (!can(access.role, "connections:update"))
+            return sendError(reply, 403, "forbidden");
+          const params = connectionParamsSchema.safeParse(request.params);
+          if (!params.success)
+            return sendError(reply, 404, "connection_not_found");
+          const body = parseBody(
+            removeConnectionDatasetDataRequestSchema,
+            request,
+            reply,
+          );
+          if (!body) return;
+          const result = await datasets.removeData(
+            access,
+            params.data.connectionId,
+            body.key,
+          );
+          if (!result.ok) return sendError(reply, result.status, result.error);
+          return connectionDatasetsResponseSchema.parse({
+            datasets: result.value,
+          });
         },
       );
 

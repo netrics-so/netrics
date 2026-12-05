@@ -35,7 +35,7 @@ import {
   type FreshnessReader,
   type WidgetFreshnessResult,
 } from "./freshness.js";
-import { modelSourceDatasets } from "./model-sources.js";
+import { modelSourceDatasets, widgetSourceWarnings } from "./model-sources.js";
 
 /** Item titles and subtitles are cut to this many characters, with "…". */
 export const ITEMS_TEXT_MAX = 200;
@@ -241,6 +241,7 @@ export async function queryDashboardItems(
         error: null,
         exclusions,
         ...(fresh.freshness ? { freshness: fresh.freshness } : {}),
+        ...widgetSourceWarnings([result]),
       };
     });
   } catch (error) {

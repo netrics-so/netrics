@@ -12,6 +12,8 @@ import {
 import {
   findConnection,
   insertAuditEvent,
+  lockWorkspaceIngestion,
+  removeConnectionDatasetData,
   schema,
   setConnectionDisabledDatasets,
   withWorkspace,
@@ -128,6 +130,10 @@ export interface ConnectionDatasetsServiceDeps {
 }
 
 type DatasetsResult = Result<ConnectionDataset[]>;
+/** Removing a dataset's data is refused (409) while it is on (#1023). */
+type RemoveDataResult =
+  | DatasetsResult
+  | { ok: false; status: 409; error: "connection_dataset_enabled" };
 
 export function createConnectionDatasetsService(
   deps: ConnectionDatasetsServiceDeps,
@@ -235,6 +241,96 @@ export function createConnectionDatasetsService(
             value: presentConnectionDatasets(
               manifest,
               next,
+              await storedDatasets(tx, actor.workspaceId, connectionId),
+            ),
+          };
+        },
+      );
+    },
+
+    /**
+     * Removes the stored data of a dataset turned off (#1023): its rows,
+     * the reports staged for it and results derived from them, at once
+     * instead of by retention. The dataset stays; turned on again, it
+     * catches up like a new one. Refused while it is on.
+     */
+    removeData(
+      actor: Actor,
+      connectionId: string,
+      key: string,
+    ): Promise<RemoveDataResult> {
+      return withWorkspace(
+        deps.db,
+        { workspaceId: actor.workspaceId, userId: actor.callerId },
+        async (tx): Promise<RemoveDataResult> => {
+          // As connection retention: the workspace's ingestion lock, then
+          // the connection row, so no page of the dataset is ingested
+          // while its data goes, and the switch cannot turn on meanwhile.
+          await lockWorkspaceIngestion(tx, actor.workspaceId);
+          await tx
+            .select({ id: schema.connections.id })
+            .from(schema.connections)
+            .where(
+              and(
+                eq(schema.connections.workspaceId, actor.workspaceId),
+                eq(schema.connections.id, connectionId),
+              ),
+            )
+            .for("update");
+          const connection = await findConnection(
+            tx,
+            actor.workspaceId,
+            connectionId,
+          );
+          if (!connection)
+            return { ok: false, status: 404, error: "connection_not_found" };
+          const manifest = manifestOf(connection);
+          if (!manifest?.datasets?.some((dataset) => dataset.key === key))
+            return {
+              ok: false,
+              status: 400,
+              error: "connection_dataset_unknown",
+            };
+          const disabled = connection.row.disabledDatasets;
+          // What the worker takes as turned off (an optional dataset only).
+          if (!datasetSelection(manifest, disabled).off.includes(key))
+            return {
+              ok: false,
+              status: 409,
+              error: "connection_dataset_enabled",
+            };
+          const stored = await storedDatasets(
+            tx,
+            actor.workspaceId,
+            connectionId,
+          );
+          const removed = await removeConnectionDatasetData(tx, {
+            workspaceId: actor.workspaceId,
+            connectionId,
+            key,
+          });
+          if (!removed)
+            return {
+              ok: false,
+              status: 409,
+              error: "connection_dataset_enabled",
+            };
+          await insertAuditEvent(tx, {
+            workspaceId: actor.workspaceId,
+            actorUserId: actor.callerId,
+            action: "connection.dataset_data_removed",
+            target: connectionId,
+            metadata: {
+              connectorId: connection.row.connectorId,
+              key,
+              hadData: stored.get(key)?.hasData ?? false,
+            },
+          });
+          return {
+            ok: true,
+            value: presentConnectionDatasets(
+              manifest,
+              disabled,
               await storedDatasets(tx, actor.workspaceId, connectionId),
             ),
           };

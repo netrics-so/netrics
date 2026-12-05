@@ -2,10 +2,11 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
-import type {
-  DashboardWidget,
-  RowsWidgetData,
-  WidgetFreshness,
+import {
+  SOURCE_NOT_SYNCED_WARNING,
+  type DashboardWidget,
+  type RowsWidgetData,
+  type WidgetFreshness,
 } from "@netrics/contracts";
 import {
   MEASURE_TABLE_METRICS,
@@ -49,7 +50,13 @@ export type RowsWidget = Extract<DashboardWidget, { type: "rows" }>;
 /** What a rows widget shows: the dashboard's data or a payload's. */
 export type RowsViewData = Pick<
   RowsWidgetData,
-  "status" | "columns" | "rows" | "totalRows" | "distinct" | "sourceHealth"
+  | "status"
+  | "columns"
+  | "rows"
+  | "totalRows"
+  | "distinct"
+  | "sourceHealth"
+  | "warnings"
 > & {
   error?: string | null;
   exclusions?: RowsWidgetData["exclusions"];
@@ -137,9 +144,15 @@ export function RowsWidgetView({
     freshness && !sourceLines && !placement && !freshness.warning
       ? (freshness.named ?? freshness.parts)
       : null;
-  const notices = stale
-    ? [t(viewer ? "dashboard.viewer.stale" : "dashboard.staleModel")]
-    : [];
+  const notices = [
+    ...(stale
+      ? [t(viewer ? "dashboard.viewer.stale" : "dashboard.staleModel")]
+      : []),
+    // A source turned off on its connection (#1023), as a measure widget.
+    ...(!failed && data?.warnings?.includes(SOURCE_NOT_SYNCED_WARNING)
+      ? [t(viewer ? "dashboard.viewer.notSynced" : "dashboard.notSynced")]
+      : []),
+  ];
   const sourceNotices = sourceHealthNotices(data?.sourceHealth, viewer, t);
   const distinct = Boolean(!failed && data?.distinct && rows.length > 0);
   // The lines under the rows, in the order they render: the rows give way

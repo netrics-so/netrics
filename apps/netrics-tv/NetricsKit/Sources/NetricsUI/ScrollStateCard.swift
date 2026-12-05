@@ -57,6 +57,10 @@ struct ScrollStateCard: View {
                 }
                 .padding(.top, env.pt(12))
             }
+            if let notSynced = data.notSyncedLine(language: language) {
+                // A source turned off on its connection (#1023).
+                ScrollMutedLine(text: "⚠ " + notSynced, env: env)
+            }
             if plan.stale {
                 ScrollBottomLine(
                     notice: KitStrings.text(.stateStale, language), stale: true,

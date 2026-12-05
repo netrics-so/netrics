@@ -141,6 +141,7 @@ export function DeviceScrollWidget({
             placement={SCROLL_ITEMS_PLACEMENT}
             showHeader={false}
             fontScale={env.fontScale}
+            warnings={widget.data.warnings}
             audience="viewer"
           />
         </div>
@@ -160,6 +161,7 @@ export function DeviceScrollWidget({
             grow
             showHeader={false}
             fontScale={env.fontScale}
+            warnings={widget.data.warnings}
             audience="viewer"
           />
         </div>

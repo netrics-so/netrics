@@ -573,6 +573,25 @@ export async function setConnectionDisabledDatasets(
 }
 
 /**
+ * Removes the stored data of a dataset turned off on the connection
+ * (#1023, remove_connection_dataset_data): its generations, records,
+ * refreshes and staged reports, and the workspace's derived results. The
+ * dataset stays, no longer published: turned on again, it catches up as a
+ * new dataset. False when the connection is not in the workspace or the
+ * dataset is not turned off. Take lockWorkspaceIngestion first, so no page
+ * of it is ingested meanwhile.
+ */
+export async function removeConnectionDatasetData(
+  tx: Transaction,
+  input: { workspaceId: string; connectionId: string; key: string },
+): Promise<boolean> {
+  const [removed] = await tx.execute<{ removed: boolean }>(
+    sql`select remove_connection_dataset_data(${input.workspaceId}::uuid, ${input.connectionId}::uuid, ${input.key}) as removed`,
+  );
+  return removed?.removed === true;
+}
+
+/**
  * Deletes the connection (state, observations and sync runs cascade). Its
  * pending jobs are cancelled first so no worker claims work for it; the app
  * role cannot delete jobs, and they stay as detached history (migration

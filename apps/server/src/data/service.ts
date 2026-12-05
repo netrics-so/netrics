@@ -4208,6 +4208,12 @@ export async function queryDataModel(
           (source) =>
             source.kind !== "prepared" || source.generationId !== null,
         ) &&
+        // A source turned off before its first rows reads as empty with no
+        // generation to pin (#1023): turned on and populated before a later
+        // page, that page would read the new rows. Declined instead.
+        [...execution.loader.notSynced].every(
+          (id) => execution.loader.generations[id] !== undefined,
+        ) &&
         policy.querySnapshotSeconds !== 0
       ) {
         const generations = snapshotGenerations(execution.loader);

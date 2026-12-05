@@ -153,6 +153,14 @@ struct StateWidgetView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
+            if let notSynced = data.notSyncedLine(language: env.language) {
+                // A source turned off on its connection (#1023): earlier states.
+                Text(verbatim: "⚠ " + notSynced)
+                    .font(env.font(layout.sizes.age))
+                    .foregroundStyle(env.colors.warning)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
             if let footer {
                 Text(footer.text)
                     .font(env.font(layout.sizes.footer).monospacedDigit())

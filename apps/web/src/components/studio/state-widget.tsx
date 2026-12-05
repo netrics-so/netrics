@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import type {
-  DashboardWidget,
-  StateWidgetData,
-  StateWidgetOptions,
-  WidgetFreshness,
+import {
+  SOURCE_NOT_SYNCED_WARNING,
+  type DashboardWidget,
+  type StateWidgetData,
+  type StateWidgetOptions,
+  type WidgetFreshness,
 } from "@netrics/contracts";
 import {
   estimateTextWidth,
@@ -134,6 +135,8 @@ export interface StateWidgetViewProps {
   loading?: boolean;
   /** Scroll view: as tall as the rows it lists, nothing cut (ADR 0019 §15). */
   grow?: boolean;
+  /** The data's source warnings (#1023): "not synced" is shown. */
+  warnings?: readonly string[] | undefined;
 }
 
 /**
@@ -190,6 +193,7 @@ const LOWER = {
 
 export function StateWidgetView(input: StateWidgetViewProps) {
   const t = useT("screen.state");
+  const dataText = useT("data");
   const words = useStateWords();
   const locale = useLocale();
   const now = useNow().getTime();
@@ -233,6 +237,15 @@ export function StateWidgetView(input: StateWidgetViewProps) {
     </WidgetNotice>
   ) : props.error && props.audience !== "viewer" ? (
     <WidgetNotice size={layout.sizes.cell}>{t("unavailable")}</WidgetNotice>
+  ) : !props.error && props.warnings?.includes(SOURCE_NOT_SYNCED_WARNING) ? (
+    // A source turned off on its connection (#1023): earlier states.
+    <WidgetNotice size={layout.sizes.cell}>
+      {dataText(
+        props.audience === "viewer"
+          ? "dashboard.viewer.notSynced"
+          : "dashboard.notSynced",
+      )}
+    </WidgetNotice>
   ) : null;
   const staleClass = stale ? " sw-stale" : "";
   /** "All 5 up", "2 of 5 down" ("Alle 5 online", "2 von 5 offline"). */
@@ -591,6 +604,7 @@ export function LiveStateWidget({
       audience={env.audience ?? "editor"}
       freshness={data?.freshness ?? null}
       error={data?.error ?? null}
+      warnings={data?.warnings}
       loading={loading}
     />
   );

@@ -470,6 +470,18 @@ export const dashboardWidgetDataSchema = z.object({
    */
   totals: z.array(modelMeasureCellSchema).max(20).optional(),
 });
+/**
+ * The source warnings of the query a widget's rows, items or states come
+ * from (#1023), as a measure result's `warnings` names them:
+ * `data_source_not_synced` (SOURCE_NOT_SYNCED_WARNING) when it reads a
+ * dataset turned off on its connection, whose rows stop at the day it was
+ * turned off. Absent: none. Clients show the codes they know and ignore
+ * the others.
+ */
+export const widgetSourceWarningsSchema = z
+  .array(z.string().max(100))
+  .max(10)
+  .optional();
 export const itemsWidgetDataSchema = z.object({
   widgetId: z.uuid(),
   status: z.enum(["ok", "no_data"]),
@@ -479,6 +491,7 @@ export const itemsWidgetDataSchema = z.object({
   exclusions: z.array(dashboardFilterExclusionSchema),
   /** ADR 0025: through the model's sources; absent without freshness. */
   freshness: widgetFreshnessSchema.optional(),
+  warnings: widgetSourceWarningsSchema,
 });
 export type ItemsWidgetData = z.infer<typeof itemsWidgetDataSchema>;
 /** Matching items per state (`serviceStateCounts`); `rolledBack` counts
@@ -519,6 +532,7 @@ export const stateWidgetDataSchema = z.object({
   exclusions: z.array(dashboardFilterExclusionSchema),
   /** ADR 0025: through the model's sources; absent without freshness. */
   freshness: widgetFreshnessSchema.optional(),
+  warnings: widgetSourceWarningsSchema,
 });
 export type StateWidgetData = z.infer<typeof stateWidgetDataSchema>;
 /**
@@ -675,6 +689,7 @@ export const rowsWidgetDataSchema = z.object({
    * result's `expiresAt`. Absent: none.
    */
   expiresAt: z.iso.datetime().optional(),
+  warnings: widgetSourceWarningsSchema,
 });
 export type RowsWidgetData = z.infer<typeof rowsWidgetDataSchema>;
 export const dashboardDataResponseSchema = z.object({

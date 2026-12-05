@@ -13,6 +13,7 @@ import { ImpactList } from "@/components/data/publish-impact-dialog";
 import {
   apiErrorMessage,
   connectionDatasetImpact,
+  removeConnectionDatasetData,
   updateConnectionDatasets,
 } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -43,7 +44,8 @@ function asDataImpact(
  * Which datasets a connection syncs (#964): a switch per optional dataset
  * (every stream of a custom API). Turning one off first shows what reads
  * it; turning one on again applies at once and reloads its history after
- * the next sync.
+ * the next sync. A dataset turned off with stored data can have that data
+ * removed at once (#1023), after a confirmation that shows what reads it.
  */
 export function DatasetSettings({
   workspaceId,
@@ -62,6 +64,8 @@ export function DatasetSettings({
   const [confirming, setConfirming] = useState<{
     dataset: ConnectionDataset;
     impact: DataImpact | "loading" | "failed";
+    /** Turning it off, or removing its stored data (#1023). */
+    action: "off" | "remove";
   } | null>(null);
 
   const disabledKeys = (list: ConnectionDataset[]) =>
@@ -88,26 +92,51 @@ export function DatasetSettings({
     }
   }
 
+  async function removeData(dataset: ConnectionDataset) {
+    setError(null);
+    setNotice(null);
+    setPending(true);
+    try {
+      const saved = await removeConnectionDatasetData(
+        workspaceId,
+        connectionId,
+        dataset.key,
+      );
+      setDatasets(saved.datasets);
+      setNotice(t("removed", { name: dataset.name }));
+      router.refresh();
+    } catch (cause) {
+      setError(apiErrorMessage(cause, locale));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  /** Asks first, with what reads the dataset. */
+  function confirm(dataset: ConnectionDataset, action: "off" | "remove") {
+    setConfirming({ dataset, impact: "loading", action });
+    connectionDatasetImpact(workspaceId, connectionId, [dataset.key]).then(
+      (impact) =>
+        setConfirming((current) =>
+          current?.dataset.key === dataset.key && current.action === action
+            ? { ...current, impact: asDataImpact(impact, connectionId) }
+            : current,
+        ),
+      () =>
+        setConfirming((current) =>
+          current?.dataset.key === dataset.key && current.action === action
+            ? { ...current, impact: "failed" }
+            : current,
+        ),
+    );
+  }
+
   function toggle(dataset: ConnectionDataset, enabled: boolean) {
     if (enabled) {
       void save(dataset, true);
       return;
     }
-    setConfirming({ dataset, impact: "loading" });
-    connectionDatasetImpact(workspaceId, connectionId, [dataset.key]).then(
-      (impact) =>
-        setConfirming((current) =>
-          current?.dataset.key === dataset.key
-            ? { dataset, impact: asDataImpact(impact, connectionId) }
-            : current,
-        ),
-      () =>
-        setConfirming((current) =>
-          current?.dataset.key === dataset.key
-            ? { dataset, impact: "failed" }
-            : current,
-        ),
-    );
+    confirm(dataset, "off");
   }
 
   const onCount = datasets.filter((d) => d.enabled).length;
@@ -144,6 +173,19 @@ export function DatasetSettings({
                       ? t("offWithData")
                       : t("off")}
               </span>
+              {canUpdate && !dataset.enabled && dataset.hasData ? (
+                <>
+                  {" "}
+                  <button
+                    type="button"
+                    className="link-button"
+                    disabled={pending}
+                    onClick={() => confirm(dataset, "remove")}
+                  >
+                    {t("removeData")}
+                  </button>
+                </>
+              ) : null}
             </li>
           );
         })}
@@ -160,13 +202,16 @@ export function DatasetSettings({
         </div>
       ) : null}
       {confirming ? (
-        <TurnOffDialog
+        <ConfirmDialog
           name={confirming.dataset.name}
           impact={confirming.impact}
+          action={confirming.action}
           onConfirm={() => {
-            const { dataset } = confirming;
+            const { dataset, action } = confirming;
             setConfirming(null);
-            void save(dataset, false);
+            void (action === "remove"
+              ? removeData(dataset)
+              : save(dataset, false));
           }}
           onCancel={() => setConfirming(null)}
         />
@@ -176,20 +221,24 @@ export function DatasetSettings({
 }
 
 /**
- * Asks before a dataset is turned off, with what reads it. Never blocks:
- * Turn off stays enabled while the list loads and when it failed.
+ * Asks before a dataset is turned off, or its stored data removed
+ * (#1023), with what reads it. Never blocks: the action stays enabled
+ * while the list loads and when it failed.
  */
-function TurnOffDialog({
+function ConfirmDialog({
   name,
   impact,
+  action,
   onConfirm,
   onCancel,
 }: {
   name: string;
   impact: DataImpact | "loading" | "failed";
+  action: "off" | "remove";
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const remove = action === "remove";
   const t = useT("connections.datasets");
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -207,22 +256,28 @@ function TurnOffDialog({
         onCancel();
       }}
     >
-      <h2 id={titleId}>{t("confirmTitle", { name })}</h2>
-      <p>{t("confirmText")}</p>
+      <h2 id={titleId}>
+        {t(remove ? "removeTitle" : "confirmTitle", { name })}
+      </h2>
+      <p>{t(remove ? "removeText" : "confirmText")}</p>
       {impact === "loading" ? (
         <p role="status" className="muted">
           {t("impactLoading")}
         </p>
       ) : impact === "failed" ? (
         <p role="alert" className="notice">
-          {t("impactFailed")}
+          {t(remove ? "removeImpactFailed" : "impactFailed")}
         </p>
       ) : (
         <ImpactList impact={impact} changedWidgetIds={new Set()} />
       )}
       <div className="actions">
-        <button type="button" className="primary" onClick={onConfirm}>
-          {t("confirm")}
+        <button
+          type="button"
+          className={remove ? "danger" : "primary"}
+          onClick={onConfirm}
+        >
+          {t(remove ? "removeConfirm" : "confirm")}
         </button>
         <button type="button" onClick={onCancel}>
           {t("cancel")}

@@ -100,14 +100,20 @@ public struct ItemsWidgetData: Codable, Sendable, Equatable {
     public var items: [ItemsWidgetItem]
     /** ADR 0025; nil without freshness. */
     public var freshness: WidgetFreshness?
+    /** The source warnings (#1023), e.g. "data_source_not_synced"; empty without. */
+    public var warnings: [String]
 
-    public init(status: DeviceTileStatus = .ok, items: [ItemsWidgetItem], freshness: WidgetFreshness? = nil) {
+    public init(
+        status: DeviceTileStatus = .ok, items: [ItemsWidgetItem], freshness: WidgetFreshness? = nil,
+        warnings: [String] = []
+    ) {
         self.status = status
         self.items = items
         self.freshness = freshness
+        self.warnings = warnings
     }
 
-    private enum CodingKeys: String, CodingKey { case status, items, freshness }
+    private enum CodingKeys: String, CodingKey { case status, items, freshness, warnings }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -115,6 +121,12 @@ public struct ItemsWidgetData: Codable, Sendable, Equatable {
         // A damaged item is dropped, not the widget.
         items = Array(try c.decode(LossyArray<ItemsWidgetItem>.self, forKey: .items).elements.prefix(Self.maxItems))
         freshness = c.lenient(WidgetFreshness.self, .freshness)
+        warnings = c.lossyArray(String.self, .warnings)
+    }
+
+    /// "Not synced. Showing earlier data." for a source turned off (#1023).
+    public func notSyncedLine(language: ScreenLanguage) -> String? {
+        MeasureWidgetData.notSyncedLine(warnings, language: language)
     }
 
     /** The same data with every image id the payload does not list set to nil (a placeholder). */

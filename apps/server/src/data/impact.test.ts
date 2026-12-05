@@ -693,3 +693,89 @@ describe("collectSourceDatasetImpact through pinned versions (#964 review)", () 
     });
   });
 });
+
+describe("collectSourceDatasetImpact resolves pinned consumers by their version (#1023)", () => {
+  const S = "00000000-0000-4000-8000-0000000000c1";
+  const W6 = "00000000-0000-4000-8000-000000000036";
+  const W7 = "00000000-0000-4000-8000-000000000037";
+  // P's current graph reads S; its version 1 did not, its version 2 did.
+  // Q's published version, model M2's release and widget W6 pin P@1;
+  // widget W7 pins P@2.
+  const graphOf = (): ImpactGraph => ({
+    ...graph,
+    preparations: [
+      {
+        id: P,
+        name: "Raw sales",
+        draftReads: [],
+        publishedReads: [],
+        sourceReads: [S],
+      },
+      {
+        id: Q,
+        name: "Clean sales",
+        draftReads: [],
+        publishedReads: [P],
+        publishedPins: { [P]: 1 },
+      },
+      { id: R, name: "Unrelated", draftReads: [], publishedReads: [] },
+    ],
+    models: graph.models.map((model): ImpactGraph["models"][number] =>
+      model.id === M1
+        ? {
+            ...model,
+            draft: definition(["source:x"], [orders] as never),
+            released: definition(["source:x"], [orders] as never),
+            releasePins: {},
+          }
+        : { ...model, releasePins: { [P]: 1 } },
+    ),
+    filterModels: [],
+    tableWidgets: [
+      {
+        id: W6,
+        dashboardId: D2,
+        type: "measure",
+        title: "Pinned to 1",
+        table: `prepared:${P}:out`,
+        pinned: true,
+        pinnedVersions: { [P]: 1 },
+      },
+      {
+        id: W7,
+        dashboardId: D1,
+        type: "measure",
+        title: "Pinned to 2",
+        table: `prepared:${P}:out`,
+        pinned: true,
+        pinnedVersions: { [P]: 2 },
+      },
+    ],
+    versionSourceReads: { [`${P}@1`]: [], [`${P}@2`]: [S] },
+  });
+
+  it("lists no consumer pinned to a version that never read the dataset", () => {
+    const impact = collectSourceDatasetImpact(graphOf(), [S]);
+    expect(impact.preparations.map((p) => p.id)).toEqual([P]);
+    expect(impact.models).toEqual([]);
+    expect(
+      impact.dashboards.map((d) => [d.id, d.widgets.map((w) => w.id)]),
+    ).toEqual([[D1, [W7]]]);
+    expect(impact.screens.map((s) => s.id)).toEqual([LOBBY]);
+  });
+
+  it("lists them once their version read it", () => {
+    const later = graphOf();
+    later.versionSourceReads = { [`${P}@1`]: [S], [`${P}@2`]: [S] };
+    const impact = collectSourceDatasetImpact(later, [S]);
+    expect(impact.preparations.map((p) => p.id).sort()).toEqual([P, Q].sort());
+    expect(impact.models.map((m) => m.id)).toEqual([M2]);
+    expect(
+      impact.dashboards.map((d) => [d.id, d.widgets.map((w) => w.id)]),
+    ).toEqual([
+      [D2, [W6]],
+      [D1, [W7]],
+      [D3, [W3]],
+    ]);
+  });
+});

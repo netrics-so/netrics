@@ -519,11 +519,29 @@ stay readable: reads carry the warning `data_source_not_synced` instead of
 `source_history_incomplete` (a read of one that never stored rows fails with
 that code; with pending reads allowed, it reads as an empty table with
 its schema, not as pending), a query's pinned pages keep the state they
-were pinned with, dashboard tiles and paired screens say "Not synced", and a
+were pinned with (a query over one turned off before its first rows has
+nothing to pin and declines immutable pages, #1023), dashboard widgets and
+paired screens say "Not synced" (measure tiles from the result's warnings;
+items, state and rows widgets from their data's `warnings`, #1023), and a
 freshness stream all of whose datasets are off is shown as "not synced
 (turned off)" and is never late or overdue. A custom API connection may turn
 off any of its definition's streams, as long as one stays on
-(`connection_datasets_empty` for a connector without metrics).
+(`connection_datasets_empty` for a connector without metrics). The impact
+check resolves a consumer pinned to a preparation version (a published
+preparation, a model release, a pinned widget) by what that version and its
+pins read, not by the preparation's latest graph (#1023).
+
+The stored data of a dataset turned off can be removed at once instead of by
+retention (#1023): `POST …/connections/{id}/datasets/remove-data`
+(`connections:update`, after a confirmation that shows the impact; 409
+`connection_dataset_enabled` while it is on; audited as
+`connection.dataset_data_removed`). `remove_connection_dataset_data`
+(migration 0108, SECURITY DEFINER, the caller's workspace only) deletes its
+generations, records, refreshes and staged reports, and the workspace's
+prepared generations and query snapshots, under the workspace ingestion
+lock. The dataset row stays, so what reads it keeps its binding, but no
+longer counts as published: turned on again, it is pending until its first
+rows and caught up by the backfill of a dataset turned on again.
 
 Since SDK 0.2.24 a manifest may name string config fields that are chosen
 from lists instead of typed (`configOptions`, per resource, at most
