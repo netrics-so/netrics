@@ -1,6 +1,13 @@
 import { dataErrorCodeKey } from "./data-errors";
 import {
   DataProcessingError,
+  inferColumnType,
+  readingFor,
+  readText,
+  validateDataValue,
+  type ColumnInference,
+  type Locale,
+  type TextReading,
   type PreparationGraph,
   type PreparationNode,
   type DataField,
@@ -216,6 +223,137 @@ export function parseEnteredTable(text: string): {
       nullable: index !== 0,
     })),
     rows,
+  };
+}
+
+/**
+ * A pasted column's cells for `type` (#958). `raw` is each row's pasted
+ * text, or null where there is none (an edited or added cell; its cell is
+ * undefined: the caller keeps it). The values are read with the reading
+ * that fits them (the language's first) or, when some do not read, the
+ * reading that reads the most; every value it reads is converted and only
+ * the others stay as pasted, the first of them named. Text cells keep the
+ * quoting that tells a leading quote from a quoted value.
+ */
+export function importedColumnCells(
+  raw: readonly (string | null)[],
+  type: DataType,
+  locale: Locale,
+): {
+  cells: (string | undefined)[];
+  reading?: TextReading;
+  assumed?: boolean;
+  failure?: { index: number; value: string };
+} {
+  if (type === "string")
+    return {
+      cells: raw.map((cell) =>
+        cell === null
+          ? undefined
+          : cell.startsWith('"')
+            ? JSON.stringify(cell)
+            : cell,
+      ),
+    };
+  if (type === "json")
+    return { cells: raw.map((cell) => (cell === null ? undefined : cell)) };
+  const result = readingFor(
+    raw.map((cell) => cell ?? ""),
+    type,
+    locale,
+  );
+  const cells = raw.map((cell) => {
+    if (cell === null) return undefined;
+    if (!cell.trim()) return "";
+    const read = readText(cell, type, result.reading);
+    return read.ok ? referenceCellText(type, read.value) : cell;
+  });
+  return result.ok
+    ? { cells, reading: result.reading, assumed: result.assumed }
+    : {
+        cells,
+        reading: result.reading,
+        failure: { index: result.index, value: result.value },
+      };
+}
+/**
+ * A pasted column given another type (#958): each cell that still holds
+ * its pasted text (`pasted[row][column]`, null once edited, missing for
+ * added rows) is read again from that text, so going back to Text gives
+ * exactly what was pasted; edited cells stay as they are.
+ */
+export function retypePastedColumn(
+  rows: readonly string[][],
+  pasted: readonly (readonly (string | null)[] | undefined)[],
+  column: number,
+  type: DataType,
+  locale: Locale,
+): {
+  rows: string[][];
+  reading?: TextReading;
+  assumed?: boolean;
+} {
+  const { cells, reading, assumed } = importedColumnCells(
+    rows.map((_, index) => pasted[index]?.[column] ?? null),
+    type,
+    locale,
+  );
+  return {
+    rows: rows.map((row, index) =>
+      cells[index] === undefined
+        ? row
+        : row.map((cell, j) => (j === column ? cells[index]! : cell)),
+    ),
+    ...(reading ? { reading } : {}),
+    ...(assumed !== undefined ? { assumed } : {}),
+  };
+}
+/**
+ * The first cell of a typed column that will not save (#958): the cells
+ * hold the stored form of a value (1234.5, 2026-02-01, true), so a cell
+ * that does not read as that stays as pasted or was typed wrong. Recomputed
+ * from the cells as they are, so an edited or removed row clears it.
+ */
+export function cellProblem(
+  type: DataType,
+  cells: readonly string[],
+): { index: number; value: string } | undefined {
+  if (type === "string" || type === "json") return undefined;
+  const saves = (cell: string) => {
+    try {
+      validateDataValue(type, referenceCellValue(type, cell, true), true);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const index = cells.findIndex((cell) => cell.trim() !== "" && !saves(cell));
+  return index < 0 ? undefined : { index, value: cells[index]! };
+}
+/** Each pasted column's inferred type and cells (#958). */
+export function inferEnteredTable(
+  table: { fields: DataField[]; rows: string[][] },
+  locale: Locale,
+): {
+  fields: DataField[];
+  rows: string[][];
+  inferences: ColumnInference[];
+} {
+  const columns = table.fields.map((_, index) =>
+    table.rows.map((row) => row[index] ?? ""),
+  );
+  const inferences = columns.map((column) => inferColumnType(column, locale));
+  const cells = columns.map(
+    (column, index) =>
+      importedColumnCells(column, inferences[index]!.type, locale).cells,
+  );
+  return {
+    fields: table.fields.map((field, index) => ({
+      ...field,
+      type: inferences[index]!.type,
+    })),
+    rows: table.rows.map((_, row) => cells.map((column) => column[row]!)),
+    inferences,
   };
 }
 

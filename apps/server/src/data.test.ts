@@ -397,6 +397,76 @@ describe("data API authorization and contract", () => {
     });
     expect(lenient.statusCode, lenient.body).toBe(200);
   });
+  it("reads text as people write it in a type change with a reading (#958)", async () => {
+    const source = await call("POST", "/manual", editor, {
+      definition: {
+        key: "german_export",
+        name: "German export",
+        version: 1,
+        mode: "snapshot",
+        grain: "one row",
+        keyFields: ["id"],
+        retentionDays: 30,
+        fields: ["id", "amount", "day"].map((id) => ({
+          id,
+          name: id,
+          type: "string",
+          nullable: false,
+          classification: "internal",
+        })),
+      },
+      records: [
+        { values: { id: "007", amount: "1.234,50", day: "01.02.2026" } },
+        { values: { id: "010", amount: "0,99", day: "13.02.2026" } },
+      ],
+    });
+    expect(source.statusCode, source.body).toBe(200);
+    const graph = (read?: object) => ({
+      version: 1,
+      nodes: [
+        { id: "src", type: "source", datasetId: source.json().datasetId },
+        {
+          id: "amount",
+          type: "cast",
+          input: "src",
+          fieldId: "amount",
+          to: "decimal",
+          onError: "reject",
+          ...(read ? { read } : {}),
+        },
+        {
+          id: "day",
+          type: "cast",
+          input: "amount",
+          fieldId: "day",
+          to: "date",
+          onError: "reject",
+          ...(read ? { read } : {}),
+        },
+      ],
+      outputs: ["day"],
+    });
+    const read = await call("POST", "/preparations/preview", editor, {
+      graph: graph({ decimalSeparator: ",", dateOrder: "dmy" }),
+    });
+    expect(read.statusCode, read.body).toBe(200);
+    const rows = read.json().outputs.day.rows as Array<Record<string, unknown>>;
+    expect(rows.find((row) => row.id === "007")).toMatchObject({
+      amount: "1234.50",
+      day: "2026-02-01",
+    });
+    const canonical = await call("POST", "/preparations/preview", editor, {
+      graph: graph(),
+    });
+    expect([canonical.statusCode, canonical.json()]).toEqual([
+      400,
+      { error: "decimal_invalid", fieldId: "amount", nodeId: "amount" },
+    ]);
+    const unknown = await call("POST", "/preparations/preview", editor, {
+      graph: graph({ locale: "de" }),
+    });
+    expect(unknown.statusCode).toBe(400);
+  });
   it("attributes a failing upstream preparation to the consuming source step, never to the upstream step", async () => {
     const definition = {
       key: "groups",

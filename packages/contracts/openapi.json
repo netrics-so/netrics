@@ -50094,6 +50094,26 @@
                                             "reject",
                                             "null"
                                           ]
+                                        },
+                                        "read": {
+                                          "type": "object",
+                                          "properties": {
+                                            "decimalSeparator": {
+                                              "type": "string",
+                                              "enum": [
+                                                ".",
+                                                ","
+                                              ]
+                                            },
+                                            "dateOrder": {
+                                              "type": "string",
+                                              "enum": [
+                                                "dmy",
+                                                "mdy"
+                                              ]
+                                            }
+                                          },
+                                          "additionalProperties": false
                                         }
                                       },
                                       "required": [
@@ -50966,6 +50986,26 @@
                                     "reject",
                                     "null"
                                   ]
+                                },
+                                "read": {
+                                  "type": "object",
+                                  "properties": {
+                                    "decimalSeparator": {
+                                      "type": "string",
+                                      "enum": [
+                                        ".",
+                                        ","
+                                      ]
+                                    },
+                                    "dateOrder": {
+                                      "type": "string",
+                                      "enum": [
+                                        "dmy",
+                                        "mdy"
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
@@ -51615,6 +51655,26 @@
                                           "reject",
                                           "null"
                                         ]
+                                      },
+                                      "read": {
+                                        "type": "object",
+                                        "properties": {
+                                          "decimalSeparator": {
+                                            "type": "string",
+                                            "enum": [
+                                              ".",
+                                              ","
+                                            ]
+                                          },
+                                          "dateOrder": {
+                                            "type": "string",
+                                            "enum": [
+                                              "dmy",
+                                              "mdy"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
                                       }
                                     },
                                     "required": [
@@ -52483,6 +52543,26 @@
                                     "reject",
                                     "null"
                                   ]
+                                },
+                                "read": {
+                                  "type": "object",
+                                  "properties": {
+                                    "decimalSeparator": {
+                                      "type": "string",
+                                      "enum": [
+                                        ".",
+                                        ","
+                                      ]
+                                    },
+                                    "dateOrder": {
+                                      "type": "string",
+                                      "enum": [
+                                        "dmy",
+                                        "mdy"
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
@@ -53508,6 +53588,26 @@
                                           "reject",
                                           "null"
                                         ]
+                                      },
+                                      "read": {
+                                        "type": "object",
+                                        "properties": {
+                                          "decimalSeparator": {
+                                            "type": "string",
+                                            "enum": [
+                                              ".",
+                                              ","
+                                            ]
+                                          },
+                                          "dateOrder": {
+                                            "type": "string",
+                                            "enum": [
+                                              "dmy",
+                                              "mdy"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
                                       }
                                     },
                                     "required": [
@@ -54379,6 +54479,26 @@
                                     "reject",
                                     "null"
                                   ]
+                                },
+                                "read": {
+                                  "type": "object",
+                                  "properties": {
+                                    "decimalSeparator": {
+                                      "type": "string",
+                                      "enum": [
+                                        ".",
+                                        ","
+                                      ]
+                                    },
+                                    "dateOrder": {
+                                      "type": "string",
+                                      "enum": [
+                                        "dmy",
+                                        "mdy"
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
@@ -55036,6 +55156,26 @@
                                           "reject",
                                           "null"
                                         ]
+                                      },
+                                      "read": {
+                                        "type": "object",
+                                        "properties": {
+                                          "decimalSeparator": {
+                                            "type": "string",
+                                            "enum": [
+                                              ".",
+                                              ","
+                                            ]
+                                          },
+                                          "dateOrder": {
+                                            "type": "string",
+                                            "enum": [
+                                              "dmy",
+                                              "mdy"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
                                       }
                                     },
                                     "required": [
@@ -56252,6 +56392,26 @@
                                           "reject",
                                           "null"
                                         ]
+                                      },
+                                      "read": {
+                                        "type": "object",
+                                        "properties": {
+                                          "decimalSeparator": {
+                                            "type": "string",
+                                            "enum": [
+                                              ".",
+                                              ","
+                                            ]
+                                          },
+                                          "dateOrder": {
+                                            "type": "string",
+                                            "enum": [
+                                              "dmy",
+                                              "mdy"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
                                       }
                                     },
                                     "required": [
@@ -67475,6 +67635,26 @@
                                           "reject",
                                           "null"
                                         ]
+                                      },
+                                      "read": {
+                                        "type": "object",
+                                        "properties": {
+                                          "decimalSeparator": {
+                                            "type": "string",
+                                            "enum": [
+                                              ".",
+                                              ","
+                                            ]
+                                          },
+                                          "dateOrder": {
+                                            "type": "string",
+                                            "enum": [
+                                              "dmy",
+                                              "mdy"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
                                       }
                                     },
                                     "required": [
@@ -68405,6 +68585,26 @@
                                           "reject",
                                           "null"
                                         ]
+                                      },
+                                      "read": {
+                                        "type": "object",
+                                        "properties": {
+                                          "decimalSeparator": {
+                                            "type": "string",
+                                            "enum": [
+                                              ".",
+                                              ","
+                                            ]
+                                          },
+                                          "dateOrder": {
+                                            "type": "string",
+                                            "enum": [
+                                              "dmy",
+                                              "mdy"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
                                       }
                                     },
                                     "required": [

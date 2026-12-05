@@ -574,6 +574,68 @@ and nullable values; monetary amounts require a non-null currency identity.
 Incompatible field types stay disabled until their currency/precision metadata
 is explicitly removed, so an edit cannot silently turn money into a scalar.
 
+### Type inference
+
+[#958](https://github.com/netrics-so/netrics/issues/958): a pasted CSV/TSV
+table no longer arrives as text only. Each column gets the first type that
+reads **every** non-empty value, in this order: boolean, whole number, exact
+decimal, floating-point number, date, timestamp, otherwise text
+(`inferColumnType` in `packages/domain/src/type-inference.ts`). JSON is never
+guessed, and formats (currency, percent; ADR 0032) are not inferred.
+
+- Numbers: a plain or thousands-grouped whole part, an optional fraction, and
+  for floating-point numbers an exponent (`1e5`, decimal point only). The
+  separator follows the language first (German: decimal comma, `.` groups;
+  English: decimal point, `,` groups) and the other one when only it reads
+  every value. When both read, but differently (`1.234`), the language
+  decides and the column is marked _assumed_. Mixed separators stay text.
+- A whole part with a leading zero (`007`) stays text: such columns are
+  identifiers. So does a leading `+` (phone numbers). Whole numbers beyond
+  ±2^53 become exact decimals; beyond the exact decimal's 38 digits they stay
+  text, never a rounded float. A nonzero value that underflows to 0
+  (`1e-400`) or overflows is out of range: text on inference, an error in a
+  cast.
+- Booleans: `true/false`, `yes/no`, `ja/nein` and `1/0`, in any case, only
+  when the whole column is made of them. A column of only `1` and `0` is a
+  boolean (assumed) when both occur; only `1`s is a number.
+- Dates: ISO `2026-02-01`, or day, month and a four-digit year with `.` or
+  `/`. Dotted dates are always day first, whatever the reading's order, so
+  one reading also serves a column mixing dotted and slashed dates. Slashed
+  dates are day first in German; English reads them month first only when a value proves
+  the order (`12/31/2026`), and otherwise keeps the column as text with a
+  note. A value above 12 in either place decides the order; impossible dates
+  (`30.02.2026`) and two-digit years stay text.
+- Timestamps: a date as above, `T` or a space, `hh:mm[:ss[.fraction]]` and an
+  optional zone (`Z`, `±hh:mm`). Without a zone the time is UTC (assumed). A
+  column mixing dates and timestamps is a timestamp column.
+
+The editor shows each column's type with how sure it is: detected from N
+values, assumed (with the assumption: separator, date order, 1/0, time zone),
+or kept as text with the row and value that did not read. Changing the type
+reads each untouched cell again from its own pasted text (edited cells keep
+what they hold; Text gives back exactly what was pasted). The values are read
+with the reading that reads the most of them; each value it reads is
+converted and only the others stay as pasted. The hint names the first cell
+that will not save, from the cells as they are, so editing or removing that
+row updates it.
+
+Preparations get the same reader in two places. A **type change** step on a
+text column can **read values as people write them**: the cast node's
+optional `read` (`decimalSeparator` `.`/`,`, `dateOrder` `dmy`/`mdy`) reads
+thousands separators, the boolean words, local dates and zoneless times, and
+empty text becomes null (the column becomes nullable). Without `read` a cast
+accepts canonical forms only, as before; `read` on a non-text column, or to
+text or JSON, fails with `preparation_cast_read_invalid`. **Detect column
+types** is an add-step choice, not a node type: it reads the first sample
+page (100 rows) of the step's input, proposes a type for each text column,
+lets the user change any of them, and adds one cast step with its reading per
+column that is not left as text. The reading is stored in full (German whole
+numbers keep the decimal comma), so rows beyond the sample read the same way;
+for a chosen type some sample values do not read, it is the reading that
+read the most, and the hint names the row the cast will fail on. Its preview is the usual draft preview; a
+value beyond the sample that does not read fails on its column like any type
+change (#643), or becomes empty with "Use an empty value".
+
 [#464](https://github.com/netrics-so/netrics/issues/464) adds editing of existing
 preparation steps, safe removal/reordering, multiple join keys, multiple renamed
 columns and aggregate filters. Changes preview every output before applying;

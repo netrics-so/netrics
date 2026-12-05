@@ -24,6 +24,29 @@ function render(initial?: PreparationNode, locale: "en" | "de" = "en") {
   );
 }
 
+describe("step form type reading (#958)", () => {
+  it("keeps a cast's reading of text and shows it", () => {
+    const html = render(
+      {
+        id: "c",
+        type: "cast",
+        input: "src",
+        fieldId: "country",
+        to: "decimal",
+        onError: "reject",
+        read: { decimalSeparator: ",", dateOrder: "dmy" },
+      },
+      "de",
+    );
+    expect(html).toContain("Werte lesen, wie Menschen sie schreiben");
+    expect(html).toMatch(/<input type="checkbox" checked=""/);
+    expect(html).toContain('<option value="," selected="">Komma (1.234,5)');
+  });
+  it("offers detecting column types as a step", () => {
+    expect(render()).toContain('<option value="detect">Detect column types');
+  });
+});
+
 describe("step form expressions", () => {
   it("opens a filter step visually", () => {
     const html = render({
