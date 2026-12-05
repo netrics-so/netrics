@@ -16403,6 +16403,14 @@
                                 },
                                 "personal": {
                                   "type": "boolean"
+                                },
+                                "personalFieldIds": {
+                                  "maxItems": 3,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                  }
                                 }
                               },
                               "required": [
@@ -18160,8 +18168,14 @@
                                 "additionalProperties": false
                               }
                             },
-                            "allowPersonal": {
-                              "type": "boolean"
+                            "personalFields": {
+                              "maxItems": 30,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 300
+                              }
                             },
                             "fieldTypes": {
                               "type": "object",
@@ -19845,6 +19859,31 @@
                             "items": {
                               "type": "string",
                               "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                            }
+                          },
+                          "personalFieldIds": {
+                            "maxItems": 30,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 300
+                            }
+                          },
+                          "personalColumnFields": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                            },
+                            "additionalProperties": {
+                              "maxItems": 3,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 300
+                              }
                             }
                           },
                           "exclusions": {
@@ -22891,6 +22930,31 @@
                               "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
                             }
                           },
+                          "personalFieldIds": {
+                            "maxItems": 30,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 300
+                            }
+                          },
+                          "personalColumnFields": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                            },
+                            "additionalProperties": {
+                              "maxItems": 3,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 300
+                              }
+                            }
+                          },
                           "exclusions": {
                             "type": "array",
                             "items": {
@@ -25234,8 +25298,14 @@
                                           "additionalProperties": false
                                         }
                                       },
-                                      "allowPersonal": {
-                                        "type": "boolean"
+                                      "personalFields": {
+                                        "maxItems": 30,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 300
+                                        }
                                       },
                                       "fieldTypes": {
                                         "type": "object",
@@ -28805,8 +28875,14 @@
                                                 "additionalProperties": false
                                               }
                                             },
-                                            "allowPersonal": {
-                                              "type": "boolean"
+                                            "personalFields": {
+                                              "maxItems": 30,
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 300
+                                              }
                                             },
                                             "fieldTypes": {
                                               "type": "object",
@@ -30967,6 +31043,55 @@
                     "error": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "widgetId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "slideIndex": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "widgetIndex": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "personalColumns": {
+                      "maxItems": 8,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      }
+                    },
+                    "personalFieldIds": {
+                      "maxItems": 30,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300
+                      }
+                    },
+                    "personalColumnFields": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300
+                        }
+                      }
                     }
                   },
                   "required": [
@@ -32708,8 +32833,14 @@
                                                 "additionalProperties": false
                                               }
                                             },
-                                            "allowPersonal": {
-                                              "type": "boolean"
+                                            "personalFields": {
+                                              "maxItems": 30,
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 300
+                                              }
                                             },
                                             "fieldTypes": {
                                               "type": "object",
@@ -36519,8 +36650,14 @@
                                           "additionalProperties": false
                                         }
                                       },
-                                      "allowPersonal": {
-                                        "type": "boolean"
+                                      "personalFields": {
+                                        "maxItems": 30,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 300
+                                        }
                                       },
                                       "fieldTypes": {
                                         "type": "object",
@@ -40100,8 +40237,14 @@
                                                 "additionalProperties": false
                                               }
                                             },
-                                            "allowPersonal": {
-                                              "type": "boolean"
+                                            "personalFields": {
+                                              "maxItems": 30,
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 300
+                                              }
                                             },
                                             "fieldTypes": {
                                               "type": "object",
@@ -42262,6 +42405,55 @@
                     "error": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "widgetId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "slideIndex": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "widgetIndex": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "personalColumns": {
+                      "maxItems": 8,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      }
+                    },
+                    "personalFieldIds": {
+                      "maxItems": 30,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300
+                      }
+                    },
+                    "personalColumnFields": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300
+                        }
+                      }
                     }
                   },
                   "required": [
@@ -44159,8 +44351,14 @@
                                                 "additionalProperties": false
                                               }
                                             },
-                                            "allowPersonal": {
-                                              "type": "boolean"
+                                            "personalFields": {
+                                              "maxItems": 30,
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 300
+                                              }
                                             },
                                             "fieldTypes": {
                                               "type": "object",
@@ -128135,8 +128333,14 @@
                                                 "additionalProperties": false
                                               }
                                             },
-                                            "allowPersonal": {
-                                              "type": "boolean"
+                                            "personalFields": {
+                                              "maxItems": 30,
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 300
+                                              }
                                             },
                                             "fieldTypes": {
                                               "type": "object",

@@ -1,8 +1,9 @@
 "use client";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { PublishedModelCatalog, RowsWidgetData } from "@netrics/contracts";
 import { useRowsData } from "@/components/studio/rows-widget";
+import { probeRowsPersonal } from "@/lib/rows-probe";
 import {
   ROWS_LIMIT_MAX,
   fieldFits,
@@ -29,20 +30,28 @@ import {
   columnNames,
   moveColumn,
   nextColumnField,
-  personalColumnNames,
+  addColumnField,
+  replaceColumnField,
+  keyedSequence,
+  rememberRowsAttribution,
+  rowsApplyColumns,
+  rowsAttribution,
   rowsBindingAfterEdit,
   rowsBindingForModel,
   rowsBindingForTable,
-  rowsColumnsEdit,
   rowsConsent,
   rowsFilterFieldIds,
   rowsSourceFields,
   sameRowsSource,
+  withPersonalFields,
+  type RowsServerNamed,
   type RowsField,
   type RowsWidget,
 } from "@/lib/studio-rows";
 import {
+  addedMappings,
   findTable,
+  withAddedMappings,
   tableAtVersion,
   tablePreparationId,
   type BindableTable,
@@ -108,6 +117,48 @@ export function usePersonalConfirmation() {
 }
 
 /**
+ * A new rows widget, or another widget changed into one (#948 review),
+ * checked before it is made: the server's read of its binding without a
+ * confirmation and the catalogue name the personal fields it shows; those
+ * are asked for, and confirming adds exactly them (`personalFields`).
+ * `prepare` answers the widget to make, or null when cancelled; any other
+ * widget as it is.
+ */
+export function useRowsWidgetConsent(
+  workspaceId: string | undefined,
+  filters: readonly DashboardDataFilter[],
+  tables: readonly BindableTable[],
+  models: readonly CatalogModel[],
+) {
+  const { confirm, dialog } = usePersonalConfirmation();
+  const prepare = async <W extends { type: string }>(
+    widget: W,
+    /** Whether it is still wanted once the server answered (#948 review). */
+    isCurrent: () => boolean = () => true,
+  ): Promise<W | null> => {
+    if (widget.type !== "rows") return widget;
+    const binding = (widget as unknown as { binding: RowsWidgetBinding })
+      .binding;
+    const server = workspaceId
+      ? await probeRowsPersonal(workspaceId, filters, binding)
+      : {};
+    if (!isCurrent()) return null;
+    const consent = rowsConsent(
+      binding,
+      binding.columns,
+      rowsSourceFields(binding.source, tables, models),
+      server,
+    );
+    if (consent.confirm && !(await confirm(consent.confirm))) return null;
+    return {
+      ...widget,
+      binding: withPersonalFields(binding, consent.personalFields),
+    };
+  };
+  return { prepare, dialog };
+}
+
+/**
  * The fields of a rows widget (#948, ADR 0032 §7): its source (a table,
  * with a preparation's version, or a published model), 1–8 columns in
  * order with optional headings, the sort, the number of rows, a row
@@ -127,6 +178,7 @@ export function RowsFields({
   onFilterDraftChange,
   versions: givenVersions,
   preview,
+  probeColumns,
 }: {
   widget: RowsWidget;
   models: readonly CatalogModel[];
@@ -143,6 +195,8 @@ export function RowsFields({
   versions?: PreparationVersion[];
   /** The widget's preview, for tests; otherwise read (`useRowsData`). */
   preview?: RowsWidgetData | null;
+  /** The server's check of a proposed binding, for tests. */
+  probeColumns?: (binding: RowsWidgetBinding) => Promise<RowsServerNamed>;
 }) {
   const t = useT("data.dashboard.rows"),
     dashboardT = useT("data.dashboard"),
@@ -190,7 +244,6 @@ export function RowsFields({
     () => rowsSourceFields(source, tables, models, table),
     [source, tables, models, table],
   );
-  const personal = personalColumnNames(binding.columns, fields);
   const { confirm, dialog } = usePersonalConfirmation();
   // A field classified personal after the widget was chosen (a
   // preparation's input, say): the read refuses it and names the columns
@@ -201,16 +254,48 @@ export function RowsFields({
     filterValues: {},
   } as unknown as StudioEnv);
   const data = preview === undefined ? read.data : preview;
-  const refused =
-    data?.error === "rows_personal_field_unconfirmed" &&
-    binding.allowPersonal !== true
-      ? columnNames(
-          data.personalColumns ?? binding.columns.map((column) => column.id),
-          binding.columns,
-          fields,
-        )
-      : null;
-  const toConfirm = personal.length ? personal : (refused ?? []);
+  // The union of what the catalogue and the server's last refusal say
+  // (#948 review); confirming adds exactly the fields named.
+  const refusal: RowsServerNamed =
+    data?.error === "rows_personal_field_unconfirmed"
+      ? {
+          checked: true,
+          columns:
+            data.personalColumns ?? binding.columns.map((column) => column.id),
+          fields: data.personalFieldIds ?? [],
+          ...(data.personalColumnFields
+            ? { byColumn: data.personalColumnFields }
+            : {}),
+        }
+      : {};
+  const pending = rowsConsent(binding, binding.columns, fields, refusal);
+  const toConfirm = pending.confirm ?? [];
+  const confirmedNames = binding.columns
+    .filter((column) =>
+      (
+        fields.find((field) => field.id === column.id)?.displayed ?? [column.id]
+      ).some((id) => binding.personalFields?.includes(id)),
+    )
+    .map((column) => columnNames([column.id], binding.columns, fields)[0]!);
+  // Late answers never overwrite newer edits (#948 review): per column
+  // (and for the source) only the latest request's answer is used, applied
+  // to the binding as it is then, and none once the editor is gone (the
+  // widget made another type, say) or the source or version changed.
+  const [sequence] = useState(keyedSequence);
+  useEffect(() => {
+    sequence.open();
+    return () => sequence.close();
+  }, [sequence]);
+  const latest = useRef(binding);
+  const latestFilters = useRef(filters);
+  useEffect(() => {
+    latest.current = binding;
+    latestFilters.current = filters;
+  });
+  const sourceKey = (of: RowsWidgetBinding) => JSON.stringify(of.source);
+  /** Whether an answer for `key` still applies to the widget as it is. */
+  const applies = (key: string, token: number, source: string) =>
+    sequence.isLatest(key, token) && sourceKey(latest.current) === source;
   const [localDraft, setLocalDraft] = useState<ExpressionDraft | undefined>();
   const draft = onFilterDraftChange ? parseDraft(filterDraft) : localDraft;
   const setDraft = (next: ExpressionDraft | undefined) =>
@@ -240,53 +325,108 @@ export function RowsFields({
     touched: readonly string[] = [],
   ) =>
     set(
-      rowsBindingAfterEdit(binding, { ...binding, ...patch }, fields, touched),
+      rowsBindingAfterEdit(
+        binding,
+        { ...binding, ...patch },
+        fields,
+        touched,
+        rowsAttribution(widget.id),
+      ),
     );
+  /** What the server says a proposed binding shows that is personal. */
+  const probe = (proposed: RowsWidgetBinding) =>
+    probeColumns
+      ? probeColumns(proposed)
+      : probeRowsPersonal(workspaceId, filters, proposed, widget.id);
   /**
-   * Columns after an edit: when it shows a personal field that is not yet
-   * confirmed, only after the confirmation (cancel keeps the columns).
+   * Columns after an edit (`change`, applied to the columns as they are):
+   * fields the server or the catalogue name that are not confirmed are
+   * asked for first, naming their columns (cancel keeps the columns).
    */
   const changeColumns = async (
-    columns: RowsWidgetColumn[],
-    touched: readonly string[] = [],
+    change: (columns: RowsWidgetColumn[]) => RowsWidgetColumn[] | null,
+    touched: readonly string[],
+    /** The column's identity: a newer edit of it supersedes this one. */
+    key: string,
   ) => {
-    const edit = rowsColumnsEdit(binding, columns, fields, touched);
-    if (edit.confirm && !(await confirm(edit.confirm))) return;
-    set(edit.binding);
+    const proposed = change(binding.columns);
+    if (!proposed) return;
+    const token = sequence.next(`column:${key}`);
+    const source = sourceKey(binding);
+    const server = await probe({ ...binding, columns: proposed });
+    if (!applies(`column:${key}`, token, source)) return;
+    // Applied by the column's identity to the binding as it is now: a
+    // column moved or removed meanwhile drops the answer (#948 review).
+    const apply = () =>
+      rowsApplyColumns(
+        latest.current,
+        change,
+        fields,
+        touched,
+        server,
+        rowsAttribution(widget.id),
+      );
+    const asked = apply();
+    if (!asked) return;
+    if (asked.confirm && !(await confirm(asked.confirm))) return;
+    if (!applies(`column:${key}`, token, source)) return;
+    // As the binding is now; only what was asked for is confirmed.
+    const now = apply();
+    if (
+      !now ||
+      (now.confirm ?? []).join("\u0000") !==
+        (asked.confirm ?? []).join("\u0000")
+    )
+      return;
+    if (asked.confirm)
+      rememberRowsAttribution(widget.id, now.binding.columns, fields, server);
+    set(now.binding);
   };
   /**
    * Another source: its starting columns, confirmed first where one needs
    * it. Only an accepted switch drops the pending row filter (a cancelled
-   * one keeps every edit, #948 review).
+   * one keeps every edit, #948 review). The confirmation of the old source
+   * does not carry over.
    */
   const switchSource = async (
     made: RowsWidgetBinding,
     sourceFields: readonly RowsField[],
     proposed?: DashboardDataFilter[],
   ) => {
-    const consent = rowsConsent(
-      { columns: [], allowPersonal: false },
-      [],
-      made.columns,
-      sourceFields,
-    );
+    const token = sequence.next("source");
+    const source = sourceKey(binding);
+    const added = proposed ? addedMappings(filters, proposed) : [];
+    const server = await probe(made);
+    if (!applies("source", token, source)) return;
+    const consent = rowsConsent({}, made.columns, sourceFields, server);
     if (consent.confirm && !(await confirm(consent.confirm))) return;
+    if (!applies("source", token, source)) return;
+    if (consent.confirm)
+      rememberRowsAttribution(widget.id, made.columns, sourceFields, server);
     setDraft(undefined);
     setShowFilter(false);
     setFilterError(null);
     // The number of rows chosen stays.
-    const next = { ...made, limit: binding.limit };
-    set(consent.allowPersonal ? { ...next, allowPersonal: true } : next);
-    if (proposed?.some((filter, index) => filter !== filters[index]))
+    set(
+      withPersonalFields(
+        { ...made, limit: latest.current.limit },
+        consent.personalFields,
+      ),
+    );
+    // The proposed mappings, into the filters as they are now.
+    if (added.length)
       dispatch({
         type: "updateSettings",
-        patch: { dataFilters: proposed },
+        patch: {
+          dataFilters: withAddedMappings(latestFilters.current, added),
+        },
       });
   };
   /**
    * Another version of a preparation (#948 review): its output's fields
-   * may classify the columns otherwise, so the confirmation is checked
-   * against them (fields it cannot tell yet count as unknown).
+   * may classify the columns otherwise. The confirmation of the version
+   * it was given for is cleared, and checked again against the new one
+   * (fields it cannot tell yet count as unknown).
    */
   const switchVersion = async (version: number | undefined) => {
     if (!tableRef) return;
@@ -308,35 +448,48 @@ export function RowsFields({
           : undefined;
     const to: RowsField[] = destination
       ? rowsSourceFields(source, tables, models, destination)
-      : binding.columns.map((column) => ({
-          ...(fields.find((field) => field.id === column.id) ?? {
-            id: column.id,
-            name: column.id,
-            type: "string" as const,
-          }),
-          personal: false,
-          unknown: true,
-        }));
-    const consent = rowsConsent(binding, fields, binding.columns, to);
+      : binding.columns.map((column) => {
+          const known = fields.find((field) => field.id === column.id);
+          return {
+            ...(known ?? {
+              id: column.id,
+              name: column.id,
+              type: "string" as const,
+              displayed: [column.id],
+            }),
+            personal: false,
+            personalFields: [],
+            unknown: true,
+          };
+        });
+    const nextSource = {
+      table: {
+        ref: tableRef.ref,
+        ...(version === undefined ? {} : { version }),
+      },
+    };
+    const token = sequence.next("source");
+    const was = sourceKey(binding);
+    const server = await probe({ ...binding, source: nextSource });
+    if (!applies("source", token, was)) return;
+    const current = latest.current;
+    const consent = rowsConsent({}, current.columns, to, server);
     if (consent.confirm && !(await confirm(consent.confirm))) return;
-    const { allowPersonal: _allowed, ...rest } = binding;
+    if (!applies("source", token, was)) return;
+    const now = latest.current;
+    if (consent.confirm)
+      rememberRowsAttribution(widget.id, now.columns, to, server);
     // Another version may type its fields otherwise: the next save
     // records them as that version has them.
     set(
       rowsBindingAfterEdit(
-        binding,
-        {
-          ...rest,
-          source: {
-            table: {
-              ref: tableRef.ref,
-              ...(version === undefined ? {} : { version }),
-            },
-          },
-          ...(consent.allowPersonal ? { allowPersonal: true } : {}),
-        },
+        now,
+        withPersonalFields(
+          { ...now, source: nextSource },
+          consent.personalFields,
+        ),
         to,
-        Object.keys(binding.fieldTypes ?? {}),
+        Object.keys(now.fieldTypes ?? {}),
       ),
     );
   };
@@ -450,10 +603,9 @@ export function RowsFields({
                   .map((entry) => entry.id)}
                 onField={(fieldId) =>
                   void changeColumns(
-                    binding.columns.map((entry, at) =>
-                      at === index ? { id: fieldId } : entry,
-                    ),
+                    replaceColumnField(column.id, fieldId),
                     [fieldId],
+                    column.id,
                   )
                 }
                 onLabel={(label) =>
@@ -481,8 +633,9 @@ export function RowsFields({
               onClick={() =>
                 firstFree &&
                 void changeColumns(
-                  [...binding.columns, { id: firstFree.id }],
+                  addColumnField(firstFree.id),
                   [firstFree.id],
+                  firstFree.id,
                 )
               }
             >
@@ -627,7 +780,15 @@ export function RowsFields({
                     setDraft(undefined);
                     setShowFilter(false);
                     setFilterError(null);
-                    set(rowsBindingAfterEdit(binding, rest, fields));
+                    set(
+                      rowsBindingAfterEdit(
+                        binding,
+                        rest,
+                        fields,
+                        [],
+                        rowsAttribution(widget.id),
+                      ),
+                    );
                   }}
                 >
                   {t("removeFilter")}
@@ -651,47 +812,50 @@ export function RowsFields({
               </button>
             </div>
           )}
-          {personal.length > 0 ||
-          binding.allowPersonal === true ||
-          refused !== null ? (
+          {confirmedNames.length > 0 || toConfirm.length > 0 ? (
             <fieldset className="rows-personal">
               <legend>{t("personal")}</legend>
-              {binding.allowPersonal === true ? (
+              {confirmedNames.length > 0 ? (
                 <p className="help" role="status">
-                  {t("personalShown", {
-                    names: personal.length
-                      ? personal.join(", ")
-                      : binding.columns
-                          .map(
-                            (column) =>
-                              column.label ??
-                              fields.find((field) => field.id === column.id)
-                                ?.name ??
-                              column.id,
-                          )
-                          .join(", "),
-                  })}
+                  {t("personalShown", { names: confirmedNames.join(", ") })}
                 </p>
-              ) : (
+              ) : null}
+              {toConfirm.length > 0 ? (
                 <>
                   <p className="help">
-                    {toConfirm.length
-                      ? t("personalPending", { names: toConfirm.join(", ") })
-                      : t("personalUnknown")}
+                    {t("personalPending", { names: toConfirm.join(", ") })}
                   </p>
                   <button
                     type="button"
                     onClick={() =>
                       void (async () => {
-                        if (await confirm(toConfirm))
-                          set({ ...binding, allowPersonal: true });
+                        if (!(await confirm(toConfirm))) return;
+                        rememberRowsAttribution(
+                          widget.id,
+                          latest.current.columns,
+                          fields,
+                          refusal,
+                        );
+                        // Exactly the fields named, on the binding as it is.
+                        const now = rowsConsent(
+                          latest.current,
+                          latest.current.columns,
+                          fields,
+                          refusal,
+                        );
+                        set(
+                          withPersonalFields(
+                            latest.current,
+                            now.personalFields,
+                          ),
+                        );
                       })()
                     }
                   >
                     {t("personalAllow")}
                   </button>
                 </>
-              )}
+              ) : null}
             </fieldset>
           ) : null}
           {table && tableRef ? (

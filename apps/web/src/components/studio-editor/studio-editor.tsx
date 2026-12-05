@@ -70,6 +70,14 @@ import {
   toCopyRequest,
   toReplaceRequest,
 } from "@/lib/studio-document";
+import {
+  refusedRowsWidget,
+  rememberRowsAttribution,
+  rowsConsent,
+  rowsSourceFields,
+  withPersonalFields,
+} from "@/lib/studio-rows";
+import { personalQuestion } from "./rows-fields";
 import { dataWidgetLabel } from "@/components/studio/metric-widget";
 import { gaugeLabel } from "@/lib/studio-gauge";
 import type { SlideLayouts } from "@/lib/screen-view";
@@ -257,6 +265,7 @@ export function StudioEditor({
     Record<string, import("@netrics/domain").DashboardFilterValue>
   >({});
   const t = useT("studio.editor");
+  const rowsText = useT("data.dashboard.rows");
   const formatsT = useT("studio.formats");
   const targetName = useTargetName();
   const common = useT("common");
@@ -660,6 +669,57 @@ export function StudioEditor({
       } catch (cause) {
         if (cause instanceof ApiError && cause.code === "version_conflict") {
           setConflict(true);
+        } else if (
+          cause instanceof ApiError &&
+          cause.code === "rows_personal_field_unconfirmed"
+        ) {
+          // The widget the server refused, and what to confirm (#948
+          // review): asked here; confirmed, the next save goes through.
+          const refused = refusedRowsWidget(state.draft.slides, cause.details);
+          if (!refused) {
+            setError(apiErrorMessage(cause, locale));
+            return;
+          }
+          const { widget, server, slideId } = refused;
+          // Its slide first, then the widget, then the question.
+          if (slideId) dispatch({ type: "selectSlide", slideId });
+          dispatch({ type: "selectWidget", widgetId: widget.id });
+          const consent = rowsConsent(
+            widget.binding,
+            widget.binding.columns,
+            rowsSourceFields(
+              widget.binding.source,
+              tableCatalog.tables,
+              catalog.models,
+            ),
+            server,
+          );
+          if (
+            consent.confirm &&
+            (await confirmation.ask(personalQuestion(consent.confirm, locale)))
+          ) {
+            rememberRowsAttribution(
+              widget.id,
+              widget.binding.columns,
+              rowsSourceFields(
+                widget.binding.source,
+                tableCatalog.tables,
+                catalog.models,
+              ),
+              server,
+            );
+            dispatch({
+              type: "updateWidget",
+              widgetId: widget.id,
+              patch: {
+                binding: withPersonalFields(
+                  widget.binding,
+                  consent.personalFields,
+                ),
+              },
+            });
+            setError(rowsText("personalSaveAgain"));
+          } else setError(apiErrorMessage(cause, locale));
         } else {
           setError(apiErrorMessage(cause, locale));
         }
@@ -677,6 +737,10 @@ export function StudioEditor({
       locale,
       t,
       formatsT,
+      catalog.models,
+      tableCatalog.tables,
+      confirmation,
+      rowsText,
     ],
   );
 
@@ -1037,6 +1101,7 @@ export function StudioEditor({
                 showHeader={draft.settings.showHeader}
                 primaryFormat={primaryFormat}
                 onDragNew={setIncoming}
+                workspaceId={workspaceId}
               />
             ) : null}
           </SlideRail>

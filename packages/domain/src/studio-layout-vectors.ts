@@ -1686,16 +1686,23 @@ function rowsVectors() {
               rows,
               total,
               footer: [null],
-              note: "Unterschiedliche Kombinationen",
               pixel,
               font,
             };
+            const noteText = "Unterschiedliche Kombinationen";
+            const fit = rowsWidgetDistinctShown({
+              ...input,
+              note: noteText,
+              rowsLine: (shown, all) => `${shown} von ${all} Kombinationen`,
+            });
+            // The note's text and whether it shows, under keys of their
+            // own (#948 review).
             return {
               ...input,
-              ...rowsWidgetDistinctShown({
-                ...input,
-                rowsLine: (shown, all) => `${shown} von ${all} Kombinationen`,
-              }),
+              noteText,
+              shown: fit.shown,
+              rowsLine: fit.rowsLine,
+              noteShown: fit.note,
             };
           }),
         ),

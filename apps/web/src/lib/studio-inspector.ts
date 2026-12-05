@@ -521,7 +521,10 @@ export function convertWidget(
   if (next.type === "text" && widget.title) {
     next.text = widget.title;
   }
-  return { widget: next, ...(made.filters ? { filters: made.filters } : {}) };
+  return {
+    widget: next,
+    ...(made.filters ? { filters: made.filters } : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------

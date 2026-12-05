@@ -761,28 +761,45 @@ describe("rows widgets in the Studio (review of #1021)", () => {
     ).toEqual([]);
   });
 
-  it("applies a type change's proposed mappings in the same step", () => {
-    const filter = {
-      id: "team",
-      name: "Team",
+  it("adds a type change's proposed mappings to the filters as they are, in the same step", () => {
+    const filter = (id: string, mappings: object[] = []) => ({
+      id,
+      name: id,
       type: "string" as const,
       mode: "values" as const,
-      mappings: [{ table: TABLE, fieldId: "team" }],
+      mappings: mappings as { table: string; fieldId: string }[],
       defaultValue: null,
-    };
-    const state = initialStudioState(dashboard(), "en");
+    });
+    // The filters now: "region" was added after the change was proposed.
+    const state = initialStudioState(
+      dashboard({
+        settings: {
+          ...dashboard().settings,
+          dataFilters: [filter("team"), filter("region")],
+        },
+      }),
+      "en",
+    );
     const { id: _id, x: _x, y: _y, w: _w, h: _h, ...made } = rows();
     const changed = run(state, {
       type: "changeWidgetType",
       widgetId: metric.id,
       widget: made as never,
-      dataFilters: [filter],
+      addMappings: [
+        { filterId: "team", mapping: { table: TABLE, fieldId: "team" } },
+      ],
     });
-    expect(changed.draft.settings.dataFilters).toEqual([filter]);
+    expect(changed.draft.settings.dataFilters).toEqual([
+      filter("team", [{ table: TABLE, fieldId: "team" }]),
+      filter("region"),
+    ]);
     expect(changed.draft.slides[0]!.widgets[0]!.type).toBe("rows");
     // One step: undo takes both back.
     const undone = run(changed, { type: "undo" });
-    expect(undone.draft.settings.dataFilters).toBeUndefined();
+    expect(undone.draft.settings.dataFilters).toEqual([
+      filter("team"),
+      filter("region"),
+    ]);
     expect(undone.draft.slides[0]!.widgets[0]!.type).toBe("metric");
   });
 });

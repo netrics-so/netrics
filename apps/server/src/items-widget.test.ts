@@ -245,6 +245,7 @@ describe("latest items widget (#810)", () => {
       // personal as published (#948 review).
       displayedFieldIds: ["photo"],
       personal: false,
+      personalFieldIds: [],
     });
     expect(
       model.dimensions.find((d) => d.id === "title")!.role,

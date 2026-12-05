@@ -42,6 +42,7 @@ import {
 } from "./studio-grid";
 import { widgetInputProblem } from "./studio-inspector";
 import { ROWS_DEFAULT_SIZE } from "./studio-rows";
+import { withAddedMappings, type AddedMapping } from "./studio-tables";
 import {
   addPage,
   autoAsCustom,
@@ -237,11 +238,11 @@ export type StudioAction =
       widgetId: string;
       widget: NewWidget;
       /**
-       * The shared filters with the mappings proposed for the new type's
-       * table (#948 review): applied with it, in the same step, or not at
-       * all when the change is refused.
+       * The mappings proposed for the new type's table (#948 review):
+       * added to the filters as they are, with it, in the same step, or
+       * not at all when the change is refused.
        */
-      dataFilters?: DashboardDataFilter[];
+      addMappings?: AddedMapping[];
     }
   /** Cmd/Ctrl+D: a copy on the same slide, in the nearest free spot. */
   | { type: "duplicateWidget"; widgetId: string }
@@ -1494,14 +1495,17 @@ export function createStudioReducer(newId: () => string) {
         return announce(
           edit(
             state,
-            action.dataFilters
+            action.addMappings?.length
               ? {
                   ...changed,
                   // Mappings added to filters that exist: nothing else of
                   // the slides follows them.
                   settings: {
                     ...changed.settings,
-                    dataFilters: action.dataFilters,
+                    dataFilters: withAddedMappings(
+                      changed.settings.dataFilters ?? [],
+                      action.addMappings,
+                    ),
                   },
                 }
               : changed,

@@ -202,6 +202,8 @@ export const dataDe: Catalog<typeof dataEn> = {
           "{list} {count, plural, one {ist als personenbezogen eingestuft} other {sind als personenbezogen eingestuft}}. Jeder TV und Kiosk, der dieses Dashboard zeigt, zeigt {count, plural, one {es} other {sie}} allen im Raum. Bestätige nur, wenn das für die Betroffenen in Ordnung ist.",
         personalTextUnknown:
           "Die Spalten dieses Modells können als personenbezogen eingestufte Felder lesen. Jeder TV und Kiosk, der dieses Dashboard zeigt, zeigt sie allen im Raum. Bestätige nur, wenn das für die Betroffenen in Ordnung ist.",
+        personalSaveAgain:
+          "Bestätigt. Speichere erneut, um sie auf Bildschirmen zu zeigen.",
         personalConfirm: "Auf Bildschirmen zeigen",
         personalCancel: "Abbrechen",
         distinct: "Unterschiedliche Kombinationen",

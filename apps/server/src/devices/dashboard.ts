@@ -41,7 +41,7 @@ import {
   itemsWidgetOptionsSchema,
   stateWidgetBindingSchema,
   stateWidgetOptionsSchema,
-  rowsWidgetBindingSchema,
+  storedRowsWidgetBindingSchema,
   rowsWidgetOptionsSchema,
   lineWidgetOptionsSchema,
   metricWidgetOptionsSchema,
@@ -1627,7 +1627,9 @@ async function buildSlides(
         // A rows widget (#948): the bounded projection of its rows, under
         // the screen's scope (ADR 0032 §7); a failed query is its error
         // state.
-        const binding = rowsWidgetBindingSchema.safeParse(widget.modelBinding);
+        const binding = storedRowsWidgetBindingSchema.safeParse(
+          widget.modelBinding,
+        );
         const parsed = rowsWidgetOptionsSchema.safeParse(widget.options);
         if (options.skipRows)
           // Never read for a client that cannot show it: the placeholder

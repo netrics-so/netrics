@@ -5660,8 +5660,17 @@ a.button.primary:hover {
 .sw-rows-table .sw-rows-number {
   text-align: end;
 }
-.scroll-card .sw-rows-scroll {
-  overflow: auto;
+/* In the scroll view (#948 review) a rows table is as wide as its cells,
+   at least the card's width, and scrolls sideways on a narrow screen
+   instead of cutting them. */
+.scroll-item .sw-rows-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.scroll-item .sw-rows-table {
+  table-layout: auto;
+  width: max-content;
+  min-width: 100%;
 }
 .sw-measure-bars,
 .sw-measure-line {

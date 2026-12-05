@@ -41,6 +41,13 @@ export interface RowsField {
   /** A field it shows is classified personal (published or now). */
   personal: boolean;
   /**
+   * The fields a column of it shows (#948 review): its own, a dimension's
+   * label, an amount's currency; the ids a confirmation names.
+   */
+  displayed: string[];
+  /** Those of `displayed` known to be personal. */
+  personalFields: string[];
+  /**
    * Whether any field it shows is personal cannot be told here (a model's
    * dimension over a table the Studio does not list, from a catalogue
    * without classifications): it asks as a personal one does.
@@ -81,20 +88,26 @@ export function rowsSourceFields(
     );
     return fields
       .filter((field) => field.type !== "json")
-      .map((field) => ({
-        id: field.id,
-        name: field.name,
-        type: field.type,
+      .map((field) => {
         // An amount's currency is shown with it: its classification counts.
-        personal:
-          personal.has(field.id) ||
-          (field.currencyField !== undefined &&
-            personal.has(field.currencyField)),
-        ...(field.currencyField !== undefined
-          ? { currencyField: field.currencyField }
-          : {}),
-        ...(field.format ? { format: field.format } : {}),
-      }));
+        const displayed = [
+          field.id,
+          ...(field.currencyField !== undefined ? [field.currencyField] : []),
+        ];
+        const personalFields = displayed.filter((id) => personal.has(id));
+        return {
+          id: field.id,
+          name: field.name,
+          type: field.type,
+          personal: personalFields.length > 0,
+          displayed,
+          personalFields,
+          ...(field.currencyField !== undefined
+            ? { currencyField: field.currencyField }
+            : {}),
+          ...(field.format ? { format: field.format } : {}),
+        };
+      });
   }
   const model = models.find((entry) => entry.modelId === source.modelId);
   return (model?.dimensions ?? []).map((dimension) => {
@@ -108,8 +121,20 @@ export function rowsSourceFields(
     const now = table
       ? shown.map((id) => table.fields.find((field) => field.id === id))
       : [];
-    const personal =
-      dimension.personal === true || now.some((field) => isPersonal(field));
+    // Confirmed fields of a model are named with their dataset (#948
+    // review), so one dataset's email never confirms another's.
+    const qualify = (id: string) =>
+      dimension.datasetId === undefined ? id : `${dimension.datasetId}:${id}`;
+    const personalNow = shown.filter((_, index) => isPersonal(now[index]));
+    // Only fields known to be personal, as published (the catalogue's
+    // `personalFieldIds`) or now: never every field of a flagged one.
+    const personalFields = [
+      ...new Set([...(dimension.personalFieldIds ?? []), ...personalNow]),
+    ].map(qualify);
+    const personal = personalFields.length > 0 || dimension.personal === true;
+    // Flagged personal by a catalogue that does not say which field: it
+    // asks, and the server names the fields.
+    const flagged = dimension.personal === true && !personalFields.length;
     const unknown =
       !personal &&
       dimension.personal === undefined &&
@@ -119,7 +144,9 @@ export function rowsSourceFields(
       name: dimension.name,
       type: dimension.type,
       personal,
-      ...(unknown ? { unknown: true } : {}),
+      displayed: shown.length ? shown.map(qualify) : [dimension.id],
+      personalFields,
+      ...(unknown || flagged ? { unknown: true } : {}),
       ...(dimension.format ? { format: dimension.format } : {}),
     };
   });
@@ -171,43 +198,138 @@ export function columnNames(
   });
 }
 
+/** What a server's read named: the columns and fields to confirm. */
+export interface RowsServerNamed {
+  /** The server answered (else: no answer, the catalogue alone counts). */
+  checked?: boolean;
+  columns?: readonly string[];
+  fields?: readonly string[];
+  /** Per column id, the fields to confirm (`personalColumnFields`). */
+  byColumn?: Readonly<Record<string, readonly string[]>>;
+}
+
 /**
- * The confirmation after columns or their schema change (#948, owner
- * decision): `columns` read with `to` (the fields as they are after the
- * change: another version of a preparation, say) against the binding's
- * columns read with `from`. A column needing the confirmation that was
- * not confirmed before asks again, naming every such column; once none
- * is shown, the confirmation goes.
+ * The fields a column needs confirmed (#948 review): those it shows that
+ * the catalogue knows are personal, and those the server named for it
+ * (`personalColumnFields`, also fields the catalogue does not know, a
+ * model republished since). Never other fields in their place.
+ */
+export function columnPersonalFields(
+  column: RowsWidgetColumn,
+  fields: readonly RowsField[],
+  server: RowsServerNamed = {},
+): string[] {
+  const field = fields.find((entry) => entry.id === column.id);
+  const displayed = field?.displayed ?? [column.id];
+  const named =
+    server.byColumn?.[column.id] ??
+    (server.fields ?? []).filter((id) => displayed.includes(id));
+  return [...new Set([...(field?.personalFields ?? []), ...named])];
+}
+
+/**
+ * Whether a column asks though no field of it is known to need it: its
+ * classification is unknown (or flagged without saying which field) and
+ * the server could not be asked. Confirming adds no field then: a save
+ * that is refused names the fields.
+ */
+function uncertain(
+  column: RowsWidgetColumn,
+  fields: readonly RowsField[],
+  server: RowsServerNamed,
+): boolean {
+  const field = fields.find((entry) => entry.id === column.id);
+  return server.checked !== true && field?.unknown === true;
+}
+
+/**
+ * The confirmation for columns about to be shown (#948, owner decision;
+ * per field, enforced by the server, #948 review). The fields needing it
+ * are the union of the catalogue's (`fields`) and the server's (`server`,
+ * a read without the confirmation). Confirmed fields are those in the
+ * binding's `personalFields` that the columns still show; any field that
+ * needs it and is not confirmed asks, naming its columns, and confirming
+ * adds exactly those fields.
  */
 export function rowsConsent(
-  binding: Pick<RowsWidgetBinding, "columns" | "allowPersonal">,
-  from: readonly RowsField[],
+  binding: Pick<RowsWidgetBinding, "personalFields">,
   columns: readonly RowsWidgetColumn[],
-  to: readonly RowsField[],
-): { confirm: string[] | null; allowPersonal: boolean } {
-  const sensitive = (
-    list: readonly RowsWidgetColumn[],
-    fields: readonly RowsField[],
-  ) =>
-    new Set(
-      list
-        .filter((column) =>
-          needsConsent(fields.find((field) => field.id === column.id)),
-        )
-        .map((column) => column.id),
-    );
-  const before =
-    binding.allowPersonal === true
-      ? sensitive(binding.columns, from)
-      : new Set<string>();
-  const after = sensitive(columns, to);
-  const newly = [...after].some((id) => !before.has(id));
-  return newly
-    ? { confirm: personalColumnNames(columns, to), allowPersonal: true }
-    : {
-        confirm: null,
-        allowPersonal: after.size > 0 && binding.allowPersonal === true,
-      };
+  fields: readonly RowsField[],
+  server: RowsServerNamed = {},
+): { confirm: string[] | null; personalFields: string[] } {
+  const kept = binding.personalFields ?? [];
+  const confirmed = new Set(kept);
+  const missing = columns.map((column) =>
+    columnPersonalFields(column, fields, server).filter(
+      (id) => !confirmed.has(id),
+    ),
+  );
+  const asking = columns.filter(
+    (column, index) =>
+      missing[index]!.length > 0 ||
+      (uncertain(column, fields, server) &&
+        !columnPersonalFields(column, fields, server).length),
+  );
+  if (!asking.length) return { confirm: null, personalFields: kept };
+  return {
+    confirm: columnNames(
+      asking.map((column) => column.id),
+      columns,
+      fields,
+    ),
+    personalFields: [...new Set([...kept, ...missing.flat()])],
+  };
+}
+
+/** A binding with these confirmed fields (none: without the key). */
+export function withPersonalFields<B extends RowsWidgetBinding>(
+  binding: B,
+  personalFields: readonly string[],
+): B {
+  const { personalFields: _previous, ...rest } = binding;
+  return (
+    personalFields.length
+      ? { ...rest, personalFields: [...personalFields] }
+      : rest
+  ) as B;
+}
+
+/**
+ * Requests per key (a column's identity, the source) whose answers may
+ * come back out of order (#948 review): only the latest one of a key is
+ * used, and `close` (the editor gone) makes every pending one moot.
+ */
+export function keyedSequence() {
+  const latest = new Map<string, number>();
+  let counter = 0;
+  let closed = false;
+  return {
+    next: (key: string) => {
+      counter += 1;
+      latest.set(key, counter);
+      return counter;
+    },
+    isLatest: (key: string, token: number) =>
+      !closed && latest.get(key) === token,
+    close: () => {
+      closed = true;
+    },
+    open: () => {
+      closed = false;
+    },
+  };
+}
+
+/**
+ * Requests whose answers may come back out of order (#948 review): only
+ * the latest one's answer is used.
+ */
+export function requestSequence() {
+  let latest = 0;
+  return {
+    next: () => ++latest,
+    isLatest: (token: number) => token === latest,
+  };
 }
 
 /**
@@ -321,27 +443,27 @@ export function rowsBindingReads(
 
 /**
  * A rows binding after an edit (#948): the sort on a column it still has
- * (else the first, ascending), the personal confirmation only while a
- * column that needs it is shown (another one later asks again), and the
- * saved types of the fields chosen again (`touched`) or no longer read
- * (columns, filter, currencies: the read sets before and after) dropped,
- * so the next save records what the table has now (ADR 0032 §3).
- * Unrelated edits keep every saved type.
+ * (else the first, ascending); the confirmed personal fields the columns
+ * still show (removing a column removes its fields); and the saved field
+ * types of the fields chosen again (`touched`) or no longer read (columns,
+ * filter fields and their currencies) dropped, so the next save records
+ * what the table has now (ADR 0032 §3). A type is never dropped for a
+ * mismatch alone: the key fields' types stay, and a changed one keeps
+ * failing with `table_field_changed`.
  */
 export function rowsBindingAfterEdit(
   previous: RowsWidgetBinding,
   next: RowsWidgetBinding,
   fields: readonly RowsField[],
   touched: readonly string[] = [],
+  /** Which column each confirmed field was confirmed for (field: column). */
+  attribution: Readonly<Record<string, string>> = {},
 ): RowsWidgetBinding {
   const ids = next.columns.map((column) => column.id);
   const sort = ids.includes(next.sort.columnId)
     ? next.sort
     : { columnId: ids[0] ?? "", direction: "asc" as const };
-  const { allowPersonal, fieldTypes, ...rest } = next;
-  const keepsPersonal =
-    allowPersonal === true &&
-    personalColumnNames(next.columns, fields).length > 0;
+  const { fieldTypes, ...rest } = next;
   const after = rowsBindingReads(next, fields);
   const dropped = new Set([
     ...touched.flatMap((id) => {
@@ -353,41 +475,137 @@ export function rowsBindingAfterEdit(
   const kept = Object.entries(fieldTypes ?? {}).filter(
     ([id]) => !dropped.has(id),
   );
-  return {
-    ...rest,
-    sort,
-    ...(keepsPersonal ? { allowPersonal: true } : {}),
-    ...(kept.length ? { fieldTypes: Object.fromEntries(kept) } : {}),
-  };
+  // When the columns change, a confirmed field stays only while a column
+  // it belongs to stays: one whose fields include it (the catalogue's), or
+  // the one it was confirmed for (`attribution`, also fields only the
+  // server named). Fields of removed columns, and fields no remaining
+  // column can be told to show, go (#948 review).
+  const sameColumns =
+    ids.length === previous.columns.length &&
+    previous.columns.every((column) => ids.includes(column.id));
+  const owned = (id: string) =>
+    next.columns.some(
+      (column) =>
+        attribution[id] === column.id ||
+        (
+          fields.find((field) => field.id === column.id)?.displayed ?? [
+            column.id,
+          ]
+        ).includes(id) ||
+        columnPersonalFields(column, fields).includes(id),
+    );
+  return withPersonalFields(
+    {
+      ...rest,
+      sort,
+      ...(kept.length ? { fieldTypes: Object.fromEntries(kept) } : {}),
+    },
+    (next.personalFields ?? []).filter((id) => sameColumns || owned(id)),
+  );
 }
 
 /**
  * New columns for a rows binding (#948, owner decision): the binding after
- * the edit, and the personal columns to confirm first, or null when no
- * confirmation is needed. A personal column that was not shown before
- * always asks (naming every personal column), also when others were
- * confirmed; once none is shown the confirmation goes.
+ * the edit, and the columns to confirm first (`rowsConsent`), or null
+ * when no confirmation is needed.
  */
 export function rowsColumnsEdit(
   binding: RowsWidgetBinding,
   columns: RowsWidgetColumn[],
   fields: readonly RowsField[],
   touched: readonly string[] = [],
+  /** What the server named for the proposed binding. */
+  server: RowsServerNamed = {},
+  attribution: Readonly<Record<string, string>> = {},
 ): { binding: RowsWidgetBinding; confirm: string[] | null } {
-  const consent = rowsConsent(binding, fields, columns, fields);
+  const consent = rowsConsent(binding, columns, fields, server);
   return {
     binding: rowsBindingAfterEdit(
       binding,
-      {
-        ...binding,
-        columns,
-        ...(consent.allowPersonal ? { allowPersonal: true } : {}),
-      },
+      withPersonalFields({ ...binding, columns }, consent.personalFields),
       fields,
       touched,
+      { ...attribution, ...rowsFieldColumns(columns, fields, server) },
     ),
     confirm: consent.confirm,
   };
+}
+
+/**
+ * Which column each field to confirm belongs to (#948 review): field id
+ * to column id, from the catalogue and the server's answer.
+ */
+export function rowsFieldColumns(
+  columns: readonly RowsWidgetColumn[],
+  fields: readonly RowsField[],
+  server: RowsServerNamed = {},
+): Record<string, string> {
+  return Object.fromEntries(
+    columns.flatMap((column) =>
+      columnPersonalFields(column, fields, server).map(
+        (id) => [id, column.id] as const,
+      ),
+    ),
+  );
+}
+
+/**
+ * The editor's record of which column each confirmed field was confirmed
+ * for (#948 review), per widget: what lets a removed column take fields
+ * only the server named with it. Kept for the editing session.
+ */
+const ATTRIBUTIONS = new Map<string, Record<string, string>>();
+export function rowsAttribution(widgetId: string): Record<string, string> {
+  return ATTRIBUTIONS.get(widgetId) ?? {};
+}
+export function rememberRowsAttribution(
+  widgetId: string,
+  columns: readonly RowsWidgetColumn[],
+  fields: readonly RowsField[],
+  server: RowsServerNamed = {},
+): void {
+  ATTRIBUTIONS.set(widgetId, {
+    ...rowsAttribution(widgetId),
+    ...rowsFieldColumns(columns, fields, server),
+  });
+}
+
+/**
+ * A column edit (`change`) applied to the binding as it is now (#948
+ * review): an answer that comes back after other edits merges only the
+ * columns and their confirmation into them.
+ */
+export function rowsApplyColumns(
+  current: RowsWidgetBinding,
+  change: (columns: RowsWidgetColumn[]) => RowsWidgetColumn[] | null,
+  fields: readonly RowsField[],
+  touched: readonly string[] = [],
+  server: RowsServerNamed = {},
+  attribution: Readonly<Record<string, string>> = {},
+): { binding: RowsWidgetBinding; confirm: string[] | null } | null {
+  const columns = change(current.columns);
+  return columns
+    ? rowsColumnsEdit(current, columns, fields, touched, server, attribution)
+    : null;
+}
+
+/**
+ * A column's field replaced (#948 review), by the column's identity (its
+ * field id), not its place: null when that column is gone, or the new
+ * field is already a column.
+ */
+export function replaceColumnField(from: string, to: string) {
+  return (columns: RowsWidgetColumn[]): RowsWidgetColumn[] | null =>
+    !columns.some((column) => column.id === from) ||
+    columns.some((column) => column.id === to)
+      ? null
+      : columns.map((column) => (column.id === from ? { id: to } : column));
+}
+
+/** A column added (#948 review): null when it is a column already. */
+export function addColumnField(id: string) {
+  return (columns: RowsWidgetColumn[]): RowsWidgetColumn[] | null =>
+    columns.some((column) => column.id === id) ? null : [...columns, { id }];
 }
 
 /**
@@ -444,4 +662,45 @@ export function sameRowsSource(
   if ("table" in a && "table" in b)
     return tableRefKey(a.table.ref) === tableRefKey(b.table.ref);
   return "modelId" in a && "modelId" in b && a.modelId === b.modelId;
+}
+
+/**
+ * The rows widget a dashboard save refused for its personal fields (#948
+ * review): by its id, else by its place in the request (slides and
+ * widgets in the draft's order), with what the server named.
+ */
+export function refusedRowsWidget(
+  slides: readonly { id?: string; widgets: readonly DashboardWidget[] }[],
+  details: {
+    widgetId?: string;
+    slideIndex?: number;
+    widgetIndex?: number;
+    personalColumns?: readonly string[];
+    personalFieldIds?: readonly string[];
+    personalColumnFields?: Readonly<Record<string, readonly string[]>>;
+  },
+): { widget: RowsWidget; slideId?: string; server: RowsServerNamed } | null {
+  const widget =
+    (details.widgetId !== undefined
+      ? slides
+          .flatMap((slide) => slide.widgets)
+          .find((entry) => entry.id === details.widgetId)
+      : undefined) ??
+    (details.slideIndex !== undefined && details.widgetIndex !== undefined
+      ? slides[details.slideIndex]?.widgets[details.widgetIndex]
+      : undefined);
+  if (widget?.type !== "rows") return null;
+  const slideId = slides.find((slide) => slide.widgets.includes(widget))?.id;
+  return {
+    widget,
+    ...(slideId !== undefined ? { slideId } : {}),
+    server: {
+      checked: true,
+      columns: details.personalColumns ?? [],
+      fields: details.personalFieldIds ?? [],
+      ...(details.personalColumnFields
+        ? { byColumn: details.personalColumnFields }
+        : {}),
+    },
+  };
 }

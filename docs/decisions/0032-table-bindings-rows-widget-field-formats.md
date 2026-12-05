@@ -230,18 +230,44 @@ its default 6 × 4 at 16:9, so it starts without a `rows_cut` note, which
 counts the "N of M" line as screens do. In the scroll view a rows widget
 at least 6 columns wide spans the row, as a table does.
 
-The Studio asks before a column that shows a personal field is shown: the
-question names the columns and says every TV and kiosk showing the
-dashboard shows them (`allowPersonal`). It asks again for each such
-column added later, and against another preparation version's fields
-when the pin changes. `GET data/sources` carries each field's
+Consent is per field and enforced by the server (#948 review). The
+binding lists the personal fields the editor explicitly confirmed
+(`personalFields`): displayed fields, a column's own field, a dimension's
+label or an amount's currency, by field id for a table source and as
+`<datasetId>:<fieldId>` for a model source, so confirming one dataset's
+`email` never covers another's. On save and on every read, every
+displayed field classified personal, as published or as the read
+evaluates it now (a preparation passes on its inputs' current
+classifications), must be in that list; otherwise the widget is refused
+(`rows_personal_field_unconfirmed`) with the columns and their fields
+(`personalColumns`, `personalFieldIds`, `personalColumnFields`). A save
+that is refused says the same, and which widget (`widgetId`, else
+`slideIndex` and `widgetIndex`). A save needs the fields as they evaluate
+now; a read whose current evaluation fails (a preparation's input
+changed) checks the published fields and the fields the read actually
+used, so a model's last valid rows still answer.
+
+R1's `allowPersonal` is gone: the contract does not accept it, and where
+an R1-created widget stored it, it is ignored on read, so the widget is
+refused until someone confirms its fields; the next save drops it. No
+migration: rows were not in any released UI.
+
+The Studio asks before a personal field is shown: the question names the
+columns and says every TV and kiosk showing the dashboard shows them to
+anyone in the room; confirming adds exactly the fields named, never
+other fields of a column in their place. The fields asked for are the
+union of what the catalogue says (`GET data/sources` carries each field's
 `classification`; the published-model catalogue gives each dimension the
-fields a column shows (`displayedFieldIds`: its own, its label, an
-amount's currency) and whether one of them is personal as published
-(`personal`), and a dimension whose classification cannot be told asks
-too. A read that refuses an unconfirmed column (a preparation's input
-classified personal after the save) names the columns
-(`personalColumns`), so the Studio can ask for them.
+fields a column shows, `displayedFieldIds`, and which of them are
+personal as published, `personalFieldIds`) and what the server names for
+the proposed binding read without a confirmation; a column whose
+classification cannot be told asks when the server cannot be asked.
+Removing a column removes its fields; another source or version clears
+the list. Adding a widget or changing a widget's type to rows asks
+first; cancel changes nothing, and an answer that comes after another
+choice (another slide, another type, another edit of the column) is
+dropped. A check that does not answer is no gap: the save is checked
+again, and the Studio asks for the fields the refusal names.
 
 ### 8. Field formats (#959)
 

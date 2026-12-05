@@ -15,10 +15,24 @@ import {
   nextColumnField,
   rowsBindingReads,
   rowsConsent,
+  addColumnField,
+  keyedSequence,
+  refusedRowsWidget,
+  rememberRowsAttribution,
+  rowsAttribution,
+  rowsFieldColumns,
+  replaceColumnField,
+  requestSequence,
+  rowsApplyColumns,
   rowsSourceFields,
   startingRowsLimit,
+  withPersonalFields,
 } from "./studio-rows";
-import type { BindableTable } from "./studio-tables";
+import {
+  addedMappings,
+  withAddedMappings,
+  type BindableTable,
+} from "./studio-tables";
 
 // The rows widget's Studio logic (#948, R2): the columns a source offers
 // (personal ones marked), new bindings, the confirmation before a personal
@@ -92,6 +106,7 @@ const models: PublishedModelCatalog["models"] = [
         fieldId: "name",
         displayedFieldIds: ["name"],
         personal: true,
+        personalFieldIds: ["name"],
       },
       // Not personal as published; its table is not one the Studio lists.
       {
@@ -175,7 +190,7 @@ describe("a new rows widget", () => {
       exclusions: [],
     });
     expect(startingRowsLimit()).toBe(4);
-    expect(made.binding.allowPersonal).toBeUndefined();
+    expect(made.binding.personalFields).toBeUndefined();
   });
 
   it("proposes a table mapping for a filter on the same field", () => {
@@ -232,55 +247,6 @@ describe("a new rows widget", () => {
   });
 });
 
-describe("the personal confirmation (owner decision on #948)", () => {
-  it("asks before a personal column is shown, naming it", () => {
-    const edit = rowsColumnsEdit(
-      binding(),
-      [{ id: "email" }, { id: "name" }],
-      fields,
-      ["email"],
-    );
-    expect(edit.confirm).toEqual(["Email"]);
-    // Confirmed, the binding records it.
-    expect(edit.binding.allowPersonal).toBe(true);
-  });
-
-  it("does not ask for columns that are not personal", () => {
-    const edit = rowsColumnsEdit(binding(), [{ id: "amount" }], fields);
-    expect(edit.confirm).toBeNull();
-    expect(edit.binding.allowPersonal).toBeUndefined();
-    // The sort follows a column the widget still has.
-    expect(edit.binding.sort).toEqual({ columnId: "amount", direction: "asc" });
-  });
-
-  it("asks again for another personal column, and drops the confirmation with the last", () => {
-    const confirmed = binding({
-      columns: [{ id: "email" }],
-      sort: { columnId: "email", direction: "desc" },
-      allowPersonal: true,
-    });
-    // Moving or relabelling what was confirmed does not ask.
-    expect(
-      rowsColumnsEdit(
-        confirmed,
-        [{ id: "name" }, { id: "email", label: "Contact" }],
-        fields,
-      ).confirm,
-    ).toBeNull();
-    const extended = { ...fields[0]!, id: "id", personal: true };
-    expect(
-      rowsColumnsEdit(
-        confirmed,
-        [{ id: "email" }, { id: "id" }],
-        [extended, ...fields.slice(1)],
-      ).confirm,
-    ).toEqual(["Email", "ID"]);
-    const without = rowsColumnsEdit(confirmed, [{ id: "name" }], fields);
-    expect(without.confirm).toBeNull();
-    expect(without.binding.allowPersonal).toBeUndefined();
-  });
-});
-
 describe("a rows binding after an edit", () => {
   it("drops the saved types of fields chosen again or no longer shown", () => {
     const saved = binding({
@@ -334,56 +300,6 @@ describe("review of #1021", () => {
         dimensions,
       ).confirm,
     ).toEqual(["Country"]);
-  });
-
-  it("names a newly added personal column, also after another was confirmed", () => {
-    const confirmed = {
-      ...onModel,
-      columns: [{ id: "phone" }],
-      allowPersonal: true,
-    };
-    expect(
-      rowsColumnsEdit(
-        confirmed,
-        [{ id: "phone" }, { id: "customer" }],
-        dimensions,
-      ).confirm,
-    ).toEqual(["Phone", "Customer"]);
-  });
-
-  it("checks the confirmation against another version's fields", () => {
-    const before = rowsSourceFields(
-      { table: { ref: TABLE } },
-      [customers],
-      models,
-    );
-    const shown = binding({ columns: [{ id: "id" }, { id: "name" }] });
-    // In the version switched to, "name" is personal: ask, naming it.
-    const after = before.map((field) =>
-      field.id === "name" ? { ...field, personal: true } : field,
-    );
-    expect(rowsConsent(shown, before, shown.columns, after)).toEqual({
-      confirm: ["Name"],
-      allowPersonal: true,
-    });
-    // Switching back where nothing is personal drops the confirmation.
-    expect(
-      rowsConsent(
-        { ...shown, allowPersonal: true },
-        after,
-        shown.columns,
-        before,
-      ),
-    ).toEqual({ confirm: null, allowPersonal: false });
-    // The same personal column in both: confirmed once is enough.
-    expect(
-      rowsConsent(
-        { ...shown, allowPersonal: true },
-        after,
-        shown.columns,
-        after,
-      ),
-    ).toEqual({ confirm: null, allowPersonal: true });
   });
 
   it("adds an unused field that needs no confirmation first, then a personal one", () => {
@@ -513,5 +429,498 @@ describe("review of #1021", () => {
       table: TABLE,
       fieldId: "email",
     });
+  });
+});
+
+describe("consent per personal field (last review of #1021)", () => {
+  const confirmed = binding({
+    columns: [{ id: "email" }, { id: "id" }],
+    sort: { columnId: "id", direction: "asc" },
+    personalFields: ["email"],
+  });
+
+  it("asks for an unconfirmed personal field, naming its column, and confirms exactly it", () => {
+    const edit = rowsColumnsEdit(
+      binding(),
+      [{ id: "email" }, { id: "name" }],
+      fields,
+      ["email"],
+    );
+    expect(edit.confirm).toEqual(["Email"]);
+    expect(edit.binding.personalFields).toEqual(["email"]);
+    // An amount shows its currency: that is the field confirmed.
+    const amounts = rowsSourceFields(
+      { table: { ref: TABLE } },
+      [
+        {
+          ...customers,
+          fields: customers.fields.map((field) =>
+            field.id === "cur"
+              ? { ...field, classification: "personal" }
+              : field,
+          ),
+        },
+      ],
+      models,
+    );
+    const amount = rowsColumnsEdit(binding(), [{ id: "amount" }], amounts);
+    expect(amount.confirm).toEqual(["Amount"]);
+    expect(amount.binding.personalFields).toEqual(["cur"]);
+  });
+
+  it("names the union of the catalogue's and the server's columns, and adds only the missing fields", () => {
+    // Email is confirmed; the server also names the ID.
+    const consent = rowsConsent(confirmed, confirmed.columns, fields, {
+      columns: ["email", "id"],
+      fields: ["email", "id"],
+    });
+    expect(consent).toEqual({
+      confirm: ["ID"],
+      personalFields: ["email", "id"],
+    });
+    // Unconfirmed, both are named.
+    expect(
+      rowsConsent({}, confirmed.columns, fields, {
+        columns: ["id"],
+        fields: ["id"],
+      }).confirm,
+    ).toEqual(["Email", "ID"]);
+  });
+
+  it("keeps the confirmed fields across edits that show them, and drops a removed column's", () => {
+    for (const patch of [
+      { limit: 2 },
+      { sort: { columnId: "email", direction: "desc" as const } },
+      { columns: [{ id: "email", label: "Contact" }, { id: "id" }] },
+    ])
+      expect(
+        rowsBindingAfterEdit(confirmed, { ...confirmed, ...patch }, fields)
+          .personalFields,
+      ).toEqual(["email"]);
+    // Removing the email removes its confirmation.
+    expect(
+      rowsColumnsEdit(confirmed, [{ id: "id" }], fields).binding,
+    ).not.toHaveProperty("personalFields");
+  });
+
+  it("asks again for a field confirmed once, then removed, then shown again", () => {
+    // Confirm email, add name, remove email; name turns personal upstream.
+    const added = rowsColumnsEdit(
+      confirmed,
+      [...confirmed.columns, { id: "name" }],
+      fields,
+    ).binding;
+    const removed = rowsColumnsEdit(
+      added,
+      [{ id: "id" }, { id: "name" }],
+      fields,
+    ).binding;
+    expect(removed.personalFields).toBeUndefined();
+    expect(
+      rowsColumnsEdit(removed, removed.columns, fields, [], {
+        columns: ["name"],
+        fields: ["name"],
+      }).confirm,
+    ).toEqual(["Name"]);
+  });
+
+  it("checks another version's fields without the old confirmation", () => {
+    const after = fields.map((field) =>
+      field.id === "name"
+        ? { ...field, personal: true, personalFields: ["name"] }
+        : field,
+    );
+    const shown = binding({ columns: [{ id: "id" }, { id: "name" }] });
+    expect(rowsConsent({}, shown.columns, after)).toEqual({
+      confirm: ["Name"],
+      personalFields: ["name"],
+    });
+    expect(rowsConsent({}, shown.columns, fields)).toEqual({
+      confirm: null,
+      personalFields: [],
+    });
+  });
+
+  it("applies a late answer to the binding as it is now, and only the latest answer", () => {
+    const captured = binding();
+    const now = {
+      ...captured,
+      limit: 2,
+      sort: { columnId: "name", direction: "desc" as const },
+    };
+    const applied = rowsApplyColumns(
+      now,
+      (columns) => [...columns, { id: "amount" }],
+      fields,
+      ["amount"],
+    );
+    expect(applied!.binding).toMatchObject({
+      limit: 2,
+      sort: { columnId: "name", direction: "desc" },
+      columns: [{ id: "id" }, { id: "name" }, { id: "amount" }],
+    });
+    const sequence = requestSequence();
+    const first = sequence.next();
+    const second = sequence.next();
+    expect(sequence.isLatest(first)).toBe(false);
+    expect(sequence.isLatest(second)).toBe(true);
+  });
+
+  it("drops saved types only for reads an edit removed, never for a mismatch alone", () => {
+    const saved = binding({
+      columns: [{ id: "old" }],
+      sort: { columnId: "old", direction: "asc" },
+      // A key the server records, whose type changed since: it stays, so
+      // the server keeps reporting table_field_changed.
+      fieldTypes: { old: "decimal", id: "integer" },
+    });
+    const repaired = rowsBindingAfterEdit(
+      saved,
+      { ...saved, columns: [{ id: "name" }] },
+      fields,
+      ["name"],
+    );
+    expect(repaired.fieldTypes).toEqual({ id: "integer" });
+  });
+
+  it("starts a new widget on a source of personal fields only, for the Studio to ask", () => {
+    const personalOnly = {
+      ...customers,
+      id: "00000000-0000-4000-8000-0000000000a4",
+      name: "Contacts",
+      fields: [customers.fields[1]!],
+    };
+    const made = newWidget("rows", {
+      tables: [personalOnly],
+      models: [],
+      metrics: [],
+      imageIds: [],
+      locale: "en",
+    });
+    expect(made).toMatchObject({
+      widget: { binding: { columns: [{ id: "email" }] } },
+    });
+    // Unconfirmed until the Studio asks.
+    expect(
+      "widget" in made && made.widget.type === "rows" && made.widget.binding,
+    ).not.toHaveProperty("personalFields");
+    expect(withPersonalFields(binding(), [])).not.toHaveProperty(
+      "personalFields",
+    );
+  });
+});
+
+describe("consent ids, server mapping and pending edits (last review of #1021)", () => {
+  const CUSTOMERS = "00000000-0000-4000-8000-0000000000c1";
+  const SUPPLIERS = "00000000-0000-4000-8000-0000000000c2";
+  const joined: PublishedModelCatalog["models"] = [
+    {
+      modelId: MODEL,
+      modelName: "Partners",
+      measures: [],
+      dimensions: [
+        {
+          id: "customer",
+          name: "Customer",
+          type: "string",
+          datasetId: CUSTOMERS,
+          fieldId: "email",
+          displayedFieldIds: ["email"],
+          personal: true,
+          personalFieldIds: ["email"],
+        },
+        {
+          id: "supplier",
+          name: "Supplier",
+          type: "string",
+          datasetId: SUPPLIERS,
+          fieldId: "email",
+          displayedFieldIds: ["email"],
+          personal: true,
+          personalFieldIds: ["email"],
+        },
+        // An internal id shown by its personal email label.
+        {
+          id: "contact",
+          name: "Contact",
+          type: "string",
+          datasetId: CUSTOMERS,
+          fieldId: "id",
+          displayedFieldIds: ["id", "email"],
+          personal: true,
+          personalFieldIds: ["email"],
+        },
+      ],
+    },
+  ];
+  const dimensions = rowsSourceFields({ modelId: MODEL }, [], joined);
+  const onModel = (patch: Partial<RowsWidgetBinding> = {}) =>
+    binding({
+      source: { modelId: MODEL },
+      columns: [{ id: "customer" }],
+      sort: { columnId: "customer", direction: "asc" },
+      ...patch,
+    });
+
+  it("names a model's fields with their dataset, so one email never confirms another", () => {
+    const confirmed = onModel({ personalFields: [`${CUSTOMERS}:email`] });
+    const edit = rowsColumnsEdit(
+      confirmed,
+      [{ id: "customer" }, { id: "supplier" }],
+      dimensions,
+    );
+    expect(edit.confirm).toEqual(["Supplier"]);
+    expect(edit.binding.personalFields).toEqual([
+      `${CUSTOMERS}:email`,
+      `${SUPPLIERS}:email`,
+    ]);
+  });
+
+  it("stores only the fields known to be personal, never every field of a flagged column", () => {
+    const edit = rowsColumnsEdit(
+      onModel({ columns: [], personalFields: [] }),
+      [{ id: "contact" }],
+      dimensions,
+    );
+    expect(edit.confirm).toEqual(["Contact"]);
+    // The label's field, not the internal id.
+    expect(edit.binding.personalFields).toEqual([`${CUSTOMERS}:email`]);
+  });
+
+  it("takes the fields the server names per column, also ones the catalogue does not know", () => {
+    // Republished since the catalogue was read: the label is another field.
+    const consent = rowsConsent({}, [{ id: "contact" }], dimensions, {
+      checked: true,
+      columns: ["contact"],
+      fields: [`${CUSTOMERS}:contact_email`],
+      byColumn: { contact: [`${CUSTOMERS}:contact_email`] },
+    });
+    expect(consent).toEqual({
+      confirm: ["Contact"],
+      personalFields: [`${CUSTOMERS}:email`, `${CUSTOMERS}:contact_email`],
+    });
+  });
+
+  it("drops a pending replacement when its column moved away or was removed", () => {
+    const current = binding({ columns: [{ id: "name" }, { id: "id" }] });
+    const replace = replaceColumnField("id", "amount");
+    // The column is still there, at another place: replaced in place.
+    expect(rowsApplyColumns(current, replace, fields)?.binding.columns).toEqual(
+      [{ id: "name" }, { id: "amount" }],
+    );
+    // Removed meanwhile: nothing to apply.
+    expect(
+      rowsApplyColumns(binding({ columns: [{ id: "name" }] }), replace, fields),
+    ).toBeNull();
+    // Added meanwhile: not twice.
+    expect(
+      rowsApplyColumns(current, addColumnField("name"), fields),
+    ).toBeNull();
+  });
+
+  it("finds the widget a save refused, by id or by its place", () => {
+    const rowsWidget = {
+      type: "rows" as const,
+      id: "00000000-0000-4000-8000-000000000099",
+      x: 0,
+      y: 0,
+      w: 6,
+      h: 4,
+      title: null,
+      options: {},
+      binding: binding(),
+    };
+    const slides = [{ widgets: [rowsWidget] }];
+    const details = {
+      personalColumns: ["id"],
+      personalFieldIds: ["id"],
+      personalColumnFields: { id: ["id"] },
+    };
+    expect(
+      refusedRowsWidget(slides, { ...details, widgetId: rowsWidget.id }),
+    ).toMatchObject({
+      widget: { id: rowsWidget.id },
+      server: { checked: true, byColumn: { id: ["id"] } },
+    });
+    expect(
+      refusedRowsWidget(slides, { ...details, slideIndex: 0, widgetIndex: 0 })
+        ?.widget.id,
+    ).toBe(rowsWidget.id);
+    expect(
+      refusedRowsWidget(slides, { slideIndex: 1, widgetIndex: 0 }),
+    ).toBeNull();
+  });
+});
+
+describe("final review of #1021", () => {
+  const DS = "00000000-0000-4000-8000-0000000000d1";
+  const partners: PublishedModelCatalog["models"] = [
+    {
+      modelId: MODEL,
+      modelName: "Partners",
+      measures: [],
+      dimensions: [
+        {
+          id: "contact",
+          name: "Contact",
+          type: "string",
+          datasetId: DS,
+          fieldId: "id",
+          displayedFieldIds: ["id"],
+          personal: false,
+          personalFieldIds: [],
+        },
+        {
+          id: "region",
+          name: "Region",
+          type: "string",
+          datasetId: DS,
+          fieldId: "region",
+          displayedFieldIds: ["region"],
+          personal: false,
+          personalFieldIds: [],
+        },
+      ],
+    },
+  ];
+  const dims = rowsSourceFields({ modelId: MODEL }, [], partners);
+  const start = binding({
+    source: { modelId: MODEL },
+    columns: [{ id: "region" }],
+    sort: { columnId: "region", direction: "asc" },
+  });
+  // Republished since: the contact shows a personal label only the server
+  // knows of.
+  const server = {
+    checked: true,
+    columns: ["contact"],
+    fields: [`${DS}:contact_email`],
+    byColumn: { contact: [`${DS}:contact_email`] },
+  };
+
+  it("drops a server-named field with its column, and asks again when it comes back", () => {
+    const added = rowsColumnsEdit(
+      start,
+      [{ id: "region" }, { id: "contact" }],
+      dims,
+      ["contact"],
+      server,
+    );
+    expect(added.confirm).toEqual(["Contact"]);
+    expect(added.binding.personalFields).toEqual([`${DS}:contact_email`]);
+    const attribution = rowsFieldColumns(added.binding.columns, dims, server);
+    const removed = rowsColumnsEdit(
+      added.binding,
+      [{ id: "region" }],
+      dims,
+      [],
+      {},
+      attribution,
+    );
+    expect(removed.binding).not.toHaveProperty("personalFields");
+    expect(
+      rowsColumnsEdit(
+        removed.binding,
+        [{ id: "region" }, { id: "contact" }],
+        dims,
+        ["contact"],
+        server,
+      ).confirm,
+    ).toEqual(["Contact"]);
+  });
+
+  it("keeps a server-named field across edits of other columns, and the editor remembers whose it is", () => {
+    const added = rowsColumnsEdit(
+      start,
+      [{ id: "region" }, { id: "contact" }],
+      dims,
+      ["contact"],
+      server,
+    ).binding;
+    const widgetId = "00000000-0000-4000-8000-0000000000d9";
+    rememberRowsAttribution(widgetId, added.columns, dims, server);
+    expect(rowsAttribution(widgetId)).toEqual({
+      [`${DS}:contact_email`]: "contact",
+    });
+    expect(
+      rowsBindingAfterEdit(
+        added,
+        { ...added, columns: [{ id: "contact" }, { id: "region" }] },
+        dims,
+        [],
+        rowsAttribution(widgetId),
+      ).personalFields,
+    ).toEqual([`${DS}:contact_email`]);
+    // A confirmation no remaining column can be told to show goes.
+    expect(
+      rowsBindingAfterEdit(
+        added,
+        { ...added, columns: [{ id: "contact" }] },
+        dims,
+      ).personalFields,
+    ).toBeUndefined();
+  });
+
+  it("supersedes only an edit of the same column, and nothing once closed", () => {
+    const sequence = keyedSequence();
+    const name = sequence.next("column:name");
+    const email = sequence.next("column:email");
+    expect(sequence.isLatest("column:name", name)).toBe(true);
+    expect(sequence.isLatest("column:email", email)).toBe(true);
+    const newer = sequence.next("column:name");
+    expect(sequence.isLatest("column:name", name)).toBe(false);
+    expect(sequence.isLatest("column:name", newer)).toBe(true);
+    sequence.close();
+    expect(sequence.isLatest("column:email", email)).toBe(false);
+  });
+
+  it("adds proposed mappings to the filters as they are, not as they were", () => {
+    const team = {
+      id: "team",
+      name: "Team",
+      type: "string" as const,
+      mode: "values" as const,
+      mappings: [] as { table: string; fieldId: string }[],
+      defaultValue: null,
+    };
+    const proposed = [
+      { ...team, mappings: [{ table: TABLE, fieldId: "team" }] },
+    ];
+    const added = addedMappings([team], proposed);
+    expect(added).toEqual([
+      { filterId: "team", mapping: { table: TABLE, fieldId: "team" } },
+    ]);
+    // Meanwhile a filter was added and the team renamed: both stay.
+    const now = [
+      { ...team, name: "Squad" },
+      { ...team, id: "region" },
+    ];
+    expect(withAddedMappings(now, added)).toEqual([
+      { ...team, name: "Squad", mappings: [{ table: TABLE, fieldId: "team" }] },
+      { ...team, id: "region" },
+    ]);
+  });
+
+  it("finds the slide of the widget a save refused", () => {
+    const rowsWidget = {
+      type: "rows" as const,
+      id: "00000000-0000-4000-8000-0000000000da",
+      x: 0,
+      y: 0,
+      w: 6,
+      h: 4,
+      title: null,
+      options: {},
+      binding: binding(),
+    };
+    expect(
+      refusedRowsWidget(
+        [
+          { id: "slide-1", widgets: [] },
+          { id: "slide-2", widgets: [rowsWidget] },
+        ],
+        { widgetId: rowsWidget.id },
+      )?.slideId,
+    ).toBe("slide-2");
   });
 });

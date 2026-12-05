@@ -195,6 +195,7 @@ export const dataEn = {
           "{list} {count, plural, one {is classified personal} other {are classified personal}}. Every TV and kiosk that shows this dashboard will show {count, plural, one {it} other {them}} to anyone in the room. Only confirm when that is fine for the people concerned.",
         personalTextUnknown:
           "This model's columns may read fields classified personal. Every TV and kiosk that shows this dashboard will show them to anyone in the room. Only confirm when that is fine for the people concerned.",
+        personalSaveAgain: "Confirmed. Save again to show them on screens.",
         personalConfirm: "Show on screens",
         personalCancel: "Cancel",
         distinct: "Distinct combinations",

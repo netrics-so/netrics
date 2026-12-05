@@ -1,6 +1,8 @@
 "use client";
 
-import { useRef, type PointerEvent } from "react";
+import { useRowsWidgetConsent } from "./rows-fields";
+import { addedMappings, withAddedMappings } from "@/lib/studio-tables";
+import { useEffect, useRef, type PointerEvent } from "react";
 
 import type { Goal, WorkspaceMetric } from "@netrics/contracts";
 import {
@@ -36,6 +38,8 @@ interface MenuDrag {
   widget: NewWidget;
   /** Shared filters with mappings proposed for the widget (#947). */
   filters?: DashboardDataFilter[];
+  /** Adds its proposed mappings to the filters as they are then. */
+  addFilters?: () => void;
   pointerId: number;
   startX: number;
   startY: number;
@@ -76,7 +80,10 @@ export function AddWidgetMenu({
   showHeader = true,
   primaryFormat = "16x9",
   onDragNew,
+  workspaceId,
 }: {
+  /** The workspace: a new rows widget is checked against its data. */
+  workspaceId?: string;
   document: StudioDocument;
   slide: StudioSlide;
   metrics: readonly WorkspaceMetric[];
@@ -100,8 +107,43 @@ export function AddWidgetMenu({
   const t = useT("studio.addMenu");
   const documentText = useT("studio.document");
   const drag = useRef<MenuDrag | null>(null);
+  // A rows widget is added only after the confirmation of the personal
+  // fields it shows, which the server checks first (#948 review); cancel
+  // adds nothing.
+  const { prepare, dialog } = useRowsWidgetConsent(
+    workspaceId,
+    document.settings.dataFilters ?? [],
+    tables,
+    models,
+  );
   /** A drag ends with a click on the button: that click adds nothing. */
   const suppressClick = useRef(false);
+  // The slide an addition was asked for (#948 review): when another slide
+  // is shown by the time the server answered, nothing is added.
+  const shownSlide = useRef(slide.id);
+  useEffect(() => {
+    shownSlide.current = slide.id;
+  });
+  const sameSlide = (target: string) => shownSlide.current === target;
+  // The filters as they are when the widget is added: the proposed
+  // mappings join them, never a list captured before (#948 review).
+  const shownFilters = useRef(document.settings.dataFilters ?? []);
+  useEffect(() => {
+    shownFilters.current = document.settings.dataFilters ?? [];
+  });
+  const addProposed = (proposed: DashboardDataFilter[] | undefined) => {
+    if (!proposed) return;
+    const added = addedMappings(document.settings.dataFilters ?? [], proposed);
+    return () => {
+      if (added.length)
+        dispatch({
+          type: "updateSettings",
+          patch: {
+            dataFilters: withAddedMappings(shownFilters.current, added),
+          },
+        });
+    };
+  };
 
   function onPointerDown(
     event: PointerEvent<HTMLButtonElement>,
@@ -117,7 +159,7 @@ export function AddWidgetMenu({
     drag.current = {
       type,
       widget,
-      ...(filters ? { filters } : {}),
+      ...(filters ? { filters, addFilters: addProposed(filters) } : {}),
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
@@ -197,20 +239,19 @@ export function AddWidgetMenu({
       dispatch({ type: "announce", text: documentText("spotTaken") });
       return;
     }
-    dispatch({
-      type: "addWidgetAt",
-      widget: current.widget,
-      placement: current.drop,
-    });
-    if (current.filters)
-      dispatch({
-        type: "updateSettings",
-        patch: { dataFilters: current.filters },
-      });
+    const placement = current.drop;
+    const target = slide.id;
+    void (async () => {
+      const widget = await prepare(current.widget, () => sameSlide(target));
+      if (!widget || !sameSlide(target)) return;
+      dispatch({ type: "addWidgetAt", widget, placement });
+      current.addFilters?.();
+    })();
   }
 
   return (
     <div className="add-widget" role="group" aria-label={t("group")}>
+      {dialog}
       <span className="add-widget-label" aria-hidden="true">
         {t("add")}
       </span>
@@ -250,13 +291,17 @@ export function AddWidgetMenu({
                 return;
               }
               if ("widget" in made) {
-                dispatch({ type: "addWidget", widget: made.widget });
-                // The table mappings proposed for it (#947, ADR 0032 §4).
-                if (made.filters)
-                  dispatch({
-                    type: "updateSettings",
-                    patch: { dataFilters: made.filters },
-                  });
+                const target = slide.id;
+                const addFilters = addProposed(made.filters);
+                void (async () => {
+                  const widget = await prepare(made.widget, () =>
+                    sameSlide(target),
+                  );
+                  if (!widget || !sameSlide(target)) return;
+                  dispatch({ type: "addWidget", widget });
+                  // The table mappings proposed for it (#947, ADR 0032 §4).
+                  addFilters?.();
+                })();
               }
             }}
           >

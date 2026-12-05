@@ -110,6 +110,24 @@ export const errorResponseSchema = z.object({
   error: z.string().min(1),
 });
 export type ErrorResponse = z.infer<typeof errorResponseSchema>;
+/**
+ * A dashboard save refused because a rows widget shows personal fields
+ * nobody confirmed (#948 review): which widget (its id when it has one,
+ * else its place), its columns and the fields to confirm.
+ */
+export const dashboardSaveErrorResponseSchema = errorResponseSchema.extend({
+  widgetId: z.uuid().optional(),
+  slideIndex: z.number().int().min(0).optional(),
+  widgetIndex: z.number().int().min(0).optional(),
+  personalColumns: z.array(z.string().min(1).max(100)).max(8).optional(),
+  personalFieldIds: z.array(z.string().min(1).max(300)).max(30).optional(),
+  personalColumnFields: z
+    .record(z.string().min(1).max(100), z.array(z.string().min(1).max(300)))
+    .optional(),
+});
+export type DashboardSaveErrorResponse = z.infer<
+  typeof dashboardSaveErrorResponseSchema
+>;
 
 export const bootstrapRequestSchema = z.object({
   workspaceName: z.string().trim().min(1).max(100),

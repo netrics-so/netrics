@@ -257,6 +257,14 @@ describe("formatWarnings", () => {
       severity: "info",
       rows: { shown: 1, limit: 10 },
     });
+    // Distinct combinations fit as screens fit them (last review of
+    // #1021): two rows fit at 4 × 3, but not beside the note, so the count
+    // line takes its place and a row.
+    const two = { ...rows(2, 3), w: 4 };
+    expect(formatWarnings(slide([two]), "16x9", context)).toEqual([]);
+    expect(
+      formatWarnings(slide([{ ...two, distinct: true }]), "16x9", context)[0],
+    ).toMatchObject({ severity: "info", rows: { shown: 1, limit: 2 } });
     // Not even one row fits: attention.
     const tiny = { ...rows(1, 2), w: 4 };
     expect(formatWarnings(slide([tiny]), "16x9", context)).toContainEqual(

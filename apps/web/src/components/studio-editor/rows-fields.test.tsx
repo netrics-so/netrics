@@ -141,7 +141,7 @@ describe("the rows widget's fields (#948)", () => {
       widget({
         columns: [{ id: "email" }, { id: "id" }],
         sort: { columnId: "id", direction: "asc" },
-        allowPersonal: true,
+        personalFields: ["email"],
       }),
     );
     expect(html).toContain("Personal fields");
@@ -235,6 +235,7 @@ describe("review of #1021", () => {
         distinct: true,
         error: "rows_personal_field_unconfirmed",
         personalColumns: ["amount"],
+        personalFieldIds: ["amount"],
         exclusions: [],
       },
     });

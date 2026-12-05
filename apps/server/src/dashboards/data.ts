@@ -8,7 +8,7 @@ import {
   itemsWidgetOptionsSchema,
   stateWidgetBindingSchema,
   stateWidgetOptionsSchema,
-  rowsWidgetBindingSchema,
+  storedRowsWidgetBindingSchema,
   rowsWidgetOptionsSchema,
   measureWidgetBindingSchema,
   measureWidgetOptionsSchema,
@@ -316,19 +316,21 @@ export async function publishedModels(
             ...(field?.currencyField ? [field.currencyField] : []),
           ]),
         ];
+        const personalFieldIds = displayed.filter(
+          (id) =>
+            (
+              fields.find((entry) => entry.id === id) as
+                { classification?: string } | undefined
+            )?.classification === "personal",
+        );
         return [
           dimension.id,
           {
             datasetId: dimension.datasetId,
             fieldId: dimension.fieldId,
             displayedFieldIds: displayed,
-            personal: displayed.some(
-              (id) =>
-                (
-                  fields.find((entry) => entry.id === id) as
-                    { classification?: string } | undefined
-                )?.classification === "personal",
-            ),
+            personal: personalFieldIds.length > 0,
+            personalFieldIds,
           },
         ];
       }),
@@ -1239,7 +1241,7 @@ export async function queryDashboardData(
             workspaceId,
             {
               id: widget.id,
-              binding: rowsWidgetBindingSchema.parse(widget.modelBinding),
+              binding: storedRowsWidgetBindingSchema.parse(widget.modelBinding),
               options: rowsWidgetOptionsSchema.parse(widget.options),
             },
             filters,
@@ -1411,8 +1413,8 @@ export function boundTable(widget: {
     return binding && isTableBinding(binding) ? binding.table : undefined;
   }
   if (widget.type === "rows") {
-    const source = rowsWidgetBindingSchema.safeParse(widget.modelBinding).data
-      ?.source;
+    const source = storedRowsWidgetBindingSchema.safeParse(widget.modelBinding)
+      .data?.source;
     return source && "table" in source ? source.table : undefined;
   }
   return undefined;
@@ -1797,7 +1799,9 @@ async function widgetFilterValues(
     );
   }
   if (widget.type === "rows") {
-    const binding = rowsWidgetBindingSchema.safeParse(widget.modelBinding).data;
+    const binding = storedRowsWidgetBindingSchema.safeParse(
+      widget.modelBinding,
+    ).data;
     const [dimensionId] = binding
       ? filterMappingDimensions(filter, binding.source)
       : [];

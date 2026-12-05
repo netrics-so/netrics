@@ -3310,6 +3310,13 @@ export const ROWS_FOOTER_SAMPLES: readonly (string | null)[] = [null];
  */
 export const ROWS_COUNT_SAMPLE = "12 von 87 Kombinationen";
 
+/**
+ * The note a rows widget of distinct combinations shows while every row
+ * fits with it (German, the longer language): what the readability check
+ * counts for such a widget (`rowsWidgetDistinctShown`).
+ */
+export const ROWS_DISTINCT_SAMPLE = "Unterschiedliche Kombinationen";
+
 interface RowsBox {
   label: string;
   /** The content box in units: the widget's rect less its padding. */

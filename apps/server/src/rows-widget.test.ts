@@ -292,13 +292,17 @@ describe("rows widget (#948)", () => {
     expect(unconfirmed.rows).toEqual([]);
     // The columns to confirm, for the Studio to name (#948 review).
     expect(unconfirmed.personalColumns).toEqual(["email"]);
+    // Another field confirmed is not this one.
     expect(
-      await refusal(await save({ ...binding, allowPersonal: false })),
+      await refusal(await save({ ...binding, personalFields: ["name"] })),
     ).toBe("rows_personal_field_unconfirmed");
-    const confirmed = await save({ ...binding, allowPersonal: true });
+    const confirmed = await save({ ...binding, personalFields: ["email"] });
     expect(confirmed.statusCode, confirmed.body).toBe(200);
     expect(
-      column(await previewRows({ ...binding, allowPersonal: true }), "email"),
+      column(
+        await previewRows({ ...binding, personalFields: ["email"] }),
+        "email",
+      ),
     ).toEqual(["ada2@example.com", "ada@example.com", "bob@example.com"]);
   });
 
@@ -397,7 +401,10 @@ describe("rows widget (#948)", () => {
         "rows_personal_field_unconfirmed",
       );
       expect((await previewRows(binding)).personalColumns).toEqual(["email"]);
-      const confirmed = await previewRows({ ...binding, allowPersonal: true });
+      const confirmed = await previewRows({
+        ...binding,
+        personalFields: (await previewRows(binding)).personalFieldIds,
+      });
       expect(confirmed.error).toBeNull();
       expect(column(confirmed, "email")).toEqual([
         "ada2@example.com",

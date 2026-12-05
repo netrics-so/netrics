@@ -1,13 +1,15 @@
 "use client";
 import { ItemsFields } from "./items-fields";
-import { RowsFields } from "./rows-fields";
+import { RowsFields, useRowsWidgetConsent } from "./rows-fields";
 import { StateFields } from "./state-fields";
 import { isModelMeasureWidget, MeasureFields } from "./measure-fields";
 import { TableMeasureFields } from "./table-measure-fields";
 import { isTableMeasureWidget } from "@/lib/studio-tables";
+import { requestSequence } from "@/lib/studio-rows";
+import { addedMappings } from "@/lib/studio-tables";
 import { FilterExclusions } from "./shared-filters";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type {
   DashboardWidget,
@@ -459,6 +461,7 @@ function TypeField({
   models,
   tables,
   dataFilters,
+  workspaceId,
 }: WidgetPanelProps) {
   const locale = useLocale();
   const t = useT("studio.widgetPanel");
@@ -476,11 +479,50 @@ function TypeField({
     type,
     made: convertWidget(widget, type, context),
   }));
+  // A rows widget is made only after the confirmation of the personal
+  // fields it shows, which the server checks first (#948 review); cancel
+  // keeps the widget as it is.
+  const { prepare, dialog } = useRowsWidgetConsent(
+    workspaceId,
+    dataFilters ?? [],
+    tables ?? [],
+    models ?? [],
+  );
+  // A newer type choice, or another widget, makes a pending one moot
+  // (#948 review).
+  const [sequence] = useState(requestSequence);
+  const selected = useRef(widget.id);
+  useEffect(() => {
+    selected.current = widget.id;
+  });
+  const changeType = async (made: {
+    widget: import("@/lib/studio-document").NewWidget;
+    filters?: import("@netrics/domain").DashboardDataFilter[];
+  }) => {
+    const token = sequence.next();
+    const target = widget.id;
+    const current = () =>
+      sequence.isLatest(token) && selected.current === target;
+    const next = await prepare(made.widget, current);
+    if (!next || !current()) return;
+    // The mappings proposed for its table come along, into the filters as
+    // they are when the change is made (#948 review).
+    const added = made.filters
+      ? addedMappings(dataFilters ?? [], made.filters)
+      : [];
+    dispatch({
+      type: "changeWidgetType",
+      widgetId: widget.id,
+      widget: next,
+      ...(added.length ? { addMappings: added } : {}),
+    });
+  };
   const blocked = options.filter(
     (option) => option.type !== widget.type && "reason" in option.made,
   );
   return (
     <div className="field">
+      {dialog}
       <label htmlFor="widget-type">{t("type")}</label>
       <select
         id="widget-type"
@@ -488,17 +530,8 @@ function TypeField({
         aria-describedby={blocked.length > 0 ? "widget-type-help" : undefined}
         onChange={(event) => {
           const option = options.find((o) => o.type === event.target.value);
-          if (option && "widget" in option.made) {
-            // The mappings proposed for its table come along (#948 review).
-            dispatch({
-              type: "changeWidgetType",
-              widgetId: widget.id,
-              widget: option.made.widget,
-              ...(option.made.filters
-                ? { dataFilters: option.made.filters }
-                : {}),
-            });
-          }
+          if (option && "widget" in option.made) void changeType(option.made);
+          else sequence.next();
         }}
       >
         {options.map(({ type, made }) => (
