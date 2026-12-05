@@ -186,17 +186,134 @@ function madeCompanion(field: DataField): string | undefined {
 }
 
 /**
+ * Whether an expression holds a quotient whose typing changed (#1024): an
+ * amount whose currency is decided per row divided by an amount of the
+ * same unit without a currency of its own. Engine 6 gave it a per-row
+ * currency (and a calculated column a companion); engine 7 cancels the
+ * units and gives it none.
+ */
+export function legacyCurrencyQuotient(
+  expression: unknown,
+  fields: readonly DataField[],
+): boolean {
+  if (!expression || typeof expression !== "object") return false;
+  const e = expression as { kind?: string; fn?: string; args?: unknown[] };
+  if (e.kind !== "call" || !Array.isArray(e.args)) return false;
+  if (e.fn === "divide" && e.args.length === 2) {
+    try {
+      const a = compileRowExpression(
+        e.args[0] as DataExpression,
+        fields,
+      ).result;
+      const b = compileRowExpression(
+        e.args[1] as DataExpression,
+        fields,
+      ).result;
+      if (
+        a.currencyPerRow &&
+        a.unit !== undefined &&
+        a.unit === b.unit &&
+        !(b.currencyField || b.currency || b.currencyPerRow)
+      )
+        return true;
+    } catch {
+      // Not compilable: not this case.
+    }
+  }
+  return e.args.some((arg) => legacyCurrencyQuotient(arg, fields));
+}
+
+/** The field ids an expression reads. */
+function expressionReads(expression: unknown, into = new Set<string>()) {
+  if (expression && typeof expression === "object") {
+    const e = expression as {
+      kind?: string;
+      fieldId?: unknown;
+      args?: unknown;
+    };
+    if (e.kind === "field" && typeof e.fieldId === "string")
+      into.add(e.fieldId);
+    if (Array.isArray(e.args))
+      for (const arg of e.args) expressionReads(arg, into);
+  }
+  return into;
+}
+
+/**
+ * Per table of an execution: the fields calculated in this graph (or
+ * carried from one) that engine 6 gave a made companion and engine 7 does
+ * not (#1024): a legacy quotient, a calculation over one, an aggregate of
+ * one. Only their `<id>.currency` may be missing from a stored reference.
+ */
+const LOST_COMPANIONS = new WeakMap<DataTable, ReadonlySet<string>>();
+
+function lostCompanions(
+  node: PreparationNode,
+  output: DataTable,
+  tableOf: (id: string) => DataTable | undefined,
+): Set<string> {
+  const lost = new Set<string>();
+  const has = (id: string) => output.fields.some((f) => f.id === id);
+  const lostIn = (id: string) => {
+    const table = tableOf(id);
+    return (table && LOST_COMPANIONS.get(table)) ?? new Set<string>();
+  };
+  const carry = (input: string, map: (id: string) => string | undefined) => {
+    for (const id of lostIn(input)) {
+      const to = map(id);
+      if (to !== undefined && has(to)) lost.add(to);
+    }
+  };
+  if (node.type === "source") return lost;
+  if (node.type === "join") {
+    carry(node.left, (id) => id);
+    carry(node.right, (id) => node.rightPrefix + id);
+  } else if (node.type === "append") {
+    for (const input of node.inputs) {
+      const mapping =
+        node.columnMappings && Object.hasOwn(node.columnMappings, input)
+          ? node.columnMappings[input]
+          : undefined;
+      carry(input, (id) => (mapping ? mapping[id] : id));
+    }
+  } else {
+    const before = lostIn(node.input);
+    carry(node.input, (id) => id);
+    if (node.type === "calculate") {
+      const input = tableOf(node.input);
+      const field = output.fields.find((f) => f.id === node.fieldId);
+      lost.delete(node.fieldId);
+      if (
+        field &&
+        field.currencyField === undefined &&
+        ([...expressionReads(node.expression)].some((id) => before.has(id)) ||
+          (input !== undefined &&
+            legacyCurrencyQuotient(node.expression, input.fields)))
+      )
+        lost.add(node.fieldId);
+    } else if (node.type === "group")
+      for (const aggregate of node.aggregates)
+        if (aggregate.fieldId !== undefined && before.has(aggregate.fieldId))
+          lost.add(aggregate.id);
+  }
+  return lost;
+}
+
+/**
  * Whether `id` names the made companion of a field of `table` that no
- * longer has one: engine 6 gave a quotient whose units cancel a currency
- * (`q.currency`), engine 7 gives it none (#1024). Only that exact pattern;
- * any other missing field still fails.
+ * longer has one because the upgrade removed it (#1024): the field is a
+ * calculation of this graph whose typing no longer gives it one. Any other
+ * missing field, a raw source column's above all, still fails.
  */
 function removedCompanion(table: Pick<DataTable, "fields">, id: string) {
+  const lost = LOST_COMPANIONS.get(table as DataTable);
   return (
+    !!lost &&
     id.endsWith(".currency") &&
     !table.fields.some((f) => f.id === id) &&
     table.fields.some(
       (f) =>
+        lost.has(f.id) &&
         (f.id + ".currency" === id || f.id.slice(0, 90) + ".currency" === id) &&
         f.currencyField !== id,
     )
@@ -903,7 +1020,15 @@ export function executePreparation(
           },
           input.fields,
         );
-        if (original.unit)
+        // An exact widening of an amount in major units keeps its value
+        // and currency: a legacy integer amount (#1024: its unit is filled
+        // in now) cast to a decimal, as published before.
+        const widening =
+          original.unit === "currency" &&
+          original.type === "integer" &&
+          node.to === "decimal" &&
+          !node.read;
+        if (original.unit && !widening)
           dataFail("preparation_unit_cast_requires_calculation");
         // A reading (#958) is for text read as another type only.
         const read = node.read;
@@ -1073,6 +1198,10 @@ export function executePreparation(
       } else return dataFail("preparation_operation_unknown");
     }
     validateDataTable(output, budget);
+    LOST_COMPANIONS.set(
+      output,
+      lostCompanions(node, output, (input) => done.get(input)),
+    );
     visiting.delete(id);
     done.set(id, output);
     if (carried.size) deferred.set(output, carried);

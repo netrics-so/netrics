@@ -5,10 +5,9 @@ import {
   sourceDatasetSchema,
 } from "@netrics/contracts";
 import {
-  compileRowExpression,
   effectiveColumnMapping,
   executePreparation,
-  type DataExpression,
+  legacyCurrencyQuotient,
   type DataField,
   type DataTable,
   type PreparationGraph,
@@ -169,43 +168,6 @@ function expressionFieldIds(expression: unknown, into = new Set<string>()) {
       for (const arg of e.args) expressionFieldIds(arg, into);
   }
   return into;
-}
-
-/**
- * Whether an expression holds a quotient whose typing changed: an amount
- * whose currency is decided per row divided by an amount of the same unit
- * without a currency of its own. Engine 6 gave it a per-row currency;
- * engine 7 cancels the units and gives it none.
- */
-export function legacyCurrencyQuotient(
-  expression: unknown,
-  fields: readonly DataField[],
-): boolean {
-  if (!expression || typeof expression !== "object") return false;
-  const e = expression as { kind?: string; fn?: string; args?: unknown[] };
-  if (e.kind !== "call" || !Array.isArray(e.args)) return false;
-  if (e.fn === "divide" && e.args.length === 2) {
-    try {
-      const a = compileRowExpression(
-        e.args[0] as DataExpression,
-        fields,
-      ).result;
-      const b = compileRowExpression(
-        e.args[1] as DataExpression,
-        fields,
-      ).result;
-      if (
-        a.currencyPerRow &&
-        a.unit !== undefined &&
-        a.unit === b.unit &&
-        !(b.currencyField || b.currency || b.currencyPerRow)
-      )
-        return true;
-    } catch {
-      // Not compilable: not this case.
-    }
-  }
-  return e.args.some((arg) => legacyCurrencyQuotient(arg, fields));
 }
 
 /** A node's output fields the upgrade reaches, from its inputs'. */

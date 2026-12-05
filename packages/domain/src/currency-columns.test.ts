@@ -1285,5 +1285,106 @@ describe("a currency field requires a unit (#1024)", () => {
         "pick",
       ),
     ).toThrow("data_field_not_found");
+    // A raw column's `.currency` is never the upgrade's to drop: a key, a
+    // selected field or a mapped column that is missing still fails.
+    const raw = (node: object) => () =>
+      executePreparation(
+        {
+          version: 1,
+          nodes: [
+            { id: "source", type: "source", datasetId: SALES },
+            { id: "other", type: "source", datasetId: "other" },
+            node,
+          ] as never,
+          outputs: [(node as { id: string }).id],
+        },
+        new Map([
+          [SALES, { fields, rows: [EUR_USD] }],
+          ["other", { fields, rows: [EUR_USD] }],
+        ]),
+      );
+    expect(
+      raw({
+        id: "by",
+        type: "group",
+        input: "source",
+        keys: ["price.currency"],
+        aggregates: [{ id: "n", name: "Rows", op: "count" }],
+      }),
+    ).toThrow("data_field_not_found");
+    expect(
+      raw({
+        id: "pick",
+        type: "select",
+        input: "source",
+        fields: ["price", "price_currency", "price.currency"],
+      }),
+    ).toThrow("data_field_not_found");
+    expect(
+      raw({
+        id: "both",
+        type: "append",
+        inputs: ["source", "other"],
+        columnMappings: {
+          source: { price: "p", price_currency: "c", "price.currency": "x" },
+          other: { price: "p", price_currency: "c" },
+        },
+      }),
+    ).toThrow("data_field_not_found");
+  });
+
+  // Round 4 of #1033: a legacy integer amount (unit filled in) cast to a
+  // decimal, as published before, keeps its value and currency; minor
+  // units and every other cast of an amount stay refused.
+  it("widens a legacy integer amount to a decimal", () => {
+    const cents = (unit: string): DataField[] => [
+      {
+        id: "amount",
+        name: "Amount",
+        type: "integer",
+        nullable: false,
+        unit,
+        currencyField: "currency",
+      },
+      { id: "currency", name: "Currency", type: "string", nullable: false },
+    ];
+    const cast = (unit: string, to: string) =>
+      executePreparation(
+        {
+          version: 1,
+          nodes: [
+            { id: "source", type: "source", datasetId: SALES },
+            {
+              id: "cast",
+              type: "cast",
+              input: "source",
+              fieldId: "amount",
+              to,
+            },
+          ] as never,
+          outputs: ["cast"],
+        },
+        new Map([
+          [
+            SALES,
+            { fields: cents(unit), rows: [{ amount: 12, currency: "EUR" }] },
+          ],
+        ]),
+      ).outputs.cast!;
+    const widened = cast("currency", "decimal");
+    expect(widened.fields[0]).toMatchObject({
+      type: "decimal",
+      unit: "currency",
+      currencyField: "currency",
+    });
+    expect(widened.rows).toEqual([{ amount: "12", currency: "EUR" }]);
+    for (const [unit, to] of [
+      ["currency_minor", "decimal"],
+      ["currency", "number"],
+      ["currency", "string"],
+    ])
+      expect(() => cast(unit!, to!)).toThrow(
+        "preparation_unit_cast_requires_calculation",
+      );
   });
 });

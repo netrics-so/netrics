@@ -1175,6 +1175,56 @@ describe("pins computed before amounts required a unit (#1024)", () => {
     expect(reconciled).not.toHaveProperty("weighted.currency");
   });
 
+  it("keeps a published cast of a legacy integer amount to a decimal", async () => {
+    const f = await fixture();
+    const raw = await enter(
+      f,
+      "cents",
+      [
+        field("amount", "integer", {
+          unit: "currency",
+          currencyField: "currency",
+        }),
+        field("currency", "string"),
+      ],
+      [{ id: "a", amount: 12, currency: "EUR" }],
+    );
+    const preparation = await prep(f, {
+      version: 1,
+      nodes: [
+        { id: "source", type: "source", datasetId: raw.id },
+        {
+          id: "cast",
+          type: "cast",
+          input: "source",
+          fieldId: "amount",
+          to: "decimal",
+          onError: "reject",
+        },
+      ],
+      outputs: ["cast"],
+    });
+    const prepared = `prepared:${preparation.id}:cast`;
+    const model = await publishModel(f, semantic(prepared, "amount"));
+    // As published before #1024: the amount had no unit, so the cast was
+    // allowed and kept only its currency field.
+    await legacySource(raw.id);
+    await pin(model.id, preparation.id, "cast", (fields) =>
+      fields.map(({ unit: _unit, ...rest }) =>
+        rest.id === "amount"
+          ? rest
+          : fields.find((entry) => entry.id === rest.id)!,
+      ),
+    );
+    await reconcile();
+    expect(
+      (await f.service.query(f.actor, model.id, query)).rows[0]!.measures.total,
+    ).toMatchObject({ value: "12", currency: "EUR" });
+    expect(await bindingsOf(model.id, prepared)).toMatchObject({
+      amount: ["currency", "currency"],
+    });
+  });
+
   it("adopts a unit whose factors cancel apart from the currency", async () => {
     const f = await fixture();
     const raw = await costs(f);
