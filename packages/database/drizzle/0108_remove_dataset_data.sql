@@ -28,7 +28,6 @@
 -- sync and request path).
 SET LOCAL lock_timeout = '5s';--> statement-breakpoint
 ALTER TABLE "connection_state" ADD COLUMN "interrupted_refreshes" jsonb DEFAULT '{}'::jsonb NOT NULL;--> statement-breakpoint
-SET LOCAL lock_timeout TO DEFAULT;--> statement-breakpoint
 CREATE FUNCTION remove_connection_dataset_data(p_workspace uuid, p_connection uuid, p_key text)
 RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY DEFINER
 SET search_path = public, pg_temp AS $$
@@ -190,4 +189,5 @@ CREATE TRIGGER "data_refreshes_turned_off" BEFORE INSERT ON "data_refreshes"
 CREATE TRIGGER "data_generations_turned_off" BEFORE INSERT ON "data_generations"
   FOR EACH ROW EXECUTE FUNCTION refuse_turned_off_dataset_write();--> statement-breakpoint
 CREATE TRIGGER "data_connector_stages_turned_off" BEFORE INSERT ON "data_connector_stages"
-  FOR EACH ROW EXECUTE FUNCTION refuse_turned_off_dataset_write();
+  FOR EACH ROW EXECUTE FUNCTION refuse_turned_off_dataset_write();--> statement-breakpoint
+SET LOCAL lock_timeout TO DEFAULT;
