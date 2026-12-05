@@ -137,6 +137,7 @@ export interface WidgetInput {
     | import("@netrics/domain").CompareMeasureBinding
     | import("@netrics/domain").ItemsWidgetBinding
     | import("@netrics/domain").StateWidgetBinding
+    | import("@netrics/domain").RowsWidgetBinding
     | null;
   filterExclusions?: import("@netrics/domain").DashboardFilterExclusion[];
   /**
@@ -821,6 +822,8 @@ export async function dashboardHasModelWidgets(
         or(
           isNotNull(schema.dashboardWidgets.modelId),
           eq(schema.dashboardWidgets.type, "measure"),
+          // A rows widget on a table (#948) names no model either.
+          eq(schema.dashboardWidgets.type, "rows"),
         ),
       ),
     )

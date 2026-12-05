@@ -180,6 +180,24 @@ export function dataKey(
     }),
   );
 }
+/** A field as dataset schemas classify it (ADR 0026 §1). */
+type Classified = DataField & { classification?: string };
+const CLASSIFICATIONS = ["public", "internal", "personal"];
+
+/**
+ * The more restrictive of two fields' classifications (personal over
+ * internal over public), or undefined when neither has a known one.
+ */
+export function mostRestrictiveClassification(
+  a: DataField,
+  b: DataField,
+): string | undefined {
+  const [first, second] = [a, b].map((field) =>
+    CLASSIFICATIONS.indexOf((field as Classified).classification ?? ""),
+  ) as [number, number];
+  const rank = Math.max(first, second);
+  return rank < 0 ? undefined : CLASSIFICATIONS[rank];
+}
 function fieldOf(table: DataTable, id: string): DataField {
   const field = table.fields.find((f) => f.id === id);
   if (!field) return dataFail("data_field_not_found", id);
@@ -565,6 +583,16 @@ export function executePreparation(
           };
           // Roles never fail an append: a disagreement drops the role.
           if (previous && previous.role !== field.role) delete merged.role;
+          // The most restrictive classification of the appended fields
+          // (#948 review): a column personal in any input is personal.
+          if (previous) {
+            const classification = mostRestrictiveClassification(
+              previous,
+              field,
+            );
+            if (classification)
+              (merged as Classified).classification = classification;
+          }
           fields.set(field.id, merged);
         }
       for (const field of fields.values())

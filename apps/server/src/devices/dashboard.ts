@@ -11,6 +11,7 @@ import {
 } from "../dashboards/data.js";
 import { queryDashboardItems } from "../dashboards/items.js";
 import { queryDashboardState } from "../dashboards/state.js";
+import { queryDashboardRows } from "../dashboards/rows.js";
 import {
   applyFreshness,
   createFreshnessReader,
@@ -40,6 +41,8 @@ import {
   itemsWidgetOptionsSchema,
   stateWidgetBindingSchema,
   stateWidgetOptionsSchema,
+  rowsWidgetBindingSchema,
+  rowsWidgetOptionsSchema,
   lineWidgetOptionsSchema,
   metricWidgetOptionsSchema,
   statusWidgetOptionsSchema,
@@ -95,6 +98,7 @@ import {
   countdownLabel,
   itemsWidgetLabel,
   stateWidgetLabel,
+  rowsWidgetLabel,
   isBuiltinThemeKey,
   isScreenFormat,
   slideLayoutFor,
@@ -164,6 +168,12 @@ export interface TileErrorLogger {
 
 export interface BuildOptions {
   now: Date;
+  /**
+   * The client does not draw rows widgets (no `features=rows`, #948): they
+   * are not queried; each is left as an empty placeholder that
+   * `withoutRows` turns into the update notice.
+   */
+  skipRows?: boolean;
   dataPolicy?: import("@netrics/domain").DataPolicy;
   log?: TileErrorLogger;
   /** NETRICS_EXCHANGE_RATES: display-currency conversion (#191). */
@@ -205,8 +215,8 @@ export function hasDeviceScope(scope: DeviceFilterScope | undefined): boolean {
 
 /**
  * Whether a widget is shown on a screen with this scope: only measure,
- * latest-items (#810) and state widgets (#875) follow shared filters, so a
- * scoped screen gets no other widget
+ * latest-items (#810), state (#875) and rows widgets (#948) follow shared
+ * filters, so a scoped screen gets no other widget
  * that reads data. Text, images, clocks, countdowns and connection status
  * stay.
  */
@@ -219,6 +229,7 @@ export function followsDeviceScope(
     type === "measure" ||
     type === "items" ||
     type === "state" ||
+    type === "rows" ||
     dataWidgetCost(type) === 0
   );
 }
@@ -1608,6 +1619,63 @@ async function buildSlides(
               })),
               total: data.total,
               counts: data.counts,
+              ...(data.freshness ? { freshness: data.freshness } : {}),
+            },
+          });
+        }
+      } else if (widget.type === "rows") {
+        // A rows widget (#948): the bounded projection of its rows, under
+        // the screen's scope (ADR 0032 §7); a failed query is its error
+        // state.
+        const binding = rowsWidgetBindingSchema.safeParse(widget.modelBinding);
+        const parsed = rowsWidgetOptionsSchema.safeParse(widget.options);
+        if (options.skipRows)
+          // Never read for a client that cannot show it: the placeholder
+          // becomes the update notice (`withoutRows`).
+          widgets.push({
+            type: "rows",
+            ...placement,
+            label: rowsWidgetLabel(
+              widget.title,
+              options.locale ?? DEFAULT_LOCALE,
+            ),
+            options: {},
+            data: {
+              status: "no_data",
+              columns: [],
+              rows: [],
+              totalRows: 0,
+              distinct: false,
+            },
+          });
+        else if (binding.success && parsed.success) {
+          const data = await queryDashboardRows(
+            tx,
+            workspaceId,
+            { id: widget.id, binding: binding.data, options: parsed.data },
+            filters,
+            {},
+            options.now,
+            options.dataPolicy,
+            options.scope,
+            slideScopeOf(slide),
+            context.freshness ?? undefined,
+          );
+          widgets.push({
+            type: "rows",
+            ...placement,
+            label: rowsWidgetLabel(
+              widget.title,
+              options.locale ?? DEFAULT_LOCALE,
+            ),
+            options: parsed.data,
+            data: {
+              status: data.status,
+              ...(data.sourceHealth ? { sourceHealth: data.sourceHealth } : {}),
+              columns: data.columns,
+              rows: data.rows,
+              totalRows: data.totalRows,
+              distinct: data.distinct,
               ...(data.freshness ? { freshness: data.freshness } : {}),
             },
           });

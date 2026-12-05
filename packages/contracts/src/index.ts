@@ -27,6 +27,8 @@ import {
   parseCountdownTarget,
   type CompareMeasureBinding,
   type ThemeColorToken,
+  ROWS_COLUMNS_MAX,
+  ROWS_LIMIT_MAX,
 } from "@netrics/domain";
 
 import {
@@ -47,6 +49,10 @@ import {
   stateWidgetCountsSchema,
   stateWidgetItemSchema,
   stateWidgetOptionsSchema,
+  rowsWidgetBindingSchema,
+  rowsWidgetColumnSchema,
+  rowsWidgetOptionsSchema,
+  rowsWidgetRowSchema,
 } from "./dashboard-data.js";
 
 import {
@@ -2614,6 +2620,12 @@ export const dashboardWidgetInputSchema = z.discriminatedUnion("type", [
     options: stateWidgetOptionsSchema.prefault({}),
   }),
   z.object({
+    type: z.literal("rows"),
+    ...widgetInputShape,
+    binding: rowsWidgetBindingSchema,
+    options: rowsWidgetOptionsSchema.prefault({}),
+  }),
+  z.object({
     type: z.literal("metric"),
     ...widgetInputShape,
     ...dataBindingInputShape,
@@ -2810,6 +2822,12 @@ export const dashboardWidgetSchema = z.discriminatedUnion("type", [
     ...widgetShape,
     binding: stateWidgetBindingSchema,
     options: stateWidgetOptionsSchema,
+  }),
+  z.object({
+    type: z.literal("rows"),
+    ...widgetShape,
+    binding: rowsWidgetBindingSchema,
+    options: rowsWidgetOptionsSchema,
   }),
   z.object({
     type: z.literal("metric"),
@@ -3602,7 +3620,8 @@ export const deviceDashboardQuerySchema = z.object({
    * widget (#810): without it, each such widget arrives as a text widget
    * saying the app needs an update, and none of its images. "state", the
    * state widget (#875): without it, each such widget arrives as a text
-   * widget saying the app needs an update. Unknown names are ignored.
+   * widget saying the app needs an update. "rows", the rows widget
+   * (#948): likewise. Unknown names are ignored.
    */
   features: z.string().max(200).optional(),
   /**
@@ -4025,6 +4044,23 @@ export const deviceStateDataSchema = z.object({
   freshness: widgetFreshnessSchema.optional(),
 });
 export type DeviceStateData = z.infer<typeof deviceStateDataSchema>;
+/**
+ * A rows widget's data on a screen (#948): its columns and rows as the
+ * dashboard's data answers them, without the error and exclusions.
+ */
+export const deviceRowsDataSchema = z.object({
+  /** "outage": the query failed; screens show the error state. */
+  status: z.enum(["ok", "no_data", "stale", "outage"]),
+  /** The source's connections and their health. */
+  sourceHealth: dashboardWidgetDataSchema.shape.sourceHealth,
+  columns: z.array(rowsWidgetColumnSchema).max(ROWS_COLUMNS_MAX),
+  rows: z.array(rowsWidgetRowSchema).max(ROWS_LIMIT_MAX),
+  totalRows: z.number().int().min(0),
+  /** Distinct combinations, not the table's rows. */
+  distinct: z.boolean(),
+  freshness: widgetFreshnessSchema.optional(),
+});
+export type DeviceRowsData = z.infer<typeof deviceRowsDataSchema>;
 /** A state widget's options on a screen: the mapping stays on the server. */
 export const deviceStateOptionsSchema = stateWidgetOptionsSchema.omit({
   states: true,
@@ -4102,6 +4138,19 @@ function deviceWidgetUnion<E extends z.ZodRawShape>(
       label: deviceDataLabelSchema,
       options: deviceStateOptionsSchema,
       data: deviceStateDataSchema,
+    }),
+    /**
+     * The rows of a table or the distinct combinations of a model (#948),
+     * sent only to clients that ask with `features=rows`; others get a
+     * text widget in its place. At most 50 rows of at most 8 columns,
+     * text cut at 200 characters (ADR 0032 §7).
+     */
+    z.object({
+      type: z.literal("rows"),
+      ...deviceWidgetShape,
+      label: deviceDataLabelSchema,
+      options: rowsWidgetOptionsSchema,
+      data: deviceRowsDataSchema,
     }),
     z.object({
       type: z.literal("metric"),

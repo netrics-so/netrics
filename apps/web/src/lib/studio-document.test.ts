@@ -633,3 +633,81 @@ describe("a table-bound widget's shared filters (#947)", () => {
     ).toEqual([]);
   });
 });
+
+describe("a rows widget's shared filters (#948 review)", () => {
+  const rowsWidget = (source: object): DashboardWidget => ({
+    type: "rows",
+    id: ID(82),
+    x: 0,
+    y: 0,
+    w: 6,
+    h: 4,
+    title: "People",
+    binding: {
+      source: source as { modelId: string },
+      columns: [{ id: "country" }],
+      sort: { columnId: "country", direction: "asc" },
+      limit: 10,
+      exclusions: [],
+    },
+    options: {},
+  });
+  const country = (mappings: object[]) => ({
+    id: "country",
+    name: "Country",
+    type: "string" as const,
+    mode: "values" as const,
+    mappings: mappings as { table: string; fieldId: string }[],
+    defaultValue: null,
+  });
+  const problems = (widget: DashboardWidget, mappings: object[]) =>
+    documentProblems(
+      dashboard({
+        settings: { ...dashboard().settings, dataFilters: [country(mappings)] },
+        slides: [{ ...dashboard().slides[0]!, widgets: [widget] }],
+      }),
+      "en",
+    ).map((problem) => problem.message);
+
+  it("follows a filter mapped to its source's table or model", () => {
+    const onTable = rowsWidget({ table: { ref: ID(81) } });
+    expect(problems(onTable, [{ table: ID(81), fieldId: "country" }])).toEqual(
+      [],
+    );
+    expect(
+      problems(rowsWidget({ modelId: ID(83) }), [
+        { modelId: ID(83), dimensionId: "country" },
+      ]),
+    ).toEqual([]);
+    // Unmapped: a field of its table, or an exclusion.
+    expect(problems(onTable, [])).toHaveLength(1);
+    const excluded = rowsWidget({ table: { ref: ID(81) } });
+    if (excluded.type === "rows")
+      excluded.binding.exclusions = [
+        { filterId: "country", reason: "All countries" },
+      ];
+    expect(problems(excluded, [])).toEqual([]);
+  });
+
+  it("drops the exclusion of a deleted filter", () => {
+    const widget = rowsWidget({ table: { ref: ID(81) } });
+    if (widget.type === "rows")
+      widget.binding.exclusions = [
+        { filterId: "country", reason: "All countries" },
+      ];
+    const state = run(
+      initialStudioState(
+        dashboard({
+          settings: { ...dashboard().settings, dataFilters: [country([])] },
+          slides: [{ ...dashboard().slides[0]!, widgets: [widget] }],
+        }),
+        "en",
+      ),
+      { type: "updateSettings", patch: { dataFilters: [] } },
+    );
+    const kept = state.draft.slides[0]!.widgets[0]!;
+    expect(kept.type === "rows" && kept.binding.exclusions).toEqual([]);
+    // Nothing left to flag: the save goes through.
+    expect(documentProblems(state.draft, "en")).toEqual([]);
+  });
+});

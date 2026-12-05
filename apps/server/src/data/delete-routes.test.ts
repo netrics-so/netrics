@@ -836,4 +836,44 @@ describe("deleting a preparation a table-bound widget reads (#947)", () => {
     expect(copied.statusCode, copied.body).toBe(409);
     expect(copied.json().error).toBe("dashboard_table_deleted");
   });
+
+  it("fences the copy of a rows widget on a preparation's output (#948 review)", async () => {
+    const p = await preparation(owner, "Rows table", await source(owner));
+    const saved = await call("POST", "/dashboards", owner, {
+      name: "Rows board",
+      slides: [
+        {
+          widgets: [
+            {
+              type: "rows",
+              x: 0,
+              y: 0,
+              w: 6,
+              h: 3,
+              binding: {
+                source: { table: { ref: `prepared:${p}:kept` } },
+                columns: [{ id: "id" }],
+                sort: { columnId: "id", direction: "asc" },
+              },
+            },
+          ],
+        },
+      ],
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const board = saved.json().dashboard.id as string;
+    // It counts as the preparation's dependent.
+    expect(
+      inUse(await call("DELETE", `/data/preparations/${p}`, owner)).dashboards,
+    ).toEqual([{ id: board, name: "Rows board" }]);
+    const copied = await whileHolding(
+      async (sql) => {
+        await sql`lock table data_preparations in share row exclusive mode`;
+        await sql`delete from data_preparations where id = ${p}`;
+      },
+      () => call("POST", `/dashboards/${board}/duplicate`, owner, {}),
+    );
+    expect(copied.statusCode, copied.body).toBe(409);
+    expect(copied.json().error).toBe("dashboard_table_deleted");
+  });
 });

@@ -1391,3 +1391,95 @@ describe("ordering groups by a measure (#768)", () => {
     ).toThrow("model_result_order_invalid");
   });
 });
+
+describe("ordering groups by a dimension (#948)", () => {
+  const apps3: DataTable = {
+    ...apps,
+    rows: [
+      { id: "a", name: "App A", country: "FR" },
+      { id: "b", name: "App B", country: "DE" },
+      { id: "c", name: "App C", country: "FR" },
+    ],
+  };
+  const withC = new Map(sources);
+  withC.set("apps", apps3);
+  withC.set("apple", {
+    ...apple,
+    rows: [...apple.rows, { app: "c", downloads: 1 }],
+  });
+  const query = {
+    measureIds: ["apple-downloads"],
+    groupBy: ["app", "country"],
+  };
+  const pairs = (result: ReturnType<typeof querySemanticModel>) =>
+    result.rows.map(
+      (row) =>
+        `${String(row.dimensions.app)}/${String(row.dimensions.country)}`,
+    );
+
+  it("orders by a grouped dimension before paging, ties in the groups' order", () => {
+    expect(
+      pairs(
+        querySemanticModel(model, withC, {
+          ...query,
+          orderBy: { dimensionId: "country", direction: "asc" },
+        }),
+      ),
+    ).toEqual(["App B/DE", "App A/FR", "App C/FR"]);
+    // Descending keeps tied groups in their own order.
+    expect(
+      pairs(
+        querySemanticModel(model, withC, {
+          ...query,
+          orderBy: { dimensionId: "country", direction: "desc" },
+        }),
+      ),
+    ).toEqual(["App A/FR", "App C/FR", "App B/DE"]);
+    const top = querySemanticModel(model, withC, {
+      ...query,
+      limit: 1,
+      orderBy: { dimensionId: "app", direction: "desc" },
+    });
+    expect(pairs(top)).toEqual(["App C/FR"]);
+    expect(top.totalRows).toBe(3);
+  });
+
+  it("puts groups without a value last in either direction", () => {
+    const nullable = new Map(withC);
+    nullable.set("apps", {
+      ...apps3,
+      fields: apps3.fields.map((f) =>
+        f.id === "country" ? { ...f, nullable: true } : f,
+      ),
+      rows: [
+        ...apps3.rows.slice(0, 2),
+        { id: "c", name: "App C", country: null },
+      ],
+    });
+    for (const direction of ["asc", "desc"] as const)
+      expect(
+        pairs(
+          querySemanticModel(model, nullable, {
+            ...query,
+            orderBy: { dimensionId: "country", direction },
+          }),
+        ).at(-1),
+      ).toBe("App C/null");
+  });
+
+  it("refuses a dimension the query does not group by", () => {
+    expect(() =>
+      querySemanticModel(model, withC, {
+        measureIds: ["apple-downloads"],
+        groupBy: ["app"],
+        orderBy: { dimensionId: "country", direction: "asc" },
+      }),
+    ).toThrow("model_result_order_invalid");
+    expect(() =>
+      querySemanticModel(model, withC, {
+        ...query,
+        orderBy: { dimensionId: "country", direction: "sideways" as "asc" },
+      }),
+    ).toThrow("model_result_order_invalid");
+  });
+});

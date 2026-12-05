@@ -113,13 +113,20 @@ export interface ModelQuery {
    * time series shows its most recent points. */
   window?: "first" | "last";
   /**
-   * Groups ordered by one of `measureIds` (#768), groups without a value
+   * Groups ordered by one of `measureIds` (#768) or by one of the grouped
+   * dimensions (#948, the rows widget's sort), groups without a value
    * last, ties in the groups' own order, before `limit` and `offset` page
    * them: a table's top N. Without it, groups follow their dimensions.
    */
   orderBy?: ModelQueryOrder;
   /** Internal: groups ranked by their own values (`ModelQueryRank`). */
   rank?: ModelQueryRank;
+  /**
+   * Internal (rows widget, #948): a grouped amount's currency (its
+   * internal `#currency:<dataset>:<field>` column) is part of the group,
+   * so 10 EUR and 10 USD stay apart, and each row's dimensions carry it.
+   */
+  groupCurrencies?: boolean;
 }
 /**
  * Internal (state widget, #900): every group ranked by its own dimension
@@ -138,10 +145,20 @@ export interface ModelQueryRank {
   ranker: () => (values: Readonly<DataRow>) => number;
   tieBreak?: string;
 }
-export interface ModelQueryOrder {
+/** Groups by one of the query's measures (#768). */
+export interface ModelQueryMeasureOrder {
   measureId: string;
   direction: "asc" | "desc";
 }
+/**
+ * Groups by one of the query's grouped dimensions (#948): its values as
+ * the grouping compares them (a time grain's bucket by its date).
+ */
+export interface ModelQueryDimensionOrder {
+  dimensionId: string;
+  direction: "asc" | "desc";
+}
+export type ModelQueryOrder = ModelQueryMeasureOrder | ModelQueryDimensionOrder;
 export interface ModelMeasureResult extends DataCell {
   status: "ok" | "missing" | "partial";
   /** period_offset only: the inclusive interval compared with. */
@@ -752,7 +769,10 @@ export function querySemanticModel(
     dataFail("model_result_window_invalid");
   if (
     query.orderBy !== undefined &&
-    (!query.measureIds.includes(query.orderBy.measureId) ||
+    (("dimensionId" in query.orderBy
+      ? "measureId" in query.orderBy ||
+        !query.groupBy.includes(query.orderBy.dimensionId)
+      : !query.measureIds.includes(query.orderBy.measureId)) ||
       !["asc", "desc"].includes(query.orderBy.direction))
   )
     dataFail("model_result_order_invalid");
@@ -880,6 +900,18 @@ export function querySemanticModel(
       ...(currency ? { currencyField: currency.key } : {}),
     });
   }
+  // A grouped amount's currency in the group's identity (#948, internal).
+  const groupKeys = query.groupCurrencies
+    ? [
+        ...query.groupBy,
+        ...new Set(
+          query.groupBy.flatMap((id) => {
+            const currency = currencyOf.get(id);
+            return currency ? [currency.key] : [];
+          }),
+        ),
+      ]
+    : query.groupBy;
   // Time grains (#838): a grouped date or timestamp read as the first day of
   // its day, week or month. Groups are keyed, ordered and returned by that
   // date; `dimensionFields` keeps the dimension's own type for filters.
@@ -1180,11 +1212,11 @@ export function querySemanticModel(
       } else if (filter && filter.evaluate(values, budget).value !== true)
         continue;
       else shown = groupedValues(values);
-      const group = dataKey(groupFields, shown, query.groupBy);
+      const group = dataKey(groupFields, shown, groupKeys);
       if (!groupValues.has(group))
         groupValues.set(
           group,
-          Object.fromEntries(query.groupBy.map((id) => [id, shown[id]])),
+          Object.fromEntries(groupKeys.map((id) => [id, shown[id]])),
         );
       if (windowPlan) continue;
       const members = groups.get(group) ?? [];
@@ -1217,7 +1249,9 @@ export function querySemanticModel(
   );
   const orderedGroups = [...groupValues].sort(([, a], [, b]) => {
     budget.tick();
-    for (const id of query.groupBy) {
+    // Every group key, an amount's grouped currency too (#948), so ties
+    // never depend on the order of the source rows.
+    for (const id of groupKeys) {
       const av = a[id],
         bv = b[id];
       if (av === null && bv === null) continue;
@@ -1513,7 +1547,30 @@ export function querySemanticModel(
     };
     return evaluate;
   };
-  if (query.orderBy) {
+  if (query.orderBy && "dimensionId" in query.orderBy) {
+    // By a grouped dimension's values (#948): as the grouping compares
+    // them, groups without a value last, ties in the groups' own order.
+    const { dimensionId, direction } = query.orderBy;
+    const sign = direction === "desc" ? -1 : 1;
+    const type = groupFields.find((field) => field.id === dimensionId)!.type;
+    const position = new Map(
+      orderedGroups.map(([key], index) => [key, index] as const),
+    );
+    orderedGroups.sort(([a, left], [b, right]) => {
+      budget.tick();
+      const av = left[dimensionId],
+        bv = right[dimensionId];
+      const missing =
+        Number(av === null || av === undefined) -
+        Number(bv === null || bv === undefined);
+      if (missing) return missing;
+      if (av !== null && av !== undefined && type !== "json") {
+        const comparison = compareDataValues(type, av, bv);
+        if (comparison) return sign * comparison;
+      }
+      return position.get(a)! - position.get(b)!;
+    });
+  } else if (query.orderBy) {
     const { measureId, direction } = query.orderBy;
     const sign = direction === "desc" ? -1 : 1;
     const valueOf = new Map(

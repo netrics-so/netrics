@@ -12,6 +12,8 @@ import {
   itemsWidgetOptionsSchema,
   stateWidgetBindingSchema,
   stateWidgetOptionsSchema,
+  rowsWidgetBindingSchema,
+  rowsWidgetOptionsSchema,
   lineWidgetOptionsSchema,
   measureWidgetBindingSchema,
   measureWidgetOptionsSchema,
@@ -638,6 +640,8 @@ const optionSchemas: Record<string, z.ZodType> = {
   items: itemsWidgetOptionsSchema,
   // A state widget (#875), as the Developer Portfolio template uses (#876).
   state: stateWidgetOptionsSchema,
+  // A customer's rows widget (#948); templates have none.
+  rows: rowsWidgetOptionsSchema,
   metric: metricWidgetOptionsSchema,
   line: lineWidgetOptionsSchema,
   bar: barWidgetOptionsSchema,
@@ -694,7 +698,9 @@ function widgetValue(row: Record<string, unknown>): unknown {
             ? withDefaults(itemsWidgetBindingSchema, binding)
             : type === "state"
               ? withDefaults(stateWidgetBindingSchema, binding)
-              : binding,
+              : type === "rows"
+                ? withDefaults(rowsWidgetBindingSchema, binding)
+                : binding,
     filterExclusions: row.filterExclusions,
     options: withDefaults(optionSchemas[type], row.options),
     connectionId: row.connectionId,

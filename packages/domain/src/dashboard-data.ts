@@ -17,6 +17,7 @@ import {
 } from "./service-state.js";
 import type {
   ModelQuery,
+  ModelQueryMeasureOrder,
   ModelQueryOrder,
   SemanticModelDefinition,
 } from "./data-model.js";
@@ -919,7 +920,7 @@ export function stateModelQuery(
 /** A measure widget's options as far as they reach its binding (#768). */
 export interface MeasureTableOptions {
   view: DashboardMeasureView;
-  order?: ModelQueryOrder;
+  order?: ModelQueryMeasureOrder;
   labels?: Record<string, string>;
 }
 
@@ -932,7 +933,7 @@ export interface MeasureTableOptions {
 export function measureQueryOrder(
   binding: Pick<ModelMeasureWidgetBinding, "measureIds">,
   options: MeasureTableOptions,
-): ModelQueryOrder | undefined {
+): ModelQueryMeasureOrder | undefined {
   const order = options.order;
   return order &&
     options.view === "table" &&

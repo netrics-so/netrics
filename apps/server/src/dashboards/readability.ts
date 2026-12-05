@@ -2,6 +2,7 @@ import {
   clockWidgetOptionsSchema,
   statusWidgetOptionsSchema,
   stateWidgetOptionsSchema,
+  rowsWidgetBindingSchema,
   countdownWidgetOptionsSchema,
   measureWidgetBindingSchema,
   measureWidgetOptionsSchema,
@@ -359,6 +360,13 @@ export function dashboardFormatWarnings(
           label: widget.title,
           rows: options?.layout === "list" ? options.limit : null,
         };
+      }
+      if (type === "rows") {
+        // A rows widget's rows: at most its limit (#948).
+        const binding = rowsWidgetBindingSchema.safeParse(
+          widget.modelBinding,
+        ).data;
+        return { ...base, label: widget.title, rows: binding?.limit ?? null };
       }
       if (isDataWidgetType(type) || type === "review") {
         return { ...base, label: inputs.labelOf(widget) };

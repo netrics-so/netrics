@@ -127,6 +127,10 @@ export function newWidget(
         },
       };
     }
+    case "rows":
+      // The rows widget's Studio editor follows (#948, slice R2); the add
+      // menu does not offer it yet.
+      return { reason: t("noModels") };
     case "state": {
       const binding = stateModels(input.models ?? [])
         .map((model) => stateBindingFor(model, input.filters))

@@ -29,8 +29,14 @@ export type StudioWidgetType =
   | "review"
   | "measure"
   | "items"
-  | "state";
+  | "state"
+  | "rows";
 
+/**
+ * The types the layout vectors cover, which web and netrics TV share. The
+ * rows widget (#948) joins with its layout function and Swift port. Which
+ * types a layout knows at runtime is `isStudioWidgetType`.
+ */
 export const STUDIO_WIDGET_TYPES: readonly StudioWidgetType[] = [
   "metric",
   "line",
@@ -91,6 +97,15 @@ export const STUDIO_SPACING = {
   widgetPadding: 24,
 } as const;
 
+/**
+ * Whether a layout knows a widget type at runtime (its minimum size and
+ * text sizes): every `StudioWidgetType`, the rows widget (#948) too,
+ * whether or not the vectors cover it yet.
+ */
+export function isStudioWidgetType(type: string): type is StudioWidgetType {
+  return Object.hasOwn(STUDIO_MIN_WIDGET_SIZE, type);
+}
+
 /** The smallest widget per type, chosen so the minimum text sizes fit. */
 export const STUDIO_MIN_WIDGET_SIZE: Readonly<
   Record<StudioWidgetType, { w: number; h: number }>
@@ -113,6 +128,8 @@ export const STUDIO_MIN_WIDGET_SIZE: Readonly<
   items: { w: 3, h: 3 },
   // One item's state at value size, or two rows of a list (#875).
   state: { w: 3, h: 2 },
+  // A column head and a few rows, as a measure table (#948).
+  rows: { w: 4, h: 3 },
 };
 
 /** Widgets with a title and resource line (bound to a metric). */
@@ -597,6 +614,7 @@ export function widgetTypeScale(
         display: m.display * scale,
       };
     case "measure":
+    case "rows":
     case "table":
       return {
         any,

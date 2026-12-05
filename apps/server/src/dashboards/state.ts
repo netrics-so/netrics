@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import type {
   StateWidgetData,
   StateWidgetItem,
@@ -27,9 +27,7 @@ import {
   type StateWidgetBinding,
 } from "@netrics/domain";
 import {
-  notDraftConnection,
   resolveDataPolicy,
-  schema,
   type Transaction,
   rethrowWorkspaceGone,
 } from "@netrics/database";
@@ -38,7 +36,9 @@ import {
   activeExclusions,
   checkFilterMappings,
   publishedModel,
+  readSourceConnections,
   safeDataError,
+  type SourceConnectionState,
 } from "./data.js";
 import {
   sourceFreshnessDependencies,
@@ -46,7 +46,6 @@ import {
   type WidgetFreshnessResult,
 } from "./freshness.js";
 import {
-  modelSourceConnections,
   modelSourceDatasets,
   type ModelSourceDatasets,
 } from "./model-sources.js";
@@ -158,38 +157,10 @@ export function stateSourcesStale(
   });
 }
 
-/** The sync state of the connections a model reads (source health). */
-async function stateSourceStates(
-  tx: Transaction,
-  workspaceId: string,
-  sources: ModelSourceDatasets,
-): Promise<SourceStateInput[]> {
-  const connections = (await modelSourceConnections(tx, workspaceId, sources))
-    .all;
-  if (!connections.length) return [];
-  const rows = await tx
-    .select({
-      setupPending: schema.connections.setupPending,
-      authState: schema.connectionState.authState,
-      failures: schema.connectionState.consecutiveFailures,
-      lastSuccess: schema.connectionState.lastSuccessAt,
-      interval: schema.connectionState.pollIntervalSeconds,
-    })
-    .from(schema.connections)
-    .leftJoin(
-      schema.connectionState,
-      and(
-        eq(schema.connectionState.workspaceId, workspaceId),
-        eq(schema.connectionState.connectionId, schema.connections.id),
-      ),
-    )
-    .where(
-      and(
-        eq(schema.connections.workspaceId, workspaceId),
-        notDraftConnection(),
-        inArray(schema.connections.id, connections),
-      ),
-    );
+/** The sync state of connections (#875), from one read of them. */
+export function sourceStatesOf(
+  rows: readonly SourceConnectionState[],
+): SourceStateInput[] {
   return rows.map((row) => ({
     health:
       row.authState && row.authState !== "ok"
@@ -203,6 +174,15 @@ async function stateSourceStates(
     pollIntervalSeconds: row.interval ?? 300,
     setupPending: row.setupPending,
   }));
+}
+
+/** The sync state of the connections a model reads (source health). */
+async function stateSourceStates(
+  tx: Transaction,
+  workspaceId: string,
+  sources: ModelSourceDatasets,
+): Promise<SourceStateInput[]> {
+  return sourceStatesOf(await readSourceConnections(tx, workspaceId, sources));
 }
 
 /** A value as text of at most `max` characters, cut with "…". */

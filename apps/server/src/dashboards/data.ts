@@ -8,6 +8,8 @@ import {
   itemsWidgetOptionsSchema,
   stateWidgetBindingSchema,
   stateWidgetOptionsSchema,
+  rowsWidgetBindingSchema,
+  rowsWidgetOptionsSchema,
   measureWidgetBindingSchema,
   measureWidgetOptionsSchema,
   semanticModelDefinitionSchema,
@@ -113,6 +115,11 @@ import {
 } from "./freshness.js";
 import { queryDashboardItems, validateDashboardItems } from "./items.js";
 import { queryDashboardState, validateDashboardState } from "./state.js";
+import {
+  queryDashboardRows,
+  rowsFilterRows,
+  validateDashboardRows,
+} from "./rows.js";
 import {
   modelSourceConnections,
   modelSourceDatasets,
@@ -287,19 +294,30 @@ export function safeDataError(error: unknown): string {
 }
 
 /**
- * The health of each connection a model reads, once per connection: those
- * it binds and those its preparations read, as its freshness resolves them
- * (#721).
+ * The connections a model reads, once each (those it binds and those its
+ * preparations read, as its freshness resolves them, #721), with their
+ * sync state, read in one query: what both a widget's connection health
+ * and its stale flag derive from (#948 review).
  */
-async function modelSourceHealth(
+export interface SourceConnectionState {
+  id: string;
+  name: string;
+  paused: boolean;
+  setupPending: boolean;
+  authState: string | null;
+  failures: number | null;
+  lastSuccess: Date | null;
+  interval: number | null;
+}
+export async function readSourceConnections(
   tx: Transaction,
   workspaceId: string,
   sources: ModelSourceDatasets,
-): Promise<NonNullable<DashboardWidgetData["sourceHealth"]>> {
+): Promise<SourceConnectionState[]> {
   const connections = (await modelSourceConnections(tx, workspaceId, sources))
     .all;
   if (!connections.length) return [];
-  const rows = await tx
+  return tx
     .select({
       id: schema.connections.id,
       name: schema.connections.name,
@@ -312,6 +330,7 @@ async function modelSourceHealth(
       authState: schema.connectionState.authState,
       failures: schema.connectionState.consecutiveFailures,
       lastSuccess: schema.connectionState.lastSuccessAt,
+      interval: schema.connectionState.pollIntervalSeconds,
     })
     .from(schema.connections)
     .leftJoin(
@@ -328,6 +347,12 @@ async function modelSourceHealth(
         inArray(schema.connections.id, connections),
       ),
     );
+}
+
+/** Each connection's health, as widgets show it (#721). */
+export function sourceHealthOf(
+  rows: readonly SourceConnectionState[],
+): NonNullable<DashboardWidgetData["sourceHealth"]> {
   return rows.map((row) => {
     const status: NonNullable<
       DashboardWidgetData["sourceHealth"]
@@ -348,6 +373,19 @@ async function modelSourceHealth(
       lastSuccessAt: row.lastSuccess?.toISOString() ?? null,
     };
   });
+}
+
+/**
+ * The health of each connection a model reads, once per connection: those
+ * it binds and those its preparations read, as its freshness resolves them
+ * (#721).
+ */
+export async function modelSourceHealth(
+  tx: Transaction,
+  workspaceId: string,
+  sources: ModelSourceDatasets,
+): Promise<NonNullable<DashboardWidgetData["sourceHealth"]>> {
+  return sourceHealthOf(await readSourceConnections(tx, workspaceId, sources));
 }
 /**
  * A model-bound widget's filter mappings against its published model's
@@ -1099,8 +1137,30 @@ export async function queryDashboardData(
   const results = [];
   const items = [];
   const states = [];
+  const rows = [];
   for (const slide of slides)
     for (const widget of slide.widgets) {
+      if (widget.type === "rows") {
+        rows.push(
+          await queryDashboardRows(
+            tx,
+            workspaceId,
+            {
+              id: widget.id,
+              binding: rowsWidgetBindingSchema.parse(widget.modelBinding),
+              options: rowsWidgetOptionsSchema.parse(widget.options),
+            },
+            filters,
+            values,
+            now,
+            defaults,
+            {},
+            slideScopeOf(slide),
+            freshnessReader,
+          ),
+        );
+        continue;
+      }
       if (widget.type === "state") {
         states.push(
           await queryDashboardState(
@@ -1168,6 +1228,7 @@ export async function queryDashboardData(
     widgets: results,
     items,
     states,
+    rows,
     values: Object.fromEntries(
       filters.map((filter) => [
         filter.id,
@@ -1232,17 +1293,35 @@ export function pinnedTableVersion(
   ref: string,
 ): number | undefined {
   for (const widget of slides.flatMap((slide) => slide.widgets)) {
-    if (widget.type !== "measure") continue;
+    const table = boundTable(widget);
+    if (
+      table &&
+      tableRefKey(table.ref) === tableRefKey(ref) &&
+      table.version !== undefined
+    )
+      return table.version;
+  }
+  return undefined;
+}
+
+/**
+ * The table a saved widget reads directly, if any: a table-bound measure
+ * widget's (#947) or a rows widget's on a table (#948).
+ */
+export function boundTable(widget: {
+  type: string;
+  modelBinding?: unknown;
+}): TableBindingRef | undefined {
+  if (widget.type === "measure") {
     const binding = measureWidgetBindingSchema.safeParse(
       widget.modelBinding,
     ).data;
-    if (
-      binding &&
-      isTableBinding(binding) &&
-      tableRefKey(binding.table.ref) === tableRefKey(ref) &&
-      binding.table.version !== undefined
-    )
-      return binding.table.version;
+    return binding && isTableBinding(binding) ? binding.table : undefined;
+  }
+  if (widget.type === "rows") {
+    const source = rowsWidgetBindingSchema.safeParse(widget.modelBinding).data
+      ?.source;
+    return source && "table" in source ? source.table : undefined;
   }
   return undefined;
 }
@@ -1625,6 +1704,70 @@ async function widgetFilterValues(
       defaults,
     );
   }
+  if (widget.type === "rows") {
+    const binding = rowsWidgetBindingSchema.safeParse(widget.modelBinding).data;
+    const [dimensionId] = binding
+      ? filterMappingDimensions(filter, binding.source)
+      : [];
+    if (!binding || dimensionId === undefined || !follows(binding)) return null;
+    const source = binding.source;
+    if ("modelId" in source)
+      return modelWidgetFilterValues(
+        tx,
+        workspaceId,
+        source.modelId,
+        dimensionId,
+        filter,
+        search,
+        async (savepoint) => {
+          // The saved binding checked against the current release, as a
+          // query would; what it counts: the rows of its counted dataset.
+          const { datasetId, predicate } = await rowsFilterRows(
+            savepoint,
+            workspaceId,
+            { ...binding, source },
+            filters,
+            open,
+            slideScope,
+            now,
+            defaults,
+          );
+          return { rows: [{ datasetId }], predicate };
+        },
+        now,
+        defaults,
+      );
+    return tableWidgetFilterValues(
+      tx,
+      workspaceId,
+      widget.id,
+      {
+        table: source.table,
+        filter: binding.filter,
+        exclusions: binding.exclusions,
+      },
+      dimensionId,
+      filter,
+      filters,
+      open,
+      slideScope,
+      search,
+      now,
+      defaults,
+      (savepoint) =>
+        validateDashboardRows(
+          savepoint,
+          workspaceId,
+          filters,
+          binding,
+          slideScope,
+          {
+            policy: defaults,
+            now: () => now,
+          },
+        ),
+    );
+  }
   if (widget.type !== "measure") return null;
   const binding = measureWidgetBindingSchema.safeParse(
     widget.modelBinding,
@@ -1687,37 +1830,81 @@ async function widgetFilterValues(
       now,
       defaults,
     );
-  // A table-bound widget. The requested filter's field, at the version
-  // the widget pins, from the table's schema (under the query timeout):
-  // its own changed type fails the answer.
+  // A table-bound widget: its saved binding at its saved grain, as every
+  // query checks it (its values, grouping, field types, view and
+  // mappings); a broken one offers nothing.
+  return tableWidgetFilterValues(
+    tx,
+    workspaceId,
+    widget.id,
+    binding,
+    dimensionId,
+    filter,
+    filters,
+    open,
+    slideScope,
+    search,
+    now,
+    defaults,
+    (savepoint) =>
+      validateDashboardMeasure(
+        savepoint,
+        workspaceId,
+        filters,
+        binding,
+        options,
+        slideScope,
+        { policy: defaults, now: () => now },
+      ),
+    options,
+  );
+}
+
+/**
+ * The values a widget that reads a table directly (a table-bound measure
+ * widget, #947, or a rows widget on a table, #948) can show for a filter
+ * mapped to the table's field: the requested filter's field, at the
+ * version the widget pins, from the table's schema (under the query
+ * timeout), its own changed type failing the answer; then the saved
+ * binding checked (`validate`); then the field with a row count, not the
+ * saved aggregates regrouped (a sum over several currencies would fail),
+ * under the widget's filter, period, slide scope and the dashboard's
+ * fixed values.
+ */
+async function tableWidgetFilterValues(
+  tx: Transaction,
+  workspaceId: string,
+  widgetId: string,
+  binding: {
+    table: TableBindingRef;
+    filter?: DataExpression | undefined;
+    exclusions: DashboardFilterExclusion[];
+    dateFieldId?: string | undefined;
+  },
+  dimensionId: string,
+  filter: DashboardDataFilter,
+  filters: DashboardDataFilter[],
+  open: Record<string, DashboardFilterValue>,
+  slideScope: SlideFilterScope,
+  search: string,
+  now: Date,
+  defaults: DataPolicy,
+  validate: (savepoint: Transaction) => Promise<unknown>,
+  options?: MeasureWidgetOptions,
+): Promise<FilterValue[]> {
   const { policy } = await resolveDataPolicy(tx, workspaceId, defaults);
   const fields = await withQueryTimeout(tx, policy, (savepoint) =>
     tableFields(savepoint, workspaceId, binding.table),
   );
   if (fields.find((field) => field.id === dimensionId)?.type !== filter.type)
     throw new FilterMappingTypeChanged();
-  // The saved binding at its saved grain, as every query checks it (its
-  // values, grouping, field types, view and mappings); a broken one offers
-  // nothing.
-  await tx.transaction((savepoint) =>
-    validateDashboardMeasure(
-      savepoint,
-      workspaceId,
-      filters,
-      binding,
-      options,
-      slideScope,
-      { policy: defaults, now: () => now },
-    ),
-  );
-  // Then the filter's field with a row count, not the saved aggregates
-  // regrouped (a sum over several currencies would fail): under the
-  // widget's filter, period, slide scope and the dashboard's fixed values.
+  await tx.transaction(validate);
+  const where = allOf(binding.filter, searchPredicate(dimensionId, search));
   const data = await queryDashboardMeasure(
     tx,
     workspaceId,
     {
-      id: widget.id,
+      id: widgetId,
       binding: {
         table: binding.table,
         values: [{ op: "count" }],
@@ -1725,24 +1912,19 @@ async function widgetFilterValues(
         ...(binding.dateFieldId !== undefined
           ? { dateFieldId: binding.dateFieldId }
           : {}),
-        ...(allOf(binding.filter, searchPredicate(dimensionId, search))
-          ? {
-              filter: allOf(
-                binding.filter,
-                searchPredicate(dimensionId, search),
-              )!,
-            }
-          : {}),
+        ...(where ? { filter: where } : {}),
         exclusions: binding.exclusions,
       },
       options: {
         view: "table",
         limit: FILTER_VALUES_PER_WIDGET,
-        ...(options.period ? { period: options.period } : {}),
-        ...(options.periodTimeZone
+        ...(options?.period ? { period: options.period } : {}),
+        ...(options?.periodTimeZone
           ? { periodTimeZone: options.periodTimeZone }
           : {}),
-        ...(options.periodWindow ? { periodWindow: options.periodWindow } : {}),
+        ...(options?.periodWindow
+          ? { periodWindow: options.periodWindow }
+          : {}),
       },
     },
     filters,
