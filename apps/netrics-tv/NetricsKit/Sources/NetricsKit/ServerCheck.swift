@@ -62,7 +62,8 @@ public typealias TransportFactory = @Sendable (ServerConfig, _ pinOnFirstUse: Bo
  * product "netrics" and a device API version this app supports.
  */
 public struct ServerChecker: Sendable {
-    let makeTransport: TransportFactory
+    /** Also the transport of the device client a session starts (`DeviceSession`). */
+    public let makeTransport: TransportFactory
     /** The pin a transport learned while checking (self-signed, setting on). */
     let learnedPin: @Sendable (any HTTPTransport) -> String?
 

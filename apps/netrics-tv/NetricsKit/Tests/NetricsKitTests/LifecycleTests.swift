@@ -93,6 +93,11 @@ final class RunningClient {
         task?.cancel()
     }
 
+    /** Returns when the last `run()` has returned. */
+    func finished() async {
+        await task?.value
+    }
+
     deinit {
         task?.cancel()
     }
@@ -699,5 +704,256 @@ private func hourlyDashboard(_ version: @escaping @Sendable () -> String) -> Han
         await r.client.refreshNow()
         try await Task.sleep(for: .milliseconds(30))
         #expect(r.count(dashboardRoute) == 1)
+    }
+}
+
+/** Holds requests until the test opens it. */
+final class Gate: Sendable {
+    private let state = Mutex<(open: Bool, waiting: [CheckedContinuation<Void, Never>])>((false, []))
+
+    func wait() async {
+        await withCheckedContinuation { continuation in
+            let now = state.withLock { state -> Bool in
+                if state.open { return true }
+                state.waiting.append(continuation)
+                return false
+            }
+            if now { continuation.resume() }
+        }
+    }
+
+    func open() {
+        let waiting = state.withLock { state in
+            state.open = true
+            let waiting = state.waiting
+            state.waiting = []
+            return waiting
+        }
+        for continuation in waiting { continuation.resume() }
+    }
+}
+
+/** A token route that answers with the pair "new" once the gate opens. */
+private func gatedToken(_ gate: Gate, at now: @escaping @Sendable () -> Date) -> Handler {
+    { _ in
+        await gate.wait()
+        return json(RefreshDeviceTokenResponse(credentials: credentialsFor("new", at: now())))
+    }
+}
+
+// A token rotation the server completed retires the refresh token it was
+// given, whatever the client's lifecycle did meanwhile (#998): its pair is
+// stored when storage still holds the rotated one, and no later step
+// presents the retired token again. Only the loops are epoch-bound.
+@Suite struct LateRotationTests {
+    @Test func aRotationThatCompletesAfterAStopIsStoredAndTheNextRunUsesIt() async throws {
+        let gate = Gate()
+        let r = RunningClient(accessExpiresIn: 60) { clock in
+            [
+                tokenRoute: gatedToken(gate) { clock.now },
+                dashboardRoute: { _ in json(dashboard("v1"), headers: ["etag": "\"v1\""]) },
+            ]
+        }
+        r.run()
+        #expect(await eventually { r.count(tokenRoute) == 1 })
+        // Stopped while the server rotates the pair: the answer comes after.
+        await r.client.stop()
+        gate.open()
+        await r.finished()
+        #expect(r.store.snapshot.credentials?.refreshToken == "refresh-new")
+
+        // The next run goes on with the new pair: no second rotation of the
+        // retired token (which after the retry window revokes the device).
+        r.run()
+        #expect(await eventually(timeout: .seconds(5)) { r.count(dashboardRoute) >= 1 })
+        #expect(r.count(tokenRoute) == 1)
+        #expect(r.api.callsTo(dashboardRoute).first?.header("authorization") == "Bearer access-new")
+        r.cancelRun()
+        await r.finished()
+    }
+
+    @Test func aRestartDuringARotationJoinsItInsteadOfRotatingAgain() async throws {
+        let gate = Gate()
+        let h = Harness(credentials: { credentialsFor("old", accessExpiresIn: 60, clock: $0) }) { clock in
+            [
+                tokenRoute: gatedToken(gate) { clock.now },
+                dashboardRoute: { _ in json(dashboard("v1")) },
+            ]
+        }
+        await h.start()
+        let client = h.client
+        let first = Task { await client.tick() }
+        #expect(await eventually { h.api.callsTo(tokenRoute).count == 1 })
+        await client.stop()
+        await client.start()
+        let second = Task { await client.tick() }
+        // The new step joins the rotation under way before the server answers.
+        #expect(await eventually { h.store.rotations.joins == 1 })
+        gate.open()
+        _ = await first.value
+        _ = await second.value
+
+        #expect(h.api.callsTo(tokenRoute).count == 1)
+        #expect(h.store.snapshot.credentials?.refreshToken == "refresh-new")
+        let polls = h.api.callsTo(dashboardRoute)
+        #expect(polls.count == 1)
+        #expect(polls.allSatisfy { $0.header("authorization") == "Bearer access-new" })
+        #expect(await h.state.phase == .paired)
+    }
+
+    @Test func aRotationOutlastingABackgroundAndAReturnIsStoredAndNotRepeated() async throws {
+        let gate = Gate()
+        let r = RunningClient(accessExpiresIn: 60) { clock in
+            [
+                tokenRoute: gatedToken(gate) { clock.now },
+                dashboardRoute: { _ in json(dashboard("v1"), headers: ["etag": "\"v1\""]) },
+            ]
+        }
+        r.run()
+        #expect(await eventually { r.count(tokenRoute) == 1 })
+        await r.client.enterBackground()
+        await r.client.enterForeground()
+        try await Task.sleep(for: .milliseconds(30))
+        gate.open()
+        #expect(await eventually(timeout: .seconds(5)) { r.count(dashboardRoute) >= 1 })
+        #expect(r.count(tokenRoute) == 1)
+        #expect(r.store.snapshot.credentials?.refreshToken == "refresh-new")
+        #expect(r.api.callsTo(dashboardRoute).allSatisfy { $0.header("authorization") == "Bearer access-new" })
+        r.cancelRun()
+        await r.finished()
+    }
+
+    @Test func aRotationThatCompletesAfterTheRunIsCancelledIsStored() async throws {
+        let gate = Gate()
+        let r = RunningClient(accessExpiresIn: 60) { clock in
+            [tokenRoute: gatedToken(gate) { clock.now }]
+        }
+        r.run()
+        #expect(await eventually { r.count(tokenRoute) == 1 })
+        r.cancelRun()
+        gate.open()
+        await r.finished()
+        #expect(r.store.snapshot.credentials?.refreshToken == "refresh-new")
+        #expect(await !r.client.isRunning)
+    }
+
+    @Test func aRotationThatCompletesAfterTheStoreWasClearedDoesNotRestoreIt() async throws {
+        // The app forgets the server (`DeviceSession.forgetServer`): it
+        // cancels the run and clears the Keychain while the rotation is out.
+        let gate = Gate()
+        let r = RunningClient(accessExpiresIn: 60) { clock in
+            [tokenRoute: gatedToken(gate) { clock.now }]
+        }
+        r.run()
+        #expect(await eventually { r.count(tokenRoute) == 1 })
+        r.cancelRun()
+        r.store.clearAll()
+        gate.open()
+        await r.finished()
+        #expect(r.store.snapshot.credentials == nil)
+        #expect(r.store.snapshot.server == nil)
+    }
+
+    @Test func aRotationThatCompletesAfterTheStoredPairWasReplacedLeavesTheNewOne() async throws {
+        let gate = Gate()
+        let r = RunningClient(accessExpiresIn: 60) { clock in
+            [tokenRoute: gatedToken(gate) { clock.now }]
+        }
+        r.run()
+        #expect(await eventually { r.count(tokenRoute) == 1 })
+        r.cancelRun()
+        r.store.saveCredentials(credentialsFor("paired-again", at: r.clock.now))
+        gate.open()
+        await r.finished()
+        #expect(r.store.snapshot.credentials?.refreshToken == "refresh-paired-again")
+    }
+
+    @Test func aClientThatReplacesAnotherJoinsItsRotation() async throws {
+        // The app replaces its client (`DeviceSession.start`) over the same
+        // store while the old one's rotation is out.
+        let gate = Gate()
+        let h = Harness(credentials: { credentialsFor("old", accessExpiresIn: 60, clock: $0) }) { clock in
+            [
+                tokenRoute: gatedToken(gate) { clock.now },
+                dashboardRoute: { _ in json(dashboard("v1")) },
+            ]
+        }
+        await h.start()
+        let outgoing = h.client
+        let first = Task { await outgoing.tick() }
+        #expect(await eventually { h.api.callsTo(tokenRoute).count == 1 })
+        await outgoing.stop()
+        let clock = h.clock
+        let replacement = DeviceClient(
+            server: testServer, transport: h.api, store: h.store, cache: h.cache,
+            appVersion: "1.2.3", now: { clock.now })
+        await replacement.start()
+        let second = Task { await replacement.tick() }
+        #expect(await eventually { h.store.rotations.joins == 1 })
+        gate.open()
+        _ = await first.value
+        _ = await second.value
+
+        #expect(h.api.callsTo(tokenRoute).count == 1)
+        #expect(h.store.snapshot.credentials?.refreshToken == "refresh-new")
+        let polls = h.api.callsTo(dashboardRoute)
+        #expect(polls.count == 1)
+        #expect(polls.allSatisfy { $0.header("authorization") == "Bearer access-new" })
+    }
+
+    @Test func aReplacementThatReadTheRotatedPairNeverPresentsItAgain() async throws {
+        // The replacement reads "old"; the outgoing client then stores its
+        // rotation ("mid", already due) and leaves the registry before the
+        // replacement registers. The replacement goes on with "mid".
+        let gate = Gate()
+        let h = Harness(credentials: { credentialsFor("old", accessExpiresIn: 60, clock: $0) }) { clock in
+            [
+                tokenRoute: { call in
+                    if call.json()?["refreshToken"] as? String == "refresh-old" {
+                        await gate.wait()
+                        return json(
+                            RefreshDeviceTokenResponse(credentials: credentialsFor("mid", accessExpiresIn: 60, clock: clock)))
+                    }
+                    return json(RefreshDeviceTokenResponse(credentials: credentialsFor("new", clock: clock)))
+                },
+                dashboardRoute: { _ in json(dashboard("v1")) },
+            ]
+        }
+        await h.start()
+        let outgoing = h.client
+        let first = Task { await outgoing.tick() }
+        #expect(await eventually { h.api.callsTo(tokenRoute).count == 1 })
+        let clock = h.clock
+        let replacement = DeviceClient(
+            server: testServer, transport: h.api, store: h.store, cache: h.cache,
+            appVersion: "1.2.3", now: { clock.now })
+        await replacement.start()
+        await outgoing.stop()
+        gate.open()
+        _ = await first.value
+        #expect(h.store.snapshot.credentials?.refreshToken == "refresh-mid")
+
+        _ = await replacement.tick()
+        let presented = h.api.callsTo(tokenRoute).map { $0.json()?["refreshToken"] as? String }
+        #expect(presented == ["refresh-old", "refresh-mid"])
+        #expect(h.store.snapshot.credentials?.refreshToken == "refresh-new")
+        #expect(h.api.callsTo(dashboardRoute).map { $0.header("authorization") } == ["Bearer access-new"])
+    }
+
+    @Test func aLateRotationLeavesAPairingThatReplacedItAlone() async throws {
+        // Paired again meanwhile: storage no longer holds the rotated pair.
+        let gate = Gate()
+        let h = Harness(credentials: { credentialsFor("old", accessExpiresIn: 60, clock: $0) }) { clock in
+            [tokenRoute: gatedToken(gate) { clock.now }]
+        }
+        await h.start()
+        let client = h.client
+        let first = Task { await client.tick() }
+        #expect(await eventually { h.api.callsTo(tokenRoute).count == 1 })
+        await client.stop()
+        h.store.saveCredentials(credentialsFor("paired-again", clock: h.clock))
+        gate.open()
+        _ = await first.value
+        #expect(h.store.snapshot.credentials?.refreshToken == "refresh-paired-again")
     }
 }
