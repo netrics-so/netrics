@@ -440,6 +440,7 @@ export async function prepareCustomOAuthClientChange(input: {
           ? { executeOptions: input.executeOptions }
           : {}),
         privateHosts: input.privateHosts,
+        disabledDatasets: existing.row.disabledDatasets,
       },
     );
     if (!check.ok) return fail(400, check.error);

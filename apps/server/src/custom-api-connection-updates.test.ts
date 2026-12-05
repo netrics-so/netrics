@@ -719,6 +719,103 @@ describe("custom API connection updates", () => {
     expect(await envelope(id)).toBeNull();
   });
 
+  it("keeps the streams turned off that the new version has, and never turns every stream off (#964)", async () => {
+    const two = doc("bearer");
+    const both = {
+      ...two,
+      streams: [
+        two.streams[0]!,
+        { ...two.streams[0]!, key: "copy", name: "Copy" },
+      ],
+    };
+    const disabled = async (id: string) =>
+      (
+        await t.admin<{ disabled_datasets: string[] }[]>`
+          select disabled_datasets from connections where id = ${id}`
+      )[0]!.disabled_datasets;
+    const turnOff = async (id: string, keys: string[]) => {
+      const res = await t.call(
+        "PUT",
+        ws(`/connections/${id}/datasets`),
+        owner,
+        {
+          disabled: keys,
+        },
+      );
+      expect(res.statusCode, res.body).toBe(200);
+    };
+
+    // "copy" is off and the new version drops it: the choice drops it.
+    const first = await define(both);
+    const kept = await connect(first.id, LOGINS.bearer);
+    await turnOff(kept, ["copy"]);
+    await save(first.id, two);
+    await applied(kept, await plan(kept));
+    expect(await disabled(kept)).toEqual([]);
+
+    // "items" is off and the new version has only "items": refused, the
+    // connection keeps its version and choice.
+    const second = await define(both);
+    const refused = await connect(second.id, LOGINS.bearer);
+    await turnOff(refused, ["items"]);
+    const before = (await getConnection(refused)).customApi!.version;
+    await save(second.id, two);
+    const res = await apply(refused, await plan(refused));
+    expect(res.statusCode, res.body).toBe(409);
+    expect(res.json()).toMatchObject({
+      error: "custom_api_update_every_stream_off",
+    });
+    expect((await getConnection(refused)).customApi!.version).toBe(before);
+    expect(await disabled(refused)).toEqual(["items"]);
+    // With a new login: refused before the login is checked, so no
+    // request reaches a stream that is off (#964 review).
+    a.reset();
+    const withLogin = await apply(refused, await plan(refused), {
+      secrets: { token: LOGINS.bearer.token },
+    });
+    expect(withLogin.statusCode, withLogin.body).toBe(409);
+    expect(withLogin.json()).toMatchObject({
+      error: "custom_api_update_every_stream_off",
+    });
+    expect(a.requests).toHaveLength(0);
+  });
+
+  it("checks a choice of streams against the version an update is moving to (#964 review)", async () => {
+    const two = doc("bearer");
+    const definition = await define({
+      ...two,
+      streams: [
+        two.streams[0]!,
+        { ...two.streams[0]!, key: "copy", name: "Copy" },
+      ],
+    });
+    const id = await connect(definition.id, LOGINS.bearer);
+    await save(definition.id, two);
+    const [next] = await t.admin<{ id: string }[]>`
+      select id from custom_api_definition_versions
+      where definition_id = ${definition.id} and version = 2`;
+    // An update holds the connection row while it moves the pin to the
+    // version with "items" only; meanwhile "items" is turned off.
+    let pending: ReturnType<typeof t.call> | undefined;
+    await t.admin.begin(async (tx) => {
+      await tx`select id from connections where id = ${id} for update`;
+      await tx`update connections
+        set custom_api_definition_version_id = ${next!.id}
+        where id = ${id}`;
+      pending = t.call("PUT", ws(`/connections/${id}/datasets`), owner, {
+        disabled: ["items"],
+      });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    const res = await pending!;
+    // Checked against version 2: it would sync nothing.
+    expect(res.statusCode, res.body).toBe(400);
+    expect(res.json()).toEqual({ error: "connection_datasets_empty" });
+    const [row] = await t.admin<{ disabled_datasets: string[] }[]>`
+      select disabled_datasets from connections where id = ${id}`;
+    expect(row!.disabled_datasets).toEqual([]);
+  });
+
   it("keeps data of a removed stream", async () => {
     const two = doc("bearer");
     const definition = await define({

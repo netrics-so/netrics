@@ -8,3 +8,4 @@ export * from "./datasets.js";
 export * from "./freshness.js";
 export * from "./errors.js";
 export * from "./hosts.js";
+export * from "./selection.js";

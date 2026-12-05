@@ -31,13 +31,20 @@ export const dataSourceIdSchema = z.string().min(1).max(240);
  */
 export const SOURCE_HISTORY_INCOMPLETE_WARNING = "source_history_incomplete";
 /**
+ * The warning of a preview or query that reads a connection's source
+ * dataset turned off on the connection (#964): it is not synced any more,
+ * so its stored rows are all there is and stop at the day it was turned
+ * off. Also the error code (409) of a read of one that never stored rows.
+ */
+export const SOURCE_NOT_SYNCED_WARNING = "data_source_not_synced";
+/**
  * Warning codes of a preview or query result. Clients show the codes they
  * know and count the others.
  */
 const dataWarningsSchema = z
   .array(z.string())
   .describe(
-    `Warning codes, e.g. data_source_pending, retained_source_history_incomplete, or ${SOURCE_HISTORY_INCOMPLETE_WARNING} while a source's history is still loading or incomplete (a backfill waits, runs, or has not read it yet). Clients show the codes they know and count the others.`,
+    `Warning codes, e.g. data_source_pending, retained_source_history_incomplete, ${SOURCE_NOT_SYNCED_WARNING} for a dataset turned off on its connection, or ${SOURCE_HISTORY_INCOMPLETE_WARNING} while a source's history is still loading or incomplete (a backfill waits, runs, or has not read it yet). Clients show the codes they know and count the others.`,
   );
 export const dataFieldViewSchema = z.object({
   id,

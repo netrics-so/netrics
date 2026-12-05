@@ -400,8 +400,12 @@ export type DatasetBackfillOutcome =
  *   sync. The connection page offers "Reload history".
  *
  * Audited as connection.backfill_requested without an actor, with the
- * reason `dataset_added` (a dataset the record lacks) or `dataset_changed`
- * (recorded at another schema version), and `retry` for the second.
+ * reason `dataset_added` (a dataset the record lacks), `dataset_changed`
+ * (recorded at another schema version) or `dataset_turned_on` (only
+ * datasets turned on again, #964), and `retry` for the second.
+ *
+ * A dataset turned on again (connection_state.dataset_catch_up, #964)
+ * counts whether or not rows are stored.
  */
 export async function queueDatasetBackfill(
   tx: Transaction,
@@ -425,6 +429,7 @@ export async function queueDatasetBackfill(
       requested: schema.connectionState.backfillRequestedDatasets,
       requestedAt: schema.connectionState.backfillRequestedAt,
       requestCount: schema.connectionState.backfillRequestCount,
+      catchUp: schema.connectionState.datasetCatchUp,
     })
     .from(schema.connectionState)
     .where(scope)
@@ -432,22 +437,37 @@ export async function queueDatasetBackfill(
   if (!state) return { queued: false, reason: "no_state", datasets: [] };
   let backfilled = state.backfilled;
   if (backfilled === null) {
-    backfilled = await deriveBackfilledDatasets(tx, {
+    const derived = await deriveBackfilledDatasets(tx, {
       workspaceId,
       connectionId,
       declared,
     });
+    // A dataset turned on again (#964) missed what came while it was off:
+    // a backfill before that does not cover it, whatever it read.
+    backfilled = Object.fromEntries(
+      Object.entries(derived).filter(([key]) => !state.catchUp.includes(key)),
+    );
     await tx
       .update(schema.connectionState)
       .set({ backfilledDatasets: backfilled })
       .where(scope);
   }
-  const missing = await storedDatasetsMissingBackfill(tx, {
-    workspaceId,
-    connectionId,
-    declared,
-    backfilled,
-  });
+  // Datasets turned on again (#964) are backfilled for what they missed,
+  // with or without stored rows.
+  const catchUp = state.catchUp.filter(
+    (key) => declared[key] !== undefined && backfilled[key] !== declared[key],
+  );
+  const missing = [
+    ...new Set([
+      ...(await storedDatasetsMissingBackfill(tx, {
+        workspaceId,
+        connectionId,
+        declared,
+        backfilled,
+      })),
+      ...catchUp,
+    ]),
+  ].sort();
   if (missing.length === 0) {
     return { queued: false, reason: "complete", datasets: [] };
   }
@@ -491,7 +511,11 @@ export async function queueDatasetBackfill(
     metadata: {
       connectorId,
       by: "system",
-      reason: changed ? "dataset_changed" : "dataset_added",
+      reason: missing.every((key) => catchUp.includes(key))
+        ? "dataset_turned_on"
+        : changed
+          ? "dataset_changed"
+          : "dataset_added",
       datasets: missing,
       jobId,
       ...(retry ? { retry: true } : {}),

@@ -58,6 +58,26 @@ before it stores anything, then queues the connection's backfill. The
 generic connection routes refuse `custom-api` with
 `custom_api_requires_definition`.
 
+## Streams a connection syncs
+
+Every stream of a definition is a dataset the connection may turn off: on
+the connection's page, **Synced streams** lists the streams with a switch each
+(at least one stays on). A sync then sends no request for a stream turned
+off and goes on with the next one, also when a run that had begun is
+resumed. Stored rows of a dataset turned off stay readable; preparations, models
+and widgets that use it say it is not synced. Turning it on again reads
+its history once more with a backfill. A new stream of a later definition version is on.
+Images of an image stream turned off are not copied either, and the
+credential check asks the first stream that is on (with every stream off it
+sends nothing and says so). A run whose streams
+change while it is under way starts over, so it never reports a stream it
+did not read. Updating the connection to a new definition version keeps the
+streams turned off that the version still has; a version all of whose
+streams would be off is refused (`custom_api_update_every_stream_off`),
+before a new login is checked: turn one on first. Turning streams off waits
+for an update that is moving the connection's version and is checked
+against the version it moved to.
+
 ## Drafts and test requests (builder)
 
 The builder keeps the secrets it needs before a definition is saved on a

@@ -187,6 +187,7 @@ export const screenEn = {
       nextCheck: "next check {when}",
       nextCheckSoon: "next check any minute",
       notChecked: "{stream} not checked yet",
+      turnedOff: "{stream} not synced (turned off)",
       /** An expected time: "~9:00 PM", "tomorrow ~9:00 AM", "~Nov 18". */
       at: "~{time}",
       dayAt: "{day} ~{time}",

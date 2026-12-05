@@ -177,6 +177,11 @@ completed, so its row never stays in a completed one. A listing whose
 pagination is inconsistent (more pages announced but no next page, a
 skipped page, a next page after an empty one) fails the step.
 
+## Optional datasets
+
+Every dataset is always read: the cost items (`cost_items`) come from the same
+requests as the monthly cost metric, so turning them off would save nothing.
+
 ## How cost is estimated
 
 The Cloud API has no invoices or usage amounts. The estimate is the monthly

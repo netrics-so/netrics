@@ -157,6 +157,7 @@ export const screenDe: Catalog<typeof screenEn> = {
       nextCheck: "nächste Prüfung {when}",
       nextCheckSoon: "nächste Prüfung in Kürze",
       notChecked: "{stream} noch nicht geprüft",
+      turnedOff: "{stream} wird nicht synchronisiert (ausgeschaltet)",
       at: "~{time}",
       dayAt: "{day} ~{time}",
       onDate: "~{date}",

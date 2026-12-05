@@ -173,6 +173,11 @@ selection, charges of other projects are left out; team-wide charges stay.
   sync of the same token, team and selection, so a project charged before
   the reload and no longer after it drops to zero too.
 
+## Optional datasets
+
+Every dataset is always read: the charge rows (`billing_charges`) come from the same
+requests as the `vercel.cost` metric, so turning them off would save nothing.
+
 ## History and refresh
 
 - The first sync reads Web Analytics up to 366 days back (plans that keep

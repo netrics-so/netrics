@@ -183,6 +183,14 @@ rows. `receivedDatasets` on a done result (SDK 0.2.12) marks datasets read
 completely without rows; `nextFrom` (SDK 0.2.15) sets the next incremental
 window start.
 
+A connection may turn off the datasets its manifest names in
+`optionalDatasets` (SDK 0.2.28, #964). The dataset definitions are
+unchanged: whether a dataset is optional is the manifest's, not a member of
+the definition, so it needs no new dataset version and version
+compatibility ignores it. A run then names the datasets it reads in
+`SyncRequest.datasets`; pages and `receivedDatasets` of the others are
+dropped, never stored.
+
 ### 8. How v1 may change
 
 Within v1, changes are additive and optional only. Each one bumps the SDK

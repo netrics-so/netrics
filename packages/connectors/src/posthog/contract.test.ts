@@ -209,7 +209,7 @@ describe("PostHog manifest", () => {
     ]);
     expect(posthogManifest.configuredHosts).toEqual(["host"]);
     expect(posthogManifest.supportsResourceSelection).toBe(true);
-    expect(posthogManifest.sdkVersion).toBe("^0.2.26");
+    expect(posthogManifest.sdkVersion).toBe("^0.2.28");
     // Saved insights are chosen in a picker, per project (#891).
     expect(posthogManifest.configOptions).toEqual([
       { key: "insights", per: "resource", maxSelected: 20 },
@@ -1050,6 +1050,144 @@ describe("PostHog sync", () => {
 });
 
 describe("PostHog saved insights", () => {
+  it("are optional datasets (#964); top events stay required", () => {
+    expect(posthogManifest.optionalDatasets).toEqual([
+      "insights",
+      "insight_results",
+    ]);
+  });
+
+  it("asks nothing about insights when both insight datasets are turned off (#964)", async () => {
+    const posthog = fake({
+      projects: fakeProjects(1),
+      insights: [{ project: 1000, shortId: "Daily1", name: "Daily signups" }],
+    });
+    const run = await syncAll(
+      posthog.runtime,
+      { ...WINDOW, datasets: ["top_events"] },
+      context({ insights: "1000/Daily1" }),
+    );
+    expect(
+      posthog.requests.some((request) => request.path.endsWith("/insights/")),
+    ).toBe(false);
+    expect(new Set(run.datasetPages.map((page) => page.datasetKey))).toEqual(
+      new Set(["top_events"]),
+    );
+    expect(run.last.receivedDatasets).toEqual(["top_events"]);
+    expect(freshnessEntry(run.last, INSIGHTS_STREAM)).toBeUndefined();
+    // The daily numbers are read as before.
+    expect(run.observations.length).toBeGreaterThan(0);
+  });
+
+  it("checks no insight while both insight datasets are turned off (#964 review)", async () => {
+    const posthog = fake({
+      projects: fakeProjects(1),
+      insights: [{ project: 1000, shortId: "Daily1", name: "Daily signups" }],
+    });
+    const insightsOff = { ...posthog.runtime, datasets: ["top_events"] };
+    expect(
+      await connector().check(
+        context({ insights: "1000/Daily1" }),
+        insightsOff,
+      ),
+    ).toMatchObject({ ok: true });
+    await syncAll(
+      insightsOff,
+      { ...WINDOW, datasets: ["top_events"] },
+      context({ insights: "1000/Daily1" }),
+    );
+    expect(
+      posthog.requests.some((request) => request.path.endsWith("/insights/")),
+    ).toBe(false);
+    // With one of them on, the check asks again.
+    await connector().check(context({ insights: "1000/Daily1" }), {
+      ...posthog.runtime,
+      datasets: ["top_events", "insights"],
+    });
+    expect(
+      posthog.requests.some((request) => request.path.endsWith("/insights/")),
+    ).toBe(true);
+  });
+
+  it("starts the refresh over when the selection changes between pages (#964 review)", async () => {
+    const setup = () =>
+      fake({
+        projects: fakeProjects(2),
+        insights: [
+          { project: 1000, shortId: "Daily1", name: "Daily signups" },
+          { project: 1001, shortId: "Daily2", name: "Daily orders" },
+        ],
+      });
+    const ctx = context({ insights: "1000/Daily1 1001/Daily2" });
+    const sorted = (rows: Record<string, unknown>[]) =>
+      rows.map((row) => JSON.stringify(row)).sort();
+    const full = await syncAll(setup().runtime, WINDOW, ctx);
+    // insight_results turned on once the first insight was read with it
+    // off: the rows of that insight were never sent.
+    const posthog = setup();
+    const readDaily1 = () =>
+      posthog.requests.some(
+        (request) =>
+          request.path.endsWith("/insights/") &&
+          request.params.get("short_id") === "Daily1",
+      );
+    let cursor: string | undefined;
+    for (let guard = 0; guard < 300 && !readDaily1(); guard += 1) {
+      const page = await connector().sync(
+        ctx,
+        {
+          ...WINDOW,
+          datasets: ["top_events", "insights"],
+          ...(cursor ? { cursor } : {}),
+        },
+        posthog.runtime,
+      );
+      expect(page.done).toBe(false);
+      cursor = page.nextCursor;
+    }
+    expect(readDaily1()).toBe(true);
+    const rest: SyncResult[] = [];
+    for (let guard = 0; guard < 300; guard += 1) {
+      const page = await connector().sync(
+        ctx,
+        { ...WINDOW, ...(cursor ? { cursor } : {}) },
+        posthog.runtime,
+      );
+      rest.push(page);
+      if (page.done) break;
+      cursor = page.nextCursor;
+    }
+    expect(rest.at(-1)!.done).toBe(true);
+    expect(rowsOf(full.datasetPages, "insight_results").length).toBeGreaterThan(
+      0,
+    );
+    // A complete snapshot, as a run with it on from the start: never the
+    // insights after the toggle only.
+    expect(
+      sorted(
+        rowsOf(
+          rest.flatMap((page) => page.datasetPages ?? []),
+          "insight_results",
+        ),
+      ),
+    ).toEqual(sorted(rowsOf(full.datasetPages, "insight_results")));
+  });
+
+  it("reads the insights for the dataset still on when one is turned off (#964)", async () => {
+    const posthog = fake({
+      projects: fakeProjects(1),
+      insights: [{ project: 1000, shortId: "Daily1", name: "Daily signups" }],
+    });
+    const run = await syncAll(
+      posthog.runtime,
+      { ...WINDOW, datasets: ["top_events", "insights"] },
+      context({ insights: "1000/Daily1" }),
+    );
+    expect(rowsOf(run.datasetPages, "insight_results")).toEqual([]);
+    expect(rowsOf(run.datasetPages, "insights")).toHaveLength(1);
+    expect(run.last.receivedDatasets).toEqual(["top_events", "insights"]);
+  });
+
   it("reads selected trends insights and says what became of every one", async () => {
     const posthog = fake({
       projects: fakeProjects(2),

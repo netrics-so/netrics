@@ -3,6 +3,8 @@ import type { SemanticModelDefinition } from "@netrics/domain";
 import {
   collectDataImpact,
   collectDataUsers,
+  collectSourceDatasetImpact,
+  redactSourceDatasetImpact,
   mergeDataImpacts,
   redactDataImpact,
   type ImpactGraph,
@@ -552,5 +554,142 @@ describe("one impact for several drafts (#783)", () => {
         screens: false,
       }).hidden,
     ).toEqual({ preparations: 0, models: 0, dashboards: 1, screens: 1 });
+  });
+});
+
+describe("collectSourceDatasetImpact (#964)", () => {
+  const S = "00000000-0000-4000-8000-0000000000a1";
+  const T = "00000000-0000-4000-8000-0000000000a2";
+  const W4 = "00000000-0000-4000-8000-000000000034";
+  const sources: ImpactGraph = {
+    ...graph,
+    preparations: graph.preparations.map((prep) =>
+      // Raw sales reads the stored dataset S; nothing reads T.
+      prep.id === P ? { ...prep, sourceReads: [S] } : prep,
+    ),
+    tableWidgets: [
+      {
+        id: W4,
+        dashboardId: D3,
+        type: "rows",
+        title: "Raw rows",
+        table: S.toUpperCase(),
+      },
+    ],
+    filterTables: [{ dashboardId: D2, table: S }],
+  };
+
+  it("lists the preparations, models, dashboards and screens a dataset reaches", () => {
+    const impact = collectSourceDatasetImpact(sources, [S]);
+    // Directly: Raw sales; through it: Clean sales and the Revenue model.
+    expect(impact.preparations.map((p) => p.name)).toEqual([
+      "Clean sales",
+      "Raw sales",
+    ]);
+    expect(impact.models.map((m) => m.id)).toEqual([M1]);
+    expect(
+      impact.dashboards.map((d) => [
+        d.name,
+        d.widgets.map((w) => w.id),
+        d.viaFilter,
+      ]),
+    ).toEqual([
+      ["Filters only", [], true],
+      ["Sales", [W2, W1], false],
+      ["Unrelated", [W4], false],
+    ]);
+    expect(impact.screens.map((s) => s.name)).toEqual(["Hall", "Lobby"]);
+  });
+
+  it("lists a model that reads the dataset itself, and nothing for an unread one", () => {
+    const direct: ImpactGraph = {
+      ...graph,
+      models: graph.models.map((model) =>
+        model.id === M2
+          ? { ...model, draft: definition([T], [orders] as never) }
+          : model,
+      ),
+    };
+    const impact = collectSourceDatasetImpact(direct, [T]);
+    expect(impact.models).toEqual([
+      { id: M2, name: "Other", publishedVersion: 1, pinnedVersion: null },
+    ]);
+    expect(impact.dashboards.map((d) => d.name)).toEqual(["Unrelated"]);
+    expect(collectSourceDatasetImpact(graph, [T])).toEqual({
+      preparations: [],
+      models: [],
+      dashboards: [],
+      screens: [],
+    });
+  });
+
+  it("counts what the caller may not open", () => {
+    const redacted = redactSourceDatasetImpact(
+      collectSourceDatasetImpact(sources, [S]),
+      { data: false, dashboards: true, screens: false },
+    );
+    expect(redacted.preparations).toEqual([]);
+    expect(redacted.hidden).toEqual({
+      preparations: 2,
+      models: 1,
+      dashboards: 0,
+      screens: 2,
+    });
+  });
+});
+
+describe("collectSourceDatasetImpact through pinned versions (#964 review)", () => {
+  const S = "00000000-0000-4000-8000-0000000000b1";
+  const W5 = "00000000-0000-4000-8000-000000000035";
+  // R's latest version reads nothing; its version 2 read S. A model
+  // release, a published preparation and a widget pin version 2.
+  const pinnedGraph: ImpactGraph = {
+    ...graph,
+    preparations: graph.preparations.map((prep) =>
+      prep.id === Q
+        ? { ...prep, publishedPins: { [R]: 2 } }
+        : prep.id === R
+          ? { ...prep, sourceReads: [] }
+          : prep,
+    ),
+    models: graph.models.map((model) =>
+      model.id === M2 ? { ...model, releasePins: { [R]: 2 } } : model,
+    ),
+    tableWidgets: [
+      {
+        id: W5,
+        dashboardId: D2,
+        type: "measure",
+        title: "Pinned",
+        table: `prepared:${R}:out`,
+        pinned: true,
+        pinnedVersions: { [R]: 2 },
+      },
+    ],
+    versionSourceReads: { [`${R}@2`]: [S], [`${R}@3`]: [] },
+  };
+
+  it("lists what reads the dataset through a pinned version", () => {
+    const impact = collectSourceDatasetImpact(pinnedGraph, [S]);
+    expect(impact.preparations.map((p) => p.id)).toContain(Q);
+    expect(impact.models.map((m) => m.id)).toEqual(
+      expect.arrayContaining([M2]),
+    );
+    expect(
+      impact.dashboards.find((d) => d.id === D2)?.widgets.map((w) => w.id),
+    ).toContain(W5);
+  });
+
+  it("lists nothing for a version that does not read it", () => {
+    const later: ImpactGraph = {
+      ...pinnedGraph,
+      versionSourceReads: { [`${R}@2`]: [] },
+    };
+    expect(collectSourceDatasetImpact(later, [S])).toEqual({
+      preparations: [],
+      models: [],
+      dashboards: [],
+      screens: [],
+    });
   });
 });

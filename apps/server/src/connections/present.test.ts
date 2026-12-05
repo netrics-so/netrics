@@ -25,6 +25,7 @@ function row(overrides: Partial<ConnectionStateRow>): ConnectionStateRow {
     backfillRequestedDatasets: null,
     backfillRequestedAt: null,
     backfillRequestCount: 0,
+    datasetCatchUp: [],
     historyReloadRequestedAt: null,
     historyFrom: null,
     backfillFailedAt: null,

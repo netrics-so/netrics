@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useDrawnCut, useNamedParts } from "./drawn-fit";
 import {
   SOURCE_HISTORY_INCOMPLETE_WARNING,
+  SOURCE_NOT_SYNCED_WARNING,
   type DashboardWidget,
   type DashboardWidgetData,
 } from "@netrics/contracts";
@@ -377,8 +378,12 @@ export function MeasureWidgetView({
   const historyIncomplete = warnings.includes(
     SOURCE_HISTORY_INCOMPLETE_WARNING,
   );
+  // A source turned off on its connection (#964) gets its own note too.
+  const notSynced = warnings.includes(SOURCE_NOT_SYNCED_WARNING);
   const otherWarnings = warnings.filter(
-    (warning) => warning !== SOURCE_HISTORY_INCOMPLETE_WARNING,
+    (warning) =>
+      warning !== SOURCE_HISTORY_INCOMPLETE_WARNING &&
+      warning !== SOURCE_NOT_SYNCED_WARNING,
   );
   const label =
     widget.title ??
@@ -625,6 +630,9 @@ export function MeasureWidgetView({
             ? "dashboard.viewer.historyIncomplete"
             : "dashboard.historyIncomplete",
         )
+      : null,
+    notSynced
+      ? t(viewer ? "dashboard.viewer.notSynced" : "dashboard.notSynced")
       : null,
     otherWarnings.length
       ? t(viewer ? "dashboard.viewer.warnings" : "dashboard.resultWarnings", {

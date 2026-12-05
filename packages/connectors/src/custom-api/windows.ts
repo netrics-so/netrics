@@ -122,11 +122,16 @@ export function windowPlaceholders(
  */
 export function nextFromFor(
   definition: Pick<CustomApiDefinition, "streams" | "defaults">,
-  request: Pick<SyncRequest, "mode" | "to">,
+  request: Pick<SyncRequest, "mode" | "to" | "datasets">,
 ): string | undefined {
   if (request.mode !== "incremental") return undefined;
+  // Only the streams the run reads (#964): a stream turned off does not
+  // move the next window back by its lookback.
   const lookbacks = definition.streams.flatMap((stream) =>
-    stream.window.type === "none" ? [] : [stream.window.lookbackDays],
+    stream.window.type === "none" ||
+    (request.datasets !== undefined && !request.datasets.includes(stream.key))
+      ? []
+      : [stream.window.lookbackDays],
   );
   if (lookbacks.length === 0) return undefined;
   const timeZone = definition.defaults.timeZone;

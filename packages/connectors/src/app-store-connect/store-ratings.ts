@@ -256,6 +256,32 @@ function decode(value: string): unknown {
  * final timestamp cursor. Page ingestion and cursor advancement are atomic in
  * the host, so a refresh never skips an uncommitted batch.
  */
+/**
+ * The cursor of the run without the store ratings (#964): a connection
+ * that turned them off mid-run goes on from the sales, analytics or
+ * reviews position its rating cursor carries (or starts there when the
+ * rating refresh came first). Cursors of the run itself pass through.
+ */
+export function withoutStoreRatingsCursor(
+  cursor: string | undefined,
+): string | undefined {
+  if (cursor === undefined) return undefined;
+  const prefix = [LEGACY_PREFIX, READ_PREFIX].find((value) =>
+    cursor.startsWith(value),
+  );
+  if (prefix !== undefined)
+    return (
+      z
+        .string()
+        .nullable()
+        .parse(decode(cursor.slice(prefix.length))) ?? undefined
+    );
+  if (cursor.startsWith(STATE_PREFIX))
+    return stateSchema.parse(decode(cursor.slice(STATE_PREFIX.length)))
+      .continuation;
+  return cursor;
+}
+
 export async function syncWithStoreRatings(
   request: SyncRequest,
   runtime: ConnectorRuntime,

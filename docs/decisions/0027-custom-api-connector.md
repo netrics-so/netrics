@@ -35,7 +35,10 @@ version>`, one dataset per stream with the version's dataset version,
 `minRefreshIntervalSeconds` from the definition, `backfillDays` the largest
 window backfill, `outboundDomains` the environment host, the OAuth token and
 revoke hosts and the image hosts, and the non-secret variables as the
-configuration schema. Generic connection routes refuse `custom-api`
+configuration schema. Every stream is in `optionalDatasets` (SDK
+0.2.28, #964): a connection may turn streams off, as long as one stays on,
+and a run requests only the streams `SyncRequest.datasets` names. Generic
+connection routes refuse `custom-api`
 (`custom_api_requires_definition`); connections are created from a
 definition, which pins the version and environment.
 

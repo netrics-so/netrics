@@ -629,7 +629,7 @@ export function registerCustomApiBuilderRoutes(
           attachValidation: true,
           schema: routeSchema({
             summary:
-              "Update a custom API connection to the definition's current version. basis is the pinned version id the plan was made from (409 custom_api_update_stale with the fresh plan otherwise); 400 custom_api_update_blocked lists what is unresolved. A login bound to other hosts, or of another method, is dropped: the connection then needs its login again",
+              "Update a custom API connection to the definition's current version. basis is the pinned version id the plan was made from (409 custom_api_update_stale with the fresh plan otherwise); 400 custom_api_update_blocked lists what is unresolved; 409 custom_api_update_every_stream_off when every stream of the new version is turned off on the connection (#964); streams the new version no longer has leave the connection's choice. A login bound to other hosts, or of another method, is dropped: the connection then needs its login again",
             tags: TAGS,
             body: customApiUpdateApplyRequestSchema,
             response: connectionResponseSchema,

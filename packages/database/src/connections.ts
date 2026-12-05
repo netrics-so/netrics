@@ -513,6 +513,65 @@ export async function setConnectionPollInterval(
   return state ? { state, previousSeconds } : null;
 }
 
+/** A text[] parameter of keys, as one jsonb value (drizzle spreads arrays). */
+function textArray(keys: readonly string[]) {
+  return sql`array(select jsonb_array_elements_text(${JSON.stringify(keys)}::jsonb))`;
+}
+
+/**
+ * Stores the datasets turned off for a connection (#964), with the
+ * connection row locked (a finishing sync reads it under a share lock, so
+ * it records what is off when it commits). A dataset turned off leaves
+ * the backfill record (#617) and its catch-up request; one turned on again
+ * gets a catch-up request: a backfill is queued for it after the next
+ * incremental run, whether or not rows are stored. Returns the previous
+ * list, or null without the connection.
+ */
+export async function setConnectionDisabledDatasets(
+  tx: Transaction,
+  input: {
+    workspaceId: string;
+    connectionId: string;
+    disabled: readonly string[];
+  },
+): Promise<{ previous: string[] } | null> {
+  const { workspaceId, connectionId } = input;
+  const [current] = await tx
+    .select({ disabled: schema.connections.disabledDatasets })
+    .from(schema.connections)
+    .where(
+      and(connectionScope(workspaceId, connectionId), notDraftConnection()),
+    )
+    .for("update");
+  if (!current) return null;
+  const disabled = [...new Set(input.disabled)].sort();
+  await tx
+    .update(schema.connections)
+    .set({ disabledDatasets: disabled, updatedAt: new Date() })
+    .where(connectionScope(workspaceId, connectionId));
+  const turnedOff = disabled.filter((key) => !current.disabled.includes(key));
+  const turnedOn = current.disabled.filter((key) => !disabled.includes(key));
+  if (turnedOff.length || turnedOn.length) {
+    const off = textArray(turnedOff);
+    const catchUp = schema.connectionState.datasetCatchUp;
+    await tx
+      .update(schema.connectionState)
+      .set({
+        ...(turnedOff.length
+          ? {
+              backfilledDatasets: sql`${schema.connectionState.backfilledDatasets} - ${off}`,
+              backfillRequestedDatasets: sql`${schema.connectionState.backfillRequestedDatasets} - ${off}`,
+            }
+          : {}),
+        datasetCatchUp: sql`array(
+          select distinct key from unnest(${catchUp} || ${textArray(turnedOn)}) as key
+          where key <> all(${off}) order by key)`,
+      })
+      .where(stateScope(workspaceId, connectionId));
+  }
+  return { previous: current.disabled };
+}
+
 /**
  * Deletes the connection (state, observations and sync runs cascade). Its
  * pending jobs are cancelled first so no worker claims work for it; the app

@@ -72,6 +72,11 @@ export interface IngestCustomApiImagesInput {
   budgetMs?: number;
   /** Tests: the clock the budget is measured with. */
   clock?: () => number;
+  /**
+   * Streams turned off on the connection (#964): not synced, so their
+   * images are not copied either.
+   */
+  skipStreams?: readonly string[];
 }
 
 export interface StreamImageOutcome {
@@ -194,7 +199,9 @@ export async function ingestCustomApiImages(
   };
 
   for (const { stream, field, orderField } of imageStreams(
-    definition.streams,
+    definition.streams.filter(
+      (entry) => !input.skipStreams?.includes(entry.key),
+    ),
   )) {
     const outcome: StreamImageOutcome = {
       streamKey: stream.key,

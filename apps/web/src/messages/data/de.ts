@@ -309,11 +309,14 @@ export const dataDe: Catalog<typeof dataEn> = {
         "{count, plural, one {# Datenhinweis. Prüfe die Modellvorschau.} other {# Datenhinweise. Prüfe die Modellvorschau.}}",
       historyIncomplete:
         "Verlauf unvollständig: Eine Quelle lädt noch frühere Tage, sie können daher fehlen.",
+      notSynced:
+        "Nicht synchronisiert: Eine Datentabelle dieses Widgets ist in ihrer Verbindung ausgeschaltet. Es zeigt die zuvor gespeicherten Daten.",
       viewer: {
         noData: "Noch keine Daten",
         stale: "Letzte gültige Daten",
         partial: "Einige Quelldaten fehlen.",
         historyIncomplete: "Verlauf unvollständig. Frühere Tage können fehlen.",
+        notSynced: "Nicht synchronisiert. Zeigt frühere Daten.",
         warnings:
           "{count, plural, one {# Datenhinweis} other {# Datenhinweise}}",
         sourceOutage: "Die Importe von {name} sind unterbrochen.",
@@ -613,6 +616,8 @@ export const dataDe: Catalog<typeof dataEn> = {
         "Einige ältere Quelldatensätze werden nicht mehr aufbewahrt.",
       source_history_incomplete:
         "Verlauf unvollständig: Eine Quelle lädt noch frühere Tage, sie können daher fehlen. Ihre Verbindungsseite zeigt den Fortschritt.",
+      data_source_not_synced:
+        "Nicht synchronisiert: Eine Quelle ist in ihrer Verbindung ausgeschaltet. Ihre gespeicherten Daten werden gelesen, wie sie sind; Neues kommt erst, wenn sie wieder eingeschaltet ist.",
       model_window_history_incomplete:
         "Einige Zeitfenster oder frühere Zeiträume beginnen vor den ältesten aufbewahrten Daten. Ihre Werte sind daher unvollständig.",
       prepared_cache_capacity_reached:
@@ -884,6 +889,8 @@ export const dataDe: Catalog<typeof dataEn> = {
         "Wähle eine Textspalte für Anzeigenamen. Jede Identität braucht einen eindeutigen, konsistenten Namen.",
       pending:
         "Die erste vollständige Datenlieferung dieser Quelle steht noch aus. Prüfe den Synchronisierungsstatus der Verbindung; die Daten erscheinen, sobald der Anbieterbericht vorliegt.",
+      notSynced:
+        "Diese Quelle ist in ihrer Verbindung ausgeschaltet und hat keine gespeicherten Daten. Schalte sie in den Einstellungen der Verbindung ein, um sie zu synchronisieren.",
       generic:
         "Der Vorgang konnte nicht abgeschlossen werden. Versuche es erneut.",
       conflict:

@@ -415,6 +415,150 @@ describe("custom-api connector", () => {
     expect(result.done).toBe(true);
   });
 
+  describe("streams turned off (#964)", () => {
+    const twoStreams = (): CustomApiDefinition => {
+      const pages = def("pages");
+      return {
+        ...pages,
+        streams: [pages.streams[0]!, def("stats").streams[0]!],
+      };
+    };
+
+    it("declares every stream optional", () => {
+      expect(connector(twoStreams()).manifest.optionalDatasets).toEqual([
+        "items",
+        "stats",
+      ]);
+    });
+
+    it("reads only the streams the request names", async () => {
+      const target = connector(twoStreams());
+      fixture.reset();
+      const { pages, result } = await syncAll(target, {
+        ...BACKFILL,
+        datasets: ["stats"],
+      });
+      expect(fixture.requests.map((r) => r.path)).toEqual(["/stats"]);
+      expect(new Set(pages.map((page) => page.datasetKey))).toEqual(
+        new Set(["stats"]),
+      );
+      expect(result.receivedDatasets).toEqual(["stats"]);
+    });
+
+    it("skips a later stream turned off and reads every stream without a list", async () => {
+      const target = connector(twoStreams());
+      fixture.reset();
+      const { result } = await syncAll(target, {
+        ...BACKFILL,
+        datasets: ["items"],
+      });
+      expect(fixture.requests.some((r) => r.path === "/stats")).toBe(false);
+      expect(result.receivedDatasets).toEqual(["items"]);
+      fixture.reset();
+      const all = await syncAll(target);
+      expect(fixture.requests.some((r) => r.path === "/stats")).toBe(true);
+      expect(all.result.receivedDatasets).toEqual(["items", "stats"]);
+    });
+
+    it("starts a run over when its selection changed, so it never reports a stream it did not read", async () => {
+      // Stats first, then items (three pages).
+      const pages = def("pages");
+      const target = connector({
+        ...pages,
+        streams: [def("stats").streams[0]!, pages.streams[0]!],
+      });
+      fixture.reset();
+      const first = await target.sync(
+        ctx(),
+        { ...BACKFILL, datasets: ["items"] },
+        runtime,
+      );
+      expect(first.done).toBe(false);
+      expect(decodeCursor(first.nextCursor)!.stream).toBe(1);
+      expect(fixture.requests.some((r) => r.path === "/stats")).toBe(false);
+      // Stats turned on mid-run: the run starts over with stats, so it is
+      // read before the run says it received it.
+      fixture.reset();
+      let cursor = first.nextCursor;
+      let result = first;
+      for (let page = 0; page < 20; page++) {
+        result = await target.sync(ctx(), { ...BACKFILL, cursor }, runtime);
+        if (result.done) break;
+        cursor = result.nextCursor;
+      }
+      expect(result.done).toBe(true);
+      expect(fixture.requests[0]!.path).toBe("/stats");
+      expect(result.receivedDatasets).toEqual(["stats", "items"]);
+    });
+
+    it("finishes a multi-page run with long stream keys and one stream off (#964 review)", async () => {
+      const pages = def("pages");
+      const long = (name: string) => `${name}_${"x".repeat(90)}`;
+      const target = connector({
+        ...pages,
+        streams: [
+          { ...pages.streams[0]!, key: long("items") },
+          { ...def("stats").streams[0]!, key: long("stats") },
+          { ...def("stats").streams[0]!, key: long("other") },
+        ],
+      });
+      const datasets = [long("items"), long("stats")];
+      fixture.reset();
+      let cursor: string | undefined;
+      let result: Awaited<ReturnType<typeof target.sync>> | undefined;
+      for (let page = 0; page < 20; page++) {
+        result = await target.sync(
+          ctx(),
+          { ...BACKFILL, datasets, ...(cursor ? { cursor } : {}) },
+          runtime,
+        );
+        if (result.done) break;
+        cursor = result.nextCursor;
+      }
+      expect(result!.done).toBe(true);
+      expect(result!.receivedDatasets).toEqual(datasets);
+      // Three pages of items, once each.
+      expect(
+        fixture.requests.filter((r) => r.path === "/items/pages"),
+      ).toHaveLength(3);
+    });
+
+    it("never checks against a stream turned off, not even when every one is (#964 review)", async () => {
+      fixture.reset();
+      const checked = await connector(twoStreams()).check(ctx(), {
+        ...runtime,
+        datasets: [],
+      });
+      expect(checked).toEqual({
+        ok: false,
+        message: CUSTOM_API_MESSAGES.everyStreamOff,
+      });
+      expect(fixture.requests).toHaveLength(0);
+    });
+
+    it("probes the first stream it syncs in its credential check", async () => {
+      const target = connector(twoStreams());
+      fixture.reset();
+      const checked = await target.check(ctx(), {
+        ...runtime,
+        datasets: ["stats"],
+      });
+      expect(checked.ok).toBe(true);
+      expect(fixture.requests.map((r) => r.path)).toEqual(["/stats"]);
+    });
+
+    it("reads nothing when every stream is turned off", async () => {
+      fixture.reset();
+      const result = await connector(twoStreams()).sync(
+        ctx(),
+        { ...BACKFILL, datasets: [] },
+        runtime,
+      );
+      expect(fixture.requests).toHaveLength(0);
+      expect(result).toMatchObject({ done: true, receivedDatasets: [] });
+    });
+  });
+
   it("starts every stream again when a later run gets another window", async () => {
     const pages = def("pages");
     const endless = def("endless");

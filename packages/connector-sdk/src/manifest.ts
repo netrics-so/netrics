@@ -434,6 +434,22 @@ export const connectorManifestSchema = z
         { message: "Dataset keys must be unique" },
       )
       .optional(),
+    /**
+     * Keys of declared datasets a connection may turn off (SDK 0.2.28,
+     * #964). Optional; without it every dataset is required, as before.
+     * Every dataset is on until a person turns it off. A run of a
+     * connection with datasets turned off names the ones it reads in
+     * `SyncRequest.datasets`, and the connector fetches nothing for the
+     * others (see `readsDataset`). Stored rows of a dataset turned off
+     * stay readable.
+     */
+    optionalDatasets: z
+      .array(z.string().min(1).max(200))
+      .max(DATASET_LIMITS.datasets)
+      .refine((keys) => new Set(keys).size === keys.length, {
+        message: "optionalDatasets keys must be unique",
+      })
+      .optional(),
     metrics: z
       .array(metricDefinitionSchema)
       .refine(
@@ -527,6 +543,16 @@ export const connectorManifestSchema = z
         message: "A connector must declare metrics or datasets",
       });
     checkFreshnessStreams(manifest, context);
+    const datasetKeys = new Set(
+      (manifest.datasets ?? []).map((dataset) => dataset.key),
+    );
+    for (const key of manifest.optionalDatasets ?? [])
+      if (!datasetKeys.has(key))
+        context.addIssue({
+          code: "custom",
+          message: `optionalDatasets names "${key}", which is not a declared dataset`,
+          path: ["optionalDatasets"],
+        });
     const configProperties = propertyKeys(manifest.configSchema);
     for (const entry of manifest.configuredHosts ?? []) {
       const path = configuredHostPath(entry);

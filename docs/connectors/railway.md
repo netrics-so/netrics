@@ -127,6 +127,11 @@ Railway's page cursors. A page that says more follow but names no cursor
 is an invalid answer: the sync fails rather than calling what it read
 complete, and the stored snapshots stay.
 
+## Optional datasets
+
+Every dataset is always read: the usage rows (`project_usage`) come from the same
+requests as the cost metric, so turning them off would save nothing.
+
 ## How cost is estimated
 
 Railway's public API has no money amount per project. `usage` and
