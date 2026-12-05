@@ -56,7 +56,11 @@ struct ItemsWidgetView: View {
         let items = Array(data.items.prefix(options.count))
         let subtitles = items.contains { $0.subtitle?.isEmpty == false }
         let textHeight = ItemsLayout.textHeight(body: body, cell: cell, subtitles: subtitles, showTime: options.showTime)
-        let height = max(0, box.height - labelLayout.height - StudioRender.stackGap)
+        // The "not synced" line (#1023) takes a line under the items.
+        let notice =
+            data.warnings.contains(MeasureWidgetData.sourceNotSynced)
+            ? cell * StudioRender.lineHeight + StudioRender.stackGap : 0
+        let height = max(0, box.height - labelLayout.height - StudioRender.stackGap - notice)
         func item(_ item: ItemsWidgetItem) -> StoredImage? { item.imageId.flatMap { image($0) } }
         if options.rotates {
             let index = itemsRotationIndex(
@@ -129,6 +133,15 @@ struct ItemsWidgetView: View {
                         .transition(.opacity)
                 }
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: index)
+            }
+            if let notSynced = data.notSyncedLine(language: env.language) {
+                // A source turned off on its connection (#1023): earlier items.
+                Text(verbatim: "⚠ " + notSynced)
+                    .font(env.font(plan.cell))
+                    .foregroundStyle(env.colors.warning)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.top, env.pt(StudioRender.stackGap))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

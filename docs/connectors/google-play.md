@@ -119,7 +119,9 @@ On the connection's page, **Synced data** can turn off `earning_rows` (the
 earnings reports), `rating_rows` (the Play Console rating reports) and
 `store_ratings` (the public store listing). A sync then neither lists nor
 reads those report files, and does not ask the Play Store for the
-listing; `report_status` names only the reports it read. `install_rows`
+listing, not even for the daily app icon refresh (which then uses only
+artwork a sync read before, #1023); `report_status` names only the reports
+it read. `install_rows`
 and `report_status` are always read. The connection check does not probe
 the earnings reports while they are off, and judges access by the install
 reports alone; discovery lists install reports only. Stored rows of a dataset turned off stay readable; preparations, models

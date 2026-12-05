@@ -20,6 +20,7 @@ const installs: ConnectionDataset = {
   enabled: true,
   sourceId: null,
   hasData: true,
+  removable: true,
 };
 const earnings: ConnectionDataset = {
   key: "earning_rows",
@@ -28,6 +29,7 @@ const earnings: ConnectionDataset = {
   enabled: false,
   sourceId: "00000000-0000-4000-8000-000000000001",
   hasData: true,
+  removable: true,
 };
 const ratings: ConnectionDataset = {
   key: "rating_rows",
@@ -36,6 +38,7 @@ const ratings: ConnectionDataset = {
   enabled: true,
   sourceId: null,
   hasData: false,
+  removable: false,
 };
 
 /** The switch of one dataset's row: its input tag. */
@@ -103,6 +106,65 @@ describe("dataset settings (#964)", () => {
     );
     expect(switchOf(viewer, "rating_rows")).toContain("disabled");
     expect(viewer).toContain("Only members who can edit connections");
+  });
+});
+
+describe("removing a turned-off dataset's stored data (#1023)", () => {
+  /** The remove button of one dataset's row, if any. */
+  const removeOf = (html: string, key: string) =>
+    html
+      .split(`data-testid="dataset-${key}"`)[1]!
+      .split("</li>")[0]!
+      .match(/<button[^>]*>([^<]*)<\/button>/)?.[1] ?? null;
+
+  it("offers it for a dataset turned off with stored data, to who may edit", () => {
+    const datasets = [
+      installs,
+      earnings,
+      ratings,
+      {
+        ...earnings,
+        key: "empty",
+        name: "Empty",
+        hasData: false,
+        removable: false,
+      },
+      // Nothing readable, but a staged report or an older generation.
+      { ...earnings, key: "staged", name: "Staged", hasData: false },
+    ];
+    const html = renderI18n(
+      <DatasetSettings
+        workspaceId="w"
+        connectionId="c"
+        datasets={datasets}
+        canUpdate
+      />,
+    );
+    expect(removeOf(html, "earning_rows")).toBe("Remove stored data");
+    expect(removeOf(html, "staged")).toBe("Remove stored data");
+    for (const key of ["install_rows", "rating_rows", "empty"])
+      expect(removeOf(html, key)).toBeNull();
+    const german = renderI18n(
+      <DatasetSettings
+        workspaceId="w"
+        connectionId="c"
+        datasets={datasets}
+        canUpdate
+      />,
+      "de",
+    );
+    expect(removeOf(german, "earning_rows")).toBe(
+      "Gespeicherte Daten entfernen",
+    );
+    const viewer = renderI18n(
+      <DatasetSettings
+        workspaceId="w"
+        connectionId="c"
+        datasets={datasets}
+        canUpdate={false}
+      />,
+    );
+    expect(removeOf(viewer, "earning_rows")).toBeNull();
   });
 });
 

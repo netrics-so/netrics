@@ -393,6 +393,12 @@ extension MeasureWidgetData {
     /// The warning of a result that reads a source turned off on its
     /// connection (#964; SOURCE_NOT_SYNCED_WARNING): earlier data only.
     public static let sourceNotSynced = "data_source_not_synced"
+    /// "Not synced. Showing earlier data." when an items, state or rows
+    /// widget's data carries the warning (#1023), as a measure tile's; nil
+    /// without it. Other codes are ignored.
+    public static func notSyncedLine(_ warnings: [String], language: ScreenLanguage) -> String? {
+        warnings.contains(sourceNotSynced) ? KitStrings.text(.measureNotSynced, language) : nil
+    }
     /// The line instead of the data when the request failed or the result
     /// expired: "Data not available yet" while the source has not imported,
     /// else "Data not available"; nil with data to show.

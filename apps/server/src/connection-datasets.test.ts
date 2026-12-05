@@ -72,6 +72,7 @@ const dataset = (key: string, name: string): SourceDatasetDefinition =>
   });
 const orders = dataset("orders", "Orders");
 const costs = dataset("costs", "Costs");
+const refunds = dataset("refunds", "Refunds");
 
 function registry(): ConnectorRegistry {
   const demo = createDemoConnector();
@@ -84,8 +85,8 @@ function registry(): ConnectorRegistry {
       name: "Selection demo",
       sdkVersion: "^0.2.28",
       translations: {},
-      datasets: [orders, costs],
-      optionalDatasets: ["costs"],
+      datasets: [orders, costs, refunds],
+      optionalDatasets: ["costs", "refunds"],
       freshnessStreams: [
         {
           key: "costs",
@@ -124,7 +125,7 @@ async function signUp(email: string, name: string): Promise<string> {
 }
 
 function call(
-  method: "GET" | "POST" | "PUT",
+  method: "GET" | "POST" | "PUT" | "PATCH",
   url: string,
   cookie: string,
   payload?: unknown,
@@ -274,6 +275,7 @@ describe("connection datasets (#964)", () => {
         enabled: true,
         sourceId: null,
         hasData: false,
+        removable: false,
       },
       {
         key: "costs",
@@ -282,6 +284,16 @@ describe("connection datasets (#964)", () => {
         enabled: true,
         sourceId: expect.any(String),
         hasData: true,
+        removable: true,
+      },
+      {
+        key: "refunds",
+        name: "Refunds",
+        optional: true,
+        enabled: true,
+        sourceId: null,
+        hasData: false,
+        removable: false,
       },
     ]);
 
@@ -403,6 +415,7 @@ describe("connection datasets (#964)", () => {
     ).toEqual([
       ["orders", true],
       ["costs", false],
+      ["refunds", true],
     ]);
 
     // Turned off: the rows still read, with the warning, in a preview and
@@ -577,7 +590,13 @@ describe("reads of datasets turned off (#964 review)", () => {
       expect(response.statusCode, response.body).toBe(200);
       return modelQueryResponseSchema.parse(response.json());
     };
-    return { connectionId, costsId, ordersId: ordersRow!.id, query };
+    return {
+      connectionId,
+      costsId,
+      ordersId: ordersRow!.id,
+      modelId,
+      query,
+    };
   }
 
   it("takes only the connector's optional datasets as turned off, as the worker does", async () => {
@@ -605,6 +624,486 @@ describe("reads of datasets turned off (#964 review)", () => {
     expect(off.warnings).toContain(SOURCE_NOT_SYNCED_WARNING);
     expect(off.warnings).not.toContain("data_source_pending");
     expect(off.pendingSources ?? []).toEqual([]);
+    // Nothing to read, but the incomplete refresh's pages are stored: its
+    // data can be removed (#1023), and then nothing is left.
+    const url = `/connections/${connectionId}/datasets`;
+    const listed = () =>
+      call("GET", url, owner).then((response) =>
+        connectionDatasetsResponseSchema
+          .parse(response.json())
+          .datasets.find((d) => d.key === "costs")!,
+      );
+    expect(await listed()).toMatchObject({ hasData: false, removable: true });
+    const removed = await call("POST", `${url}/remove-data`, owner, {
+      key: "costs",
+    });
+    expect(removed.statusCode, removed.body).toBe(200);
+    expect(await listed()).toMatchObject({ hasData: false, removable: false });
+  });
+
+  it("removes a turned-off dataset's stored data on request, and it catches up as new when turned on (#1023)", async () => {
+    const {
+      connectionId,
+      costsId,
+      ordersId,
+      modelId: costsModelId,
+      query,
+    } = await setup("Remove", ["a", "b"]);
+    const url = `/connections/${connectionId}/datasets`;
+    const remove = (key: string, cookie = owner) =>
+      call("POST", `${url}/remove-data`, cookie, { key });
+    const counts = async () => {
+      const [row] = await admin<{ generations: number; records: number }[]>`
+        select
+          (select count(*)::int from data_generations
+            where dataset_id = ${costsId}) as generations,
+          (select count(*)::int from data_records r join data_generations g
+            on g.id = r.generation_id where g.dataset_id = ${costsId})
+            as records`;
+      return row!;
+    };
+    expect(await counts()).toEqual({ generations: 1, records: 2 });
+    // Only a dataset turned off, only by who may change the connection.
+    const on = await remove("costs");
+    expect(on.statusCode, on.body).toBe(409);
+    expect(on.json()).toEqual({ error: "connection_dataset_enabled" });
+    expect((await remove("nope")).statusCode).toBe(400);
+    expect((await remove("orders")).statusCode).toBe(409);
+    expect(
+      (
+        await call(
+          "POST",
+          `/connections/00000000-0000-4000-8000-000000000000/datasets/remove-data`,
+          owner,
+          { key: "costs" },
+        )
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (await call("PUT", url, owner, { disabled: ["costs"] })).statusCode,
+    ).toBe(200);
+    expect((await remove("costs", viewer)).statusCode).toBe(403);
+    expect(await counts()).toEqual({ generations: 1, records: 2 });
+    expect((await query({ groupBy: ["id"] })).rows).toHaveLength(2);
+
+    // Page sessions: one over costs, one over orders (another dataset).
+    const ordersModel = await call("POST", "/data/models", owner, {
+      name: "Remove orders",
+      definition: {
+        version: 1,
+        datasets: [ordersId],
+        relationships: [],
+        dimensions: [
+          { id: "id", name: "ID", datasetId: ordersId, fieldId: "id" },
+        ],
+        measures: [
+          {
+            id: "amount",
+            name: "Amount",
+            kind: "aggregate",
+            datasetId: ordersId,
+            aggregate: {
+              id: "amount",
+              name: "Amount",
+              op: "sum",
+              fieldId: "amount",
+            },
+          },
+        ],
+      },
+    });
+    expect(ordersModel.statusCode, ordersModel.body).toBe(200);
+    const ordersModelId = modelResponseSchema.parse(ordersModel.json()).model
+      .id;
+    expect(
+      (
+        await call("POST", `/data/models/${ordersModelId}/publish`, owner, {
+          version: 1,
+        })
+      ).statusCode,
+    ).toBe(200);
+    const ordersQuery = (input: Record<string, unknown>) =>
+      call("POST", `/data/models/${ordersModelId}/query`, owner, {
+        measureIds: ["amount"],
+        groupBy: ["id"],
+        limit: 1,
+        ...input,
+      });
+    const ordersFirst = modelQueryResponseSchema.parse(
+      (await ordersQuery({ pinPages: true })).json(),
+    );
+    const costsFirst = await query({
+      groupBy: ["id"],
+      limit: 1,
+      pinPages: true,
+    });
+    expect(ordersFirst.nextPageToken).toBeDefined();
+    expect(costsFirst.nextPageToken).toBeDefined();
+
+    const removed = await remove("costs");
+    expect(removed.statusCode, removed.body).toBe(200);
+    expect(
+      connectionDatasetsResponseSchema
+        .parse(removed.json())
+        .datasets.find((d) => d.key === "costs"),
+    ).toMatchObject({
+      enabled: false,
+      sourceId: costsId,
+      hasData: false,
+      removable: false,
+    });
+    expect(await counts()).toEqual({ generations: 0, records: 0 });
+    // The session over costs ends; the one over orders goes on, also after
+    // a repeated removal.
+    const costsNext = await call(
+      "POST",
+      `/data/models/${costsModelId}/query`,
+      owner,
+      {
+        measureIds: ["amount"],
+        groupBy: ["id"],
+        limit: 1,
+        pageToken: costsFirst.nextPageToken,
+      },
+    );
+    expect(costsNext.statusCode).toBe(409);
+    expect((await remove("costs")).statusCode).toBe(200);
+    const ordersNext = await ordersQuery({
+      pageToken: ordersFirst.nextPageToken,
+    });
+    expect(ordersNext.statusCode, ordersNext.body).toBe(200);
+    // What reads it keeps its binding: no rows, still "not synced".
+    const off = await query({ groupBy: ["id"] });
+    expect(off.rows).toEqual([]);
+    expect(off.warnings).toContain(SOURCE_NOT_SYNCED_WARNING);
+    expect(off.warnings).not.toContain("data_source_pending");
+    const [audit] = await admin<{ metadata: Record<string, unknown> }[]>`
+      select metadata from audit_events
+      where action = 'connection.dataset_data_removed'
+        and target = ${connectionId}`;
+    expect(audit?.metadata).toMatchObject({
+      key: "costs",
+      hadStoredData: true,
+    });
+
+    // Turned on again: a new dataset waiting for its first rows, which a
+    // catch-up backfill reads.
+    expect((await call("PUT", url, owner, { disabled: [] })).statusCode).toBe(
+      200,
+    );
+    const [state] = await admin<{ dataset_catch_up: string[] }[]>`
+      select dataset_catch_up from connection_state
+      where connection_id = ${connectionId}`;
+    expect(state?.dataset_catch_up).toContain("costs");
+    const pending = await query({ groupBy: ["id"] });
+    expect(pending.warnings).toContain("data_source_pending");
+    expect(pending.warnings).not.toContain(SOURCE_NOT_SYNCED_WARNING);
+    await withWorkspace(db, { workspaceId }, (tx) =>
+      ingestDatasetPage(tx, {
+        workspaceId,
+        connectionId,
+        definition: costs,
+        page: {
+          datasetKey: "costs",
+          schemaVersion: 1,
+          refreshKey: "r-after",
+          pageKey: "p1",
+          previousPageKey: null,
+          complete: true,
+          records: [{ values: { id: "c", amount: 7 } }],
+        },
+        now: new Date(),
+      }),
+    );
+    const fresh = await query({ groupBy: ["id"] });
+    expect(fresh.warnings).not.toContain("data_source_pending");
+    expect(fresh.rows.map((row) => row.dimensions.id)).toEqual(["c"]);
+  });
+
+  it("records a prepared generation's own inputs only, so removing another dataset keeps it (#1023)", async () => {
+    const { connectionId, costsId, ordersId } = await setup("Own inputs", [
+      "a",
+      "b",
+    ]);
+    const prep = await call("POST", "/data/preparations", owner, {
+      name: "Order rows",
+      graph: {
+        version: 1,
+        nodes: [{ id: "raw", type: "source", datasetId: ordersId }],
+        outputs: ["raw"],
+      },
+    });
+    expect(prep.statusCode, prep.body).toBe(200);
+    const preparationId = preparationResponseSchema.parse(prep.json())
+      .preparation.id;
+    expect(
+      (
+        await call(
+          "POST",
+          `/data/preparations/${preparationId}/publish`,
+          owner,
+          {
+            version: 1,
+          },
+        )
+      ).statusCode,
+    ).toBe(200);
+    const prepared = `prepared:${preparationId}:raw`;
+    // The model loads costs before the orders-only preparation.
+    const model = await call("POST", "/data/models", owner, {
+      name: "Costs with orders",
+      definition: {
+        version: 1,
+        datasets: [costsId, prepared],
+        relationships: [
+          {
+            id: "order",
+            from: { datasetId: costsId, fieldId: "id" },
+            to: { datasetId: prepared, fieldId: "id" },
+            cardinality: "many_to_one",
+          },
+        ],
+        dimensions: [
+          { id: "id", name: "ID", datasetId: costsId, fieldId: "id" },
+          {
+            id: "order",
+            name: "Order",
+            datasetId: prepared,
+            fieldId: "amount",
+          },
+        ],
+        measures: [
+          {
+            id: "amount",
+            name: "Amount",
+            kind: "aggregate",
+            datasetId: costsId,
+            aggregate: {
+              id: "amount",
+              name: "Amount",
+              op: "sum",
+              fieldId: "amount",
+            },
+          },
+        ],
+      },
+    });
+    expect(model.statusCode, model.body).toBe(200);
+    const modelId = modelResponseSchema.parse(model.json()).model.id;
+    expect(
+      (
+        await call("POST", `/data/models/${modelId}/publish`, owner, {
+          version: 1,
+        })
+      ).statusCode,
+    ).toBe(200);
+    // Built by this query, whose loader read costs first.
+    await admin`delete from data_prepared_generations
+      where preparation_id = ${preparationId}`;
+    const queried = await call("POST", `/data/models/${modelId}/query`, owner, {
+      measureIds: ["amount"],
+      groupBy: ["id", "order"],
+    });
+    expect(queried.statusCode, queried.body).toBe(200);
+    const cached = () => admin<
+      { id: string; generations: Record<string, string> }[]
+    >`
+      select id, generations from data_prepared_generations
+      where preparation_id = ${preparationId}`;
+    const [entry] = await cached();
+    expect(Object.keys(entry!.generations)).toEqual([ordersId]);
+    await admin`update connections set disabled_datasets = '{costs}'
+      where id = ${connectionId}`;
+    const removed = await call(
+      "POST",
+      `/connections/${connectionId}/datasets/remove-data`,
+      owner,
+      { key: "costs" },
+    );
+    expect(removed.statusCode, removed.body).toBe(200);
+    expect((await cached()).map((row) => row.id)).toEqual([entry!.id]);
+  });
+
+  it("removes data while a sync page holds the connection's key share, without a deadlock (#1023)", async () => {
+    const { connectionId } = await setup("Key share", ["a"]);
+    await admin`update connections set disabled_datasets = '{costs}'
+      where id = ${connectionId}`;
+    // A sync page: its observations' foreign key holds the connection's
+    // KEY SHARE, then it waits for the ingestion lock removal holds.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let locked!: () => void;
+    const lockedRow = new Promise<void>((resolve) => (locked = resolve));
+    const page = admin.begin(async (sql) => {
+      await sql`select id from connections where id = ${connectionId}
+        for key share`;
+      locked();
+      await held;
+      await sql`select pg_advisory_xact_lock(hashtextextended(${workspaceId}::uuid::text, 440))`;
+    });
+    await lockedRow;
+    const removal = call(
+      "POST",
+      `/connections/${connectionId}/datasets/remove-data`,
+      owner,
+      { key: "costs" },
+    );
+    // The removal does not wait for the page's key share.
+    const outcome = await Promise.race([
+      removal.then((response) => response.statusCode),
+      new Promise<string>((resolve) =>
+        setTimeout(() => resolve("waiting"), 2000),
+      ),
+    ]);
+    release();
+    await page;
+    expect(outcome).toBe(200);
+  });
+
+  it("applies two single-dataset changes made at once, neither undoing the other (#1023)", async () => {
+    const created = await call("POST", "/connections", owner, {
+      connectorId: CONNECTOR,
+      name: "Two tabs",
+      config: {},
+    });
+    const connectionId = connectionResponseSchema.parse(created.json())
+      .connection.id;
+    const url = `/connections/${connectionId}/datasets`;
+    const toggle = (key: string, enabled: boolean) =>
+      call("PATCH", url, owner, { key, enabled });
+    const responses = await Promise.all([
+      toggle("costs", false),
+      toggle("refunds", false),
+    ]);
+    for (const response of responses)
+      expect(response.statusCode, response.body).toBe(200);
+    const off = () =>
+      call("GET", url, owner).then((response) =>
+        connectionDatasetsResponseSchema
+          .parse(response.json())
+          .datasets.filter((d) => !d.enabled)
+          .map((d) => d.key),
+      );
+    expect(await off()).toEqual(["costs", "refunds"]);
+    // On again at once: both on.
+    await Promise.all([toggle("costs", true), toggle("refunds", true)]);
+    expect(await off()).toEqual([]);
+    // A key the connector does not declare, either way.
+    for (const enabled of [true, false]) {
+      const unknown = await toggle("nope", enabled);
+      expect(unknown.statusCode, unknown.body).toBe(400);
+      expect(unknown.json()).toEqual({ error: "connection_dataset_unknown" });
+    }
+    // A required dataset stays required.
+    const required = await toggle("orders", false);
+    expect(required.statusCode).toBe(400);
+    expect(required.json()).toEqual({ error: "connection_dataset_required" });
+    expect(
+      (await call("PATCH", url, viewer, { key: "costs", enabled: false }))
+        .statusCode,
+    ).toBe(403);
+  });
+
+  it("declines immutable pages over a dataset turned off before its first rows (#1023)", async () => {
+    // Orders has rows; costs, turned off, has a schema and no generation.
+    const { connectionId, costsId, ordersId } = await setup(
+      "Empty pages",
+      ["a"],
+      false,
+    );
+    await withWorkspace(db, { workspaceId }, (tx) =>
+      ingestDatasetPage(tx, {
+        workspaceId,
+        connectionId,
+        definition: orders,
+        page: {
+          datasetKey: "orders",
+          schemaVersion: 1,
+          refreshKey: "r-orders-full",
+          pageKey: "p1",
+          previousPageKey: null,
+          complete: true,
+          records: ["a", "b", "c"].map((id, index) => ({
+            values: { id, amount: index + 1 },
+          })),
+        },
+        now: new Date(),
+      }),
+    );
+    await admin`update connections set disabled_datasets = '{costs}'
+      where id = ${connectionId}`;
+    const model = await call("POST", "/data/models", owner, {
+      name: "Empty pages joined",
+      definition: {
+        version: 1,
+        datasets: [ordersId, costsId],
+        relationships: [
+          {
+            id: "cost",
+            from: { datasetId: ordersId, fieldId: "id" },
+            to: { datasetId: costsId, fieldId: "id" },
+            cardinality: "many_to_one",
+          },
+        ],
+        dimensions: [
+          { id: "id", name: "ID", datasetId: ordersId, fieldId: "id" },
+          { id: "cost", name: "Cost", datasetId: costsId, fieldId: "amount" },
+        ],
+        measures: [
+          {
+            id: "amount",
+            name: "Amount",
+            kind: "aggregate",
+            datasetId: ordersId,
+            aggregate: {
+              id: "amount",
+              name: "Amount",
+              op: "sum",
+              fieldId: "amount",
+            },
+          },
+        ],
+      },
+    });
+    expect(model.statusCode, model.body).toBe(200);
+    const modelId = modelResponseSchema.parse(model.json()).model.id;
+    const published = await call(
+      "POST",
+      `/data/models/${modelId}/publish`,
+      owner,
+      { version: 1 },
+    );
+    expect(published.statusCode, published.body).toBe(200);
+    const response = await call(
+      "POST",
+      `/data/models/${modelId}/query`,
+      owner,
+      {
+        measureIds: ["amount"],
+        groupBy: ["id", "cost"],
+        limit: 1,
+        pinPages: true,
+      },
+    );
+    expect(response.statusCode, response.body).toBe(200);
+    const first = modelQueryResponseSchema.parse(response.json());
+    expect(first.totalRows).toBe(3);
+    expect(first.warnings).toContain(SOURCE_NOT_SYNCED_WARNING);
+    // No page token pins "costs empty": a later page could read rows the
+    // dataset gets once it is turned on again.
+    expect(first.nextPageToken).toBeUndefined();
+    expect(first.warnings).toContain("immutable_pagination_unavailable");
+    // Nor is a last valid result stored without it (#1023).
+    const plain = await call("POST", `/data/models/${modelId}/query`, owner, {
+      measureIds: ["amount"],
+      groupBy: ["id", "cost"],
+    });
+    expect(plain.statusCode, plain.body).toBe(200);
+    const [snapshots] = await admin<{ count: number }[]>`
+      select count(*)::int as count from data_model_query_snapshots s
+      join data_model_releases r on r.id = s.release_id
+      where r.model_id = ${modelId}`;
+    expect(snapshots!.count).toBe(0);
   });
 
   it("keeps a query's pages on the state they were pinned with", async () => {

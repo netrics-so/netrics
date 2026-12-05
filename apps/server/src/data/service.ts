@@ -51,6 +51,7 @@ import {
 } from "@netrics/domain";
 import {
   withWorkspace,
+  dataCacheAdmissible,
   schema,
   findProject,
   projectFilterSql,
@@ -1264,6 +1265,12 @@ export function createDataLoader(
       for (const node of graph.nodes)
         if (node.type === "source")
           inputs.set(node.datasetId, await load(node.datasetId));
+      // The generations this preparation itself read (#1023): its inputs'
+      // provenance, not everything the loader has loaded for others.
+      const ownGenerations: Record<string, string> = {};
+      for (const table of inputs.values())
+        for (const source of table.provenance ?? [])
+          ownGenerations[source.datasetId] = source.generationId;
       const inputKey = preparedInputKey(
         DATA_EXECUTION_VERSION,
         [...inputs.entries()].map(([source, table]) => ({
@@ -1346,6 +1353,10 @@ export function createDataLoader(
                   lte(schema.dataPreparedGenerations.expiresAt, now),
                 ),
               );
+            // Only while every input generation still exists (#1023): a
+            // dataset's data removed meanwhile leaves no derived copy.
+            if (!(await dataCacheAdmissible(tx, workspaceId, ownGenerations)))
+              return undefined;
             const usage =
               policy.maxPreparedBytes === null
                 ? undefined
@@ -1375,7 +1386,7 @@ export function createDataLoader(
                   preparationId,
                   version,
                   inputKey,
-                  generations: { ...generations },
+                  generations: ownGenerations,
                   outputs: {
                     tables: execution.outputs,
                     warnings: execution.warnings,
@@ -4208,6 +4219,12 @@ export async function queryDataModel(
           (source) =>
             source.kind !== "prepared" || source.generationId !== null,
         ) &&
+        // A source turned off before its first rows reads as empty with no
+        // generation to pin (#1023): turned on and populated before a later
+        // page, that page would read the new rows. Declined instead.
+        [...execution.loader.notSynced].every(
+          (id) => execution.loader.generations[id] !== undefined,
+        ) &&
         policy.querySnapshotSeconds !== 0
       ) {
         const generations = snapshotGenerations(execution.loader);
@@ -4261,6 +4278,12 @@ export async function queryDataModel(
             exceedsDataPolicy(sessionCount + 1, policy.querySnapshotCount)
           )
             return refused();
+          // Pins only generations that still exist (#1023), held until the
+          // session commits; a lost race refuses the session.
+          const admissible = await cacheWrite(tx, (tx) =>
+            dataCacheAdmissible(tx, workspaceId, generations),
+          );
+          if (!admissible) return refused();
           const sessionId = randomUUID();
           await tx.insert(schema.dataModelQuerySnapshots).values({
             workspaceId,
@@ -4289,7 +4312,12 @@ export async function queryDataModel(
       policy.querySnapshotCount !== 0 &&
       policy.querySnapshotSeconds !== 0 &&
       (!exceedsDataPolicy(snapshotCount + 1, policy.querySnapshotCount) ||
-        existing.some((s) => s.queryKey === queryKey))
+        existing.some((s) => s.queryKey === queryKey)) &&
+      // As for pinned pages (#1023): a source turned off and empty has no
+      // generation to pin, and a fallback would read whatever it holds then.
+      [...execution.loader.notSynced].every(
+        (id) => execution.loader.generations[id] !== undefined,
+      )
     ) {
       const expiresAt = [...execution.loader.tables.values()].reduce(
         (expiry, table) =>
@@ -4300,14 +4328,17 @@ export async function queryDataModel(
       );
       // A concurrent reader of the same query records an equivalent fallback,
       // so a serialization conflict here must not fail this read.
-      await cacheWrite(tx, (tx) =>
-        tx
+      await cacheWrite(tx, async (tx) => {
+        // A last valid result only of generations that still exist (#1023).
+        const generations = snapshotGenerations(execution.loader);
+        if (!(await dataCacheAdmissible(tx, workspaceId, generations))) return;
+        await tx
           .insert(schema.dataModelQuerySnapshots)
           .values({
             workspaceId: workspaceId,
             releaseId: release.id,
             queryKey,
-            generations: snapshotGenerations(execution.loader),
+            generations,
             expiresAt,
             updatedAt: now,
           })
@@ -4317,7 +4348,7 @@ export async function queryDataModel(
               schema.dataModelQuerySnapshots.queryKey,
             ],
             set: {
-              generations: snapshotGenerations(execution.loader),
+              generations,
               expiresAt,
               updatedAt: now,
             },
@@ -4325,8 +4356,8 @@ export async function queryDataModel(
               schema.dataModelQuerySnapshots.workspaceId,
               workspaceId,
             ),
-          }),
-      );
+          });
+      });
     }
   }
   return finishPinned(result);

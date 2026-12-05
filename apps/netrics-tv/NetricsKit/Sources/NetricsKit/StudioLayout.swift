@@ -1327,8 +1327,15 @@ public enum StudioLayout {
      * cell line plus a 12 u gap, and the footer. A 3 × 3 board at 16:9
      * fits five rows at font scale 1 and three at 1.3.
      */
+    /// One notice line above a status board's footer (#1023: "Not synced"):
+    /// the stack gap and a cell line (statusNoticeHeight in the TypeScript).
+    public static func statusNoticeHeight(fontScale: Double? = nil) -> Double {
+        StatusSpacing.stack + Minimum.cell * effectiveFontScale(fontScale) * tableLineHeight
+    }
+
     public static func statusLayout(
-        label: String, width inputWidth: Double, height: Double, fontScale: Double? = nil, showAge: Bool = true
+        label: String, width inputWidth: Double, height: Double, fontScale: Double? = nil, showAge: Bool = true,
+        noticeLines: Int = 0
     ) -> StatusLayout {
         let scale = effectiveFontScale(fontScale)
         let sizes = StatusSizes(
@@ -1353,7 +1360,9 @@ public enum StudioLayout {
             + Double(resourceLines) * sizes.resource * tableLineHeight
         let footerHeight = StatusSpacing.stack + sizes.footer * tableLineHeight
         let rowPitch = sizes.cell * tableLineHeight + StatusSpacing.rowGap
-        let rowCapacity = Swift.max(0, Int(((height - headHeight - footerHeight) / rowPitch).rounded(.down)))
+        let noticeHeight = Double(Swift.max(0, noticeLines)) * statusNoticeHeight(fontScale: fontScale)
+        let rowCapacity = Swift.max(
+            0, Int(((height - headHeight - footerHeight - noticeHeight) / rowPitch).rounded(.down)))
         let gap = StatusSpacing.columnGap
         let dot = StatusSpacing.dot * scale
         let age = showAge ? estimateTextWidth(statusAgeSample, fontSize: sizes.age, weight: .regular) : 0

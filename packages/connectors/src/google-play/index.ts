@@ -382,10 +382,15 @@ export function createGooglePlayConnector(
     async resourceIcons(context, request, runtime) {
       const icons: ResourceIconsResult["icons"] = [];
       const scope = listingScope(context.config);
+      // A connection that turned the store listing off (#964, #1023) never
+      // has it requested: only artwork a sync read before is used.
+      const readsListing = readsDataset(runtime, listingRatingDataset.key);
       for (const id of request.resources.map((resource) => resource.id)) {
         if (!validPackage(id)) continue;
+        const cached = listings.get(listingKey(context, id));
+        if (!cached && !readsListing) continue;
         const snapshot =
-          listings.get(listingKey(context, id)) ??
+          cached ??
           (await listingSnapshot(
             runtime,
             id,

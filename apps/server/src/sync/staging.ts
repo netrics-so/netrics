@@ -24,6 +24,8 @@ import {
 import { ContractViolationError } from "@netrics/connector-runtime";
 import type { DataPolicy } from "@netrics/domain";
 
+import { datasetsTurnedOffNow } from "./turned-off.js";
+
 /** Compressed bytes `put` stores per append transaction. */
 const PUT_APPEND_BYTES = 8 * 1024 * 1024;
 
@@ -107,12 +109,24 @@ export function createDatasetStaging(input: {
     { once: true },
   );
 
+  /**
+   * A dataset turned off since the run started gets no stage (#1023): its
+   * data may have been removed meanwhile. Checked where a stage begins and
+   * where it is published, under the ingestion lock both take; the draft
+   * goes, and the call reads the stage as unavailable.
+   */
+  const assertOn = async (tx: Transaction, datasetKey: string) => {
+    const off = await datasetsTurnedOffNow(tx, scope, input.manifest);
+    if (off.has(datasetKey)) throw new DatasetStageUnavailableError();
+  };
+
   type Prepared = ReturnType<typeof prepareConnectorStagePages>;
   /** A draft writer over already prepared (validated, compressed) pages. */
   const draft = async (key: string, definition: SourceDatasetDefinition) => {
-    const { id } = await transaction((tx) =>
-      beginConnectorStage(tx, scope, { key }, definition),
-    );
+    const { id } = await transaction(async (tx) => {
+      await assertOn(tx, definition.key);
+      return beginConnectorStage(tx, scope, { key }, definition);
+    });
     open.add(id);
     // The signal may have fired while the draft was being created.
     if (input.signal.aborted) {
@@ -145,9 +159,10 @@ export function createDatasetStaging(input: {
         }),
       commit: async (metadata: unknown) => {
         const stage = await step(() =>
-          transaction((tx) =>
-            commitConnectorStage(tx, scope, id, metadata, input.signal),
-          ),
+          transaction(async (tx) => {
+            await assertOn(tx, definition.key);
+            return commitConnectorStage(tx, scope, id, metadata, input.signal);
+          }),
         );
         state = "closed";
         open.delete(id);

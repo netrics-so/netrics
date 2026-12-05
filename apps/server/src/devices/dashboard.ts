@@ -1581,6 +1581,7 @@ async function buildSlides(
                 imageId: imageRef(item.image?.id ?? null),
               })),
               ...(data.freshness ? { freshness: data.freshness } : {}),
+              ...(data.warnings ? { warnings: data.warnings } : {}),
             },
           });
       } else if (widget.type === "state") {
@@ -1620,6 +1621,7 @@ async function buildSlides(
               total: data.total,
               counts: data.counts,
               ...(data.freshness ? { freshness: data.freshness } : {}),
+              ...(data.warnings ? { warnings: data.warnings } : {}),
             },
           });
         }
@@ -1681,6 +1683,7 @@ async function buildSlides(
               ...(data.freshness ? { freshness: data.freshness } : {}),
               // A screen playing this payload offline drops the rows then.
               ...(data.expiresAt ? { expiresAt: data.expiresAt } : {}),
+              ...(data.warnings ? { warnings: data.warnings } : {}),
             },
           });
         }

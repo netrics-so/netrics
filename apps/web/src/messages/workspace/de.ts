@@ -703,6 +703,15 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       impactLoading: "Prüfe, was sie liest …",
       impactFailed:
         "Konnte nicht prüfen, was sie liest. Du kannst sie trotzdem ausschalten.",
+      /** Gespeicherte Daten einer ausgeschalteten Tabelle entfernen (#1023). */
+      removeData: "Gespeicherte Daten entfernen",
+      removeTitle: "Gespeicherte Daten von {name} entfernen?",
+      removeText:
+        "netrics löscht die Daten, die diese Tabelle für diese Verbindung gespeichert hat, jetzt statt erst mit der Aufbewahrungsfrist. Das lässt sich nicht rückgängig machen. Die Aufbereitungen, Modelle und Widgets unten lesen die Tabelle weiter, zeigen aber keine Daten mehr daraus. Wieder eingeschaltet, lädt sie ihren Verlauf wie eine neue Tabelle.",
+      removeImpactFailed:
+        "Konnte nicht prüfen, was sie liest. Du kannst ihre Daten trotzdem entfernen.",
+      removeConfirm: "Daten entfernen",
+      removed: "Die gespeicherten Daten von {name} wurden entfernt.",
       confirm: "Ausschalten",
       cancel: "Abbrechen",
     },

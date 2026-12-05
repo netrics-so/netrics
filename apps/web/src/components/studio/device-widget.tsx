@@ -434,6 +434,7 @@ export function DeviceWidgetView({
           items={deviceItemViews(widget, env.images)}
           options={widget.options}
           status={widget.data.status}
+          warnings={widget.data.warnings}
           audience="viewer"
         />
       );
@@ -448,6 +449,7 @@ export function DeviceWidgetView({
           options={widget.options}
           status={widget.data.status}
           freshness={widget.data.freshness ?? null}
+          warnings={widget.data.warnings}
           audience="viewer"
         />
       );

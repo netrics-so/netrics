@@ -217,19 +217,22 @@ public struct StateWidgetData: Codable, Sendable, Equatable {
     public var counts: ServiceStateCounts
     /** ADR 0025; nil without freshness. */
     public var freshness: WidgetFreshness?
+    /** The source warnings (#1023), e.g. "data_source_not_synced"; empty without. */
+    public var warnings: [String]
 
     public init(
         status: DeviceTileStatus = .ok, items: [StateWidgetItem], total: Int? = nil,
-        counts: ServiceStateCounts? = nil, freshness: WidgetFreshness? = nil
+        counts: ServiceStateCounts? = nil, freshness: WidgetFreshness? = nil, warnings: [String] = []
     ) {
         self.status = status
         self.items = items
         self.total = max(total ?? items.count, items.count)
         self.counts = counts ?? ServiceStateCounts(items: items)
         self.freshness = freshness
+        self.warnings = warnings
     }
 
-    private enum CodingKeys: String, CodingKey { case status, items, total, counts, freshness }
+    private enum CodingKeys: String, CodingKey { case status, items, total, counts, freshness, warnings }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -239,7 +242,12 @@ public struct StateWidgetData: Codable, Sendable, Equatable {
         self.init(
             status: c.lenient(DeviceTileStatus.self, .status) ?? .ok, items: items,
             total: c.lenient(Int.self, .total), counts: c.lenient(ServiceStateCounts.self, .counts),
-            freshness: c.lenient(WidgetFreshness.self, .freshness))
+            freshness: c.lenient(WidgetFreshness.self, .freshness), warnings: c.lossyArray(String.self, .warnings))
+    }
+
+    /// "Not synced. Showing earlier data." for a source turned off (#1023).
+    public func notSyncedLine(language: ScreenLanguage) -> String? {
+        MeasureWidgetData.notSyncedLine(warnings, language: language)
     }
 }
 

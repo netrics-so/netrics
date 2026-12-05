@@ -38,6 +38,11 @@ export interface ImpactGraph {
      * the published version reads directly, by id in lower case (#964).
      */
     sourceReads?: string[];
+    /**
+     * Stored datasets the published version reads directly, lower case
+     * (#1023): what an unpinned table widget reads. Absent: sourceReads.
+     */
+    publishedSourceReads?: string[];
     /** The published version's pins, by preparation id: version (#964). */
     publishedPins?: Record<string, number>;
   }>;
@@ -462,9 +467,15 @@ export type SourceDatasetImpact = Omit<
 
 /**
  * What reads the stored datasets `datasetIds` (#964): the preparations
- * and models that read one directly, everything that depends on those
- * (as their publish impact lists it), and the dashboards whose widgets or
- * shared filters read one directly. Pure, like `collectDataImpact`.
+ * and models that read one, and the dashboards whose widgets or shared
+ * filters do. Pure, like `collectDataImpact`.
+ *
+ * A consumer pinned to a preparation version (a published preparation, a
+ * model release, a pinned widget) reads what that version and its pins
+ * read, never the preparation's latest graph (#1023): it is listed when
+ * one of those versions read a dataset, and only then. Unpinned readers
+ * (drafts, unpinned widgets and filters) follow the preparations whose
+ * current graphs read one.
  */
 export function collectSourceDatasetImpact(
   graph: ImpactGraph,
@@ -473,37 +484,77 @@ export function collectSourceDatasetImpact(
   const ids = new Set(datasetIds.map((id) => id.toLowerCase()));
   const reads = (sources: readonly string[] | undefined) =>
     (sources ?? []).some((source) => ids.has(source.toLowerCase()));
-  // A pinned preparation version reads what its own graph read, which
-  // the latest version may no longer read.
+  // Pins are transitive: a version's own pins are among them.
   const readsPinned = (pins: Record<string, number> | undefined) =>
     Object.entries(pins ?? {}).some(([preparation, version]) =>
       reads(
         graph.versionSourceReads?.[`${preparation.toLowerCase()}@${version}`],
       ),
     );
-  const directPreparations = graph.preparations.filter(
-    (prep) => reads(prep.sourceReads) || readsPinned(prep.publishedPins),
+  // Preparations whose current graphs read a dataset: directly, through a
+  // pinned version, or through a draft's unpinned read of another one.
+  const reach = new Set(
+    graph.preparations
+      .filter(
+        (prep) => reads(prep.sourceReads) || readsPinned(prep.publishedPins),
+      )
+      .map((prep) => prep.id.toLowerCase()),
   );
-  const directModels = graph.models.filter(
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const prep of graph.preparations)
+      if (
+        !reach.has(prep.id.toLowerCase()) &&
+        prep.draftReads.some((id) => reach.has(id.toLowerCase()))
+      ) {
+        reach.add(prep.id.toLowerCase());
+        grew = true;
+      }
+  }
+  const preparations = graph.preparations.filter((prep) =>
+    reach.has(prep.id.toLowerCase()),
+  );
+  // A release reads its preparations at its pins; a draft reads them as
+  // they are now.
+  const models = graph.models.filter(
     (model) =>
       reads(model.draft.datasets) ||
       reads(model.released?.datasets) ||
-      readsPinned(model.releasePins),
+      readsPinned(model.releasePins) ||
+      preparationsRead(model.draft).some((id) => reach.has(id.toLowerCase())),
   );
-  const impacts = [
-    ...directPreparations.map((prep) =>
-      collectDataImpact(graph, { kind: "preparation", id: prep.id }),
-    ),
-    ...directModels.map((model) =>
-      collectDataImpact(graph, { kind: "model", id: model.id }),
-    ),
-  ];
-  const merged = impacts.length ? mergeDataImpacts(impacts, new Set()) : null;
-  const unique = <T extends { id: string; name: string }>(items: T[]) =>
-    [...new Map(items.map((item) => [item.id, item])).values()].sort(byName);
-  const dashboards = new Map(
-    (merged?.dashboards ?? []).map((dashboard) => [dashboard.id, dashboard]),
+  // Dashboards and screens show the live release (#1023): what it reads
+  // itself and through its pins, never what only the draft reads.
+  const affected = new Set(
+    models
+      .filter(
+        (model) =>
+          reads(model.released?.datasets) || readsPinned(model.releasePins),
+      )
+      .map((model) => model.id),
   );
+  const publishedReach = new Set(
+    graph.preparations
+      .filter(
+        (prep) =>
+          reads(prep.publishedSourceReads ?? prep.sourceReads) ||
+          readsPinned(prep.publishedPins),
+      )
+      .map((prep) => prep.id.toLowerCase()),
+  );
+  const readsTable = (read: {
+    table: string;
+    pinned?: true;
+    pinnedVersions?: Record<string, number>;
+  }) => {
+    if (ids.has(read.table.toLowerCase())) return true;
+    if (read.pinned) return readsPinned(read.pinnedVersions);
+    // Unpinned, it reads the latest published version and its pins
+    // (#1023), not a draft.
+    const preparation = tablePreparation(read.table);
+    return preparation !== undefined && publishedReach.has(preparation);
+  };
+  const dashboards = new Map<string, Collected["dashboards"][number]>();
   const show = (
     dashboardId: string,
     widget?: { id: string; type: string; title: string | null },
@@ -521,40 +572,55 @@ export function collectSourceDatasetImpact(
     if (widget) entry.viaFilter = false;
     dashboards.set(dashboardId, entry);
   };
-  // Widgets and shared filters bound to one of the datasets itself.
-  for (const widget of graph.tableWidgets ?? [])
-    if (
-      ids.has(widget.table.toLowerCase()) ||
-      readsPinned(widget.pinnedVersions)
-    )
+  for (const widget of graph.widgets)
+    if (affected.has(widget.modelId))
       show(widget.dashboardId, {
         id: widget.id,
         type: widget.type,
         title: widget.title,
       });
+  for (const widget of graph.tableWidgets ?? [])
+    if (readsTable(widget))
+      show(widget.dashboardId, {
+        id: widget.id,
+        type: widget.type,
+        title: widget.title,
+      });
+  for (const { dashboardId, modelId } of graph.filterModels)
+    if (affected.has(modelId)) show(dashboardId);
   for (const filter of graph.filterTables ?? [])
-    if (ids.has(filter.table.toLowerCase())) show(filter.dashboardId);
-  const shown = [...dashboards.values()].sort(byName);
+    if (readsTable(filter)) show(filter.dashboardId);
+  const shown = [...dashboards.values()]
+    .map((dashboard) => ({
+      ...dashboard,
+      widgets: [...dashboard.widgets].sort((a, b) =>
+        byName(
+          { id: a.id, name: a.title ?? "" },
+          { id: b.id, name: b.title ?? "" },
+        ),
+      ),
+    }))
+    .sort(byName);
   const visible = new Set(shown.map((d) => d.id));
-  const screens = unique(
-    graph.devices
-      .filter((device) => visible.has(device.dashboardId))
-      .map((d) => ({ id: d.id, name: d.name, dashboardId: d.dashboardId })),
-  );
+  const seen = new Set<string>();
+  const screens = graph.devices
+    .filter(
+      (d) => visible.has(d.dashboardId) && !seen.has(d.id) && seen.add(d.id),
+    )
+    .map((d) => ({ id: d.id, name: d.name, dashboardId: d.dashboardId }))
+    .sort(byName);
   return {
-    preparations: unique([
-      ...directPreparations.map(({ id, name }) => ({ id, name })),
-      ...(merged?.preparations ?? []),
-    ]),
-    models: unique([
-      ...directModels.map((model) => ({
+    preparations: preparations
+      .map(({ id, name }) => ({ id, name }))
+      .sort(byName),
+    models: models
+      .map((model) => ({
         id: model.id,
         name: model.name,
         publishedVersion: model.publishedVersion,
         pinnedVersion: null,
-      })),
-      ...(merged?.models ?? []),
-    ]),
+      }))
+      .sort(byName),
     dashboards: shown,
     screens,
   };
@@ -917,6 +983,18 @@ export async function loadImpactGraph(
       return {
         id: row.id,
         name: row.name,
+        publishedSourceReads: published?.success
+          ? [
+              ...new Set(
+                published.data.nodes.flatMap((node) =>
+                  node.type === "source" &&
+                  tableBindingRefKind(node.datasetId) === "dataset"
+                    ? [node.datasetId.toLowerCase()]
+                    : [],
+                ),
+              ),
+            ]
+          : [],
         sourceReads: [
           ...new Set(
             [graph, published].flatMap((parsed) =>

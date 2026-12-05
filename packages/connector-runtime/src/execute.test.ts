@@ -9,6 +9,7 @@ import type {
   ConnectionContext,
   Connector,
   ConnectorManifest,
+  ConnectorRuntime,
   ConnectorDatasetStaging,
   Observation,
   SyncRequest,
@@ -61,7 +62,11 @@ function observation(overrides: Partial<Observation> = {}): Observation {
 
 function connectorWith(
   manifest: ConnectorManifest,
-  sync?: (context: ConnectionContext, request: SyncRequest) => unknown,
+  sync?: (
+    context: ConnectionContext,
+    request: SyncRequest,
+    runtime: ConnectorRuntime,
+  ) => unknown,
   check?: () => unknown,
 ): Connector {
   return {
@@ -72,8 +77,8 @@ function connectorWith(
     async discover() {
       return [];
     },
-    async sync(context, req) {
-      return (sync?.(context, req) ?? {
+    async sync(context, req, runtime) {
+      return (sync?.(context, req, runtime) ?? {
         observations: [],
         done: true,
       }) as SyncResult;
@@ -1306,6 +1311,31 @@ describe("datasets turned off (SDK 0.2.28, #964)", () => {
     expect(result.datasetPages?.map((p) => p.datasetKey)).toEqual(["events"]);
     expect(result.receivedDatasets).toEqual(["events"]);
     expect(result.freshness).toEqual([{ stream: "events" }]);
+  });
+
+  it("hands the runtime the request's datasets, not the options' (#1023)", async () => {
+    const seen: Array<readonly string[] | undefined> = [];
+    const connector = connectorWith(manifest, (_context, _req, runtime) => {
+      seen.push(runtime.datasets);
+      return everything;
+    });
+    // Only the request names the selection.
+    await executeSync(connector, baseContext, {
+      ...request,
+      datasets: ["events"],
+    });
+    // The options name another one: the request wins.
+    await executeSync(
+      connector,
+      baseContext,
+      { ...request, datasets: ["events"] },
+      { datasets: ["events", "costs"] },
+    );
+    // Neither: every dataset.
+    await executeSync(connector, baseContext, request, {
+      datasets: ["events"],
+    });
+    expect(seen).toEqual([["events"], ["events"], undefined]);
   });
 
   it("passes everything through when the request names no datasets", async () => {

@@ -113,9 +113,11 @@ it("keeps connections and their schedule, and a custom API's own interval", asyn
   // dataset_catch_up: added by a later migration (#964).
   const stateAfter =
     await owner`select * from connection_state order by connection_id`;
-  expect(stateAfter.map(({ dataset_catch_up: _c, ...row }) => row)).toEqual(
-    state,
-  );
+  expect(
+    stateAfter.map(
+      ({ dataset_catch_up: _c, interrupted_refreshes: _i, ...row }) => row,
+    ),
+  ).toEqual(state);
   expect(stateAfter.every((row) => row.dataset_catch_up.length === 0)).toBe(
     true,
   );

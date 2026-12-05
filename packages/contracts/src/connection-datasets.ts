@@ -28,6 +28,12 @@ export const connectionDatasetSchema = z.object({
   sourceId: z.uuid().nullable(),
   /** Stored rows exist (they stay readable while it is off). */
   hasData: z.boolean(),
+  /**
+   * Anything of it is stored (#1023): rows, an older or empty generation,
+   * a refresh in progress or a staged report. A dataset turned off can
+   * have it removed (`…/datasets/remove-data`).
+   */
+  removable: z.boolean(),
 });
 export type ConnectionDataset = z.infer<typeof connectionDatasetSchema>;
 
@@ -52,6 +58,31 @@ export const updateConnectionDatasetsRequestSchema = z.strictObject({
 });
 export type UpdateConnectionDatasetsRequest = z.infer<
   typeof updateConnectionDatasetsRequestSchema
+>;
+
+/**
+ * Turns one dataset on or off (#1023), against the choice the server has
+ * as it applies it: changes made at once (two tabs) never undo each other.
+ */
+export const toggleConnectionDatasetRequestSchema = z.strictObject({
+  key: datasetKeySchema,
+  enabled: z.boolean(),
+});
+export type ToggleConnectionDatasetRequest = z.infer<
+  typeof toggleConnectionDatasetRequestSchema
+>;
+
+/**
+ * Removes the stored data of a dataset turned off (#1023), instead of
+ * waiting for retention: its rows, and results derived from them. The
+ * dataset stays, so what reads it keeps its binding; turned on again, it
+ * catches up like a new dataset. Refused (409) while the dataset is on.
+ */
+export const removeConnectionDatasetDataRequestSchema = z.strictObject({
+  key: datasetKeySchema,
+});
+export type RemoveConnectionDatasetDataRequest = z.infer<
+  typeof removeConnectionDatasetDataRequestSchema
 >;
 
 /** `?key=a&key=b`: the datasets that would be turned off. */

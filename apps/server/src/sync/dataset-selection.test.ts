@@ -14,6 +14,8 @@ import {
   createDatabase,
   createRawSqlClient,
   createWorkspace,
+  lockWorkspaceIngestion,
+  removeConnectionDatasetData,
   schema,
   setConnectionDisabledDatasets,
   withWorkspace,
@@ -63,9 +65,27 @@ const dataset = (key: string) =>
 /** Every request a sync made, in order. */
 const requests: SyncRequest[] = [];
 /** Runs inside the connector call: something changing mid-run. */
-let duringSync: (() => Promise<void>) | null = null;
+let duringSync: ((request: SyncRequest) => Promise<void>) | null = null;
+/** The run takes two pages: the first is checkpointed on its own. */
+let twoPages = false;
+/**
+ * With twoPages: costs comes as one refresh over both calls (p0, then p1
+ * after it), as a paginated stream does.
+ */
+let pagedCosts = false;
+/** With pagedCosts: the second page skips one (p2 after p1, never sent). */
+let gapCosts = false;
+/** The final page names costs as checked completely (receivedDatasets). */
+let receiveCosts = false;
 /** The provider has no costs rows (an empty dataset). */
 let withholdCosts = false;
+/**
+ * The account can read costs only (as a Google Play account with
+ * earnings access but no install reports): a check without costs fails.
+ */
+let onlyCosts = false;
+/** Runs inside the credential check: the choice changing meanwhile. */
+let duringCheck: (() => Promise<void>) | null = null;
 
 /**
  * Returns pages of both datasets whatever the request names: the host
@@ -99,7 +119,10 @@ function selectableConnector(): Connector {
   };
   return {
     manifest,
-    async check() {
+    async check(_context, runtime) {
+      await duringCheck?.();
+      if (onlyCosts && runtime.datasets && !runtime.datasets.includes("costs"))
+        return { ok: false, message: "cannot read orders alone" };
       return { ok: true };
     },
     async discover() {
@@ -107,25 +130,44 @@ function selectableConnector(): Connector {
     },
     async sync(_context, request) {
       requests.push(request);
-      await duringSync?.();
+      await duringSync?.(request);
+      const first = twoPages && request.cursor === undefined;
       const day = request.to.slice(0, 10);
       return {
         observations: [],
         datasetPages: (withholdCosts ? ["orders"] : ["orders", "costs"]).map(
-          (key) => ({
-            datasetKey: key,
-            schemaVersion: 1,
-            refreshKey: `${request.mode}-${randomUUID()}`,
-            pageKey: "p1",
-            previousPageKey: null,
-            complete: true,
-            records: [
-              { values: { id: `${request.mode}-${day}-${randomUUID()}` } },
-            ],
-          }),
+          (key) =>
+            pagedCosts && key === "costs"
+              ? {
+                  datasetKey: key,
+                  schemaVersion: 1,
+                  refreshKey: `paged-${request.from}`,
+                  pageKey: first ? "p0" : gapCosts ? "p2" : "p1",
+                  previousPageKey: first ? null : gapCosts ? "p1" : "p0",
+                  complete: !first,
+                  records: [{ values: { id: first ? "c0" : "c1" } }],
+                }
+              : {
+                  datasetKey: key,
+                  schemaVersion: 1,
+                  refreshKey: `${request.mode}-${randomUUID()}`,
+                  pageKey: "p1",
+                  previousPageKey: null,
+                  complete: true,
+                  records: [
+                    {
+                      values: { id: `${request.mode}-${day}-${randomUUID()}` },
+                    },
+                  ],
+                },
         ),
-        freshness: [{ stream: "orders" }, { stream: "costs" }],
-        done: true,
+        ...(first
+          ? { nextCursor: "page-2", done: false }
+          : {
+              freshness: [{ stream: "orders" }, { stream: "costs" }],
+              ...(receiveCosts ? { receivedDatasets: ["costs"] } : {}),
+              done: true,
+            }),
       };
     },
   };
@@ -172,6 +214,17 @@ async function rowCount(connectionId: string, key: string): Promise<number> {
   const [row] = await owner<{ count: number }[]>`
     select count(distinct r.values->>'id')::int as count from data_records r
     join data_generations g on g.id = r.generation_id
+    join data_datasets d on d.id = g.dataset_id
+    where d.connection_id = ${connectionId} and d.key = ${key}`;
+  return row!.count;
+}
+
+async function generationCount(
+  connectionId: string,
+  key: string,
+): Promise<number> {
+  const [row] = await owner<{ count: number }[]>`
+    select count(*)::int as count from data_generations g
     join data_datasets d on d.id = g.dataset_id
     where d.connection_id = ${connectionId} and d.key = ${key}`;
   return row!.count;
@@ -356,8 +409,48 @@ describe("datasets turned off on a connection (#964)", () => {
     } finally {
       duringSync = null;
     }
-    expect(await rowCount(connectionId, "costs")).toBe(1);
+    // The run's costs page is not stored either (#1023).
+    expect(await rowCount(connectionId, "costs")).toBe(0);
     expect(await pendingBackfills(connectionId)).toEqual([]);
+  });
+
+  it("stores nothing of a dataset turned off and emptied while the run went on (#1023)", async () => {
+    const connectionId = await seed("Removed mid-run");
+    await run("connection.sync", connectionId);
+    expect(await rowCount(connectionId, "costs")).toBe(1);
+    // The run started with costs on; it is turned off and its data removed
+    // before the run stores its pages and receipts.
+    duringSync = async () => {
+      await setDisabled(connectionId, ["costs"]);
+      await withWorkspace(appDb, { workspaceId }, async (tx) => {
+        await lockWorkspaceIngestion(tx, workspaceId);
+        expect(
+          await removeConnectionDatasetData(tx, {
+            workspaceId,
+            connectionId,
+            key: "costs",
+          }),
+        ).toBe(true);
+      });
+    };
+    try {
+      await run("connection.sync", connectionId);
+    } finally {
+      duringSync = null;
+    }
+    expect(await rowCount(connectionId, "orders")).toBe(2);
+    expect(await rowCount(connectionId, "costs")).toBe(0);
+    const [stored] = await owner<
+      { generations: number; refreshes: number; published: boolean }[]
+    >`
+      select (select count(*)::int from data_generations g
+          where g.dataset_id = d.id) as generations,
+        (select count(*)::int from data_refreshes f
+          where f.dataset_id = d.id) as refreshes,
+        d.has_published_data as published
+      from data_datasets d
+      where d.connection_id = ${connectionId} and d.key = 'costs'`;
+    expect(stored).toEqual({ generations: 0, refreshes: 0, published: false });
   });
 
   it("backfills a dataset turned on again on a connection whose record is inferred (#964 review)", async () => {
@@ -406,6 +499,179 @@ describe("datasets turned off on a connection (#964)", () => {
       });
     } finally {
       withholdCosts = false;
+    }
+  });
+
+  it("keeps the catch-up of a dataset turned off and on again during a backfill (#1023)", async () => {
+    const connectionId = await seed("Off and on mid-backfill");
+    await run("connection.sync", connectionId);
+    // Off while the first page is stored, on again before the run ends.
+    twoPages = true;
+    duringSync = (request) =>
+      setDisabled(connectionId, request.cursor === undefined ? ["costs"] : []);
+    try {
+      await run("connection.backfill", connectionId);
+    } finally {
+      duringSync = null;
+      twoPages = false;
+    }
+    // Its first page was not stored: the run does not record it, and the
+    // catch-up turning it on asked for stays.
+    expect((await state(connectionId)).backfilled_datasets).toEqual({
+      orders: 1,
+    });
+    expect(await catchUp(connectionId)).toEqual(["costs"]);
+  });
+
+  it("skips the rest of a refresh whose first page came while the dataset was off, and the run succeeds (#1023)", async () => {
+    const connectionId = await seed("Paged refresh");
+    twoPages = true;
+    pagedCosts = true;
+    receiveCosts = true;
+    // Off while p0 comes, on again when p1 (after p0) comes.
+    duringSync = (request) =>
+      setDisabled(connectionId, request.cursor === undefined ? ["costs"] : []);
+    try {
+      await run("connection.sync", connectionId);
+    } finally {
+      duringSync = null;
+    }
+    try {
+      // Orders is stored; costs' broken refresh is not, and it waits for
+      // its catch-up.
+      expect(await rowCount(connectionId, "orders")).toBe(2);
+      expect(await rowCount(connectionId, "costs")).toBe(0);
+      expect(await catchUp(connectionId)).toEqual(["costs"]);
+      // Nor is it received empty: the provider had rows (#1023).
+      expect(await generationCount(connectionId, "costs")).toBe(0);
+      const [run1] = await owner<{ status: string }[]>`
+        select status from sync_runs where connection_id = ${connectionId}
+        order by started_at desc limit 1`;
+      expect(run1?.status).toBe("succeeded");
+      // The next run reads it afresh.
+      await run("connection.sync", connectionId);
+      expect(await rowCount(connectionId, "costs")).toBe(2);
+    } finally {
+      twoPages = false;
+      pagedCosts = false;
+      receiveCosts = false;
+    }
+  });
+
+  it("still fails a gap in a refresh nothing interrupted, also in a catch-up run (#1023)", async () => {
+    const connectionId = await seed("Gap");
+    // Off and on again: costs waits for its catch-up.
+    await setDisabled(connectionId, ["costs"]);
+    await setDisabled(connectionId, []);
+    expect(await catchUp(connectionId)).toEqual(["costs"]);
+    twoPages = true;
+    pagedCosts = true;
+    gapCosts = true;
+    try {
+      await expect(run("connection.sync", connectionId)).rejects.toThrow(
+        "dataset_page_out_of_order",
+      );
+    } finally {
+      twoPages = false;
+      pagedCosts = false;
+      gapCosts = false;
+    }
+  });
+
+  it("skips the rest of a refresh whose stored page was removed (#1023)", async () => {
+    const connectionId = await seed("Removed refresh");
+    twoPages = true;
+    pagedCosts = true;
+    // p0 is stored; before p1 comes, costs is turned off, its data
+    // removed, and turned on again.
+    duringSync = async (request) => {
+      if (request.cursor === undefined) return;
+      await setDisabled(connectionId, ["costs"]);
+      await withWorkspace(appDb, { workspaceId }, async (tx) => {
+        await lockWorkspaceIngestion(tx, workspaceId);
+        await removeConnectionDatasetData(tx, {
+          workspaceId,
+          connectionId,
+          key: "costs",
+        });
+      });
+      await setDisabled(connectionId, []);
+    };
+    try {
+      await run("connection.sync", connectionId);
+    } finally {
+      duringSync = null;
+      twoPages = false;
+      pagedCosts = false;
+    }
+    expect(await rowCount(connectionId, "orders")).toBe(2);
+    expect(await rowCount(connectionId, "costs")).toBe(0);
+  });
+
+  it("checks credentials again when the choice changes on a connection whose check failed (#1023)", async () => {
+    const connectionId = await seed("Check again");
+    const auth = async () =>
+      (
+        await owner<{ auth_state: string; next_due_at: Date | null }[]>`
+          select auth_state, next_due_at from connection_state
+          where connection_id = ${connectionId}`
+      )[0]!;
+    onlyCosts = true;
+    try {
+      // Costs off: the check without it fails, and the scheduler skips it.
+      await setDisabled(connectionId, ["costs"]);
+      await expect(run("connection.sync", connectionId)).rejects.toThrow();
+      expect((await auth()).auth_state).toBe("auth_failed");
+      // Costs on again: due now with its check to run again, which passes.
+      const before = Date.now();
+      await setDisabled(connectionId, []);
+      const reset = await auth();
+      expect(reset.auth_state).toBe("ok");
+      expect(reset.next_due_at!.getTime()).toBeLessThanOrEqual(Date.now());
+      expect(reset.next_due_at!.getTime()).toBeGreaterThanOrEqual(
+        before - 1000,
+      );
+      await run("connection.sync", connectionId);
+      expect((await auth()).auth_state).toBe("ok");
+      expect(await rowCount(connectionId, "costs")).toBe(1);
+      // A connection whose check is fine keeps its schedule.
+      await owner`update connection_state
+        set next_due_at = now() + interval '1 hour'
+        where connection_id = ${connectionId}`;
+      await setDisabled(connectionId, ["orders", "costs"].slice(1));
+      expect((await auth()).next_due_at!.getTime()).toBeGreaterThan(
+        Date.now() + 30 * 60_000,
+      );
+    } finally {
+      onlyCosts = false;
+    }
+  });
+
+  it("does not fail a connection on a check of a choice changed meanwhile (#1023)", async () => {
+    const connectionId = await seed("Changed during the check");
+    onlyCosts = true;
+    await setDisabled(connectionId, ["costs"]);
+    // The check asks for orders only and fails; costs is turned on again
+    // while it runs.
+    duringCheck = () => setDisabled(connectionId, []);
+    try {
+      await expect(run("connection.sync", connectionId)).rejects.toThrow();
+    } finally {
+      duringCheck = null;
+    }
+    const [row] = await owner<
+      { auth_state: string; next_due_at: Date | null; failures: number }[]
+    >`select auth_state, next_due_at, consecutive_failures as failures
+      from connection_state where connection_id = ${connectionId}`;
+    try {
+      expect(row!.auth_state).toBe("ok");
+      expect(row!.failures).toBe(0);
+      expect(row!.next_due_at!.getTime()).toBeLessThanOrEqual(Date.now());
+      // The next sync checks the new choice, and passes.
+      await run("connection.sync", connectionId);
+      expect(await rowCount(connectionId, "costs")).toBe(1);
+    } finally {
+      onlyCosts = false;
     }
   });
 

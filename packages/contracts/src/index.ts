@@ -34,6 +34,7 @@ import {
 import {
   dashboardWidgetDataSchema,
   widgetFreshnessSchema,
+  widgetSourceWarningsSchema,
   dashboardDataFiltersSchema,
   deviceFilterScopeSchema,
   slideFilterScopeSchema,
@@ -4041,6 +4042,7 @@ export const deviceItemsDataSchema = z.object({
     )
     .max(CUSTOM_API_IMAGE_NEWEST_MAX),
   freshness: widgetFreshnessSchema.optional(),
+  warnings: widgetSourceWarningsSchema,
 });
 export type DeviceItemsData = z.infer<typeof deviceItemsDataSchema>;
 
@@ -4065,6 +4067,7 @@ export const deviceStateDataSchema = z.object({
   /** Every matching item per state (summary, "+N more" tone). */
   counts: stateWidgetCountsSchema,
   freshness: widgetFreshnessSchema.optional(),
+  warnings: widgetSourceWarningsSchema,
 });
 export type DeviceStateData = z.infer<typeof deviceStateDataSchema>;
 /**
@@ -4088,6 +4091,7 @@ export const deviceRowsDataSchema = z.object({
    * payload offline drops them after it. Absent: none.
    */
   expiresAt: z.iso.datetime().optional(),
+  warnings: widgetSourceWarningsSchema,
 });
 export type DeviceRowsData = z.infer<typeof deviceRowsDataSchema>;
 /** A state widget's options on a screen: the mapping stays on the server. */

@@ -115,9 +115,12 @@ struct StateWidgetView: View {
         let sizes = StudioLayout.typeScale(
             .state, placement: placement.cells, fontScale: env.fontScale, showHeader: env.showHeader)
         let labelLayout = StudioRender.labelLayout(label, width: box.width, sizes: sizes)
+        // The "not synced" line (#1023) takes a line the rows give up.
+        let notSynced = data.notSyncedLine(language: env.language)
+        let noticeHeight = notSynced == nil ? 0 : StudioLayout.statusNoticeHeight(fontScale: env.fontScale)
         let layout = StudioLayout.statusLayout(
             label: label, width: box.width, height: box.height, fontScale: env.fontScale,
-            showAge: options.showChanged)
+            showAge: options.showChanged, noticeLines: notSynced == nil ? 0 : 1)
         let footer = StateBoard.footer(
             data, now: now, language: env.language, width: box.width, size: layout.sizes.footer,
             timeZone: TimeZone(identifier: env.timeZone) ?? .current)
@@ -136,11 +139,13 @@ struct StateWidgetView: View {
                 // No item chosen: a summary of every item (owner decision on #875).
                 summary(
                     text, state: state, rolledBack: rolledBack, sizes: sizes,
-                    height: box.height - labelLayout.height - (footer == nil ? 0 : layout.footerHeight))
+                    height: box.height - labelLayout.height - (footer == nil ? 0 : layout.footerHeight)
+                        - noticeHeight)
             } else if options.single, let item = data.items.first {
                 single(
                     item, sizes: sizes, width: box.width,
-                    height: box.height - labelLayout.height - (footer == nil ? 0 : layout.footerHeight))
+                    height: box.height - labelLayout.height - (footer == nil ? 0 : layout.footerHeight)
+                        - noticeHeight)
             } else {
                 list(layout)
             }
@@ -152,6 +157,15 @@ struct StateWidgetView: View {
                     .foregroundStyle(env.colors.warning)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
+            }
+            if let notSynced {
+                // A source turned off on its connection (#1023): earlier states.
+                Text(verbatim: "⚠ " + notSynced)
+                    .font(env.font(layout.sizes.cell))
+                    .foregroundStyle(env.colors.warning)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.top, env.pt(StudioLayout.StatusSpacing.stack))
             }
             if let footer {
                 Text(footer.text)

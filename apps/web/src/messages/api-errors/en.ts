@@ -209,6 +209,8 @@ export const apiErrorsEn = {
     connection_dataset_required: "This data table is always synced.",
     connection_datasets_empty:
       "At least one data table stays on, or the connection would sync nothing.",
+    connection_dataset_enabled:
+      "Turn this data table off before removing its stored data.",
     custom_api_update_blocked: "Resolve what the update needs first.",
     custom_api_update_none: "This connection already uses the newest version.",
     custom_api_import_invalid:

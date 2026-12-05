@@ -47,6 +47,7 @@ import {
 } from "./freshness.js";
 import {
   modelSourceDatasets,
+  widgetSourceWarnings,
   type ModelSourceDatasets,
 } from "./model-sources.js";
 
@@ -395,6 +396,7 @@ export async function queryDashboardState(
         error: null,
         exclusions,
         ...(fresh.freshness ? { freshness: fresh.freshness } : {}),
+        ...widgetSourceWarnings([ranked, discovered]),
       };
     });
   } catch (error) {

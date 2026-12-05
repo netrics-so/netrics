@@ -605,10 +605,18 @@ export async function executeSync(
     throw new ContractViolationError(`invalid sync request: ${datasetProblem}`);
   assertContextIsPlain(context);
   context = boundContext(connector, context);
+  // The validated request is the one source of the selection (#1023):
+  // `runtime.datasets` is what it names, whatever the options say, so a
+  // connector asking `readsDataset(runtime, key)` fetches nothing else.
+  const { datasets: _optionDatasets, ...callOptions } = options;
+  const requested = parsedRequest.data.datasets;
   let raw: unknown;
   try {
-    raw = await withRuntime(connector, context, options, (runtime) =>
-      connector.sync(context, parsedRequest.data, runtime),
+    raw = await withRuntime(
+      connector,
+      context,
+      { ...callOptions, ...(requested ? { datasets: requested } : {}) },
+      (runtime) => connector.sync(context, parsedRequest.data, runtime),
     );
   } catch (error) {
     throw classifyConnectorError(

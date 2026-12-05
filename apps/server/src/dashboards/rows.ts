@@ -64,7 +64,11 @@ import {
   type FreshnessReader,
   type WidgetFreshnessResult,
 } from "./freshness.js";
-import { modelSourceDatasets, type ModelRelease } from "./model-sources.js";
+import {
+  modelSourceDatasets,
+  widgetSourceWarnings,
+  type ModelRelease,
+} from "./model-sources.js";
 import { sourceStatesOf, stateSourcesStale } from "./state.js";
 import {
   tableFields,
@@ -906,6 +910,7 @@ export async function queryDashboardRows(
         ...(result.expiresAt ? { expiresAt: result.expiresAt } : {}),
         exclusions,
         ...(fresh.freshness ? { freshness: fresh.freshness } : {}),
+        ...widgetSourceWarnings([result]),
       };
     });
   } catch (error) {

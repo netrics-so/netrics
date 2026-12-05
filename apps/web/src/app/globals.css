@@ -2373,6 +2373,15 @@ a.health-badge:hover {
   display: grid;
 }
 
+/* The "not synced" line (#1023): one line, in the room the layout left
+   (items grid, state list). */
+.sw-notice-line {
+  flex: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .sw-items-rotate .sw-items-list {
   display: flex;
 }

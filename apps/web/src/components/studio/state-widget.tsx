@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import type {
-  DashboardWidget,
-  StateWidgetData,
-  StateWidgetOptions,
-  WidgetFreshness,
+import {
+  SOURCE_NOT_SYNCED_WARNING,
+  type DashboardWidget,
+  type StateWidgetData,
+  type StateWidgetOptions,
+  type WidgetFreshness,
 } from "@netrics/contracts";
 import {
   estimateTextWidth,
@@ -19,6 +20,8 @@ import {
   serviceStateTone,
   stateWidgetLabel,
   statusLayout,
+  statusNoticeHeight,
+  STATUS_SPACING,
   statusRowLabel,
   type ServiceState,
   type ServiceStateCounts,
@@ -134,6 +137,8 @@ export interface StateWidgetViewProps {
   loading?: boolean;
   /** Scroll view: as tall as the rows it lists, nothing cut (ADR 0019 §15). */
   grow?: boolean;
+  /** The data's source warnings (#1023): "not synced" is shown. */
+  warnings?: readonly string[] | undefined;
 }
 
 /**
@@ -145,6 +150,8 @@ export function scrollStatePlacement(
   rows: number,
   fontScale: number,
   label: string,
+  /** Notice lines above the footer (#1023: "Not synced"). */
+  noticeLines = 0,
 ): {
   placement: ScreenPlacement & { unitBox: { width: number; height: number } };
   rowCapacity: number;
@@ -160,6 +167,7 @@ export function scrollStatePlacement(
   const height =
     probe.headHeight +
     probe.footerHeight +
+    noticeLines * statusNoticeHeight(fontScale) +
     Math.max(1, rows) * probe.rowPitch +
     2 * STUDIO_SPACING.widgetPadding +
     1;
@@ -175,6 +183,7 @@ export function scrollStatePlacement(
       width: box.width,
       height: box.height,
       fontScale,
+      noticeLines,
     }).rowCapacity,
   };
 }
@@ -190,6 +199,7 @@ const LOWER = {
 
 export function StateWidgetView(input: StateWidgetViewProps) {
   const t = useT("screen.state");
+  const dataText = useT("data");
   const words = useStateWords();
   const locale = useLocale();
   const now = useNow().getTime();
@@ -200,8 +210,18 @@ export function StateWidgetView(input: StateWidgetViewProps) {
       ? 1
       : Math.min(input.total, input.options.limit) +
         (input.total > input.options.limit ? 1 : 0);
+  // A source turned off on its connection (#1023): one line, also on
+  // stale states (another source may be overdue), reserved in the layout.
+  const notSyncedShown =
+    !input.error &&
+    input.warnings?.includes(SOURCE_NOT_SYNCED_WARNING) === true;
   const grown = input.grow
-    ? scrollStatePlacement(listRows, input.fontScale, input.label).placement
+    ? scrollStatePlacement(
+        listRows,
+        input.fontScale,
+        input.label,
+        notSyncedShown ? 1 : 0,
+      ).placement
     : null;
   const props = grown ? { ...input, placement: grown } : input;
   const stale = props.status === "stale";
@@ -219,6 +239,7 @@ export function StateWidgetView(input: StateWidgetViewProps) {
     height: box.height,
     fontScale: props.fontScale,
     showAge: props.options.showChanged,
+    noticeLines: notSyncedShown ? 1 : 0,
   });
   const footer = useFooterCandidates(
     null,
@@ -227,13 +248,37 @@ export function StateWidgetView(input: StateWidgetViewProps) {
     props.status,
   )[0];
   // An old "Up" never reads as current (ADR 0025 §8, review).
-  const notice = stale ? (
+  const stateNotice = stale ? (
     <WidgetNotice size={layout.sizes.age} stale>
       {t("stale")}
     </WidgetNotice>
   ) : props.error && props.audience !== "viewer" ? (
     <WidgetNotice size={layout.sizes.cell}>{t("unavailable")}</WidgetNotice>
   ) : null;
+  const notSynced = notSyncedShown ? (
+    <p
+      className="sw-notice sw-notice-line"
+      style={{
+        fontSize: u(layout.sizes.cell),
+        lineHeight: 1.15,
+        marginTop: u(STATUS_SPACING.stack),
+      }}
+    >
+      <span aria-hidden="true">⚠</span>{" "}
+      {dataText(
+        props.audience === "viewer"
+          ? "dashboard.viewer.notSynced"
+          : "dashboard.notSynced",
+      )}
+    </p>
+  ) : null;
+  const notice =
+    stateNotice || notSynced ? (
+      <>
+        {stateNotice}
+        {notSynced}
+      </>
+    ) : null;
   const staleClass = stale ? " sw-stale" : "";
   /** "All 5 up", "2 of 5 down" ("Alle 5 online", "2 von 5 offline"). */
   const summarize = (summary: ServiceStateSummary) =>
@@ -591,6 +636,7 @@ export function LiveStateWidget({
       audience={env.audience ?? "editor"}
       freshness={data?.freshness ?? null}
       error={data?.error ?? null}
+      warnings={data?.warnings}
       loading={loading}
     />
   );

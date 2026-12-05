@@ -231,6 +231,25 @@ describe("Google Play account connector", () => {
         .every((call) => call.init?.headers?.authorization === undefined),
     ).toBe(true);
   });
+  it("never requests the store listing for icons when store_ratings is off, even with a cold cache (#1023)", async () => {
+    const fake = fakePlay(),
+      connector = createGooglePlayConnector({ now: () => TEST_NOW });
+    const runtime = {
+      ...fake.runtime,
+      datasets: googlePlayManifest
+        .datasets!.map((dataset) => dataset.key)
+        .filter((key) => key !== "store_ratings"),
+    };
+    const cold = resourceIconsResultSchema.parse(
+      await connector.resourceIcons!(
+        context,
+        { resources: [{ id: ALPHA }, { id: BETA }] },
+        runtime,
+      ),
+    );
+    expect(cold.icons).toEqual([]);
+    expect(fake.calls).toEqual([]);
+  });
 });
 
 describe("public listing scope and availability", () => {

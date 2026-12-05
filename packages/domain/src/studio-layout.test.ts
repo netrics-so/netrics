@@ -31,6 +31,7 @@ import {
   studioFrame,
   statusAge,
   statusLayout,
+  statusNoticeHeight,
   statusRowsShown,
   studioLayout,
   tableChangeKind,
@@ -1538,5 +1539,25 @@ describe("the rows widget's layout (#948)", () => {
       rowsLine: "1 of 40 combinations",
       note: false,
     });
+  });
+});
+
+describe("status board notice lines (#1023)", () => {
+  it("gives up the rows a not-synced line needs", () => {
+    const plain = statusLayout({ label: "Services", width: 600, height: 400 });
+    const noted = statusLayout({
+      label: "Services",
+      width: 600,
+      height: 400,
+      noticeLines: 1,
+    });
+    expect(statusNoticeHeight()).toBeCloseTo(8 + 28 * 1.15);
+    expect(noted.rowCapacity).toBe(
+      Math.floor(
+        (400 - plain.headHeight - plain.footerHeight - statusNoticeHeight()) /
+          plain.rowPitch,
+      ),
+    );
+    expect(noted.rowCapacity).toBeLessThan(plain.rowCapacity);
   });
 });

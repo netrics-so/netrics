@@ -1,4 +1,5 @@
 import { and, eq, inArray, or } from "drizzle-orm";
+import { SOURCE_NOT_SYNCED_WARNING } from "@netrics/contracts";
 import { schema, type Transaction } from "@netrics/database";
 
 import { graphDefaultLinks } from "./developer-portfolio.js";
@@ -316,4 +317,17 @@ export async function modelSourceConnections(
       ]),
     ),
   };
+}
+
+/**
+ * The source warnings a widget's data carries (#1023): "not synced" when
+ * one of its reads reads a dataset turned off on its connection, as a
+ * measure widget's result does. Absent: none.
+ */
+export function widgetSourceWarnings(
+  reads: ReadonlyArray<{ warnings: readonly string[] }>,
+): { warnings?: string[] } {
+  return reads.some((read) => read.warnings.includes(SOURCE_NOT_SYNCED_WARNING))
+    ? { warnings: [SOURCE_NOT_SYNCED_WARNING] }
+    : {};
 }

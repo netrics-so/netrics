@@ -151,6 +151,8 @@ import {
   connectionDatasetsResponseSchema,
   type ConnectionDatasetsResponse,
   updateConnectionDatasetsRequestSchema,
+  removeConnectionDatasetDataRequestSchema,
+  toggleConnectionDatasetRequestSchema,
   connectorListResponseSchema,
   connectionsResponseSchema,
   createConnectionRequestSchema,
@@ -1128,6 +1130,47 @@ export function updateConnectionDatasets(
     "PUT",
     `/v1/workspaces/${workspaceId}/connections/${connectionId}/datasets`,
     updateConnectionDatasetsRequestSchema.parse({ disabled }),
+  );
+}
+
+/** A connection's datasets as the server has them now, from the browser. */
+export function getConnectionDatasetsInBrowser(
+  workspaceId: string,
+  connectionId: string,
+): Promise<ConnectionDatasetsResponse> {
+  return browserSend(
+    connectionDatasetsResponseSchema,
+    "GET",
+    `/v1/workspaces/${workspaceId}/connections/${connectionId}/datasets`,
+  );
+}
+
+/** Turns one dataset on or off against the server's choice (#1023). */
+export function toggleConnectionDataset(
+  workspaceId: string,
+  connectionId: string,
+  key: string,
+  enabled: boolean,
+): Promise<ConnectionDatasetsResponse> {
+  return browserSend(
+    connectionDatasetsResponseSchema,
+    "PATCH",
+    `/v1/workspaces/${workspaceId}/connections/${connectionId}/datasets`,
+    toggleConnectionDatasetRequestSchema.parse({ key, enabled }),
+  );
+}
+
+/** Removes the stored data of a dataset turned off (#1023). */
+export function removeConnectionDatasetData(
+  workspaceId: string,
+  connectionId: string,
+  key: string,
+): Promise<ConnectionDatasetsResponse> {
+  return browserSend(
+    connectionDatasetsResponseSchema,
+    "POST",
+    `/v1/workspaces/${workspaceId}/connections/${connectionId}/datasets/remove-data`,
+    removeConnectionDatasetDataRequestSchema.parse({ key }),
   );
 }
 

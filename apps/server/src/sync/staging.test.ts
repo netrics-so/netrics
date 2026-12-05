@@ -8,6 +8,7 @@ import {
   withWorkspace,
   schema,
   connectorStageProvenance,
+  DatasetStageUnavailableError,
   ingestDatasetPage,
   pruneDatasetHistory,
   adminSetDataPolicy,
@@ -638,5 +639,49 @@ describe("host staging storage boundaries", () => {
     expect(
       await owner`select stage_id from data_connector_stage_pages where stage_id=${stage.id}`,
     ).toHaveLength(0);
+  });
+});
+
+describe("stages of a dataset turned off during the run (#1023)", () => {
+  it("are neither begun nor published", async () => {
+    const manifest = {
+      ...retainedManifest(),
+      optionalDatasets: ["retained"],
+    };
+    const store = staging(manifest);
+    const stages = async () =>
+      (
+        await owner<{ count: number }[]>`
+          select count(*)::int as count from data_connector_stages
+          where connection_id = ${connectionId} and dataset_key = 'retained'`
+      )[0]!.count;
+    const before = await stages();
+    // Begun while on, turned off before it is published: the draft goes.
+    const writer = await store.begin!({
+      key: randomUUID(),
+      datasetKey: "retained",
+      schemaVersion: 1,
+    });
+    await writer.append([retainedPage()]);
+    await owner`update connections set disabled_datasets = '{retained}'
+      where id = ${connectionId}`;
+    try {
+      await expect(writer.commit({ metadata: {} })).rejects.toThrow(
+        DatasetStageUnavailableError,
+      );
+      expect(await stages()).toBe(before);
+      // Off: none begins.
+      await expect(
+        store.begin!({
+          key: randomUUID(),
+          datasetKey: "retained",
+          schemaVersion: 1,
+        }),
+      ).rejects.toThrow(DatasetStageUnavailableError);
+      expect(await stages()).toBe(before);
+    } finally {
+      await owner`update connections set disabled_datasets = '{}'
+        where id = ${connectionId}`;
+    }
   });
 });

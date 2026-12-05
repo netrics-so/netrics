@@ -10,11 +10,16 @@ import {
   createRawSqlClient,
   createWorkspace,
   enqueueJob,
+  listResourceIcons,
   schema,
   withWorkspace,
   type Database,
   type Sql,
 } from "@netrics/database";
+import {
+  IMAGE_QUOTA_DEFAULT_BYTES,
+  IMAGE_QUOTA_DEFAULT_COUNT,
+} from "@netrics/contracts";
 import { DEFAULT_DATA_POLICY } from "@netrics/domain";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -32,6 +37,7 @@ import {
   REPORTING_SCOPE,
 } from "../../../../packages/connectors/src/google-play/api.js";
 import { createCredentialKeyring } from "../credentials.js";
+import { fetchAndStoreIcons } from "../images/resource-icons.js";
 import { createDataService, type DataActor } from "../data/service.js";
 import { createConnectionService } from "../connections/service.js";
 import { createJobHandlers } from "../jobs/handlers.js";
@@ -71,6 +77,7 @@ let actor: DataActor,
   ratingsId: string,
   ratingModelId: string;
 let clockMs = TEST_NOW;
+let connector: Connector, lookup: LookupFunction;
 let service: ReturnType<typeof createDataService>;
 let connections: ReturnType<typeof createConnectionService>;
 const logs: string[] = [],
@@ -146,7 +153,7 @@ beforeAll(async () => {
   });
   const record = (context: Parameters<Connector["sync"]>[0]) =>
     credentialFields.push(Object.keys(context.credentials).sort());
-  const connector: Connector = {
+  connector = {
     manifest: original.manifest,
     check: (context, runtime) => {
       record(context);
@@ -230,7 +237,7 @@ beforeAll(async () => {
     new Map([["google", google]]),
   );
   const logger = capturingLogger(logs);
-  const lookup: LookupFunction = (_hostname, _options, callback) =>
+  lookup = (_hostname, _options, callback) =>
     callback(null, [{ address: "127.0.0.1", family: 4 }]);
   const oauthTokens = createOAuthTokenService({
     db: appDb,
@@ -673,6 +680,72 @@ describe("Google Play through OAuth, worker, datasets and models", () => {
         tx
           .update(schema.connections)
           .set({ disabledDatasets: [] })
+          .where(eq(schema.connections.id, connectionId)),
+      );
+    }
+  });
+  it("refreshes a stored icon without the store listing once store_ratings is off, with a cold cache (#1023)", async () => {
+    const config = {
+      reportBucket: TEST_BUCKET,
+      ratingStorefront: "DE",
+      ratingLanguage: "de",
+      resourceSelection: [ALPHA, BETA],
+    };
+    // The workspace uses ALPHA's icon, stored while the listing was on.
+    const stored = await fetchAndStoreIcons({
+      db: appDb,
+      quota: {
+        maxCount: IMAGE_QUOTA_DEFAULT_COUNT,
+        maxBytes: IMAGE_QUOTA_DEFAULT_BYTES,
+      },
+      workspaceId: actor.workspaceId,
+      connectionId,
+      connector,
+      run: (call) =>
+        call(
+          {
+            connectionId,
+            config,
+            credentials: { accessToken: "synthetic-access-token" },
+          },
+          { egress: { ...TEST_PROVIDER_EGRESS, lookup } },
+        ),
+      resources: [{ id: ALPHA, name: "Alpha Notes" }],
+      actorUserId: actor.callerId,
+      now: new Date(clockMs),
+    });
+    expect(stored.get(ALPHA)).toBeTruthy();
+    // Another listing country: no listing of it was read, the cache is cold.
+    await withWorkspace(appDb, { workspaceId: actor.workspaceId }, (tx) =>
+      tx
+        .update(schema.connections)
+        .set({
+          disabledDatasets: ["store_ratings"],
+          config: { ...config, ratingStorefront: "AT" },
+        })
+        .where(eq(schema.connections.id, connectionId)),
+    );
+    fake.calls.length = 0;
+    // A day later: the run refreshes the names and the stored icons.
+    clockMs += 25 * 60 * 60 * 1000;
+    try {
+      expect(await runJob("connection.sync")).toMatchObject({
+        status: "succeeded",
+      });
+      const hosts = fake.calls.map((call) => call.url.hostname);
+      expect(hosts.length).toBeGreaterThan(0);
+      expect(hosts).not.toContain("play.google.com");
+      const icons = await withWorkspace(
+        appDb,
+        { workspaceId: actor.workspaceId },
+        (tx) => listResourceIcons(tx, actor.workspaceId, connectionId),
+      );
+      expect(icons.map((icon) => icon.id)).toEqual([stored.get(ALPHA)!.id]);
+    } finally {
+      await withWorkspace(appDb, { workspaceId: actor.workspaceId }, (tx) =>
+        tx
+          .update(schema.connections)
+          .set({ disabledDatasets: [], config })
           .where(eq(schema.connections.id, connectionId)),
       );
     }
