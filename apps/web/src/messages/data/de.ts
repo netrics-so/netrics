@@ -150,6 +150,62 @@ export const dataDe: Catalog<typeof dataEn> = {
           "Die Felder von Version {version} konnten nicht geladen werden. Versuch es erneut oder wähle eine andere Version.",
         mapTables: "Felder in jeder Tabelle",
       },
+      /** Das Zeilen-Widget (#948, ADR 0032 §7). */
+      rows: {
+        legend: "Zeilen",
+        defaultTitle: "Zeilen",
+        sourceHelpTable:
+          "Zeigt die Zeilen der Tabelle. Wo die Tabelle keine Schlüssel hat oder zu viele zum Gruppieren, erscheinen gleiche Zeilen einmal.",
+        sourceHelpPrepared:
+          "Zeigt unterschiedliche Kombinationen der gewählten Spalten: Die Ausgabe einer Aufbereitung hat keine Schlüssel.",
+        sourceHelpModel:
+          "Zeigt unterschiedliche Kombinationen der gewählten Spalten, nicht einzelne Zeilen.",
+        columns: "Spalten",
+        columnsHelp:
+          "Bis zu 8 Spalten, in dieser Reihenfolge. Ein Bildschirm kürzt langen Text mit „…“.",
+        columnNumber: "Spalte {number}",
+        field: "Feld",
+        personalOption: "{name} (personenbezogen)",
+        missingField: "{name} (nicht in der Quelle)",
+        label: "Überschrift",
+        labelPlaceholder: "Wie das Feld: {name}",
+        moveUp: "Spalte {number} nach oben",
+        moveDown: "Spalte {number} nach unten",
+        remove: "Spalte {number} entfernen",
+        add: "Spalte hinzufügen",
+        sort: "Sortieren nach",
+        direction: "Reihenfolge",
+        ascending: "Aufsteigend",
+        descending: "Absteigend",
+        sortHelp: "Zeilen ohne Wert kommen zuletzt.",
+        limit: "Zeilen",
+        limitHelp:
+          "Höchstens {max}. Ein Bildschirm zeigt die Zeilen, die passen, und sagt, wie viele.",
+        filter: "Zeilenfilter",
+        addFilter: "Zeilenfilter hinzufügen",
+        removeFilter: "Zeilenfilter entfernen",
+        applyFilter: "Filter anwenden",
+        discardFilter: "Filteränderungen verwerfen",
+        personal: "Personenbezogene Felder",
+        personalShown:
+          "Nach deiner Bestätigung auf TVs und Kiosken sichtbar: {names}.",
+        personalPending:
+          "Erst nach deiner Bestätigung auf TVs und Kiosken sichtbar: {names}.",
+        personalUnknown:
+          "Spalten eines Modells können als personenbezogen eingestufte Felder lesen. Bestätige, um sie auf Bildschirmen zu zeigen.",
+        personalAllow: "Personenbezogene Felder erlauben …",
+        personalTitle: "Personenbezogene Felder auf Bildschirmen zeigen?",
+        personalText:
+          "{list} {count, plural, one {ist als personenbezogen eingestuft} other {sind als personenbezogen eingestuft}}. Jeder TV und Kiosk, der dieses Dashboard zeigt, zeigt {count, plural, one {es} other {sie}} allen im Raum. Bestätige nur, wenn das für die Betroffenen in Ordnung ist.",
+        personalTextUnknown:
+          "Die Spalten dieses Modells können als personenbezogen eingestufte Felder lesen. Jeder TV und Kiosk, der dieses Dashboard zeigt, zeigt sie allen im Raum. Bestätige nur, wenn das für die Betroffenen in Ordnung ist.",
+        personalConfirm: "Auf Bildschirmen zeigen",
+        personalCancel: "Abbrechen",
+        distinct: "Unterschiedliche Kombinationen",
+        empty: "Keine passenden Zeilen.",
+        shownRows: "{shown} von {total} Zeilen",
+        shownCombinations: "{shown} von {total} Kombinationen",
+      },
       filterProblem:
         "{name}: Ordne den Filter {filter} diesem Modell zu oder begründe, warum er hier nicht gilt.",
       slideScopeConflict:

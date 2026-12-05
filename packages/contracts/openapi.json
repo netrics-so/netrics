@@ -46517,6 +46517,15 @@
                                 },
                                 "format": {
                                   "$ref": "#/components/schemas/FieldFormat"
+                                },
+                                "classification": {
+                                  "description": "How the dataset schema classifies the field (ADR 0026 section 1). A rows widget shows a \"personal\" field on screens only after the Studio's explicit confirmation (ADR 0032 section 7).",
+                                  "type": "string",
+                                  "enum": [
+                                    "public",
+                                    "internal",
+                                    "personal"
+                                  ]
                                 }
                               },
                               "required": [
@@ -46936,6 +46945,15 @@
                           },
                           "format": {
                             "$ref": "#/components/schemas/FieldFormat"
+                          },
+                          "classification": {
+                            "description": "How the dataset schema classifies the field (ADR 0026 section 1). A rows widget shows a \"personal\" field on screens only after the Studio's explicit confirmation (ADR 0032 section 7).",
+                            "type": "string",
+                            "enum": [
+                              "public",
+                              "internal",
+                              "personal"
+                            ]
                           }
                         },
                         "required": [
@@ -52968,6 +52986,15 @@
                                 },
                                 "format": {
                                   "$ref": "#/components/schemas/FieldFormat"
+                                },
+                                "classification": {
+                                  "description": "How the dataset schema classifies the field (ADR 0026 section 1). A rows widget shows a \"personal\" field on screens only after the Studio's explicit confirmation (ADR 0032 section 7).",
+                                  "type": "string",
+                                  "enum": [
+                                    "public",
+                                    "internal",
+                                    "personal"
+                                  ]
                                 }
                               },
                               "required": [
@@ -66622,6 +66649,15 @@
                                 },
                                 "format": {
                                   "$ref": "#/components/schemas/FieldFormat"
+                                },
+                                "classification": {
+                                  "description": "How the dataset schema classifies the field (ADR 0026 section 1). A rows widget shows a \"personal\" field on screens only after the Studio's explicit confirmation (ADR 0032 section 7).",
+                                  "type": "string",
+                                  "enum": [
+                                    "public",
+                                    "internal",
+                                    "personal"
+                                  ]
                                 }
                               },
                               "required": [
@@ -67004,6 +67040,15 @@
                                   },
                                   "format": {
                                     "$ref": "#/components/schemas/FieldFormat"
+                                  },
+                                  "classification": {
+                                    "description": "How the dataset schema classifies the field (ADR 0026 section 1). A rows widget shows a \"personal\" field on screens only after the Studio's explicit confirmation (ADR 0032 section 7).",
+                                    "type": "string",
+                                    "enum": [
+                                      "public",
+                                      "internal",
+                                      "personal"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -69728,6 +69773,15 @@
                                 },
                                 "format": {
                                   "$ref": "#/components/schemas/FieldFormat"
+                                },
+                                "classification": {
+                                  "description": "How the dataset schema classifies the field (ADR 0026 section 1). A rows widget shows a \"personal\" field on screens only after the Studio's explicit confirmation (ADR 0032 section 7).",
+                                  "type": "string",
+                                  "enum": [
+                                    "public",
+                                    "internal",
+                                    "personal"
+                                  ]
                                 }
                               },
                               "required": [
@@ -70110,6 +70164,15 @@
                                   },
                                   "format": {
                                     "$ref": "#/components/schemas/FieldFormat"
+                                  },
+                                  "classification": {
+                                    "description": "How the dataset schema classifies the field (ADR 0026 section 1). A rows widget shows a \"personal\" field on screens only after the Studio's explicit confirmation (ADR 0032 section 7).",
+                                    "type": "string",
+                                    "enum": [
+                                      "public",
+                                      "internal",
+                                      "personal"
+                                    ]
                                   }
                                 },
                                 "required": [

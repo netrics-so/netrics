@@ -11,6 +11,7 @@ import type { NewWidget } from "./studio-document";
 import { pickableMetrics } from "./format-metric";
 import { webTranslator } from "./i18n/catalogs";
 import { itemsBindingFor, itemsModels } from "./studio-items";
+import { rowsBindingForModel, rowsBindingForTable } from "./studio-rows";
 import { stateBindingFor, stateModels } from "./studio-state";
 import { tableBindingFor, type BindableTable } from "./studio-tables";
 import { needsCurrency } from "./tile-currency";
@@ -127,10 +128,32 @@ export function newWidget(
         },
       };
     }
-    case "rows":
-      // The rows widget's Studio editor follows (#948, slice R2); the add
-      // menu does not offer it yet.
-      return { reason: t("noModels") };
+    case "rows": {
+      // The rows of a table (#948), with the filter mappings an exact match
+      // proposes; else the distinct combinations of a model's dimensions.
+      const onTable = (input.tables ?? [])
+        .filter((table) => !table.rowLimitExceeded)
+        .map((table) =>
+          rowsBindingForTable(table, input.filters ?? [], input.models ?? []),
+        )
+        .find((made) => made !== null);
+      const binding =
+        onTable?.binding ??
+        (input.models ?? [])
+          .map((model) =>
+            rowsBindingForModel(model, input.tables ?? [], input.models ?? []),
+          )
+          .find((made) => made !== null);
+      if (!binding) return { reason: t("noModels") };
+      return {
+        widget: { type, title: null, binding, options: {} },
+        ...(onTable?.filters.some(
+          (filter, index) => filter !== input.filters?.[index],
+        )
+          ? { filters: onTable.filters }
+          : {}),
+      };
+    }
     case "state": {
       const binding = stateModels(input.models ?? [])
         .map((model) => stateBindingFor(model, input.filters))

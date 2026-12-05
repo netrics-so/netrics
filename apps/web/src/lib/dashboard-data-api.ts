@@ -5,6 +5,7 @@ import {
   dashboardDataResponseSchema,
   dashboardProductAppsResponseSchema,
   type ItemsWidgetOptions,
+  type RowsWidgetOptions,
   type StateWidgetOptions,
   type MetricPeriod,
   type ProjectFilterQuery,
@@ -17,6 +18,7 @@ import type {
   DashboardFilterValue,
   ItemsWidgetBinding,
   MeasureWidgetBinding,
+  RowsWidgetBinding,
   SlideFilterScope,
   StateWidgetBinding,
 } from "@netrics/domain";
@@ -75,6 +77,13 @@ export const previewDashboardMeasures = (
     options: StateWidgetOptions;
     scope?: SlideFilterScope;
   }> = [],
+  /** Rows widgets (#948). */
+  rows: Array<{
+    id: string;
+    binding: RowsWidgetBinding;
+    options: RowsWidgetOptions;
+    scope?: SlideFilterScope;
+  }> = [],
 ) =>
   browserSend(
     dashboardDataResponseSchema,
@@ -86,6 +95,7 @@ export const previewDashboardMeasures = (
       widgets,
       ...(items.length ? { items } : {}),
       ...(states.length ? { states } : {}),
+      ...(rows.length ? { rows } : {}),
     },
   );
 

@@ -408,6 +408,8 @@ export function convertWidget(
     reviewConnectionIds?: readonly string[];
     /** The dashboard's shared filters (a latest-items widget's title). */
     filters?: readonly import("@netrics/domain").DashboardDataFilter[];
+    /** Tables a measure or rows widget can read without a model (#948). */
+    tables?: readonly import("./studio-tables").BindableTable[];
   },
 ): { widget: WidgetFields } | { reason: string } {
   const made = newWidget(to, context);
