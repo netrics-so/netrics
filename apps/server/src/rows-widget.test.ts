@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   dashboardDataResponseSchema,
@@ -692,6 +693,66 @@ describe("rows widget (#948)", () => {
     ).slides[0]!.widgets[0]!;
     expect(column(widget.data, "team")).toEqual(["blue", "blue", "blue"]);
     expect(widget.data.totalRows).toBe(3);
+  });
+
+  it("serves the payload the netrics TV fixture records", async () => {
+    // NetricsKit decodes and draws this widget (RowsWidgetTests, #948 R3);
+    // `pnpm fixtures:tv` rewrites the file when the payload changes on
+    // purpose. The query is the one netrics TV sends.
+    const saved = await f.call("POST", "/dashboards", {
+      name: "Rows on TV",
+      slides: [
+        {
+          widgets: [
+            {
+              type: "rows",
+              x: 0,
+              y: 0,
+              w: 6,
+              h: 4,
+              title: "People",
+              binding: {
+                source: { table: { ref: peopleId } },
+                columns: [
+                  { id: "name", label: "Name" },
+                  { id: "amount", format: { kind: "currency" } },
+                  { id: "note" },
+                ],
+                sort: { columnId: "amount", direction: "desc" },
+                limit: 2,
+              },
+            },
+          ],
+        },
+      ],
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const id = dashboardResponseSchema.parse(saved.json()).dashboard.id;
+    const tv = await f.pairScreen(id);
+    const response = await f.app.inject({
+      method: "GET",
+      url: "/v1/device/dashboard?schema=3&features=measure_split,items,state,rows",
+      headers: { authorization: `Bearer ${tv.token}` },
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    const body = deviceDashboardV3ResponseSchema.parse(response.json());
+    // Ids and times change on every run: the widget alone, with a fixed id
+    // and without its freshness (decoded by its own tests).
+    const { freshness: _freshness, ...data } = (
+      body.slides[0]!.widgets[0] as { data: Record<string, unknown> }
+    ).data;
+    const widget = {
+      ...body.slides[0]!.widgets[0]!,
+      id: "00000000-0000-4000-8000-000000000948",
+      data,
+    };
+    const file = new URL(
+      "../../netrics-tv/fixtures/rows-widget-device.json",
+      import.meta.url,
+    );
+    const text = `${JSON.stringify(widget, null, 2)}\n`;
+    if (process.env.UPDATE_TV_FIXTURES) writeFileSync(file, text);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(widget);
   });
 
   it("shows a failed refresh as its error state", async () => {

@@ -26,6 +26,11 @@ enum StudioVectors {
     static func cases(_ key: String) -> [[String: Any]] {
         root[key] as! [[String: Any]]
     }
+
+    /** Cases a pending slice adds (the rows widget, #948 R2): none until the vectors carry them. */
+    static func pendingCases(_ key: String) -> [[String: Any]] {
+        (root[key] as? [[String: Any]]) ?? []
+    }
 }
 
 private func double(_ any: Any?) -> Double { (any as! NSNumber).doubleValue }
@@ -72,8 +77,13 @@ private func weight(_ any: Any?) -> StudioFontWeight {
 
     @Test func minimumWidgetSizes() {
         let sizes = StudioVectors.root["minimumWidgetSizes"] as! [String: [String: Any]]
-        #expect(sizes.count == StudioWidgetType.allCases.count)
-        for type in StudioWidgetType.allCases {
+        // The rows widget (#948) joins the vectors with the domain's layout
+        // function (R2); until then its size is checked on its own.
+        let pending: Set<StudioWidgetType> = sizes["rows"] == nil ? [.rows] : []
+        #expect(sizes.count == StudioWidgetType.allCases.count - pending.count)
+        #expect(Set(sizes.keys) == Set(StudioWidgetType.allCases.filter { !pending.contains($0) }.map(\.rawValue)))
+        #expect(StudioLayout.minimumSize(.rows) == (4, 3))
+        for type in StudioWidgetType.allCases where !pending.contains(type) {
             let expected = sizes[type.rawValue]!
             #expect(StudioLayout.minimumSize(type).w == int(expected["w"]))
             #expect(StudioLayout.minimumSize(type).h == int(expected["h"]))
@@ -337,6 +347,46 @@ private func weight(_ any: Any?) -> StudioFontWeight {
             #expect(fit.shown == int(c["shown"]), "\(c)")
             #expect(fit.rowsLine == c["rowsLine"] as? String, "\(c)")
             #expect(fit.columnWidths == nil, "\(c)")
+        }
+    }
+
+    /// The rows widget's layout (#948): run once the vectors carry it (R2
+    /// adds `rowsLayouts` and the rest with `pnpm vectors:studio`).
+    @Test func rowsLayouts() {
+        for c in StudioVectors.pendingCases("rowsLayouts") {
+            let layout = StudioLayout.rowsWidgetLayout(
+                label: c["label"] as! String, width: double(c["width"]), height: double(c["height"]),
+                fontScale: double(c["fontScale"]), footer: (c["footer"] as! [Any]).map { $0 as? String })
+            let expected = c["layout"] as! [String: Any]
+            #expect(layout.titleLines == int(expected["titleLines"]), "\(c)")
+            #expect(close(layout.rowPitch, double(expected["rowPitch"])), "\(c)")
+            #expect(close(layout.fixedHeight, double(expected["fixedHeight"])), "\(c)")
+            #expect(layout.rowCapacity == int(expected["rowCapacity"]), "\(c)")
+        }
+        for c in StudioVectors.pendingCases("rowsRowsShown") {
+            let fit = StudioLayout.rowsWidgetRowsShown(
+                label: c["label"] as! String, width: double(c["width"]), height: double(c["height"]),
+                fontScale: double(c["fontScale"]), rows: int(c["rows"]), total: int(c["total"]),
+                footer: (c["footer"] as! [Any]).map { $0 as? String }, pixel: double(c["pixel"]),
+                font: StudioLayout.MeasureFont(rawValue: c["font"] as! String)!,
+                rowsLine: { "Showing \($0) of \($1) rows." })
+            #expect(fit.shown == int(c["shown"]), "\(c)")
+            #expect(fit.rowsLine == c["rowsLine"] as? String, "\(c)")
+        }
+        for c in StudioVectors.pendingCases("rowsColumnWidths") {
+            let columns = (c["columns"] as! [[String: Any]]).map {
+                StudioLayout.RowsLayoutColumn(
+                    head: $0["head"] as! String, numeric: bool($0["numeric"]), cells: $0["cells"] as? [String])
+            }
+            let widths = StudioLayout.rowsWidgetColumnWidths(
+                width: double(c["width"]), columns: columns, fontScale: double(c["fontScale"]),
+                pixel: double(c["pixel"]), font: StudioLayout.MeasureFont(rawValue: c["font"] as! String)!)
+            let expected = (c["widths"] as! [Any]).map { double($0) }
+            #expect(widths.count == expected.count, "\(c)")
+            for (width, value) in zip(widths, expected) { #expect(close(width, value), "\(c)") }
+        }
+        for c in StudioVectors.pendingCases("rowsNumeric") {
+            #expect(StudioLayout.rowsColumnNumeric(c["type"] as! String) == bool(c["numeric"]), "\(c)")
         }
     }
 

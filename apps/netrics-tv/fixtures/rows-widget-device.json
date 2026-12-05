@@ -1,0 +1,86 @@
+{
+  "type": "rows",
+  "id": "00000000-0000-4000-8000-000000000948",
+  "x": 0,
+  "y": 0,
+  "w": 6,
+  "h": 4,
+  "min": {
+    "w": 4,
+    "h": 3
+  },
+  "label": "People",
+  "options": {},
+  "data": {
+    "status": "ok",
+    "sourceHealth": [],
+    "columns": [
+      {
+        "id": "name",
+        "name": "Name",
+        "type": "string",
+        "format": null
+      },
+      {
+        "id": "amount",
+        "name": "amount",
+        "type": "decimal",
+        "format": {
+          "kind": "currency"
+        }
+      },
+      {
+        "id": "note",
+        "name": "note",
+        "type": "string",
+        "format": null
+      }
+    ],
+    "rows": [
+      {
+        "cells": {
+          "name": {
+            "value": "Ada",
+            "type": "string",
+            "status": "ok"
+          },
+          "amount": {
+            "value": "12.50",
+            "type": "decimal",
+            "unit": "currency",
+            "currency": "EUR",
+            "status": "ok"
+          },
+          "note": {
+            "value": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn…",
+            "type": "string",
+            "status": "ok"
+          }
+        }
+      },
+      {
+        "cells": {
+          "name": {
+            "value": "Bob",
+            "type": "string",
+            "status": "ok"
+          },
+          "amount": {
+            "value": "7.00",
+            "type": "decimal",
+            "unit": "currency",
+            "currency": "USD",
+            "status": "ok"
+          },
+          "note": {
+            "value": null,
+            "type": "string",
+            "status": "missing"
+          }
+        }
+      }
+    ],
+    "totalRows": 3,
+    "distinct": false
+  }
+}
