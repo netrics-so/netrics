@@ -15,6 +15,16 @@ export const apiErrorsEn = {
     state_changed_dimension_invalid: "Pick a date or time field.",
     state_rolled_back_dimension_invalid: "Pick a yes/no field.",
     state_dimensions_not_distinct: "Pick a different field for each part.",
+    // A rows widget's binding (#948).
+    rows_personal_field_unconfirmed:
+      "This widget shows personal fields. Confirm them in its settings (Personal fields) to show them on screens.",
+    rows_columns_invalid: "Choose 1 to 8 different columns.",
+    rows_sort_invalid: "Sort by one of the widget's columns.",
+    rows_limit_invalid: "Show between 1 and 50 rows.",
+    rows_count_dataset_ambiguous:
+      "These columns come from several tables of the model that are not related in one way. Choose columns of one table and the tables it relates to.",
+    rows_column_invalid:
+      "A JSON field cannot be a column. Choose another field.",
     store_mapping_duplicate: "Each app can belong to only one linked product.",
     store_scope_invalid: "Choose an app from one of the selected connections.",
     store_links_stale:

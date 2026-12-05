@@ -68,6 +68,7 @@ public enum KitText: String, Sendable, CaseIterable {
     case itemsOne, itemsOther, latestItems
     case stateUp, stateDown, stateFailed, stateBuilding, stateSleeping, stateUnknown, stateRolledBack, stateChanged
     case stateLabel, stateEmpty
+    case rowsLabel, rowsEmpty, rowsShown, rowsShownDistinct, rowsDistinct, rowsOne, rowsOther, rowsSourceProblems
     case stateSummaryAllUp, stateSummaryWorst, stateStale
     case stateLowerUp, stateLowerDown, stateLowerFailed, stateLowerBuilding, stateLowerSleeping, stateLowerUnknown
     case stateLowerRolledBack
@@ -180,6 +181,14 @@ public enum KitStrings {
         .stateChanged: "Changed %@",
         .stateLabel: "Status",
         .stateEmpty: "No items yet",
+        .rowsLabel: "Rows",
+        .rowsEmpty: "No rows match.",
+        .rowsShown: "%d of %d rows",
+        .rowsShownDistinct: "%d of %d combinations",
+        .rowsDistinct: "Distinct combinations",
+        .rowsOne: "%d row",
+        .rowsOther: "%d rows",
+        .rowsSourceProblems: "%d sources have problems",
         .stateSummaryAllUp: "All %d up",
         .stateSummaryWorst: "%d of %d %@",
         .stateStale: "Last known state, may be out of date",
@@ -361,6 +370,14 @@ public enum KitStrings {
         .stateChanged: "Geändert %@",
         .stateLabel: "Status",
         .stateEmpty: "Noch keine Einträge",
+        .rowsLabel: "Zeilen",
+        .rowsEmpty: "Keine passenden Zeilen.",
+        .rowsShown: "%d von %d Zeilen",
+        .rowsShownDistinct: "%d von %d Kombinationen",
+        .rowsDistinct: "Unterschiedliche Kombinationen",
+        .rowsOne: "%d Zeile",
+        .rowsOther: "%d Zeilen",
+        .rowsSourceProblems: "%d Quellen haben Probleme",
         .stateSummaryAllUp: "Alle %d online",
         .stateSummaryWorst: "%d von %d %@",
         .stateStale: "Letzter bekannter Status, evtl. veraltet",

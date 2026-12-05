@@ -1,0 +1,699 @@
+import { expect, test, type Page } from "@playwright/test";
+import postgres from "postgres";
+
+import { commonDe } from "../apps/web/src/messages/common/de.ts";
+import { commonEn } from "../apps/web/src/messages/common/en.ts";
+import { dataDe } from "../apps/web/src/messages/data/de.ts";
+import { dataEn } from "../apps/web/src/messages/data/en.ts";
+import { screenDe } from "../apps/web/src/messages/screen/de.ts";
+import { screenEn } from "../apps/web/src/messages/screen/en.ts";
+import { studioDe } from "../apps/web/src/messages/studio/de.ts";
+import { studioEn } from "../apps/web/src/messages/studio/en.ts";
+import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
+import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
+import { fill, type Locale } from "./support/labels.ts";
+import { ORIGIN } from "./support/origin.ts";
+import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+import { ownerUrl } from "./support/store-template.ts";
+import { becomeViewer } from "./support/viewer.ts";
+
+const catalogs = (locale: Locale) => {
+  const de = locale === "de";
+  const studio = (de ? studioDe : studioEn)
+    .studio as (typeof studioEn)["studio"];
+  const data = (de ? dataDe : dataEn).data as (typeof dataEn)["data"];
+  return {
+    addType: studio.addMenu.addType,
+    rows: data.dashboard.rows,
+    numberFormats: data.dashboard.numberFormats,
+    source: data.dashboard.table.source,
+    applyBeforeSave: data.dashboard.applyBeforeSave,
+    builder: data.builder,
+    fieldFormat: data.fieldFormat,
+    save: ((de ? commonDe : commonEn).common as (typeof commonEn)["common"])
+      .save,
+    kiosk: ((de ? screenDe : screenEn).screen as (typeof screenEn)["screen"])
+      .kiosk,
+    approval: (
+      (de ? workspaceDe : workspaceEn)
+        .deviceApproval as (typeof workspaceEn)["deviceApproval"]
+    ).connect,
+  };
+};
+
+/** "Add {type, select, … rows {rows} …}" for the rows type. */
+const addRowsLabel = (message: string) =>
+  message
+    .replace(
+      /\{type, select,.*\}\}/,
+      (select) => /rows \{([^}]*)\}/.exec(select)![1]!,
+    )
+    .trim();
+
+/** A table's cells, row by row, as the widget shows them. */
+const cells = (page: Page, root = page.locator(".sw-rows").first()) =>
+  root
+    .locator("tbody tr")
+    .evaluateAll((rows) =>
+      rows.map((row) =>
+        [...row.querySelectorAll("td")].map((cell) => cell.textContent),
+      ),
+    );
+
+/**
+ * The rows widget end to end (#948, R2): added in the Studio on a manual
+ * table, its columns chosen (a personal one only after the explicit
+ * confirmation, which names it), sorted, limited and saved; shown on the
+ * dashboard page, on a paired browser screen (the kiosk asks with
+ * `features=rows`), and to a viewer through the saved dashboard's route.
+ *
+ * Pairing is limited per IP (PAIRING_RATE_LIMIT, shared by every journey):
+ * this journey removes its pairing row once the screen is paired.
+ */
+test("a rows widget is added, configured, saved and shown everywhere", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = catalogs(locale);
+  page.on("dialog", (dialog) => {
+    throw new Error(`native dialog: ${dialog.message()}`);
+  });
+  const { workspaceId } = await startWorkspace(page, locale);
+  const ws = `/v1/workspaces/${workspaceId}`;
+  const datasetId = await seedReferenceTable(page, workspaceId, {
+    name: "Customers",
+    key: "customers",
+    keyFields: ["id"],
+    fields: [
+      { id: "id", name: "ID", type: "string", nullable: false },
+      { id: "name", name: "Name", type: "string", nullable: false },
+      {
+        id: "email",
+        name: "Email",
+        type: "string",
+        nullable: true,
+        classification: "personal",
+        retentionDays: 90,
+      },
+      {
+        id: "amount",
+        name: "Amount",
+        type: "decimal",
+        nullable: false,
+        unit: "currency",
+        currencyField: "cur",
+      },
+      { id: "cur", name: "Currency", type: "string", nullable: false },
+    ],
+    rows: [
+      {
+        id: "c1",
+        name: "Ada",
+        email: "ada.lovelace.of.the.analytical.engine@example-company.com",
+        amount: "12.50",
+        cur: "EUR",
+      },
+      {
+        id: "c2",
+        name: "Bob",
+        email: "bob@example.com",
+        amount: "7.00",
+        cur: "USD",
+      },
+      {
+        id: "c3",
+        name: "Cleo",
+        email: "cleo.patra.of.the.nile.delta.archive@example-company.com",
+        amount: "30.00",
+        cur: "EUR",
+      },
+    ],
+  });
+  // A table of personal fields only: switching to it asks first.
+  await seedReferenceTable(page, workspaceId, {
+    name: "Contacts",
+    key: "contacts",
+    fields: [
+      {
+        id: "phone",
+        name: "Phone",
+        type: "string",
+        nullable: false,
+        classification: "personal",
+        retentionDays: 90,
+      },
+    ],
+    rows: [{ phone: "+49 30 1234" }],
+  });
+  const created = await page.request.post(`${ws}/dashboards`, {
+    headers: { origin: ORIGIN },
+    data: { name: "Customers board", slides: [{ widgets: [] }] },
+  });
+  expect(created.status(), await created.text()).toBe(200);
+  const dashboardId = ((await created.json()) as { dashboard: { id: string } })
+    .dashboard.id;
+
+  // ── Studio: add on the table, columns, a personal one, sort, limit ────
+  await page.goto(
+    `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
+  );
+  await page
+    .getByRole("button", { name: addRowsLabel(fill(t.addType, {})) })
+    .click();
+  const fields = page.locator(".rows-fields");
+  await expect(fields).toBeVisible();
+  const canvas = page.locator(".sw-rows").first();
+  // The first three fields that are not personal; the email is left out.
+  await expect(canvas.locator("thead th")).toHaveText(["ID", "Name", "Amount"]);
+  await expect(canvas.locator("tbody tr")).toHaveCount(3);
+  const column = (number: number) =>
+    fields.getByRole("group", {
+      name: fill(t.rows.columnNumber, { number }),
+      exact: true,
+    });
+  const fieldOf = (number: number) =>
+    column(number).getByRole("combobox", { name: t.rows.field, exact: true });
+  // The personal field is marked, and asks before it is shown.
+  const personalLabel = fill(t.rows.personalOption, { name: "Email" });
+  const dialog = page.getByRole("dialog", { name: t.rows.personalTitle });
+  await fieldOf(1).selectOption({ label: personalLabel });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("Email");
+  await dialog.getByRole("button", { name: t.rows.personalCancel }).click();
+  await expect(dialog).toBeHidden();
+  await expect(fieldOf(1)).toHaveValue("id");
+  await expect(canvas.locator("thead th")).toHaveText(["ID", "Name", "Amount"]);
+  await fieldOf(1).selectOption({ label: personalLabel });
+  await dialog.getByRole("button", { name: t.rows.personalConfirm }).click();
+  await expect(canvas.locator("thead th")).toHaveText([
+    "Email",
+    "Name",
+    "Amount",
+  ]);
+  await expect(
+    fields.getByText(fill(t.rows.personalShown, { names: "Email" })),
+  ).toBeVisible();
+  // A heading of its own, and the name first.
+  await column(2)
+    .getByRole("textbox", { name: t.rows.label, exact: true })
+    .fill("Customer");
+  await column(2)
+    .getByRole("button", { name: fill(t.rows.moveUp, { number: 2 }) })
+    .click();
+  await expect(canvas.locator("thead th")).toHaveText([
+    "Customer",
+    "Email",
+    "Amount",
+  ]);
+  // A row filter being written, then another source asked for: cancelling
+  // its confirmation keeps the source and the pending filter (#948 review).
+  await fields
+    .getByRole("button", { name: t.rows.addFilter, exact: true })
+    .click();
+  const condition = fields.getByRole("group", {
+    name: fill(t.builder.condition, { number: 1 }),
+  });
+  await condition
+    .getByRole("combobox", { name: t.builder.column, exact: true })
+    .selectOption({ label: "Name" });
+  const pending = fields.getByText(t.applyBeforeSave, { exact: true });
+  await expect(pending).toBeVisible();
+  const sourcePicker = fields.getByRole("combobox", {
+    name: t.source,
+    exact: true,
+  });
+  const customersSource = await sourcePicker.inputValue();
+  await sourcePicker.selectOption({ label: "Contacts" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("Phone");
+  await dialog.getByRole("button", { name: t.rows.personalCancel }).click();
+  await expect(dialog).toBeHidden();
+  await expect(sourcePicker).toHaveValue(customersSource);
+  await expect(pending).toBeVisible();
+  await expect(
+    condition.getByRole("combobox", { name: t.builder.column, exact: true }),
+  ).toHaveValue("name");
+  await expect(canvas.locator("thead th")).toHaveText([
+    "Customer",
+    "Email",
+    "Amount",
+  ]);
+  await fields
+    .getByRole("button", { name: t.rows.discardFilter, exact: true })
+    .click();
+  await expect(pending).toBeHidden();
+  // The largest amounts first, two of them.
+  await fields
+    .getByRole("combobox", { name: t.rows.sort, exact: true })
+    .selectOption({ label: "Amount" });
+  await fields
+    .getByRole("combobox", { name: t.rows.direction, exact: true })
+    .selectOption({ label: t.rows.descending });
+  await fields
+    .getByRole("spinbutton", { name: t.rows.limit, exact: true })
+    .fill("2");
+  await expect(canvas.locator("tbody tr")).toHaveCount(2);
+  const top = await cells(page);
+  expect(top.map((row) => row[0])).toEqual(["Cleo", "Ada"]);
+  // Amounts in their own currency, end-aligned.
+  expect(top[0]![2]).toMatch(/30[.,]00/);
+  expect(top[0]![2]).toContain("EUR");
+  await expect(canvas.locator("tbody td.sw-rows-number")).toHaveCount(2);
+  await expect(canvas).toContainText(
+    fill(t.rows.shownRows, { shown: 2, total: 3 }),
+  );
+  // The amount's own format (#959): a whole number.
+  const formats = fields.locator(".measure-formats");
+  await formats.getByText(t.numberFormats, { exact: true }).click();
+  await formats
+    .getByRole("combobox", { name: "Amount", exact: true })
+    .selectOption({ label: t.fieldFormat.kinds.number });
+  await formats
+    .getByRole("combobox", { name: t.fieldFormat.decimals, exact: true })
+    .selectOption("0");
+  await expect(
+    canvas.locator("tbody tr").first().locator("td").nth(2),
+  ).toHaveText("30");
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().includes(`/dashboards/${dashboardId}`) &&
+      response.request().method() === "PUT",
+  );
+  await page.getByRole("button", { name: t.save, exact: true }).click();
+  expect((await saved).status()).toBe(200);
+  const stored = (
+    (await (
+      await page.request.get(`${ws}/dashboards/${dashboardId}`)
+    ).json()) as {
+      dashboard: {
+        slides: Array<{ widgets: Array<{ type: string; binding: unknown }> }>;
+      };
+    }
+  ).dashboard.slides[0]!.widgets[0]!;
+  expect(stored.type).toBe("rows");
+  expect(stored.binding).toMatchObject({
+    source: { table: { ref: datasetId } },
+    columns: [
+      { id: "name", label: "Customer" },
+      { id: "email" },
+      { id: "amount", format: { kind: "number", decimals: 0 } },
+    ],
+    sort: { columnId: "amount", direction: "desc" },
+    limit: 2,
+    personalFields: ["email"],
+  });
+
+  // ── The dashboard page ─────────────────────────────────────────────────
+  await page.goto(`/workspaces/${workspaceId}/dashboards/${dashboardId}`);
+  await expect(page.locator(".sw-rows tbody tr")).toHaveCount(2);
+  expect((await cells(page)).map((row) => row[1])).toEqual([
+    "cleo.patra.of.the.nile.delta.archive@example-company.com",
+    "ada.lovelace.of.the.analytical.engine@example-company.com",
+  ]);
+
+  // ── A paired browser screen ────────────────────────────────────────────
+  const kioskContext = await browser.newContext({
+    locale: locale === "de" ? "de-DE" : "en-US",
+    viewport: { width: 1920, height: 1080 },
+  });
+  try {
+    const kiosk = await kioskContext.newPage();
+    const asked = kiosk.waitForResponse(
+      (response) =>
+        response.url().includes("/v1/device/dashboard?") &&
+        response.status() === 200,
+    );
+    await kiosk.goto("/kiosk");
+    const code = (await kiosk
+      .getByLabel(t.kiosk.pairingCode)
+      .textContent())!.trim();
+    await page.goto(`/devices/approve?code=${encodeURIComponent(code)}`);
+    await page.locator("#pairing-dashboard").selectOption(dashboardId);
+    await page.locator("#pairing-name").fill("Customers");
+    await page.getByRole("button", { name: t.approval }).click();
+    await expect(page.getByText("Customers").first()).toBeVisible();
+    const served = await asked;
+    expect(served.url()).toContain("features=measure_split,items,state,rows");
+    const screen = kiosk.locator(".sw-rows").first();
+    await expect(screen.locator("tbody tr")).toHaveCount(2);
+    await expect(screen.locator("thead th")).toHaveText([
+      "Customer",
+      "Email",
+      "Amount",
+    ]);
+    expect((await cells(kiosk, screen)).map((row) => row[0])).toEqual([
+      "Cleo",
+      "Ada",
+    ]);
+  } finally {
+    await kioskContext.close();
+    // Give back the pairing (PAIRING_RATE_LIMIT is per IP, shared).
+    const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+    try {
+      await sql`delete from device_pairings
+        where workspace_id = ${workspaceId}`;
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
+  // ── A viewer reads it through the saved dashboard's route ─────────────
+  await becomeViewer(workspaceId);
+  const read = page.waitForResponse(
+    (response) =>
+      response.url().includes(`/dashboards/${dashboardId}/data`) &&
+      response.request().method() === "POST",
+  );
+  await page.goto(`/workspaces/${workspaceId}/dashboards/${dashboardId}`);
+  expect((await read).status()).toBe(200);
+  await expect(page.locator(".sw-rows tbody tr")).toHaveCount(2);
+  expect((await cells(page)).map((row) => row[0])).toEqual(["Cleo", "Ada"]);
+
+  // ── The scroll view on a phone: the table scrolls sideways ────────────
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/workspaces/${workspaceId}/dashboards/${dashboardId}`);
+  await page
+    .getByRole("button", {
+      name: locale === "de" ? "Scroll-Ansicht" : "Scroll view",
+      exact: true,
+    })
+    .click();
+  const wrapper = page.locator(".scroll-item .sw-rows-scroll");
+  await expect(wrapper.locator("tbody tr")).toHaveCount(2);
+  // Long addresses make the table wider than the phone: the card stays
+  // inside the screen, and its table scrolls sideways, nothing cut.
+  const drawn = await wrapper.evaluate((element) => ({
+    overflow: getComputedStyle(element).overflowX,
+    scrollable: element.scrollWidth > element.clientWidth + 1,
+    right: element.getBoundingClientRect().right,
+    cut: [...element.querySelectorAll("td, th")].filter(
+      (cell) => cell.scrollWidth > cell.clientWidth + 1,
+    ).length,
+  }));
+  expect(drawn.overflow).toBe("auto");
+  expect(drawn.scrollable).toBe(true);
+  expect(drawn.right).toBeLessThanOrEqual(390);
+  expect(drawn.cut).toBe(0);
+  // The amounts lie beyond the right edge until scrolled to.
+  const amount = wrapper.locator("tbody tr").first().locator("td").last();
+  const visible = () =>
+    amount.evaluate((cell) => {
+      const box = cell.getBoundingClientRect();
+      const frame = cell.closest(".sw-rows-scroll")!.getBoundingClientRect();
+      return box.left >= frame.left - 1 && box.right <= frame.right + 1;
+    });
+  expect(await visible()).toBe(false);
+  await wrapper.evaluate((element) => {
+    element.scrollLeft = element.scrollWidth;
+  });
+  expect(await visible()).toBe(true);
+});
+
+/**
+ * A column whose field became personal after its preparation was
+ * published (#948, last review of #1021): the Studio cannot see it in the
+ * catalogue, so adding the column asks the server, and the confirmation
+ * names it, though another column was confirmed before.
+ */
+test("a column personal only upstream is confirmed before it is added", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = catalogs(locale);
+  page.on("dialog", (dialog) => {
+    throw new Error(`native dialog: ${dialog.message()}`);
+  });
+  const { workspaceId } = await startWorkspace(page, locale);
+  const ws = `/v1/workspaces/${workspaceId}`;
+  const headers = { origin: ORIGIN };
+  const field = (id: string, personal = false) => ({
+    id,
+    name: id === "id" ? "ID" : id === "name" ? "Name" : "Email",
+    type: "string",
+    nullable: id !== "id",
+    classification: personal ? "personal" : "internal",
+    ...(personal ? { retentionDays: 90 } : {}),
+  });
+  const people = [
+    { id: "p1", name: "Ada", email: "ada@example.com" },
+    { id: "p2", name: "Bob", email: "bob@example.com" },
+  ];
+  const definition = (version: number, fields: object[]) => ({
+    key: "people",
+    name: "People",
+    version,
+    mode: "snapshot",
+    grain: "one person",
+    keyFields: ["id"],
+    fields,
+  });
+  const v1 = await page.request.post(`${ws}/data/manual`, {
+    headers,
+    data: {
+      definition: definition(1, [
+        field("id", true),
+        field("name"),
+        field("email", true),
+      ]),
+      records: people.map((values) => ({ values })),
+    },
+  });
+  expect(v1.status(), await v1.text()).toBe(200);
+  const table = (await v1.json()) as {
+    datasetId: string;
+    generationId: string;
+  };
+  const prep = await page.request.post(`${ws}/data/preparations`, {
+    headers,
+    data: {
+      name: "People kept",
+      graph: {
+        version: 1,
+        nodes: [
+          { id: "source", type: "source", datasetId: table.datasetId },
+          {
+            id: "kept",
+            type: "select",
+            input: "source",
+            fields: ["name", "email"],
+          },
+        ],
+        outputs: ["kept"],
+      },
+    },
+  });
+  expect(prep.status(), await prep.text()).toBe(200);
+  const preparationId = ((await prep.json()) as { preparation: { id: string } })
+    .preparation.id;
+  const published = await page.request.post(
+    `${ws}/data/preparations/${preparationId}/publish`,
+    { headers, data: { version: 1 } },
+  );
+  expect(published.status(), await published.text()).toBe(200);
+  const ref = `prepared:${preparationId}:kept`;
+  const created = await page.request.post(`${ws}/dashboards`, {
+    headers,
+    data: {
+      name: "People board",
+      slides: [
+        {
+          widgets: [
+            {
+              type: "rows",
+              x: 0,
+              y: 0,
+              w: 6,
+              h: 4,
+              title: "People",
+              binding: {
+                source: { table: { ref } },
+                columns: [{ id: "email" }],
+                sort: { columnId: "email", direction: "asc" },
+                limit: 4,
+                exclusions: [],
+                personalFields: ["email"],
+              },
+            },
+          ],
+        },
+        {
+          widgets: [
+            {
+              type: "text",
+              x: 0,
+              y: 0,
+              w: 4,
+              h: 2,
+              title: null,
+              text: "Hello",
+              options: { size: "body", align: "start" },
+            },
+          ],
+        },
+      ],
+    },
+  });
+  expect(created.status(), await created.text()).toBe(200);
+  const dashboard = (
+    (await created.json()) as {
+      dashboard: {
+        id: string;
+        slides: Array<{ widgets: Array<{ id: string }> }>;
+      };
+    }
+  ).dashboard;
+  // After publishing, the input drops the name, then brings it back
+  // classified personal; the preparation passes it on as it is now.
+  const v2 = await page.request.put(`${ws}/data/manual/${table.datasetId}`, {
+    headers,
+    data: {
+      generationId: table.generationId,
+      definition: definition(2, [field("id", true), field("email", true)]),
+      records: people.map(({ id, email }) => ({ values: { id, email } })),
+    },
+  });
+  expect(v2.status(), await v2.text()).toBe(200);
+  const v3 = await page.request.put(`${ws}/data/manual/${table.datasetId}`, {
+    headers,
+    data: {
+      generationId: ((await v2.json()) as { generationId: string })
+        .generationId,
+      definition: definition(3, [
+        field("id", true),
+        field("name", true),
+        field("email", true),
+      ]),
+      records: people.map((values) => ({ values })),
+    },
+  });
+  expect(v3.status(), await v3.text()).toBe(200);
+
+  await page.goto(
+    `/workspaces/${workspaceId}/dashboards/${dashboard.id}/studio`,
+  );
+  await page
+    .locator(
+      `button.editor-widget[data-widget-id="${dashboard.slides[0]!.widgets[0]!.id}"]`,
+    )
+    .click();
+  const fields = page.locator(".rows-fields");
+  await expect(fields).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: t.rows.personalTitle });
+  const fieldOf = (number: number) =>
+    fields
+      .getByRole("group", {
+        name: fill(t.rows.columnNumber, { number }),
+        exact: true,
+      })
+      .getByRole("combobox", { name: t.rows.field, exact: true });
+  // The catalogue (the output as published) does not know the name is
+  // personal now: only the server's read can say so.
+  await expect(fieldOf(1).locator('option[value="name"]')).toHaveText("Name");
+  const preview = "**/dashboards/data/preview";
+  const putDashboard = () =>
+    page.waitForResponse(
+      (response) =>
+        response.url().includes(`/dashboards/${dashboard.id}`) &&
+        response.request().method() === "PUT",
+    );
+  // Add column takes the name. The server cannot be asked (its check
+  // fails), so the catalogue's word counts: no question yet. The save is
+  // refused and says which widget and field: asked then, naming the name
+  // and not the email confirmed before; confirmed, the next save goes
+  // through (#948 review).
+  await page.route(preview, (route) => route.abort());
+  await fields.getByRole("button", { name: t.rows.add, exact: true }).click();
+  await expect(fieldOf(2)).toHaveValue("name");
+  await expect(dialog).toBeHidden();
+  await page.unroute(preview);
+  const refused = putDashboard();
+  await page.getByRole("button", { name: t.save, exact: true }).click();
+  expect((await refused).status()).toBe(400);
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("Name");
+  await expect(dialog).not.toContainText("Email");
+  await dialog.getByRole("button", { name: t.rows.personalConfirm }).click();
+  await expect(page.getByText(t.rows.personalSaveAgain)).toBeVisible();
+  // A new rows widget: the only source that needs no confirmation by the
+  // catalogue is this output, whose name the server knows is personal.
+  // It is asked for first; cancel adds nothing, confirm adds it.
+  const add = page.getByRole("button", {
+    name: addRowsLabel(fill(t.addType, {})),
+  });
+  const placed = page.locator("button.editor-widget");
+  await expect(placed).toHaveCount(1);
+  await add.click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("Name");
+  await dialog.getByRole("button", { name: t.rows.personalCancel }).click();
+  await expect(dialog).toBeHidden();
+  await expect(placed).toHaveCount(1);
+  await add.click();
+  await dialog.getByRole("button", { name: t.rows.personalConfirm }).click();
+  await expect(placed).toHaveCount(2);
+  // A slow answer for a slide no longer shown adds nothing, and asks
+  // nothing: the addition was for slide 1 (#948 review).
+  const slow = async (route: import("@playwright/test").Route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue().catch(() => {});
+  };
+  await page.route(preview, slow);
+  await add.click();
+  await page.locator(".studio-rail .rail-select").nth(1).click();
+  await page.waitForTimeout(2500);
+  await expect(dialog).toBeHidden();
+  await expect(placed).toHaveCount(1);
+  await page.locator(".studio-rail .rail-select").nth(0).click();
+  await expect(placed).toHaveCount(2);
+  // On slide 2, the text widget made rows, then (while the server is slow)
+  // a clock: the newer choice wins, and nothing is asked.
+  await page.locator(".studio-rail .rail-select").nth(1).click();
+  await placed.first().click();
+  const type = page.locator("#widget-type");
+  await type.selectOption("rows");
+  await type.selectOption("clock");
+  await page.waitForTimeout(2500);
+  await expect(dialog).toBeHidden();
+  await expect(type).toHaveValue("clock");
+  // On slide 1, the new rows widget gets a column while the server is
+  // slow, and is made a measure meanwhile: the late answer leaves the
+  // measure as it is (#948 review).
+  await page.locator(".studio-rail .rail-select").nth(0).click();
+  await placed.nth(1).click();
+  await fields.getByRole("button", { name: t.rows.add, exact: true }).click();
+  await type.selectOption("measure");
+  await expect(type).toHaveValue("measure");
+  await page.waitForTimeout(2500);
+  await expect(dialog).toBeHidden();
+  await expect(type).toHaveValue("measure");
+  await page.unroute(preview, slow);
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().includes(`/dashboards/${dashboard.id}`) &&
+      response.request().method() === "PUT",
+  );
+  await page.getByRole("button", { name: t.save, exact: true }).click();
+  expect((await saved).status()).toBe(200);
+  const stored = (
+    (await (
+      await page.request.get(`${ws}/dashboards/${dashboard.id}`)
+    ).json()) as {
+      dashboard: {
+        slides: Array<{ widgets: Array<{ type: string; binding: unknown }> }>;
+      };
+    }
+  ).dashboard.slides[0]!.widgets;
+  expect(stored).toMatchObject([
+    {
+      type: "rows",
+      binding: {
+        columns: [{ id: "email" }, { id: "name" }],
+        personalFields: ["email", "name"],
+      },
+    },
+    // A measure's binding, untouched by the rows widget's late answer.
+    { type: "measure" },
+  ]);
+  expect(stored[1]!.binding).not.toHaveProperty("columns");
+});

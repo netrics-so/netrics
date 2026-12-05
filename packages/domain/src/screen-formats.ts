@@ -785,7 +785,7 @@ export function scrollColumns(width: number): number {
  * One slide's section in scroll view, for a viewport `width` CSS px wide:
  * every widget (clocks included), in the primary layout's reading order,
  * flowing over the columns without reordering. Line and bar charts, and
- * text, image and table widgets at least 6 columns wide in the primary
+ * text, image, table and rows widgets (#948) at least 6 columns wide in the primary
  * (ADR 0019 section 2), span the row (after a half-filled row, which keeps
  * its gap); everything else takes one column. A table's height fits all
  * its `limit` rows.
@@ -804,7 +804,8 @@ export function scrollLayout(
       widget.type === "bar" ||
       ((widget.type === "text" ||
         widget.type === "image" ||
-        widget.type === "table") &&
+        widget.type === "table" ||
+        widget.type === "rows") &&
         widget.w >= 6);
     const span = full ? columns : 1;
     if (column > 0 && column + span > columns) {

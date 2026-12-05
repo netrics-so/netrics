@@ -54,10 +54,12 @@ export interface RowsWidgetSort {
 }
 
 /**
- * A rows widget's binding (#948, ADR 0032 §7). `allowPersonal` records the
- * Studio's explicit confirmation that fields classified `personal` (ADR
- * 0026 §1) may be columns on screens; without it such a column is
- * refused (`rows_personal_field_unconfirmed`). `fieldTypes` (a table
+ * A rows widget's binding (#948, ADR 0032 §7). `personalFields` are the
+ * fields classified `personal` (ADR 0026 §1) the Studio explicitly
+ * confirmed to show on screens, by displayed field id; a column showing
+ * any other personal field is refused (`rows_personal_field_unconfirmed`).
+ * Field ids are qualified by dataset for a model source
+ * (`<datasetId>:<fieldId>`). `fieldTypes` (a table
  * source only, set by the server on save) are the types of the fields the
  * binding reads, as for a table-bound measure widget (ADR 0032 §3).
  */
@@ -68,7 +70,7 @@ export interface RowsWidgetBinding {
   limit: number;
   filter?: DataExpression;
   exclusions: DashboardFilterExclusion[];
-  allowPersonal?: boolean;
+  personalFields?: string[];
   fieldTypes?: Record<string, DataType>;
 }
 
@@ -76,6 +78,16 @@ export function isTableRowsSource(
   source: RowsWidgetSource,
 ): source is { table: TableBindingRef } {
   return "table" in source;
+}
+
+/**
+ * Whether a rows widget is known, before any read, to show distinct
+ * combinations (#948 review): a model's, or a preparation output's (no
+ * declared keys). A table with keys shows its rows, unless its keys do not
+ * fit (`rowsGroupBy`), which only a read tells.
+ */
+export function rowsKnownDistinct(source: RowsWidgetSource): boolean {
+  return !isTableRowsSource(source) || source.table.ref.startsWith("prepared:");
 }
 
 /**

@@ -13,6 +13,8 @@ import {
   createStudioReducer,
   documentProblems,
   findFreePlacement,
+  formulaDraftKey,
+  pendingFormulaDrafts,
   initialStudioState,
   insertionIndex,
   isDirty,
@@ -24,6 +26,9 @@ import {
   type StudioState,
 } from "./studio-document";
 import { draftProductKey, loadDraftProductApps } from "./studio-product-apps";
+import { pinnedTableVersions } from "./dashboard-data-api";
+import { widgetTableRef } from "./studio-tables";
+import { boundTableRefs } from "./use-bindable-tables";
 
 const ID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -709,5 +714,92 @@ describe("a rows widget's shared filters (#948 review)", () => {
     expect(kept.type === "rows" && kept.binding.exclusions).toEqual([]);
     // Nothing left to flag: the save goes through.
     expect(documentProblems(state.draft, "en")).toEqual([]);
+  });
+});
+
+describe("rows widgets in the Studio (review of #1021)", () => {
+  const TABLE = ID(81);
+  const rows = (version?: number): DashboardWidget => ({
+    type: "rows",
+    id: ID(82),
+    x: 0,
+    y: 0,
+    w: 6,
+    h: 4,
+    title: null,
+    binding: {
+      source: {
+        table: { ref: TABLE, ...(version === undefined ? {} : { version }) },
+      },
+      columns: [{ id: "name" }],
+      sort: { columnId: "name", direction: "asc" },
+      limit: 4,
+      exclusions: [],
+    },
+    options: {},
+  });
+
+  it("lists a rows widget's table, and its pinned version, as bound", () => {
+    const slides = [{ widgets: [rows(3)] }];
+    expect([...boundTableRefs(slides)]).toEqual([TABLE]);
+    expect(pinnedTableVersions(slides)).toEqual({ [TABLE]: 3 });
+    expect(widgetTableRef(rows())).toEqual({ ref: TABLE });
+  });
+
+  it("keeps a filter draft per widget and type", () => {
+    const widget = rows();
+    const key = formulaDraftKey(widget);
+    const drafts = { [key]: "{}" };
+    expect(pendingFormulaDrafts(drafts, [{ widgets: [widget] }])).toEqual([
+      key,
+    ]);
+    // Another type of the same widget: the draft is not its editor's.
+    expect(
+      pendingFormulaDrafts(drafts, [
+        { widgets: [{ ...widget, type: "text" }] },
+      ]),
+    ).toEqual([]);
+  });
+
+  it("adds a type change's proposed mappings to the filters as they are, in the same step", () => {
+    const filter = (id: string, mappings: object[] = []) => ({
+      id,
+      name: id,
+      type: "string" as const,
+      mode: "values" as const,
+      mappings: mappings as { table: string; fieldId: string }[],
+      defaultValue: null,
+    });
+    // The filters now: "region" was added after the change was proposed.
+    const state = initialStudioState(
+      dashboard({
+        settings: {
+          ...dashboard().settings,
+          dataFilters: [filter("team"), filter("region")],
+        },
+      }),
+      "en",
+    );
+    const { id: _id, x: _x, y: _y, w: _w, h: _h, ...made } = rows();
+    const changed = run(state, {
+      type: "changeWidgetType",
+      widgetId: metric.id,
+      widget: made as never,
+      addMappings: [
+        { filterId: "team", mapping: { table: TABLE, fieldId: "team" } },
+      ],
+    });
+    expect(changed.draft.settings.dataFilters).toEqual([
+      filter("team", [{ table: TABLE, fieldId: "team" }]),
+      filter("region"),
+    ]);
+    expect(changed.draft.slides[0]!.widgets[0]!.type).toBe("rows");
+    // One step: undo takes both back.
+    const undone = run(changed, { type: "undo" });
+    expect(undone.draft.settings.dataFilters).toEqual([
+      filter("team"),
+      filter("region"),
+    ]);
+    expect(undone.draft.slides[0]!.widgets[0]!.type).toBe("metric");
   });
 });

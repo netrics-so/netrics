@@ -110,6 +110,28 @@ export function totalText(
     : text;
 }
 
+/**
+ * The notices a widget shows for its sources' health (#947, #948): one per
+ * connection that is not ok, worded for the editor or, on screens, short.
+ */
+export function sourceHealthNotices(
+  sourceHealth: DashboardWidgetData["sourceHealth"],
+  viewer: boolean,
+  t: ReturnType<typeof useT>,
+): { connectionId: string; message: string }[] {
+  return (sourceHealth ?? [])
+    .filter((source) => source.status !== "ok")
+    .map((source) => ({
+      connectionId: source.connectionId,
+      message: t(
+        viewer
+          ? `dashboard.${source.status === "needs_reauthorization" || source.status === "auth_failed" ? "viewer.sourcePaused" : source.status === "paused" ? "sourcePaused" : source.status === "pending" ? "sourcePending" : "viewer.sourceOutage"}`
+          : `dashboard.${source.status === "needs_reauthorization" ? "sourceReconnect" : source.status === "auth_failed" ? "sourceAccess" : source.status === "paused" ? "sourcePaused" : source.status === "pending" ? "sourcePending" : "sourceOutage"}`,
+        { name: source.name },
+      ),
+    }));
+}
+
 /** Source states that are the measure widget's warnings (precedence 1). */
 const FAILING_SOURCES = new Set([
   "auth_failed",
@@ -125,7 +147,11 @@ const FAILING_SOURCES = new Set([
  * overdue; else the normal or late wording, muted.
  */
 export function measureFreshnessLine(
-  data: DashboardWidgetData | null,
+  // A rows widget's data reads the same (#948).
+  data: Pick<
+    DashboardWidgetData,
+    "freshness" | "error" | "status" | "sourceHealth"
+  > | null,
   clock: FreshnessClock,
 ): {
   parts: string[];
@@ -182,7 +208,7 @@ export function measureFreshnessLine(
  * the browser draws them (`useNamedParts`): the other wording is measured
  * out of sight. Until measured, and without script, the plain line.
  */
-function FreshnessPartsLine({
+export function FreshnessPartsLine({
   parts,
   named,
   warning,
@@ -239,7 +265,7 @@ function FreshnessPartsLine({
  * line each. A form with the days named (#791) that the browser draws
  * wider than the tile gives way to the same form without (`plain`).
  */
-function FreshnessSourceLines({
+export function FreshnessSourceLines({
   lines,
   plain,
   wrap,
@@ -614,17 +640,7 @@ export function MeasureWidgetView({
         })
       : null,
   ].filter((notice): notice is string => notice !== null);
-  const sourceNotices = (data?.sourceHealth ?? [])
-    .filter((source) => source.status !== "ok")
-    .map((source) => ({
-      connectionId: source.connectionId,
-      message: t(
-        viewer
-          ? `dashboard.${source.status === "needs_reauthorization" || source.status === "auth_failed" ? "viewer.sourcePaused" : source.status === "paused" ? "sourcePaused" : source.status === "pending" ? "sourcePending" : "viewer.sourceOutage"}`
-          : `dashboard.${source.status === "needs_reauthorization" ? "sourceReconnect" : source.status === "auth_failed" ? "sourceAccess" : source.status === "paused" ? "sourcePaused" : source.status === "pending" ? "sourcePending" : "sourceOutage"}`,
-        { name: source.name },
-      ),
-    }));
+  const sourceNotices = sourceHealthNotices(data?.sourceHealth, viewer, t);
   const interactionHint =
     interaction && rows.length > 0 && widget.options.view !== "value"
       ? t("dashboard.interactionHint", { filter: interaction.filterName })
