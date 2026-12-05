@@ -41,6 +41,7 @@ import {
   samePlacement,
 } from "./studio-grid";
 import { widgetInputProblem } from "./studio-inspector";
+import { ROWS_DEFAULT_SIZE } from "./studio-rows";
 import {
   addPage,
   autoAsCustom,
@@ -231,7 +232,17 @@ export type StudioAction =
    * (see convertWidget); id and position stay, and the size grows to the
    * new type's minimum where there is room.
    */
-  | { type: "changeWidgetType"; widgetId: string; widget: NewWidget }
+  | {
+      type: "changeWidgetType";
+      widgetId: string;
+      widget: NewWidget;
+      /**
+       * The shared filters with the mappings proposed for the new type's
+       * table (#948 review): applied with it, in the same step, or not at
+       * all when the change is refused.
+       */
+      dataFilters?: DashboardDataFilter[];
+    }
   /** Cmd/Ctrl+D: a copy on the same slide, in the nearest free spot. */
   | { type: "duplicateWidget"; widgetId: string }
   /** Cmd/Ctrl+V: a copied widget onto the selected slide. */
@@ -375,7 +386,7 @@ export const DEFAULT_WIDGET_SIZE: Readonly<
   // A few rows of a list (#875).
   state: { w: 4, h: 4 },
   // A column head and a few rows (#948).
-  rows: { w: 6, h: 4 },
+  rows: ROWS_DEFAULT_SIZE,
 };
 
 /**
@@ -689,6 +700,27 @@ export function documentProblems(
     });
   });
   return problems;
+}
+
+/**
+ * Where the Studio keeps a widget's unapplied filter draft (#948 review):
+ * per widget and type, so a draft of one editor (a measure's formula) is
+ * never read by another's (a rows widget's condition) after the type
+ * changes, and stops counting as pending once the type is another.
+ */
+export function formulaDraftKey(widget: { id: string; type: string }): string {
+  return `${widget.id}:${widget.type}`;
+}
+
+/** The drafts of widgets the document still has, with that type. */
+export function pendingFormulaDrafts(
+  drafts: Readonly<Record<string, string>>,
+  slides: readonly { widgets: readonly { id: string; type: string }[] }[],
+): string[] {
+  const keys = new Set(
+    slides.flatMap((slide) => slide.widgets.map(formulaDraftKey)),
+  );
+  return Object.keys(drafts).filter((key) => keys.has(key));
 }
 
 /** "Downloads (metric)", "Text", … for announcements and problems. */
@@ -1455,13 +1487,24 @@ export function createStudioReducer(newId: () => string) {
           id: current.id,
           ...placement,
         } as DashboardWidget;
+        const changed = mapSlide(draft, slide.id, (s) => ({
+          ...s,
+          widgets: s.widgets.map((w) => (w.id === current.id ? widget : w)),
+        }));
         return announce(
           edit(
             state,
-            mapSlide(draft, slide.id, (s) => ({
-              ...s,
-              widgets: s.widgets.map((w) => (w.id === current.id ? widget : w)),
-            })),
+            action.dataFilters
+              ? {
+                  ...changed,
+                  // Mappings added to filters that exist: nothing else of
+                  // the slides follows them.
+                  settings: {
+                    ...changed.settings,
+                    dataFilters: action.dataFilters,
+                  },
+                }
+              : changed,
           ),
           t("announce.typeChanged", {
             name: widgetName(current, locale),

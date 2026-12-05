@@ -210,6 +210,18 @@ export const SLIDE_FIXTURES: SlideFixture[] = [
     ],
   },
   {
+    // Rows widgets (#948): at least 6 columns wide they span the scroll
+    // row, as tables do; narrower ones take a column.
+    name: "rows beside metrics",
+    format: "16x9",
+    widgets: [
+      widget("customers", "rows", 0, 0, 6, 4),
+      widget("m1", "metric", 6, 0, 3, 2),
+      widget("orders", "rows", 6, 2, 4, 3),
+      widget("m2", "metric", 0, 4, 3, 2),
+    ],
+  },
+  {
     // A type this screen does not know arrives as an image (tvOS's
     // `layoutType`) with its minimum from the schema 3 `min` (ADR 0019 §2).
     name: "a later type with its minimum",

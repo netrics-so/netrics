@@ -384,6 +384,37 @@ The details are in "How it works" below; the wall and desk setup of an iPad
   the name when room runs short. The payload carries the states, so a
   cached payload plays them offline like any widget; the detail sheet
   lists every item with its change time.
+- **Rows widget (#948).** The app also asks for `features=rows` (the
+  query is `features=measure_split,items,state,rows`), so the server sends
+  the rows widget (ADR 0032 §7) instead of its "Update netrics TV" text.
+  It shows up to 50 rows of up to 8 columns as the server sorted and cut
+  them (`RowsWidget.swift`); each cell goes through the shared formatter
+  (`MeasureCell.text`) in its column's format, numbers with tabular
+  figures at the end of their column. On a slide the table fits its tile
+  by the domain's rows layout (`StudioLayout.rowsWidgetRowsShown`,
+  `rowsWidgetDistinctShown` and `rowsWidgetColumnWidths`, ports of
+  `packages/domain/src/studio-layout.ts` run against the `rows*` cases of
+  `studio-layout.json`): one line per row, columns as wide as their heads
+  and cells need (numeric columns get their room first, text shares the
+  rest and ends in "…"), rows give way to the footer, and "12 of 87 rows"
+  counts the rows left out, also those beyond the server's limit. Rows of
+  a model or of a table without keys are distinct combinations: a
+  "Distinct combinations" note when every row fits with it, else "3 of 20
+  combinations", never both. "No rows match.", "Data not available" (a
+  failed query), "Last valid data", the freshness line and source notices
+  read as on measure widgets; notices that leave no room for a row become
+  "2 sources have problems" on the tile. Rows carry their source's
+  retention deadline (`expiresAt`, ADR 0022): after it the tile, scroll
+  card and detail sheet show "Data not available", and a restored cache
+  drops them from the stored copy too. Nothing in it takes focus or
+  scrolls on Apple TV; a scroll card shows every row, spans the row when
+  the widget is at least 6 columns wide (like a table) and scrolls
+  sideways when wider than the card; the detail sheet lists every row,
+  each cell with its column's name. Damaged columns, rows or cells
+  are dropped (a missing cell reads "—"); a widget without columns or rows
+  stays an empty cell. `apps/netrics-tv/fixtures/rows-widget-device.json`
+  is the payload the server test records (`pnpm fixtures:tv`), decoded by
+  `RowsWidgetTests`.
 - **Heartbeat.** Every 5 minutes: app version ("tvos", "ios" or "ipados"
   and the version, shown as tvOS, iOS and iPadOS in the web's device list),
   uptime, the last error and the screen: on Apple TV the points after the

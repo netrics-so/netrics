@@ -73,7 +73,7 @@ export const studioEn = {
       add: "Add widget",
       hint: "Click to add it in the first free spot, or drag it onto the slide",
       addType:
-        "Add {type, select, measure {measure} items {latest items} state {service status} metric {metric} line {line chart} bar {bar chart} table {table} review {latest review} compare {comparison} image {image} text {text} clock {clock} status {status board} countdown {countdown} other {widget}}",
+        "Add {type, select, measure {measure} items {latest items} state {service status} rows {rows} metric {metric} line {line chart} bar {bar chart} table {table} review {latest review} compare {comparison} image {image} text {text} clock {clock} status {status board} countdown {countdown} other {widget}}",
     },
     assignTvs: {
       title: "Show “{name}” on TVs",
@@ -672,9 +672,9 @@ export const studioEn = {
         invalid: "{name}: {problem}",
       },
       typeName:
-        "{type, select, measure {Measure} items {Latest items} state {Service status} metric {Metric} line {Line chart} bar {Bar chart} table {Table} review {Latest review} compare {Compare} image {Image} text {Text} clock {Clock} status {Status} countdown {Countdown} gauge {Goal} other {Widget}}",
+        "{type, select, measure {Measure} items {Latest items} state {Service status} rows {Rows} metric {Metric} line {Line chart} bar {Bar chart} table {Table} review {Latest review} compare {Compare} image {Image} text {Text} clock {Clock} status {Status} countdown {Countdown} gauge {Goal} other {Widget}}",
       namedWidget:
-        "{title} ({type, select, measure {measure} items {latest items} state {service status} metric {metric} line {line chart} bar {bar chart} table {table} review {latest review} compare {comparison} image {image} text {text} clock {clock} status {status board} countdown {countdown} gauge {goal} other {widget}})",
+        "{title} ({type, select, measure {measure} items {latest items} state {service status} rows {rows} metric {metric} line {line chart} bar {bar chart} table {table} review {latest review} compare {comparison} image {image} text {text} clock {clock} status {status board} countdown {countdown} gauge {goal} other {widget}})",
       copyOf: "{name} (copy)",
       continued: "{name} ({part})",
       slide: "Slide {number}",

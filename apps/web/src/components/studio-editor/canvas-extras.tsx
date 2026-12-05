@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { DashboardWidget, WorkspaceMetric } from "@netrics/contracts";
 import {
   countdownLabel,
+  rowsWidgetLabel,
   isDataWidgetType,
   sourcesLabel,
 } from "@netrics/domain";
@@ -58,7 +59,9 @@ export function useUnreadableLabels(
                 ? (widget.title ?? sourcesLabel(locale))
                 : widget.type === "countdown"
                   ? countdownLabel(widget.title, locale)
-                  : "",
+                  : widget.type === "rows"
+                    ? rowsWidgetLabel(widget.title, locale)
+                    : "",
       fontScale,
       locale,
     );

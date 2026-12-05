@@ -217,7 +217,31 @@ Source rows as such, formulas and credentials still never reach devices.
 asks to update the app (`withoutWidgetType`), instead of the empty cell an
 unknown type gets. Its content layout is a domain function with
 `studio-layout.json` vectors and a Swift port, like every type since
-ADR 0019.
+ADR 0019: `rowsWidgetLayout` (the title, then the column heads and each
+row on one line at the cell size, text that does not fit ending in "…"),
+`rowsWidgetRowsShown` (the rows that fit above the footer; when rows are
+left out, "12 of 87 rows"), `rowsWidgetDistinctShown` (distinct
+combinations always say so: "Distinct combinations" in its own line while
+every row fits with it, else "12 of 87 combinations", also where only the
+note would cut a row) and `rowsWidgetColumnWidths` (numeric columns first
+keep the width their head and cells need, when they all fit; text columns
+share the rest). Minimum 4 × 3; a new widget asks for as many rows as fit
+its default 6 × 4 at 16:9, so it starts without a `rows_cut` note, which
+counts the "N of M" line as screens do. In the scroll view a rows widget
+at least 6 columns wide spans the row, as a table does.
+
+The Studio asks before a column that shows a personal field is shown: the
+question names the columns and says every TV and kiosk showing the
+dashboard shows them (`allowPersonal`). It asks again for each such
+column added later, and against another preparation version's fields
+when the pin changes. `GET data/sources` carries each field's
+`classification`; the published-model catalogue gives each dimension the
+fields a column shows (`displayedFieldIds`: its own, its label, an
+amount's currency) and whether one of them is personal as published
+(`personal`), and a dimension whose classification cannot be told asks
+too. A read that refuses an unconfirmed column (a preparation's input
+classified personal after the save) names the columns
+(`personalColumns`), so the Studio can ask for them.
 
 ### 8. Field formats (#959)
 

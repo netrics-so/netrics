@@ -47,7 +47,10 @@ export async function seedReferenceTable(
   table: {
     name: string;
     key: string;
-    fields: DataField[];
+    fields: (DataField & {
+      classification?: "public" | "internal" | "personal";
+      retentionDays?: number;
+    })[];
     rows: Record<string, unknown>[];
     /** Defaults to the first field. */
     keyFields?: string[];
@@ -67,9 +70,11 @@ export async function seedReferenceTable(
           keyFields: table.keyFields ?? [table.fields[0]!.id],
           grain: "one reference record",
           retentionDays: null,
+          // Internal unless a field says otherwise (a personal one, #948,
+          // with its retention).
           fields: table.fields.map((field) => ({
-            ...field,
             classification: "internal",
+            ...field,
           })),
         },
         refreshId: randomUUID(),

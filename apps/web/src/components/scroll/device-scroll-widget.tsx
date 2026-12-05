@@ -1,6 +1,7 @@
 "use client";
 import { MeasureWidgetView } from "@/components/studio/measure-widget";
 import { ItemsWidgetView } from "@/components/studio/items-widget";
+import { RowsWidgetView } from "@/components/studio/rows-widget";
 import { StateWidgetView } from "@/components/studio/state-widget";
 
 import type { DeviceWidget } from "@netrics/contracts";
@@ -162,6 +163,16 @@ export function DeviceScrollWidget({
             audience="viewer"
           />
         </div>
+      );
+    case "rows":
+      // Every row, as a measure table's card (#948).
+      return (
+        <RowsWidgetView
+          label={widget.label}
+          data={widget.data}
+          audience="viewer"
+          fontScale={env.fontScale}
+        />
       );
     case "metric":
       return (

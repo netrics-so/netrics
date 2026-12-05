@@ -4059,6 +4059,12 @@ export const deviceRowsDataSchema = z.object({
   /** Distinct combinations, not the table's rows. */
   distinct: z.boolean(),
   freshness: widgetFreshnessSchema.optional(),
+  /**
+   * When the rows must no longer be shown (#539, ADR 0022): the retention
+   * deadline of the data they were read from, so a screen playing a cached
+   * payload offline drops them after it. Absent: none.
+   */
+  expiresAt: z.iso.datetime().optional(),
 });
 export type DeviceRowsData = z.infer<typeof deviceRowsDataSchema>;
 /** A state widget's options on a screen: the mapping stays on the server. */

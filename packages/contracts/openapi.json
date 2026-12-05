@@ -16392,6 +16392,17 @@
                                 "fieldId": {
                                   "type": "string",
                                   "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                },
+                                "displayedFieldIds": {
+                                  "maxItems": 3,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                  }
+                                },
+                                "personal": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -19828,6 +19839,14 @@
                               "null"
                             ]
                           },
+                          "personalColumns": {
+                            "maxItems": 8,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                            }
+                          },
                           "exclusions": {
                             "type": "array",
                             "items": {
@@ -19968,6 +19987,11 @@
                               "fetchedAt"
                             ],
                             "additionalProperties": false
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                           }
                         },
                         "required": [
@@ -22864,6 +22888,14 @@
                               "null"
                             ]
                           },
+                          "personalColumns": {
+                            "maxItems": 8,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                            }
+                          },
                           "exclusions": {
                             "type": "array",
                             "items": {
@@ -23004,6 +23036,11 @@
                               "fetchedAt"
                             ],
                             "additionalProperties": false
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                           }
                         },
                         "required": [
@@ -46517,6 +46554,15 @@
                                 },
                                 "format": {
                                   "$ref": "#/components/schemas/FieldFormat"
+                                },
+                                "classification": {
+                                  "description": "How the dataset schema classifies the field (ADR 0026 section 1). A rows widget shows a \"personal\" field on screens only after the Studio's explicit confirmation (ADR 0032 section 7).",
+                                  "type": "string",
+                                  "enum": [
+                                    "public",
+                                    "internal",
+                                    "personal"
+                                  ]
                                 }
                               },
                               "required": [
@@ -46936,6 +46982,15 @@
                           },
                           "format": {
                             "$ref": "#/components/schemas/FieldFormat"
+                          },
+                          "classification": {
+                            "description": "How the dataset schema classifies the field (ADR 0026 section 1). A rows widget shows a \"personal\" field on screens only after the Studio's explicit confirmation (ADR 0032 section 7).",
+                            "type": "string",
+                            "enum": [
+                              "public",
+                              "internal",
+                              "personal"
+                            ]
                           }
                         },
                         "required": [
@@ -52968,6 +53023,15 @@
                                 },
                                 "format": {
                                   "$ref": "#/components/schemas/FieldFormat"
+                                },
+                                "classification": {
+                                  "description": "How the dataset schema classifies the field (ADR 0026 section 1). A rows widget shows a \"personal\" field on screens only after the Studio's explicit confirmation (ADR 0032 section 7).",
+                                  "type": "string",
+                                  "enum": [
+                                    "public",
+                                    "internal",
+                                    "personal"
+                                  ]
                                 }
                               },
                               "required": [
@@ -66622,6 +66686,15 @@
                                 },
                                 "format": {
                                   "$ref": "#/components/schemas/FieldFormat"
+                                },
+                                "classification": {
+                                  "description": "How the dataset schema classifies the field (ADR 0026 section 1). A rows widget shows a \"personal\" field on screens only after the Studio's explicit confirmation (ADR 0032 section 7).",
+                                  "type": "string",
+                                  "enum": [
+                                    "public",
+                                    "internal",
+                                    "personal"
+                                  ]
                                 }
                               },
                               "required": [
@@ -67004,6 +67077,15 @@
                                   },
                                   "format": {
                                     "$ref": "#/components/schemas/FieldFormat"
+                                  },
+                                  "classification": {
+                                    "description": "How the dataset schema classifies the field (ADR 0026 section 1). A rows widget shows a \"personal\" field on screens only after the Studio's explicit confirmation (ADR 0032 section 7).",
+                                    "type": "string",
+                                    "enum": [
+                                      "public",
+                                      "internal",
+                                      "personal"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -69728,6 +69810,15 @@
                                 },
                                 "format": {
                                   "$ref": "#/components/schemas/FieldFormat"
+                                },
+                                "classification": {
+                                  "description": "How the dataset schema classifies the field (ADR 0026 section 1). A rows widget shows a \"personal\" field on screens only after the Studio's explicit confirmation (ADR 0032 section 7).",
+                                  "type": "string",
+                                  "enum": [
+                                    "public",
+                                    "internal",
+                                    "personal"
+                                  ]
                                 }
                               },
                               "required": [
@@ -70110,6 +70201,15 @@
                                   },
                                   "format": {
                                     "$ref": "#/components/schemas/FieldFormat"
+                                  },
+                                  "classification": {
+                                    "description": "How the dataset schema classifies the field (ADR 0026 section 1). A rows widget shows a \"personal\" field on screens only after the Studio's explicit confirmation (ADR 0032 section 7).",
+                                    "type": "string",
+                                    "enum": [
+                                      "public",
+                                      "internal",
+                                      "personal"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -104322,6 +104422,11 @@
                                                 "fetchedAt"
                                               ],
                                               "additionalProperties": false
+                                            },
+                                            "expiresAt": {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                                             }
                                           },
                                           "required": [
@@ -110419,6 +110524,11 @@
                                                 "fetchedAt"
                                               ],
                                               "additionalProperties": false
+                                            },
+                                            "expiresAt": {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                                             }
                                           },
                                           "required": [
