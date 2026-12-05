@@ -285,8 +285,11 @@ The details are in "How it works" below; the wall and desk setup of an iPad
   after "Forget server", the client stops without sending or storing
   anything. A write the Keychain refuses stays pending in the store (one at
   most) and is retried against the pair the Keychain still holds, never
-  over a cleared store or a new pairing; a Keychain that cannot be read
-  stands in with what it last held.
+  over a cleared store or a new pairing. A refused deletion stays pending
+  the same way, and the store reads as without the item meanwhile. A
+  refused read is never taken for a missing item: the store stands in with
+  what it last held, and before it ever read everything (a cold launch) the
+  app stays on its launch screen and reads again, choosing no server.
   A 401 on refresh means the TV was revoked: it forgets its credentials and
   shows a new code.
 - **Dashboard.** Polled with `If-None-Match` every `refreshAfterSec`. The

@@ -60,6 +60,15 @@ public final class DeviceSession {
     public private(set) var inForeground = true
     /** The last lifecycle call to the client, so they reach it in order. */
     private var lifecycleTask: Task<Void, Never>?
+    /** Reads the Keychain again while it cannot tell which server this device uses (#1025). */
+    private var storeTask: Task<Void, Never>?
+    /** How long to wait before reading a Keychain that refused again. */
+    private let storeRetryInterval: Duration
+    /**
+     * Whether the current server is saved in the Keychain. When `use` could
+     * not save it, the client may keep its pairing in memory (#1025).
+     */
+    private var serverSaved = true
 
     /**
      * `appGroup`: the App Group that holds the caches (Info.plist's
@@ -69,11 +78,13 @@ public final class DeviceSession {
         platform: DevicePlatform,
         appGroup: String?,
         store: any CredentialStore = KeychainCredentialStore(),
-        checker: ServerChecker = .live
+        checker: ServerChecker = .live,
+        storeRetryInterval: Duration = .seconds(2)
     ) {
         self.platform = platform
         self.store = store
         self.checker = checker
+        self.storeRetryInterval = storeRetryInterval
         let folder = CacheLocation.resolve(appGroup: appGroup)
         cache = FileDashboardCache.inFolder(folder)
         images = FileImageCache.inFolder(folder)
@@ -104,7 +115,17 @@ public final class DeviceSession {
                 return
             }
         #endif
-        if let server = store.loadServer() {
+        let stored = store.loadPairing()
+        guard stored.readable else {
+            waitForStore()
+            return
+        }
+        launch(with: stored)
+    }
+
+    private func launch(with stored: StoredPairing) {
+        if let server = stored.server {
+            serverSaved = true
             start(server)
         } else if DebugLaunch.server != nil {
             route = .ownServer
@@ -112,6 +133,28 @@ public final class DeviceSession {
             connectToCloud()
         }
         if DebugLaunch.demo { startDemo() }
+    }
+
+    /**
+     * The Keychain refused a read before this device's server and pairing
+     * were ever read (#1025): which server it uses is unknown, not absent.
+     * The launch screen stays, nothing is chosen, saved or sent, and the
+     * Keychain is read again until it answers.
+     */
+    private func waitForStore() {
+        storeTask?.cancel()
+        storeTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let interval = self?.storeRetryInterval else { return }
+                try? await Task.sleep(for: interval)
+                guard let self, !Task.isCancelled, self.route == .launching else { return }
+                let stored = self.store.loadPairing()
+                if stored.readable {
+                    self.launch(with: stored)
+                    return
+                }
+            }
+        }
     }
 
     #if DEBUG
@@ -269,8 +312,10 @@ public final class DeviceSession {
         cloudTask = nil
         do {
             try store.saveServer(result.config)
+            serverSaved = true
             storageError = nil
         } catch {
+            serverSaved = false
             // Still usable until the app restarts; say why it will ask again.
             let tv = isTV
             storageError = L10n.tr(
@@ -292,7 +337,7 @@ public final class DeviceSession {
             server: server, transport: transport, store: store, cache: cache, images: images,
             appVersion: Self.appVersion,
             screen: { [weak self] in await self?.screenReport() },
-            platform: platform)
+            platform: platform, serverSaved: serverSaved)
         self.client = client
         device = DeviceState()
         route = .running

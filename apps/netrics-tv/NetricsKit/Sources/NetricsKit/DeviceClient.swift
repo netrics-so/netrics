@@ -215,6 +215,19 @@ public actor DeviceClient {
      * lives in memory until the app restarts, as it did before #1025.
      */
     private var memoryOnly = false
+    /**
+     * Whether the app could save this client's server (`DeviceSession.use`).
+     * Only a client whose server is not saved may keep a pairing in memory
+     * (`memoryOnly`); for any other client an empty store means the server
+     * was forgotten (#1025).
+     */
+    private let serverSaved: Bool
+    /**
+     * The store's line (`StoredPairing.generation`) when this client read
+     * its pair. A pairing stored without a device takes over another pair
+     * only from the same line: a rotation, never a new pairing (#1025).
+     */
+    private var generation = 0
     /** False while the app is in the background: the loops wait and nothing is sent. */
     private var active = true
     /** Bumped on every change between foreground and background. */
@@ -289,9 +302,11 @@ public actor DeviceClient {
         screen: (@Sendable () async -> DeviceScreenReport?)? = nil,
         platform: DevicePlatform = .tvos,
         imageBudget: Int = ImageCacheLimits.budget,
+        serverSaved: Bool = true,
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.imageBudget = imageBudget
+        self.serverSaved = serverSaved
         self.server = server
         self.transport = transport
         self.store = store
@@ -317,9 +332,24 @@ public actor DeviceClient {
         running = true
         epoch += 1
         startedAt = now()
+        _ = load()
+    }
+
+    /**
+     * Reads the stored pairing; false while the Keychain cannot tell yet
+     * (#1025): the client stays `starting`, and `tick()` tries again.
+     */
+    private func load() -> Bool {
         memoryOnly = false
-        // Only this server's credentials (#1025): another server's are never sent.
         let stored = store.loadPairing()
+        guard stored.readable else {
+            credentials = nil
+            pairing = nil
+            if state.phase != .starting { update { $0.phase = .starting } }
+            return false
+        }
+        // Only this server's credentials (#1025): another server's are never sent.
+        generation = stored.generation
         if stored.server?.baseURL == server.baseURL, let found = stored.credentials {
             credentials = found
             pairing = PairingIdentity(server: server.baseURL, deviceId: stored.device?.id)
@@ -329,7 +359,7 @@ public actor DeviceClient {
         }
         guard credentials != nil else {
             if !enterPairing() { abandon() }
-            return
+            return true
         }
         var cached = cache.load()
         // Rows past their retention deadline leave the stored copy too (ADR
@@ -354,6 +384,7 @@ public actor DeviceClient {
         next.lastError = nil
         next.device = stored.device
         publish(next)
+        return true
     }
 
     public func stop() {
@@ -631,8 +662,8 @@ public actor DeviceClient {
         }
         switch state.phase {
         case .starting:
-            start()
-            return .zero
+            // The Keychain could not be read yet: try again shortly.
+            return load() ? .zero : Self.backoffMin
         case .pairing:
             if state.pairing == nil || pairingSecret == nil {
                 return await startPairing()
@@ -869,10 +900,12 @@ public actor DeviceClient {
      */
     private func enterPaired(_ next: DeviceCredentials, device: DeviceSummary) -> Bool {
         if !store.storePairing(next, device: device, on: server.baseURL) {
-            // The Keychain could not keep the server (`DeviceSession.use`):
-            // go on in memory, as before. Anything else is another pairing.
+            // The Keychain could not keep the server (`DeviceSession.use`
+            // said so): go on in memory, as before. Anything else is another
+            // pairing, or the server was forgotten.
             let stored = store.loadPairing()
-            guard !Task.isCancelled, stored.server == nil, stored.credentials == nil else { return false }
+            guard !serverSaved, !Task.isCancelled, stored.readable, stored.server == nil, stored.credentials == nil
+            else { return false }
             memoryOnly = true
         }
         epoch += 1
@@ -917,13 +950,21 @@ public actor DeviceClient {
     private func followStore() -> StoreCheck {
         guard !memoryOnly, let current = credentials, var mine = pairing else { return .same }
         let stored = store.loadPairing()
+        // Not known yet (a Keychain that was never read): nothing changes.
+        guard stored.readable else { return .same }
         guard stored.server?.baseURL == mine.server else { return .other }
         guard let line = stored.credentials else { return .cleared }
         guard stored.holds(mine) else { return .other }
-        if mine.deviceId == nil, let id = stored.device?.id {
-            // Stored before its device was known: the device is known now.
-            mine.deviceId = id
-            pairing = mine
+        if mine.deviceId == nil {
+            // Stored without a device: only its own pair, or one that
+            // continues its line (a rotation), is this pairing's. A device
+            // paired meanwhile on the same server is not.
+            guard line.refreshToken == current.refreshToken || stored.generation == generation else { return .other }
+            generation = stored.generation
+            if let id = stored.device?.id {
+                mine.deviceId = id
+                pairing = mine
+            }
         }
         guard line.refreshToken != current.refreshToken else { return .same }
         credentials = line
@@ -1032,7 +1073,7 @@ public actor DeviceClient {
             // between this client's read and now, or the store may belong
             // to another server by now. Never present a token it retired.
             let stored = store.loadPairing()
-            guard stored.holds(pairing), stored.credentials?.refreshToken == current.refreshToken else {
+            guard stored.readable, stored.holds(pairing), stored.credentials?.refreshToken == current.refreshToken else {
                 return .superseded
             }
         }

@@ -88,6 +88,18 @@ public struct StoredPairing: Sendable, Equatable {
     public var server: ServerConfig?
     public var credentials: DeviceCredentials?
     public var device: DeviceSummary?
+    /**
+     * False while the Keychain refused a read and the store has not read
+     * every item once yet (#1025): the pairing is unknown, not absent. No
+     * server is chosen and nothing is paired or cleared until it is known.
+     */
+    public var readable = true
+    /**
+     * The store's line of credentials (`CredentialState.generation`):
+     * unchanged by rotations, changed by a pairing, a save or a clear.
+     * Always 0 in `InMemoryCredentialStore.snapshot`.
+     */
+    public var generation = 0
 
     public init(server: ServerConfig? = nil, credentials: DeviceCredentials? = nil, device: DeviceSummary? = nil) {
         self.server = server
@@ -180,34 +192,88 @@ struct PendingCredentials: Sendable {
     var device: DeviceSummary?
 }
 
-/** The items a store keeps, read and written under its lock. The Keychain's may refuse a read or a write. */
+/** One of a store's items. */
+public enum CredentialItem: Sendable, Hashable, CaseIterable {
+    case server, credentials, device
+}
+
+/** What reading one item gave: its value (nil: there is none, or it is damaged), or a refusal. */
+enum ItemRead<Value> {
+    case value(Value?)
+    /** The Keychain refused the read (locked, busy): nothing is known about the item. */
+    case refused
+}
+
+/**
+ * The items a store keeps, read and written under its lock. The Keychain
+ * may refuse any read, write or deletion; a refusal is never taken for an
+ * absent item (#1025).
+ */
 protocol CredentialItems: Sendable {
-    /** What the items hold; nil when they cannot be read just now (a locked Keychain). */
-    func read() -> StoredPairing?
+    func readServer() -> ItemRead<ServerConfig>
+    func readCredentials() -> ItemRead<DeviceCredentials>
+    func readDevice() -> ItemRead<DeviceSummary>
     mutating func saveServer(_ server: ServerConfig) throws
     /** Returns false when there is no item and `addIfMissing` is off. */
     mutating func saveCredentials(_ credentials: DeviceCredentials, addIfMissing: Bool) throws -> Bool
     mutating func saveDevice(_ device: DeviceSummary) throws
-    mutating func deleteCredentials()
-    mutating func deleteDevice()
-    mutating func deleteServer()
+    /** Deletes the item; an item that is not there counts as deleted. */
+    mutating func delete(_ item: CredentialItem) throws
 }
 
-/** A store's items and its pending write, behind one lock: every conditional write is atomic. */
+/** A store's items and its pending changes, behind one lock: every conditional write is atomic. */
 struct CredentialState<Items: CredentialItems>: Sendable {
     var items: Items
     var pending: PendingCredentials?
     /**
-     * What storage held at the last read or write. A read the Keychain
-     * refuses gives this instead of nothing: a transient failure must not
-     * look like a cleared store (#1025). Only this store writes the items.
+     * What storage held at the last read or write of each item. A read the
+     * Keychain refuses gives this instead of nothing: a transient failure
+     * must not look like a cleared store (#1025). Only this store writes
+     * the items.
      */
     var known = StoredPairing()
+    /**
+     * Whether every item was read once. Until then a refused read leaves
+     * the pairing unknown (`StoredPairing.readable`): not absent.
+     */
+    var loaded = false
+    /**
+     * Deletions the Keychain refused (#1025): the store reads as without
+     * these items, retries the deletion on every access, and forgets it
+     * once the item is deleted or written again.
+     */
+    var deletions: Set<CredentialItem> = []
+    /**
+     * Bumped by every change that is not a rotation of the stored line: a
+     * pairing, an unconditional save, a clear. A pair stored under the same
+     * generation continues the line a client read (#1025).
+     */
+    var generation = 0
 
-    /** Storage itself, without the pending write. */
+    /** Storage itself (refused deletions applied), without the pending write. */
     mutating func stored() -> StoredPairing {
-        if let read = items.read() { known = read }
-        return known
+        for item in deletions { remove(item) }
+        var complete = true
+        switch items.readServer() {
+        case .value(let server): known.server = server
+        case .refused: complete = false
+        }
+        switch items.readCredentials() {
+        case .value(let credentials): known.credentials = credentials?.isComplete == true ? credentials : nil
+        case .refused: complete = false
+        }
+        switch items.readDevice() {
+        case .value(let device): known.device = device
+        case .refused: complete = false
+        }
+        if complete { loaded = true }
+        var view = known
+        if deletions.contains(.server) { view.server = nil }
+        if deletions.contains(.credentials) { view.credentials = nil }
+        if deletions.contains(.device) { view.device = nil }
+        view.readable = loaded
+        view.generation = generation
+        return view
     }
 
     /**
@@ -216,7 +282,7 @@ struct CredentialState<Items: CredentialItems>: Sendable {
      */
     mutating func current() -> StoredPairing {
         var view = stored()
-        guard let write = pending else { return view }
+        guard view.readable, let write = pending else { return view }
         guard view.credentials?.refreshToken == write.over, view.server?.baseURL == write.pairing.server,
             write.over == nil || view.holds(write.pairing)
         else {
@@ -226,13 +292,11 @@ struct CredentialState<Items: CredentialItems>: Sendable {
         }
         do {
             if write.over == nil, let device = write.device { try writeDevice(device) }
-            if try !writeCredentials(write.credentials, adding: write.over == nil) {
-                pending = nil
-                return known
-            }
             pending = nil
-            return known
+            guard try writeCredentials(write.credentials, adding: write.over == nil) else { return stored() }
+            return stored()
         } catch {
+            pending = write
             view.credentials = write.credentials
             if write.over == nil { view.device = write.device }
             return view
@@ -241,26 +305,30 @@ struct CredentialState<Items: CredentialItems>: Sendable {
 
     mutating func replace(ifCurrent expected: String, of pairing: PairingIdentity, with next: DeviceCredentials) -> Bool {
         let view = current()
-        guard view.holds(pairing), view.credentials?.refreshToken == expected else { return false }
+        // Unknown storage cannot be compared: no client runs before it was read once.
+        guard view.readable, view.holds(pairing), view.credentials?.refreshToken == expected else { return false }
         // What storage itself holds: the pair `expected` names, or the one
         // a refused write left behind (`pending`).
-        let over = known.credentials?.refreshToken
+        let over = pending?.over ?? expected
+        let adding = pending != nil && pending?.over == nil
         do {
-            if over == nil, let device = view.device { try writeDevice(device) }
-            guard try writeCredentials(next, adding: over == nil) else { return false }
+            if adding, let device = view.device { try writeDevice(device) }
+            guard try writeCredentials(next, adding: adding) else { return false }
             pending = nil
         } catch {
-            pending = PendingCredentials(pairing: pairing, over: over, credentials: next, device: view.device)
+            pending = PendingCredentials(pairing: pairing, over: adding ? nil : over, credentials: next, device: view.device)
         }
         return true
     }
 
     mutating func storePairing(_ credentials: DeviceCredentials, device: DeviceSummary, on server: URL) -> Bool {
         let view = current()
-        guard view.server?.baseURL == server, view.credentials == nil else { return false }
+        guard view.readable, view.server?.baseURL == server, view.credentials == nil else { return false }
+        generation += 1
         do {
             // The device first: credentials without their device would be
-            // a pairing bound to no device.
+            // a pairing bound to no device. Both overwrite whatever a
+            // refused deletion left behind.
             try writeDevice(device)
             _ = try writeCredentials(credentials, adding: true)
             pending = nil
@@ -274,23 +342,22 @@ struct CredentialState<Items: CredentialItems>: Sendable {
 
     mutating func clear(ifCurrent expected: String?, of pairing: PairingIdentity) -> Bool {
         let view = current()
+        guard view.readable else { return false }
         guard let stored = view.credentials else {
             // Nothing to clear: on this server the pairing ended already
             // (its device goes too); elsewhere only a client with none.
             guard view.server?.baseURL == pairing.server else { return expected == nil }
-            deleteDevice()
+            remove(.device)
             return true
         }
         guard view.holds(pairing), stored.refreshToken == expected else { return false }
-        pending = nil
-        deleteCredentials()
-        deleteDevice()
+        clearCredentials()
         return true
     }
 
     mutating func saveDevice(_ device: DeviceSummary, of pairing: PairingIdentity, refreshToken: String) throws -> Bool {
         let view = current()
-        guard view.holds(pairing), let stored = view.credentials else { return false }
+        guard view.readable, view.holds(pairing), let stored = view.credentials else { return false }
         if let id = pairing.deviceId {
             guard device.id == id else { return false }
         } else {
@@ -311,46 +378,56 @@ struct CredentialState<Items: CredentialItems>: Sendable {
     mutating func saveServer(_ server: ServerConfig) throws {
         try items.saveServer(server)
         known.server = server
+        deletions.remove(.server)
     }
 
     mutating func saveCredentials(_ credentials: DeviceCredentials) throws {
         pending = nil
+        generation += 1
         _ = try writeCredentials(credentials, adding: true)
     }
 
     mutating func clearCredentials() {
         pending = nil
-        deleteCredentials()
-        deleteDevice()
+        generation += 1
+        remove(.credentials)
+        remove(.device)
     }
 
     mutating func clearAll() {
-        pending = nil
-        deleteCredentials()
-        deleteDevice()
-        items.deleteServer()
-        known.server = nil
+        clearCredentials()
+        remove(.server)
     }
 
     mutating func writeCredentials(_ credentials: DeviceCredentials, adding: Bool) throws -> Bool {
-        guard try items.saveCredentials(credentials, addIfMissing: adding) else { return false }
+        // A refused deletion of the item: an update replaces it, so it is never "missing".
+        guard try items.saveCredentials(credentials, addIfMissing: adding || deletions.contains(.credentials)) else {
+            return false
+        }
         known.credentials = credentials
+        deletions.remove(.credentials)
         return true
     }
 
     mutating func writeDevice(_ device: DeviceSummary) throws {
         try items.saveDevice(device)
         known.device = device
+        deletions.remove(.device)
     }
 
-    private mutating func deleteCredentials() {
-        items.deleteCredentials()
-        known.credentials = nil
-    }
-
-    private mutating func deleteDevice() {
-        items.deleteDevice()
-        known.device = nil
+    /** Deletes the item, or keeps the deletion pending when the Keychain refuses it. */
+    private mutating func remove(_ item: CredentialItem) {
+        do {
+            try items.delete(item)
+            deletions.remove(item)
+            switch item {
+            case .server: known.server = nil
+            case .credentials: known.credentials = nil
+            case .device: known.device = nil
+            }
+        } catch {
+            deletions.insert(item)
+        }
     }
 }
 
@@ -400,6 +477,11 @@ public struct KeychainError: Error, Sendable, Equatable {
     public let status: OSStatus
 }
 
+/** Refused reads of an in-memory store, counted (tests). */
+final class RefusalCount: Sendable {
+    let count = Mutex(0)
+}
+
 public final class InMemoryCredentialStore: LockedCredentialStore {
     public typealias Contents = StoredPairing
 
@@ -407,10 +489,22 @@ public final class InMemoryCredentialStore: LockedCredentialStore {
         var contents: StoredPairing
         /** Credential and device writes to refuse, as a locked Keychain does (tests). */
         var failingWrites = 0
-        /** Reads to refuse, as a locked Keychain does (tests). */
-        var failingReads = 0
+        /** Items whose reads are refused, as a locked Keychain does (tests). */
+        var refusedReads: Set<CredentialItem> = []
+        /** Whether deletions are refused (tests). */
+        var refusingDeletions = false
+        /** How many reads were refused (tests wait on it). */
+        let refusals = RefusalCount()
 
-        func read() -> StoredPairing? { failingReads > 0 ? nil : contents }
+        func readServer() -> ItemRead<ServerConfig> { read(.server, contents.server) }
+        func readCredentials() -> ItemRead<DeviceCredentials> { read(.credentials, contents.credentials) }
+        func readDevice() -> ItemRead<DeviceSummary> { read(.device, contents.device) }
+
+        private func read<Value>(_ item: CredentialItem, _ value: Value?) -> ItemRead<Value> {
+            guard refusedReads.contains(item) else { return .value(value) }
+            refusals.count.withLock { $0 += 1 }
+            return .refused
+        }
         mutating func saveServer(_ server: ServerConfig) { contents.server = server }
         mutating func saveCredentials(_ credentials: DeviceCredentials, addIfMissing: Bool) throws -> Bool {
             try refuseIfFailing()
@@ -422,9 +516,14 @@ public final class InMemoryCredentialStore: LockedCredentialStore {
             try refuseIfFailing()
             contents.device = device
         }
-        mutating func deleteCredentials() { contents.credentials = nil }
-        mutating func deleteDevice() { contents.device = nil }
-        mutating func deleteServer() { contents.server = nil }
+        mutating func delete(_ item: CredentialItem) throws {
+            if refusingDeletions { throw KeychainError(status: errSecInteractionNotAllowed) }
+            switch item {
+            case .server: contents.server = nil
+            case .credentials: contents.credentials = nil
+            case .device: contents.device = nil
+            }
+        }
 
         private mutating func refuseIfFailing() throws {
             guard failingWrites > 0 else { return }
@@ -438,7 +537,7 @@ public final class InMemoryCredentialStore: LockedCredentialStore {
 
     public init(server: ServerConfig? = nil, credentials: DeviceCredentials? = nil, device: DeviceSummary? = nil) {
         let contents = StoredPairing(server: server, credentials: credentials, device: device)
-        state = Mutex(CredentialState(items: Items(contents: contents), known: contents))
+        state = Mutex(CredentialState(items: Items(contents: contents), known: contents, loaded: true))
     }
 
     /** What storage holds, without a write still pending (that is in `pendingWrites`). */
@@ -454,7 +553,35 @@ public final class InMemoryCredentialStore: LockedCredentialStore {
 
     /** Refuses every read while on, as a locked Keychain does (tests). */
     public func failReads(_ on: Bool) {
-        state.withLock { $0.items.failingReads = on ? 1 : 0 }
+        failReads(on ? Set(CredentialItem.allCases) : [])
+    }
+
+    /** Refuses reads of these items (tests). */
+    public func failReads(_ items: Set<CredentialItem>) {
+        state.withLock { $0.items.refusedReads = items }
+    }
+
+    /** How many item reads were refused so far (tests). */
+    public var refusedReadCount: Int { state.withLock { $0.items.refusals.count.withLock { $0 } } }
+
+    /** Refuses deletions while on (tests). */
+    public func failDeletions(_ on: Bool) {
+        state.withLock { $0.items.refusingDeletions = on }
+    }
+
+    /** Deletions the Keychain refused that the store still retries (#1025). */
+    public var pendingDeletions: Set<CredentialItem> { state.withLock { $0.deletions } }
+
+    /** A store whose items exist but were never read: as on a cold launch (tests). */
+    public static func unread(server: ServerConfig?, credentials: DeviceCredentials?, device: DeviceSummary?)
+        -> InMemoryCredentialStore
+    {
+        let store = InMemoryCredentialStore(server: server, credentials: credentials, device: device)
+        store.state.withLock {
+            $0.known = StoredPairing()
+            $0.loaded = false
+        }
+        return store
     }
 
     // The unconditional writes cannot fail in memory (unless `failWrites`).
@@ -490,19 +617,19 @@ struct KeychainItems: CredentialItems {
 
     private enum Account: String, CaseIterable {
         case server, credentials, device
+
+        init(_ item: CredentialItem) {
+            switch item {
+            case .server: self = .server
+            case .credentials: self = .credentials
+            case .device: self = .device
+            }
+        }
     }
 
-    func read() -> StoredPairing? {
-        guard case .read(let server) = read(ServerConfig.self, .server),
-            case .read(let credentials) = read(DeviceCredentials.self, .credentials),
-            case .read(let device) = read(DeviceSummary.self, .device)
-        else { return nil }
-        return StoredPairing(
-            server: server,
-            // A damaged item means: pair again.
-            credentials: credentials?.isComplete == true ? credentials : nil,
-            device: device)
-    }
+    func readServer() -> ItemRead<ServerConfig> { read(.server) }
+    func readCredentials() -> ItemRead<DeviceCredentials> { read(.credentials) }
+    func readDevice() -> ItemRead<DeviceSummary> { read(.device) }
 
     func saveServer(_ server: ServerConfig) throws { try write(server, to: .server) }
     func saveCredentials(_ credentials: DeviceCredentials, addIfMissing: Bool) throws -> Bool {
@@ -510,9 +637,11 @@ struct KeychainItems: CredentialItems {
         try write(credentials, to: .credentials, addIfMissing: addIfMissing)
     }
     func saveDevice(_ device: DeviceSummary) throws { try write(device, to: .device) }
-    func deleteCredentials() { delete(.credentials) }
-    func deleteDevice() { delete(.device) }
-    func deleteServer() { delete(.server) }
+    func delete(_ item: CredentialItem) throws {
+        let status = SecItemDelete(query(Account(item)) as CFDictionary)
+        // Not there is deleted; anything else (a locked Keychain) is refused.
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw KeychainError(status: status) }
+    }
 
     private func query(_ account: Account) -> [String: Any] {
         [
@@ -523,24 +652,18 @@ struct KeychainItems: CredentialItems {
         ]
     }
 
-    private enum Read<Value> {
-        /** The item's value; nil when there is none, or it is damaged. */
-        case read(Value?)
-        /** The Keychain refused the read (locked, busy): nothing is known. */
-        case refused
-    }
-
-    private func read<Value: Decodable>(_ type: Value.Type, _ account: Account) -> Read<Value> {
+    private func read<Value: Decodable>(_ account: Account) -> ItemRead<Value> {
         var request = query(account)
         request[kSecReturnData as String] = true
         request[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
         switch SecItemCopyMatching(request as CFDictionary, &result) {
         case errSecSuccess:
-            guard let data = result as? Data else { return .read(nil) }
-            return .read(try? JSONDecoder().decode(Value.self, from: data))
+            // A damaged item counts as none: pair again.
+            guard let data = result as? Data else { return .value(nil) }
+            return .value(try? JSONDecoder().decode(Value.self, from: data))
         case errSecItemNotFound:
-            return .read(nil)
+            return .value(nil)
         default:
             return .refused
         }
@@ -565,9 +688,6 @@ struct KeychainItems: CredentialItems {
         return true
     }
 
-    private func delete(_ account: Account) {
-        SecItemDelete(query(account) as CFDictionary)
-    }
 }
 
 /**

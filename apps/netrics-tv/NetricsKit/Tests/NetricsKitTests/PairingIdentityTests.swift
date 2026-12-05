@@ -437,3 +437,138 @@ private func countingTokens(clock: ManualClock) -> Handler {
         #expect(h.store.pendingWrites == 0)
     }
 }
+
+/** A client over `store`, on a manual clock. */
+private func client(
+    _ store: InMemoryCredentialStore, api: FakeAPI, clock: ManualClock, serverSaved: Bool = true
+) -> DeviceClient {
+    DeviceClient(
+        server: testServer, transport: api, store: store, cache: InMemoryDashboardCache(), appVersion: "1.2.3",
+        now: { clock.now }, serverSaved: serverSaved)
+}
+
+private func approvingRoutes(_ clock: ManualClock, gate: Gate? = nil) -> [String: Handler] {
+    [
+        "POST /v1/device/pairings": { _ in pairingResponse(clock: clock) },
+        "POST /v1/device/pairings/poll": { _ in
+            await gate?.wait()
+            return json(PollPairingResponse.approved(device: deviceY, credentials: credentialsFor("p", clock: clock)))
+        },
+        dashboardRoute: { _ in json(dashboard("v1")) },
+    ]
+}
+
+// Review round 1 on #1034: unreadable is not absent, a pairing stored
+// without a device takes over only its own line, a refused deletion stays
+// pending, and only a client whose server could not be saved pairs in memory.
+@Suite struct UnknownIsNotAbsentTests {
+    @Test func aClientWaitsWhileTheKeychainCannotBeReadAndNeverPairsOverIt() async throws {
+        let clock = ManualClock()
+        let api = FakeAPI(clock: clock, routes: approvingRoutes(clock))
+        let store = InMemoryCredentialStore.unread(
+            server: testServer, credentials: credentialsFor("a", clock: clock), device: deviceX)
+        store.failReads(true)
+        let c = client(store, api: api, clock: clock)
+        await c.start()
+
+        #expect(await c.tick() == DeviceClient.backoffMin)
+        #expect(await c.state.phase == .starting)
+        #expect(api.calls.isEmpty)
+        #expect(store.snapshot.credentials?.refreshToken == "refresh-a")
+
+        store.failReads(false)
+        #expect(await c.tick() == .zero)
+        #expect(await c.state.phase == .paired)
+        _ = await c.tick()
+        #expect(api.callsTo(dashboardRoute).map { $0.header("authorization") } == ["Bearer access-a"])
+    }
+
+    @Test func aPairingWithoutADeviceDoesNotTakeOverAnotherDevicePairedOnItsServer() async throws {
+        let h = Harness(credentials: { credentialsFor("a", clock: $0) }) { _ in
+            [dashboardRoute: { _ in json(dashboard("v1")) }]
+        }
+        await h.start()
+        // Cleared by another client, and a different device paired on the same server.
+        h.store.clearCredentials()
+        #expect(h.store.storePairing(credentialsFor("p", clock: h.clock), device: deviceY, on: testServer.baseURL))
+
+        #expect(await h.client.tick() == nil)
+        #expect(await !h.client.isRunning)
+        #expect(h.api.calls.isEmpty)
+        #expect(h.store.snapshot.credentials?.refreshToken == "refresh-p")
+        #expect(h.store.snapshot.device == deviceY)
+    }
+
+    @Test func aRefusedDeletionDoesNotBlockTheNextPairing() async throws {
+        let h = Harness(credentials: { credentialsFor("a", accessExpiresIn: 60, clock: $0) }) { clock in
+            var routes = approvingRoutes(clock)
+            routes[tokenRoute] = { _ in jsonObject(["error": "unauthorized"], status: 401) }
+            return routes
+        }
+        h.store.saveDevice(deviceX)
+        h.store.failDeletions(true)
+        await h.start()
+        _ = await h.client.tick()
+        // Revoked: the store reads as cleared, the deletion stays pending.
+        #expect(await h.state.phase == .pairing)
+        #expect(h.store.snapshot.credentials?.refreshToken == "refresh-a")
+        #expect(h.store.loadCredentials() == nil)
+        #expect(h.store.pendingDeletions == [.credentials, .device])
+
+        // The code is approved while the Keychain still refuses deletions.
+        _ = await h.client.tick()
+        #expect(await h.state.phase == .paired)
+        #expect(await h.client.isRunning)
+        #expect(h.store.snapshot.credentials?.refreshToken == "refresh-p")
+        #expect(h.store.snapshot.device == deviceY)
+        #expect(h.store.pendingDeletions.isEmpty)
+        #expect(h.api.callsTo(dashboardRoute).map { $0.header("authorization") } == ["Bearer access-p"])
+    }
+
+    @Test func aRefusedDeletionIsRetriedOnTheNextAccess() async throws {
+        let store = InMemoryCredentialStore(server: testServer, credentials: credentialsFor("a", clock: ManualClock()))
+        store.failDeletions(true)
+        store.clearAll()
+        #expect(store.snapshot.server == testServer)
+        #expect(store.loadPairing().server == nil)
+        #expect(store.loadPairing().credentials == nil)
+
+        store.failDeletions(false)
+        _ = store.loadPairing()
+        #expect(store.snapshot == InMemoryCredentialStore.Contents())
+        #expect(store.pendingDeletions.isEmpty)
+    }
+
+    @Test func onlyAClientWhoseServerWasNotSavedPairsInMemory() async throws {
+        // `DeviceSession.use` could not save the server: the store has none.
+        let clock = ManualClock()
+        let api = FakeAPI(clock: clock, routes: approvingRoutes(clock))
+        let store = InMemoryCredentialStore()
+        let c = client(store, api: api, clock: clock, serverSaved: false)
+        await c.start()
+        _ = await c.tick()
+        _ = await c.tick()
+
+        #expect(await c.state.phase == .paired)
+        #expect(api.callsTo(dashboardRoute).map { $0.header("authorization") } == ["Bearer access-p"])
+        #expect(store.snapshot == InMemoryCredentialStore.Contents())
+    }
+
+    @Test func aClientWhoseServerWasForgottenDuringThePollAbandonsTheApproval() async throws {
+        let gate = Gate()
+        let h = Harness { clock in approvingRoutes(clock, gate: gate) }
+        await h.start()
+        let client = h.client
+        _ = await client.tick()
+        let poll = Task { await client.tick() }
+        #expect(await eventually { h.api.callsTo("POST /v1/device/pairings/poll").count == 1 })
+        // "Forget server" while the poll is out; this step's task is not cancelled.
+        h.store.clearAll()
+        gate.open()
+
+        #expect(await poll.value == nil)
+        #expect(await !client.isRunning)
+        #expect(h.api.callsTo(dashboardRoute).isEmpty)
+        #expect(h.store.snapshot == InMemoryCredentialStore.Contents())
+    }
+}
