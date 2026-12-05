@@ -8,7 +8,7 @@ import {
   itemsWidgetOptionsSchema,
   stateWidgetBindingSchema,
   stateWidgetOptionsSchema,
-  rowsWidgetBindingSchema,
+  storedRowsWidgetBindingSchema,
   rowsWidgetOptionsSchema,
   measureWidgetBindingSchema,
   measureWidgetOptionsSchema,
@@ -295,18 +295,45 @@ export async function publishedModels(
     );
   const models = [];
   for (const row of rows) {
-    const { metadata, definition } = await publishedModel(
+    const { metadata, definition, bindings } = await publishedModel(
       tx,
       workspaceId,
       row.id,
     );
     // The table and field each dimension reads, for the Studio's shared
-    // filter proposals on table-bound widgets (#947, ADR 0032 §4).
+    // filter proposals on table-bound widgets (#947, ADR 0032 §4); and
+    // the fields a rows widget's column shows for it (its own, its label,
+    // an amount's currency) with whether the published schema classifies
+    // any of them personal, for the Studio's confirmation (#948 review).
     const sources = new Map(
-      definition.dimensions.map((dimension) => [
-        dimension.id,
-        { datasetId: dimension.datasetId, fieldId: dimension.fieldId },
-      ]),
+      definition.dimensions.map((dimension) => {
+        const fields = bindings[dimension.datasetId] ?? [];
+        const field = fields.find((entry) => entry.id === dimension.fieldId);
+        const displayed = [
+          ...new Set([
+            dimension.fieldId,
+            ...(dimension.labelFieldId ? [dimension.labelFieldId] : []),
+            ...(field?.currencyField ? [field.currencyField] : []),
+          ]),
+        ];
+        const personalFieldIds = displayed.filter(
+          (id) =>
+            (
+              fields.find((entry) => entry.id === id) as
+                { classification?: string } | undefined
+            )?.classification === "personal",
+        );
+        return [
+          dimension.id,
+          {
+            datasetId: dimension.datasetId,
+            fieldId: dimension.fieldId,
+            displayedFieldIds: displayed,
+            personal: personalFieldIds.length > 0,
+            personalFieldIds,
+          },
+        ];
+      }),
     );
     models.push({
       ...metadata,
@@ -1214,7 +1241,7 @@ export async function queryDashboardData(
             workspaceId,
             {
               id: widget.id,
-              binding: rowsWidgetBindingSchema.parse(widget.modelBinding),
+              binding: storedRowsWidgetBindingSchema.parse(widget.modelBinding),
               options: rowsWidgetOptionsSchema.parse(widget.options),
             },
             filters,
@@ -1386,8 +1413,8 @@ export function boundTable(widget: {
     return binding && isTableBinding(binding) ? binding.table : undefined;
   }
   if (widget.type === "rows") {
-    const source = rowsWidgetBindingSchema.safeParse(widget.modelBinding).data
-      ?.source;
+    const source = storedRowsWidgetBindingSchema.safeParse(widget.modelBinding)
+      .data?.source;
     return source && "table" in source ? source.table : undefined;
   }
   return undefined;
@@ -1772,7 +1799,9 @@ async function widgetFilterValues(
     );
   }
   if (widget.type === "rows") {
-    const binding = rowsWidgetBindingSchema.safeParse(widget.modelBinding).data;
+    const binding = storedRowsWidgetBindingSchema.safeParse(
+      widget.modelBinding,
+    ).data;
     const [dimensionId] = binding
       ? filterMappingDimensions(filter, binding.source)
       : [];

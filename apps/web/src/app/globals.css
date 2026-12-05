@@ -5641,6 +5641,37 @@ a.button.primary:hover {
 .sw-measure-table th {
   font-weight: 600;
 }
+/* The rows widget (#948): one line per head and cell, as rowsWidgetLayout
+   counts them; text that does not fit its column ends with "…" (its
+   tooltip has the whole text), numbers align to the end. */
+.sw-rows-scroll {
+  overflow: hidden;
+  min-height: 0;
+  flex-shrink: 0;
+}
+.sw-rows-table th,
+.sw-rows-table td {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+  line-height: 1.15;
+}
+.sw-rows-table .sw-rows-number {
+  text-align: end;
+}
+/* In the scroll view (#948 review) a rows table is as wide as its cells,
+   at least the card's width, and scrolls sideways on a narrow screen
+   instead of cutting them. */
+.scroll-item .sw-rows-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.scroll-item .sw-rows-table {
+  table-layout: auto;
+  width: max-content;
+  min-width: 100%;
+}
 .sw-measure-bars,
 .sw-measure-line {
   overflow: auto;

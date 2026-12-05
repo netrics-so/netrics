@@ -3,24 +3,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ProjectFilterQuery } from "@netrics/contracts";
 import { tableRefKey } from "@netrics/domain";
 import { getDataSources, type DataSource } from "./data-api";
-import { bindableTables, type BindableTable } from "./studio-tables";
+import {
+  bindableTables,
+  widgetTableRef,
+  type BindableTable,
+} from "./studio-tables";
 
 /** The table refs a dashboard draft's widgets bind, by `tableRefKey`. */
 export function boundTableRefs(
   slides: readonly { widgets: readonly unknown[] }[],
 ): Set<string> {
   const refs = new Set<string>();
+  // A measure widget's table, and a rows widget's source (#948 review).
   for (const widget of slides.flatMap((slide) => slide.widgets)) {
-    const binding = (widget as { binding?: unknown }).binding;
-    if (binding && typeof binding === "object" && "table" in binding) {
-      const table = (binding as { table: unknown }).table;
-      if (
-        table &&
-        typeof table === "object" &&
-        typeof (table as { ref?: unknown }).ref === "string"
-      )
-        refs.add(tableRefKey((table as { ref: string }).ref));
-    }
+    const table = widgetTableRef(widget);
+    if (table) refs.add(tableRefKey(table.ref));
   }
   return refs;
 }

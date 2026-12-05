@@ -52,6 +52,7 @@ import {
   createDashboardRequestSchema,
   dashboardListResponseSchema,
   dashboardResponseSchema,
+  dashboardSaveErrorResponseSchema,
   duplicateDashboardRequestSchema,
   replaceDashboardRequestSchema,
 } from "@netrics/contracts";
@@ -93,7 +94,15 @@ const savedWidgetParamsSchema = z.object({
 
 function unwrap<T>(result: Result<T>, reply: FastifyReply): T | null {
   if (!result.ok) {
-    sendError(reply, result.status, result.error);
+    if (result.details)
+      // A refused rows widget says which, and what to confirm (#948).
+      reply.code(result.status).send(
+        dashboardSaveErrorResponseSchema.parse({
+          error: result.error,
+          ...result.details,
+        }),
+      );
+    else sendError(reply, result.status, result.error);
     return null;
   }
   return result.value;
@@ -719,6 +728,7 @@ export function registerDashboardRoutes(
             body: createDashboardRequestSchema,
             response: dashboardResponseSchema,
             errors: [403, 404],
+            errorSchemas: { 400: dashboardSaveErrorResponseSchema },
           }),
         },
         async (request, reply) => {
@@ -775,6 +785,7 @@ export function registerDashboardRoutes(
             body: replaceDashboardRequestSchema,
             response: dashboardResponseSchema,
             errors: [403, 404, 409],
+            errorSchemas: { 400: dashboardSaveErrorResponseSchema },
           }),
         },
         async (request, reply) => {

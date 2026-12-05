@@ -1334,7 +1334,7 @@ export function createKioskClient(options: KioskClientOptions): KioskClient {
       ...(wanted === 1
         ? []
         : // What the kiosk draws beyond its schema (#784).
-          [`schema=${wanted}`, "features=measure_split,items,state"]),
+          [`schema=${wanted}`, "features=measure_split,items,state,rows"]),
       ...(wait > 0 ? [`wait=${wait}`] : []),
     ];
     return request(
