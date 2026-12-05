@@ -24,6 +24,8 @@ const catalogs = (locale: Locale) => {
   const data = (de ? dataDe : dataEn).data as (typeof dataEn)["data"];
   return {
     addType: studio.addMenu.addType,
+    editsPending: studio.editor.editsPending,
+    saveCopy: studio.editor.saveCopy,
     rows: data.dashboard.rows,
     numberFormats: data.dashboard.numberFormats,
     source: data.dashboard.table.source,
@@ -696,4 +698,377 @@ test("a column personal only upstream is confirmed before it is added", async ({
     { type: "measure" },
   ]);
   expect(stored[1]!.binding).not.toHaveProperty("columns");
+});
+
+/**
+ * Saving while the server's check of a rows widget's columns is held open
+ * (#1022): the save, by the button or the keyboard, waits for it and says
+ * so, instead of sending the binding before the edit and dropping the
+ * edit when its answer lands. And a type change still waiting for its
+ * check is dropped once another slide is shown.
+ */
+test("a save waits for a pending column check, and another slide drops a pending type change", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = catalogs(locale);
+  page.on("dialog", (dialog) => {
+    throw new Error(`native dialog: ${dialog.message()}`);
+  });
+  const { workspaceId } = await startWorkspace(page, locale);
+  const ws = `/v1/workspaces/${workspaceId}`;
+  const datasetId = await seedReferenceTable(page, workspaceId, {
+    name: "Teams",
+    key: "teams",
+    keyFields: ["id"],
+    fields: [
+      { id: "id", name: "ID", type: "string", nullable: false },
+      { id: "team", name: "Team", type: "string", nullable: false },
+    ],
+    rows: [
+      { id: "t1", team: "Red" },
+      { id: "t2", team: "Blue" },
+    ],
+  });
+  const created = await page.request.post(`${ws}/dashboards`, {
+    headers: { origin: ORIGIN },
+    data: {
+      name: "Teams board",
+      slides: [
+        {
+          widgets: [
+            {
+              type: "rows",
+              x: 0,
+              y: 0,
+              w: 6,
+              h: 4,
+              title: "Teams",
+              binding: {
+                source: { table: { ref: datasetId } },
+                columns: [{ id: "id" }],
+                sort: { columnId: "id", direction: "asc" },
+                limit: 4,
+                exclusions: [],
+              },
+            },
+          ],
+        },
+        {
+          widgets: [
+            {
+              type: "text",
+              x: 0,
+              y: 0,
+              w: 4,
+              h: 2,
+              title: null,
+              text: "Hello",
+              options: { size: "body", align: "start" },
+            },
+          ],
+        },
+      ],
+    },
+  });
+  expect(created.status(), await created.text()).toBe(200);
+  const dashboard = (
+    (await created.json()) as {
+      dashboard: {
+        id: string;
+        slides: Array<{ widgets: Array<{ id: string }> }>;
+      };
+    }
+  ).dashboard;
+  const puts: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "PUT" &&
+      request.url().includes(`/dashboards/${dashboard.id}`)
+    )
+      puts.push(request.url());
+  });
+
+  await page.goto(
+    `/workspaces/${workspaceId}/dashboards/${dashboard.id}/studio`,
+  );
+  await page
+    .locator(
+      `button.editor-widget[data-widget-id="${dashboard.slides[0]!.widgets[0]!.id}"]`,
+    )
+    .click();
+  const fields = page.locator(".rows-fields");
+  await expect(fields).toBeVisible();
+  const canvas = page.locator(".sw-rows").first();
+  await expect(canvas.locator("tbody tr")).toHaveCount(2);
+  const fieldOf = (number: number) =>
+    fields
+      .getByRole("group", {
+        name: fill(t.rows.columnNumber, { number }),
+        exact: true,
+      })
+      .getByRole("combobox", { name: t.rows.field, exact: true });
+
+  // An edit to save: column 1's heading.
+  await fields
+    .getByRole("group", {
+      name: fill(t.rows.columnNumber, { number: 1 }),
+      exact: true,
+    })
+    .getByRole("textbox", { name: t.rows.label, exact: true })
+    .fill("Code");
+  await expect(canvas.locator("thead th")).toHaveText(["Code"]);
+  // The server's checks are held open until released.
+  const preview = "**/dashboards/data/preview";
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let held = 0;
+  const hold = async (route: import("@playwright/test").Route) => {
+    if (route.request().postData()?.includes(`"id":"team"`)) held += 1;
+    await gate;
+    await route.continue().catch(() => {});
+  };
+  await page.route(preview, hold);
+
+  // Add column: its check is pending, the column not added yet.
+  await fields.getByRole("button", { name: t.rows.add, exact: true }).click();
+  await expect.poll(() => held).toBeGreaterThan(0);
+  await expect(fieldOf(2)).toHaveCount(0);
+  // Save, by the keyboard and by the button: it waits and says so.
+  const pendingNote = page.getByText(t.editsPending, { exact: true });
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(pendingNote).toBeVisible();
+  expect(puts).toEqual([]);
+  await page.getByRole("button", { name: t.save, exact: true }).click();
+  await expect(pendingNote).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(puts).toEqual([]);
+  // The check answers: the column is added, and the save sends it.
+  release();
+  await page.unroute(preview, hold);
+  await expect(fieldOf(2)).toHaveValue("team");
+  await expect(canvas.locator("thead th")).toHaveText(["Code", "Team"]);
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().includes(`/dashboards/${dashboard.id}`) &&
+      response.request().method() === "PUT",
+  );
+  await page.getByRole("button", { name: t.save, exact: true }).click();
+  expect((await saved).status()).toBe(200);
+  await expect(pendingNote).toBeHidden();
+  const stored = async () =>
+    (
+      (await (
+        await page.request.get(`${ws}/dashboards/${dashboard.id}`)
+      ).json()) as {
+        dashboard: {
+          slides: Array<{
+            widgets: Array<{ type: string; binding?: unknown }>;
+          }>;
+        };
+      }
+    ).dashboard.slides;
+  expect((await stored())[0]!.widgets[0]!.binding).toMatchObject({
+    columns: [{ id: "id", label: "Code" }, { id: "team" }],
+  });
+
+  // Slide 2: the text widget made a rows widget while the check is held,
+  // then slide 1 shown. The late answer changes nothing.
+  // The type change's check: a rows binding on the table, as the probe
+  // sends it (without saved field types, which the canvas's read of the
+  // saved widget on slide 1 has). Only it is held.
+  const isTypeProbe = (request: import("@playwright/test").Request) => {
+    const body = request.postDataJSON() as {
+      rows?: Array<{ binding?: { source?: unknown; fieldTypes?: unknown } }>;
+    } | null;
+    const binding = body?.rows?.[0]?.binding;
+    return (
+      binding !== undefined &&
+      JSON.stringify(binding.source) ===
+        JSON.stringify({ table: { ref: datasetId } }) &&
+      binding.fieldTypes === undefined
+    );
+  };
+  let releaseType!: () => void;
+  const typeGate = new Promise<void>((resolve) => (releaseType = resolve));
+  let typeProbe: import("@playwright/test").Request | undefined;
+  const holdType = async (route: import("@playwright/test").Route) => {
+    if (!typeProbe && isTypeProbe(route.request())) {
+      typeProbe = route.request();
+      await typeGate;
+    }
+    await route.continue().catch(() => {});
+  };
+  await page.locator(".studio-rail .rail-select").nth(1).click();
+  await page
+    .locator(
+      `button.editor-widget[data-widget-id="${dashboard.slides[1]!.widgets[0]!.id}"]`,
+    )
+    .click();
+  const type = page.locator("#widget-type");
+  await expect(type).toHaveValue("text");
+  await page.route(preview, holdType);
+  await type.selectOption("rows");
+  await expect.poll(() => typeProbe !== undefined).toBe(true);
+  await page.locator(".studio-rail .rail-select").nth(0).click();
+  await expect(type).toBeHidden();
+  // Moot now: the held check no longer holds a save up, though its
+  // answer has not come yet (#1022).
+  const before = puts.length;
+  const savedMeanwhile = page.waitForResponse(
+    (response) =>
+      response.url().includes(`/dashboards/${dashboard.id}`) &&
+      response.request().method() === "PUT",
+  );
+  await page.keyboard.press("ControlOrMeta+s");
+  expect((await savedMeanwhile).status()).toBe(200);
+  expect(puts.length).toBe(before + 1);
+  await expect(page.getByText(t.editsPending, { exact: true })).toBeHidden();
+  // The answer comes, and is handled (two frames for React to commit).
+  releaseType();
+  await (await typeProbe!.response())?.finished();
+  await page.unroute(preview, holdType);
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+  await page.locator(".studio-rail .rail-select").nth(1).click();
+  await page
+    .locator(
+      `button.editor-widget[data-widget-id="${dashboard.slides[1]!.widgets[0]!.id}"]`,
+    )
+    .click();
+  await expect(type).toHaveValue("text");
+  await expect(page.locator(".sw-rows")).toHaveCount(0);
+});
+
+/**
+ * A copy after a conflict is checked like a save (#1022): a rows widget
+ * whose personal field is not confirmed is refused, and the Studio asks
+ * for the field, as it does for a save; confirmed, the copy goes through.
+ */
+test("saving a copy asks for an unconfirmed personal field", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = catalogs(locale);
+  page.on("dialog", (dialog) => {
+    throw new Error(`native dialog: ${dialog.message()}`);
+  });
+  const { workspaceId } = await startWorkspace(page, locale);
+  const ws = `/v1/workspaces/${workspaceId}`;
+  const datasetId = await seedReferenceTable(page, workspaceId, {
+    name: "Members",
+    key: "members",
+    keyFields: ["id"],
+    fields: [
+      { id: "id", name: "ID", type: "string", nullable: false },
+      {
+        id: "name",
+        name: "Name",
+        type: "string",
+        nullable: false,
+        classification: "personal",
+        retentionDays: 90,
+      },
+    ],
+    rows: [{ id: "m1", name: "Ada" }],
+  });
+  const created = await page.request.post(`${ws}/dashboards`, {
+    headers: { origin: ORIGIN },
+    data: {
+      name: "Members board",
+      slides: [
+        {
+          widgets: [
+            {
+              type: "rows",
+              x: 0,
+              y: 0,
+              w: 6,
+              h: 4,
+              title: "Members",
+              binding: {
+                source: { table: { ref: datasetId } },
+                columns: [{ id: "id" }, { id: "name" }],
+                sort: { columnId: "id", direction: "asc" },
+                limit: 4,
+                exclusions: [],
+                personalFields: ["name"],
+              },
+            },
+          ],
+        },
+      ],
+    },
+  });
+  expect(created.status(), await created.text()).toBe(200);
+  const dashboardId = ((await created.json()) as { dashboard: { id: string } })
+    .dashboard.id;
+  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+  try {
+    // As stored without its confirmation (an older editor's widget): an
+    // unrelated save does not check it again, a copy does.
+    await sql`update dashboard_widgets
+      set model_binding = model_binding - 'personalFields'
+      where workspace_id = ${workspaceId} and dashboard_id = ${dashboardId}`;
+    await page.goto(
+      `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
+    );
+    await expect(page.locator("button.editor-widget")).toHaveCount(1);
+    // Someone else saves meanwhile.
+    await sql`update dashboards set version = version + 1
+      where workspace_id = ${workspaceId} and id = ${dashboardId}`;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  // An edit here (a clock), saved: the conflict.
+  const clockLabel = fill(t.addType, {})
+    .replace(
+      /\{type, select,.*\}\}/,
+      (select) => /clock \{([^}]*)\}/.exec(select)![1]!,
+    )
+    .trim();
+  await page.getByRole("button", { name: clockLabel }).click();
+  await expect(page.locator("button.editor-widget")).toHaveCount(2);
+  const conflict = page.waitForResponse(
+    (response) =>
+      response.url().includes(`/dashboards/${dashboardId}`) &&
+      response.request().method() === "PUT",
+  );
+  await page.getByRole("button", { name: t.save, exact: true }).click();
+  expect((await conflict).status()).toBe(409);
+  // Mine as a copy: refused for the name, which is asked for.
+  const copy = page.getByRole("button", { name: t.saveCopy, exact: true });
+  const refused = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`${ws}/dashboards`) &&
+      response.request().method() === "POST",
+  );
+  await copy.click();
+  expect((await refused).status()).toBe(400);
+  const dialog = page.getByRole("dialog", { name: t.rows.personalTitle });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("Name");
+  await dialog.getByRole("button", { name: t.rows.personalConfirm }).click();
+  await expect(page.getByText(t.rows.personalSaveAgain)).toBeVisible();
+  // Again: the copy goes through, with the field confirmed.
+  const copied = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`${ws}/dashboards`) &&
+      response.request().method() === "POST",
+  );
+  await copy.click();
+  const response = await copied;
+  expect(response.status()).toBe(200);
+  const made = (
+    (await response.json()) as {
+      dashboard: {
+        slides: Array<{ widgets: Array<{ type: string; binding?: unknown }> }>;
+      };
+    }
+  ).dashboard.slides[0]!.widgets.find((widget) => widget.type === "rows");
+  expect(made?.binding).toMatchObject({ personalFields: ["name"] });
 });

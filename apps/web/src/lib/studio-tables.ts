@@ -600,6 +600,31 @@ export function tableBindingFor(
 export interface AddedMapping {
   filterId: string;
   mapping: DashboardDataFilter["mappings"][number];
+  /**
+   * What the proposal was made from (`mappingBasis`): when the filter's
+   * type or model mappings changed before it is added, it is dropped
+   * (#1022).
+   */
+  basis?: string;
+}
+
+/**
+ * What a filter's proposed table mapping depends on (`proposeTableMappings`):
+ * its type and the model dimensions it maps to.
+ */
+export function mappingBasis(
+  filter: Pick<DashboardDataFilter, "type" | "mappings">,
+): string {
+  return JSON.stringify([
+    filter.type,
+    filter.mappings
+      .flatMap((mapping) =>
+        "modelId" in mapping
+          ? [`${mapping.modelId}\u0000${mapping.dimensionId}`]
+          : [],
+      )
+      .sort(),
+  ]);
 }
 
 /**
@@ -616,16 +641,19 @@ export function addedMappings(
     const was = new Set(
       (before.find((entry) => entry.id === filter.id)?.mappings ?? []).map(key),
     );
+    const basis = mappingBasis(filter);
     return filter.mappings
       .filter((mapping) => !was.has(key(mapping)))
-      .map((mapping) => ({ filterId: filter.id, mapping }));
+      .map((mapping) => ({ filterId: filter.id, mapping, basis }));
   });
 }
 
 /**
  * The filters as they are now with the proposed mappings added (#948
  * review): a filter removed meanwhile gets none, one already mapped to the
- * same source keeps its own, and nothing else changes.
+ * same source keeps its own, one whose type or model dimensions changed
+ * since the proposal gets none (the proposal no longer follows from it,
+ * #1022), and nothing else changes.
  */
 export function withAddedMappings(
   filters: readonly DashboardDataFilter[],
@@ -639,6 +667,7 @@ export function withAddedMappings(
     const mine = added.filter(
       (entry) =>
         entry.filterId === filter.id &&
+        (entry.basis === undefined || entry.basis === mappingBasis(filter)) &&
         !filter.mappings.some(
           (mapping) => source(mapping) === source(entry.mapping),
         ),
