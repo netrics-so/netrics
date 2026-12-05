@@ -184,6 +184,9 @@ export const dataEn = {
           "Shown on TVs and kiosks after your confirmation: {names}.",
         personalPending:
           "Shown on TVs and kiosks only after your confirmation: {names}.",
+        noColumnsOption: "{name} (no columns to show)",
+        noColumnsHelp:
+          "Sources without a field a column can show (only JSON fields, or a model without dimensions) cannot be chosen.",
         personalUnknown:
           "Columns of a model may read fields classified personal. Confirm to show them on screens.",
         personalAllow: "Allow personal fields…",

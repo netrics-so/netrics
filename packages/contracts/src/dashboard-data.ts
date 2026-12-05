@@ -628,6 +628,12 @@ export const rowsWidgetDataSchema = z.object({
    */
   distinct: z.boolean(),
   error: z.string().nullable(),
+  /**
+   * With `rows_personal_field_unconfirmed`: the columns that show a field
+   * classified personal, so the Studio can name them (#948 review).
+   * Dashboard data only; device payloads never carry it.
+   */
+  personalColumns: z.array(id).max(ROWS_COLUMNS_MAX).optional(),
   exclusions: z.array(dashboardFilterExclusionSchema),
   /** ADR 0025: through the source's datasets; absent without freshness. */
   freshness: widgetFreshnessSchema.optional(),
@@ -656,6 +662,18 @@ export const publishedModelCatalogSchema = z.object({
            */
           datasetId: dataSourceIdSchema.optional(),
           fieldId: id.optional(),
+          /**
+           * The fields of `datasetId` a rows widget's column shows for the
+           * dimension (#948 review): its own, its label and an amount's
+           * currency; the Studio checks their current classification.
+           */
+          displayedFieldIds: z.array(id).max(3).optional(),
+          /**
+           * Whether any of them is classified personal in the published
+           * schema (ADR 0026 §1): a rows widget then asks before showing
+           * the dimension on screens (ADR 0032 §7).
+           */
+          personal: z.boolean().optional(),
         }),
       ),
     }),

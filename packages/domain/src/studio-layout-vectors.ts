@@ -52,6 +52,7 @@ import {
   rowsColumnNumeric,
   rowsWidgetColumnWidths,
   rowsWidgetLayout,
+  rowsWidgetDistinctShown,
   rowsWidgetRowsShown,
   textWidgetSizes,
   widgetRect,
@@ -1604,6 +1605,16 @@ const ROWS_COLUMNS: ReadonlyArray<
     { head: "Units", numeric: true, cells: ["5", "12"] },
     { head: "Revenue", numeric: true, cells: ["€1,200.00"] },
   ],
+  // A long text beside numbers: the numbers keep their width.
+  [
+    {
+      head: "Note",
+      numeric: false,
+      cells: ["A note far longer than any column of a small widget can hold"],
+    },
+    { head: "Orders", numeric: true, cells: ["1,234,567"] },
+    { head: "Revenue", numeric: true, cells: ["€1,200,000.00"] },
+  ],
 ];
 
 function rowsVectors() {
@@ -1655,6 +1666,42 @@ function rowsVectors() {
       ),
     ),
   );
+  // Distinct combinations (#948 review): the note while every row fits
+  // with it, else the count line, also where only the note cut a row.
+  const rowsDistinctShown = ROWS_BOXES.flatMap((box) =>
+    FONT_SCALES.flatMap((fontScale) =>
+      [1, 2, 3, 4, 10].flatMap((rows) =>
+        [rows, 40].flatMap((total) =>
+          (
+            [
+              [1, "any"],
+              [2.8, "tv"],
+              [1, "web"],
+            ] as const
+          ).map(([pixel, font]) => {
+            const input = {
+              label: "Customers",
+              ...box,
+              fontScale,
+              rows,
+              total,
+              footer: [null],
+              note: "Unterschiedliche Kombinationen",
+              pixel,
+              font,
+            };
+            return {
+              ...input,
+              ...rowsWidgetDistinctShown({
+                ...input,
+                rowsLine: (shown, all) => `${shown} von ${all} Kombinationen`,
+              }),
+            };
+          }),
+        ),
+      ),
+    ),
+  );
   const rowsColumnWidths = [200, 404, 560, 872, 1808].flatMap((width) =>
     FONT_SCALES.flatMap((fontScale) =>
       ROWS_COLUMNS.flatMap((columns) =>
@@ -1681,5 +1728,11 @@ function rowsVectors() {
     "timestamp",
     "json",
   ].map((type) => ({ type, numeric: rowsColumnNumeric(type) }));
-  return { rowsLayouts, rowsRowsShown, rowsColumnWidths, rowsNumeric };
+  return {
+    rowsLayouts,
+    rowsRowsShown,
+    rowsDistinctShown,
+    rowsColumnWidths,
+    rowsNumeric,
+  };
 }

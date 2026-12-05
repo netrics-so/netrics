@@ -489,10 +489,14 @@ function TypeField({
         onChange={(event) => {
           const option = options.find((o) => o.type === event.target.value);
           if (option && "widget" in option.made) {
+            // The mappings proposed for its table come along (#948 review).
             dispatch({
               type: "changeWidgetType",
               widgetId: widget.id,
               widget: option.made.widget,
+              ...(option.made.filters
+                ? { dataFilters: option.made.filters }
+                : {}),
             });
           }
         }}

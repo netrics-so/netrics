@@ -1,7 +1,8 @@
 "use client";
 import { useId, useMemo, useState } from "react";
 import Link from "next/link";
-import type { PublishedModelCatalog } from "@netrics/contracts";
+import type { PublishedModelCatalog, RowsWidgetData } from "@netrics/contracts";
+import { useRowsData } from "@/components/studio/rows-widget";
 import {
   ROWS_LIMIT_MAX,
   fieldFits,
@@ -25,12 +26,15 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import type { StudioAction } from "@/lib/studio-document";
 import {
   canAddColumn,
+  columnNames,
   moveColumn,
+  nextColumnField,
   personalColumnNames,
   rowsBindingAfterEdit,
   rowsBindingForModel,
   rowsBindingForTable,
   rowsColumnsEdit,
+  rowsConsent,
   rowsFilterFieldIds,
   rowsSourceFields,
   sameRowsSource,
@@ -43,7 +47,7 @@ import {
   tablePreparationId,
   type BindableTable,
 } from "@/lib/studio-tables";
-import type { StudioConnection } from "@/lib/studio-widgets";
+import type { StudioConnection, StudioEnv } from "@/lib/studio-widgets";
 import {
   pinStatus,
   usePreparationVersions,
@@ -122,6 +126,7 @@ export function RowsFields({
   filterDraft,
   onFilterDraftChange,
   versions: givenVersions,
+  preview,
 }: {
   widget: RowsWidget;
   models: readonly CatalogModel[];
@@ -136,6 +141,8 @@ export function RowsFields({
   onFilterDraftChange?: (value: string | undefined) => void;
   /** Published versions, for tests; otherwise loaded. */
   versions?: PreparationVersion[];
+  /** The widget's preview, for tests; otherwise read (`useRowsData`). */
+  preview?: RowsWidgetData | null;
 }) {
   const t = useT("data.dashboard.rows"),
     dashboardT = useT("data.dashboard"),
@@ -185,6 +192,25 @@ export function RowsFields({
   );
   const personal = personalColumnNames(binding.columns, fields);
   const { confirm, dialog } = usePersonalConfirmation();
+  // A field classified personal after the widget was chosen (a
+  // preparation's input, say): the read refuses it and names the columns
+  // (#948 review), which the confirmation then names too.
+  const read = useRowsData(widget, {
+    workspaceId,
+    dataFilters: filters,
+    filterValues: {},
+  } as unknown as StudioEnv);
+  const data = preview === undefined ? read.data : preview;
+  const refused =
+    data?.error === "rows_personal_field_unconfirmed" &&
+    binding.allowPersonal !== true
+      ? columnNames(
+          data.personalColumns ?? binding.columns.map((column) => column.id),
+          binding.columns,
+          fields,
+        )
+      : null;
+  const toConfirm = personal.length ? personal : (refused ?? []);
   const [localDraft, setLocalDraft] = useState<ExpressionDraft | undefined>();
   const draft = onFilterDraftChange ? parseDraft(filterDraft) : localDraft;
   const setDraft = (next: ExpressionDraft | undefined) =>
@@ -228,16 +254,93 @@ export function RowsFields({
     if (edit.confirm && !(await confirm(edit.confirm))) return;
     set(edit.binding);
   };
-  const resetSource = () => {
+  /**
+   * Another source: its starting columns, confirmed first where one needs
+   * it. Only an accepted switch drops the pending row filter (a cancelled
+   * one keeps every edit, #948 review).
+   */
+  const switchSource = async (
+    made: RowsWidgetBinding,
+    sourceFields: readonly RowsField[],
+    proposed?: DashboardDataFilter[],
+  ) => {
+    const consent = rowsConsent(
+      { columns: [], allowPersonal: false },
+      [],
+      made.columns,
+      sourceFields,
+    );
+    if (consent.confirm && !(await confirm(consent.confirm))) return;
     setDraft(undefined);
     setShowFilter(false);
     setFilterError(null);
+    // The number of rows chosen stays.
+    const next = { ...made, limit: binding.limit };
+    set(consent.allowPersonal ? { ...next, allowPersonal: true } : next);
+    if (proposed?.some((filter, index) => filter !== filters[index]))
+      dispatch({
+        type: "updateSettings",
+        patch: { dataFilters: proposed },
+      });
   };
-  const firstFree = fields.find(
-    (field) =>
-      !field.personal &&
-      !binding.columns.some((column) => column.id === field.id),
-  );
+  /**
+   * Another version of a preparation (#948 review): its output's fields
+   * may classify the columns otherwise, so the confirmation is checked
+   * against them (fields it cannot tell yet count as unknown).
+   */
+  const switchVersion = async (version: number | undefined) => {
+    if (!tableRef) return;
+    const entry =
+      version === undefined
+        ? undefined
+        : versions?.find((candidate) => candidate.version === version);
+    const destination =
+      version === undefined
+        ? listed
+        : entry?.outputs
+          ? tableAtVersion(
+              listed ?? {
+                id: tableRef.ref,
+                fields: [] as BindableTable["fields"],
+              },
+              entry,
+            )
+          : undefined;
+    const to: RowsField[] = destination
+      ? rowsSourceFields(source, tables, models, destination)
+      : binding.columns.map((column) => ({
+          ...(fields.find((field) => field.id === column.id) ?? {
+            id: column.id,
+            name: column.id,
+            type: "string" as const,
+          }),
+          personal: false,
+          unknown: true,
+        }));
+    const consent = rowsConsent(binding, fields, binding.columns, to);
+    if (consent.confirm && !(await confirm(consent.confirm))) return;
+    const { allowPersonal: _allowed, ...rest } = binding;
+    // Another version may type its fields otherwise: the next save
+    // records them as that version has them.
+    set(
+      rowsBindingAfterEdit(
+        binding,
+        {
+          ...rest,
+          source: {
+            table: {
+              ref: tableRef.ref,
+              ...(version === undefined ? {} : { version }),
+            },
+          },
+          ...(consent.allowPersonal ? { allowPersonal: true } : {}),
+        },
+        to,
+        Object.keys(binding.fieldTypes ?? {}),
+      ),
+    );
+  };
+  const firstFree = nextColumnField(binding, fields);
   const directionOf = binding.sort.direction;
 
   return (
@@ -251,37 +354,29 @@ export function RowsFields({
         tables={tables}
         connections={connections}
         tablesFailed={tablesFailed}
+        usable={(candidate) =>
+          rowsSourceFields(candidate, tables, models).length > 0
+        }
+        unusableLabel={(name) => t("noColumnsOption", { name })}
+        unusableHelp={t("noColumnsHelp")}
         onModel={(next) => {
           if (sameRowsSource(source, { modelId: next.modelId })) return;
           const made = rowsBindingForModel(next, tables, models);
           if (!made) return;
-          resetSource();
-          set(made);
+          void switchSource(
+            made,
+            rowsSourceFields(made.source, tables, models),
+          );
         }}
         onTable={(next) => {
           if (sameRowsSource(source, { table: { ref: next.id } })) return;
           const made = rowsBindingForTable(next, filters, models);
           if (!made) return;
-          resetSource();
-          const go = async () => {
-            const names = personalColumnNames(
-              made.binding.columns,
-              rowsSourceFields(made.binding.source, [next], models),
-            );
-            // A table of personal fields only starts on one: confirmed first.
-            if (names.length > 0 && !(await confirm(names))) return;
-            set(
-              names.length
-                ? { ...made.binding, allowPersonal: true }
-                : made.binding,
-            );
-            if (made.filters.some((filter, index) => filter !== filters[index]))
-              dispatch({
-                type: "updateSettings",
-                patch: { dataFilters: made.filters },
-              });
-          };
-          void go();
+          void switchSource(
+            made.binding,
+            rowsSourceFields(made.binding.source, [next], models),
+            made.filters,
+          );
         }}
       />
       {table && tableRef ? (
@@ -308,21 +403,7 @@ export function RowsFields({
           failed={loaded.failed}
           hasMore={!givenVersions && loaded.hasMore}
           onLoadMore={loaded.loadMore}
-          onChange={(version) =>
-            // Another version may type its fields otherwise: the next save
-            // records them as that version has them.
-            update(
-              {
-                source: {
-                  table: {
-                    ref: tableRef.ref,
-                    ...(version === undefined ? {} : { version }),
-                  },
-                },
-              },
-              Object.keys(binding.fieldTypes ?? {}),
-            )
-          }
+          onChange={(version) => void switchVersion(version)}
         />
       ) : null}
       {tableRef ? (
@@ -572,7 +653,7 @@ export function RowsFields({
           )}
           {personal.length > 0 ||
           binding.allowPersonal === true ||
-          "modelId" in source ? (
+          refused !== null ? (
             <fieldset className="rows-personal">
               <legend>{t("personal")}</legend>
               {binding.allowPersonal === true ? (
@@ -594,15 +675,15 @@ export function RowsFields({
               ) : (
                 <>
                   <p className="help">
-                    {personal.length
-                      ? t("personalPending", { names: personal.join(", ") })
+                    {toConfirm.length
+                      ? t("personalPending", { names: toConfirm.join(", ") })
                       : t("personalUnknown")}
                   </p>
                   <button
                     type="button"
                     onClick={() =>
                       void (async () => {
-                        if (await confirm(personal))
+                        if (await confirm(toConfirm))
                           set({ ...binding, allowPersonal: true });
                       })()
                     }

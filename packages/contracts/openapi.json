@@ -16392,6 +16392,17 @@
                                 "fieldId": {
                                   "type": "string",
                                   "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                },
+                                "displayedFieldIds": {
+                                  "maxItems": 3,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                  }
+                                },
+                                "personal": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -19828,6 +19839,14 @@
                               "null"
                             ]
                           },
+                          "personalColumns": {
+                            "maxItems": 8,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                            }
+                          },
                           "exclusions": {
                             "type": "array",
                             "items": {
@@ -22863,6 +22882,14 @@
                               "string",
                               "null"
                             ]
+                          },
+                          "personalColumns": {
+                            "maxItems": 8,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                            }
                           },
                           "exclusions": {
                             "type": "array",

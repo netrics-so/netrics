@@ -13,6 +13,7 @@ import {
   measureTextWidth,
   rowsColumnNumeric,
   rowsWidgetColumnWidths,
+  rowsWidgetDistinctShown,
   rowsWidgetLabel,
   rowsWidgetRowsShown,
 } from "@netrics/domain";
@@ -161,30 +162,34 @@ export function RowsWidgetView({
     );
   const box = placement ? contentBox(placement, showHeader) : null;
   const pixel = placement?.unitPx ? 1 / placement.unitPx : 1;
-  const fitWith = (lines: readonly (string | null)[]) =>
-    box && rows.length
-      ? rowsWidgetRowsShown({
-          label,
-          ...box,
-          fontScale,
-          pixel,
-          font: "web",
-          rows: rows.length,
-          total,
-          footer: lines,
-          rowsLine,
-        })
+  const fitInput = box && {
+    label,
+    ...box,
+    fontScale,
+    pixel,
+    font: "web" as const,
+    rows: rows.length,
+    total,
+    footer,
+    rowsLine,
+  };
+  // Distinct combinations always say so (#948 review, as on tvOS): the
+  // note while every row fits with it, else the count line, also where
+  // only the note would cut a row.
+  const fit: { shown: number; rowsLine: string | null; note: boolean } =
+    fitInput && rows.length
+      ? distinct
+        ? rowsWidgetDistinctShown({
+            ...fitInput,
+            note: t("dashboard.rows.distinct"),
+          })
+        : { ...rowsWidgetRowsShown(fitInput), note: false }
       : {
           shown: rows.length,
           rowsLine: total > rows.length ? rowsLine(rows.length, total) : null,
+          note: distinct && total <= rows.length,
         };
-  // When every row shows, a distinct widget says so in its own line
-  // ("Distinct combinations"); when rows are cut, the count line says it.
-  const noted = distinct
-    ? fitWith([t("dashboard.rows.distinct"), ...footer])
-    : null;
-  const fit = noted && noted.rowsLine === null ? noted : fitWith(footer);
-  const distinctNote = distinct && fit === noted;
+  const distinctNote = distinct && fit.note;
   const shown = texts.slice(0, fit.shown);
   const numeric = columns.map((column) => rowsColumnNumeric(column.type));
   // On a slide the widths come from the domain (numbers keep theirs, text

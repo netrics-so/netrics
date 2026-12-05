@@ -39,6 +39,7 @@ import {
   reviewStarsFilled,
   rowsColumnNumeric,
   rowsWidgetColumnWidths,
+  rowsWidgetDistinctShown,
   rowsWidgetLayout,
   rowsWidgetRowsShown,
   STUDIO_REFERENCE_CANVAS,
@@ -1481,5 +1482,61 @@ describe("the rows widget's layout (#948)", () => {
         rowsColumnNumeric(type),
       ),
     ).toBe(false);
+  });
+
+  it("reserves the numbers' width before the text shares the rest (#948 review)", () => {
+    const columns = [
+      {
+        head: "Note",
+        numeric: false,
+        cells: ["A note far longer than any column of a small widget can hold"],
+      },
+      { head: "Revenue", numeric: true, cells: ["€1,200,000.00"] },
+    ];
+    const need = measureTextWidth("€1,200,000.00", 28, "regular", "web") + 21;
+    const [note, revenue] = rowsWidgetColumnWidths({
+      width: 300,
+      columns,
+      font: "web",
+    });
+    // An even share would cut the amount; the text gives way instead.
+    expect(revenue).toBeCloseTo(need, 9);
+    expect(note! + revenue!).toBeCloseTo(300, 9);
+    // Numbers that do not fit even alone share with the text, as before.
+    expect(
+      rowsWidgetColumnWidths({ width: 120, columns, font: "web" }),
+    ).toEqual([60, 60]);
+  });
+
+  it("always says distinct rows are combinations (#948 review)", () => {
+    const input = {
+      label: "Customers",
+      ...box(4, 3),
+      footer: [null],
+      note: "Distinct combinations",
+      rowsLine: (shown: number, total: number) =>
+        `${shown} of ${total} combinations`,
+    };
+    // Every row fits with the note.
+    expect(rowsWidgetDistinctShown({ ...input, rows: 1, total: 1 })).toEqual({
+      shown: 1,
+      rowsLine: null,
+      note: true,
+    });
+    // Two rows fit, but not with the note: the count line says it instead,
+    // though it costs the row the note would have.
+    const two = rowsWidgetRowsShown({ ...input, rows: 2, total: 2 });
+    expect(two).toEqual({ shown: 2, rowsLine: null });
+    expect(rowsWidgetDistinctShown({ ...input, rows: 2, total: 2 })).toEqual({
+      shown: 1,
+      rowsLine: "1 of 2 combinations",
+      note: false,
+    });
+    // Rows left out by the limit: the count line.
+    expect(rowsWidgetDistinctShown({ ...input, rows: 1, total: 40 })).toEqual({
+      shown: 1,
+      rowsLine: "1 of 40 combinations",
+      note: false,
+    });
   });
 });

@@ -139,6 +139,24 @@ function displayedFieldIds(
 }
 
 /**
+ * A rows widget shows personal fields without the Studio's confirmation
+ * (#948): `columns` are the ids of the columns that show one, so the
+ * Studio can name them (a preparation's input classified personal after
+ * the widget was saved).
+ */
+export class RowsPersonalFieldError extends DataServiceError {
+  constructor(public readonly columns: string[]) {
+    super("rows_personal_field_unconfirmed");
+  }
+}
+
+/** A column and the fields it shows, in each schema given. */
+interface DisplayedColumn {
+  id: string;
+  displayed: ReadonlyArray<DataField | undefined>;
+}
+
+/**
  * Columns may show personal fields on screens only with the Studio's
  * explicit confirmation (ADR 0032 §7, owner decision): every displayed
  * field of every column, in each schema given (the one the query reads,
@@ -146,10 +164,16 @@ function displayedFieldIds(
  */
 function checkPersonal(
   binding: RowsWidgetBinding,
-  displayed: ReadonlyArray<DataField | undefined>,
+  columns: ReadonlyArray<DisplayedColumn>,
 ): void {
-  if (binding.allowPersonal !== true && displayed.some(isPersonal))
-    throw new DataServiceError("rows_personal_field_unconfirmed");
+  if (binding.allowPersonal === true) return;
+  const personal = columns.filter((column) =>
+    column.displayed.some(isPersonal),
+  );
+  if (personal.length)
+    throw new RowsPersonalFieldError([
+      ...new Set(personal.map((column) => column.id)),
+    ]);
 }
 
 /**
@@ -231,7 +255,10 @@ async function prepareTableRows(
   // The fields of the generation (or version) the query reads.
   checkPersonal(
     input,
-    fields.flatMap((field) => displayedFieldIds(field).map(current)),
+    fields.map((field) => ({
+      id: field.id,
+      displayed: displayedFieldIds(field).map(current),
+    })),
   );
   const { groupBy, distinct } = rowsGroupBy(input, {
     keys: await tableKeyFields(tx, workspaceId, loader, ref),
@@ -291,7 +318,10 @@ async function prepareTableRows(
       // its input generation's classifications).
       checkPersonal(
         input,
-        loadedDisplayed(loader, [{ datasetId: ref, fields: fields }]),
+        loadedDisplayed(
+          loader,
+          fields.map((field) => ({ id: field.id, datasetId: ref, field })),
+        ),
       );
       return result;
     },
@@ -305,18 +335,21 @@ async function prepareTableRows(
 function loadedDisplayed(
   loader: Pick<DataLoader, "tables">,
   columns: ReadonlyArray<{
+    /** The column's id. */
+    id: string;
     datasetId: string;
-    fields: ReadonlyArray<Pick<DataField, "id" | "currencyField">>;
+    field: Pick<DataField, "id" | "currencyField">;
     labelFieldId?: string | undefined;
   }>,
-): Array<DataField | undefined> {
-  return columns.flatMap(({ datasetId, fields, labelFieldId }) => {
+): DisplayedColumn[] {
+  return columns.map(({ id, datasetId, field, labelFieldId }) => {
     const loaded = loader.tables.get(datasetId)?.fields ?? [];
-    return fields.flatMap((field) =>
-      displayedFieldIds(field, labelFieldId).map((id) =>
-        loaded.find((candidate) => candidate.id === id),
+    return {
+      id,
+      displayed: displayedFieldIds(field, labelFieldId).map((fieldId) =>
+        loaded.find((candidate) => candidate.id === fieldId),
       ),
-    );
+    };
   });
 }
 
@@ -404,12 +437,15 @@ async function prepareModelRows(
         );
     checkPersonal(
       input,
-      columns.flatMap(({ dimension, field }) =>
-        displayedFieldIds(field, dimension.labelFieldId).flatMap((id) => [
-          fieldOf(dimension.datasetId, id),
-          current.get(dimension.datasetId)!.find((field) => field.id === id),
-        ]),
-      ),
+      columns.map(({ column, dimension, field }) => ({
+        id: column.id,
+        displayed: displayedFieldIds(field, dimension.labelFieldId).flatMap(
+          (id) => [
+            fieldOf(dimension.datasetId, id),
+            current.get(dimension.datasetId)!.find((field) => field.id === id),
+          ],
+        ),
+      })),
     );
   }
   checkFilterMappings(filters, input.source, model.metadata.dimensions);
@@ -530,9 +566,10 @@ async function prepareModelRows(
           input,
           loadedDisplayed(
             used,
-            columns.map(({ dimension, field }) => ({
+            columns.map(({ column, dimension, field }) => ({
+              id: column.id,
               datasetId: dimension.datasetId,
-              fields: [field],
+              field,
               labelFieldId: dimension.labelFieldId,
             })),
           ),
@@ -813,6 +850,10 @@ export async function queryDashboardRows(
       totalRows: 0,
       distinct: !isTableRowsSource(binding.source),
       error: safeDataError(error),
+      // The columns to confirm, so the Studio can name them (#948 review).
+      ...(error instanceof RowsPersonalFieldError
+        ? { personalColumns: error.columns }
+        : {}),
       exclusions,
       ...(fresh.freshness ? { freshness: fresh.freshness } : {}),
     };

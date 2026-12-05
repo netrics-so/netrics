@@ -250,6 +250,13 @@ describe("formatWarnings", () => {
     });
     expect(formatWarnings(slide([rows(4)]), "16x9", context)).toEqual([]);
     expect(formatWarnings(slide([rows(10, 8)]), "16x9", context)).toEqual([]);
+    // As screens fit them: the count line takes a row's room (#948
+    // review). At 4 × 3 two rows fit, one beside the count line.
+    const small = { ...rows(10, 3), w: 4 };
+    expect(formatWarnings(slide([small]), "16x9", context)[0]).toMatchObject({
+      severity: "info",
+      rows: { shown: 1, limit: 10 },
+    });
     // Not even one row fits: attention.
     const tiny = { ...rows(1, 2), w: 4 };
     expect(formatWarnings(slide([tiny]), "16x9", context)).toContainEqual(

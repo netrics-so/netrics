@@ -3303,6 +3303,13 @@ export function rowsColumnNumeric(type: string): boolean {
  */
 export const ROWS_FOOTER_SAMPLES: readonly (string | null)[] = [null];
 
+/**
+ * The count line a rows widget shows when rows are left out, as long as
+ * it commonly gets (German, the longer language): what the readability
+ * check counts with it.
+ */
+export const ROWS_COUNT_SAMPLE = "12 von 87 Kombinationen";
+
 interface RowsBox {
   label: string;
   /** The content box in units: the widget's rect less its padding. */
@@ -3329,13 +3336,15 @@ export interface RowsLayout {
 }
 
 /**
- * A rows widget's column widths in units, padding included (#948): every
- * column as wide as its head and its cells need (`cells`; semibold heads,
- * regular cells at the cell size) while that is less than an even share
- * of the width the others leave; the columns that need more share the
- * rest evenly, and their text ends with an ellipsis. Width left over goes
- * to the text columns (to every column when all hold numbers). Pure: the
- * same columns and box, the same widths.
+ * A rows widget's column widths in units, padding included (#948): the
+ * numeric columns first, each as wide as its head and its cells need
+ * (`cells`; semibold heads, regular cells at the cell size), when all of
+ * them fit the width; then every other column as wide as it needs while
+ * that is less than an even share of the width left; the columns that
+ * need more share the rest evenly, and their text ends with an ellipsis.
+ * (When the numbers alone do not fit, every column is shared this way.)
+ * Width left over goes to the text columns (to every column when all
+ * hold numbers). Pure: the same columns and box, the same widths.
  */
 export function rowsWidgetColumnWidths(input: {
   /** The content box's width in units. */
@@ -3369,6 +3378,17 @@ export function rowsWidgetColumnWidths(input: {
   );
   const widths: (number | null)[] = needs.map(() => null);
   let left = width;
+  // Numbers first (#948 review): numeric columns take what they need while
+  // all of them fit, so an amount is never cut for a long text; the text
+  // columns share what is left.
+  const numeric = input.columns.flatMap((column, index) =>
+    column.numeric ? [index] : [],
+  );
+  const reserved = numeric.reduce((sum, index) => sum + needs[index]!, 0);
+  if (numeric.length < count && reserved <= width + 1e-9) {
+    for (const index of numeric) widths[index] = needs[index]!;
+    left = width - reserved;
+  }
   // Columns that need less than an even share of what is left take what
   // they need, until none does; the others share the rest evenly.
   for (;;) {
@@ -3458,6 +3478,35 @@ export function rowsWidgetRowsShown(
   return { shown, rowsLine: input.rowsLine(shown, total) };
 }
 
+/**
+ * The rows a rows widget of distinct combinations shows (#948 review), as
+ * web and TV word it: every row with the note (`note`, "Distinct
+ * combinations") when they all fit with it; otherwise no note, and the
+ * count line (`rowsLine`, "12 of 87 combinations") is always shown, also
+ * where only the note's room cut a row, so the widget always says its
+ * rows are combinations.
+ */
+export function rowsWidgetDistinctShown(
+  input: Parameters<typeof rowsWidgetRowsShown>[0] & { note: string },
+): { shown: number; rowsLine: string | null; note: boolean } {
+  const { note, ...rest } = input;
+  const noted = rowsWidgetRowsShown({
+    ...rest,
+    footer: [note, ...input.footer],
+  });
+  if (noted.rowsLine === null) return { ...noted, note: true };
+  const rows = Math.max(0, input.rows);
+  const total = Math.max(input.total, rows);
+  // The line's own room, measured at the count without it, as the
+  // N of M line of `rowsWidgetRowsShown`.
+  const line = input.rowsLine(rows, total);
+  const shown = Math.min(
+    rows,
+    rowsWidgetLayout({ ...rest, footer: [...input.footer, line] }).rowCapacity,
+  );
+  return { shown, rowsLine: input.rowsLine(shown, total), note: false };
+}
+
 /** The module as one object, as ADR 0015 names it (`studioLayout.fits`). */
 export const studioLayout = {
   canvasUnit,
@@ -3488,6 +3537,7 @@ export const studioLayout = {
   statusRowsShown,
   rowsWidgetLayout,
   rowsWidgetRowsShown,
+  rowsWidgetDistinctShown,
   rowsWidgetColumnWidths,
   statusRowLabel,
   statusAge,

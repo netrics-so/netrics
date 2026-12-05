@@ -223,6 +223,85 @@ describe("the rows widget's fields (#948)", () => {
   });
 });
 
+describe("review of #1021", () => {
+  it("offers the confirmation when a read refuses a column that became personal, naming it", () => {
+    const html = render(widget(), "en", {
+      preview: {
+        widgetId: "00000000-0000-4000-8000-000000000001",
+        status: "outage",
+        columns: [],
+        rows: [],
+        totalRows: 0,
+        distinct: true,
+        error: "rows_personal_field_unconfirmed",
+        personalColumns: ["amount"],
+        exclusions: [],
+      },
+    });
+    expect(html).toContain("Personal fields");
+    // Named by its heading.
+    expect(html).toContain(
+      "Shown on TVs and kiosks only after your confirmation: Total.",
+    );
+    expect(html).toContain("Allow personal fields…");
+  });
+
+  it("lists sources without a usable column, disabled, and says why", () => {
+    const html = render(widget(), "en", {
+      tables: [
+        ...tables,
+        table({
+          id: "00000000-0000-4000-8000-0000000000ab",
+          name: "Raw events",
+          fields: [{ id: "raw", name: "Raw", type: "json", nullable: true }],
+        }),
+      ],
+      models: [
+        ...models,
+        {
+          modelId: "00000000-0000-4000-8000-000000000011",
+          modelName: "Totals",
+          measures: [{ id: "n", name: "N" }],
+          dimensions: [],
+        },
+      ],
+    });
+    expect(html).toMatch(
+      /<option[^>]*disabled=""[^>]*>Raw events \(no columns to show\)<\/option>/,
+    );
+    expect(html).toMatch(
+      /<option[^>]*disabled=""[^>]*>Totals \(no columns to show\)<\/option>/,
+    );
+    expect(html).toContain("Sources without a field a column can show");
+    expect(
+      render(widget(), "de", {
+        models: [
+          ...models,
+          {
+            modelId: "00000000-0000-4000-8000-000000000011",
+            modelName: "Totals",
+            measures: [{ id: "n", name: "N" }],
+            dimensions: [],
+          },
+        ],
+      }),
+    ).toContain("Totals (keine Spalten zum Zeigen)");
+  });
+
+  it("names a model column whose classification is unknown", () => {
+    const html = render(
+      widget({
+        source: { modelId: MODEL },
+        columns: [{ id: "country" }],
+        sort: { columnId: "country", direction: "asc" },
+      }),
+    );
+    expect(html).toContain(
+      "Shown on TVs and kiosks only after your confirmation: Country.",
+    );
+  });
+});
+
 describe("the personal-field confirmation (owner decision on #948)", () => {
   it("names the personal columns and says where they show", () => {
     const en = personalQuestion(["Email", "Phone"], "en");

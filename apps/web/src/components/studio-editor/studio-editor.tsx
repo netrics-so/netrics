@@ -60,6 +60,8 @@ import {
   copyName,
   createStudioReducer,
   documentProblems,
+  formulaDraftKey,
+  pendingFormulaDrafts,
   initialStudioState,
   isDirty,
   primaryOf,
@@ -301,10 +303,9 @@ export function StudioEditor({
   /** A new widget dragged from the add menu over the canvas (#241). */
   const [incoming, setIncoming] = useState<CanvasOutline | null>(null);
 
-  const pendingFormulaIds = Object.keys(formulaDrafts).filter((id) =>
-    state.draft.slides.some((slide) =>
-      slide.widgets.some((widget) => widget.id === id),
-    ),
+  const pendingFormulaIds = pendingFormulaDrafts(
+    formulaDrafts,
+    state.draft.slides,
   );
   const dirty = isDirty(state) || pendingFormulaIds.length > 0;
   const leaveDialog = useLeaveGuard(dirty);
@@ -628,11 +629,7 @@ export function StudioEditor({
       // A partial currency code is no format yet (review of #1019).
       if (reportInvalidFormat(document)) return;
       if (
-        Object.keys(formulaDrafts).some((id) =>
-          state.draft.slides.some((slide) =>
-            slide.widgets.some((widget) => widget.id === id),
-          ),
-        )
+        pendingFormulaDrafts(formulaDrafts, state.draft.slides).some(() => true)
       ) {
         setError(dataText("applyBeforeSave"));
         return;
@@ -1204,13 +1201,16 @@ export function StudioEditor({
             {widget ? (
               <WidgetPanel
                 widget={widget}
-                filterDraft={formulaDrafts[widget.id]}
+                filterDraft={formulaDrafts[formulaDraftKey(widget)]}
                 onFilterDraftChange={(value) => {
                   if (value === undefined) setError(null);
                   setFormulaDrafts((drafts) => {
                     const next = { ...drafts };
-                    if (value === undefined) delete next[widget.id];
-                    else next[widget.id] = value;
+                    // Kept per widget and type: another type's editor
+                    // never reads it (#948 review).
+                    const key = formulaDraftKey(widget);
+                    if (value === undefined) delete next[key];
+                    else next[key] = value;
                     return next;
                   });
                 }}

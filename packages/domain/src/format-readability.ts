@@ -34,7 +34,9 @@ import {
   MEASURE_SPLIT_SAMPLES,
   parseTextWidget,
   placementRect,
-  rowsWidgetLayout,
+  ROWS_COUNT_SAMPLE,
+  ROWS_FOOTER_SAMPLES,
+  rowsWidgetRowsShown,
   screenFrame,
   statusLayout,
   statusRowsShown,
@@ -570,20 +572,26 @@ export function formatWarnings(
       // A rows widget (#948) shows the rows that fit above its footer and
       // says "N of M", as a measure table: fewer than asked for is said
       // (info); not even one row is cut (attention).
+      // As screens fit them (#948 review): the count line joins the
+      // footer when rows are left out, and takes its room from the rows.
       const box = contentBoxIn(placement, format, context.showHeader);
-      const { rowCapacity } = rowsWidgetLayout({
+      const { shown } = rowsWidgetRowsShown({
         label: widget.label ?? "",
         width: box.width,
         height: box.height,
         fontScale: context.fontScale,
+        rows: widget.rows,
+        total: widget.rows,
+        footer: ROWS_FOOTER_SAMPLES,
+        rowsLine: () => ROWS_COUNT_SAMPLE,
       });
-      if (widget.rows > rowCapacity) {
+      if (shown < widget.rows) {
         warn(
           "rows_cut",
           widget.id,
           null,
-          { shown: rowCapacity, limit: widget.rows },
-          rowCapacity >= MEASURE_TABLE_MIN_ROWS
+          { shown, limit: widget.rows },
+          shown >= MEASURE_TABLE_MIN_ROWS
             ? MEASURE_ROWS_FITTED_SEVERITY
             : "attention",
         );

@@ -26,6 +26,9 @@ const catalogs = (locale: Locale) => {
     addType: studio.addMenu.addType,
     rows: data.dashboard.rows,
     numberFormats: data.dashboard.numberFormats,
+    source: data.dashboard.table.source,
+    applyBeforeSave: data.dashboard.applyBeforeSave,
+    builder: data.builder,
     fieldFormat: data.fieldFormat,
     save: ((de ? commonDe : commonEn).common as (typeof commonEn)["common"])
       .save,
@@ -127,6 +130,22 @@ test("a rows widget is added, configured, saved and shown everywhere", async ({
       },
     ],
   });
+  // A table of personal fields only: switching to it asks first.
+  await seedReferenceTable(page, workspaceId, {
+    name: "Contacts",
+    key: "contacts",
+    fields: [
+      {
+        id: "phone",
+        name: "Phone",
+        type: "string",
+        nullable: false,
+        classification: "personal",
+        retentionDays: 90,
+      },
+    ],
+    rows: [{ phone: "+49 30 1234" }],
+  });
   const created = await page.request.post(`${ws}/dashboards`, {
     headers: { origin: ORIGIN },
     data: { name: "Customers board", slides: [{ widgets: [] }] },
@@ -187,6 +206,43 @@ test("a rows widget is added, configured, saved and shown everywhere", async ({
     "Email",
     "Amount",
   ]);
+  // A row filter being written, then another source asked for: cancelling
+  // its confirmation keeps the source and the pending filter (#948 review).
+  await fields
+    .getByRole("button", { name: t.rows.addFilter, exact: true })
+    .click();
+  const condition = fields.getByRole("group", {
+    name: fill(t.builder.condition, { number: 1 }),
+  });
+  await condition
+    .getByRole("combobox", { name: t.builder.column, exact: true })
+    .selectOption({ label: "Name" });
+  const pending = fields.getByText(t.applyBeforeSave, { exact: true });
+  await expect(pending).toBeVisible();
+  const sourcePicker = fields.getByRole("combobox", {
+    name: t.source,
+    exact: true,
+  });
+  const customersSource = await sourcePicker.inputValue();
+  await sourcePicker.selectOption({ label: "Contacts" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("Phone");
+  await dialog.getByRole("button", { name: t.rows.personalCancel }).click();
+  await expect(dialog).toBeHidden();
+  await expect(sourcePicker).toHaveValue(customersSource);
+  await expect(pending).toBeVisible();
+  await expect(
+    condition.getByRole("combobox", { name: t.builder.column, exact: true }),
+  ).toHaveValue("name");
+  await expect(canvas.locator("thead th")).toHaveText([
+    "Customer",
+    "Email",
+    "Amount",
+  ]);
+  await fields
+    .getByRole("button", { name: t.rows.discardFilter, exact: true })
+    .click();
+  await expect(pending).toBeHidden();
   // The largest amounts first, two of them.
   await fields
     .getByRole("combobox", { name: t.rows.sort, exact: true })

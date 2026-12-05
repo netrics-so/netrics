@@ -152,7 +152,13 @@ const context = {
       modelName: "Services",
       measures: [],
       dimensions: [
-        { id: "service", name: "Service", type: "string" as const },
+        {
+          id: "service",
+          name: "Service",
+          type: "string" as const,
+          // Not personal as published: a rows widget may show it (#948).
+          personal: false,
+        },
         { id: "state", name: "State", type: "string" as const },
       ],
     },

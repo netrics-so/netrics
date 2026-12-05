@@ -191,6 +191,9 @@ export const dataDe: Catalog<typeof dataEn> = {
           "Nach deiner Bestätigung auf TVs und Kiosken sichtbar: {names}.",
         personalPending:
           "Erst nach deiner Bestätigung auf TVs und Kiosken sichtbar: {names}.",
+        noColumnsOption: "{name} (keine Spalten zum Zeigen)",
+        noColumnsHelp:
+          "Quellen ohne ein Feld, das eine Spalte zeigen kann (nur JSON-Felder oder ein Modell ohne Dimensionen), können nicht gewählt werden.",
         personalUnknown:
           "Spalten eines Modells können als personenbezogen eingestufte Felder lesen. Bestätige, um sie auf Bildschirmen zu zeigen.",
         personalAllow: "Personenbezogene Felder erlauben …",

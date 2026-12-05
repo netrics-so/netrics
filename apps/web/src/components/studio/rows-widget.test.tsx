@@ -272,6 +272,30 @@ describe("the rows widget's view (#948)", () => {
   });
 });
 
+describe("distinct combinations at the fit's edge (review of #1021)", () => {
+  it("keeps saying combinations when the note would cut a row", () => {
+    // 4 × 3: two rows fit, but not with the note; one row and the count
+    // line say they are combinations.
+    const html = render(
+      {
+        ...DATA,
+        distinct: true,
+        // A one-line freshness line under the rows.
+        freshness: {
+          kind: "periodic",
+          stream: "Customers",
+          fetchedAt: new Date(Date.now() - 600_000).toISOString(),
+          dataThrough: "2026-11-15",
+        },
+      },
+      { placement: { x: 0, y: 0, w: 4, h: 3 }, showHeader: true },
+    );
+    expect(bodyCells(html)).toHaveLength(1);
+    expect(html).toContain("1 of 2 combinations");
+    expect(html).not.toContain("sw-rows-distinct");
+  });
+});
+
 describe("rows after a failed load (#948)", () => {
   const widget = {
     id: ID,
