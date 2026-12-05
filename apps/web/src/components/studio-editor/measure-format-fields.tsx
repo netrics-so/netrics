@@ -1,6 +1,6 @@
 "use client";
 import type { DashboardWidget } from "@netrics/contracts";
-import type { FieldFormat } from "@netrics/domain";
+import { fieldFits, type DataType, type FieldFormat } from "@netrics/domain";
 import { FormatEditor, formatChoice } from "@/components/data/format-editor";
 import { useT } from "@/lib/i18n/client";
 import type { StudioAction } from "@/lib/studio-document";
@@ -20,13 +20,29 @@ export function MeasureFormatFields({
 }: {
   widgetId: string;
   options: MeasureOptions;
-  /** The widget's measures, with the format each has before an override. */
-  measures: ReadonlyArray<{ id: string; name: string; format?: FieldFormat }>;
+  /**
+   * The widget's measures, with the type of their results and the format
+   * each has before an override. Only numbers are offered a format.
+   */
+  measures: ReadonlyArray<{
+    id: string;
+    name: string;
+    type?: string;
+    format?: FieldFormat;
+  }>;
   dispatch: (action: StudioAction) => void;
 }) {
   const t = useT("data.dashboard"),
     data = useT("data");
-  if (!measures.length) return null;
+  // A format is for numbers (review of #1019): a measure whose result is
+  // a day, a text or unknown is offered none, unless it has one to remove.
+  const numeric = measures.filter(
+    (measure) =>
+      (measure.type !== undefined &&
+        fieldFits("value", { type: measure.type as DataType })) ||
+      options.formats?.[measure.id] !== undefined,
+  );
+  if (!numeric.length) return null;
   const change = (id: string, format: FieldFormat | null) => {
     const { [id]: _previous, ...others } = options.formats ?? {};
     const formats = format ? { ...others, [id]: format } : others;
@@ -46,7 +62,7 @@ export function MeasureFormatFields({
     <details className="measure-formats" open={!!options.formats}>
       <summary>{t("numberFormats")}</summary>
       <p className="help">{t("numberFormatsHelp")}</p>
-      {measures.map((measure) => (
+      {numeric.map((measure) => (
         <FormatEditor
           key={measure.id}
           label={measure.name}

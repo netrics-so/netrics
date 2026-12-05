@@ -10,7 +10,11 @@ import {
   type PreparationNode,
 } from "./data-preparation.js";
 import { fieldFits, suggestedAggregation } from "./field-fit.js";
-import { withCellFormat, type FieldFormat } from "./field-format.js";
+import {
+  formatMeasureCell,
+  withCellFormat,
+  type FieldFormat,
+} from "./field-format.js";
 
 // Field formats are presentation only (#959, ADR 0032 §8): preparations keep
 // them where values are carried unchanged, drop them on calculate and cast,
@@ -382,6 +386,40 @@ describe("withCellFormat: legacy fields for older screens (#959)", () => {
         { kind: "currency", currency: "EUR" },
       ),
     ).toMatchObject({ currency: "EUR" });
+  });
+  it("reads alike with or without its legacy fields to a client that reads formats (review of #1019)", () => {
+    const options = { locale: "en", yes: "True", no: "False", timeZone: "UTC" };
+    const cells = [
+      { value: 1.5, type: "number" },
+      { value: "1.5", type: "decimal" },
+      { value: 1284, type: "integer" },
+      { value: 12.5, type: "number" },
+      { value: 150, type: "integer", unit: "currency_minor" },
+      { value: "0.25", type: "decimal", unit: "downloads" },
+    ];
+    const formats: FieldFormat[] = [
+      { kind: "currency", currency: "EUR" },
+      { kind: "currency", currency: "JPY", decimals: 1 },
+      { kind: "percent", base: "points" },
+      { kind: "percent", base: "points", decimals: 2 },
+      { kind: "count" },
+      { kind: "number", decimals: 1 },
+    ];
+    for (const cell of cells)
+      for (const format of formats)
+        for (const single of [false, true])
+          for (const locale of ["en", "de"])
+            expect(
+              formatMeasureCell(withCellFormat(cell, format), {
+                ...options,
+                locale,
+                single,
+                format,
+              }),
+              JSON.stringify({ cell, format, single, locale }),
+            ).toBe(
+              formatMeasureCell(cell, { ...options, locale, single, format }),
+            );
   });
   it("leaves cells without a format and text cells as they are", () => {
     expect(withCellFormat(cell, undefined)).toBe(cell);

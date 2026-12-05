@@ -307,6 +307,8 @@ export async function readCompareMeasure(
           exclusions: [],
         },
         options: { view: "table", limit: 1 },
+        // Its operands are the query's cells, never display fields (#959).
+        raw: true,
       },
       // A compare widget follows no shared filter, and no screen scope:
       // scoped screens do not get it (followsDeviceScope).

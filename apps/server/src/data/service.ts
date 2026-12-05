@@ -415,6 +415,27 @@ interface SourceView {
   /** A dataset's declared reporting field (listing only, #947). */
   reportingFieldId?: string;
 }
+/**
+ * The key a prepared generation is cached under (exported for tests): the
+ * engine version and each source input's provenance. Another engine
+ * version, e.g. one before fields carried formats (#959), never matches.
+ */
+export function preparedInputKey(
+  engine: number,
+  inputs: ReadonlyArray<{ source: string; provenance: readonly unknown[] }>,
+): string {
+  return createHash("sha256")
+    .update(
+      stable({
+        engine,
+        // Outputs carry the most restrictive classification of appended
+        // fields (#948 review): outputs cached before it are not reused.
+        classifications: 2,
+        inputs,
+      }),
+    )
+    .digest("hex");
+}
 function stable(value: unknown): string {
   if (Array.isArray(value)) return "[" + value.map(stable).join(",") + "]";
   if (value !== null && typeof value === "object")
@@ -1184,20 +1205,13 @@ export function createDataLoader(
       for (const node of graph.nodes)
         if (node.type === "source")
           inputs.set(node.datasetId, await load(node.datasetId));
-      const inputKey = createHash("sha256")
-        .update(
-          stable({
-            engine: DATA_EXECUTION_VERSION,
-            // Outputs carry the most restrictive classification of appended
-            // fields (#948 review): outputs cached before it are not reused.
-            classifications: 2,
-            inputs: [...inputs.entries()].map(([source, table]) => ({
-              source,
-              provenance: table.provenance ?? [],
-            })),
-          }),
-        )
-        .digest("hex");
+      const inputKey = preparedInputKey(
+        DATA_EXECUTION_VERSION,
+        [...inputs.entries()].map(([source, table]) => ({
+          source,
+          provenance: table.provenance ?? [],
+        })),
+      );
       const [cachedGeneration] =
         override || warnings.has("data_source_pending")
           ? []

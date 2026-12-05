@@ -117,6 +117,25 @@ export function tableValueOps(type: DataType | undefined): TableMeasureOp[] {
 }
 
 /**
+ * The type of a value's result (review of #1019), as the engine gives it:
+ * a count is a whole number, a sum or average of numbers a number and of
+ * integers or decimals a decimal, a minimum or maximum its field's type;
+ * undefined when the field is not known.
+ */
+export function tableValueType(
+  op: TableMeasureOp,
+  type: DataType | undefined,
+): DataType | undefined {
+  if (op === "count" || op === "distinct_count") return "integer";
+  if (type === undefined) return undefined;
+  // As `aggregateData`: a sum or average of a number is a number, of an
+  // integer or decimal a decimal.
+  if (op === "sum" || op === "avg")
+    return type === "number" ? "number" : "decimal";
+  return type;
+}
+
+/**
  * A value's aggregation for a newly chosen field (#959): the average of a
  * percentage, the sum of other numbers (money, counts), else a count.
  */
@@ -155,9 +174,11 @@ export function tableCatalogModel(
       const field = table.fields.find((field) => field.id === value.fieldId);
       // A sum keeps its field's format, a count is a count (#959).
       const format = aggregateFormat(value.op, field?.format);
+      const type = tableValueType(value.op, field?.type);
       return {
         id: ids[index]!,
         name: (value.fieldId !== undefined && field?.name) || table.name,
+        ...(type ? { type } : {}),
         ...(format ? { format } : {}),
       };
     }),
@@ -364,8 +385,8 @@ export function documentFilterTables(
 }
 
 /**
- * Removes a value, moving the column labels and order that named the
- * values after it along with them (their ids are positional, `v1`…).
+ * Removes a value, moving the column labels, formats and order that named
+ * the values after it along with them (their ids are positional, `v1`…).
  */
 export function optionsWithoutValue<O extends MeasureOptions>(
   options: O,
@@ -379,13 +400,17 @@ export function optionsWithoutValue<O extends MeasureOptions>(
     if (at === index) return null;
     return at > index ? ids[at - 1]! : id;
   };
-  const { labels, order, ...rest } = options;
-  const nextLabels = Object.fromEntries(
-    Object.entries(labels ?? {}).flatMap(([id, label]) => {
-      const next = moved(id);
-      return next === null ? [] : [[next, label]];
-    }),
-  );
+  const { labels, order, formats, ...rest } = options;
+  const remap = <V>(entries: Record<string, V> | undefined) =>
+    Object.fromEntries(
+      Object.entries(entries ?? {}).flatMap(([id, value]) => {
+        const next = moved(id);
+        return next === null ? [] : [[next, value]];
+      }),
+    );
+  const nextLabels = remap(labels);
+  // A value's own format moves with it too (#959).
+  const nextFormats = remap(formats);
   const nextOrder =
     order && moved(order.measureId) !== null
       ? { ...order, measureId: moved(order.measureId)! }
@@ -393,6 +418,7 @@ export function optionsWithoutValue<O extends MeasureOptions>(
   return {
     ...rest,
     ...(Object.keys(nextLabels).length ? { labels: nextLabels } : {}),
+    ...(Object.keys(nextFormats).length ? { formats: nextFormats } : {}),
     ...(nextOrder ? { order: nextOrder } : {}),
   } as O;
 }

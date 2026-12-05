@@ -174,6 +174,7 @@ export async function publishedModel(
       ...(field.role === "image" ? { role: "image" as const } : {}),
       // How its values are shown (#959): the field's format.
       ...(field.format ? { format: field.format } : {}),
+      ...(field.unit ? { unit: field.unit } : {}),
     };
   });
   // One probe for every measure's unit and type (#835, #959).
@@ -880,6 +881,11 @@ export async function queryDashboardMeasure(
     id: string;
     binding: MeasureWidgetBinding;
     options: MeasureWidgetOptions;
+    /**
+     * The cells as the query returns them, for calculations over them
+     * (compare widgets): no format and no legacy display fields (#959).
+     */
+    raw?: boolean;
   },
   filters: DashboardDataFilter[],
   values: Record<string, DashboardFilterValue>,
@@ -1100,11 +1106,15 @@ export async function queryDashboardMeasure(
           : undefined;
       // Each cell's format (#959, ADR 0032 §8): the widget's override, else
       // the measure's or its field's; legacy fields for older screens.
+      // Presentation only: a calculation over the cells (a compare
+      // widget's ratio) reads them as the query returned them.
       const formats = new Map(
-        metadata.measures.map((measure) => [
-          measure.id,
-          input.options.formats?.[measure.id] ?? measure.format,
-        ]),
+        input.raw
+          ? []
+          : metadata.measures.map((measure) => [
+              measure.id,
+              input.options.formats?.[measure.id] ?? measure.format,
+            ]),
       );
       const formatted = {
         ...result,

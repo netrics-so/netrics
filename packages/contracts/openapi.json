@@ -16377,6 +16377,9 @@
                                 "format": {
                                   "$ref": "#/components/schemas/FieldFormat"
                                 },
+                                "unit": {
+                                  "type": "string"
+                                },
                                 "datasetId": {
                                   "type": "string",
                                   "minLength": 1,
@@ -18617,6 +18620,9 @@
                                         },
                                         "format": {
                                           "$ref": "#/components/schemas/FieldFormat"
+                                        },
+                                        "unit": {
+                                          "type": "string"
                                         }
                                       },
                                       "required": [
@@ -21757,6 +21763,9 @@
                                         },
                                         "format": {
                                           "$ref": "#/components/schemas/FieldFormat"
+                                        },
+                                        "unit": {
+                                          "type": "string"
                                         }
                                       },
                                       "required": [
@@ -103779,6 +103788,9 @@
                                                           },
                                                           "format": {
                                                             "$ref": "#/components/schemas/FieldFormat"
+                                                          },
+                                                          "unit": {
+                                                            "type": "string"
                                                           }
                                                         },
                                                         "required": [
@@ -109917,6 +109929,9 @@
                                                           },
                                                           "format": {
                                                             "$ref": "#/components/schemas/FieldFormat"
+                                                          },
+                                                          "unit": {
+                                                            "type": "string"
                                                           }
                                                         },
                                                         "required": [

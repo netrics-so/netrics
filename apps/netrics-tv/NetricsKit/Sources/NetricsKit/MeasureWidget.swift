@@ -157,7 +157,7 @@ public struct MeasureCell: Codable, Sendable, Equatable {
             unit.flatMap { DataFormat.unitFractionDigits[$0] }
             ?? (single && code == nil ? DataFormat.valueFractionDigits : nil)
         let text: String
-        if type == "decimal" || code != nil || Self.shifts(reading), let raw = decimalText(reading) {
+        if type == "decimal" || code != nil || Self.shifts(reading), let raw = decimalText(reading, money: code != nil && Self.numericTypes.contains(type)) {
             // Decimal strings never pass through Double, beyond IEEE-754 precision too.
             text = Self.exactNumber(
                 fractionDigits.map { DataFormat.roundDecimalText(raw, digits: $0) } ?? raw,
@@ -176,12 +176,13 @@ public struct MeasureCell: Codable, Sendable, Equatable {
     /// reading says; nil when it is none (text, or a number beyond exact
     /// integers that nothing shifts). As on the web, a shifted number is
     /// shifted from its shortest text (12.5 cents → "0.125"), whatever its size.
-    private func decimalText(_ reading: UnitReading) -> String? {
+    /// An amount (`money`) is read on its digits too: 1.5 EUR reads "1.50 EUR".
+    private func decimalText(_ reading: UnitReading, money: Bool) -> String? {
         let shifts = Self.shifts(reading)
         var raw: String
         switch value {
         case .text(let text): raw = text
-        case .number(let number) where shifts || (number.rounded() == number && abs(number) <= 9_007_199_254_740_991):
+        case .number(let number) where shifts || money || (number.rounded() == number && abs(number) <= 9_007_199_254_740_991):
             guard let text = Self.plainDecimal(number) else { return nil }
             raw = text
         default: return nil
@@ -259,6 +260,34 @@ public struct MeasureNamedField: Codable, Sendable, Equatable {
     public var percentChange: Bool? = nil
     /// A dimension's data type ("date", "timestamp", "decimal", …).
     public var type: String? = nil
+    /// A dimension's format (its field's, #959): how a number it groups by
+    /// is shown. Read leniently: a damaged one is none.
+    public var format: FieldFormat? = nil
+    /// A dimension's unit, which its format reads ("EUR_minor" is cents).
+    public var unit: String? = nil
+
+    public init(
+        id: String, name: String, percentChange: Bool? = nil, type: String? = nil, format: FieldFormat? = nil,
+        unit: String? = nil
+    ) {
+        self.unit = unit
+        self.id = id
+        self.name = name
+        self.percentChange = percentChange
+        self.type = type
+        self.format = format
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, name, percentChange, type, format, unit }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        percentChange = try c.decodeIfPresent(Bool.self, forKey: .percentChange)
+        type = try c.decodeIfPresent(String.self, forKey: .type)
+        format = c.lenient(FieldFormat.self, .format)
+        unit = try c.decodeIfPresent(String.self, forKey: .unit)
+    }
 }
 public struct MeasureMetadata: Codable, Sendable, Equatable {
     public var modelId: String
@@ -515,9 +544,12 @@ extension MeasureWidgetData {
     ) -> String {
         if let label = row.dimensionLabels?[id] { return label }
         guard let value = row.dimensions[id] else { return "—" }
-        let type = metadata?.dimensions.first { $0.id == id }?.type ?? "string"
-        return MeasureCell(value: value, type: type, unit: nil, currency: nil, status: "ok")
-            .text(language: language, timeZone: timeZone)
+        let dimension = metadata?.dimensions.first { $0.id == id }
+        // A number in its dimension's format (#959); the value stays the group's.
+        // With a format, the unit it reads ("EUR_minor"); without one as before.
+        let unit = dimension?.format != nil ? dimension?.unit : nil
+        return MeasureCell(value: value, type: dimension?.type ?? "string", unit: unit, currency: nil, status: "ok")
+            .text(language: language, timeZone: timeZone, format: dimension?.format)
     }
     public var expirationDate: Date? {
         guard let raw = result?.expiresAt else { return nil }
@@ -781,11 +813,19 @@ extension MeasureWidgetData {
         measureIds: [String], groupBy: [String], rows: [MeasureResultRow], language: ScreenLanguage = .en
     ) -> [(String, String)] {
         rows.map { row in
-            (
-                groupBy.filter { $0 != "currency" }.map { dimensionText(row, dimension: $0, language: language) }
-                    .joined(separator: " · "),
+            let shown =
                 measureIds.first.map { text(row.measures[$0], measure: $0, language: language, single: true) } ?? "—"
-            )
+            // An amount whose format hides its currency (a number override,
+            // #959) has it in its label, as on the web.
+            let currency = measureIds.first.flatMap { row.measures[$0]?.currency } ?? ""
+            let named = currency.isEmpty || shown.contains(currency)
+            var parts = groupBy.filter { $0 != "currency" || !named }.map {
+                dimensionText(row, dimension: $0, language: language)
+            }
+            // Neither the amount nor a group names it (grouped by region, each
+            // in EUR and USD): the line adds it, as on the web.
+            if !named, !parts.contains(where: { $0.contains(currency) }) { parts.append(currency) }
+            return (parts.joined(separator: " · "), shown)
         }
     }
 

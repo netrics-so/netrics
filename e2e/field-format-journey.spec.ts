@@ -95,9 +95,38 @@ test("fields and widgets show numbers in their formats", async ({
   await amountColumn
     .getByRole("combobox", { name: t.fieldFormat.label, exact: true })
     .selectOption({ label: t.fieldFormat.kinds.currency });
-  await amountColumn
-    .getByRole("textbox", { name: t.fieldFormat.currency, exact: true })
-    .fill("EUR");
+  const kind = amountColumn.getByRole("combobox", {
+    name: t.fieldFormat.label,
+    exact: true,
+  });
+  const code = amountColumn.getByRole("textbox", {
+    name: t.fieldFormat.currency,
+    exact: true,
+  });
+  // A partial code stays while it is typed (review of #1019).
+  await code.pressSequentially("eu");
+  await expect(code).toHaveValue("EU");
+  // Another kind and back: the box starts empty again.
+  await kind.selectOption({ label: t.fieldFormat.kinds.number });
+  await kind.selectOption({ label: t.fieldFormat.kinds.currency });
+  await expect(code).toHaveValue("");
+  // Another column's box is its own.
+  const shareColumn = page.locator(".data-reference-table th").nth(2);
+  await shareColumn.getByText(t.fieldOptions, { exact: true }).click();
+  const shareKind = shareColumn.getByRole("combobox", {
+    name: t.fieldFormat.label,
+    exact: true,
+  });
+  await shareKind.selectOption({ label: t.fieldFormat.kinds.currency });
+  await expect(
+    shareColumn.getByRole("textbox", {
+      name: t.fieldFormat.currency,
+      exact: true,
+    }),
+  ).toHaveValue("");
+  await shareKind.selectOption({ label: t.fieldFormat.none });
+  await code.fill("EUR");
+  await expect(code).toHaveValue("EUR");
   await page.getByRole("button", { name: t.saveReference }).click();
   await expect(
     page.getByRole("button", { name: t.editReference }),

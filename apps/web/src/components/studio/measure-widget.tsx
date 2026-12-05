@@ -352,23 +352,35 @@ export function MeasureWidgetView({
       : undefined) ??
     t("measures");
   const cell = rows[0]?.measures[widget.binding.measureIds[0]!];
-  const format = (
-    value: unknown,
-    type: string,
-    currency?: string,
-    unit?: string,
-    single = false,
-  ) =>
-    formatMeasureCell(
-      { value, type, unit, currency },
+  /**
+   * A grouping value as shown (#959): a number in its dimension's format
+   * (its field's); the value itself stays the group's, for grouping and
+   * clicks.
+   */
+  const format = (value: unknown, type: string, dimensionId?: string) => {
+    const dimension =
+      dimensionId === undefined
+        ? undefined
+        : data?.metadata?.dimensions.find((entry) => entry.id === dimensionId);
+    // With a format, the unit it reads ("EUR_minor" is cents); without one
+    // the value reads as before.
+    return formatMeasureCell(
+      {
+        value,
+        type,
+        ...(dimension?.format && dimension.unit
+          ? { unit: dimension.unit }
+          : {}),
+      },
       {
         locale,
         yes: t("true"),
         no: t("false"),
         timeZone,
-        single,
+        format: dimension?.format ?? null,
       },
     );
+  };
   /**
    * The format a measure is shown with (#959, ADR 0032 §8): the widget's
    * override, else the measure's or its field's (the catalogue's); as the
@@ -591,11 +603,14 @@ export function MeasureWidgetView({
   const total = Math.max(data?.result?.totalRows ?? 0, rows.length);
   const rowsLine = (shown: number, all: number) =>
     t("dashboard.shownRows", { shown, total: all });
-  const cellTexts = tableRows.map((row) =>
+  const cellTexts = tableRows.map((row, index) =>
     fields.map((field, column) =>
       column >= widget.binding.groupBy.length
         ? String(row[field.id])
-        : format(row[field.id], field.type),
+        : // A label is shown as it is; a value in its dimension's format.
+          rows[index]!.dimensionLabels?.[field.id] !== undefined
+          ? String(row[field.id])
+          : format(row[field.id], field.type, field.id),
     ),
   );
   // The footer lines the widget shows, in the order it renders them.
@@ -624,28 +639,34 @@ export function MeasureWidgetView({
       )
     : null;
   const splitLines = splits
-    ? rows.map(
-        (row) =>
-          [
-            widget.binding.groupBy
-              // The amount names its currency already (as on tvOS).
-              .filter((id) => id !== "currency")
-              .map(
-                (id) =>
-                  row.dimensionLabels?.[id] ??
-                  format(
-                    row.dimensions[id],
-                    fields.find((field) => field.id === id)?.type ?? "string",
-                  ),
-              )
-              .join(" · "),
-            cellText(
-              widget.binding.measureIds[0]!,
-              row.measures[widget.binding.measureIds[0]!],
-              true,
-            ),
-          ] as [string, string],
-      )
+    ? rows.map((row) => {
+        const measureId = widget.binding.measureIds[0]!;
+        const shown = cellText(measureId, row.measures[measureId], true);
+        // The amount names its currency already (as on tvOS); one whose
+        // format hides it (a number override, #959) has it in its label.
+        const currency = row.measures[measureId]?.currency;
+        const named = !currency || shown.includes(currency);
+        const parts = widget.binding.groupBy
+          .filter((id) => id !== "currency" || !named)
+          .map(
+            (id) =>
+              row.dimensionLabels?.[id] ??
+              format(
+                row.dimensions[id],
+                fields.find((field) => field.id === id)?.type ?? "string",
+                id,
+              ),
+          );
+        // Neither the amount nor a group names it (grouped by region, each
+        // in EUR and USD): the line adds it.
+        if (
+          currency &&
+          !named &&
+          !parts.some((part) => part.includes(currency))
+        )
+          parts.push(currency);
+        return [parts.join(" · "), shown] as [string, string];
+      })
     : [];
   const split = !splits
     ? null
@@ -804,7 +825,8 @@ export function MeasureWidgetView({
                 {choice(
                   widget.binding.groupBy[0]!,
                   dimension ?? null,
-                  label ?? format(dimension, groupType),
+                  label ??
+                    format(dimension, groupType, widget.binding.groupBy[0]!),
                 )}
               </span>
               <div className="sw-measure-track">
@@ -851,7 +873,7 @@ export function MeasureWidgetView({
                   {choice(
                     widget.binding.groupBy[0]!,
                     dimension ?? null,
-                    format(dimension, groupType),
+                    format(dimension, groupType, widget.binding.groupBy[0]!),
                   )}
                 </span>
                 <span>{cellText(widget.binding.measureIds[0]!, cell)}</span>

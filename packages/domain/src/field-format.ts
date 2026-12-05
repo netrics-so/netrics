@@ -449,7 +449,17 @@ function unformattedCell(
   const reading = unitReading(unit, cell.currency);
   const currency =
     reading.kind === "money" ? (reading.currency ?? undefined) : undefined;
-  const shifted = shiftedValue(cell.value, reading);
+  // An amount is read on its digits, a number value too (#1019 review):
+  // 1.5 EUR reads "1.50 EUR" with its currency's digits, as a currency
+  // format shows it.
+  const shifted =
+    shiftedValue(cell.value, reading) ??
+    (currency &&
+    typeof cell.value === "number" &&
+    Number.isFinite(cell.value) &&
+    NUMERIC_TYPES.has(cell.type)
+      ? plainDecimalText(cell.value)
+      : null);
   const value = shifted ?? cell.value;
   if (value === null || value === undefined) return { text: "—" };
   if (type === "boolean") return { text: value ? options.yes : options.no };

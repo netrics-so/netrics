@@ -1,7 +1,12 @@
 import type { FieldFormat } from "./field-format.js";
 
 /** Portable, bounded expressions shared by data preparation and model measures. */
-export const DATA_EXECUTION_VERSION = 4;
+/**
+ * The engine version in cache keys of prepared generations and query
+ * snapshots: a result computed by another version is never reused.
+ * 5: fields carry their formats through preparations (#959).
+ */
+export const DATA_EXECUTION_VERSION = 5;
 export const DATA_TYPES = [
   "string",
   "boolean",

@@ -633,6 +633,7 @@ export function StepForm({
               }}
             />
             <FormatEditor
+              key={fieldId}
               value={format}
               onChange={setFormat}
               hint={t("fieldFormat.formatHint")}

@@ -113,7 +113,7 @@ export const dataDe: Catalog<typeof dataEn> = {
         field: "Feld",
         rows: "Zeilen",
         numberFields: "Zahlen",
-        otherFields: "Andere Felder (nur zählen)",
+        otherFields: "Andere Felder",
         fieldWithFormat: "{name} ({format})",
         aggregation: "Berechnung",
         ops: {

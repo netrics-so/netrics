@@ -106,7 +106,7 @@ export const dataEn = {
         field: "Field",
         rows: "Rows",
         numberFields: "Numbers",
-        otherFields: "Other fields (count only)",
+        otherFields: "Other fields",
         fieldWithFormat: "{name} ({format})",
         aggregation: "Aggregation",
         ops: {

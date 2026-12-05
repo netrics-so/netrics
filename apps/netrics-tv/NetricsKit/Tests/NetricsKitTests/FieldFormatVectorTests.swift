@@ -177,6 +177,82 @@ import Testing
         #expect(legacy.text(language: .en) == MeasureCell(value: .number(12.5), type: "number", unit: "percent", status: "ok").text(language: .en))
     }
 
+    /// A number it groups by reads in its dimension's format; a label wins
+    /// (review of #1019). A damaged dimension format is none.
+    @Test func groupingValuesInTheirDimensionsFormat() throws {
+        let json = #"""
+            {"modelId":"m","modelName":"Shares","measures":[{"id":"v1","name":"Rows"}],
+             "dimensions":[{"id":"share","name":"Share","type":"number","format":{"kind":"percent","base":"ratio"}},
+                           {"id":"bad","name":"Bad","type":"number","format":{"kind":"bytes"}}]}
+            """#
+        let metadata = try JSONDecoder().decode(MeasureMetadata.self, from: Data(json.utf8))
+        #expect(metadata.dimensions[1].format == nil)
+        let data = MeasureWidgetData(scope: nil, metadata: metadata, result: nil, error: nil, exclusions: [])
+        let row = MeasureResultRow(dimensions: ["share": .number(0.25), "bad": .number(0.25)], measures: [:])
+        #expect(data.dimensionText(row, dimension: "share", language: .de) == "25%")
+        #expect(data.dimensionText(row, dimension: "bad", language: .en) == "0.25")
+        let labelled = MeasureResultRow(
+            dimensionLabels: ["share": "A quarter"], dimensions: ["share": .number(0.25)], measures: [:])
+        #expect(data.dimensionText(labelled, dimension: "share", language: .en) == "A quarter")
+    }
+
+    /// A currency no group names is added to the line when a number format
+    /// hides it (review of #1019), as on the web.
+    @Test func splitLinesAddACurrencyNoGroupNames() {
+        let metadata = MeasureMetadata(
+            modelId: "m", modelName: "Revenue", measures: [MeasureNamedField(id: "v1", name: "Revenue")],
+            dimensions: [MeasureNamedField(id: "region", name: "Region", type: "string")])
+        let data = MeasureWidgetData(scope: nil, metadata: metadata, result: nil, error: nil, exclusions: [])
+        let rows = [("EUR", "12.5"), ("USD", "3")].map { currency, value in
+            MeasureResultRow(
+                dimensions: ["region": .text("north")],
+                measures: ["v1": MeasureCell(
+                    value: .text(value), type: "decimal", currency: currency, status: "ok",
+                    format: .number(decimals: 2))])
+        }
+        let lines = data.splitLines(measureIds: ["v1"], groupBy: ["region"], rows: rows)
+        #expect(lines.map(\.0) == ["north · EUR", "north · USD"])
+        #expect(lines.map(\.1) == ["12.50", "3.00"])
+    }
+
+    /// A grouping value in minor units reads with its dimension's unit
+    /// (review of #1019): 150 cents under a EUR format is 1.50 EUR.
+    @Test func groupingValuesReadTheirDimensionsUnit() throws {
+        let json = #"""
+            {"modelId":"m","modelName":"Prices","measures":[{"id":"v1","name":"Sales"}],
+             "dimensions":[{"id":"price","name":"Price","type":"integer","unit":"EUR_minor",
+                            "format":{"kind":"currency","currency":"EUR"}},
+                           {"id":"plain","name":"Plain","type":"integer","unit":"EUR_minor"}]}
+            """#
+        let metadata = try JSONDecoder().decode(MeasureMetadata.self, from: Data(json.utf8))
+        let data = MeasureWidgetData(scope: nil, metadata: metadata, result: nil, error: nil, exclusions: [])
+        let row = MeasureResultRow(dimensions: ["price": .number(150), "plain": .number(150)], measures: [:])
+        #expect(data.dimensionText(row, dimension: "price", language: .en) == "1.50 EUR")
+        #expect(data.dimensionText(row, dimension: "price", language: .de) == "1,50 EUR")
+        // Without a format a grouping value reads as before.
+        #expect(data.dimensionText(row, dimension: "plain", language: .en) == "150")
+    }
+
+    /// The split line names the currency when the cell's format hides it, as
+    /// on the web (review of #1019).
+    @Test func splitLinesNameAHiddenCurrency() {
+        let metadata = MeasureMetadata(
+            modelId: "m", modelName: "Revenue", measures: [MeasureNamedField(id: "v1", name: "Revenue")],
+            dimensions: [MeasureNamedField(id: "currency", name: "Currency", type: "string")])
+        let data = MeasureWidgetData(scope: nil, metadata: metadata, result: nil, error: nil, exclusions: [])
+        let row = { (format: FieldFormat?) in
+            MeasureResultRow(
+                dimensions: ["currency": .text("EUR")],
+                measures: ["v1": MeasureCell(value: .text("12.5"), type: "decimal", currency: "EUR", status: "ok", format: format)])
+        }
+        let plain = data.splitLines(measureIds: ["v1"], groupBy: ["currency"], rows: [row(nil)])
+        #expect(plain.first?.0 == "")
+        #expect(plain.first?.1 == "12.50 EUR")
+        let number = data.splitLines(measureIds: ["v1"], groupBy: ["currency"], rows: [row(.number(decimals: 2))])
+        #expect(number.first?.0 == "EUR")
+        #expect(number.first?.1 == "12.50")
+    }
+
     /// An implied format never scales differently from none (#1008): a rate
     /// or a ratio of amounts implies no currency.
     @Test func impliedFormatsNeverRescale() {

@@ -82,6 +82,7 @@ export function ReferenceFieldOptions({
       ) : null}
       {["integer", "number", "decimal"].includes(field.type) ? (
         <FormatEditor
+          key={field.id}
           value={field.format}
           onChange={(format) => onChange({ format: format ?? undefined })}
           hint={t("fieldFormat.formatHint")}

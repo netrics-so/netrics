@@ -1,5 +1,6 @@
 import {
   MODEL_WINDOW_LIMITS,
+  fieldFits,
   measureDependencies,
   modelMeasureScope,
   type DataField,
@@ -232,4 +233,17 @@ export function previewFailureKey<K extends string>(
   return hintShown && (key === "scope" || key === "windowGrouping")
     ? null
     : key;
+}
+
+/**
+ * Whether a measure's result is a number, by the model's type probe
+ * (`probeModelMeasures`, review of #1019): only numbers take a format. A
+ * measure the probe refuses (incomplete, or a broken formula) is none.
+ */
+export function measureIsNumeric(
+  probed: ReadonlyMap<string, Pick<DataField, "type">>,
+  measureId: string,
+): boolean {
+  const cell = probed.get(measureId);
+  return cell !== undefined && fieldFits("value", cell);
 }

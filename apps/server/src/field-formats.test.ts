@@ -8,7 +8,16 @@ import {
   publishedModelCatalogSchema,
 } from "@netrics/contracts";
 
-import { createItemsFixture, type ItemsFixture } from "./test-items.js";
+import { withWorkspace } from "@netrics/database";
+
+import { DATA_EXECUTION_VERSION } from "@netrics/domain";
+import { readCompareMeasure } from "./dashboards/compare-measure.js";
+import { preparedInputKey } from "./data/service.js";
+import {
+  createItemsFixture,
+  ITEMS_NOW,
+  type ItemsFixture,
+} from "./test-items.js";
 
 // Field formats stored and used (#959, ADR 0032 §8): a manual table's field
 // formats, the catalogue's type and format per measure and dimension, a
@@ -256,7 +265,11 @@ describe("field formats (#959)", () => {
               ...current,
               options: {
                 ...(current as { options: object }).options,
-                formats: { v3: { kind: "number", decimals: 1 } },
+                formats: {
+                  v3: { kind: "number", decimals: 1 },
+                  // A measure the widget does not show: dropped on save.
+                  v9: { kind: "count" },
+                },
               },
             },
           ],
@@ -448,5 +461,352 @@ describe("field formats (#959)", () => {
     } finally {
       await listener.unlisten();
     }
+  });
+});
+
+describe("formats never reach calculations (review of #1019)", () => {
+  it("keeps a compare widget's result and units with a fixed currency display format", async () => {
+    const costs = await f.call("POST", "/data/manual", {
+      definition: {
+        key: "costs",
+        name: "Costs",
+        version: 1,
+        mode: "snapshot",
+        grain: "one cost",
+        keyFields: ["id"],
+        fields: [
+          field("id", "string"),
+          field("day", "date", { nullable: false }),
+          field("cost", "decimal"),
+        ],
+      },
+      records: [
+        { values: { id: "a", day: "2026-11-09", cost: "1.5" } },
+        { values: { id: "b", day: "2026-11-09", cost: "2" } },
+      ],
+    });
+    expect(costs.statusCode, costs.body).toBe(200);
+    const costsId = costs.json().datasetId as string;
+    // A decimal formula in major units ("currency"), shown as EUR.
+    const publishCosts = async (format?: object) => {
+      const model = await f.call("POST", "/data/models", {
+        name: `Costs ${format ? "formatted" : "plain"}`,
+        definition: {
+          version: 1,
+          datasets: [costsId],
+          relationships: [],
+          dimensions: [
+            {
+              id: "day",
+              name: "Day",
+              datasetId: costsId,
+              fieldId: "day",
+              timeAlignment: "reporting_date",
+            },
+          ],
+          measures: [
+            {
+              id: "total",
+              name: "Total",
+              kind: "aggregate",
+              datasetId: costsId,
+              aggregate: {
+                id: "total",
+                name: "Total",
+                op: "sum",
+                fieldId: "cost",
+              },
+            },
+            {
+              id: "rows",
+              name: "Rows",
+              kind: "aggregate",
+              datasetId: costsId,
+              aggregate: { id: "rows", name: "Rows", op: "count" },
+            },
+            {
+              id: "money",
+              name: "Money",
+              kind: "formula",
+              ...(format ? { format } : {}),
+              expression: {
+                kind: "call",
+                fn: "multiply",
+                args: [
+                  { kind: "field", fieldId: "total" },
+                  {
+                    kind: "literal",
+                    type: "decimal",
+                    value: "1",
+                    unit: "currency",
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      });
+      expect(model.statusCode, model.body).toBe(200);
+      const { id, version } = model.json().model;
+      const published = await f.call("POST", `/data/models/${id}/publish`, {
+        version,
+      });
+      expect(published.statusCode, published.body).toBe(200);
+      return id as string;
+    };
+    const read = (modelId: string) =>
+      withWorkspace(f.db, { workspaceId: f.workspaceId }, (tx) =>
+        readCompareMeasure(
+          tx,
+          f.workspaceId,
+          {
+            id: "33333333-3333-4333-8333-333333333333",
+            period: "last_7_days",
+            format: "ratio",
+            measure: {
+              modelId,
+              dateDimensionId: "day",
+              measureIds: {
+                numerator: "money",
+                denominator: "rows",
+                ratio: "money",
+              },
+            },
+          },
+          ITEMS_NOW,
+        ),
+      );
+    const plain = await read(await publishCosts());
+    const formatted = await read(
+      await publishCosts({ kind: "currency", currency: "EUR" }),
+    );
+    expect(plain.error ?? null).toBeNull();
+    expect(plain.numerator.value).toBe(3.5);
+    const pick = (reading: typeof plain) => ({
+      error: reading.error ?? null,
+      numerator: reading.numerator,
+      denominator: reading.denominator,
+      ratio: reading.ratio,
+      unit: reading.unit,
+    });
+    expect({
+      ...pick(formatted),
+      numerator: { ...formatted.numerator, label: "money" },
+    }).toEqual({
+      ...pick(plain),
+      numerator: { ...plain.numerator, label: "money" },
+    });
+  });
+});
+
+describe("prepared outputs cached before formats (review of #1019)", () => {
+  it("never reuses a prepared generation an older engine cached", async () => {
+    // Its own table with a formatted amount, so the test stands alone.
+    const table = await f.call("POST", "/data/manual", {
+      definition: {
+        key: "cache_sales",
+        name: "Cache sales",
+        version: 1,
+        mode: "snapshot",
+        grain: "one sale",
+        keyFields: ["id"],
+        fields: [
+          field("id", "string"),
+          field("currency", "string", { nullable: false }),
+          field("amount", "decimal", {
+            currencyField: "currency",
+            format: { kind: "currency", decimals: 0 },
+          }),
+        ],
+      },
+      records: [{ values: { id: "a", currency: "EUR", amount: "12.5" } }],
+    });
+    expect(table.statusCode, table.body).toBe(200);
+    const cacheId = table.json().datasetId as string;
+    const created = await f.call("POST", "/data/preparations", {
+      name: "Sales kept",
+      graph: {
+        version: 1,
+        nodes: [
+          { id: "source", type: "source", datasetId: cacheId },
+          {
+            id: "kept",
+            type: "select",
+            input: "source",
+            fields: ["id", "currency", "amount"],
+          },
+        ],
+        outputs: ["kept"],
+      },
+    });
+    expect(created.statusCode, created.body).toBe(200);
+    const { id: preparationId, version } = created.json().preparation;
+    const published = await f.call(
+      "POST",
+      `/data/preparations/${preparationId}/publish`,
+      { version },
+    );
+    expect(published.statusCode, published.body).toBe(200);
+    const ref = `prepared:${preparationId}:kept`;
+    const amountFormat = async () => {
+      const response = await f.call("POST", "/dashboards/data/preview", {
+        filters: [],
+        widgets: [
+          {
+            id: "44444444-4444-4444-8444-444444444444",
+            binding: {
+              table: { ref },
+              values: [{ op: "sum", fieldId: "amount" }],
+              groupBy: [],
+            },
+            options: { view: "value", limit: 20 },
+          },
+        ],
+      });
+      expect(response.statusCode, response.body).toBe(200);
+      const [widget] = dashboardDataResponseSchema.parse(
+        response.json(),
+      ).widgets;
+      expect(widget!.error).toBeNull();
+      return widget!.metadata!.measures[0]!.format;
+    };
+    expect(await amountFormat()).toEqual({ kind: "currency", decimals: 0 });
+    // The generation this engine cached, under its key.
+    const [cached] = await f.admin`
+      select id, input_key, outputs from data_prepared_generations
+      where preparation_id = ${preparationId}`;
+    const [generation] = await f.admin`
+      select id from data_generations where dataset_id = ${cacheId}
+      order by sequence desc limit 1`;
+    const inputs = [
+      {
+        source: cacheId,
+        provenance: [{ datasetId: cacheId, generationId: generation!.id }],
+      },
+    ];
+    expect(cached!.input_key).toBe(
+      preparedInputKey(DATA_EXECUTION_VERSION, inputs),
+    );
+    // As an engine before formats cached it: the same outputs without
+    // formats, under that engine's key.
+    const outputs = cached!.outputs as {
+      tables: Record<string, { fields: Array<Record<string, unknown>> }>;
+    };
+    for (const table of Object.values(outputs.tables))
+      for (const entry of table.fields) delete entry.format;
+    await f.admin`
+      update data_prepared_generations
+      set input_key = ${preparedInputKey(4, inputs)},
+        outputs = ${f.admin.json(outputs as never)}
+      where id = ${cached!.id}`;
+    // Not reused: computed again, with the field's format.
+    expect(await amountFormat()).toEqual({ kind: "currency", decimals: 0 });
+  });
+});
+
+describe("saving with an override an earlier save kept (review of #1019)", () => {
+  it("renames a dashboard whose stale model widget has a pruned override", async () => {
+    const definition = (dimensionId: string) => ({
+      version: 1,
+      datasets: [salesId],
+      relationships: [],
+      dimensions: [
+        {
+          id: dimensionId,
+          name: "Region",
+          datasetId: salesId,
+          fieldId: "region",
+        },
+      ],
+      measures: [
+        {
+          id: "revenue",
+          name: "Revenue",
+          kind: "aggregate",
+          datasetId: salesId,
+          aggregate: {
+            id: "revenue",
+            name: "Revenue",
+            op: "sum",
+            fieldId: "amount",
+          },
+        },
+      ],
+    });
+    const created = await f.call("POST", "/data/models", {
+      name: "Stale formats",
+      definition: definition("region"),
+    });
+    expect(created.statusCode, created.body).toBe(200);
+    const model = created.json().model as { id: string; version: number };
+    const publish = async (version: number) => {
+      const published = await f.call(
+        "POST",
+        `/data/models/${model.id}/publish`,
+        { version },
+      );
+      expect(published.statusCode, published.body).toBe(200);
+    };
+    await publish(model.version);
+    const made = await f.call("POST", "/dashboards", {
+      name: "Stale formats",
+      slides: [
+        {
+          widgets: [
+            {
+              type: "measure",
+              x: 0,
+              y: 0,
+              w: 6,
+              h: 4,
+              binding: {
+                modelId: model.id,
+                measureIds: ["revenue"],
+                groupBy: ["region"],
+                exclusions: [],
+              },
+              options: {
+                view: "table",
+                limit: 20,
+                formats: { revenue: { kind: "number", decimals: 1 } },
+              },
+            },
+          ],
+        },
+      ],
+    });
+    expect(made.statusCode, made.body).toBe(200);
+    const id = dashboardResponseSchema.parse(made.json()).dashboard.id;
+    // An override for a measure the widget does not show, as stored before
+    // saves dropped them.
+    await f.admin`
+      update dashboard_widgets
+      set options = jsonb_set(options, '{formats,gone}', '{"kind":"count"}')
+      where dashboard_id = ${id}`;
+    // The model changes under the widget: its binding has gone stale.
+    const edited = await f.call("PUT", `/data/models/${model.id}`, {
+      name: "Stale formats",
+      definition: definition("area"),
+      version: model.version,
+    });
+    expect(edited.statusCode, edited.body).toBe(200);
+    await publish(edited.json().model.version as number);
+    const current = dashboardResponseSchema.parse(
+      (await f.call("GET", `/dashboards/${id}`)).json(),
+    ).dashboard;
+    const renamed = await f.call("PUT", `/dashboards/${id}`, {
+      name: "Stale formats, renamed",
+      version: current.version,
+      projectId: current.projectId,
+      settings: current.settings,
+      slides: current.slides,
+    });
+    expect(renamed.statusCode, renamed.body).toBe(200);
+    // The pruned override is stored pruned.
+    const [stored] = await f.admin`
+      select options from dashboard_widgets where dashboard_id = ${id}`;
+    expect((stored!.options as { formats: object }).formats).toEqual({
+      revenue: { kind: "number", decimals: 1 },
+    });
   });
 });

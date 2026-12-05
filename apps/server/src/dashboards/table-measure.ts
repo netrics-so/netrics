@@ -249,6 +249,7 @@ export function tableDimensions(table: BindableTable) {
       type: field.type,
       ...(field.role === "image" ? { role: "image" as const } : {}),
       ...(field.format ? { format: field.format } : {}),
+      ...(field.unit ? { unit: field.unit } : {}),
     }));
 }
 

@@ -272,6 +272,14 @@ Implementation (F2, #959):
   (`300 clicks/EUR`, `200 JPY/EUR`). A unit of several operators names no
   brackets and is never scaled (#1008). An implied format never scales
   differently from none.
+- Formats are presentation only end to end: a calculation over cells (a
+  compare widget's numerator, denominator and ratio) reads the query's
+  cells, never the format or the legacy fields. A grouping value is shown in
+  its dimension's format (its label wins), and the value itself stays the
+  group's for clicks. Where a widget's format hides an amount's currency, a
+  split line names it. A save drops overrides for measures the widget does
+  not show. The engine version of prepared and query caches is 5, so
+  outputs cached before fields carried formats are computed again.
 - Pickers: `fieldFits(slot, field)` (values take numbers, a time axis days
   and times, a currency column text) and `suggestedAggregation` (the
   average of a percentage, else the sum of a number).

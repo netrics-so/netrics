@@ -115,6 +115,8 @@ import {
   type WidgetType,
   filterMappingDimensions,
   filterMappingSource,
+  measureQueryBinding,
+  type MeasureWidgetBinding,
   tableBindingRefKind,
   tableRefKey,
 } from "@netrics/domain";
@@ -1516,17 +1518,24 @@ async function validateDataBindings(
       slide.widgets.map((widget) => ({ widget, scope: slideScopeOf(slide) })),
     )) {
       if (widget.type === "measure") {
-        const binding = measureWidgetBindingSchema.parse(widget.modelBinding),
-          options = measureWidgetOptionsSchema.parse(widget.options);
+        const binding = measureWidgetBindingSchema.parse(widget.modelBinding);
+        // A format override names one of the widget's measures (#959): one
+        // for a measure it does not show is dropped, and stored so.
+        const options = shownFormats(
+          measureWidgetOptionsSchema.parse(widget.options),
+          binding,
+        );
+        widget.options = options;
         const previous = widget.id ? storedWidgets.get(widget.id) : undefined;
         const unchanged =
           previous?.type === "measure" &&
           JSON.stringify(
             measureWidgetBindingSchema.safeParse(previous.modelBinding).data,
           ) === JSON.stringify(binding) &&
-          JSON.stringify(
-            measureWidgetOptionsSchema.safeParse(previous.options).data,
-          ) === JSON.stringify(options) &&
+          // Both sides as stored now: an override an earlier save kept for
+          // a measure the widget no longer shows makes no change.
+          JSON.stringify(shownFormatsOf(previous.options, binding)) ===
+            JSON.stringify(options) &&
           storedScopes.get(previous.id) === JSON.stringify(scope) &&
           !changedFilters.some(
             (filter) =>
@@ -2443,4 +2452,27 @@ export function createDashboardService(deps: {
       });
     },
   };
+}
+
+/**
+ * A measure widget's options with only the format overrides of measures it
+ * shows (#959): positional table values and model measures alike.
+ */
+function shownFormats<
+  O extends { formats?: Record<string, unknown> | undefined },
+>(options: O, binding: MeasureWidgetBinding): O {
+  if (!options.formats) return options;
+  const shown = new Set(measureQueryBinding(binding).measureIds);
+  const { formats, ...rest } = options;
+  const kept = Object.entries(formats).filter(([id]) => shown.has(id));
+  return {
+    ...rest,
+    ...(kept.length ? { formats: Object.fromEntries(kept) } : {}),
+  } as O;
+}
+
+/** Stored options as `shownFormats` keeps them; undefined when invalid. */
+function shownFormatsOf(stored: unknown, binding: MeasureWidgetBinding) {
+  const parsed = measureWidgetOptionsSchema.safeParse(stored);
+  return parsed.success ? shownFormats(parsed.data, binding) : undefined;
 }

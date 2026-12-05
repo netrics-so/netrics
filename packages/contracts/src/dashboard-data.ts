@@ -377,6 +377,8 @@ export const dashboardMeasureMetadataSchema = z.object({
       role: z.literal("image").optional(),
       /** The field's format (#959). */
       format: fieldFormatSchema.optional(),
+      /** The field's unit, which a format reads ("EUR_minor" is cents). */
+      unit: z.string().optional(),
     }),
   ),
 });

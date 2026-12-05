@@ -62,6 +62,38 @@ function formatOf(
  * A currency format's fixed code: three letters, or empty to read the
  * field's currency column. Only a whole ISO code reaches the format.
  */
+/**
+ * What the currency box shows (review of #1019): the text typed, and the
+ * code it last gave the format (none while it is no whole ISO code).
+ */
+export interface CurrencyDraft {
+  text: string;
+  given: string | undefined;
+}
+
+/** The draft for the format's code, as first shown. */
+export function currencyDraft(code: string | undefined): CurrencyDraft {
+  return { text: code ?? "", given: code };
+}
+
+/**
+ * The draft after the format's code changed from outside (another field
+ * edited, the code reset): the new code. A code the box itself gave, or
+ * none while a partial code is typed, keeps the text as typed.
+ */
+export function syncCurrencyDraft(
+  draft: CurrencyDraft,
+  code: string | undefined,
+): CurrencyDraft {
+  return code === draft.given ? draft : currencyDraft(code);
+}
+
+/** The draft after typing `input`: three letters give a code, else none. */
+export function typeCurrencyDraft(input: string): CurrencyDraft {
+  const text = input.toUpperCase().slice(0, 3);
+  return { text, given: /^[A-Z]{3}$/.test(text) ? text : undefined };
+}
+
 function CurrencyCode({
   value,
   onChange,
@@ -70,23 +102,24 @@ function CurrencyCode({
   onChange: (format: FieldFormat) => void;
 }) {
   const t = useT("data");
-  const [text, setText] = useState(value.currency ?? "");
+  const [stored, setDraft] = useState(() => currencyDraft(value.currency));
+  // A code changed from outside resets the box (derived state).
+  const draft = syncCurrencyDraft(stored, value.currency);
+  if (draft !== stored) setDraft(draft);
   return (
     <label className="field">
       {t("fieldFormat.currency")}
       <input
-        value={text}
+        value={draft.text}
         maxLength={3}
         pattern="[A-Za-z]{3}"
         autoCapitalize="characters"
         placeholder={t("fieldFormat.currencyFromField")}
         onChange={(event) => {
-          const code = event.target.value.toUpperCase().slice(0, 3);
-          setText(code);
+          const next = typeCurrencyDraft(event.target.value);
+          setDraft(next);
           const { currency: _currency, ...rest } = value;
-          onChange(
-            /^[A-Z]{3}$/.test(code) ? { ...rest, currency: code } : rest,
-          );
+          onChange(next.given ? { ...rest, currency: next.given } : rest);
         }}
       />
     </label>
