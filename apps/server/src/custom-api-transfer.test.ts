@@ -134,7 +134,7 @@ describe("custom API export", () => {
     const file = customApiExportSchema.parse(res.json());
     expect(file).toMatchObject({
       format: CUSTOM_API_EXPORT_FORMAT,
-      schemaVersion: 2,
+      schemaVersion: 3,
     });
     expect(file.definition).toEqual(definition.document);
     for (const secret of [
@@ -236,6 +236,31 @@ describe("custom API import", () => {
       refreshMinutes: 60,
       timeZone: "UTC",
     });
+    // #1024: an amount with a currency field gets its unit filled in.
+    expect(
+      imported.document.streams[0]!.fields.find((f) => f.id === "revenue"),
+    ).toMatchObject({ unit: "currency", currencyField: "currency" });
+  });
+
+  it("imports a version 2 file whose amount has no unit, filling it in (#1024)", async () => {
+    const document = {
+      ...(customApiFixture("v1-shop") as Record<string, unknown>),
+      schemaVersion: 2,
+    };
+    const res = await importFile({
+      format: CUSTOM_API_EXPORT_FORMAT,
+      schemaVersion: 2,
+      exportedAt: new Date().toISOString(),
+      definition: document,
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    const imported = customApiDefinitionResponseSchema.parse(
+      res.json(),
+    ).definition;
+    expect(imported.document.schemaVersion).toBe(3);
+    expect(
+      imported.document.streams[0]!.fields.find((f) => f.id === "revenue"),
+    ).toMatchObject({ unit: "currency", currencyField: "currency" });
   });
 
   it("refuses a file with extra keys such as credentials", async () => {
@@ -328,15 +353,15 @@ describe("custom API import", () => {
     for (const file of [
       {
         format: CUSTOM_API_EXPORT_FORMAT,
-        schemaVersion: 3,
+        schemaVersion: 4,
         exportedAt: new Date().toISOString(),
-        definition: { ...bearer(), schemaVersion: 3 },
+        definition: { ...bearer(), schemaVersion: 4 },
       },
       {
         format: CUSTOM_API_EXPORT_FORMAT,
         schemaVersion: 1,
         exportedAt: new Date().toISOString(),
-        definition: { ...bearer(), schemaVersion: 3 },
+        definition: { ...bearer(), schemaVersion: 4 },
       },
     ]) {
       const res = await importFile(file);

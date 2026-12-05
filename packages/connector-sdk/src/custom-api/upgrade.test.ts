@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
+  assertCustomApiDocumentFits,
   CUSTOM_API_LIMITS,
   CUSTOM_API_SCHEMA_VERSION,
   CUSTOM_API_UPGRADES,
@@ -22,13 +23,16 @@ const fixturesFor = (version: number) =>
 
 describe("upgradeCustomApiDefinition", () => {
   it("returns a current document unchanged except defaults", () =>
-    expect(upgradeCustomApiDefinition(fixture("v2-post"))).toEqual(
-      customApiDefinitionSchema.parse(fixture("v2-post")),
+    expect(upgradeCustomApiDefinition(fixture("v3-shop"))).toEqual(
+      customApiDefinitionSchema.parse(fixture("v3-shop")),
     ));
 
   it("refuses a newer schema version", () =>
     expect(() =>
-      upgradeCustomApiDefinition({ ...fixture("v1-shop"), schemaVersion: 3 }),
+      upgradeCustomApiDefinition({
+        ...fixture("v1-shop"),
+        schemaVersion: CUSTOM_API_SCHEMA_VERSION + 1,
+      }),
     ).toThrow(expect.objectContaining({ code: "unsupported_schema_version" })));
 
   it("upgrades version 1 by changing only the version (ADR 0030 §5)", () => {
@@ -45,17 +49,60 @@ describe("upgradeCustomApiDefinition", () => {
     }
   });
 
-  it("fits a boundary-sized version 1 document after the upgrade", () => {
+  it("upgrades version 2 by filling in the unit of amounts with a currency field (#1024)", () => {
+    const amount = (doc: { streams: { fields: { id: string }[] }[] }) =>
+      doc.streams[0]!.fields.find((field) => field.id === "revenue");
+    const raw = fixture("v2-shop") as never;
+    expect(amount(raw)).not.toHaveProperty("unit");
+    const upgraded = CUSTOM_API_UPGRADES[2]!(raw);
+    expect(upgraded).toEqual(fixture("v3-shop"));
+    expect(amount(upgradeCustomApiDefinition(raw) as never)).toMatchObject({
+      unit: "currency",
+      currencyField: "currency",
+    });
+    // A unit given stays; the step reads any shape without throwing.
+    const minor = structuredClone(fixture("v2-shop")) as {
+      streams: { fields: Record<string, unknown>[] }[];
+    };
+    minor.streams[0]!.fields[2]!.unit = "currency_minor";
+    expect(
+      amount(CUSTOM_API_UPGRADES[2]!(minor) as never) as unknown,
+    ).toMatchObject({ unit: "currency_minor" });
+    for (const odd of [{ streams: 3 }, { streams: [1, { fields: "x" }] }])
+      expect(CUSTOM_API_UPGRADES[2]!({ schemaVersion: 2, ...odd })).toEqual({
+        schemaVersion: 3,
+        ...odd,
+      });
+    // Since version 3 an amount names its unit.
+    expect(() =>
+      upgradeCustomApiDefinition({ ...fixture("v2-shop"), schemaVersion: 3 }),
+    ).toThrow(
+      expect.objectContaining({
+        issues: expect.arrayContaining([
+          expect.objectContaining({ code: "money_unit" }),
+        ]),
+      }),
+    );
+  });
+
+  it("reads a boundary-sized version 1 document after the upgrade", () => {
     const raw = fixture("v1-boundary");
     const bytes = (value: unknown) =>
       Buffer.byteLength(JSON.stringify(value), "utf8");
     expect(bytes(raw)).toBe(CUSTOM_API_LIMITS.documentBytes);
+    // The units filled in (#1024) make it larger than the limit; it was
+    // stored within it, so it still reads.
     const upgraded = upgradeCustomApiDefinition(raw);
-    expect(upgraded.schemaVersion).toBe(2);
-    // As large as the original: the version digit is the only change.
-    expect(bytes(upgraded)).toBe(CUSTOM_API_LIMITS.documentBytes);
-    expect(upgraded).toEqual({ ...raw, schemaVersion: 2 });
-    // One byte more is over the limit, before and after the upgrade.
+    expect(upgraded.schemaVersion).toBe(CUSTOM_API_SCHEMA_VERSION);
+    expect(bytes(upgraded)).toBeGreaterThan(CUSTOM_API_LIMITS.documentBytes);
+    expect(readStoredCustomApiDefinition(raw)).toEqual(upgraded);
+    // Saving it as it is now would not fit.
+    expect(() => assertCustomApiDocumentFits(upgraded)).toThrow(
+      expect.objectContaining({
+        issues: [expect.objectContaining({ code: "document_too_large" })],
+      }),
+    );
+    // One byte more is over the limit as stored.
     const over = structuredClone(raw);
     over.name = `${String(over.name)}x`;
     expect(() => upgradeCustomApiDefinition(over)).toThrow(

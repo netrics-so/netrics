@@ -1014,4 +1014,113 @@ describe("a currency field requires a unit (#1024)", () => {
       currency: "EUR",
     });
   });
+
+  // A graph saved before #1024 selects or maps a calculation that had no
+  // currency then, so it does not name the companion it has now: the
+  // companion goes with its amount (review of #1033).
+  it("carries a calculation's new companion through a select and an append written before", () => {
+    const table = { fields: amounts("currency"), rows };
+    const scaled = {
+      id: "scaled",
+      type: "calculate" as const,
+      input: "source",
+      fieldId: "scaled",
+      name: "Scaled",
+      expression: call("multiply", ref("price"), decimal("2")),
+    };
+    const run = (nodes: object[], output: string) =>
+      executePreparation(
+        {
+          version: 1,
+          nodes: [
+            { id: "source", type: "source", datasetId: SALES },
+            scaled,
+            ...nodes,
+          ] as never,
+          outputs: [output],
+        },
+        new Map([[SALES, table]]),
+      ).outputs[output]!;
+    const selected = run(
+      [{ id: "pick", type: "select", input: "scaled", fields: ["scaled"] }],
+      "pick",
+    );
+    expect(selected.fields.map((f) => f.id)).toEqual([
+      "scaled",
+      "scaled.currency",
+    ]);
+    expect(selected.rows).toEqual([
+      { scaled: "20", "scaled.currency": "EUR" },
+      { scaled: "8", "scaled.currency": "USD" },
+    ]);
+    const appended = run(
+      [
+        { id: "a", type: "select", input: "scaled", fields: ["scaled"] },
+        { id: "b", type: "select", input: "scaled", fields: ["scaled"] },
+        {
+          id: "both",
+          type: "append",
+          inputs: ["a", "b"],
+          columnMappings: { a: { scaled: "cost" }, b: { scaled: "cost" } },
+        },
+      ],
+      "both",
+    );
+    expect(appended.fields.find((f) => f.id === "cost")).toMatchObject({
+      unit: "currency",
+      currencyField: "cost.currency",
+    });
+    expect(appended.rows.map((r) => r["cost.currency"])).toEqual([
+      "EUR",
+      "USD",
+      "EUR",
+      "USD",
+    ]);
+    // A currency column of its own still has to be selected.
+    expect(() =>
+      run(
+        [{ id: "pick", type: "select", input: "scaled", fields: ["price"] }],
+        "pick",
+      ),
+    ).toThrow("preparation_currency_field_required");
+  });
+
+  // Review of #1033: amount / amount cancels the unit, by an amount
+  // without a code too, so the quotient has no currency.
+  it("gives a quotient whose units cancel no currency", () => {
+    const quotient = call(
+      "divide",
+      call("coalesce", ref("price"), ref("fee")),
+      {
+        kind: "literal",
+        type: "decimal",
+        value: "2",
+        unit: "currency",
+      },
+    );
+    const compiled = compileRowExpression(quotient, fields);
+    expect(compiled.result).not.toHaveProperty("unit");
+    expect(compiled.result).not.toHaveProperty("currencyPerRow");
+    expect(compiled.evaluate(EUR_USD)).not.toHaveProperty("currency");
+    const output = executePreparation(
+      {
+        version: 1,
+        nodes: [
+          { id: "source", type: "source", datasetId: SALES },
+          {
+            id: "calc",
+            type: "calculate",
+            input: "source",
+            fieldId: "calc",
+            name: "Calc",
+            expression: quotient,
+          },
+        ],
+        outputs: ["calc"],
+      },
+      new Map([[SALES, { fields, rows: [EUR_USD] }]]),
+    ).outputs.calc!;
+    expect(output.fields.some((f) => f.id === "calc.currency")).toBe(false);
+    expect(output.rows[0]!.calc).toBe("5");
+  });
 });

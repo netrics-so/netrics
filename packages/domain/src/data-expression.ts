@@ -8,9 +8,10 @@ import type { FieldFormat } from "./field-format.js";
  * 6: IF and COALESCE over amounts of two currency sources decide their
  * currency per row; a value IF or COALESCE takes is a scalar only when
  * every operand is (#1011).
- * 7: an amount with a currency field always has a unit (#1024, migration
- * 0108 gave stored ones "currency"), so arithmetic on one keeps its
- * currency: a calculated column gets its `.currency` companion.
+ * 7: an amount with a currency field always has a unit (#1024; older
+ * schemas get "currency" filled in), so arithmetic on one keeps its
+ * currency: a calculated column gets its `.currency` companion, which a
+ * select or append carries with its amount.
  */
 export const DATA_EXECUTION_VERSION = 7;
 export const DATA_TYPES = [
@@ -896,12 +897,15 @@ export function compileRowExpression(
         // A product or quotient keeps it next to an operand without a
         // currency (a plain factor or divisor); amount / amount cancels it.
         // Every operand with a currency has a unit (a currency field
-        // requires one, #1024), so the result has one where it keeps it.
+        // requires one, #1024), so the result has one where it keeps it;
+        // a quotient whose units cancel (by an amount without a code, too)
+        // has no currency.
         const withCurrency = (t: ExpressionType) =>
           !!(t.currencyField || t.currency || t.currencyPerRow);
         const fromPerRow = !!(a.currencyPerRow || b.currencyPerRow);
         const perRow =
           fromPerRow &&
+          unit !== undefined &&
           (sum
             ? !(a.currency || b.currency) &&
               !(a.currencyField || b.currencyField)

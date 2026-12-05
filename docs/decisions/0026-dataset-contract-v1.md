@@ -45,7 +45,7 @@ has exactly these members:
 | `classification` | `public`, `internal` or `personal`                                                           |
 | `retentionDays`  | optional; positive integer, or `null` (keep until deleted); see section 5                    |
 | `unit`           | optional, 1–100 characters; `currency` and `currency_minor` mark money                       |
-| `currencyField`  | optional; the id of the field holding the ISO 4217 code; requires a `unit` (#1024)           |
+| `currencyField`  | optional; the id of the field holding the ISO 4217 code                                      |
 | `scale`          | optional 0–18; only on `decimal` and `integer` fields                                        |
 | `role`           | optional; `image` (SDK 0.2.17), see below                                                    |
 | `format`         | optional; how widgets show a number (SDK 0.2.27, ADR 0032 §8), see below                     |
@@ -65,10 +65,15 @@ checks them for every record:
 **Money.** A field with `currencyField`, or with unit `currency` or
 `currency_minor`, must be `decimal` or `integer`, and its currency field must
 exist, be a `string` and be non-null (`sourceDatasetSchema` refinement).
-A field with a `currencyField` also declares its `unit` (`currency`, or
-`currency_minor` for amounts in minor units): arithmetic keeps an amount's
-currency through its unit ("A field with a currency field requires a unit",
-#1024).
+
+**Readers fill in a money unit (#1024).** v1 lets a field with a
+`currencyField` leave out `unit`. Arithmetic keeps an amount's currency
+through its unit, so `sourceDatasetSchema` reads such a field as
+`unit: "currency"` (`withMoneyUnits`; amounts in minor units always
+declare `currency_minor`). The fixtures stay as they are. Only what a
+person authors is refused: manual tables (`sourceDatasetAuthoringSchema`)
+and custom API definitions from schema version 3 on. Bundled connectors
+declare the unit. Stored schema versions were given it by migration 0108.
 Every non-deleted record's currency value is three uppercase letters
 (`validateDatasetPage`).
 
@@ -203,12 +208,6 @@ adds a rule), and extends this record. Fixtures are never edited or removed:
 a fixture that stops passing is a breaking change. A breaking change is
 dataset contract v2, with an ADR of its own and milestone 12's publishing
 rules.
-
-One exception, while v1 is still internal (see Consequences): the owner
-decided on #1024 that a field with a `currencyField` requires a `unit`. The
-`field-formats` fixture gained `unit: "currency"`, a rejected fixture holds a
-currency field without one, every bundled connector declares one, and
-migration 0108 gave stored schemas `unit: "currency"`.
 
 ## Consequences
 

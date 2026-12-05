@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   datasetRecordKey,
   datasetRetentionDays,
+  sourceDatasetAuthoringSchema,
   sourceDatasetSchema,
   validateDatasetPage,
   type DatasetPage,
@@ -330,37 +331,53 @@ it("declares exact money and rejects fractional precision/currency mismatches", 
   ).toBe(false);
 });
 
-it("refuses a currency field without a unit (#1024)", () => {
-  const money = (unit?: string) =>
-    sourceDatasetSchema.safeParse({
-      ...definition,
-      fields: [
-        ...definition.fields.map((f) =>
-          f.id === "amount"
-            ? {
-                ...f,
-                scale: 2,
-                currencyField: "currency",
-                ...(unit ? { unit } : {}),
-              }
-            : f,
-        ),
-        {
-          id: "currency",
-          name: "Currency",
-          type: "string",
-          nullable: false,
-          classification: "internal",
-        },
-      ],
-    });
-  const refused = money();
+it("reads a currency field without a unit as currency, and refuses authoring one (#1024)", () => {
+  const money = (unit?: string) => ({
+    ...definition,
+    fields: [
+      ...definition.fields.map((f) =>
+        f.id === "amount"
+          ? {
+              ...f,
+              scale: 2,
+              currencyField: "currency",
+              ...(unit ? { unit } : {}),
+            }
+          : f,
+      ),
+      {
+        id: "currency",
+        name: "Currency",
+        type: "string",
+        nullable: false,
+        classification: "internal",
+      },
+    ],
+  });
+  const amount = (parsed: { fields: { id: string; unit?: string }[] }) =>
+    parsed.fields.find((f) => f.id === "amount")?.unit;
+  // Contract v1 readers fill the unit in; a unit given stays.
+  expect(amount(sourceDatasetSchema.parse(money()))).toBe("currency");
+  for (const unit of ["currency", "currency_minor", "EUR_minor"]) {
+    expect(amount(sourceDatasetSchema.parse(money(unit)))).toBe(unit);
+    expect(amount(sourceDatasetAuthoringSchema.parse(money(unit)))).toBe(unit);
+  }
+  // A person authoring a table names it.
+  const refused = sourceDatasetAuthoringSchema.safeParse(money());
   expect(refused.success).toBe(false);
   expect(refused.error?.issues.map((issue) => issue.message)).toContain(
     "A field with a currency field requires a unit",
   );
-  for (const unit of ["currency", "currency_minor", "EUR_minor"])
-    expect(money(unit).success, unit).toBe(true);
+  // Both still check money: a float amount is refused either way.
+  for (const schema of [sourceDatasetSchema, sourceDatasetAuthoringSchema])
+    expect(
+      schema.safeParse({
+        ...money("currency"),
+        fields: money("currency").fields.map((f) =>
+          f.id === "amount" ? { ...f, type: "number" } : f,
+        ),
+      }).success,
+    ).toBe(false);
 });
 
 it("preserves sub-millisecond timestamp identity and replacement boundaries", () => {

@@ -30,7 +30,7 @@ import {
 
 /** The spec's section 2 example (the currency field made non-null, as money needs). */
 const SHOP: CustomApiDefinition = customApiDefinitionSchema.parse({
-  schemaVersion: 2,
+  schemaVersion: 3,
   name: "Shop API",
   environments: [
     {
@@ -326,8 +326,27 @@ describe("custom API builder state", () => {
       currencyField: "currency",
     });
     expect(byId("currency")?.nullable).toBe(false);
+    const saveable = (s: BuilderState) =>
+      definitionIssues(withRequest(s, { path: "/items" }));
+    expect(saveable(state)).toEqual([]);
+    // Cleared again (review of #1033): the money unit goes with it, so the
+    // definition still saves; a unit of its own would stay.
     state = setFieldCurrency(state, "amount", undefined);
+    state = setFieldCurrency(state, "cents", undefined);
     expect(byId("amount")).not.toHaveProperty("currencyField");
+    expect(byId("amount")).not.toHaveProperty("unit");
+    expect(byId("cents")).not.toHaveProperty("unit");
+    expect(saveable(state)).toEqual([]);
+    state = updateField(state, "amount", { unit: "kg" });
+    state = setFieldCurrency(state, "amount", "currency");
+    state = setFieldCurrency(state, "amount", undefined);
+    expect(byId("amount")?.unit).toBe("kg");
+    // A currency field without a unit is refused (#1024).
+    state = updateField(state, "amount", { currencyField: "currency" });
+    state = updateField(state, "amount", { unit: undefined });
+    expect(saveable(state)).toContainEqual(
+      expect.objectContaining({ code: "money_unit" }),
+    );
   });
 
   it("ticking a suggested image field maps a string with role image", () => {

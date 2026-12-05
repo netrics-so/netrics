@@ -1510,7 +1510,8 @@ export function updateField(
 /**
  * Picks a field's currency field (undefined: none). Money needs a currency
  * that is never empty, and a unit (#1024): an amount without one gets
- * "currency"; a unit already set (currency_minor) stays.
+ * "currency"; a unit already set (currency_minor) stays. Clearing the
+ * currency field clears a money unit (currency, currency_minor) with it.
  */
 export function setFieldCurrency(
   state: BuilderState,
@@ -1518,9 +1519,18 @@ export function setFieldCurrency(
   currencyField: string | undefined,
 ): BuilderState {
   const field = state.stream.fields.find((f) => f.id === fieldId);
+  const moneyUnit = ["currency", "currency_minor"].includes(field?.unit ?? "");
   let next = updateField(state, fieldId, {
     currencyField,
-    ...(currencyField && field?.unit === undefined ? { unit: "currency" } : {}),
+    // Picked: an amount without a unit gets "currency". Cleared: a money
+    // unit goes too, or the field would still be money without a currency.
+    ...(currencyField
+      ? field?.unit === undefined
+        ? { unit: "currency" }
+        : {}
+      : moneyUnit
+        ? { unit: undefined }
+        : {}),
   });
   if (currencyField)
     next = updateField(next, currencyField, { nullable: false });

@@ -868,40 +868,5 @@
       "grain": "one v1-rejected row",
       "mode": "upsert"
     }
-  },
-  {
-    "name": "currency field without a unit (#1024)",
-    "value": {
-      "key": "v1-rejected",
-      "name": "v1-rejected",
-      "version": 1,
-      "fields": [
-        {
-          "id": "id",
-          "name": "Id",
-          "type": "string",
-          "nullable": false,
-          "classification": "internal"
-        },
-        {
-          "id": "currency",
-          "name": "Currency",
-          "type": "string",
-          "nullable": false,
-          "classification": "internal"
-        },
-        {
-          "id": "price",
-          "name": "Price",
-          "type": "decimal",
-          "nullable": true,
-          "classification": "internal",
-          "currencyField": "currency"
-        }
-      ],
-      "keyFields": ["id"],
-      "grain": "one v1-rejected row",
-      "mode": "upsert"
-    }
   }
 ]

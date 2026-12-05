@@ -1,4 +1,5 @@
 import {
+  sourceDatasetAuthoringSchema,
   sourceDatasetSchema,
   datasetRecordSchema,
 } from "@netrics/connector-sdk";
@@ -568,9 +569,13 @@ export const parseFormulaResponseSchema = z.object({
 });
 
 export const manualDatasetInputSchema = z.strictObject({
-  definition: sourceDatasetSchema.refine((d) => d.mode === "snapshot", {
-    message: "Manual tables publish complete snapshots",
-  }),
+  // An amount with a currency field needs its unit (#1024).
+  definition: sourceDatasetAuthoringSchema.refine(
+    (d) => d.mode === "snapshot",
+    {
+      message: "Manual tables publish complete snapshots",
+    },
+  ),
   records: z.array(datasetRecordSchema).max(10000),
   generationId: z.uuid().nullable().optional(),
 });
@@ -636,7 +641,7 @@ export const preparationPreviewRequestSchema = z.strictObject({
 export const manualDatasetPageInputSchema = z.strictObject({
   datasetId: z.uuid().optional(),
   generationId: z.uuid().nullable(),
-  definition: sourceDatasetSchema.refine(
+  definition: sourceDatasetAuthoringSchema.refine(
     (definition) => definition.mode === "snapshot",
   ),
   refreshId: z.uuid(),

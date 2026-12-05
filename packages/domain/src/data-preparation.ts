@@ -169,6 +169,22 @@ export function aggregateFormat(
   return { ...format };
 }
 
+/**
+ * Whether `field`'s currency field is the companion a calculation or an
+ * aggregate made for it (`<id>.currency`). Since #1024 an amount with a
+ * currency field always has a unit, so a calculation that lost its
+ * currency before keeps it now; a stored select or append written before
+ * does not name the new companion, so it goes with its amount implicitly.
+ */
+function madeCompanion(field: DataField): string | undefined {
+  const currency = field.currencyField;
+  return currency !== undefined &&
+    (currency === field.id + ".currency" ||
+      currency === field.id.slice(0, 90) + ".currency")
+    ? currency
+    : undefined;
+}
+
 export function assertDataFields(fields: readonly DataField[]): void {
   if (
     !fields.length ||
@@ -595,8 +611,18 @@ export function executePreparation(
           pay(deferredOf(input));
           if (!node.columnMappings || !Object.hasOwn(node.columnMappings, id))
             return input;
-          const mapping = node.columnMappings[id]!,
-            entries = Object.entries(mapping),
+          const mapping = { ...node.columnMappings[id]! };
+          // A made companion follows its amount (#1024), next to it.
+          for (const [sourceId, targetId] of Object.entries(mapping)) {
+            const companion = madeCompanion(fieldOf(input, sourceId));
+            if (
+              companion &&
+              !Object.hasOwn(mapping, companion) &&
+              input.fields.some((f) => f.id === companion)
+            )
+              mapping[companion] = targetId.slice(0, 90) + ".currency";
+          }
+          const entries = Object.entries(mapping),
             fields = entries.map(([sourceId, targetId]) => {
               budget.tick();
               const field = fieldOf(input, sourceId);
@@ -749,15 +775,24 @@ export function executePreparation(
       };
       if (node.type === "select") {
         keysValid(input, node.fields);
-        output.fields = node.fields.map((id) => ({ ...fieldOf(input, id) }));
+        // A made companion follows its amount (#1024), next to it.
+        const selected = node.fields.flatMap((id) => {
+          const companion = madeCompanion(fieldOf(input, id));
+          return companion &&
+            !node.fields.includes(companion) &&
+            input.fields.some((f) => f.id === companion)
+            ? [id, companion]
+            : [id];
+        });
+        output.fields = selected.map((id) => ({ ...fieldOf(input, id) }));
         for (const f of output.fields)
-          if (f.currencyField && !node.fields.includes(f.currencyField))
+          if (f.currencyField && !selected.includes(f.currencyField))
             dataFail("preparation_currency_field_required");
         output.rows = input.rows.map((row) =>
-          Object.fromEntries(node.fields.map((id) => [id, row[id]])),
+          Object.fromEntries(selected.map((id) => [id, row[id]])),
         );
         for (const id of [...carried.keys()])
-          if (!node.fields.includes(id)) carried.delete(id);
+          if (!selected.includes(id)) carried.delete(id);
       } else if (node.type === "rename") {
         for (const [id, name] of Object.entries(node.names)) {
           fieldOf(input, id);

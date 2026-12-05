@@ -5,6 +5,7 @@ import {
 import {
   createDatabase,
   findRolesWithDefaultPasswords,
+  reconcileCurrencyUnits,
   recordInstalledVersion,
   runMigrations,
 } from "@netrics/database";
@@ -50,6 +51,11 @@ try {
     await syncCatalog(ownerDb, registry, {
       customApiMinRefreshMinutes: config.customApiMinRefreshMinutes,
     });
+    // Pinned prepared schemas computed before amounts with a currency
+    // field required a unit (#1024): once, as migration 0108 asked.
+    const reconciled = await reconcileCurrencyUnits(ownerDb);
+    if (reconciled)
+      console.log(`Currency units reconciled: ${JSON.stringify(reconciled)}`);
     // Backups name and carry the release that wrote them (#642).
     await recordInstalledVersion(ownerDb, {
       version: config.version,

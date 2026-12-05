@@ -121,6 +121,21 @@ test("a member builds, tests and connects a custom API", async ({
     await expect(
       page.getByText(formatMessage(locale, c.response.suggested, { type })),
     ).toBeVisible();
+  // Picking a currency field gives the amount its unit (#1024); clearing it
+  // takes the unit back, so the definition still saves (review of #1033).
+  await page
+    .getByRole("checkbox", { name: "revenue.currency", exact: true })
+    .check();
+  const amountUnit = page.getByLabel(
+    `revenue.amount: ${c.response.columns.unit}`,
+  );
+  const amountCurrency = page.getByLabel(
+    `revenue.amount: ${c.response.columns.currency}`,
+  );
+  await amountCurrency.selectOption({ index: 1 });
+  await expect(amountUnit).toHaveValue("currency");
+  await amountCurrency.selectOption("");
+  await expect(amountUnit).toHaveValue("");
   await page.getByRole("button", { name: c.response.updatePreview }).click();
   await expect(
     page.getByRole("heading", {
@@ -371,7 +386,7 @@ test("a member versions, updates, exports and imports a custom API", async ({
   const file = JSON.parse(text) as Record<string, unknown>;
   expect(file).toMatchObject({
     format: "netrics.custom-api-definition",
-    schemaVersion: 2,
+    schemaVersion: 3,
   });
 
   // Import it in another workspace, connect it there (exit gate 5 in

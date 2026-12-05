@@ -57,6 +57,35 @@ describe("connectorFor", () => {
     ).toBeUndefined();
   });
 
+  it("builds the connector of a definition stored before amounts needed a unit (#1024)", () => {
+    // Stored as it was: the amount names its currency field and no unit.
+    const shop = connectorFor(registry, conn({ versionId: "pre-1024" }));
+    const revenue = shop?.manifest.datasets?.[0]?.fields.find(
+      (field) => field.id === "revenue",
+    );
+    expect(revenue).toMatchObject({
+      unit: "currency",
+      currencyField: "currency",
+    });
+    // One stored at the size limit grows by its units, and still reads.
+    const boundary = customApiFixture("v1-boundary");
+    expect(JSON.stringify(boundary).length).toBe(
+      CUSTOM_API_LIMITS.documentBytes,
+    );
+    expect(
+      connectorFor(
+        registry,
+        conn({
+          versionId: "boundary",
+          document: boundary,
+          datasetVersions: Object.fromEntries(
+            (boundary.streams as { key: string }[]).map((s) => [s.key, 1]),
+          ),
+        }),
+      )?.manifest.id,
+    ).toBe("custom-api");
+  });
+
   it("never finds custom-api in the registry", () => {
     expect(registry.get("custom-api")).toBeUndefined();
     expect(

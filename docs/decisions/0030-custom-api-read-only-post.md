@@ -135,6 +135,18 @@ boundary-sized version 1 fixture proves it. A host that only knows
 version 1 refuses a version 2 document as it refuses any unknown version.
 The connector SDK exports both the parser and the upgrade.
 
+**Schema version 3 (#1024).** A field with a `currencyField` declares its
+`unit` (`currency`, or `currency_minor` for amounts in minor units): the
+data engine keeps an amount's currency through its unit. Version 3
+documents without one are refused (`money_unit`). Version 2 documents
+upgrade by filling in `unit: "currency"` on such fields, so stored versions,
+connections pinned to them and older exports keep working. This upgrade
+adds a few bytes, so the size limit applies to a document as stored or
+imported, before its upgrade; a save, restore or import whose upgraded
+document no longer fits is refused (`document_too_large`). Stored documents
+and their `document_sha256` are not rewritten; the version history re-hashes
+older versions after upgrading them, as for version 1.
+
 ## Consequences
 
 - Railway, PostHog's query API and internal GraphQL services become

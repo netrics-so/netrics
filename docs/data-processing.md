@@ -499,17 +499,35 @@ units and never mix with them.
 An amount with a currency column always has a unit (#1024): its currency
 travels through arithmetic with the unit, so `price + fee` and `price * 2`
 keep the row's currency (a calculated column gets its `.currency` companion)
-and so do formula measures over such amounts. Every schema source refuses a
-field that sets `currencyField` without `unit`: connector dataset schemas
-("A field with a currency field requires a unit"), custom API definitions
-(`money_unit`), manual and pasted tables, and preparation outputs and loaded
-tables (`data_currency_unit_required`). The custom API builder and the table
-editor set `unit: "currency"` when a currency column is picked. Migration
-0108 gave every stored field schema (dataset schema versions, the connector
-catalogue, custom API definition versions and builder drafts, preparation
-output schemas, model release bindings) `unit: "currency"` where a currency
-field had no unit. A published model pinned before keeps reading a prepared
-output whose calculated amount gained its unit and currency that way.
+and so do formula measures over such amounts. A quotient whose units cancel
+has no currency.
+
+What is written in an older format gets the unit filled in when it is read;
+what is authored now is refused:
+
+- Connector dataset schemas (dataset contract v1) are read with
+  `unit: "currency"` filled in (`withMoneyUnits`). Manual and pasted tables
+  are authored, and are refused ("A field with a currency field requires a
+  unit", `sourceDatasetAuthoringSchema`).
+- Custom API definitions: schema version 3 refuses such a field
+  (`money_unit`); version 1 and 2 documents (stored versions, older exports)
+  upgrade by filling it in. The builder sets `unit: "currency"` when a
+  currency field is picked and clears a money unit with it.
+- Preparation outputs and every table loaded for a query or preview refuse
+  it (`data_currency_unit_required`).
+
+Migration 0108 gave the stored dataset schema versions the unit, which a
+connector's registration compares as stored JSON. A select or an append
+mapping written before carries a calculation's new `<id>.currency`
+companion with its amount. After the migrations, `reconcileCurrencyUnits`
+recomputes, once, the pinned output schemas of preparation versions and
+the schema bindings of model releases from their stored graphs. Where a
+field kept its type and has a currency now, it takes the computed unit and
+currency field (`cost * 2`: `currency`; `cost * hours`: `currency*hour`)
+and its companion. Published models then read their unchanged graphs, and
+the catalogue advertises the companions. Any other change still fails as
+`data_model_schema_changed`.
+
 These rules are engine version 7 (`DATA_EXECUTION_VERSION`; 6 was #1011):
 prepared generations and query snapshots cached by an earlier engine are
 recomputed.

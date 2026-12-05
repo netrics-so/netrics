@@ -1,27 +1,30 @@
--- #1024: an amount field with a `currencyField` requires a `unit`. Before,
--- one without a unit was money by its currency field alone, and arithmetic
--- on it lost its currency (a calculated column got no `.currency`
--- companion). Validation now refuses such a field, so every stored copy of
--- a field schema gets `unit: "currency"` where it has a currency field and
--- no unit (amounts in minor units always declared `currency_minor`):
+-- #1024: an amount field with a `currencyField` always has a `unit`.
+-- Before, one without a unit was money by its currency field alone, and
+-- arithmetic on it lost its currency (a calculated column got no
+-- `.currency` companion). Owner decision: fill the unit in for what was
+-- stored in an older format, refuse it in what is authored now.
 --
--- - data_schema_versions.definition.fields: dataset schemas of connections,
---   manual tables and templates;
--- - connectors.manifest.datasets[].fields: the bundled catalogue (rewritten
---   at boot anyway);
--- - custom_api_definition_versions.document.streams[].fields and
---   connections.config.draft.definition.streams[].fields: custom API
---   definitions and builder drafts (document_sha256 keeps its value: it
---   only names identical versions in the history);
--- - data_preparation_versions.output_schemas.*.fields and
---   data_model_releases.schema_bindings.*: fields pinned by a preparation
---   version or a model release.
+-- Where a reader fills it in, nothing is rewritten here:
+-- - connector manifests and dataset definitions read through
+--   `sourceDatasetSchema` (dataset contract v1 readers, `withMoneyUnits`);
+-- - custom API definition versions and imports (schema version 2 → 3
+--   upgrade); their documents are hashed (`document_sha256`) and
+--   size-limited, so they stay as stored.
+--
+-- Rewritten here: `data_schema_versions.definition.fields`. A connector's
+-- registration compares its definition with the stored one of the same
+-- version as stored JSON, and bundled connectors now declare
+-- `unit: "currency"`, so the stored definition must say so too.
+--
+-- Pinned derived schemas (preparation version output schemas, model
+-- release bindings) depend on what the engine computes from these fields:
+-- `reconcileCurrencyUnits` (packages/database) recomputes them after the
+-- migrations, from the stored graphs. This migration only asks for it
+-- (`schema_info` key `reconcile_currency_units`).
 --
 -- A field with a unit keeps it, every other value stays as it is, and so
--- does the order of fields. Cached prepared generations and query snapshots
--- are not rewritten: DATA_EXECUTION_VERSION 7 recomputes them. Idempotent:
--- a second run finds no field without a unit. The helper functions are
--- dropped at the end.
+-- does the order of fields. Idempotent: a second run finds no field
+-- without a unit.
 --
 -- data_schema_versions is read by every widget query: a lock not granted
 -- within 5 s fails the migration (to be re-run) instead of queueing those
@@ -56,36 +59,6 @@ AS $$
     ELSE fields
   END
 $$;--> statement-breakpoint
--- An array of objects with `fields` (datasets of a manifest, streams of a
--- custom API definition).
-CREATE OR REPLACE FUNCTION "netrics_0108_list_units"(items jsonb)
-RETURNS jsonb
-LANGUAGE sql
-IMMUTABLE
-AS $$
-  SELECT CASE
-    WHEN jsonb_typeof(items) = 'array' THEN coalesce(
-      (
-        SELECT jsonb_agg(
-          CASE
-            WHEN jsonb_typeof(item) = 'object'
-              AND jsonb_typeof(item -> 'fields') = 'array'
-            THEN jsonb_set(
-              item,
-              '{fields}',
-              "netrics_0108_field_units"(item -> 'fields')
-            )
-            ELSE item
-          END
-          ORDER BY position
-        )
-        FROM jsonb_array_elements(items) WITH ORDINALITY AS i(item, position)
-      ),
-      '[]'::jsonb
-    )
-    ELSE items
-  END
-$$;--> statement-breakpoint
 UPDATE "data_schema_versions"
 SET "definition" = jsonb_set(
   "definition",
@@ -95,76 +68,9 @@ SET "definition" = jsonb_set(
 WHERE jsonb_typeof("definition" -> 'fields') = 'array'
   AND "netrics_0108_field_units"("definition" -> 'fields')
     IS DISTINCT FROM "definition" -> 'fields';--> statement-breakpoint
-UPDATE "connectors"
-SET "manifest" = jsonb_set(
-  "manifest",
-  '{datasets}',
-  "netrics_0108_list_units"("manifest" -> 'datasets')
-)
-WHERE jsonb_typeof("manifest" -> 'datasets') = 'array'
-  AND "netrics_0108_list_units"("manifest" -> 'datasets')
-    IS DISTINCT FROM "manifest" -> 'datasets';--> statement-breakpoint
-UPDATE "custom_api_definition_versions"
-SET "document" = jsonb_set(
-  "document",
-  '{streams}',
-  "netrics_0108_list_units"("document" -> 'streams')
-)
-WHERE jsonb_typeof("document" -> 'streams') = 'array'
-  AND "netrics_0108_list_units"("document" -> 'streams')
-    IS DISTINCT FROM "document" -> 'streams';--> statement-breakpoint
-UPDATE "connections"
-SET "config" = jsonb_set(
-  "config",
-  '{draft,definition,streams}',
-  "netrics_0108_list_units"("config" #> '{draft,definition,streams}')
-)
-WHERE "status" = 'draft'
-  AND jsonb_typeof("config" #> '{draft,definition,streams}') = 'array'
-  AND "netrics_0108_list_units"("config" #> '{draft,definition,streams}')
-    IS DISTINCT FROM "config" #> '{draft,definition,streams}';--> statement-breakpoint
-UPDATE "data_preparation_versions" v
-SET "output_schemas" = (
-  SELECT jsonb_object_agg(
-    output.key,
-    CASE
-      WHEN jsonb_typeof(output.value) = 'object'
-        AND jsonb_typeof(output.value -> 'fields') = 'array'
-      THEN jsonb_set(
-        output.value,
-        '{fields}',
-        "netrics_0108_field_units"(output.value -> 'fields')
-      )
-      ELSE output.value
-    END
-  )
-  FROM jsonb_each(v."output_schemas") AS output
-)
-WHERE jsonb_typeof(v."output_schemas") = 'object'
-  AND EXISTS (
-    SELECT 1
-    FROM jsonb_each(v."output_schemas") AS output
-    WHERE jsonb_typeof(output.value) = 'object'
-      AND jsonb_typeof(output.value -> 'fields') = 'array'
-      AND "netrics_0108_field_units"(output.value -> 'fields')
-        IS DISTINCT FROM output.value -> 'fields'
-  );--> statement-breakpoint
-UPDATE "data_model_releases" r
-SET "schema_bindings" = (
-  SELECT jsonb_object_agg(
-    binding.key,
-    "netrics_0108_field_units"(binding.value)
-  )
-  FROM jsonb_each(r."schema_bindings") AS binding
-)
-WHERE jsonb_typeof(r."schema_bindings") = 'object'
-  AND EXISTS (
-    SELECT 1
-    FROM jsonb_each(r."schema_bindings") AS binding
-    WHERE "netrics_0108_field_units"(binding.value)
-      IS DISTINCT FROM binding.value
-  );--> statement-breakpoint
-DROP FUNCTION "netrics_0108_list_units"(jsonb);--> statement-breakpoint
 DROP FUNCTION "netrics_0108_field_units"(jsonb);--> statement-breakpoint
+INSERT INTO "schema_info" ("key", "value")
+VALUES ('reconcile_currency_units', 'pending')
+ON CONFLICT ("key") DO NOTHING;--> statement-breakpoint
 SET LOCAL row_security = on;--> statement-breakpoint
 SET LOCAL lock_timeout TO DEFAULT;

@@ -7,6 +7,7 @@ import {
   CUSTOM_API_ISSUE_CODES,
   CUSTOM_API_LIMITS,
   CUSTOM_API_SCHEMA_VERSION,
+  CUSTOM_API_UPGRADES,
   customApiDefinitionSchema,
   customApiIssues,
   customApiStreamSchema,
@@ -22,15 +23,17 @@ const fixture = (name: string): Doc =>
     readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8"),
   );
 
-/** A fixture at the current schema version (v1 fixtures differ only in the version). */
-const current = (name: string): Doc => ({
-  ...fixture(name),
-  schemaVersion: CUSTOM_API_SCHEMA_VERSION,
-});
+/** A fixture upgraded to the current schema version (CUSTOM_API_UPGRADES). */
+const current = (name: string): Doc => {
+  let doc = fixture(name);
+  while (doc.schemaVersion < CUSTOM_API_SCHEMA_VERSION)
+    doc = CUSTOM_API_UPGRADES[doc.schemaVersion]!(doc);
+  return doc;
+};
 
 function minimal(): Doc {
   return {
-    schemaVersion: 2,
+    schemaVersion: CUSTOM_API_SCHEMA_VERSION,
     name: "Minimal",
     environments: [
       { id: "prod", name: "Production", baseUrl: "https://api.example.com" },
@@ -150,7 +153,14 @@ function issuesOf(input: unknown) {
 
 describe("customApiDefinitionSchema", () => {
   it("accepts every fixture", () => {
-    for (const name of ["v1-shop", "v1-all-auth", "v1-images", "v2-post"]) {
+    for (const name of [
+      "v1-shop",
+      "v1-all-auth",
+      "v1-images",
+      "v2-post",
+      "v2-shop",
+      "v3-shop",
+    ]) {
       const result = customApiDefinitionSchema.safeParse(current(name));
       expect(
         result.success,
@@ -712,7 +722,7 @@ describe("customApiDefinitionSchema", () => {
     ],
     [
       "a newer schema version",
-      doc((d) => (d.schemaVersion = 3)),
+      doc((d) => (d.schemaVersion = CUSTOM_API_SCHEMA_VERSION + 1)),
       "invalid",
       "schemaVersion",
     ],
@@ -963,7 +973,14 @@ describe("customApiDefinitionSchema", () => {
   });
 
   it("yields a valid source dataset for every stream", () => {
-    for (const name of ["v1-shop", "v1-all-auth", "v1-images", "v2-post"]) {
+    for (const name of [
+      "v1-shop",
+      "v1-all-auth",
+      "v1-images",
+      "v2-post",
+      "v2-shop",
+      "v3-shop",
+    ]) {
       const definition: CustomApiDefinition = customApiDefinitionSchema.parse(
         current(name),
       );

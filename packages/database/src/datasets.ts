@@ -206,7 +206,14 @@ async function register(
         eq(dataSchemaVersions.version, definition.version),
       ),
     );
-  if (existing && stable(existing.definition) !== stable(definition))
+  // As read (#1024: a money unit filled in), so a definition stored in an
+  // older shape is the same version as the one a connector declares now.
+  const stored = existing && sourceDatasetSchema.safeParse(existing.definition);
+  if (
+    existing &&
+    stable(stored?.success ? stored.data : existing.definition) !==
+      stable(definition)
+  )
     fail("dataset_schema_version_conflict");
   if (!existing) {
     if (

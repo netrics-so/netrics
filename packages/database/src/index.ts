@@ -510,6 +510,11 @@ export type {
 } from "./custom-api.js";
 export { projectFilterSql } from "./project-filter.js";
 export type { ProjectFilter } from "./project-filter.js";
+export {
+  RECONCILE_CURRENCY_UNITS_KEY,
+  reconcileCurrencyUnits,
+  reconcileFields,
+} from "./currency-units-reconcile.js";
 
 export type Database = ReturnType<typeof createDatabase>;
 

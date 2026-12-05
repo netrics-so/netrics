@@ -49,7 +49,11 @@ export * from "./body.js";
 export * from "./path.js";
 export * from "./placeholders.js";
 
-export const CUSTOM_API_SCHEMA_VERSION = 2;
+/**
+ * 2: POST streams (ADR 0030). 3: a field with a currency field declares its
+ * unit (#1024); older documents get `unit: "currency"` filled in when read.
+ */
+export const CUSTOM_API_SCHEMA_VERSION = 3;
 
 export const CUSTOM_API_LIMITS = {
   documentBytes: 262_144,
@@ -1415,11 +1419,39 @@ function inputBytes(raw: unknown): number {
  * 1 → 2 (ADR 0030 §5) changes only the version: an absent `method` means
  * GET, and nothing writes it, so an upgraded document is exactly as large
  * as the original and fits the same size limit.
+ *
+ * 2 → 3 (#1024) fills in `unit: "currency"` on a field with a currency field
+ * and no unit (amounts in minor units always declared `currency_minor`):
+ * arithmetic keeps an amount's currency through its unit. It adds a few
+ * bytes, so the size limit applies to the document as stored or imported,
+ * before the upgrade: a stored document that fit keeps reading.
  */
 export const CUSTOM_API_UPGRADES: Readonly<
   Record<number, (doc: Record<string, unknown>) => Record<string, unknown>>
 > = Object.freeze({
   1: (doc: Record<string, unknown>) => ({ ...doc, schemaVersion: 2 }),
+  2: (doc: Record<string, unknown>) => ({
+    ...doc,
+    schemaVersion: 3,
+    ...(Array.isArray(doc.streams)
+      ? {
+          streams: doc.streams.map((stream: unknown) =>
+            isPlainObject(stream) && Array.isArray(stream.fields)
+              ? {
+                  ...stream,
+                  fields: stream.fields.map((field: unknown) =>
+                    isPlainObject(field) &&
+                    typeof field.currencyField === "string" &&
+                    field.unit === undefined
+                      ? { ...field, unit: "currency" }
+                      : field,
+                  ),
+                }
+              : stream,
+          ),
+        }
+      : {}),
+  }),
 });
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -1429,10 +1461,34 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return proto === Object.prototype || proto === null;
 }
 
+function documentTooLarge() {
+  return new CustomApiDefinitionError("invalid", [
+    {
+      path: "",
+      code: "document_too_large",
+      message: "The definition is too large",
+    },
+  ]);
+}
+
+/**
+ * Refuses a document that would be saved over the size limit: one upgraded
+ * from an older version can be a few bytes larger than it was (#1024).
+ */
+export function assertCustomApiDocumentFits(document: CustomApiDefinition) {
+  if (inputBytes(document) > CUSTOM_API_LIMITS.documentBytes)
+    throw documentTooLarge();
+}
+
 /** Validates any stored or imported document: upgrades older versions step by step, then parses with the current schema. */
 export function upgradeCustomApiDefinition(raw: unknown): CustomApiDefinition {
   if (!isPlainObject(raw))
     throw new CustomApiDefinitionError("not_an_object", []);
+  // Size first, of the document as given: the upgrades and the key walk
+  // below only ever see a bounded document. An upgrade may add a few bytes
+  // (2 → 3); a document saved within the limit keeps reading.
+  if (inputBytes(raw) > CUSTOM_API_LIMITS.documentBytes)
+    throw documentTooLarge();
   let doc = raw;
   for (;;) {
     const version = doc.schemaVersion;
@@ -1454,25 +1510,19 @@ export function upgradeCustomApiDefinition(raw: unknown): CustomApiDefinition {
       throw new Error(`Custom API upgrade from version ${version} is broken`);
     doc = next;
   }
-  // Size first: the key walk below only ever sees a bounded document.
-  if (inputBytes(doc) > CUSTOM_API_LIMITS.documentBytes)
-    throw new CustomApiDefinitionError("invalid", [
-      {
-        path: "",
-        code: "document_too_large",
-        message: "The definition is too large",
-      },
-    ]);
   const reserved = protoKeyIssues(doc);
   if (reserved.length > 0)
     throw new CustomApiDefinitionError("invalid", reserved);
   const parsed = customApiDefinitionSchema.safeParse(doc);
-  if (!parsed.success)
-    throw new CustomApiDefinitionError(
-      "invalid",
-      customApiIssues(parsed.error),
-    );
-  return parsed.data;
+  if (parsed.success) return parsed.data;
+  const issues = customApiIssues(parsed.error);
+  // Grown past the limit by the upgrade alone: it was stored within it.
+  if (
+    doc !== raw &&
+    issues.every((issue) => issue.code === "document_too_large")
+  )
+    return documentSchema.parse(doc);
+  throw new CustomApiDefinitionError("invalid", issues);
 }
 
 /**

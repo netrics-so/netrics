@@ -2207,7 +2207,7 @@
         "properties": {
           "schemaVersion": {
             "type": "number",
-            "const": 2
+            "const": 3
           },
           "name": {
             "type": "string",
@@ -5265,7 +5265,7 @@
         "properties": {
           "schemaVersion": {
             "type": "number",
-            "const": 2
+            "const": 3
           },
           "name": {
             "type": "string",

@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createDatabase,
   createRawSqlClient,
+  RECONCILE_CURRENCY_UNITS_KEY,
+  reconcileCurrencyUnits,
   type Database,
   type Sql,
 } from "@netrics/database";
@@ -23,7 +25,7 @@ import { createDataService, type DataActor } from "./service.js";
 
 const NOW = new Date("2026-11-06T12:00:00Z");
 const query = { measureIds: ["total"], groupBy: [] };
-let db: Database, admin: Sql, callerId: string;
+let db: Database, admin: Sql, callerId: string, adminUrl: string;
 const field = (
   id: string,
   type: DatasetField["type"],
@@ -72,6 +74,7 @@ beforeAll(async () => {
   const test = await createTestDatabase();
   db = createDatabase(test.appUrl);
   admin = createRawSqlClient(test.adminUrl, { max: 1 });
+  adminUrl = test.adminUrl;
   const [user] =
     await admin`insert into users(email,display_name) values ('model-bindings@example.com','Owner') returning id`;
   callerId = user!.id as string;
@@ -855,8 +858,8 @@ describe("restored model schema dependencies", () => {
   );
 });
 
-describe("releases pinned before amounts required a unit (#1024)", () => {
-  it("keeps reading a calculated amount that gained its unit and currency, and only that", async () => {
+describe("pins computed before amounts required a unit (#1024)", () => {
+  it("reconciles a preparation version and a release from their graphs, and the real query reads them", async () => {
     const f = await fixture();
     const raw = await enter(
       f,
@@ -866,73 +869,140 @@ describe("releases pinned before amounts required a unit (#1024)", () => {
           unit: "currency",
           currencyField: "currency",
         }),
+        field("hours", "decimal", { unit: "hour" }),
         field("currency", "string"),
       ],
-      [{ id: "a", amount: "5", currency: "EUR" }],
+      [{ id: "a", amount: "5", hours: "2", currency: "EUR" }],
     );
+    // Valid under engine 6 too: `scaled` had no currency then, `hourly`
+    // (unit hour) had one, so only its companion is selected.
     const preparation = await prep(f, {
       version: 1,
       nodes: [
         { id: "source", type: "source", datasetId: raw.id },
         {
-          id: "output",
+          id: "scaled",
           type: "calculate",
           input: "source",
           fieldId: "scaled",
           name: "Scaled",
           expression: multiply(ref("amount"), literal(2)),
         },
+        {
+          id: "hourly",
+          type: "calculate",
+          input: "scaled",
+          fieldId: "hourly",
+          name: "Hourly",
+          expression: multiply(ref("amount"), ref("hours")),
+        },
+        {
+          id: "pick",
+          type: "select",
+          input: "hourly",
+          fields: ["id", "scaled", "hourly", "hourly.currency"],
+        },
       ],
-      outputs: ["output"],
+      outputs: ["pick"],
     });
-    const prepared = `prepared:${preparation.id}:output`;
+    const prepared = `prepared:${preparation.id}:pick`;
     const model = await publishModel(f, semantic(prepared, "scaled"));
-    expect(
-      (await f.service.query(f.actor, model.id, query)).rows[0]!.measures.total,
-    ).toMatchObject({ value: "10", currency: "EUR" });
-    // The release as published before #1024: `amount` had no unit, so
-    // `scaled` had neither a unit nor a currency field (nor a companion).
-    const pin = async (
-      strip: (bindings: Record<string, unknown[]>) => void,
-    ) => {
-      const [release] = await admin`
-        select schema_bindings from data_model_releases
-        where model_id = ${model.id} and version = 1`;
-      const bindings = structuredClone(
-        release!.schema_bindings as Record<string, unknown[]>,
-      );
-      strip(bindings);
-      await admin`update data_model_releases
-        set schema_bindings = ${admin.json(bindings as never)}
-        where model_id = ${model.id} and version = 1`;
-    };
-    const plain = (fields: unknown[], id: string) =>
-      fields.map((entry) => {
-        const {
-          unit: _unit,
-          currencyField: _currency,
-          ...rest
-        } = entry as {
-          id: string;
-          unit?: string;
-          currencyField?: string;
-        };
-        return rest.id === id ? rest : entry;
-      });
-    await pin((bindings) => {
-      bindings[prepared] = plain(bindings[prepared]!, "scaled").filter(
-        (entry) => (entry as { id: string }).id !== "scaled.currency",
-      );
-    });
-    expect(
-      (await f.service.query(f.actor, model.id, query)).rows[0]!.measures.total,
-    ).toMatchObject({ value: "10", currency: "EUR" });
-    // A source field that lost its unit is still a changed schema.
-    await pin((bindings) => {
-      bindings[raw.id] = plain(bindings[raw.id]!, "amount");
-    });
+
+    // What a workspace published before #1024 pinned: `amount` without a
+    // unit, `scaled` without unit and currency (and no companion), `hourly`
+    // in hours with its currency field.
+    type Field = { id: string; unit?: string; currencyField?: string };
+    const legacy = (fields: Field[]) =>
+      fields
+        .filter((entry) => entry.id !== "scaled.currency")
+        .map((entry) => {
+          const { unit: _unit, currencyField: _currency, ...rest } = entry;
+          return entry.id === "amount"
+            ? { ...rest, currencyField: "currency" }
+            : entry.id === "scaled"
+              ? rest
+              : entry.id === "hourly"
+                ? { ...rest, unit: "hour", currencyField: "hourly.currency" }
+                : entry;
+        });
+    const [release] = await admin`
+      select schema_bindings from data_model_releases
+      where model_id = ${model.id} and version = 1`;
+    const bindings = release!.schema_bindings as Record<string, Field[]>;
+    const pinned = Object.fromEntries(
+      Object.entries(bindings).map(([source, fields]) => [
+        source,
+        legacy(fields),
+      ]),
+    );
+    await admin`update data_model_releases
+      set schema_bindings = ${admin.json(pinned as never)}
+      where model_id = ${model.id} and version = 1`;
+    const [version] = await admin`
+      select output_schemas from data_preparation_versions
+      where preparation_id = ${preparation.id} and version = 1`;
+    const outputs = version!.output_schemas as Record<
+      string,
+      { fields: Field[] }
+    >;
+    await admin`update data_preparation_versions
+      set output_schemas = ${admin.json({
+        ...outputs,
+        pick: { ...outputs.pick!, fields: legacy(outputs.pick!.fields) },
+      } as never)}
+      where preparation_id = ${preparation.id} and version = 1`;
+    // The engine computes the units now: the old pins read as changed.
     await expect(f.service.query(f.actor, model.id, query)).rejects.toThrow(
       "data_model_schema_changed",
     );
+
+    // Migration 0108 asked for the reconciliation; migrate runs it.
+    await admin`update schema_info set value = 'pending'
+      where key = ${RECONCILE_CURRENCY_UNITS_KEY}`;
+    const owner = createDatabase(adminUrl, { max: 1 });
+    try {
+      expect(await reconcileCurrencyUnits(owner)).toMatchObject({
+        preparationVersions: expect.any(Number),
+        modelReleases: expect.any(Number),
+      });
+      // Once only.
+      expect(await reconcileCurrencyUnits(owner)).toBeNull();
+    } finally {
+      await owner.$client.end({ timeout: 5 });
+    }
+    expect(
+      (await f.service.query(f.actor, model.id, query)).rows[0]!.measures.total,
+    ).toMatchObject({ value: "10", currency: "EUR" });
+    const [after] = await admin`
+      select schema_bindings from data_model_releases
+      where model_id = ${model.id} and version = 1`;
+    const fieldsOf = (fields: Field[]) =>
+      Object.fromEntries(
+        fields.map((entry) => [
+          entry.id,
+          [entry.unit ?? null, entry.currencyField ?? null],
+        ]),
+      );
+    const reconciled = (after!.schema_bindings as Record<string, Field[]>)[
+      prepared
+    ]!;
+    expect(fieldsOf(reconciled)).toMatchObject({
+      scaled: ["currency", "scaled.currency"],
+      "scaled.currency": [null, null],
+      hourly: ["currency*hour", "hourly.currency"],
+    });
+    expect(
+      fieldsOf((after!.schema_bindings as Record<string, Field[]>)[raw.id]!),
+    ).toMatchObject({ amount: ["currency", "currency"] });
+    // The catalogue advertises the schema the engine computes, companions
+    // included, so a mapping to one finds it.
+    const { sources } = await f.service.listSources(f.actor);
+    expect(
+      fieldsOf(sources.find((source) => source.id === prepared)!.fields),
+    ).toMatchObject({
+      scaled: ["currency", "scaled.currency"],
+      "scaled.currency": [null, null],
+      hourly: ["currency*hour", "hourly.currency"],
+    });
   });
 });

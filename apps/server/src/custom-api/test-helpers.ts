@@ -26,7 +26,14 @@ const FIXTURES = new URL(
 );
 
 export function customApiFixture(
-  name: "v1-shop" | "v1-all-auth" | "v1-images" | "v2-post",
+  name:
+    | "v1-shop"
+    | "v1-all-auth"
+    | "v1-images"
+    | "v1-boundary"
+    | "v2-post"
+    | "v2-shop"
+    | "v3-shop",
 ): Record<string, unknown> {
   return JSON.parse(
     readFileSync(new URL(`${name}.json`, FIXTURES), "utf8"),
