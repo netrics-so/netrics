@@ -241,6 +241,11 @@ describe("latest items widget (#810)", () => {
       // The table and field it reads, for table mapping proposals (#947).
       datasetId: f.datasetId,
       fieldId: "photo",
+      // What a rows widget's column shows for it, and whether that is
+      // personal as published (#948 review).
+      displayedFieldIds: ["photo"],
+      personal: false,
+      personalFieldIds: [],
     });
     expect(
       model.dimensions.find((d) => d.id === "title")!.role,

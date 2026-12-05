@@ -1365,6 +1365,9 @@ describe("table-bound measure widgets (#947)", () => {
       type: "string",
       datasetId: f.datasetId,
       fieldId: "team",
+      displayedFieldIds: ["team"],
+      personal: false,
+      personalFieldIds: [],
     });
   });
 

@@ -18,6 +18,7 @@ import { LiveClockWidget } from "./clock-widget";
 import { LiveCountdownWidget } from "./countdown-widget";
 import { ImageWidgetView } from "./image-widget";
 import { ItemsWidgetView, type ItemsWidgetItemView } from "./items-widget";
+import { RowsWidgetView } from "./rows-widget";
 import { StateWidgetView } from "./state-widget";
 import { LineWidgetView, type LineReadingProps } from "./line-widget";
 import { MetricWidgetView, type MetricReadingProps } from "./metric-widget";
@@ -448,6 +449,17 @@ export function DeviceWidgetView({
           status={widget.data.status}
           freshness={widget.data.freshness ?? null}
           audience="viewer"
+        />
+      );
+    case "rows":
+      return (
+        <RowsWidgetView
+          label={widget.label}
+          data={widget.data}
+          audience="viewer"
+          placement={widget}
+          showHeader={env.showHeader}
+          fontScale={env.fontScale}
         />
       );
     case "image":

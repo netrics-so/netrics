@@ -26,6 +26,13 @@ enum StudioVectors {
     static func cases(_ key: String) -> [[String: Any]] {
         root[key] as! [[String: Any]]
     }
+
+    /** Cases that must be there and not empty: a missing key fails, never passes silently. */
+    static func requiredCases(_ key: String) -> [[String: Any]] {
+        let cases = root[key] as? [[String: Any]]
+        #expect(cases?.isEmpty == false, "studio-layout.json has no \(key) cases")
+        return cases ?? []
+    }
 }
 
 private func double(_ any: Any?) -> Double { (any as! NSNumber).doubleValue }
@@ -73,6 +80,7 @@ private func weight(_ any: Any?) -> StudioFontWeight {
     @Test func minimumWidgetSizes() {
         let sizes = StudioVectors.root["minimumWidgetSizes"] as! [String: [String: Any]]
         #expect(sizes.count == StudioWidgetType.allCases.count)
+        #expect(Set(sizes.keys) == Set(StudioWidgetType.allCases.map(\.rawValue)))
         for type in StudioWidgetType.allCases {
             let expected = sizes[type.rawValue]!
             #expect(StudioLayout.minimumSize(type).w == int(expected["w"]))
@@ -337,6 +345,57 @@ private func weight(_ any: Any?) -> StudioFontWeight {
             #expect(fit.shown == int(c["shown"]), "\(c)")
             #expect(fit.rowsLine == c["rowsLine"] as? String, "\(c)")
             #expect(fit.columnWidths == nil, "\(c)")
+        }
+    }
+
+    /// The rows widget's layout (#948): every rows key of the vectors is
+    /// required and not empty.
+    @Test func rowsLayouts() {
+        for c in StudioVectors.requiredCases("rowsLayouts") {
+            let layout = StudioLayout.rowsWidgetLayout(
+                label: c["label"] as! String, width: double(c["width"]), height: double(c["height"]),
+                fontScale: double(c["fontScale"]), footer: (c["footer"] as! [Any]).map { $0 as? String })
+            let expected = c["layout"] as! [String: Any]
+            #expect(layout.titleLines == int(expected["titleLines"]), "\(c)")
+            #expect(close(layout.rowPitch, double(expected["rowPitch"])), "\(c)")
+            #expect(close(layout.fixedHeight, double(expected["fixedHeight"])), "\(c)")
+            #expect(layout.rowCapacity == int(expected["rowCapacity"]), "\(c)")
+        }
+        for c in StudioVectors.requiredCases("rowsRowsShown") {
+            let fit = StudioLayout.rowsWidgetRowsShown(
+                label: c["label"] as! String, width: double(c["width"]), height: double(c["height"]),
+                fontScale: double(c["fontScale"]), rows: int(c["rows"]), total: int(c["total"]),
+                footer: (c["footer"] as! [Any]).map { $0 as? String }, pixel: double(c["pixel"]),
+                font: StudioLayout.MeasureFont(rawValue: c["font"] as! String)!,
+                rowsLine: { "\($0) of \($1) rows" })
+            #expect(fit.shown == int(c["shown"]), "\(c)")
+            #expect(fit.rowsLine == c["rowsLine"] as? String, "\(c)")
+        }
+        for c in StudioVectors.requiredCases("rowsDistinctShown") {
+            let fit = StudioLayout.rowsWidgetDistinctShown(
+                label: c["label"] as! String, width: double(c["width"]), height: double(c["height"]),
+                fontScale: double(c["fontScale"]), rows: int(c["rows"]), total: int(c["total"]),
+                footer: (c["footer"] as! [Any]).map { $0 as? String }, note: c["noteText"] as! String,
+                pixel: double(c["pixel"]), font: StudioLayout.MeasureFont(rawValue: c["font"] as! String)!,
+                rowsLine: { "\($0) von \($1) Kombinationen" })
+            #expect(fit.shown == int(c["shown"]), "\(c)")
+            #expect(fit.rowsLine == c["rowsLine"] as? String, "\(c)")
+            #expect(fit.note == bool(c["noteShown"]), "\(c)")
+        }
+        for c in StudioVectors.requiredCases("rowsColumnWidths") {
+            let columns = (c["columns"] as! [[String: Any]]).map {
+                StudioLayout.RowsLayoutColumn(
+                    head: $0["head"] as! String, numeric: bool($0["numeric"]), cells: $0["cells"] as? [String])
+            }
+            let widths = StudioLayout.rowsWidgetColumnWidths(
+                width: double(c["width"]), columns: columns, fontScale: double(c["fontScale"]),
+                pixel: double(c["pixel"]), font: StudioLayout.MeasureFont(rawValue: c["font"] as! String)!)
+            let expected = (c["widths"] as! [Any]).map { double($0) }
+            #expect(widths.count == expected.count, "\(c)")
+            for (width, value) in zip(widths, expected) { #expect(close(width, value), "\(c)") }
+        }
+        for c in StudioVectors.requiredCases("rowsNumeric") {
+            #expect(StudioLayout.rowsColumnNumeric(c["type"] as! String) == bool(c["numeric"]), "\(c)")
         }
     }
 

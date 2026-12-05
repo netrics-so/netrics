@@ -408,8 +408,19 @@ export function convertWidget(
     reviewConnectionIds?: readonly string[];
     /** The dashboard's shared filters (a latest-items widget's title). */
     filters?: readonly import("@netrics/domain").DashboardDataFilter[];
+    /** Tables a measure or rows widget can read without a model (#948). */
+    tables?: readonly import("./studio-tables").BindableTable[];
   },
-): { widget: WidgetFields } | { reason: string } {
+):
+  | {
+      widget: WidgetFields;
+      /**
+       * The shared filters with the mappings proposed for the new widget's
+       * table (#947, #948 review), applied with it.
+       */
+      filters?: import("@netrics/domain").DashboardDataFilter[];
+    }
+  | { reason: string } {
   const made = newWidget(to, context);
   const { id: _id, x: _x, y: _y, w: _w, h: _h, ...current } = widget;
   if (current.type === to) {
@@ -510,7 +521,10 @@ export function convertWidget(
   if (next.type === "text" && widget.title) {
     next.text = widget.title;
   }
-  return { widget: next };
+  return {
+    widget: next,
+    ...(made.filters ? { filters: made.filters } : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------

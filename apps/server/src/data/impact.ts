@@ -4,7 +4,7 @@ import {
   dashboardDataFiltersSchema,
   itemsWidgetBindingSchema,
   stateWidgetBindingSchema,
-  rowsWidgetBindingSchema,
+  storedRowsWidgetBindingSchema,
   measureWidgetBindingSchema,
   preparationGraphSchema,
   semanticModelDefinitionSchema,
@@ -493,7 +493,8 @@ function boundTableOf(
       : undefined;
   }
   if (type === "rows") {
-    const source = rowsWidgetBindingSchema.safeParse(binding).data?.source;
+    const source =
+      storedRowsWidgetBindingSchema.safeParse(binding).data?.source;
     return source && "table" in source ? source.table : undefined;
   }
   return undefined;
@@ -511,7 +512,7 @@ function widgetMeasures(type: string, binding: unknown): string[] | null {
     return stateWidgetBindingSchema.safeParse(binding).success ? [] : null;
   // A rows widget (#948) likewise: its columns are dimensions.
   if (type === "rows")
-    return rowsWidgetBindingSchema.safeParse(binding).success ? [] : null;
+    return storedRowsWidgetBindingSchema.safeParse(binding).success ? [] : null;
   if (type === "compare") {
     const parsed = compareMeasureBindingSchema.safeParse(binding);
     return parsed.success ? Object.values(parsed.data.measureIds) : null;

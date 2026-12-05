@@ -57,6 +57,35 @@ export function findTable(
   return tables.find((table) => tableRefKey(table.id) === key);
 }
 
+/**
+ * The table a saved or draft widget reads directly, with its pinned
+ * version: a table-bound measure widget's `binding.table` (#947), a rows
+ * widget's `binding.source.table` (#948); null for anything else.
+ */
+export function widgetTableRef(
+  widget: unknown,
+): { ref: string; version?: number } | null {
+  const { type, binding } = widget as { type?: string; binding?: unknown };
+  if (!binding || typeof binding !== "object") return null;
+  const holder =
+    type === "rows"
+      ? (binding as { source?: unknown }).source
+      : type === "measure"
+        ? binding
+        : null;
+  if (!holder || typeof holder !== "object" || !("table" in holder))
+    return null;
+  const table = (holder as { table: unknown }).table;
+  if (
+    !table ||
+    typeof table !== "object" ||
+    typeof (table as { ref?: unknown }).ref !== "string"
+  )
+    return null;
+  const { ref, version } = table as { ref: string; version?: unknown };
+  return typeof version === "number" ? { ref, version } : { ref };
+}
+
 /** The preparation a `prepared:<id>:<output>` ref reads, else undefined. */
 export function tablePreparationId(ref: string): string | undefined {
   const parts = ref.split(":");
@@ -565,4 +594,60 @@ export function tableBindingFor(
     },
     filters: proposeTableMappings(filters, table, models),
   };
+}
+
+/** A mapping a filter gains: the filter's id and the mapping. */
+export interface AddedMapping {
+  filterId: string;
+  mapping: DashboardDataFilter["mappings"][number];
+}
+
+/**
+ * The mappings `proposed` adds to `before` (#948 review): what a new
+ * widget's table proposes, apart from the filters it was proposed on.
+ */
+export function addedMappings(
+  before: readonly DashboardDataFilter[],
+  proposed: readonly DashboardDataFilter[],
+): AddedMapping[] {
+  const key = (mapping: DashboardDataFilter["mappings"][number]) =>
+    JSON.stringify(mapping);
+  return proposed.flatMap((filter) => {
+    const was = new Set(
+      (before.find((entry) => entry.id === filter.id)?.mappings ?? []).map(key),
+    );
+    return filter.mappings
+      .filter((mapping) => !was.has(key(mapping)))
+      .map((mapping) => ({ filterId: filter.id, mapping }));
+  });
+}
+
+/**
+ * The filters as they are now with the proposed mappings added (#948
+ * review): a filter removed meanwhile gets none, one already mapped to the
+ * same source keeps its own, and nothing else changes.
+ */
+export function withAddedMappings(
+  filters: readonly DashboardDataFilter[],
+  added: readonly AddedMapping[],
+): DashboardDataFilter[] {
+  const source = (mapping: DashboardDataFilter["mappings"][number]) =>
+    "table" in mapping
+      ? `table:${tableRefKey(mapping.table)}`
+      : `model:${mapping.modelId}`;
+  return filters.map((filter) => {
+    const mine = added.filter(
+      (entry) =>
+        entry.filterId === filter.id &&
+        !filter.mappings.some(
+          (mapping) => source(mapping) === source(entry.mapping),
+        ),
+    );
+    return mine.length
+      ? {
+          ...filter,
+          mappings: [...filter.mappings, ...mine.map((entry) => entry.mapping)],
+        }
+      : filter;
+  });
 }

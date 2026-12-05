@@ -1,6 +1,7 @@
 "use client";
 import { LiveMeasureWidget } from "@/components/studio/measure-widget";
 import { LiveItemsWidget } from "@/components/studio/items-widget";
+import { LiveRowsWidget } from "@/components/studio/rows-widget";
 import { LiveStateWidget } from "@/components/studio/state-widget";
 
 import { useRef } from "react";
@@ -1294,6 +1295,9 @@ export function LiveScrollWidget({
           />
         </div>
       );
+    case "rows":
+      // Every row, as a measure table's card (#948).
+      return <LiveRowsWidget widget={widget} env={env} />;
     case "metric":
       return <LiveScrollMetric widget={widget} env={env} size={size} />;
     case "line":

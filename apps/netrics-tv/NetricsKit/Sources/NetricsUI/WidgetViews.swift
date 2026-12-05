@@ -118,6 +118,17 @@ struct WidgetView: View {
                     env: env, now: context.date)
             }
             .surface(env, state: SurfaceState(data.status))
+        case .rows(_, let data):
+            // Redrawn every minute (the freshness line) and at the retention
+            // deadline: a cached payload played offline drops its rows then (#539).
+            TimelineView(MinutesAndDeadline(deadline: data.expirationDate)) { context in
+                let shown = data.shown(at: context.date)
+                RowsWidgetView(
+                    label: rowsWidgetLabel(widget.label, env.language), data: shown, env: env, placement: placement,
+                    now: context.date
+                )
+                .surface(env, state: SurfaceState(shown.status))
+            }
         case .unsupported:
             // A type this build does not know (a newer server), or one it
             // cannot read: its cell stays, empty and themed.

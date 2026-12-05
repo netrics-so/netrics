@@ -10,6 +10,7 @@ import Foundation
 
 public enum StudioWidgetType: String, Sendable, Equatable, CaseIterable, Codable {
     case metric, line, bar, image, text, clock, table, status, compare, countdown, gauge, review, measure, items, state
+    case rows
 
     /** Widgets with a title and resource line (bound to a metric). */
     public var isData: Bool {
@@ -149,7 +150,7 @@ public enum StudioLayout {
         case .image: return (1, 1)
         case .text, .clock: return (2, 1)
         case .table: return (4, 4)
-        case .review, .measure: return (4, 3)
+        case .review, .measure, .rows: return (4, 3)
         case .status, .items: return (3, 3)
         case .compare: return (4, 3)
         case .countdown, .state: return (3, 2)
@@ -281,7 +282,7 @@ public enum StudioLayout {
                 sizes[.axis] = Minimum.axis * scale
             }
             return sizes
-        case .table, .measure:
+        case .table, .measure, .rows:
             return [
                 .any: any, .title: Minimum.title * scale, .resource: Minimum.resource * scale,
                 .columnHead: Minimum.columnHead * scale, .cell: Minimum.cell * scale,
@@ -1919,5 +1920,179 @@ public enum StudioLayout {
         let wholeText = String(format: "%.0f", locale: Locale(identifier: "en_US_POSIX"), whole)
         let fractionText = fraction == 0 ? "" : ".\(String(format: "%.0f", locale: Locale(identifier: "en_US_POSIX"), fraction))"
         return "\(sign)\(wholeText)\(fractionText)\(compactSuffixes[tier])"
+    }
+}
+
+// MARK: Rows widget (#948, ADR 0032 §7)
+
+extension StudioLayout {
+    /**
+     * A rows widget's column for its layout (RowsLayoutColumn): its head as
+     * shown, whether its values are numbers (they keep their width and
+     * align to the end), and the cells it shows, formatted, when known.
+     */
+    public struct RowsLayoutColumn: Sendable, Equatable {
+        public var head: String
+        public var numeric: Bool
+        public var cells: [String]?
+
+        public init(head: String, numeric: Bool, cells: [String]? = nil) {
+            self.head = head
+            self.numeric = numeric
+            self.cells = cells
+        }
+    }
+
+    /** Whether a rows column of this type holds numbers (rowsColumnNumeric). */
+    public static func rowsColumnNumeric(_ type: String) -> Bool {
+        type == "integer" || type == "number" || type == "decimal"
+    }
+
+    /** The footer lines kept room for when the actual ones are not known (ROWS_FOOTER_SAMPLES). */
+    public static let rowsFooterSamples: [String?] = [nil]
+
+    public struct RowsLayout: Sendable, Equatable {
+        public var titleLines: Int
+        public var rowPitch: Double
+        public var fixedHeight: Double
+        public var rowCapacity: Int
+    }
+
+    /**
+     * A rows widget's column widths in units, padding included
+     * (rowsWidgetColumnWidths): the numeric columns first, each as wide as
+     * its head and cells need, when all of them fit the width; then every
+     * other column as wide as it needs while that is less than an even
+     * share of the width left; the columns that need more share the rest
+     * evenly (their text ends in "…"). When the numbers alone do not fit,
+     * every column is shared this way. Width left over goes to the text
+     * columns (to every column when all hold numbers).
+     */
+    public static func rowsWidgetColumnWidths(
+        width inputWidth: Double, columns: [RowsLayoutColumn], fontScale: Double? = nil, pixel: Double? = nil,
+        font: MeasureFont = .any, points: Double? = nil
+    ) -> [Double] {
+        let count = columns.count
+        if count == 0 { return [] }
+        let m = MeasureTableMetrics.self
+        let width = Swift.max(0, inputWidth)
+        let cell = m.cell * effectiveFontScale(fontScale)
+        let side = m.cellPadding + measurePixel(pixel)
+        let needs = columns.map { column in
+            ([measureTextWidth(column.head, fontSize: cell, weight: .semibold, font: font, points: points)]
+                + (column.cells ?? []).map {
+                    measureTextWidth($0, fontSize: cell, weight: .regular, font: font, points: points)
+                }).max()! + side
+        }
+        var widths: [Double?] = needs.map { _ in nil }
+        var left = width
+        // Numbers first: numeric columns take what they need while all of
+        // them fit, so an amount is never cut for a long text; the text
+        // columns share what is left.
+        let numeric = columns.indices.filter { columns[$0].numeric }
+        let reserved = numeric.reduce(0) { $0 + needs[$1] }
+        if numeric.count < count && reserved <= width + 1e-9 {
+            for index in numeric { widths[index] = needs[index] }
+            left = width - reserved
+        }
+        // Columns that need less than an even share of what is left take
+        // what they need, until none does; the others share the rest.
+        while true {
+            let open = widths.indices.filter { widths[$0] == nil }
+            if open.isEmpty { break }
+            let share = left / Double(open.count)
+            let fitting = open.filter { needs[$0] <= share + 1e-9 }
+            if fitting.isEmpty {
+                for index in open { widths[index] = share }
+                left = 0
+                break
+            }
+            for index in fitting {
+                widths[index] = needs[index]
+                left -= needs[index]
+            }
+        }
+        if left > 1e-9 {
+            let text = columns.indices.filter { !columns[$0].numeric }
+            let takers = text.isEmpty ? Array(columns.indices) : text
+            let extra = left / Double(takers.count)
+            for index in takers { widths[index] = widths[index]! + extra }
+        }
+        return widths.map { $0! }
+    }
+
+    /**
+     * A rows widget's layout in a content box (rowsWidgetLayout): the
+     * title (at most two lines), a 12 unit gap, the column heads and the
+     * rows, one line each at the cell size with 20 units of padding, and
+     * the footer lines (nil: the one-line freshness line).
+     */
+    public static func rowsWidgetLayout(
+        label: String, width: Double, height: Double, fontScale: Double? = nil, footer: [String?]? = nil,
+        pixel: Double? = nil, font: MeasureFont = .any, points: Double? = nil
+    ) -> RowsLayout {
+        let parts = measureTableParts(
+            label: label, width: width, fontScale: fontScale, columns: nil, pixel: pixel, font: font, points: points)
+        let rowPitch = parts.row(1)
+        let fixedHeight = parts.head + (footer ?? rowsFooterSamples).reduce(0) { $0 + parts.footerLine($1) }
+        return RowsLayout(
+            titleLines: parts.titleLines, rowPitch: rowPitch, fixedHeight: fixedHeight,
+            rowCapacity: Swift.max(0, Int(((height - fixedHeight) / rowPitch + 1e-9).rounded(.down))))
+    }
+
+    /**
+     * The rows a rows widget shows on a screen (rowsWidgetRowsShown): the
+     * first rows that fit above its footer lines; when rows are left out
+     * (of those received, or of `total`) the "N of M" line joins the
+     * footer and is counted.
+     */
+    public static func rowsWidgetRowsShown(
+        label: String, width: Double, height: Double, fontScale: Double? = nil, rows inputRows: Int, total: Int,
+        footer: [String?], pixel: Double? = nil, font: MeasureFont = .any, points: Double? = nil,
+        rowsLine: (Int, Int) -> String
+    ) -> (shown: Int, rowsLine: String?) {
+        let rows = Swift.max(0, inputRows)
+        let total = Swift.max(total, rows)
+        func fit(_ footer: [String?]) -> Int {
+            Swift.min(
+                rows,
+                rowsWidgetLayout(
+                    label: label, width: width, height: height, fontScale: fontScale, footer: footer, pixel: pixel,
+                    font: font, points: points
+                ).rowCapacity)
+        }
+        let all = fit(footer)
+        if all >= total { return (total, nil) }
+        let shown = fit(footer + [rowsLine(all, total)])
+        return (shown, rowsLine(shown, total))
+    }
+
+    /**
+     * The rows a rows widget of distinct combinations shows
+     * (rowsWidgetDistinctShown): every row with the note ("Distinct
+     * combinations") when they all fit with it; otherwise no note, and the
+     * count line ("12 of 87 combinations") is always shown, also where only
+     * the note's room cut a row.
+     */
+    public static func rowsWidgetDistinctShown(
+        label: String, width: Double, height: Double, fontScale: Double? = nil, rows inputRows: Int, total: Int,
+        footer: [String?], note: String, pixel: Double? = nil, font: MeasureFont = .any, points: Double? = nil,
+        rowsLine: (Int, Int) -> String
+    ) -> (shown: Int, rowsLine: String?, note: Bool) {
+        let noted = rowsWidgetRowsShown(
+            label: label, width: width, height: height, fontScale: fontScale, rows: inputRows, total: total,
+            footer: [note] + footer, pixel: pixel, font: font, points: points, rowsLine: rowsLine)
+        if noted.rowsLine == nil { return (noted.shown, nil, true) }
+        let rows = Swift.max(0, inputRows)
+        let total = Swift.max(total, rows)
+        // The line's own room, measured at the count without it.
+        let line = rowsLine(rows, total)
+        let shown = Swift.min(
+            rows,
+            rowsWidgetLayout(
+                label: label, width: width, height: height, fontScale: fontScale, footer: footer + [line],
+                pixel: pixel, font: font, points: points
+            ).rowCapacity)
+        return (shown, rowsLine(shown, total), false)
     }
 }

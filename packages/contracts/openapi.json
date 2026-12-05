@@ -16392,6 +16392,25 @@
                                 "fieldId": {
                                   "type": "string",
                                   "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                },
+                                "displayedFieldIds": {
+                                  "maxItems": 3,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                  }
+                                },
+                                "personal": {
+                                  "type": "boolean"
+                                },
+                                "personalFieldIds": {
+                                  "maxItems": 3,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                  }
                                 }
                               },
                               "required": [
@@ -18149,8 +18168,14 @@
                                 "additionalProperties": false
                               }
                             },
-                            "allowPersonal": {
-                              "type": "boolean"
+                            "personalFields": {
+                              "maxItems": 30,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 300
+                              }
                             },
                             "fieldTypes": {
                               "type": "object",
@@ -19828,6 +19853,39 @@
                               "null"
                             ]
                           },
+                          "personalColumns": {
+                            "maxItems": 8,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                            }
+                          },
+                          "personalFieldIds": {
+                            "maxItems": 30,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 300
+                            }
+                          },
+                          "personalColumnFields": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                            },
+                            "additionalProperties": {
+                              "maxItems": 3,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 300
+                              }
+                            }
+                          },
                           "exclusions": {
                             "type": "array",
                             "items": {
@@ -19968,6 +20026,11 @@
                               "fetchedAt"
                             ],
                             "additionalProperties": false
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                           }
                         },
                         "required": [
@@ -22864,6 +22927,39 @@
                               "null"
                             ]
                           },
+                          "personalColumns": {
+                            "maxItems": 8,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                            }
+                          },
+                          "personalFieldIds": {
+                            "maxItems": 30,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 300
+                            }
+                          },
+                          "personalColumnFields": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                            },
+                            "additionalProperties": {
+                              "maxItems": 3,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 300
+                              }
+                            }
+                          },
                           "exclusions": {
                             "type": "array",
                             "items": {
@@ -23004,6 +23100,11 @@
                               "fetchedAt"
                             ],
                             "additionalProperties": false
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                           }
                         },
                         "required": [
@@ -25207,8 +25308,14 @@
                                           "additionalProperties": false
                                         }
                                       },
-                                      "allowPersonal": {
-                                        "type": "boolean"
+                                      "personalFields": {
+                                        "maxItems": 30,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 300
+                                        }
                                       },
                                       "fieldTypes": {
                                         "type": "object",
@@ -28778,8 +28885,14 @@
                                                 "additionalProperties": false
                                               }
                                             },
-                                            "allowPersonal": {
-                                              "type": "boolean"
+                                            "personalFields": {
+                                              "maxItems": 30,
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 300
+                                              }
                                             },
                                             "fieldTypes": {
                                               "type": "object",
@@ -30940,6 +31053,55 @@
                     "error": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "widgetId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "slideIndex": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "widgetIndex": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "personalColumns": {
+                      "maxItems": 8,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      }
+                    },
+                    "personalFieldIds": {
+                      "maxItems": 30,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300
+                      }
+                    },
+                    "personalColumnFields": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300
+                        }
+                      }
                     }
                   },
                   "required": [
@@ -32681,8 +32843,14 @@
                                                 "additionalProperties": false
                                               }
                                             },
-                                            "allowPersonal": {
-                                              "type": "boolean"
+                                            "personalFields": {
+                                              "maxItems": 30,
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 300
+                                              }
                                             },
                                             "fieldTypes": {
                                               "type": "object",
@@ -36492,8 +36660,14 @@
                                           "additionalProperties": false
                                         }
                                       },
-                                      "allowPersonal": {
-                                        "type": "boolean"
+                                      "personalFields": {
+                                        "maxItems": 30,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 300
+                                        }
                                       },
                                       "fieldTypes": {
                                         "type": "object",
@@ -40073,8 +40247,14 @@
                                                 "additionalProperties": false
                                               }
                                             },
-                                            "allowPersonal": {
-                                              "type": "boolean"
+                                            "personalFields": {
+                                              "maxItems": 30,
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 300
+                                              }
                                             },
                                             "fieldTypes": {
                                               "type": "object",
@@ -42235,6 +42415,55 @@
                     "error": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "widgetId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "slideIndex": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "widgetIndex": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "personalColumns": {
+                      "maxItems": 8,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      }
+                    },
+                    "personalFieldIds": {
+                      "maxItems": 30,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300
+                      }
+                    },
+                    "personalColumnFields": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300
+                        }
+                      }
                     }
                   },
                   "required": [
@@ -44132,8 +44361,14 @@
                                                 "additionalProperties": false
                                               }
                                             },
-                                            "allowPersonal": {
-                                              "type": "boolean"
+                                            "personalFields": {
+                                              "maxItems": 30,
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 300
+                                              }
                                             },
                                             "fieldTypes": {
                                               "type": "object",
@@ -46517,6 +46752,15 @@
                                 },
                                 "format": {
                                   "$ref": "#/components/schemas/FieldFormat"
+                                },
+                                "classification": {
+                                  "description": "How the dataset schema classifies the field (ADR 0026 section 1). A rows widget shows a \"personal\" field on screens only after the Studio's explicit confirmation (ADR 0032 section 7).",
+                                  "type": "string",
+                                  "enum": [
+                                    "public",
+                                    "internal",
+                                    "personal"
+                                  ]
                                 }
                               },
                               "required": [
@@ -46936,6 +47180,15 @@
                           },
                           "format": {
                             "$ref": "#/components/schemas/FieldFormat"
+                          },
+                          "classification": {
+                            "description": "How the dataset schema classifies the field (ADR 0026 section 1). A rows widget shows a \"personal\" field on screens only after the Studio's explicit confirmation (ADR 0032 section 7).",
+                            "type": "string",
+                            "enum": [
+                              "public",
+                              "internal",
+                              "personal"
+                            ]
                           }
                         },
                         "required": [
@@ -52968,6 +53221,15 @@
                                 },
                                 "format": {
                                   "$ref": "#/components/schemas/FieldFormat"
+                                },
+                                "classification": {
+                                  "description": "How the dataset schema classifies the field (ADR 0026 section 1). A rows widget shows a \"personal\" field on screens only after the Studio's explicit confirmation (ADR 0032 section 7).",
+                                  "type": "string",
+                                  "enum": [
+                                    "public",
+                                    "internal",
+                                    "personal"
+                                  ]
                                 }
                               },
                               "required": [
@@ -66622,6 +66884,15 @@
                                 },
                                 "format": {
                                   "$ref": "#/components/schemas/FieldFormat"
+                                },
+                                "classification": {
+                                  "description": "How the dataset schema classifies the field (ADR 0026 section 1). A rows widget shows a \"personal\" field on screens only after the Studio's explicit confirmation (ADR 0032 section 7).",
+                                  "type": "string",
+                                  "enum": [
+                                    "public",
+                                    "internal",
+                                    "personal"
+                                  ]
                                 }
                               },
                               "required": [
@@ -67004,6 +67275,15 @@
                                   },
                                   "format": {
                                     "$ref": "#/components/schemas/FieldFormat"
+                                  },
+                                  "classification": {
+                                    "description": "How the dataset schema classifies the field (ADR 0026 section 1). A rows widget shows a \"personal\" field on screens only after the Studio's explicit confirmation (ADR 0032 section 7).",
+                                    "type": "string",
+                                    "enum": [
+                                      "public",
+                                      "internal",
+                                      "personal"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -69728,6 +70008,15 @@
                                 },
                                 "format": {
                                   "$ref": "#/components/schemas/FieldFormat"
+                                },
+                                "classification": {
+                                  "description": "How the dataset schema classifies the field (ADR 0026 section 1). A rows widget shows a \"personal\" field on screens only after the Studio's explicit confirmation (ADR 0032 section 7).",
+                                  "type": "string",
+                                  "enum": [
+                                    "public",
+                                    "internal",
+                                    "personal"
+                                  ]
                                 }
                               },
                               "required": [
@@ -70110,6 +70399,15 @@
                                   },
                                   "format": {
                                     "$ref": "#/components/schemas/FieldFormat"
+                                  },
+                                  "classification": {
+                                    "description": "How the dataset schema classifies the field (ADR 0026 section 1). A rows widget shows a \"personal\" field on screens only after the Studio's explicit confirmation (ADR 0032 section 7).",
+                                    "type": "string",
+                                    "enum": [
+                                      "public",
+                                      "internal",
+                                      "personal"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -104322,6 +104620,11 @@
                                                 "fetchedAt"
                                               ],
                                               "additionalProperties": false
+                                            },
+                                            "expiresAt": {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                                             }
                                           },
                                           "required": [
@@ -110419,6 +110722,11 @@
                                                 "fetchedAt"
                                               ],
                                               "additionalProperties": false
+                                            },
+                                            "expiresAt": {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                                             }
                                           },
                                           "required": [
@@ -128045,8 +128353,14 @@
                                                 "additionalProperties": false
                                               }
                                             },
-                                            "allowPersonal": {
-                                              "type": "boolean"
+                                            "personalFields": {
+                                              "maxItems": 30,
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 300
+                                              }
                                             },
                                             "fieldTypes": {
                                               "type": "object",

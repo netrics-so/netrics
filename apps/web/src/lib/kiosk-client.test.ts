@@ -1948,7 +1948,7 @@ describe("kiosk payload schema", () => {
       .map(([input]) => String(input))
       .find((input) => input.startsWith("/v1/device/dashboard"));
     expect(url).toBe(
-      "/v1/device/dashboard?schema=2&features=measure_split,items,state&wait=25",
+      "/v1/device/dashboard?schema=2&features=measure_split,items,state,rows&wait=25",
     );
     expect(request!.headers.get("authorization")).toBe("Bearer access-a");
     const state = kiosk.getState().dashboard!;
@@ -2011,7 +2011,7 @@ describe("kiosk payload schema", () => {
     expect(
       urls.filter((url) => url.startsWith("/v1/device/dashboard")),
     ).toEqual([
-      "/v1/device/dashboard?schema=2&features=measure_split,items,state&wait=25",
+      "/v1/device/dashboard?schema=2&features=measure_split,items,state,rows&wait=25",
     ]);
     // Same schema: the ETag is offered and the screen keeps its slides.
     expect(
@@ -2087,7 +2087,7 @@ describe("kiosk payload schema 3 (#277)", () => {
     const kiosk = startWith({ fetch: api.fetch, storage });
     await vi.advanceTimersByTimeAsync(0);
     expect(dashboardUrls(api)).toEqual([
-      "/v1/device/dashboard?schema=2&features=measure_split,items,state&wait=25",
+      "/v1/device/dashboard?schema=2&features=measure_split,items,state,rows&wait=25",
     ]);
     expect(isSlidesDashboard(kiosk.getState().dashboard!)).toBe(true);
   });
@@ -2102,7 +2102,7 @@ describe("kiosk payload schema 3 (#277)", () => {
     });
     await vi.advanceTimersByTimeAsync(0);
     expect(dashboardUrls(api)).toEqual([
-      "/v1/device/dashboard?schema=3&features=measure_split,items,state&wait=25",
+      "/v1/device/dashboard?schema=3&features=measure_split,items,state,rows&wait=25",
     ]);
     const payload = kiosk.getState().dashboard!;
     expect(isFormatsDashboard(payload)).toBe(true);
@@ -2131,7 +2131,7 @@ describe("kiosk payload schema 3 (#277)", () => {
     });
     await vi.advanceTimersByTimeAsync(0);
     expect(dashboardUrls(api)).toEqual([
-      "/v1/device/dashboard?schema=2&features=measure_split,items,state&wait=25",
+      "/v1/device/dashboard?schema=2&features=measure_split,items,state,rows&wait=25",
     ]);
     expect(isSlidesDashboard(kiosk.getState().dashboard!)).toBe(true);
   });

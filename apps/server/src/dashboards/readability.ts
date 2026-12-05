@@ -2,7 +2,7 @@ import {
   clockWidgetOptionsSchema,
   statusWidgetOptionsSchema,
   stateWidgetOptionsSchema,
-  rowsWidgetBindingSchema,
+  storedRowsWidgetBindingSchema,
   countdownWidgetOptionsSchema,
   measureWidgetBindingSchema,
   measureWidgetOptionsSchema,
@@ -27,6 +27,7 @@ import {
   isDataWidgetType,
   isScreenFormat,
   measureSampleSuffix,
+  rowsKnownDistinct,
   slideFormatWarnings,
   sourcesLabel,
   zonedInstant,
@@ -363,10 +364,17 @@ export function dashboardFormatWarnings(
       }
       if (type === "rows") {
         // A rows widget's rows: at most its limit (#948).
-        const binding = rowsWidgetBindingSchema.safeParse(
+        const binding = storedRowsWidgetBindingSchema.safeParse(
           widget.modelBinding,
         ).data;
-        return { ...base, label: widget.title, rows: binding?.limit ?? null };
+        return {
+          ...base,
+          label: widget.title,
+          rows: binding?.limit ?? null,
+          // Counted as screens fit it: a model's or a preparation's rows
+          // are distinct combinations (#948 review).
+          distinct: binding ? rowsKnownDistinct(binding.source) : false,
+        };
       }
       if (isDataWidgetType(type) || type === "review") {
         return { ...base, label: inputs.labelOf(widget) };

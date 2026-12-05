@@ -18,6 +18,8 @@ apps/netrics-tv/NetricsTVTouch/AppIcon.icon/
 packages/domain/test-vectors/
 # Generated demo payload of netrics TV (pnpm demo:tv)
 apps/netrics-tv/NetricsKit/Sources/NetricsUI/Resources/demo-dashboard.*.json
+# Device payload recorded from the server for NetricsKit's tests (pnpm fixtures:tv)
+apps/netrics-tv/fixtures/
 # Playwright output (pnpm e2e)
 test-results/
 playwright-report/

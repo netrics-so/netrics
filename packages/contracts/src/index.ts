@@ -110,6 +110,24 @@ export const errorResponseSchema = z.object({
   error: z.string().min(1),
 });
 export type ErrorResponse = z.infer<typeof errorResponseSchema>;
+/**
+ * A dashboard save refused because a rows widget shows personal fields
+ * nobody confirmed (#948 review): which widget (its id when it has one,
+ * else its place), its columns and the fields to confirm.
+ */
+export const dashboardSaveErrorResponseSchema = errorResponseSchema.extend({
+  widgetId: z.uuid().optional(),
+  slideIndex: z.number().int().min(0).optional(),
+  widgetIndex: z.number().int().min(0).optional(),
+  personalColumns: z.array(z.string().min(1).max(100)).max(8).optional(),
+  personalFieldIds: z.array(z.string().min(1).max(300)).max(30).optional(),
+  personalColumnFields: z
+    .record(z.string().min(1).max(100), z.array(z.string().min(1).max(300)))
+    .optional(),
+});
+export type DashboardSaveErrorResponse = z.infer<
+  typeof dashboardSaveErrorResponseSchema
+>;
 
 export const bootstrapRequestSchema = z.object({
   workspaceName: z.string().trim().min(1).max(100),
@@ -4059,6 +4077,12 @@ export const deviceRowsDataSchema = z.object({
   /** Distinct combinations, not the table's rows. */
   distinct: z.boolean(),
   freshness: widgetFreshnessSchema.optional(),
+  /**
+   * When the rows must no longer be shown (#539, ADR 0022): the retention
+   * deadline of the data they were read from, so a screen playing a cached
+   * payload offline drops them after it. Absent: none.
+   */
+  expiresAt: z.iso.datetime().optional(),
 });
 export type DeviceRowsData = z.infer<typeof deviceRowsDataSchema>;
 /** A state widget's options on a screen: the mapping stays on the server. */
