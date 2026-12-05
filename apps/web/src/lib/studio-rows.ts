@@ -171,16 +171,32 @@ export function rowsRefusalConsent(
 } {
   const { source } = widget.binding;
   const listed = rowsSourceFields(source, tables, models);
-  const fields =
-    "table" in source && source.table.version !== undefined
-      ? listed.map(({ unknown: _unknown, ...field }) => ({
+  const pinned = "table" in source && source.table.version !== undefined;
+  // Pinned: the latest listing gives names only, nothing it says decides
+  // which field a column shows (an amount's currency may differ).
+  const fields = pinned
+    ? listed.map(
+        ({ unknown: _unknown, currencyField: _currency, ...field }) => ({
           ...field,
           personal: false,
           personalFields: [],
-        }))
-      : listed;
+          displayed: [field.id],
+        }),
+      )
+    : listed;
+  // Without a per-column answer, each column the server named owes the
+  // fields it named.
+  const told: RowsServerNamed =
+    pinned && !server.byColumn
+      ? {
+          ...server,
+          byColumn: Object.fromEntries(
+            (server.columns ?? []).map((id) => [id, server.fields ?? []]),
+          ),
+        }
+      : server;
   return {
-    ...rowsConsent(widget.binding, widget.binding.columns, fields, server),
+    ...rowsConsent(widget.binding, widget.binding.columns, fields, told),
     fields,
   };
 }
@@ -245,7 +261,10 @@ export interface RowsServerNamed {
  * The fields a column needs confirmed (#948 review): those it shows that
  * the catalogue knows are personal, and those the server named for it
  * (`personalColumnFields`, also fields the catalogue does not know, a
- * model republished since). Never other fields in their place.
+ * model republished since). Never other fields in their place. When the
+ * server names fields per column, a column it does not name has none of
+ * its fields (#1022): the catalogue's displayed fields attribute only
+ * when the server does not say.
  */
 export function columnPersonalFields(
   column: RowsWidgetColumn,
@@ -254,9 +273,9 @@ export function columnPersonalFields(
 ): string[] {
   const field = fields.find((entry) => entry.id === column.id);
   const displayed = field?.displayed ?? [column.id];
-  const named =
-    server.byColumn?.[column.id] ??
-    (server.fields ?? []).filter((id) => displayed.includes(id));
+  const named = server.byColumn
+    ? (server.byColumn[column.id] ?? [])
+    : (server.fields ?? []).filter((id) => displayed.includes(id));
   return [...new Set([...(field?.personalFields ?? []), ...named])];
 }
 
@@ -344,6 +363,8 @@ export function keyedSequence() {
     },
     isLatest: (key: string, token: number) =>
       !closed && latest.get(key) === token,
+    /** The latest token of `key`, if any. */
+    current: (key: string) => latest.get(key),
     close: () => {
       closed = true;
     },

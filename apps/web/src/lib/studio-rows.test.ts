@@ -15,6 +15,7 @@ import {
   nextColumnField,
   rowsBindingReads,
   rowsConsent,
+  columnPersonalFields,
   rowsRefusalConsent,
   addColumnField,
   keyedSequence,
@@ -975,6 +976,43 @@ describe("follow-ups of #1021 (#1022)", () => {
       mappings: [{ modelId: MODEL, dimensionId: "squad" }],
     });
     expect(withAddedMappings([moved], added)).toEqual([moved]);
+  });
+
+  it("attributes refused fields only to the columns the server names them for", () => {
+    // The amount shows its currency in the catalogue; the server names the
+    // currency for another column only.
+    const amount = { id: "amount" };
+    expect(
+      columnPersonalFields(amount, fields, {
+        checked: true,
+        columns: ["cur"],
+        fields: ["cur"],
+        byColumn: { cur: ["cur"] },
+      }),
+    ).toEqual([]);
+    // Without a per-column answer, the catalogue's displayed fields say.
+    expect(
+      columnPersonalFields(amount, fields, {
+        checked: true,
+        columns: ["amount"],
+        fields: ["cur"],
+      }),
+    ).toEqual(["cur"]);
+    // Pinned: the latest listing's currency field attributes nothing.
+    const pinned = rowsRefusalConsent(
+      {
+        binding: binding({
+          source: { table: { ref: TABLE, version: 2 } },
+          columns: [{ id: "amount" }, { id: "name" }],
+          sort: { columnId: "name", direction: "asc" },
+        }),
+      },
+      [customers],
+      models,
+      { checked: true, columns: ["name"], fields: ["cur", "name"] },
+    );
+    expect(pinned.personalFields).toEqual(["cur", "name"]);
+    expect(pinned.confirm).toEqual(["Name"]);
   });
 
   it("asks for a pinned version's refused fields as the server names them", () => {

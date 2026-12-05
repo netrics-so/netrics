@@ -1039,6 +1039,52 @@ describe("rows widgets in the Studio (review of #1021)", () => {
     }
   });
 
+  it("gives a newer draft the server's ids and recorded field types", () => {
+    // A new rows widget, a rename, the save; the rename undone during it.
+    const added = run(
+      withTeam(),
+      { type: "addWidget", widget: newRows as never },
+      { type: "rename", name: "Teams" },
+    );
+    const temp = added.draft.slides[0]!.widgets[1]!.id;
+    expect(added.selectedWidgetId).toBe(temp);
+    const sent = added.draft;
+    const undone = run(added, { type: "undo" });
+    expect(undone.draft.name).toBe("Overview");
+    // The server gave the widget its id and recorded its field types.
+    const stored = {
+      ...(rows() as Extract<DashboardWidget, { type: "rows" }>),
+      ...sent.slides[0]!.widgets[1]!,
+      id: ID(500),
+      binding: {
+        ...(
+          sent.slides[0]!.widgets[1] as Extract<
+            DashboardWidget,
+            { type: "rows" }
+          >
+        ).binding,
+        fieldTypes: { name: "string" as const },
+      },
+    } as DashboardWidget;
+    const response = dashboard({
+      name: "Teams",
+      version: 4,
+      settings: sent.settings,
+      slides: [{ ...dashboard().slides[0]!, widgets: [metric, stored] }],
+    });
+    const saved = run(undone, { type: "saved", dashboard: response, sent });
+    const widget = saved.draft.slides[0]!.widgets[1]!;
+    expect(widget.id).toBe(ID(500));
+    expect(widget).toMatchObject({
+      binding: { fieldTypes: { name: "string" } },
+    });
+    expect(saved.selectedWidgetId).toBe(ID(500));
+    // The undo stays, unsaved; its history knows the server's id too.
+    expect(saved.draft.name).toBe("Overview");
+    expect(isDirty(saved)).toBe(true);
+    expect(JSON.stringify([saved.past, saved.future])).not.toContain(temp);
+  });
+
   it("keeps the draft as sent while a save makes another format primary", () => {
     const state = run(withTeam(), { type: "rename", name: "Sales board" });
     const frozen = run(state, { type: "freeze", frozen: true });

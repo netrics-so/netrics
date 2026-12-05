@@ -28,6 +28,7 @@ import {
   useReducer,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 
 import type {
@@ -328,11 +329,23 @@ export function StudioEditor({
   useEffect(() => {
     latestDraft.current = state.draft;
   });
+  // The "still being checked" note, shown while something is pending and
+  // gone when nothing is left, beside any other error (#1022).
+  const [pendingNote, setPendingNote] = useState(false);
+  const pendingCount = useSyncExternalStore(
+    pending.subscribe,
+    () => pending.count,
+    () => 0,
+  );
+  const showPendingNote = pendingNote && pendingCount > 0;
+  useEffect(() => {
+    if (pendingNote && pendingCount === 0) setPendingNote(false);
+  }, [pendingNote, pendingCount]);
   const editsPending = useCallback(() => {
     if (pending.count === 0) return false;
-    setError(t("editsPending"));
+    setPendingNote(true);
     return true;
-  }, [pending, t]);
+  }, [pending]);
 
   const { draft } = state;
   const slide = selectedSlide(state);
@@ -1064,6 +1077,11 @@ export function StudioEditor({
                 {t("saveCopy")}
               </button>
             </div>
+          </div>
+        ) : null}
+        {showPendingNote ? (
+          <div className="error studio-banner" role="alert">
+            <p>{t("editsPending")}</p>
           </div>
         ) : null}
         {error ? (

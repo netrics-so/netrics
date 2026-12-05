@@ -167,7 +167,8 @@ export function useRowsWidgetConsent(
   ): Promise<W | null> =>
     widget.type !== "rows"
       ? Promise.resolve(widget)
-      : track(check(widget, isCurrent));
+      : // Moot (another slide, a newer choice): no longer pending.
+        track(check(widget, isCurrent), isCurrent);
   return { prepare, dialog };
 }
 
@@ -509,12 +510,20 @@ export function RowsFields({
   };
   // Each counts as a pending edit until its answer is applied or dropped:
   // the Studio's save waits for it (#1022).
+  // Each starts its request (taking its token) before its first await, so
+  // it holds a save up only while it is the latest of its key on the
+  // same source: a newer edit or the editor gone releases it at once.
+  const live = <T,>(key: string, run: Promise<T>) => {
+    const token = sequence.current(key);
+    const source = sourceKey(latest.current);
+    return track(run, () => token !== undefined && applies(key, token, source));
+  };
   const changeColumns = (...args: Parameters<typeof changeColumnsNow>) =>
-    track(changeColumnsNow(...args));
+    live(`column:${args[2]}`, changeColumnsNow(...args));
   const switchSource = (...args: Parameters<typeof switchSourceNow>) =>
-    track(switchSourceNow(...args));
+    live("source", switchSourceNow(...args));
   const switchVersion = (version: number | undefined) =>
-    track(switchVersionNow(version));
+    live("source", switchVersionNow(version));
   const firstFree = nextColumnField(binding, fields);
   const directionOf = binding.sort.direction;
 

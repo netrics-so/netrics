@@ -25,6 +25,25 @@ describe("pending edits", () => {
     expect(pending.count).toBe(0);
   });
 
+  it("stops counting work made moot, though its request is still out", async () => {
+    const pending = pendingEdits();
+    let current = true;
+    let answer!: () => void;
+    const work = pending.track(
+      new Promise<void>((resolve) => (answer = resolve)),
+      () => current,
+    );
+    let told = 0;
+    pending.subscribe(() => (told += 1));
+    expect(pending.count).toBe(1);
+    // Another slide shown: the check no longer holds a save up.
+    current = false;
+    expect(pending.count).toBe(0);
+    answer();
+    await work;
+    expect(told).toBe(1);
+  });
+
   it("is settled before the caller's next step runs", async () => {
     const pending = pendingEdits();
     const seen: number[] = [];

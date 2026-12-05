@@ -912,17 +912,28 @@ test("a save waits for a pending column check, and another slide drops a pending
   await expect.poll(() => typeProbe !== undefined).toBe(true);
   await page.locator(".studio-rail .rail-select").nth(0).click();
   await expect(type).toBeHidden();
+  // Moot now: the held check no longer holds a save up, though its
+  // answer has not come yet (#1022).
+  const before = puts.length;
+  const savedMeanwhile = page.waitForResponse(
+    (response) =>
+      response.url().includes(`/dashboards/${dashboard.id}`) &&
+      response.request().method() === "PUT",
+  );
+  await page.keyboard.press("ControlOrMeta+s");
+  expect((await savedMeanwhile).status()).toBe(200);
+  expect(puts.length).toBe(before + 1);
+  await expect(page.getByText(t.editsPending, { exact: true })).toBeHidden();
+  // The answer comes, and is handled (two frames for React to commit).
   releaseType();
   await (await typeProbe!.response())?.finished();
   await page.unroute(preview, holdType);
-  // Handled: the Studio has no pending edit left, so a save goes out.
-  const before = puts.length;
-  await expect
-    .poll(async () => {
-      await page.keyboard.press("ControlOrMeta+s");
-      return puts.length;
-    })
-    .toBeGreaterThan(before);
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
   await page.locator(".studio-rail .rail-select").nth(1).click();
   await page
     .locator(

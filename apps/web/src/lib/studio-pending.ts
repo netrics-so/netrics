@@ -5,36 +5,57 @@ import { createContext, useCallback, useContext } from "react";
  * Editor work whose answer is still to come and that then changes the
  * draft (#1022): the server's check of a rows widget's columns, source or
  * version, the question before personal fields are shown, a new widget or
- * a type change waiting for that check, an image upload or an app icon.
- * Saving, saving a copy, discarding and loading the saved version wait
- * until none is left: an answer that lands during a save would be lost to
- * the saved copy, or land on widgets the save gave new ids.
+ * a type change waiting for that check, an image upload or an app icon,
+ * a goal made from a goal widget. Saving, saving a copy, discarding and
+ * loading the saved version wait until none is left: an answer that lands
+ * during a save would be lost to the saved copy, or land on widgets the
+ * save gave new ids.
  */
 export interface PendingEdits {
-  /** `work`, counted until it settles. */
-  track<T>(work: Promise<T>): Promise<T>;
-  /** How many are still running. */
+  /**
+   * `work`, counted until it settles, or for as long as `isCurrent` says
+   * its answer will still be used: a check made moot by a newer choice or
+   * another slide no longer holds a save up, though its request is still
+   * on the way (it drops its answer itself, by the same test).
+   */
+  track<T>(work: Promise<T>, isCurrent?: () => boolean): Promise<T>;
+  /** How many still running will change the draft when they answer. */
   readonly count: number;
+  /** Called when work settles; returns the unsubscribe. */
+  subscribe(listener: () => void): () => void;
 }
 
 export function pendingEdits(): PendingEdits {
-  let count = 0;
+  const running = new Set<{ isCurrent: () => boolean }>();
+  const listeners = new Set<() => void>();
+  const always = () => true;
   return {
-    track<T>(work: Promise<T>): Promise<T> {
-      count += 1;
+    track<T>(work: Promise<T>, isCurrent: () => boolean = always): Promise<T> {
+      const entry = { isCurrent };
+      running.add(entry);
+      const settle = () => {
+        running.delete(entry);
+        for (const listener of [...listeners]) listener();
+      };
       return work.then(
         (value) => {
-          count -= 1;
+          settle();
           return value;
         },
         (cause: unknown) => {
-          count -= 1;
+          settle();
           throw cause;
         },
       );
     },
     get count() {
+      let count = 0;
+      for (const entry of running) if (entry.isCurrent()) count += 1;
       return count;
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
     },
   };
 }
@@ -43,13 +64,14 @@ export function pendingEdits(): PendingEdits {
 export const PendingEditsContext = createContext<PendingEdits | null>(null);
 
 /**
- * Counts `work` among the Studio's pending edits; outside the Studio it
- * runs as it is.
+ * Counts `work` among the Studio's pending edits (while `isCurrent`);
+ * outside the Studio it runs as it is.
  */
 export function useTrackEdit() {
   const pending = useContext(PendingEditsContext);
   return useCallback(
-    <T>(work: Promise<T>): Promise<T> => (pending ? pending.track(work) : work),
+    <T>(work: Promise<T>, isCurrent?: () => boolean): Promise<T> =>
+      pending ? pending.track(work, isCurrent) : work,
     [pending],
   );
 }
