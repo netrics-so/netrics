@@ -289,7 +289,13 @@ The details are in "How it works" below; the wall and desk setup of an iPad
   the same way, and the store reads as without the item meanwhile. A
   refused read is never taken for a missing item: the store stands in with
   what it last held, and before it ever read everything (a cold launch) the
-  app stays on its launch screen and reads again, choosing no server.
+  app stays on its launch screen and reads again, choosing no server. A
+  Keychain this build can never use (an unsigned build: missing
+  entitlement) is not waited for: the launch keeps everything in memory.
+  The credential item records the server that issued it, and credentials
+  count only beside that server, so a switch whose deletion a restart
+  forgot never hands them to the new one. An older build's credentials
+  (without an issuer) count only beside its own server item.
   A 401 on refresh means the TV was revoked: it forgets its credentials and
   shows a new code.
 - **Dashboard.** Polled with `If-None-Match` every `refreshAfterSec`. The

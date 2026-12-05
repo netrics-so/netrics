@@ -44,6 +44,27 @@ import Testing
         session.enterBackground()
     }
 
+    @Test func aKeychainThisBuildCannotUseIsNotWaitedFor() async throws {
+        // An unsigned build (README): the Keychain answers "missing
+        // entitlement" for ever. This launch keeps nothing, and goes on.
+        let custom = ServerConfig(baseURL: URL(string: "https://kiosk.test")!, kind: .custom)
+        let store = InMemoryCredentialStore(server: custom)
+        store.makeUnavailable()
+        let requests = Requests()
+        let checker = ServerChecker(makeTransport: { _, _ in RecordingTransport(requests: requests) })
+        let session = DeviceSession(
+            platform: .tvos, appGroup: nil, store: store, checker: checker, storeRetryInterval: .milliseconds(1))
+
+        session.launch()
+        #expect(session.route == .connectingCloud)
+        #expect(session.storageError != nil)
+        // The cloud check runs (it answers 503 here); the Keychain is left alone.
+        try await waitUntil { !requests.all.isEmpty }
+        #expect(requests.all.allSatisfy { $0.host == NetricsCloud.baseURL.host() })
+        #expect(store.snapshot.server == custom)
+        session.startDemo()
+    }
+
     private func waitUntil(_ condition: () -> Bool) async throws {
         for _ in 0..<1000 where !condition() {
             try await Task.sleep(for: .milliseconds(5))

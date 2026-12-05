@@ -46,7 +46,8 @@ public final class DeviceSession {
 
     /** What the device reports when it pairs and in its heartbeat (#406). */
     public let platform: DevicePlatform
-    private let store: any CredentialStore
+    /** The Keychain store; a session-only one when this build cannot use the Keychain. */
+    private var store: any CredentialStore
     private let checker: ServerChecker
     private let cache: any DashboardCache
     /** Schema 2 images by SHA-256, next to the cached payload. */
@@ -116,11 +117,32 @@ public final class DeviceSession {
             }
         #endif
         let stored = store.loadPairing()
+        if stored.unavailable {
+            keepNothing()
+            return
+        }
         guard stored.readable else {
             waitForStore()
             return
         }
         launch(with: stored)
+    }
+
+    /**
+     * This build cannot use the Keychain at all (an unsigned build, see the
+     * README; `KeychainItems.classify`): waiting would never end. This
+     * launch keeps its server and pairing in memory, and the server screen
+     * says so, as when saving the server fails.
+     */
+    private func keepNothing() {
+        store = InMemoryCredentialStore()
+        let tv = isTV
+        storageError = L10n.tr(
+            tv
+                ? "This TV could not save the server in its Keychain (%@)."
+                : "This device could not save the server in its Keychain (%@).",
+            language, "Keychain unavailable")
+        launch(with: StoredPairing())
     }
 
     private func launch(with stored: StoredPairing) {
@@ -149,6 +171,10 @@ public final class DeviceSession {
                 try? await Task.sleep(for: interval)
                 guard let self, !Task.isCancelled, self.route == .launching else { return }
                 let stored = self.store.loadPairing()
+                if stored.unavailable {
+                    self.keepNothing()
+                    return
+                }
                 if stored.readable {
                     self.launch(with: stored)
                     return

@@ -803,13 +803,29 @@ public actor DeviceClient {
         return true
     }
 
-    /** Revoked: pair again, or stop when the store belongs to another pairing by now. */
+    /**
+     * Revoked: pair again. When the clear misses because the store holds a
+     * newer pair of this same pairing (another client rotated it while this
+     * request was out), go on with that pair instead; stop only when the
+     * pairing itself changed (#1025).
+     */
     private func pairAgain() async -> Duration? {
-        guard enterPairing() else {
-            abandon()
-            return nil
+        if enterPairing() { return await startPairing() }
+        switch followStore() {
+        case .adopted:
+            failures = 0
+            return .zero
+        case .same:
+            // The store could not tell (a refused read): ask again shortly.
+            return Self.backoffMin
+        case .cleared:
+            guard enterPairing() else { break }
+            return await startPairing()
+        case .other:
+            break
         }
-        return await startPairing()
+        abandon()
+        return nil
     }
 
     private func startPairing() async -> Duration? {

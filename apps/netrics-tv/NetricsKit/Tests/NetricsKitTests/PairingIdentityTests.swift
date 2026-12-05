@@ -572,3 +572,125 @@ private func approvingRoutes(_ clock: ManualClock, gate: Gate? = nil) -> [String
         #expect(h.store.snapshot == InMemoryCredentialStore.Contents())
     }
 }
+
+// Review round 2 on #1034: credentials count only beside the server that
+// issued them, also after a restart; a Keychain this build can never use is
+// not waited for; a clear that misses a newer pair of the same pairing
+// goes on with it.
+@Suite struct IssuerAndRestartTests {
+    @Test func aRefusedDeletionDuringASwitchNeverHandsTheCredentialsToTheNewServerAfterARestart() async throws {
+        let clock = ManualClock()
+        let store = InMemoryCredentialStore(server: testServer, credentials: credentialsFor("a", clock: clock), device: deviceX)
+        // "Forget server" while the Keychain refuses deletions, then another server.
+        store.failDeletions(true)
+        store.clearAll()
+        store.saveServer(otherServer)
+        #expect(store.snapshot.credentials?.refreshToken == "refresh-a")
+
+        // A restart: what only memory knew (the pending deletion) is gone.
+        let reopened = store.reopened()
+        #expect(reopened.loadPairing().server == otherServer)
+        #expect(reopened.loadCredentials() == nil)
+        let api = FakeAPI(clock: clock, routes: ["POST /v1/device/pairings": { _ in pairingResponse(clock: clock) }])
+        let client = DeviceClient(
+            server: otherServer, transport: api, store: reopened, cache: InMemoryDashboardCache(), appVersion: "1.2.3",
+            now: { clock.now })
+        await client.start()
+        _ = await client.tick()
+        #expect(await client.state.phase == .pairing)
+        #expect(!tokensSent(api).contains { $0.hasSuffix("-a") })
+        #expect(api.callsTo(dashboardRoute).isEmpty)
+    }
+
+    @Test func anOlderBuildsPairingIsKeptUntilAnotherServerIsSaved() async throws {
+        let clock = ManualClock()
+        let store = InMemoryCredentialStore.olderBuild(
+            server: testServer, credentials: credentialsFor("a", clock: clock), device: deviceX)
+        #expect(store.loadCredentials()?.refreshToken == "refresh-a")
+        // The same server checked again: the older pairing stays.
+        store.saveServer(testServer)
+        #expect(store.reopened().loadCredentials()?.refreshToken == "refresh-a")
+
+        store.failDeletions(true)
+        store.clearAll()
+        store.saveServer(otherServer)
+        #expect(store.reopened().loadCredentials() == nil)
+    }
+
+    @Test func storedItemsStayReadableAcrossBuilds() throws {
+        let clock = ManualClock()
+        let pair = credentialsFor("a", clock: clock)
+        // An older build's items decode, without issuer and marker.
+        let olderServer = try JSONDecoder().decode(ServerRecord.self, from: JSONEncoder().encode(testServer))
+        #expect(olderServer == ServerRecord(config: testServer, bindsCredentials: false))
+        let olderPair = try JSONDecoder().decode(CredentialRecord.self, from: JSONEncoder().encode(pair))
+        #expect(olderPair == CredentialRecord(credentials: pair, issuer: nil))
+        // This build's items round-trip, and an older build still reads them.
+        let record = CredentialRecord(credentials: pair, issuer: testServer.baseURL)
+        let data = try JSONEncoder().encode(record)
+        #expect(try JSONDecoder().decode(CredentialRecord.self, from: data) == record)
+        #expect(try JSONDecoder().decode(DeviceCredentials.self, from: data) == pair)
+        let server = ServerRecord(config: testServer, bindsCredentials: true)
+        let serverData = try JSONEncoder().encode(server)
+        #expect(try JSONDecoder().decode(ServerRecord.self, from: serverData) == server)
+        #expect(try JSONDecoder().decode(ServerConfig.self, from: serverData) == testServer)
+    }
+
+    @Test func keychainStatusesAreTransientOrPermanent() {
+        for status in [errSecMissingEntitlement, errSecNotAvailable, errSecNoSuchKeychain, errSecUnimplemented, errSecParam] {
+            #expect(KeychainItems.classify(status) == .permanent)
+        }
+        for status in [errSecInteractionNotAllowed, errSecIO, errSecAuthFailed, errSecDecode] {
+            #expect(KeychainItems.classify(status) == .transient)
+        }
+        // What a failed read gives: never a wait for an unsigned build.
+        if case .unavailable = KeychainItems.failedRead(errSecMissingEntitlement) as ItemRead<ServerRecord> {
+        } else {
+            Issue.record("a missing entitlement is waited for")
+        }
+        if case .refused = KeychainItems.failedRead(errSecInteractionNotAllowed) as ItemRead<ServerRecord> {
+        } else {
+            Issue.record("a locked Keychain is not waited for")
+        }
+    }
+
+    @Test func aClearThatMissesANewerPairOfTheSamePairingGoesOnWithIt() async throws {
+        let gate = Gate()
+        let h = Harness(credentials: { credentialsFor("a", clock: $0) }) { clock in
+            [
+                tokenRoute: { _ in json(RefreshDeviceTokenResponse(credentials: credentialsFor("b", clock: clock))) },
+                dashboardRoute: { call in
+                    switch call.header("authorization") {
+                    case "Bearer access-c":
+                        return json(dashboard("v1"))
+                    case "Bearer access-b":
+                        // The retry is out while another client rotates b; then refused.
+                        await gate.wait()
+                        return jsonObject(["error": "unauthorized"], status: 401)
+                    default:
+                        return jsonObject(["error": "unauthorized"], status: 401)
+                    }
+                },
+                "POST /v1/device/pairings": { _ in pairingResponse(clock: clock) },
+            ]
+        }
+        h.store.saveDevice(deviceX)
+        await h.start()
+        let client = h.client
+        let first = Task { await client.tick() }
+        #expect(await eventually { h.api.callsTo(dashboardRoute).count == 2 })
+        let rotated = h.store.replaceCredentials(
+            ifCurrent: "refresh-b", of: PairingIdentity(server: testServer.baseURL, deviceId: deviceX.id),
+            with: credentialsFor("c", clock: h.clock))
+        #expect(rotated)
+        gate.open()
+
+        #expect(await first.value == .zero)
+        #expect(await client.isRunning)
+        _ = await client.tick()
+        #expect(await h.state.phase == .paired)
+        #expect(h.api.callsTo(dashboardRoute).last?.header("authorization") == "Bearer access-c")
+        #expect(h.api.callsTo("POST /v1/device/pairings").isEmpty)
+        #expect(h.store.snapshot.credentials?.refreshToken == "refresh-c")
+    }
+}
