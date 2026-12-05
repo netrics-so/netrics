@@ -309,11 +309,14 @@ export const dataDe: Catalog<typeof dataEn> = {
         "{count, plural, one {# Datenhinweis. Prüfe die Modellvorschau.} other {# Datenhinweise. Prüfe die Modellvorschau.}}",
       historyIncomplete:
         "Verlauf unvollständig: Eine Quelle lädt noch frühere Tage, sie können daher fehlen.",
+      notSynced:
+        "Nicht synchronisiert: Eine Datentabelle dieses Widgets ist in ihrer Verbindung ausgeschaltet. Es zeigt die zuvor gespeicherten Daten.",
       viewer: {
         noData: "Noch keine Daten",
         stale: "Letzte gültige Daten",
         partial: "Einige Quelldaten fehlen.",
         historyIncomplete: "Verlauf unvollständig. Frühere Tage können fehlen.",
+        notSynced: "Nicht synchronisiert. Zeigt frühere Daten.",
         warnings:
           "{count, plural, one {# Datenhinweis} other {# Datenhinweise}}",
         sourceOutage: "Die Importe von {name} sind unterbrochen.",
@@ -613,6 +616,8 @@ export const dataDe: Catalog<typeof dataEn> = {
         "Einige ältere Quelldatensätze werden nicht mehr aufbewahrt.",
       source_history_incomplete:
         "Verlauf unvollständig: Eine Quelle lädt noch frühere Tage, sie können daher fehlen. Ihre Verbindungsseite zeigt den Fortschritt.",
+      data_source_not_synced:
+        "Nicht synchronisiert: Eine Quelle ist in ihrer Verbindung ausgeschaltet. Ihre gespeicherten Daten werden gelesen, wie sie sind; Neues kommt erst, wenn sie wieder eingeschaltet ist.",
       model_window_history_incomplete:
         "Einige Zeitfenster oder frühere Zeiträume beginnen vor den ältesten aufbewahrten Daten. Ihre Werte sind daher unvollständig.",
       prepared_cache_capacity_reached:
@@ -884,6 +889,8 @@ export const dataDe: Catalog<typeof dataEn> = {
         "Wähle eine Textspalte für Anzeigenamen. Jede Identität braucht einen eindeutigen, konsistenten Namen.",
       pending:
         "Die erste vollständige Datenlieferung dieser Quelle steht noch aus. Prüfe den Synchronisierungsstatus der Verbindung; die Daten erscheinen, sobald der Anbieterbericht vorliegt.",
+      notSynced:
+        "Diese Quelle ist in ihrer Verbindung ausgeschaltet und hat keine gespeicherten Daten. Schalte sie in den Einstellungen der Verbindung ein, um sie zu synchronisieren.",
       generic:
         "Der Vorgang konnte nicht abgeschlossen werden. Versuche es erneut.",
       conflict:
@@ -943,6 +950,40 @@ export const dataDe: Catalog<typeof dataEn> = {
         right: "rechts",
       },
     },
+    inference: {
+      detected: "Erkannt aus {count, plural, one {# Wert} other {# Werten}}.",
+      assumed:
+        "Angenommen aus {count, plural, one {# Wert} other {# Werten}}; bitte prüfen.",
+      empty: "Keine Werte, aus denen sich ein Typ erkennen lässt; bleibt Text.",
+      detectedType: "Erkannter Typ: {type}.",
+      decimalComma: "Mit Dezimalkomma gelesen: 1.234,5 ist 1234,5.",
+      decimalPoint: "Mit Dezimalpunkt gelesen: 1,234.5 ist 1234,5.",
+      dayFirst: "Tag vor Monat gelesen: 01.02.2026 ist der 1. Februar 2026.",
+      monthFirst: "Monat vor Tag gelesen: 01/02/2026 ist der 2. Januar 2026.",
+      booleanDigits: "1 und 0 werden als wahr und falsch gelesen.",
+      timeZone: "Uhrzeiten ohne Zeitzone werden als UTC gelesen.",
+      nearMiss:
+        "Bleibt Text: Zeile {row} „{value}“ lässt sich nicht als {type} lesen.",
+      ambiguousDates:
+        "Bleibt Text: Daten wie 01/02/2026 können Tag oder Monat zuerst haben. Wähle Datum, um sie mit Monat zuerst zu lesen.",
+      failure: "Zeile {row}: „{value}“ lässt sich nicht als {type} lesen.",
+    },
+    detect: "Spaltentypen erkennen",
+    detectHint:
+      "Textspalten, deren Werte sich in den ersten 100 Zeilen alle als anderer Typ lesen lassen. Ändere einen Typ oder setze ihn auf Text, um eine Spalte zu lassen, wie sie ist. Jede Spalte wird ein Schritt, der den Typ ändert.",
+    detectLoading: "Stichprobe wird gelesen …",
+    detectNone: "Keine Textspalten zum Erkennen.",
+    detectNothing:
+      "Keine Textspalte lässt sich als anderer Typ lesen. Wähle einen Typ, um eine zu ändern.",
+    readValues: "Werte lesen, wie Menschen sie schreiben",
+    readValuesHint:
+      "Tausendertrennzeichen, Ja/Nein-Wörter, Daten wie 31.12.2026 und Uhrzeiten ohne Zeitzone (als UTC gelesen). Leerer Text wird zu einem leeren Wert.",
+    decimalSeparator: "Dezimaltrennzeichen",
+    decimalPointOption: "Punkt (1,234.5)",
+    decimalCommaOption: "Komma (1.234,5)",
+    dateOrder: "Daten mit . oder /",
+    dayFirstOption: "Tag zuerst (31.12.2026)",
+    monthFirstOption: "Monat zuerst (12/31/2026)",
     types: {
       string: "Text",
       boolean: "Wahr / falsch",

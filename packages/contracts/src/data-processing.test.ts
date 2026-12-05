@@ -8,8 +8,37 @@ import {
   dataFieldViewSchema,
   dataImpactQuerySchema,
   modelMeasureCellSchema,
+  preparationNodeSchema,
   semanticModelDefinitionSchema,
 } from "./data-processing.js";
+
+describe("cast readings (#958)", () => {
+  const cast = (read: unknown) => ({
+    id: "c",
+    type: "cast",
+    input: "src",
+    fieldId: "amount",
+    to: "decimal",
+    onError: "reject",
+    ...(read === undefined ? {} : { read }),
+  });
+  it("accepts a cast with and without a reading", () => {
+    expect(preparationNodeSchema.safeParse(cast(undefined)).success).toBe(true);
+    expect(
+      preparationNodeSchema.safeParse(
+        cast({ decimalSeparator: ",", dateOrder: "mdy" }),
+      ).success,
+    ).toBe(true);
+  });
+  it("refuses unknown separators, orders and keys", () => {
+    for (const read of [
+      { decimalSeparator: " " },
+      { dateOrder: "ymd" },
+      { locale: "de" },
+    ])
+      expect(preparationNodeSchema.safeParse(cast(read)).success).toBe(false);
+  });
+});
 
 const model = (measure: Record<string, unknown>) => ({
   version: 1,

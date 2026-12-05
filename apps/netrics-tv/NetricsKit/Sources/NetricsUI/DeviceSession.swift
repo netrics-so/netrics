@@ -285,14 +285,9 @@ public final class DeviceSession {
     private func start(_ server: ServerConfig) {
         stopClient()
         self.server = server
-        let transport = URLSessionTransport(
-            policy: server.policy,
-            trust: CertificateTrust(
-                pinned: server.pinnedCertificateSHA256,
-                allowSelfSigned: server.policy.allowInsecureConnections,
-                pinOnFirstUse: false
-            )
-        )
+        // The live checker's URLSession transport with the stored pin, which it
+        // never learns from (pinOnFirstUse off); a scripted one in tests.
+        let transport = checker.makeTransport(server, false)
         let client = DeviceClient(
             server: server, transport: transport, store: store, cache: cache, images: images,
             appVersion: Self.appVersion,

@@ -42,7 +42,11 @@ import Foundation
 // starts from the cache instead), and the loop runs at once: it refreshes
 // the tokens when due, polls with `If-None-Match`, then sends a heartbeat
 // with the fresh token. A request in flight when the app leaves is not
-// cancelled, so a token rotation the server already made is still saved.
+// cancelled, so a token rotation the server already made is still saved;
+// so is one that completes after a stop, a new start or a new client
+// (#998), when the stored pair is still the one it rotated. Rotations run
+// on the store's registry: a later step or a client that replaced this one
+// joins the rotation under way instead of presenting its token again.
 
 public enum DevicePhase: Sendable, Equatable {
     /** Reading the stored credentials. */
@@ -190,7 +194,12 @@ public actor DeviceClient {
     // Bumped on every phase change and on stop: late responses of an earlier
     // phase are dropped instead of acting on the new one.
     private var epoch = 0
-    private var refreshing: Task<RefreshOutcome, any Error>?
+    /**
+     * Refresh tokens this client rotated away from. A store that still holds
+     * one (its write of the new pair failed) is not another client's
+     * handoff: it is never adopted (#998).
+     */
+    private var retiredRefreshTokens: Set<String> = []
     /** False while the app is in the background: the loops wait and nothing is sent. */
     private var active = true
     /** Bumped on every change between foreground and background. */
@@ -807,43 +816,86 @@ public actor DeviceClient {
         }
     }
 
-    /** One refresh at a time; concurrent callers share its outcome. */
+    /**
+     * One rotation per pair; every caller with that pair shares its outcome
+     * (#998). The rotation runs on the store's registry, not in this
+     * client's epoch: a stop, a start, a return to the foreground or a new
+     * client over the same store joins it instead of presenting the same
+     * refresh token again, and a rotation that completes after any of them
+     * is still stored if the store holds the pair it rotated.
+     */
     func refresh() async throws -> RefreshOutcome {
-        if let refreshing {
-            return try await refreshing.value
-        }
-        let task = Task { try await self.doRefresh() }
-        refreshing = task
-        defer { refreshing = nil }
-        return try await task.value
-    }
-
-    private func doRefresh() async throws -> RefreshOutcome {
         let at = epoch
         // Another client of this store may have rotated the pair already:
         // use its tokens rather than presenting a retired refresh token.
         if let stored = store.loadCredentials(), let current = credentials,
             stored.refreshToken != current.refreshToken,
+            !retiredRefreshTokens.contains(stored.refreshToken),
             let expiry = ISODate.parse(stored.accessTokenExpiresAt),
             expiry.timeIntervalSince(now()) > Self.refreshMargin
         {
             credentials = stored
             return .ok
         }
+        // The pair to rotate, taken now: the rotation never reads `credentials`.
         guard let current = credentials else {
             return .revoked
         }
+        let task = store.rotations.rotation(of: current.refreshToken) { finish in
+            Task { [store] in
+                defer { finish() }
+                return try await self.rotate(current, store: store)
+            }
+        }
+        switch try await task.value {
+        case .revoked:
+            // Revocation acts on the loops (pair again): only for this
+            // epoch, and only while this client still uses that pair.
+            return at == epoch && credentials?.refreshToken == current.refreshToken ? .revoked : .failed
+        case .rotated(let next):
+            // The server retired the presented token: memory follows the
+            // rotation when it still holds that pair (compare-and-set too).
+            retiredRefreshTokens.insert(current.refreshToken)
+            if credentials?.refreshToken == current.refreshToken {
+                credentials = next
+            }
+            return credentials?.refreshToken == next.refreshToken ? .ok : .failed
+        case .handedOff(let stored):
+            // Another client rotated this pair already: go on with its pair,
+            // and rotate that one when it is due too.
+            if credentials?.refreshToken == current.refreshToken {
+                credentials = stored
+            }
+            guard credentials?.refreshToken == stored.refreshToken else { return .failed }
+            return needsRefresh() ? try await refresh() : .ok
+        }
+    }
+
+    /**
+     * `POST /v1/device/token` with `current` unless the store already holds
+     * another pair, then the new pair into the
+     * store, before anyone uses it, but only over `current`
+     * (`replaceCredentials(ifCurrent:)`): an unpair, a forgotten server or
+     * a new pairing meanwhile is never undone.
+     */
+    private func rotate(_ current: DeviceCredentials, store: any CredentialStore) async throws -> RotationResult {
+        // Read again once registered: a client this one replaced may have
+        // stored its rotation of `current` (and left the registry) between
+        // this client's read and now. Never present a token it retired.
+        if let stored = store.loadCredentials(), stored.refreshToken != current.refreshToken,
+            !retiredRefreshTokens.contains(stored.refreshToken)
+        {
+            return .handedOff(stored: stored)
+        }
         let response = try await send(
             "POST", "/v1/device/token", body: RefreshDeviceTokenRequest(refreshToken: current.refreshToken))
-        guard at == epoch else { return .failed }
         if response.status == 401 {
             return .revoked
         }
         guard response.isSuccess else { throw HTTPStatusError(status: response.status) }
         let body = try decode(RefreshDeviceTokenResponse.self, response, "token")
-        guard at == epoch else { return .failed }
-        persistCredentials(body.credentials)
-        return .ok
+        _ = try? store.replaceCredentials(ifCurrent: current.refreshToken, with: body.credentials)
+        return .rotated(next: body.credentials)
     }
 
     private func needsRefresh() -> Bool {

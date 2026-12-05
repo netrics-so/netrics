@@ -23,6 +23,7 @@ import { createHash } from "node:crypto";
 import {
   DATASET_LIMITS,
   RateLimitedError,
+  readsDataset,
   type ConnectionContext,
   type ConnectorLogger,
   type DatasetPage,
@@ -241,8 +242,22 @@ function scopeOf(
     .insights.map((insight) => `${insight.project}/${insight.shortId}`)
     .join(",");
   const projects = projectIdsOf(context).ids?.join(",") ?? "*";
+  // The datasets the run reads (#964): a changed selection starts the
+  // refresh over instead of reusing a checkpoint of another.
+  const datasets = request.datasets
+    ? [...new Set(request.datasets)].sort().join(",")
+    : "*";
   return createHash("sha256")
-    .update(JSON.stringify([host, selection, projects, insights, fingerprint]))
+    .update(
+      JSON.stringify([
+        host,
+        selection,
+        projects,
+        insights,
+        fingerprint,
+        datasets,
+      ]),
+    )
     .digest("hex")
     .slice(0, 32);
 }
@@ -549,6 +564,11 @@ export async function syncPage(
   const { now, log } = options;
   const pageStarted = now();
   const scope = scopeOf(context, client.host, request);
+  // Saved insights are read only while one of their datasets is on
+  // (#964): turning both off stops every insight request.
+  const readsInsights =
+    readsDataset(request, insightsDataset.key) ||
+    readsDataset(request, insightResultsDataset.key);
 
   let state = decodeState(request.cursor, context.connectionId, scope);
   const projectIds = projectIdsOf(context).ids;
@@ -875,7 +895,7 @@ export async function syncPage(
       return () => listStep(listing);
     }
     if (run.index < run.projects.length) return projectStep;
-    if (run.insight < run.insights.length) return insightStep;
+    if (readsInsights && run.insight < run.insights.length) return insightStep;
     return null;
   }
 
@@ -920,7 +940,8 @@ export async function syncPage(
     }
   };
   flush(topEventsDataset.key, out.topEvents);
-  flush(insightResultsDataset.key, out.insightRows);
+  if (readsDataset(request, insightResultsDataset.key))
+    flush(insightResultsDataset.key, out.insightRows);
 
   // Every step done, rows still to send: they go out on this page, which is
   // not final, and the next page completes the refreshes. The host refuses
@@ -952,9 +973,12 @@ export async function syncPage(
       ),
     );
     if (datasetPages.length + statuses.length <= DATASET_LIMITS.datasets - 3) {
-      for (const chunk of statuses) {
-        datasetPages.push(datasetPage(run, insightsDataset.key, chunk, false));
-      }
+      if (readsDataset(request, insightsDataset.key))
+        for (const chunk of statuses) {
+          datasetPages.push(
+            datasetPage(run, insightsDataset.key, chunk, false),
+          );
+        }
       run.finishing = true;
     }
   }
@@ -972,10 +996,16 @@ export async function syncPage(
   // refreshes. Insight results are complete only when every insight was
   // read or definitively left out (ADR 0026 §7): otherwise the stored
   // snapshot stays.
-  const received = [topEventsDataset.key, insightsDataset.key];
+  const received = [topEventsDataset.key];
   datasetPages.push(datasetPage(run, topEventsDataset.key, [], true));
-  datasetPages.push(datasetPage(run, insightsDataset.key, [], true));
-  if (!run.insightsPartial) {
+  if (readsDataset(request, insightsDataset.key)) {
+    datasetPages.push(datasetPage(run, insightsDataset.key, [], true));
+    received.push(insightsDataset.key);
+  }
+  if (
+    readsDataset(request, insightResultsDataset.key) &&
+    !run.insightsPartial
+  ) {
     datasetPages.push(datasetPage(run, insightResultsDataset.key, [], true));
     received.push(insightResultsDataset.key);
   }
@@ -995,7 +1025,8 @@ export async function syncPage(
       });
     }
   }
-  if (!run.insightsPartial) freshness.push({ stream: INSIGHTS_STREAM });
+  if (readsInsights && !run.insightsPartial)
+    freshness.push({ stream: INSIGHTS_STREAM });
   const bounded = boundFreshness(
     freshness,
     run.projects.map(([id]) => id),

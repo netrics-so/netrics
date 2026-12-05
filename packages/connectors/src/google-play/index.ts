@@ -10,7 +10,7 @@ import type {
   Resource,
   ResourceIconsResult,
 } from "@netrics/connector-sdk";
-import { RESOURCE_ICON_MAX_BYTES } from "@netrics/connector-sdk";
+import { RESOURCE_ICON_MAX_BYTES, readsDataset } from "@netrics/connector-sdk";
 import { z } from "zod";
 
 import { GOOGLE_PLAY_LOGO } from "../logos/index.js";
@@ -91,9 +91,9 @@ const de: ManifestTranslation = {
 };
 export const googlePlayManifest: ConnectorManifest = {
   id: "google-play",
-  version: "0.1.1",
-  // 0.2.26: `logo` (#965).
-  sdkVersion: "^0.2.26",
+  version: "0.1.2",
+  // 0.2.26: `logo` (#965); 0.2.28: `optionalDatasets` (#964).
+  sdkVersion: "^0.2.28",
   category: "apps",
   brandColor: "#34a853",
   logo: GOOGLE_PLAY_LOGO,
@@ -155,6 +155,14 @@ export const googlePlayManifest: ConnectorManifest = {
     listingRatingDataset,
     ratingReportDataset,
     reportStatusDataset,
+  ],
+  // Earnings, rating reports and the store listing are read separately
+  // and may be turned off per connection (#964); installs and the report
+  // status are always read.
+  optionalDatasets: [
+    earningsDataset.key,
+    ratingReportDataset.key,
+    listingRatingDataset.key,
   ],
   metrics: [],
   supportsResourceSelection: true,
@@ -246,8 +254,11 @@ export function createGooglePlayConnector(
       )
         throw error;
     }
+    // Discovery names apps from install reports only, which are always
+    // synced: the other report prefixes are not listed (#964).
     const catalog = await reportCatalog(
       createPlayReportsClient(context, runtime),
+      (kind) => kind === "installs",
     );
     for (const id of reportedPackages(catalog.installs).filter(validPackage))
       if (!packages.has(id))
@@ -296,15 +307,20 @@ export function createGooglePlayConnector(
         }
       };
       try {
+        // Earnings turned off on the connection (#964) are not probed:
+        // the outcome rests on the reports that are on and were probed.
+        const readsEarnings = readsDataset(runtime, earningsDataset.key);
         const [installs, earnings] = await Promise.all([
           probe("stats/installs/"),
-          probe("earnings/"),
+          readsEarnings ? probe("earnings/") : Promise.resolve(null),
         ]);
-        if (!installs && !earnings)
+        if (!installs && earnings !== true)
           return {
             ok: false,
             message:
-              "This Google account cannot read these Play reports. In Play Console, grant access to app statistics and financial data, then try again.",
+              earnings === null
+                ? "This Google account cannot read the Play install reports. In Play Console, grant access to app statistics, then try again."
+                : "This Google account cannot read these Play reports. In Play Console, grant access to app statistics and financial data, then try again.",
           };
         return {
           ok: true,
@@ -313,7 +329,7 @@ export function createGooglePlayConnector(
                 message:
                   "Connected for earnings. Enable app statistics access in Play Console to read install reports.",
               }
-            : !earnings
+            : earnings === false
               ? {
                   message:
                     "Connected for install reports. Enable financial data access in Play Console to read earnings.",

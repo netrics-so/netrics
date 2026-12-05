@@ -16,6 +16,7 @@ import {
 } from "@netrics/connector-runtime";
 import {
   ConnectorError,
+  datasetSelection,
   isErrorCode,
   observationKey,
   RateLimitedError,
@@ -112,7 +113,11 @@ import {
 } from "../signed-keys/token-store.js";
 
 import { RESOURCES_FROM_CONFIG } from "../connections/resources-from-config.js";
-import { recordFreshness, selectedResourcesOf } from "./freshness.js";
+import {
+  recordFreshness,
+  selectedResourcesOf,
+  syncedFreshnessStreams,
+} from "./freshness.js";
 import { createDatasetStaging } from "./staging.js";
 
 /** First-ever incremental sync with no cursor and no last success. */
@@ -415,6 +420,7 @@ async function runSync(
         setupPending: schema.connections.setupPending,
         oauthProvider: schema.connectionOAuth.provider,
         customApiEnvironmentId: schema.connections.customApiEnvironmentId,
+        disabledDatasets: schema.connections.disabledDatasets,
         pin: customApiPinColumns,
       })
       .from(schema.connections)
@@ -543,7 +549,20 @@ async function runSync(
    * checkpoint; its success records exactly these, never what a later
    * worker declares but earlier pages never read.
    */
-  const declaredNow = datasetVersions(resolved?.manifest.datasets);
+  /**
+   * The datasets this connection syncs (#964): the declared ones less the
+   * optional ones a person turned off. Those are not requested, and a
+   * backfill neither reads nor records them, so turning one on again
+   * backfills it (queueDatasetBackfill).
+   */
+  const selection = datasetSelection(
+    resolved?.manifest ?? {},
+    connection.disabledDatasets,
+  );
+  const syncedDatasets = (resolved?.manifest.datasets ?? []).filter(
+    (dataset) => !selection.off.includes(dataset.key),
+  );
+  const declaredNow = datasetVersions(syncedDatasets);
   const backfillDatasets =
     mode !== "backfill"
       ? null
@@ -591,16 +610,29 @@ async function runSync(
   /**
    * A succeeded backfill read the whole window into its datasets (#617):
    * merged into the record the automatic backfill of added datasets
-   * compares against. Datasets it did not read keep their entry.
+   * compares against. Datasets it did not read keep their entry. Written
+   * with what is turned off when it commits (#964), read under the
+   * connection row's lock: a dataset turned off mid-run is not recorded,
+   * so turning it on again still backfills it; one it recorded leaves the
+   * catch-up requests.
    */
-  const backfillRecordInsert =
-    backfillDatasets !== null ? { backfilledDatasets: backfillDatasets } : {};
-  const backfillRecordSet =
-    backfillDatasets !== null
-      ? {
-          backfilledDatasets: sql`coalesce(${schema.connectionState.backfilledDatasets}, '{}'::jsonb) || ${JSON.stringify(backfillDatasets)}::jsonb`,
-        }
-      : {};
+  const backfillRecord = (turnedOff: readonly string[]) => {
+    if (backfillDatasets === null) return { insert: {}, set: {} };
+    const read = Object.fromEntries(
+      Object.entries(backfillDatasets).filter(
+        ([key]) => !turnedOff.includes(key),
+      ),
+    );
+    const keys = JSON.stringify(Object.keys(read));
+    return {
+      insert: { backfilledDatasets: read },
+      set: {
+        backfilledDatasets: sql`coalesce(${schema.connectionState.backfilledDatasets}, '{}'::jsonb) || ${JSON.stringify(read)}::jsonb`,
+        datasetCatchUp: sql`array(select key from unnest(${schema.connectionState.datasetCatchUp}) as key
+          where key <> all(array(select jsonb_array_elements_text(${keys}::jsonb))) order by key)`,
+      },
+    };
+  };
   const pollIntervalSeconds =
     state?.pollIntervalSeconds ??
     resolved?.manifest.minRefreshIntervalSeconds ??
@@ -1039,6 +1071,9 @@ async function runSync(
         countSkips(connectorId, message, fields);
         connectorLog[level]({ connector: connectorId, fields }, message);
       },
+      // Every call of this run (check, discover, sync) knows the datasets
+      // the connection syncs (#964), so none asks for one turned off.
+      ...(selection.reads ? { datasets: selection.reads } : {}),
     },
     {
       credentials,
@@ -1455,6 +1490,8 @@ async function runSync(
           // first page gets it as the connector's baseline (#893).
           ...(!cursor && previousCursor ? { previousCursor } : {}),
           ...(selectedResources ? { resources: selectedResources } : {}),
+          // Optional datasets turned off are not fetched (#964).
+          ...(selection.reads ? { datasets: selection.reads } : {}),
         };
         const skipsOfCall: Skips = new Map();
         callSkips = skipsOfCall;
@@ -1632,7 +1669,10 @@ async function runSync(
       // was going on is not overwritten by what the run started with, and
       // a minimum raised (or lowered again) since takes effect here.
       const [own] = await tx
-        .select({ syncIntervalSeconds: schema.connections.syncIntervalSeconds })
+        .select({
+          syncIntervalSeconds: schema.connections.syncIntervalSeconds,
+          disabledDatasets: schema.connections.disabledDatasets,
+        })
         .from(schema.connections)
         .where(
           and(
@@ -1654,6 +1694,11 @@ async function runSync(
         )
         .for("update");
       const stateInterval = locked?.pollIntervalSeconds ?? pollIntervalSeconds;
+      // What is turned off as this run commits (#964), under the row lock.
+      const disabledNow = own?.disabledDatasets ?? [];
+      const record = backfillRecord(
+        datasetSelection(manifest, disabledNow).off,
+      );
       const bounds = connectionSyncIntervalBounds(
         resolved,
         deps.customApiMinRefreshMinutes,
@@ -1663,11 +1708,20 @@ async function runSync(
         : stateInterval;
       // Freshness (ADR 0025 §4) commits with lastSuccessAt and the cursor,
       // and the next sync follows from the stored rows (§5).
+      // A stream nothing of which is synced (#964) plans nothing: its
+      // stored rows are from before it was turned off. One turned off
+      // while this run read it records nothing of the run either.
+      const syncedStreams = syncedFreshnessStreams(manifest, disabledNow);
+      const syncedStreamKeys = new Set(
+        (syncedStreams ?? []).map((stream) => stream.key),
+      );
       const computedNextDueAt = await recordFreshness(tx, {
         workspaceId,
         connectionId,
-        manifest,
-        entries: configKept ? finalFreshness : [],
+        manifest: { freshnessStreams: syncedStreams },
+        entries: configKept
+          ? finalFreshness.filter((entry) => syncedStreamKeys.has(entry.stream))
+          : [],
         selectedResources,
         pollIntervalSeconds: intervalSeconds,
         now,
@@ -1694,7 +1748,7 @@ async function runSync(
           cursorMidRun: false,
           nextFrom: finalNextFrom,
           ...backfillMarker,
-          ...backfillRecordInsert,
+          ...record.insert,
           ...historyRecord,
           authState: "ok",
           authReason: null,
@@ -1713,7 +1767,7 @@ async function runSync(
             cursorMidRun: false,
             nextFrom: finalNextFrom,
             ...backfillMarker,
-            ...backfillRecordSet,
+            ...record.set,
             ...historyRecord,
             authState: "ok",
             authReason: null,
@@ -1781,16 +1835,41 @@ async function runSync(
   if (
     mode === "incremental" &&
     manifest.supportsBackfill &&
-    (manifest.datasets?.length ?? 0) > 0
+    syncedDatasets.length > 0
   ) {
     try {
-      const outcome = await withWorkspace(appDb, { workspaceId }, (tx) =>
-        queueDatasetBackfill(tx, {
-          workspaceId,
-          connectionId,
-          connectorId: manifest.id,
-          declared: datasetVersions(manifest.datasets),
-        }),
+      const outcome = await withWorkspace(
+        appDb,
+        { workspaceId },
+        async (tx) => {
+          // What is turned off now (#964 review), under the connection
+          // row's lock (then the state row's, as a change takes them): a
+          // dataset turned off since the run started queues nothing.
+          const [own] = await tx
+            .select({ disabledDatasets: schema.connections.disabledDatasets })
+            .from(schema.connections)
+            .where(
+              and(
+                eq(schema.connections.id, connectionId),
+                eq(schema.connections.workspaceId, workspaceId),
+              ),
+            )
+            .for("share");
+          const { off } = datasetSelection(
+            manifest,
+            own?.disabledDatasets ?? [],
+          );
+          return queueDatasetBackfill(tx, {
+            workspaceId,
+            connectionId,
+            connectorId: manifest.id,
+            declared: datasetVersions(
+              manifest.datasets?.filter(
+                (dataset) => !off.includes(dataset.key),
+              ),
+            ),
+          });
+        },
       );
       if (outcome.queued) {
         log.info(
@@ -1877,6 +1956,8 @@ async function runSync(
         quota: deps.customApiImageQuota ?? DEFAULT_CUSTOM_API_IMAGE_QUOTA,
         now,
         log: (message, fields) => log.info(fields ?? {}, message),
+        // Streams turned off are not synced, nor are their images (#964).
+        skipStreams: selection.off,
       });
     } catch (error) {
       rethrowWorkspaceGone(error);

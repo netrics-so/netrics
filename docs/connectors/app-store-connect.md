@@ -59,6 +59,18 @@ app-count ceiling. Large-history storage and workload acceptance remain part
 of the shared data engine's open scale work; uncapped policy is not a claim of
 unlimited hardware capacity.
 
+## Optional datasets
+
+On the connection's page, **Synced data** can turn off `store_ratings`: a
+sync then does not ask the App Store for the storefront rating, and
+starts with the sales report. `sales_rows` is always read, because the
+same report carries the sales metrics. App Store analytics are metrics,
+not datasets, and are turned on in a step of their own (they need an Admin
+key's consent, see "App Store analytics"); they are not part of this
+choice. Stored rows of a dataset turned off stay readable; preparations, models
+and widgets that use it say it is not synced. Turning it on again reads
+its history once more with a backfill.
+
 ## Prepare sales data and define your own measures
 
 **App Store sales report rows** in Data & measures retains unaggregated

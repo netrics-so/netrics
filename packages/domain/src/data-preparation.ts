@@ -19,6 +19,11 @@ import {
   type DataType,
 } from "./data-expression.js";
 import type { FieldFormat } from "./field-format.js";
+import {
+  readText,
+  type InferredType,
+  type TextReading,
+} from "./type-inference.js";
 
 export interface DataProvenance {
   datasetId: string;
@@ -69,6 +74,12 @@ export type PreparationNode = { id: string } & (
       fieldId: string;
       to: DataType;
       onError: "reject" | "null";
+      /**
+       * Read text as written by people (#958): decimal commas, thousands
+       * separators, yes/no words, dates like 01.02.2026, times without a
+       * zone. Without it a cast accepts the canonical forms only.
+       */
+      read?: TextReading;
     }
   | {
       type: "replace";
@@ -802,6 +813,15 @@ export function executePreparation(
         );
         if (original.unit)
           dataFail("preparation_unit_cast_requires_calculation");
+        // A reading (#958) is for text read as another type only.
+        const read = node.read;
+        if (
+          read &&
+          (original.type !== "string" ||
+            node.to === "string" ||
+            node.to === "json")
+        )
+          dataFail("preparation_cast_read_invalid", node.fieldId);
         // Reading the value pays its deferred rounding; the result is new.
         carried.delete(node.fieldId);
         // A cast field is a new value: it keeps no presentation role or format.
@@ -811,14 +831,30 @@ export function executePreparation(
           return {
             ...rest,
             type: node.to,
-            nullable: f.nullable || node.onError === "null",
+            // Read text that is empty has no value (#958).
+            nullable: f.nullable || node.onError === "null" || !!read,
           };
         });
+        const readValue = (row: DataRow) => {
+          budget.tick();
+          const text = row[node.fieldId];
+          if (text === null || (typeof text === "string" && !text.trim()))
+            return null;
+          const result = readText(
+            text as string,
+            node.to as InferredType,
+            read,
+          );
+          if (!result.ok) dataFail("data_cast_invalid", node.fieldId);
+          return result.value;
+        };
         output.rows = input.rows.map((row) => {
           try {
             return {
               ...row,
-              [node.fieldId]: expression.evaluate(row, budget, from).value,
+              [node.fieldId]: read
+                ? readValue(row)
+                : expression.evaluate(row, budget, from).value,
             };
           } catch (error) {
             const conversion =

@@ -18780,7 +18780,7 @@
                                     "items": {
                                       "type": "string"
                                     },
-                                    "description": "Warning codes, e.g. data_source_pending, retained_source_history_incomplete, or source_history_incomplete while a source's history is still loading or incomplete (a backfill waits, runs, or has not read it yet). Clients show the codes they know and count the others."
+                                    "description": "Warning codes, e.g. data_source_pending, retained_source_history_incomplete, data_source_not_synced for a dataset turned off on its connection, or source_history_incomplete while a source's history is still loading or incomplete (a backfill waits, runs, or has not read it yet). Clients show the codes they know and count the others."
                                   },
                                   "operations": {
                                     "type": "integer",
@@ -21854,7 +21854,7 @@
                                     "items": {
                                       "type": "string"
                                     },
-                                    "description": "Warning codes, e.g. data_source_pending, retained_source_history_incomplete, or source_history_incomplete while a source's history is still loading or incomplete (a backfill waits, runs, or has not read it yet). Clients show the codes they know and count the others."
+                                    "description": "Warning codes, e.g. data_source_pending, retained_source_history_incomplete, data_source_not_synced for a dataset turned off on its connection, or source_history_incomplete while a source's history is still loading or incomplete (a backfill waits, runs, or has not read it yet). Clients show the codes they know and count the others."
                                   },
                                   "operations": {
                                     "type": "integer",
@@ -47219,7 +47219,7 @@
                       "items": {
                         "type": "string"
                       },
-                      "description": "Warning codes, e.g. data_source_pending, retained_source_history_incomplete, or source_history_incomplete while a source's history is still loading or incomplete (a backfill waits, runs, or has not read it yet). Clients show the codes they know and count the others."
+                      "description": "Warning codes, e.g. data_source_pending, retained_source_history_incomplete, data_source_not_synced for a dataset turned off on its connection, or source_history_incomplete while a source's history is still loading or incomplete (a backfill waits, runs, or has not read it yet). Clients show the codes they know and count the others."
                     }
                   },
                   "required": [
@@ -50347,6 +50347,26 @@
                                             "reject",
                                             "null"
                                           ]
+                                        },
+                                        "read": {
+                                          "type": "object",
+                                          "properties": {
+                                            "decimalSeparator": {
+                                              "type": "string",
+                                              "enum": [
+                                                ".",
+                                                ","
+                                              ]
+                                            },
+                                            "dateOrder": {
+                                              "type": "string",
+                                              "enum": [
+                                                "dmy",
+                                                "mdy"
+                                              ]
+                                            }
+                                          },
+                                          "additionalProperties": false
                                         }
                                       },
                                       "required": [
@@ -51219,6 +51239,26 @@
                                     "reject",
                                     "null"
                                   ]
+                                },
+                                "read": {
+                                  "type": "object",
+                                  "properties": {
+                                    "decimalSeparator": {
+                                      "type": "string",
+                                      "enum": [
+                                        ".",
+                                        ","
+                                      ]
+                                    },
+                                    "dateOrder": {
+                                      "type": "string",
+                                      "enum": [
+                                        "dmy",
+                                        "mdy"
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
@@ -51868,6 +51908,26 @@
                                           "reject",
                                           "null"
                                         ]
+                                      },
+                                      "read": {
+                                        "type": "object",
+                                        "properties": {
+                                          "decimalSeparator": {
+                                            "type": "string",
+                                            "enum": [
+                                              ".",
+                                              ","
+                                            ]
+                                          },
+                                          "dateOrder": {
+                                            "type": "string",
+                                            "enum": [
+                                              "dmy",
+                                              "mdy"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
                                       }
                                     },
                                     "required": [
@@ -52736,6 +52796,26 @@
                                     "reject",
                                     "null"
                                   ]
+                                },
+                                "read": {
+                                  "type": "object",
+                                  "properties": {
+                                    "decimalSeparator": {
+                                      "type": "string",
+                                      "enum": [
+                                        ".",
+                                        ","
+                                      ]
+                                    },
+                                    "dateOrder": {
+                                      "type": "string",
+                                      "enum": [
+                                        "dmy",
+                                        "mdy"
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
@@ -53286,7 +53366,7 @@
                       "items": {
                         "type": "string"
                       },
-                      "description": "Warning codes, e.g. data_source_pending, retained_source_history_incomplete, or source_history_incomplete while a source's history is still loading or incomplete (a backfill waits, runs, or has not read it yet). Clients show the codes they know and count the others."
+                      "description": "Warning codes, e.g. data_source_pending, retained_source_history_incomplete, data_source_not_synced for a dataset turned off on its connection, or source_history_incomplete while a source's history is still loading or incomplete (a backfill waits, runs, or has not read it yet). Clients show the codes they know and count the others."
                     },
                     "rejectedRows": {
                       "type": "integer",
@@ -53770,6 +53850,26 @@
                                           "reject",
                                           "null"
                                         ]
+                                      },
+                                      "read": {
+                                        "type": "object",
+                                        "properties": {
+                                          "decimalSeparator": {
+                                            "type": "string",
+                                            "enum": [
+                                              ".",
+                                              ","
+                                            ]
+                                          },
+                                          "dateOrder": {
+                                            "type": "string",
+                                            "enum": [
+                                              "dmy",
+                                              "mdy"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
                                       }
                                     },
                                     "required": [
@@ -54641,6 +54741,26 @@
                                     "reject",
                                     "null"
                                   ]
+                                },
+                                "read": {
+                                  "type": "object",
+                                  "properties": {
+                                    "decimalSeparator": {
+                                      "type": "string",
+                                      "enum": [
+                                        ".",
+                                        ","
+                                      ]
+                                    },
+                                    "dateOrder": {
+                                      "type": "string",
+                                      "enum": [
+                                        "dmy",
+                                        "mdy"
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
@@ -55298,6 +55418,26 @@
                                           "reject",
                                           "null"
                                         ]
+                                      },
+                                      "read": {
+                                        "type": "object",
+                                        "properties": {
+                                          "decimalSeparator": {
+                                            "type": "string",
+                                            "enum": [
+                                              ".",
+                                              ","
+                                            ]
+                                          },
+                                          "dateOrder": {
+                                            "type": "string",
+                                            "enum": [
+                                              "dmy",
+                                              "mdy"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
                                       }
                                     },
                                     "required": [
@@ -56514,6 +56654,26 @@
                                           "reject",
                                           "null"
                                         ]
+                                      },
+                                      "read": {
+                                        "type": "object",
+                                        "properties": {
+                                          "decimalSeparator": {
+                                            "type": "string",
+                                            "enum": [
+                                              ".",
+                                              ","
+                                            ]
+                                          },
+                                          "dateOrder": {
+                                            "type": "string",
+                                            "enum": [
+                                              "dmy",
+                                              "mdy"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
                                       }
                                     },
                                     "required": [
@@ -60414,7 +60574,7 @@
                       "items": {
                         "type": "string"
                       },
-                      "description": "Warning codes, e.g. data_source_pending, retained_source_history_incomplete, or source_history_incomplete while a source's history is still loading or incomplete (a backfill waits, runs, or has not read it yet). Clients show the codes they know and count the others."
+                      "description": "Warning codes, e.g. data_source_pending, retained_source_history_incomplete, data_source_not_synced for a dataset turned off on its connection, or source_history_incomplete while a source's history is still loading or incomplete (a backfill waits, runs, or has not read it yet). Clients show the codes they know and count the others."
                     },
                     "operations": {
                       "type": "integer",
@@ -65379,7 +65539,7 @@
                       "items": {
                         "type": "string"
                       },
-                      "description": "Warning codes, e.g. data_source_pending, retained_source_history_incomplete, or source_history_incomplete while a source's history is still loading or incomplete (a backfill waits, runs, or has not read it yet). Clients show the codes they know and count the others."
+                      "description": "Warning codes, e.g. data_source_pending, retained_source_history_incomplete, data_source_not_synced for a dataset turned off on its connection, or source_history_incomplete while a source's history is still loading or incomplete (a backfill waits, runs, or has not read it yet). Clients show the codes they know and count the others."
                     },
                     "operations": {
                       "type": "integer",
@@ -65955,7 +66115,7 @@
                       "items": {
                         "type": "string"
                       },
-                      "description": "Warning codes, e.g. data_source_pending, retained_source_history_incomplete, or source_history_incomplete while a source's history is still loading or incomplete (a backfill waits, runs, or has not read it yet). Clients show the codes they know and count the others."
+                      "description": "Warning codes, e.g. data_source_pending, retained_source_history_incomplete, data_source_not_synced for a dataset turned off on its connection, or source_history_incomplete while a source's history is still loading or incomplete (a backfill waits, runs, or has not read it yet). Clients show the codes they know and count the others."
                     },
                     "operations": {
                       "type": "integer",
@@ -67755,6 +67915,26 @@
                                           "reject",
                                           "null"
                                         ]
+                                      },
+                                      "read": {
+                                        "type": "object",
+                                        "properties": {
+                                          "decimalSeparator": {
+                                            "type": "string",
+                                            "enum": [
+                                              ".",
+                                              ","
+                                            ]
+                                          },
+                                          "dateOrder": {
+                                            "type": "string",
+                                            "enum": [
+                                              "dmy",
+                                              "mdy"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
                                       }
                                     },
                                     "required": [
@@ -68685,6 +68865,26 @@
                                           "reject",
                                           "null"
                                         ]
+                                      },
+                                      "read": {
+                                        "type": "object",
+                                        "properties": {
+                                          "decimalSeparator": {
+                                            "type": "string",
+                                            "enum": [
+                                              ".",
+                                              ","
+                                            ]
+                                          },
+                                          "dateOrder": {
+                                            "type": "string",
+                                            "enum": [
+                                              "dmy",
+                                              "mdy"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
                                       }
                                     },
                                     "required": [
@@ -97409,7 +97609,7 @@
         }
       },
       "post": {
-        "summary": "Update a custom API connection to the definition's current version. basis is the pinned version id the plan was made from (409 custom_api_update_stale with the fresh plan otherwise); 400 custom_api_update_blocked lists what is unresolved. A login bound to other hosts, or of another method, is dropped: the connection then needs its login again",
+        "summary": "Update a custom API connection to the definition's current version. basis is the pinned version id the plan was made from (409 custom_api_update_stale with the fresh plan otherwise); 400 custom_api_update_blocked lists what is unresolved; 409 custom_api_update_every_stream_off when every stream of the new version is turned off on the connection (#964); streams the new version no longer has leave the connection's choice. A login bound to other hosts, or of another method, is dropped: the connection then needs its login again",
         "tags": [
           "custom-api"
         ],
@@ -103323,7 +103523,7 @@
                                                       "items": {
                                                         "type": "string"
                                                       },
-                                                      "description": "Warning codes, e.g. data_source_pending, retained_source_history_incomplete, or source_history_incomplete while a source's history is still loading or incomplete (a backfill waits, runs, or has not read it yet). Clients show the codes they know and count the others."
+                                                      "description": "Warning codes, e.g. data_source_pending, retained_source_history_incomplete, data_source_not_synced for a dataset turned off on its connection, or source_history_incomplete while a source's history is still loading or incomplete (a backfill waits, runs, or has not read it yet). Clients show the codes they know and count the others."
                                                     },
                                                     "operations": {
                                                       "type": "integer",
@@ -109362,7 +109562,7 @@
                                                       "items": {
                                                         "type": "string"
                                                       },
-                                                      "description": "Warning codes, e.g. data_source_pending, retained_source_history_incomplete, or source_history_incomplete while a source's history is still loading or incomplete (a backfill waits, runs, or has not read it yet). Clients show the codes they know and count the others."
+                                                      "description": "Warning codes, e.g. data_source_pending, retained_source_history_incomplete, data_source_not_synced for a dataset turned off on its connection, or source_history_incomplete while a source's history is still loading or incomplete (a backfill waits, runs, or has not read it yet). Clients show the codes they know and count the others."
                                                     },
                                                     "operations": {
                                                       "type": "integer",
@@ -120685,6 +120885,9 @@
                               "month"
                             ]
                           },
+                          "off": {
+                            "type": "boolean"
+                          },
                           "entries": {
                             "type": "array",
                             "items": {
@@ -122321,6 +122524,719 @@
                   },
                   "required": [
                     "retention"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Invalid request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "No valid session or token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role does not allow this action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Role does not allow this action"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (also for workspaces the caller is not a member of)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Not found (also for workspaces the caller is not a member of)"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspaceId}/connections/{connectionId}/datasets": {
+      "get": {
+        "summary": "List a connection's datasets and which are synced",
+        "tags": [
+          "connections"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "workspaceId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "connectionId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "datasets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "optional": {
+                            "type": "boolean"
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "sourceId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "hasData": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "name",
+                          "optional",
+                          "enabled",
+                          "sourceId",
+                          "hasData"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "datasets"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "No valid session or token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role does not allow this action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Role does not allow this action"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (also for workspaces the caller is not a member of)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Not found (also for workspaces the caller is not a member of)"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Choose which of a connection's datasets are synced",
+        "tags": [
+          "connections"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "disabled": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  }
+                },
+                "required": [
+                  "disabled"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "workspaceId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "connectionId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "datasets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "optional": {
+                            "type": "boolean"
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "sourceId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "hasData": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "name",
+                          "optional",
+                          "enabled",
+                          "sourceId",
+                          "hasData"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "datasets"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Invalid request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "No valid session or token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role does not allow this action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Role does not allow this action"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (also for workspaces the caller is not a member of)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Not found (also for workspaces the caller is not a member of)"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspaceId}/connections/{connectionId}/datasets/impact": {
+      "get": {
+        "summary": "What reads a connection's datasets before turning them off",
+        "tags": [
+          "connections"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                {
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                }
+              ]
+            },
+            "in": "query",
+            "name": "key",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "workspaceId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "connectionId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "preparations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "publishedVersion": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "pinnedVersion": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "publishedVersion",
+                          "pinnedVersion"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "dashboards": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "widgets": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "type": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "type",
+                                "title"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "viaFilter": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "widgets",
+                          "viaFilter"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "screens": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "dashboardId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "dashboardId"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "hidden": {
+                      "type": "object",
+                      "properties": {
+                        "preparations": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "models": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "dashboards": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "screens": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "preparations",
+                        "models",
+                        "dashboards",
+                        "screens"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "keys": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    }
+                  },
+                  "required": [
+                    "preparations",
+                    "models",
+                    "dashboards",
+                    "screens",
+                    "hidden",
+                    "keys"
                   ],
                   "additionalProperties": false
                 }

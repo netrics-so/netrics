@@ -11,6 +11,8 @@ import {
   type AggregateDefinition,
   type DataType,
   type FieldFormat,
+  type InferredType,
+  type TextReading,
 } from "@netrics/domain";
 import type { DataSource } from "@/lib/data-api";
 import { previewData, previewPreparation } from "@/lib/data-api";
@@ -32,8 +34,16 @@ import {
   resolveExpressionDraft,
   type ExpressionDraft,
 } from "@/lib/expression-draft";
-import { useT } from "@/lib/i18n/client";
+import { useLocale, useT } from "@/lib/i18n/client";
+import {
+  detectColumnTypes,
+  detectedCasts,
+  detectedReading,
+  detectTypeSteps,
+  type DetectedColumn,
+} from "@/lib/type-detection";
 import { ExpressionEditor } from "./expression-editor";
+import { InferenceHint } from "./inference-hint";
 import { AggregateFields, ColumnChecks, ColumnSelect } from "./fields";
 import { FormatEditor } from "./format-editor";
 
@@ -44,10 +54,16 @@ const FORMAT_TYPES: ReadonlySet<DataType> = new Set([
   "decimal",
 ]);
 
+/** Types a text column can be read as (#958), in the type picker's order. */
+const READ_TYPES = DATA_TYPES.filter(
+  (type): type is InferredType => type !== "json",
+);
+
 const operations = [
   "select",
   "rename",
   "cast",
+  "detect",
   "replace",
   "filter",
   "calculate",
@@ -87,6 +103,7 @@ export function StepForm({
   onDraft?: (nodes: PreparationNode[] | null) => void;
 }) {
   const t = useT("data"),
+    locale = useLocale(),
     opId = useId(),
     nameId = useId(),
     otherId = useId();
@@ -131,6 +148,26 @@ export function StepForm({
   const [onError, setOnError] = useState<"reject" | "null">(
     initial?.type === "cast" ? initial.onError : "reject",
   );
+  // How a cast reads text (#958); null casts canonical forms only.
+  const [castRead, setCastRead] = useState<TextReading | null>(
+    initial?.type === "cast" ? (initial.read ?? null) : null,
+  );
+  const castReadable =
+    fields.find((field) => field.id === fieldId)?.type === "string" &&
+    toType !== "string" &&
+    toType !== "json";
+  // "Detect column types" (#958): the input's text columns as its first
+  // sample page reads them, and the type chosen for each.
+  const [detected, setDetected] = useState<DetectedColumn[] | null>(null),
+    [detectChoices, setDetectChoices] = useState<Record<string, InferredType>>(
+      {},
+    ),
+    [loadingDetect, setLoadingDetect] = useState(false);
+  const detectType = (column: DetectedColumn) =>
+    detectChoices[column.field.id] ?? column.inference.type;
+  // A value the chosen type does not read fails on apply, naming its
+  // column, or becomes empty with "Use an empty value".
+  const detectCasts = detectedCasts(detected ?? [], detectChoices, locale);
   const valueText = (value: unknown) =>
     value === null
       ? ""
@@ -263,6 +300,42 @@ export function StepForm({
       alive = false;
     };
   }, [workspaceId, other, operation, graph, t, draft?.id, draft?.version]);
+  useEffect(() => {
+    let alive = true;
+    setLoadingDetect(false);
+    if (operation !== "detect" || !graph) return;
+    setLoadingDetect(true);
+    previewPreparation(workspaceId, preparationAt(graph, input), draft)
+      .then((preview) => {
+        const table = preview.outputs[input];
+        if (!alive || !table) return;
+        const columns = detectColumnTypes(table.fields, table.rows, locale);
+        setDetected(columns);
+        setDetectChoices(
+          Object.fromEntries(
+            columns.map((column) => [column.field.id, column.inference.type]),
+          ),
+        );
+      })
+      .catch((failure: unknown) => {
+        if (alive) setError(t(`errors.${dataErrorKey(failure)}`));
+      })
+      .finally(() => {
+        if (alive) setLoadingDetect(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [
+    operation,
+    workspaceId,
+    graph,
+    input,
+    locale,
+    t,
+    draft?.id,
+    draft?.version,
+  ]);
   const appendKey = JSON.stringify(appendInputs);
   useEffect(() => {
     let alive = true;
@@ -392,6 +465,12 @@ export function StepForm({
       added.push(source);
       return source.id;
     };
+    if (operation === "detect") {
+      const nodes = detectTypeSteps(id, input, detectCasts, onError);
+      if (!nodes.length)
+        throw new DataProcessingError("preparation_detect_empty");
+      return nodes;
+    }
     let node: PreparationNode;
     if (operation === "source")
       node = { id, type: "source", datasetId: sourceId };
@@ -411,7 +490,15 @@ export function StepForm({
         ),
       };
     } else if (operation === "cast")
-      node = { id, type: "cast", input, fieldId, to: toType, onError };
+      node = {
+        id,
+        type: "cast",
+        input,
+        fieldId,
+        to: toType,
+        onError,
+        ...(castRead && castReadable ? { read: castRead } : {}),
+      };
     else if (operation === "replace") {
       const field = fields.find((field) => field.id === fieldId)!;
       node = {
@@ -508,6 +595,7 @@ export function StepForm({
   const draftNodes =
     onDraft &&
     !loadingOther &&
+    !(operation === "detect" && loadingDetect) &&
     !(operation === "append" && matchColumns && loadingAppend)
       ? stepDraft(buildStep)
       : null;
@@ -750,6 +838,138 @@ export function StepForm({
                 ))}
               </select>
             </label>
+            <label className="field">
+              {t("onError")}
+              <select
+                value={onError}
+                onChange={(e) => setOnError(e.target.value as typeof onError)}
+              >
+                <option value="reject">{t("reject")}</option>
+                <option value="null">{t("useNull")}</option>
+              </select>
+            </label>
+            {castReadable ? (
+              <div className="field">
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={!!castRead}
+                    onChange={(e) =>
+                      setCastRead(
+                        e.target.checked
+                          ? {
+                              decimalSeparator: locale === "de" ? "," : ".",
+                              dateOrder: "dmy",
+                            }
+                          : null,
+                      )
+                    }
+                  />
+                  {t("readValues")}
+                </label>
+                <p className="help">{t("readValuesHint")}</p>
+              </div>
+            ) : null}
+            {castReadable && castRead ? (
+              <>
+                <label className="field">
+                  {t("decimalSeparator")}
+                  <select
+                    value={castRead.decimalSeparator ?? "."}
+                    onChange={(e) =>
+                      setCastRead({
+                        ...castRead,
+                        decimalSeparator: e.target.value as "." | ",",
+                      })
+                    }
+                  >
+                    <option value=".">{t("decimalPointOption")}</option>
+                    <option value=",">{t("decimalCommaOption")}</option>
+                  </select>
+                </label>
+                <label className="field">
+                  {t("dateOrder")}
+                  <select
+                    value={castRead.dateOrder ?? "dmy"}
+                    onChange={(e) =>
+                      setCastRead({
+                        ...castRead,
+                        dateOrder: e.target.value as "dmy" | "mdy",
+                      })
+                    }
+                  >
+                    <option value="dmy">{t("dayFirstOption")}</option>
+                    <option value="mdy">{t("monthFirstOption")}</option>
+                  </select>
+                </label>
+              </>
+            ) : null}
+          </div>
+        ) : null}
+        {operation === "detect" ? (
+          <div className="data-detect-types">
+            <p className="help">{t("detectHint")}</p>
+            {loadingDetect ? (
+              <p role="status">{t("detectLoading")}</p>
+            ) : detected && !detected.length ? (
+              <p className="help">{t("detectNone")}</p>
+            ) : detected ? (
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t("field")}</th>
+                    <th scope="col">{t("type")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {detected.map((column) => {
+                    const type = detectType(column);
+                    const check =
+                      type === column.inference.type || type === "string"
+                        ? undefined
+                        : detectedReading(column, type, locale);
+                    return (
+                      <tr key={column.field.id}>
+                        <th scope="row">{column.field.name}</th>
+                        <td>
+                          <select
+                            aria-label={column.field.name + " · " + t("type")}
+                            value={type}
+                            onChange={(e) =>
+                              setDetectChoices((current) => ({
+                                ...current,
+                                [column.field.id]: e.target
+                                  .value as InferredType,
+                              }))
+                            }
+                          >
+                            {READ_TYPES.map((option) => (
+                              <option key={option} value={option}>
+                                {t(`types.${option}`)}
+                              </option>
+                            ))}
+                          </select>
+                          <InferenceHint
+                            inference={column.inference}
+                            type={type}
+                            reading={check?.ok ? check.reading : undefined}
+                            assumed={check?.ok ? check.assumed : undefined}
+                            failure={
+                              check && !check.ok
+                                ? { index: check.index, value: check.value }
+                                : undefined
+                            }
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            ) : null}
+            {detected?.length && !detectCasts.length ? (
+              <p className="help">{t("detectNothing")}</p>
+            ) : null}
             <label className="field">
               {t("onError")}
               <select
@@ -1103,6 +1323,8 @@ export function StepForm({
             disabled={
               busy ||
               loadingOther ||
+              (operation === "detect" &&
+                (loadingDetect || !detectCasts.length)) ||
               (operation === "append" && matchColumns && loadingAppend)
             }
           >

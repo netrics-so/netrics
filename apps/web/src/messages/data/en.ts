@@ -301,6 +301,9 @@ export const dataEn = {
       /** A source's history is still loading or incomplete (#635). */
       historyIncomplete:
         "History incomplete: a source is still loading earlier days, so they may be missing.",
+      /** A source turned off on its connection (#964). */
+      notSynced:
+        "Not synced: a data table this widget reads is turned off on its connection. It shows the data stored before.",
       /**
        * The same states on a paired screen (kiosk), where nobody can act on
        * editor instructions; worded as tvOS words them (#649).
@@ -310,6 +313,7 @@ export const dataEn = {
         stale: "Last valid data",
         partial: "Some source data is missing.",
         historyIncomplete: "History incomplete. Earlier days may be missing.",
+        notSynced: "Not synced. Showing earlier data.",
         warnings:
           "{count, plural, one {# data warning} other {# data warnings}}",
         sourceOutage: "Imports from {name} are interrupted.",
@@ -598,6 +602,8 @@ export const dataEn = {
     warningLabels: {
       data_source_pending:
         "Schema checked. This source’s first complete import is still pending, so this preview contains no calculated values.",
+      data_source_not_synced:
+        "Not synced: a source is turned off on its connection. Its stored data reads as it is, and nothing new arrives until it is turned on again.",
       aggregate_missing_inputs:
         "An aggregate contains missing input values. The result uses the reported values and may be incomplete.",
       decimal_rounded:
@@ -873,6 +879,8 @@ export const dataEn = {
         "Choose a text column for display names. Each identity needs one consistent name.",
       pending:
         "Waiting for this source’s first complete import. Check the connection’s sync status; data will appear when the provider report arrives.",
+      notSynced:
+        "This source is turned off on its connection and has no stored data. Turn it on in the connection’s settings to sync it.",
       generic: "This operation could not finish. Try again.",
       conflict:
         "Someone changed this data. Reload the page before saving again.",
@@ -929,6 +937,41 @@ export const dataEn = {
         right: "right",
       },
     },
+    /** Type inference on paste and the "Detect types" step (#958). */
+    inference: {
+      detected:
+        "Detected from {count, plural, one {# value} other {# values}}.",
+      assumed:
+        "Assumed from {count, plural, one {# value} other {# values}}; check it.",
+      empty: "No values to detect a type from; kept as text.",
+      detectedType: "Detected type: {type}.",
+      decimalComma: "Read with a decimal comma: 1.234,5 is 1234.5.",
+      decimalPoint: "Read with a decimal point: 1,234.5 is 1234.5.",
+      dayFirst: "Read day before month: 01.02.2026 is 1 February 2026.",
+      monthFirst: "Read month before day: 01/02/2026 is January 2, 2026.",
+      booleanDigits: "1 and 0 are read as true and false.",
+      timeZone: "Times without a time zone are read as UTC.",
+      nearMiss: "Kept as text: row {row} “{value}” does not read as {type}.",
+      ambiguousDates:
+        "Kept as text: dates like 01/02/2026 could be day or month first. Choose Date to read them month first.",
+      failure: "Row {row}: “{value}” does not read as {type}.",
+    },
+    detect: "Detect column types",
+    detectHint:
+      "Text columns whose values all read as another type in the first 100 rows. Change a type or set it to Text to leave a column as it is. Each column becomes a type change step.",
+    detectLoading: "Reading the sample …",
+    detectNone: "No text columns to detect.",
+    detectNothing:
+      "No text column reads as another type. Choose a type to change one.",
+    readValues: "Read values as people write them",
+    readValuesHint:
+      "Thousands separators, yes/no words, dates like 31.12.2026 and times without a zone (read as UTC). Empty text becomes an empty value.",
+    decimalSeparator: "Decimal separator",
+    decimalPointOption: "Point (1,234.5)",
+    decimalCommaOption: "Comma (1.234,5)",
+    dateOrder: "Dates with . or /",
+    dayFirstOption: "Day first (31.12.2026)",
+    monthFirstOption: "Month first (12/31/2026)",
     types: {
       string: "Text",
       boolean: "True / false",

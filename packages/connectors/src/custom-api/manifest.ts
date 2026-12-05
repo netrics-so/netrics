@@ -131,7 +131,10 @@ function authStrategies(definition: CustomApiDefinition): AuthStrategy[] {
   }
 }
 
-/** Valid per assertManifestCompatible (sdkVersion "^0.2.17"). */
+/**
+ * Valid per assertManifestCompatible (sdkVersion "^0.2.28"). Every stream
+ * is optional (#964): a connection reads the subset it chose.
+ */
 export function customApiManifest(
   definition: CustomApiDefinition,
   pin: CustomApiPin,
@@ -177,13 +180,14 @@ export function customApiManifest(
   return {
     id: CUSTOM_API_CONNECTOR_ID,
     version: `1.0.${pin.version}`,
-    sdkVersion: "^0.2.17",
+    sdkVersion: "^0.2.28",
     name: definition.name,
     description: "A custom API defined in this workspace.",
     category: "other",
     authStrategies: authStrategies(definition),
     configSchema: customApiConfigSchema(definition),
     datasets,
+    optionalDatasets: datasets.map((dataset) => dataset.key),
     metrics: [],
     minRefreshIntervalSeconds: definition.defaults.refreshMinutes * 60,
     supportsBackfill: true,

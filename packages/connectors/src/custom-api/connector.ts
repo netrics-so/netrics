@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import {
   DATASET_LIMITS,
   RateLimitedError,
+  readsDataset,
   type CheckResult,
   type ConnectionContext,
   type Connector,
@@ -288,7 +289,14 @@ export function createCustomApiConnector(
     context: ConnectionContext,
     runtime: ConnectorRuntime,
   ): Promise<CheckResult> {
-    const stream = definition.streams[0]!;
+    // The first stream the connection syncs (#964): a stream turned off
+    // is never asked, not even to check the login. With every stream off
+    // there is nothing to check against: refused before any request.
+    const stream = definition.streams.find((entry) =>
+      readsDataset(runtime, entry.key),
+    );
+    if (!stream)
+      return { ok: false, message: CUSTOM_API_MESSAGES.everyStreamOff };
     const to = new Date(now());
     const chunks = streamChunks(
       stream,
@@ -336,7 +344,19 @@ export function createCustomApiConnector(
     request: SyncRequest,
     runtime: ConnectorRuntime,
   ): Promise<SyncResult> {
-    const runRequest = `${request.mode}|${request.from}|${request.to}`;
+    // The streams a run reads belong to it (#964): a cursor of a run with
+    // another selection starts over, so receivedDatasets names only
+    // streams this run read completely.
+    // A fixed-size fingerprint of the selection keeps the cursor within
+    // its limits whatever the stream keys are.
+    const runRequest =
+      `${request.mode}|${request.from}|${request.to}` +
+      (request.datasets
+        ? `|${createHash("sha256")
+            .update(JSON.stringify([...request.datasets].sort()))
+            .digest("hex")
+            .slice(0, 16)}`
+        : "");
     const decoded = decodeCursor(request.cursor);
     // A cursor of another run (a later window after a failed run) starts
     // over from the first stream with fresh counters: every stream reads
@@ -357,12 +377,37 @@ export function createCustomApiConnector(
         request: runRequest,
       },
     });
+    // The streams this run reads (#964): a connection may turn streams
+    // off; the request then names the ones it reads.
+    const readFrom = (index: number): number => {
+      let at = index;
+      while (
+        at < definition.streams.length &&
+        !readsDataset(request, definition.streams[at]!.key)
+      )
+        at += 1;
+      return at;
+    };
+    const first = readFrom(0);
+    if (first >= definition.streams.length) {
+      // Every stream is turned off: nothing to read.
+      const nextFrom = nextFromFor(definition, request);
+      return {
+        observations: [],
+        receivedDatasets: [],
+        ...(nextFrom !== undefined ? { nextFrom } : {}),
+        done: true,
+      };
+    }
     let cursor: CustomApiCursorV1 =
       decoded === null ||
       decoded.stream >= definition.streams.length ||
       decoded.run.request !== runRequest
-        ? fresh(0)
+        ? fresh(first)
         : decoded;
+    // A cursor of this run (same selection) points at a stream it reads.
+    if (!readsDataset(request, definition.streams[cursor.stream]!.key))
+      cursor = fresh(first);
 
     const stream = definition.streams[cursor.stream]!;
     const chunks = streamChunks(stream, request, timeZone);
@@ -539,10 +584,10 @@ export function createCustomApiConnector(
         pageIndex: 0,
         run,
       };
-    else if (cursor.stream + 1 < definition.streams.length)
+    else if (readFrom(cursor.stream + 1) < definition.streams.length)
       following = {
         ...rest,
-        stream: cursor.stream + 1,
+        stream: readFrom(cursor.stream + 1),
         chunk: 0,
         page: { type: "first" },
         refreshKey: "",
@@ -562,7 +607,9 @@ export function createCustomApiConnector(
     return {
       observations: [],
       datasetPages,
-      receivedDatasets: definition.streams.map((s) => s.key),
+      receivedDatasets: definition.streams
+        .map((s) => s.key)
+        .filter((key) => readsDataset(request, key)),
       ...(nextFrom !== undefined ? { nextFrom } : {}),
       done: true,
     };

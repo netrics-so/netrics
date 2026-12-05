@@ -8,6 +8,7 @@ import type {
   ConnectionStateView,
 } from "@netrics/contracts";
 import type { ConnectorRegistry } from "@netrics/connector-runtime";
+import { datasetSelection, freshnessStreamOff } from "@netrics/connector-sdk";
 import {
   DEFAULT_LOCALE,
   isFreshnessLate,
@@ -236,21 +237,28 @@ export function presentFreshness(
     streams,
     selectedResourcesOf(row.config as Record<string, unknown>, manifest),
   );
-  return streams.map((stream) => ({
-    key: stream.key,
-    name: localizedFreshnessStreamName(manifest, stream, locale),
-    kind: stream.kind,
-    period: stream.period ?? "day",
-    entries: relevant
-      .filter((entry) => entry.stream.key === stream.key)
-      .map(({ row: stored }) => ({
-        resource: stored.resource === "" ? null : stored.resource,
-        dataThrough: stored.dataThrough,
-        nextExpectedAt: stored.nextExpectedAt?.toISOString() ?? null,
-        checkedAt: stored.checkedAt.toISOString(),
-        advancedAt: stored.advancedAt?.toISOString() ?? null,
-        late: isFreshnessLate(stored),
-        overdue: isFreshnessOverdue(stored),
-      })),
-  }));
+  // Datasets turned off (#964): a stream nothing of which is synced is
+  // shown as off, never as late.
+  const { off } = datasetSelection(manifest, row.disabledDatasets);
+  return streams.map((stream) => {
+    const streamOff = freshnessStreamOff(stream, off);
+    return {
+      key: stream.key,
+      name: localizedFreshnessStreamName(manifest, stream, locale),
+      kind: stream.kind,
+      period: stream.period ?? "day",
+      ...(streamOff ? { off: true } : {}),
+      entries: relevant
+        .filter((entry) => entry.stream.key === stream.key)
+        .map(({ row: stored }) => ({
+          resource: stored.resource === "" ? null : stored.resource,
+          dataThrough: stored.dataThrough,
+          nextExpectedAt: stored.nextExpectedAt?.toISOString() ?? null,
+          checkedAt: stored.checkedAt.toISOString(),
+          advancedAt: stored.advancedAt?.toISOString() ?? null,
+          late: !streamOff && isFreshnessLate(stored),
+          overdue: !streamOff && isFreshnessOverdue(stored),
+        })),
+    };
+  });
 }

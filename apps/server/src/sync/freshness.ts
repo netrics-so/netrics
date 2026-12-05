@@ -1,8 +1,10 @@
 import { ContractViolationError } from "@netrics/connector-runtime";
-import type {
-  ConnectorManifest,
-  FreshnessEntry,
-  FreshnessStream,
+import {
+  datasetSelection,
+  freshnessStreamOff,
+  type ConnectorManifest,
+  type FreshnessEntry,
+  type FreshnessStream,
 } from "@netrics/connector-sdk";
 import {
   listConnectionFreshness,
@@ -32,6 +34,24 @@ export function selectedResourcesOf(
     raw.every((entry) => typeof entry === "string" && entry !== "")
     ? (raw as string[])
     : undefined;
+}
+
+/**
+ * The freshness streams a connection syncs (#964): the manifest's, less
+ * those all of whose datasets it turned off. Their stored rows are from
+ * before, so they plan no sync and are never late.
+ */
+export function syncedFreshnessStreams(
+  manifest: Pick<
+    ConnectorManifest,
+    "freshnessStreams" | "datasets" | "optionalDatasets"
+  >,
+  disabledDatasets: readonly string[],
+): FreshnessStream[] | undefined {
+  const { off } = datasetSelection(manifest, disabledDatasets);
+  return manifest.freshnessStreams?.filter(
+    (stream) => !freshnessStreamOff(stream, off),
+  );
 }
 
 /**

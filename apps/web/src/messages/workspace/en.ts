@@ -770,6 +770,31 @@ export const workspaceEn = {
       belowMinimum:
         "The interval chosen for this connection ({chosen}) is shorter than its connector now allows. It syncs every {min} instead.",
     },
+    datasets: {
+      title: "Synced data",
+      titleStreams: "Synced streams",
+      intro:
+        "Choose which of this connection's data tables netrics fetches. A table turned off is not fetched any more; the data it already stored stays readable, and widgets on it say it is not synced. Turned on again, its missed history is reloaded after the next sync.",
+      introStreams:
+        "Choose which streams of the custom API this connection fetches. A stream turned off is not requested any more; the data it already stored stays readable, and widgets on it say it is not synced. One stream always stays on.",
+      listLabel: "Data tables",
+      required: "Always synced",
+      synced: "Synced",
+      lastStream: "Synced (one stream stays on)",
+      off: "Not synced (turned off)",
+      offWithData: "Not synced (turned off). Stored data stays readable.",
+      readOnly: "Only members who can edit connections can change this.",
+      turnedOff: "{name} is no longer synced.",
+      turnedOn:
+        "{name} is synced again. Its missed history is reloaded after the next sync.",
+      confirmTitle: "Turn off {name}?",
+      confirmText:
+        "netrics stops fetching it. Data already stored stays readable, and the preparations, models and widgets below that read it say it is not synced.",
+      impactLoading: "Checking what reads it…",
+      impactFailed: "Could not check what reads it. You can still turn it off.",
+      confirm: "Turn off",
+      cancel: "Cancel",
+    },
     retention: {
       title: "Data retention",
       setupTitle: "Data retention",

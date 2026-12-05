@@ -390,6 +390,9 @@ extension MeasureWidgetData {
     /// The warning of a result that reads a source whose history is still
     /// loading or incomplete (#635; SOURCE_HISTORY_INCOMPLETE_WARNING).
     public static let sourceHistoryIncomplete = "source_history_incomplete"
+    /// The warning of a result that reads a source turned off on its
+    /// connection (#964; SOURCE_NOT_SYNCED_WARNING): earlier data only.
+    public static let sourceNotSynced = "data_source_not_synced"
     /// The line instead of the data when the request failed or the result
     /// expired: "Data not available yet" while the source has not imported,
     /// else "Data not available"; nil with data to show.
@@ -399,8 +402,9 @@ extension MeasureWidgetData {
             error == "data_source_pending" && !expired ? .measurePending : .measureUnavailable, language)
     }
     /// "Some source data is missing." for partial cells, "History
-    /// incomplete." while a source's history still loads (#635), then "2
-    /// data warnings" for the result's other warnings.
+    /// incomplete." while a source's history still loads (#635), "Not
+    /// synced." for a source turned off (#964), then "2 data warnings" for
+    /// the result's other warnings.
     public func viewerWarnings(rows: [MeasureResultRow], language: ScreenLanguage) -> [String] {
         var lines: [String] = []
         if rows.contains(where: { $0.measures.values.contains { $0.status == "partial" } }) {
@@ -410,7 +414,10 @@ extension MeasureWidgetData {
         if warnings.contains(Self.sourceHistoryIncomplete) {
             lines.append(KitStrings.text(.measureHistoryIncomplete, language))
         }
-        let count = warnings.filter { $0 != Self.sourceHistoryIncomplete }.count
+        if warnings.contains(Self.sourceNotSynced) {
+            lines.append(KitStrings.text(.measureNotSynced, language))
+        }
+        let count = warnings.filter { $0 != Self.sourceHistoryIncomplete && $0 != Self.sourceNotSynced }.count
         if count > 0 {
             lines.append(
                 KitStrings.text(count == 1 ? .measureWarningOne : .measureWarningOther, language, count))

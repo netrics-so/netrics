@@ -258,6 +258,18 @@ incremental run (a window of three days), plus one listing page per further
 organization and per further hundred projects; a 90-day backfill sends
 2 + 6N + I.
 
+## Optional datasets
+
+On the connection's page, **Synced data** can turn off the saved insights:
+`insights` (what became of each chosen insight) and `insight_results`
+(their rows). With both off, neither a sync nor the key check asks PostHog
+anything about insights;
+with one off, the insights are still read for the other. `top_events` and
+the daily numbers are always read. Stored rows of a dataset turned off stay readable; preparations, models
+and widgets that use it say it is not synced. Turning it on again reads
+its history once more with a backfill. A run whose datasets change between
+its pages starts its refresh over, so it never stores a partial snapshot.
+
 ## PostHog's API, as checked on 2026-11-23
 
 - Hosts ([API overview](https://posthog.com/docs/api)): the private API is

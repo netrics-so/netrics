@@ -145,6 +145,36 @@ describe("custom API windows", () => {
     ).toBe("2024-05-06T22:00:00.000Z");
   });
 
+  it("takes the lookback of the streams the run reads only (#964)", () => {
+    const shop = sdkFixture("v1-shop"); // one windowed stream, lookback 3
+    const windowed = shop.streams[0]!;
+    const twoStreams = {
+      ...shop,
+      streams: [
+        windowed,
+        {
+          ...windowed,
+          key: "slow",
+          window: {
+            ...(windowed.window as { lookbackDays: number }),
+            lookbackDays: 10,
+          },
+        } as typeof windowed,
+      ],
+    };
+    const to = "2024-05-10T15:00:00.000Z";
+    expect(nextFromFor(twoStreams, { mode: "incremental", to })).toBe(
+      "2024-04-30T00:00:00.000Z",
+    );
+    expect(
+      nextFromFor(twoStreams, {
+        mode: "incremental",
+        to,
+        datasets: [windowed.key],
+      }),
+    ).toBe("2024-05-07T00:00:00.000Z");
+  });
+
   it("restarts on an unknown cursor shape", () => {
     expect(decodeCursor("v0:xyz")).toBeNull();
     expect(decodeCursor(undefined)).toBeNull();

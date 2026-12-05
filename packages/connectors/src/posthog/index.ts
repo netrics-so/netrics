@@ -9,6 +9,8 @@ import type {
   SyncResult,
 } from "@netrics/connector-sdk";
 
+import { readsDataset } from "@netrics/connector-sdk";
+
 import { POSTHOG_LOGO } from "../logos/index.js";
 import {
   EU_HOST,
@@ -176,10 +178,11 @@ const ACTIVE_USERS = {
 
 export const posthogManifest: ConnectorManifest = {
   id: "posthog",
-  version: "0.1.0",
+  version: "0.1.1",
   // 0.2.21: per-request `timeoutMs` (#888, #901 item 1); 0.2.24: the
-  // insight picker, `configOptions` (#891); 0.2.26: `logo` (#965).
-  sdkVersion: "^0.2.26",
+  // insight picker, `configOptions` (#891); 0.2.26: `logo` (#965); 0.2.28:
+  // `optionalDatasets`, saved insights turned off per connection (#964).
+  sdkVersion: "^0.2.28",
   category: "web",
   brandColor: "#1d4aff",
   logo: POSTHOG_LOGO,
@@ -243,6 +246,9 @@ export const posthogManifest: ConnectorManifest = {
     additionalProperties: false,
   },
   datasets: [...POSTHOG_DATASETS],
+  // Saved insights are optional (#964): with both turned off a run asks
+  // nothing about insights.
+  optionalDatasets: [insightsDataset.key, insightResultsDataset.key],
   metrics: [
     {
       key: METRICS.events,
@@ -475,7 +481,12 @@ export function createPostHogConnector(
             }
           }
         }
-        if (insights[0]) {
+        // Not with both insight datasets turned off (#964): the
+        // connection asks nothing about insights then.
+        const readsInsights =
+          readsDataset(runtime, insightsDataset.key) ||
+          readsDataset(runtime, insightResultsDataset.key);
+        if (insights[0] && readsInsights) {
           await api
             .get(`/api/projects/${insights[0].project}/insights/`, {
               basic: "true",

@@ -271,6 +271,13 @@ The details are in "How it works" below; the wall and desk setup of an iPad
 - **Credentials.** Tokens and the server live in the Keychain (this device
   only, after first unlock). A new token pair is saved before it is used.
   One refresh runs at a time, 2 minutes before expiry and once after a 401.
+  The store owns rotations (#998): a new pair is written only over the pair
+  it rotated (an atomic compare-and-set on the Keychain item, which never
+  re-adds a deleted one), whenever the rotation completes, so an unpair or a
+  forgotten server is never undone. Rotations under way are kept per store
+  by refresh token: a later step, or a client that replaced the one that
+  started it, joins it instead of presenting the same token again. Only the
+  loops are tied to the lifecycle.
   A 401 on refresh means the TV was revoked: it forgets its credentials and
   shows a new code.
 - **Dashboard.** Polled with `If-None-Match` every `refreshAfterSec`. The

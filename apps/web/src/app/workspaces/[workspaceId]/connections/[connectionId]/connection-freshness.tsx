@@ -46,6 +46,18 @@ export function freshnessLines(
     authState === "auth_failed" || authState === "needs_reauthorization";
   const t = webTranslator(clock.locale, "screen.freshness");
   return streams.flatMap((stream) => {
+    // Every dataset of the stream is turned off (#964): not synced, so
+    // neither late nor due.
+    if (stream.off) {
+      return [
+        {
+          key: stream.key,
+          resource: null,
+          text: t("turnedOff", { stream: stream.name }),
+          overdue: false,
+        },
+      ];
+    }
     if (stream.entries.length === 0) {
       return [
         {

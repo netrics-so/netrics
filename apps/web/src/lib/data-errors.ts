@@ -34,6 +34,7 @@ export function dataErrorCodeKey(code: string) {
   if (/model_window_/.test(code)) return "window";
   if (/quota|limit|budget|capacity/.test(code)) return "limit";
   if (code === "data_source_pending") return "pending";
+  if (code === "data_source_not_synced") return "notSynced";
   if (/expired|replay_unavailable|history_unavailable/.test(code))
     return "expired";
   if (/not_published/.test(code)) return "unpublished";

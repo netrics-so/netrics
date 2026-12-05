@@ -329,6 +329,7 @@ export {
   listObservations,
   listRecentSyncRuns,
   resetConnectionAuth,
+  setConnectionDisabledDatasets,
   setConnectionPollInterval,
   updateConnection,
 } from "./connections.js";

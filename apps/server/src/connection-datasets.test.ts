@@ -1,0 +1,737 @@
+import type { FastifyInstance } from "fastify";
+import pino from "pino";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import {
+  connectionDatasetImpactResponseSchema,
+  connectionDatasetsResponseSchema,
+  connectionDetailResponseSchema,
+  connectionResponseSchema,
+  dataPreviewResponseSchema,
+  modelQueryResponseSchema,
+  modelResponseSchema,
+  preparationResponseSchema,
+  sourceDatasetSchema,
+  SOURCE_NOT_SYNCED_WARNING,
+  workspaceListResponseSchema,
+  type SourceDatasetDefinition,
+} from "@netrics/contracts";
+import { ConnectorRegistry } from "@netrics/connector-runtime";
+import { createDemoConnector, demoManifest } from "@netrics/connectors";
+import {
+  createDatabase,
+  createRawSqlClient,
+  ingestDatasetPage,
+  withWorkspace,
+  type Database,
+  type Sql,
+} from "@netrics/database";
+
+import { buildApp } from "./app.js";
+import { createAuthService } from "./auth/index.js";
+import { datasetChoiceProblem } from "./connections/datasets.js";
+import { loadConfig } from "./env.js";
+import { syncCatalog } from "./sync/catalog.js";
+import { addMemberViaInvitation } from "./test-helpers.js";
+import {
+  createTestDatabase,
+  TEST_DATABASE_SETUP_TIMEOUT_MS,
+} from "./test-db.js";
+
+// Which datasets a connection syncs, through the API (#964): the switch,
+// its checks and audit, the impact preview, the "not synced" warning on
+// what reads a dataset turned off, and freshness shown as off.
+
+const CONNECTOR = "selection-demo";
+
+const dataset = (key: string, name: string): SourceDatasetDefinition =>
+  sourceDatasetSchema.parse({
+    key,
+    name,
+    version: 1,
+    keyFields: ["id"],
+    grain: "one row",
+    mode: "upsert",
+    retentionDays: null,
+    fields: [
+      {
+        id: "id",
+        name: "ID",
+        type: "string",
+        nullable: false,
+        classification: "internal",
+      },
+      {
+        id: "amount",
+        name: "Amount",
+        type: "integer",
+        nullable: false,
+        classification: "internal",
+      },
+    ],
+  });
+const orders = dataset("orders", "Orders");
+const costs = dataset("costs", "Costs");
+
+function registry(): ConnectorRegistry {
+  const demo = createDemoConnector();
+  const result = new ConnectorRegistry();
+  result.register({
+    ...demo,
+    manifest: {
+      ...demoManifest,
+      id: CONNECTOR,
+      name: "Selection demo",
+      sdkVersion: "^0.2.28",
+      translations: {},
+      datasets: [orders, costs],
+      optionalDatasets: ["costs"],
+      freshnessStreams: [
+        {
+          key: "costs",
+          name: "Costs",
+          kind: "periodic",
+          timeZone: "UTC",
+          datasets: ["costs"],
+        },
+      ],
+    },
+  });
+  return result;
+}
+
+type Response = Awaited<ReturnType<FastifyInstance["inject"]>>;
+
+let app: FastifyInstance;
+let db: Database;
+let admin: Sql;
+let owner: string;
+let viewer: string;
+let workspaceId: string;
+
+async function signUp(email: string, name: string): Promise<string> {
+  const response = await app.inject({
+    method: "POST",
+    url: "/api/auth/sign-up/email",
+    payload: { name, email, password: "password-12345" },
+  });
+  expect(response.statusCode).toBe(200);
+  const header = response.headers["set-cookie"];
+  const cookies = Array.isArray(header) ? header : [header];
+  return cookies
+    .find((c) => c?.startsWith("better-auth.session_token="))!
+    .split(";")[0]!;
+}
+
+function call(
+  method: "GET" | "POST" | "PUT",
+  url: string,
+  cookie: string,
+  payload?: unknown,
+): Promise<Response> {
+  return app.inject({
+    method,
+    url: `/v1/workspaces/${workspaceId}${url}`,
+    headers: { cookie },
+    ...(payload !== undefined
+      ? { payload: payload as Record<string, unknown> }
+      : {}),
+  });
+}
+
+beforeAll(async () => {
+  const testDb = await createTestDatabase();
+  const config = loadConfig({
+    DATABASE_URL: testDb.appUrl,
+    LOG_LEVEL: "silent",
+    BETTER_AUTH_URL: "http://localhost:3001",
+    WEB_ORIGIN: "http://localhost:3000",
+  });
+  db = createDatabase(testDb.appUrl);
+  const catalogOwner = createDatabase(testDb.adminUrl, { max: 1 });
+  await syncCatalog(catalogOwner, registry());
+  await catalogOwner.$client.end({ timeout: 5 });
+  const authService = createAuthService(config, db, {
+    logger: pino({ level: "silent" }),
+  });
+  app = await buildApp(config, {
+    db,
+    authService,
+    registry: registry(),
+    checkDb: async () => true,
+  });
+  admin = createRawSqlClient(testDb.adminUrl, { max: 1 });
+  owner = await signUp("selection-owner@example.com", "Ada Owner");
+  viewer = await signUp("selection-viewer@example.com", "Vic Viewer");
+  const bootstrap = await app.inject({
+    method: "POST",
+    url: "/v1/bootstrap",
+    headers: { cookie: owner },
+    payload: { workspaceName: "Selection" },
+  });
+  expect(bootstrap.statusCode).toBe(200);
+  workspaceId = workspaceListResponseSchema.parse(
+    (
+      await app.inject({
+        method: "GET",
+        url: "/v1/workspaces",
+        headers: { cookie: owner },
+      })
+    ).json(),
+  ).workspaces[0]!.id;
+  expect(
+    (
+      await addMemberViaInvitation(
+        app,
+        db,
+        owner,
+        workspaceId,
+        "selection-viewer@example.com",
+        "viewer",
+      )
+    ).statusCode,
+  ).toBe(200);
+}, TEST_DATABASE_SETUP_TIMEOUT_MS);
+
+afterAll(async () => {
+  await app?.close();
+  await db?.$client.end({ timeout: 5 }).catch(() => undefined);
+  await admin?.end({ timeout: 5 }).catch(() => undefined);
+});
+
+describe("datasetChoiceProblem", () => {
+  const manifest = {
+    datasets: [orders, costs],
+    optionalDatasets: ["orders", "costs"],
+    metrics: [],
+  };
+  it("refuses unknown and required keys, and turning everything off without metrics", () => {
+    expect(datasetChoiceProblem(manifest, ["costs"])).toBeNull();
+    expect(datasetChoiceProblem(manifest, ["gone"])).toBe(
+      "connection_dataset_unknown",
+    );
+    expect(
+      datasetChoiceProblem({ ...manifest, optionalDatasets: ["costs"] }, [
+        "orders",
+      ]),
+    ).toBe("connection_dataset_required");
+    expect(datasetChoiceProblem(manifest, ["orders", "costs"])).toBe(
+      "connection_datasets_empty",
+    );
+    // A connector with metrics still syncs them.
+    expect(
+      datasetChoiceProblem({ ...manifest, metrics: demoManifest.metrics }, [
+        "orders",
+        "costs",
+      ]),
+    ).toBeNull();
+  });
+});
+
+describe("connection datasets (#964)", () => {
+  it("turns an optional dataset off and on, shows the impact, and marks what reads it as not synced", async () => {
+    const created = await call("POST", "/connections", owner, {
+      connectorId: CONNECTOR,
+      name: "Store",
+      config: {},
+    });
+    expect(created.statusCode, created.body).toBe(200);
+    const connectionId = connectionResponseSchema.parse(created.json())
+      .connection.id;
+    await withWorkspace(db, { workspaceId }, (tx) =>
+      ingestDatasetPage(tx, {
+        workspaceId,
+        connectionId,
+        definition: costs,
+        page: {
+          datasetKey: "costs",
+          schemaVersion: 1,
+          refreshKey: "r1",
+          pageKey: "p1",
+          previousPageKey: null,
+          complete: true,
+          records: [{ values: { id: "a", amount: 3 } }],
+        },
+        now: new Date(),
+      }),
+    );
+    await admin`
+      insert into connection_freshness (workspace_id, connection_id, stream,
+        resource, checked_at, data_through, time_zone, next_expected_at)
+      values (${workspaceId}, ${connectionId}, 'costs', '', now(),
+        '2026-11-01', 'UTC', now() - interval '3 days')`;
+    const url = `/connections/${connectionId}/datasets`;
+
+    const listed = connectionDatasetsResponseSchema.parse(
+      (await call("GET", url, viewer)).json(),
+    ).datasets;
+    const costsId = listed.find((d) => d.key === "costs")!.sourceId!;
+    expect(listed).toEqual([
+      {
+        key: "orders",
+        name: "Orders",
+        optional: false,
+        enabled: true,
+        sourceId: null,
+        hasData: false,
+      },
+      {
+        key: "costs",
+        name: "Costs",
+        optional: true,
+        enabled: true,
+        sourceId: expect.any(String),
+        hasData: true,
+      },
+    ]);
+
+    // What reads it: a preparation and a model.
+    const preparation = await call("POST", "/data/preparations", owner, {
+      name: "Cost rows",
+      graph: {
+        version: 1,
+        nodes: [{ id: "raw", type: "source", datasetId: costsId }],
+        outputs: ["raw"],
+      },
+    });
+    expect(preparation.statusCode, preparation.body).toBe(200);
+    const preparationId = preparationResponseSchema.parse(preparation.json())
+      .preparation.id;
+    const model = await call("POST", "/data/models", owner, {
+      name: "Costs model",
+      definition: {
+        version: 1,
+        datasets: [costsId],
+        relationships: [],
+        dimensions: [
+          { id: "id", name: "ID", datasetId: costsId, fieldId: "id" },
+        ],
+        measures: [
+          {
+            id: "amount",
+            name: "Amount",
+            kind: "aggregate",
+            datasetId: costsId,
+            aggregate: {
+              id: "amount",
+              name: "Amount",
+              op: "sum",
+              fieldId: "amount",
+            },
+          },
+        ],
+      },
+    });
+    expect(model.statusCode, model.body).toBe(200);
+    const modelId = modelResponseSchema.parse(model.json()).model.id;
+    expect(
+      (
+        await call("POST", `/data/models/${modelId}/publish`, owner, {
+          version: 1,
+        })
+      ).statusCode,
+    ).toBe(200);
+
+    const impact = await call("GET", `${url}/impact?key=costs`, owner);
+    expect(impact.statusCode, impact.body).toBe(200);
+    expect(
+      connectionDatasetImpactResponseSchema.parse(impact.json()),
+    ).toMatchObject({
+      keys: ["costs"],
+      preparations: [{ id: preparationId, name: "Cost rows" }],
+      models: [{ id: modelId, name: "Costs model" }],
+      hidden: { preparations: 0, models: 0, dashboards: 0, screens: 0 },
+    });
+    expect(
+      (await call("GET", `${url}/impact?key=orders`, owner)).json(),
+    ).toMatchObject({ preparations: [], models: [], dashboards: [] });
+    expect((await call("GET", `${url}/impact?key=gone`, owner)).json()).toEqual(
+      { error: "connection_dataset_unknown" },
+    );
+    expect(
+      (await call("GET", `${url}/impact?key=costs`, viewer)).statusCode,
+    ).toBe(403);
+
+    // Refused: a viewer, a required dataset, an unknown one.
+    expect(
+      (await call("PUT", url, viewer, { disabled: ["costs"] })).statusCode,
+    ).toBe(403);
+    for (const [disabled, error] of [
+      [["orders"], "connection_dataset_required"],
+      [["gone"], "connection_dataset_unknown"],
+    ] as const) {
+      const refused = await call("PUT", url, owner, { disabled });
+      expect(refused.statusCode).toBe(400);
+      expect(refused.json()).toEqual({ error });
+    }
+
+    // Before: the stored rows read without a warning, and the old
+    // freshness row is late.
+    const preview = async () => {
+      const response = await call("POST", "/data/preview", owner, {
+        sourceId: costsId,
+      });
+      expect(response.statusCode, response.body).toBe(200);
+      return dataPreviewResponseSchema.parse(response.json());
+    };
+    const query = async () => {
+      const response = await call(
+        "POST",
+        `/data/models/${modelId}/query`,
+        owner,
+        { measureIds: ["amount"], groupBy: [] },
+      );
+      expect(response.statusCode, response.body).toBe(200);
+      return modelQueryResponseSchema.parse(response.json());
+    };
+    const freshness = async () =>
+      connectionDetailResponseSchema
+        .parse(
+          (await call("GET", `/connections/${connectionId}`, owner)).json(),
+        )
+        .freshness.find((stream) => stream.key === "costs")!;
+    expect((await preview()).warnings).not.toContain(SOURCE_NOT_SYNCED_WARNING);
+    expect((await freshness()).off).toBeUndefined();
+    expect((await freshness()).entries[0]!.late).toBe(true);
+
+    const off = await call("PUT", url, owner, { disabled: ["costs"] });
+    expect(off.statusCode, off.body).toBe(200);
+    expect(
+      connectionDatasetsResponseSchema
+        .parse(off.json())
+        .datasets.map((d) => [d.key, d.enabled]),
+    ).toEqual([
+      ["orders", true],
+      ["costs", false],
+    ]);
+
+    // Turned off: the rows still read, with the warning, in a preview and
+    // in a model query; freshness says off, never late.
+    const read = await preview();
+    expect(read.rows).toEqual([{ id: "a", amount: 3 }]);
+    expect(read.warnings).toContain(SOURCE_NOT_SYNCED_WARNING);
+    const queried = await query();
+    expect(queried.rows[0]!.measures.amount!.value).toBe("3");
+    expect(queried.warnings).toContain(SOURCE_NOT_SYNCED_WARNING);
+    const stream = await freshness();
+    expect(stream.off).toBe(true);
+    expect(stream.entries[0]).toMatchObject({ late: false, overdue: false });
+
+    // On again: no warning.
+    const on = await call("PUT", url, owner, { disabled: [] });
+    expect(on.statusCode, on.body).toBe(200);
+    expect((await preview()).warnings).not.toContain(SOURCE_NOT_SYNCED_WARNING);
+    expect((await query()).warnings).not.toContain(SOURCE_NOT_SYNCED_WARNING);
+
+    const audit = await admin`
+      select actor_user_id, metadata from audit_events
+      where action = 'connection.datasets_updated' and target = ${connectionId}
+      order by created_at`;
+    expect(audit.map((row) => row.metadata)).toEqual([
+      {
+        connectorId: CONNECTOR,
+        disabled: ["costs"],
+        turnedOff: ["costs"],
+        turnedOn: [],
+      },
+      {
+        connectorId: CONNECTOR,
+        disabled: [],
+        turnedOff: [],
+        turnedOn: ["costs"],
+      },
+    ]);
+    expect(audit.every((row) => row.actor_user_id !== null)).toBe(true);
+  });
+
+  it("says a dataset has data only while its current generation has readable rows (#964 review)", async () => {
+    const created = await call("POST", "/connections", owner, {
+      connectorId: CONNECTOR,
+      name: "Expired store",
+      config: {},
+    });
+    const connectionId = connectionResponseSchema.parse(created.json())
+      .connection.id;
+    await withWorkspace(db, { workspaceId }, (tx) =>
+      ingestDatasetPage(tx, {
+        workspaceId,
+        connectionId,
+        definition: costs,
+        page: {
+          datasetKey: "costs",
+          schemaVersion: 1,
+          refreshKey: "r1",
+          pageKey: "p1",
+          previousPageKey: null,
+          complete: true,
+          records: [{ values: { id: "a", amount: 3 } }],
+        },
+        now: new Date(),
+      }),
+    );
+    const hasData = async () =>
+      connectionDatasetsResponseSchema
+        .parse(
+          (
+            await call("GET", `/connections/${connectionId}/datasets`, owner)
+          ).json(),
+        )
+        .datasets.find((d) => d.key === "costs")!.hasData;
+    expect(await hasData()).toBe(true);
+    // Retention expired its rows: published once, nothing to read now.
+    await admin`
+      update data_generations set expires_at = now() - interval '1 day'
+      where dataset_id in (select id from data_datasets
+        where connection_id = ${connectionId})`;
+    expect(await hasData()).toBe(false);
+  });
+
+  it("answers 404 for a connection of another workspace", async () => {
+    const response = await call(
+      "GET",
+      "/connections/00000000-0000-4000-8000-000000000000/datasets",
+      owner,
+    );
+    expect(response.statusCode).toBe(404);
+  });
+});
+
+describe("reads of datasets turned off (#964 review)", () => {
+  /** A connection with costs rows (ids), and a published model on costs. */
+  async function setup(name: string, ids: string[], complete = true) {
+    const created = await call("POST", "/connections", owner, {
+      connectorId: CONNECTOR,
+      name,
+      config: {},
+    });
+    const connectionId = connectionResponseSchema.parse(created.json())
+      .connection.id;
+    for (const key of ["costs", "orders"] as const)
+      await withWorkspace(db, { workspaceId }, (tx) =>
+        ingestDatasetPage(tx, {
+          workspaceId,
+          connectionId,
+          definition: key === "costs" ? costs : orders,
+          page: {
+            datasetKey: key,
+            schemaVersion: 1,
+            refreshKey: `r-${key}`,
+            pageKey: "p1",
+            previousPageKey: null,
+            complete,
+            records: ids.map((id, index) => ({
+              values: { id, amount: index + 1 },
+            })),
+          },
+          now: new Date(),
+        }),
+      );
+    const [row] = await admin<{ id: string; key: string }[]>`
+      select id, key from data_datasets
+      where connection_id = ${connectionId} and key = 'costs'`;
+    const [ordersRow] = await admin<{ id: string }[]>`
+      select id from data_datasets
+      where connection_id = ${connectionId} and key = 'orders'`;
+    const costsId = row!.id;
+    const model = await call("POST", "/data/models", owner, {
+      name: `${name} model`,
+      definition: {
+        version: 1,
+        datasets: [costsId],
+        relationships: [],
+        dimensions: [
+          { id: "id", name: "ID", datasetId: costsId, fieldId: "id" },
+        ],
+        measures: [
+          {
+            id: "amount",
+            name: "Amount",
+            kind: "aggregate",
+            datasetId: costsId,
+            aggregate: {
+              id: "amount",
+              name: "Amount",
+              op: "sum",
+              fieldId: "amount",
+            },
+          },
+        ],
+      },
+    });
+    expect(model.statusCode, model.body).toBe(200);
+    const modelId = modelResponseSchema.parse(model.json()).model.id;
+    const published = await call(
+      "POST",
+      `/data/models/${modelId}/publish`,
+      owner,
+      { version: 1 },
+    );
+    expect(published.statusCode, published.body).toBe(200);
+    const query = async (input: Record<string, unknown>) => {
+      const response = await call(
+        "POST",
+        `/data/models/${modelId}/query`,
+        owner,
+        { measureIds: ["amount"], groupBy: [], ...input },
+      );
+      expect(response.statusCode, response.body).toBe(200);
+      return modelQueryResponseSchema.parse(response.json());
+    };
+    return { connectionId, costsId, ordersId: ordersRow!.id, query };
+  }
+
+  it("takes only the connector's optional datasets as turned off, as the worker does", async () => {
+    const { connectionId, ordersId } = await setup("Required", ["a"]);
+    // A stored choice naming a required dataset (e.g. made optional by an
+    // older connector version): the worker syncs it, so it is synced.
+    await admin`update connections set disabled_datasets = '{orders}'
+      where id = ${connectionId}`;
+    const response = await call("POST", "/data/preview", owner, {
+      sourceId: ordersId,
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(
+      dataPreviewResponseSchema.parse(response.json()).warnings,
+    ).not.toContain(SOURCE_NOT_SYNCED_WARNING);
+  });
+
+  it("reads a dataset turned off before its first rows as not synced, not pending", async () => {
+    const { connectionId, query } = await setup("Never", ["a"], false);
+    const pending = await query({});
+    expect(pending.warnings).toContain("data_source_pending");
+    await admin`update connections set disabled_datasets = '{costs}'
+      where id = ${connectionId}`;
+    const off = await query({});
+    expect(off.warnings).toContain(SOURCE_NOT_SYNCED_WARNING);
+    expect(off.warnings).not.toContain("data_source_pending");
+    expect(off.pendingSources ?? []).toEqual([]);
+  });
+
+  it("keeps a query's pages on the state they were pinned with", async () => {
+    const { connectionId, query } = await setup("Pages", ["a", "b", "c"]);
+    await admin`update connections set disabled_datasets = '{costs}'
+      where id = ${connectionId}`;
+    const first = await query({ groupBy: ["id"], limit: 1, pinPages: true });
+    expect(first.warnings).toContain(SOURCE_NOT_SYNCED_WARNING);
+    expect(first.nextPageToken).toBeDefined();
+    // Turned on again: the pinned pages still describe the snapshot.
+    await admin`update connections set disabled_datasets = '{}'
+      where id = ${connectionId}`;
+    const second = await query({
+      groupBy: ["id"],
+      limit: 1,
+      pageToken: first.nextPageToken,
+    });
+    expect(second.warnings).toContain(SOURCE_NOT_SYNCED_WARNING);
+    const fresh = await query({ groupBy: ["id"], limit: 1, pinPages: true });
+    expect(fresh.warnings).not.toContain(SOURCE_NOT_SYNCED_WARNING);
+  });
+});
+
+describe("impact through a pinned preparation version (#964 review)", () => {
+  it("lists a model whose release pins a version that read the dataset", async () => {
+    const created = await call("POST", "/connections", owner, {
+      connectorId: CONNECTOR,
+      name: "Pinned",
+      config: {},
+    });
+    const connectionId = connectionResponseSchema.parse(created.json())
+      .connection.id;
+    for (const definition of [costs, orders])
+      await withWorkspace(db, { workspaceId }, (tx) =>
+        ingestDatasetPage(tx, {
+          workspaceId,
+          connectionId,
+          definition,
+          page: {
+            datasetKey: definition.key,
+            schemaVersion: 1,
+            refreshKey: `r-${definition.key}`,
+            pageKey: "p1",
+            previousPageKey: null,
+            complete: true,
+            records: [{ values: { id: "a", amount: 1 } }],
+          },
+          now: new Date(),
+        }),
+      );
+    const ids = Object.fromEntries(
+      (
+        await admin<{ id: string; key: string }[]>`
+          select id, key from data_datasets where connection_id = ${connectionId}`
+      ).map((row) => [row.key, row.id]),
+    );
+    const graph = (datasetId: string) => ({
+      version: 1,
+      nodes: [{ id: "raw", type: "source", datasetId }],
+      outputs: ["raw"],
+    });
+    // Version 1 reads costs and is pinned by the model's release.
+    const prep = await call("POST", "/data/preparations", owner, {
+      name: "Pinned rows",
+      graph: graph(ids.costs!),
+    });
+    expect(prep.statusCode, prep.body).toBe(200);
+    const preparationId = preparationResponseSchema.parse(prep.json())
+      .preparation.id;
+    const publish = (version: number) =>
+      call("POST", `/data/preparations/${preparationId}/publish`, owner, {
+        version,
+      });
+    expect((await publish(1)).statusCode).toBe(200);
+    const source = `prepared:${preparationId}:raw`;
+    const model = await call("POST", "/data/models", owner, {
+      name: "Pinned model",
+      definition: {
+        version: 1,
+        datasets: [source],
+        relationships: [],
+        dimensions: [
+          { id: "id", name: "ID", datasetId: source, fieldId: "id" },
+        ],
+        measures: [
+          {
+            id: "amount",
+            name: "Amount",
+            kind: "aggregate",
+            datasetId: source,
+            aggregate: {
+              id: "amount",
+              name: "Amount",
+              op: "sum",
+              fieldId: "amount",
+            },
+          },
+        ],
+      },
+    });
+    expect(model.statusCode, model.body).toBe(200);
+    const modelId = modelResponseSchema.parse(model.json()).model.id;
+    expect(
+      (
+        await call("POST", `/data/models/${modelId}/publish`, owner, {
+          version: 1,
+        })
+      ).statusCode,
+    ).toBe(200);
+    // Version 2 reads orders; the model's release still pins version 1.
+    const saved = await call(
+      "PUT",
+      `/data/preparations/${preparationId}`,
+      owner,
+      { name: "Pinned rows", version: 1, graph: graph(ids.orders!) },
+    );
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect((await publish(2)).statusCode).toBe(200);
+    const impact = connectionDatasetImpactResponseSchema.parse(
+      (
+        await call(
+          "GET",
+          `/connections/${connectionId}/datasets/impact?key=costs`,
+          owner,
+        )
+      ).json(),
+    );
+    expect(impact.models.map((m) => m.id)).toContain(modelId);
+  });
+});

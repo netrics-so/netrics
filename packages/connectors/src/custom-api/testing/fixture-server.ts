@@ -934,6 +934,9 @@ export async function startCustomApiFixtureServer(
         response.writeHead(200, { "content-type": JSON_TYPE });
         return response.end(`${'{"a":'.repeat(depth)}1${"}".repeat(depth)}`);
       }
+      // An endpoint the account may not read (#964: a stream turned off).
+      case "/edge/403":
+        return send(403, { error: "forbidden" });
       case "/edge/429":
         return send(429, { error: "slow down" }, { "retry-after": "120" });
       // Builder routes (B-G1, #806): a two-page stats feed, an endpoint that

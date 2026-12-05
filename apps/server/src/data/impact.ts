@@ -33,6 +33,13 @@ export interface ImpactGraph {
     draftReads: string[];
     /** keys of the published version's dependencies.prepared (transitive) */
     publishedReads: string[];
+    /**
+     * Stored datasets (connector datasets and manual tables) the draft or
+     * the published version reads directly, by id in lower case (#964).
+     */
+    sourceReads?: string[];
+    /** The published version's pins, by preparation id: version (#964). */
+    publishedPins?: Record<string, number>;
   }>;
   models: Array<{
     id: string;
@@ -70,7 +77,19 @@ export interface ImpactGraph {
     pins?: string[];
     /** Pinned to a version: it reads exactly that version and its pins. */
     pinned?: true;
+    /**
+     * The preparation versions a pinned widget reads (#964): its own and
+     * its version's pins, by preparation id.
+     */
+    pinnedVersions?: Record<string, number>;
   }>;
+  /**
+   * The stored datasets each pinned preparation version reads directly
+   * (#964), by `<preparation id>@<version>`, ids in lower case: what a
+   * model release, a pinned widget or a published preparation reads
+   * through a version other than the latest.
+   */
+  versionSourceReads?: Record<string, string[]>;
   /** Shared filters mapped to a table's field (#947), by data source id. */
   filterTables?: Array<{ dashboardId: string; table: string }>;
   dashboards: Array<{ id: string; name: string }>;
@@ -435,6 +454,132 @@ export function mergeDataImpacts(
   };
 }
 
+/** What reads some stored datasets (#964), before they are turned off. */
+export type SourceDatasetImpact = Omit<
+  Collected,
+  "target" | "measures" | "changedMeasureIds"
+>;
+
+/**
+ * What reads the stored datasets `datasetIds` (#964): the preparations
+ * and models that read one directly, everything that depends on those
+ * (as their publish impact lists it), and the dashboards whose widgets or
+ * shared filters read one directly. Pure, like `collectDataImpact`.
+ */
+export function collectSourceDatasetImpact(
+  graph: ImpactGraph,
+  datasetIds: readonly string[],
+): SourceDatasetImpact {
+  const ids = new Set(datasetIds.map((id) => id.toLowerCase()));
+  const reads = (sources: readonly string[] | undefined) =>
+    (sources ?? []).some((source) => ids.has(source.toLowerCase()));
+  // A pinned preparation version reads what its own graph read, which
+  // the latest version may no longer read.
+  const readsPinned = (pins: Record<string, number> | undefined) =>
+    Object.entries(pins ?? {}).some(([preparation, version]) =>
+      reads(
+        graph.versionSourceReads?.[`${preparation.toLowerCase()}@${version}`],
+      ),
+    );
+  const directPreparations = graph.preparations.filter(
+    (prep) => reads(prep.sourceReads) || readsPinned(prep.publishedPins),
+  );
+  const directModels = graph.models.filter(
+    (model) =>
+      reads(model.draft.datasets) ||
+      reads(model.released?.datasets) ||
+      readsPinned(model.releasePins),
+  );
+  const impacts = [
+    ...directPreparations.map((prep) =>
+      collectDataImpact(graph, { kind: "preparation", id: prep.id }),
+    ),
+    ...directModels.map((model) =>
+      collectDataImpact(graph, { kind: "model", id: model.id }),
+    ),
+  ];
+  const merged = impacts.length ? mergeDataImpacts(impacts, new Set()) : null;
+  const unique = <T extends { id: string; name: string }>(items: T[]) =>
+    [...new Map(items.map((item) => [item.id, item])).values()].sort(byName);
+  const dashboards = new Map(
+    (merged?.dashboards ?? []).map((dashboard) => [dashboard.id, dashboard]),
+  );
+  const show = (
+    dashboardId: string,
+    widget?: { id: string; type: string; title: string | null },
+  ) => {
+    const known = graph.dashboards.find((d) => d.id === dashboardId);
+    if (!known) return;
+    const entry = dashboards.get(dashboardId) ?? {
+      id: known.id,
+      name: known.name,
+      widgets: [],
+      viaFilter: true,
+    };
+    if (widget && !entry.widgets.some((w) => w.id === widget.id))
+      entry.widgets = [...entry.widgets, widget];
+    if (widget) entry.viaFilter = false;
+    dashboards.set(dashboardId, entry);
+  };
+  // Widgets and shared filters bound to one of the datasets itself.
+  for (const widget of graph.tableWidgets ?? [])
+    if (
+      ids.has(widget.table.toLowerCase()) ||
+      readsPinned(widget.pinnedVersions)
+    )
+      show(widget.dashboardId, {
+        id: widget.id,
+        type: widget.type,
+        title: widget.title,
+      });
+  for (const filter of graph.filterTables ?? [])
+    if (ids.has(filter.table.toLowerCase())) show(filter.dashboardId);
+  const shown = [...dashboards.values()].sort(byName);
+  const visible = new Set(shown.map((d) => d.id));
+  const screens = unique(
+    graph.devices
+      .filter((device) => visible.has(device.dashboardId))
+      .map((d) => ({ id: d.id, name: d.name, dashboardId: d.dashboardId })),
+  );
+  return {
+    preparations: unique([
+      ...directPreparations.map(({ id, name }) => ({ id, name })),
+      ...(merged?.preparations ?? []),
+    ]),
+    models: unique([
+      ...directModels.map((model) => ({
+        id: model.id,
+        name: model.name,
+        publishedVersion: model.publishedVersion,
+        pinnedVersion: null,
+      })),
+      ...(merged?.models ?? []),
+    ]),
+    dashboards: shown,
+    screens,
+  };
+}
+
+/** `redactDataImpact` for a dataset impact (#964). */
+export function redactSourceDatasetImpact(
+  impact: SourceDatasetImpact,
+  may: { data: boolean; dashboards: boolean; screens: boolean },
+): SourceDatasetImpact & { hidden: DataImpact["hidden"] } {
+  const screens = may.screens && may.dashboards;
+  return {
+    preparations: may.data ? impact.preparations : [],
+    models: may.data ? impact.models : [],
+    dashboards: may.dashboards ? impact.dashboards : [],
+    screens: screens ? impact.screens : [],
+    hidden: {
+      preparations: may.data ? 0 : impact.preparations.length,
+      models: may.data ? 0 : impact.models.length,
+      dashboards: may.dashboards ? 0 : impact.dashboards.length,
+      screens: screens ? 0 : impact.screens.length,
+    },
+  };
+}
+
 /** Empties the lists the caller may not open, counting them in `hidden` instead. */
 export function redactDataImpact(
   impact: Collected,
@@ -542,6 +687,7 @@ export async function loadImpactGraph(
       name: prep.name,
       graph: prep.graph,
       dependencies: prepVersion.dependencies,
+      publishedGraph: prepVersion.graph,
     })
     .from(prep)
     .leftJoin(
@@ -672,14 +818,20 @@ export async function loadImpactGraph(
       : []
     ).map((row) => [
       `${row.preparationId.toLowerCase()}@${row.version}`,
-      Object.keys(pins(row.dependencies)).map((id) => id.toLowerCase()),
+      Object.fromEntries(
+        Object.entries(pins(row.dependencies)).map(([id, version]) => [
+          id.toLowerCase(),
+          version,
+        ]),
+      ),
     ]),
   );
   const tableWidgets: NonNullable<ImpactGraph["tableWidgets"]> = bound.map(
     ({ row, ref, pin }) => {
-      const reads = pin
-        ? (versionPins.get(`${pin.preparation}@${pin.version}`) ?? [])
-        : [];
+      const versionDeps = pin
+        ? (versionPins.get(`${pin.preparation}@${pin.version}`) ?? {})
+        : {};
+      const reads = Object.keys(versionDeps);
       return {
         id: row.id,
         dashboardId: row.dashboardId,
@@ -687,16 +839,98 @@ export async function loadImpactGraph(
         title: row.title,
         table: ref,
         ...(reads.length ? { pins: reads } : {}),
-        ...(pin ? { pinned: true as const } : {}),
+        ...(pin
+          ? {
+              pinned: true as const,
+              pinnedVersions: {
+                ...versionDeps,
+                [pin.preparation]: pin.version,
+              },
+            }
+          : {}),
       };
     },
   );
+  // The graphs of every pinned preparation version (#964), in one
+  // workspace-scoped query: what each read directly.
+  const pinnedPairs = new Map<
+    string,
+    { preparation: string; version: number }
+  >();
+  const addPins = (map: Record<string, number> | undefined) => {
+    for (const [preparation, version] of Object.entries(map ?? {}))
+      pinnedPairs.set(`${preparation.toLowerCase()}@${version}`, {
+        preparation: preparation.toLowerCase(),
+        version,
+      });
+  };
+  for (const row of preparationRows) addPins(pins(row.dependencies));
+  for (const row of modelRows) addPins(pins(row.dependencies));
+  for (const widget of tableWidgets) addPins(widget.pinnedVersions);
+  const pairs = [...pinnedPairs.values()];
+  const versionSourceReads = Object.fromEntries(
+    (pairs.length
+      ? await tx
+          .select({
+            preparationId: prepVersion.preparationId,
+            version: prepVersion.version,
+            graph: prepVersion.graph,
+          })
+          .from(prepVersion)
+          .where(
+            and(
+              eq(prepVersion.workspaceId, workspaceId),
+              or(
+                ...pairs.map((pair) =>
+                  and(
+                    eq(prepVersion.preparationId, pair.preparation),
+                    eq(prepVersion.version, pair.version),
+                  ),
+                ),
+              ),
+            ),
+          )
+      : []
+    ).map((row) => {
+      const parsed = preparationGraphSchema.safeParse(row.graph);
+      return [
+        `${row.preparationId.toLowerCase()}@${row.version}`,
+        parsed.success
+          ? parsed.data.nodes.flatMap((node) =>
+              node.type === "source" &&
+              tableBindingRefKind(node.datasetId) === "dataset"
+                ? [node.datasetId.toLowerCase()]
+                : [],
+            )
+          : [],
+      ];
+    }),
+  );
   return {
+    versionSourceReads,
     preparations: preparationRows.map((row) => {
       const graph = preparationGraphSchema.safeParse(row.graph);
+      const published =
+        row.publishedGraph === null
+          ? null
+          : preparationGraphSchema.safeParse(row.publishedGraph);
       return {
         id: row.id,
         name: row.name,
+        sourceReads: [
+          ...new Set(
+            [graph, published].flatMap((parsed) =>
+              parsed?.success
+                ? parsed.data.nodes.flatMap((node) =>
+                    node.type === "source" &&
+                    tableBindingRefKind(node.datasetId) === "dataset"
+                      ? [node.datasetId.toLowerCase()]
+                      : [],
+                  )
+                : [],
+            ),
+          ),
+        ],
         draftReads: graph.success
           ? graph.data.nodes.flatMap((node) =>
               node.type === "source" && node.datasetId.startsWith("prepared:")
@@ -705,6 +939,7 @@ export async function loadImpactGraph(
             )
           : [],
         publishedReads: Object.keys(pins(row.dependencies)),
+        publishedPins: pins(row.dependencies),
       };
     }),
     models: modelRows.flatMap((row) => {

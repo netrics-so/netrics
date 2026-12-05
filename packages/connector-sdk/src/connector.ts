@@ -92,6 +92,14 @@ export interface ConnectorRuntime {
    * call it as `runtime.log?.info(...)` or fall back to your own.
    */
   log?: ConnectorLogger;
+  /**
+   * Optional (SDK 0.2.28, #964): the declared datasets this connection
+   * syncs, set on every call (check, discover, sync, configOptions) of a
+   * connection that turned optional datasets off. Absent: every dataset.
+   * A connector's check and discovery send nothing for a dataset left out,
+   * as its sync does (`readsDataset(runtime, key)`).
+   */
+  datasets?: readonly string[];
 }
 
 export type ConnectorLogLevel = "debug" | "info" | "warn" | "error";
