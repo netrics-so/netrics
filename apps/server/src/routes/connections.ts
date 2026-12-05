@@ -16,6 +16,9 @@ import {
   connectionResourcesResponseSchema,
   connectionResponseSchema,
   connectionRetentionResponseSchema,
+  connectionDatasetImpactQuerySchema,
+  connectionDatasetImpactResponseSchema,
+  connectionDatasetsResponseSchema,
   connectorListResponseSchema,
   createConnectionRequestSchema,
   createConnectionsRequestSchema,
@@ -35,6 +38,7 @@ import {
   signedKeyPairResponseSchema,
   updateConnectionRequestSchema,
   updateConnectionRetentionRequestSchema,
+  updateConnectionDatasetsRequestSchema,
   projectFilterQuerySchema,
 } from "@netrics/contracts";
 import type {
@@ -50,6 +54,7 @@ import {
   SAVED_WIDGET_INVALID,
   savedReviewRequest,
 } from "../dashboards/saved-widget.js";
+import { createConnectionDatasetsService } from "../connections/datasets.js";
 import { createConnectionRetentionService } from "../connections/retention.js";
 import {
   createConnectionService,
@@ -126,6 +131,7 @@ export function registerConnectionRoutes(
   const requireSession = createRequireSession(deps.authService);
   const connections = createConnectionService(deps);
   const retention = createConnectionRetentionService(deps);
+  const datasets = createConnectionDatasetsService(deps);
 
   void app.register(
     (scope, _opts, done) => {
@@ -487,6 +493,114 @@ export function registerConnectionRoutes(
             return;
           }
           return connectionRetentionResponseSchema.parse({ retention: value });
+        },
+      );
+
+      // Which datasets a connection syncs (#964): optional datasets (a
+      // custom API's streams) can be turned off; they are not fetched and
+      // their stored rows stay readable.
+      scope.get(
+        "/workspaces/:workspaceId/connections/:connectionId/datasets",
+        {
+          schema: routeSchema({
+            summary: "List a connection's datasets and which are synced",
+            tags: ["connections"],
+            response: connectionDatasetsResponseSchema,
+            errors: [403, 404],
+          }),
+        },
+        async (request, reply) => {
+          const access = await resolveAccess(deps.db, request, reply);
+          if (!access) return;
+          if (!can(access.role, "connections:view"))
+            return sendError(reply, 403, "forbidden");
+          const params = connectionParamsSchema.safeParse(request.params);
+          if (!params.success)
+            return sendError(reply, 404, "connection_not_found");
+          const value = unwrap(
+            await datasets.get(access, params.data.connectionId),
+            reply,
+          );
+          if (!value) return;
+          return connectionDatasetsResponseSchema.parse({ datasets: value });
+        },
+      );
+
+      scope.put(
+        "/workspaces/:workspaceId/connections/:connectionId/datasets",
+        {
+          schema: routeSchema({
+            summary: "Choose which of a connection's datasets are synced",
+            tags: ["connections"],
+            body: updateConnectionDatasetsRequestSchema,
+            response: connectionDatasetsResponseSchema,
+            errors: [400, 403, 404],
+          }),
+        },
+        async (request, reply) => {
+          const access = await resolveAccess(deps.db, request, reply);
+          if (!access) return;
+          if (!can(access.role, "connections:update"))
+            return sendError(reply, 403, "forbidden");
+          const params = connectionParamsSchema.safeParse(request.params);
+          if (!params.success)
+            return sendError(reply, 404, "connection_not_found");
+          const body = parseBody(
+            updateConnectionDatasetsRequestSchema,
+            request,
+            reply,
+          );
+          if (!body) return;
+          const value = unwrap(
+            await datasets.set(access, params.data.connectionId, body.disabled),
+            reply,
+          );
+          if (!value) return;
+          return connectionDatasetsResponseSchema.parse({ datasets: value });
+        },
+      );
+
+      // What reads datasets before they are turned off (#964): lists what
+      // the caller may open, counts the rest.
+      scope.get(
+        "/workspaces/:workspaceId/connections/:connectionId/datasets/impact",
+        {
+          schema: routeSchema({
+            summary:
+              "What reads a connection's datasets before turning them off",
+            tags: ["connections"],
+            querystring: connectionDatasetImpactQuerySchema,
+            response: connectionDatasetImpactResponseSchema,
+            errors: [400, 403, 404],
+          }),
+        },
+        async (request, reply) => {
+          const access = await resolveAccess(deps.db, request, reply);
+          if (!access) return;
+          if (!can(access.role, "connections:update"))
+            return sendError(reply, 403, "forbidden");
+          const params = connectionParamsSchema.safeParse(request.params);
+          if (!params.success)
+            return sendError(reply, 404, "connection_not_found");
+          const query = connectionDatasetImpactQuerySchema.safeParse(
+            request.query,
+          );
+          if (!query.success) return sendError(reply, 400, "invalid_request");
+          const value = unwrap(
+            await datasets.impact(
+              access,
+              params.data.connectionId,
+              query.data.key,
+              {
+                data: can(access.role, "data:edit"),
+                dashboards: can(access.role, "dashboards:view"),
+                screens: can(access.role, "devices:view"),
+              },
+            ),
+            reply,
+          );
+          if (!value) return;
+          return connectionDatasetImpactResponseSchema.parse(value);
         },
       );
 

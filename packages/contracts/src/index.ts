@@ -1376,6 +1376,11 @@ export const connectionFreshnessStreamSchema = z.object({
   kind: z.enum(["periodic", "continuous"]),
   /** "month" for streams published by calendar month. */
   period: z.enum(["day", "month"]),
+  /**
+   * Every dataset of the stream is turned off on the connection (#964):
+   * it is not synced, so its entries are from before and never late.
+   */
+  off: z.boolean().optional(),
   /** Empty until a succeeded run reports the stream. */
   entries: z.array(connectionFreshnessEntrySchema),
 });
@@ -4503,6 +4508,7 @@ export * from "./data-processing.js";
 export * from "./data-policy.js";
 export * from "./field-format.js";
 export * from "./connection-retention.js";
+export * from "./connection-datasets.js";
 export * from "./custom-api.js";
 export * from "./custom-api-builder.js";
 

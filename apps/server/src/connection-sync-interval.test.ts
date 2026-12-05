@@ -586,6 +586,34 @@ describe("connection sync interval (#962)", () => {
     expectNear((await stored(id)).next_due_at, Date.now() + 30 * MINUTE);
   });
 
+  it("plans no expected publication of a stream turned off (#964 review)", async () => {
+    // Google Play with its earnings turned off: the earnings stream's
+    // stored row is from before and plans nothing.
+    const [row] = await admin<{ id: string }[]>`
+      insert into connections (workspace_id, connector_id, name, config,
+        disabled_datasets)
+      values (${workspaceId}, 'google-play', 'Play', '{}'::jsonb,
+        '{earning_rows}')
+      returning id`;
+    const id = row!.id;
+    const last = Date.now() - 2 * MINUTE;
+    await admin`
+      insert into connection_state (connection_id, workspace_id,
+        last_success_at, next_due_at, poll_interval_seconds)
+      values (${id}, ${workspaceId}, ${new Date(last)},
+        ${new Date(last + 6 * 60 * MINUTE)}, ${6 * 3600})`;
+    await admin`
+      insert into connection_freshness (workspace_id, connection_id, stream,
+        resource, expected_from, next_expected_at, checked_at)
+      values (${workspaceId}, ${id}, 'earnings', '',
+        ${new Date(Date.now() + 20 * MINUTE)},
+        ${new Date(Date.now() + 40 * MINUTE)}, ${new Date(last)})`;
+    const response = await patch(id, { syncIntervalSeconds: 12 * 3600 });
+    expect(response.statusCode, response.body).toBe(200);
+    // 12 hours after the last success, not the earnings' publication.
+    expectNear((await stored(id)).next_due_at, last + 12 * 60 * MINUTE);
+  });
+
   it("audits the interval the state row had under its lock (#962 review)", async () => {
     const id = await createDemo();
     // Another change to 15 minutes commits while this one waits.

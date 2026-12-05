@@ -518,6 +518,14 @@ export const connections = pgTable(
     // definition). The effective value is denormalized onto
     // connection_state.poll_interval_seconds, which the scheduler reads.
     syncIntervalSeconds: integer("sync_interval_seconds"),
+    // Datasets of the connector a person turned off for this connection
+    // (#964), by dataset key (a custom API's stream key). Only datasets
+    // the manifest declares optional count; a sync does not fetch them,
+    // and their stored rows stay readable. Empty: every dataset is synced.
+    disabledDatasets: text("disabled_datasets")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     // 'draft': a custom API builder's test connection (milestone 13, #806):
     // never scheduled, hidden from every connection path, no pin, deleted by
     // prune_draft_connections 24 hours after it was last touched.
@@ -680,6 +688,14 @@ export const connectionState = pgTable(
     backfillRequestCount: integer("backfill_request_count")
       .notNull()
       .default(0),
+    // Datasets turned on again (#964) whose missed history a backfill has
+    // not read yet: queued for after the next incremental run whether or
+    // not rows are stored (an empty dataset, or rows retention removed),
+    // cleared once a succeeded backfill records the dataset.
+    datasetCatchUp: text("dataset_catch_up")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     // Where the connection's read history starts (#378): the start of the
     // window the last backfill read completely, set when a backfill
     // succeeds and cleared when one fails. Null: no complete history is

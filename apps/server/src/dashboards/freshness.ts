@@ -1,8 +1,10 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { DeviceStatusStream, WidgetFreshness } from "@netrics/contracts";
-import type {
-  ConnectorManifest,
-  FreshnessStream,
+import {
+  datasetSelection,
+  freshnessStreamOff,
+  type ConnectorManifest,
+  type FreshnessStream,
 } from "@netrics/connector-sdk";
 import {
   resolveDataPolicy,
@@ -82,6 +84,8 @@ interface LoadedConnection {
   manifest: ConnectorManifest;
   streams: readonly FreshnessStream[];
   selected: readonly string[] | undefined;
+  /** Datasets turned off on the connection (#964). */
+  off: ReadonlySet<string>;
   nextDueAt: Date | null;
   rows: { row: ConnectionFreshnessRow; stream: FreshnessStream }[];
 }
@@ -141,6 +145,7 @@ export function createFreshnessReader(
         id: schema.connections.id,
         connectorId: schema.connections.connectorId,
         config: schema.connections.config,
+        disabledDatasets: schema.connections.disabledDatasets,
         nextDueAt: schema.connectionState.nextDueAt,
       })
       .from(schema.connections)
@@ -178,7 +183,12 @@ export function createFreshnessReader(
         ),
       );
     for (const { connection, manifest } of withStreams) {
-      const streams = manifest.freshnessStreams ?? [];
+      // A stream nothing of which is synced (#964) is not one the widget
+      // waits for: its rows are from before it was turned off.
+      const { off } = datasetSelection(manifest, connection.disabledDatasets);
+      const streams = (manifest.freshnessStreams ?? []).filter(
+        (stream) => !freshnessStreamOff(stream, off),
+      );
       const selected = selectedResourcesOf(
         connection.config as Record<string, unknown>,
         manifest,
@@ -187,6 +197,7 @@ export function createFreshnessReader(
         manifest,
         streams,
         selected,
+        off: new Set(off),
         nextDueAt: connection.nextDueAt,
         rows: relevantFreshnessRows(
           rows.filter((row) => row.connectionId === connection.id),
@@ -222,6 +233,12 @@ export function createFreshnessReader(
       for (const dependency of dependencies) {
         const connection = loaded.get(dependency.connectionId);
         if (!connection) continue;
+        // A dataset turned off is not synced (#964): it is never late.
+        if (
+          "datasetKey" in dependency &&
+          connection.off.has(dependency.datasetKey)
+        )
+          continue;
         const stream = connection.streams.find((stream) =>
           "metricKey" in dependency
             ? stream.metrics?.includes(dependency.metricKey)

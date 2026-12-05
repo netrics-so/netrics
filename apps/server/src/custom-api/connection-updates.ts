@@ -329,6 +329,27 @@ interface Loaded {
   to: CustomApiDefinition;
 }
 
+/** The streams turned off (#964) that a definition version still has. */
+function keptStreamsOff(
+  to: Pick<CustomApiDefinition, "streams">,
+  disabled: readonly string[],
+): string[] {
+  const keys = to.streams.map((stream) => stream.key);
+  return disabled.filter((key) => keys.includes(key));
+}
+
+/** Every stream of the version would be off: the update is refused. */
+function everyStreamOff(
+  to: Pick<CustomApiDefinition, "streams">,
+  disabled: readonly string[],
+): boolean {
+  const kept = keptStreamsOff(to, disabled);
+  return (
+    to.streams.length > 0 &&
+    to.streams.every((stream) => kept.includes(stream.key))
+  );
+}
+
 export function createCustomApiConnectionUpdateService(deps: {
   db: Database;
   registry: ConnectorRegistry;
@@ -598,6 +619,12 @@ export function createCustomApiConnectionUpdateService(deps: {
         );
         if (!pre.ok) return pre;
         const { existing, current, environmentId, config, sealed } = pre.value;
+        // The target selection first (#964): a version all of whose
+        // streams are off is refused before any request is sent.
+        if (everyStreamOff(pre.value.to, existing.row.disabledDatasets))
+          return fail(409, "custom_api_update_every_stream_off", {
+            plan: planOf(pre.value),
+          });
         if (sealed) {
           const resolved = connectorFor(deps.registry, {
             row: existing.row,
@@ -624,6 +651,8 @@ export function createCustomApiConnectionUpdateService(deps: {
                 ? { executeOptions: deps.executeOptions }
                 : {}),
               privateHosts: deps.privateHosts,
+              // Against the new version: streams it lacks are not off.
+              disabledDatasets: existing.row.disabledDatasets,
             },
           );
           if (!check.ok) return fail(400, check.error);
@@ -671,6 +700,18 @@ export function createCustomApiConnectionUpdateService(deps: {
             return fail(409, "custom_api_update_stale", {
               plan: planOf(decided.value),
             });
+          // The streams turned off (#964), against the new version under
+          // this row lock: a stream it no longer has is dropped from the
+          // choice, and a version whose every stream would be off is
+          // refused (turn one on first), so a connection always syncs one.
+          const disabledDatasets = keptStreamsOff(
+            to,
+            existing.row.disabledDatasets,
+          );
+          if (everyStreamOff(to, existing.row.disabledDatasets))
+            return fail(409, "custom_api_update_every_stream_off", {
+              plan: planOf(decided.value),
+            });
 
           // A dropped OAuth grant (or one the new method no longer uses)
           // goes; its refresh token is revoked at the hosts it was entered
@@ -697,6 +738,7 @@ export function createCustomApiConnectionUpdateService(deps: {
               customApiDefinitionVersionId: current.version.id,
               customApiEnvironmentId: environmentId,
               config,
+              disabledDatasets,
               ...(sealed !== undefined
                 ? {
                     credentialsEncrypted: sealed

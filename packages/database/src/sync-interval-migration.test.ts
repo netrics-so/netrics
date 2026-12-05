@@ -104,12 +104,21 @@ it("keeps connections and their schedule, and a custom API's own interval", asyn
     await owner`select * from connection_state order by connection_id`;
   await test.migrate();
   const after = await owner`select * from connections order by id`;
-  expect(after.map(({ sync_interval_seconds: _s, ...row }) => row)).toEqual(
-    before,
-  );
+  // disabled_datasets: added by a later migration (#964).
   expect(
-    await owner`select * from connection_state order by connection_id`,
-  ).toEqual(state);
+    after.map(
+      ({ sync_interval_seconds: _s, disabled_datasets: _d, ...row }) => row,
+    ),
+  ).toEqual(before);
+  // dataset_catch_up: added by a later migration (#964).
+  const stateAfter =
+    await owner`select * from connection_state order by connection_id`;
+  expect(stateAfter.map(({ dataset_catch_up: _c, ...row }) => row)).toEqual(
+    state,
+  );
+  expect(stateAfter.every((row) => row.dataset_catch_up.length === 0)).toBe(
+    true,
+  );
   const chosen = Object.fromEntries(
     after.map((row) => [row.id as string, row.sync_interval_seconds]),
   );

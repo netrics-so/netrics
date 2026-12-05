@@ -301,6 +301,13 @@ import Testing
         #expect(
             try viewerData(warnings: 0, codes: ["source_history_incomplete"]).viewerWarnings(rows: [], language: .de)
                 == ["Verlauf unvollständig. Frühere Tage können fehlen."])
+        // A source turned off on its connection (#964): its own line.
+        let off = try viewerData(warnings: 1, codes: ["data_source_not_synced"])
+        #expect(
+            off.viewerWarnings(rows: [], language: .en) == ["Not synced. Showing earlier data.", "1 data warning"])
+        #expect(
+            try viewerData(warnings: 0, codes: ["data_source_not_synced"]).viewerWarnings(rows: [], language: .de)
+                == ["Nicht synchronisiert. Zeigt frühere Daten."])
         let partial = try viewerData(warnings: 0, partial: true)
         #expect(
             partial.viewerWarnings(rows: partial.result?.rows ?? [], language: .en) == ["Some source data is missing."])

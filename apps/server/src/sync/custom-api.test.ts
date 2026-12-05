@@ -253,6 +253,33 @@ afterAll(async () => {
 });
 
 describe("custom-api on the sync engine", () => {
+  it("never asks a stream turned off, not even in the credential check (#964)", async () => {
+    // The first stream's endpoint refuses the account (403); it is off.
+    const pages = definition("pages");
+    const stats = definition("stats").streams[0]!;
+    const document: CustomApiDefinition = {
+      ...pages,
+      streams: [
+        {
+          ...pages.streams[0]!,
+          request: { ...pages.streams[0]!.request, path: "/edge/403" },
+        },
+        stats,
+      ],
+    };
+    const connectionId = await connect(document, null);
+    await owner`update connections set disabled_datasets = '{items}'
+      where id = ${connectionId}`;
+    fixture.reset();
+    expect(await run("connection.backfill", connectionId)).toBeUndefined();
+    expect(await lastRun(connectionId)).toMatchObject({ status: "succeeded" });
+    expect(await authState(connectionId)).toBe("ok");
+    expect(fixture.requests.map((request) => request.path)).not.toContain(
+      "/edge/403",
+    );
+    expect(fixture.requests.map((request) => request.path)).toContain("/stats");
+  });
+
   it("backfills a page-number stream into its dataset with the pinned dataset version", async () => {
     const connectionId = await connect(definition("pages"), null, { items: 3 });
     expect(await run("connection.backfill", connectionId)).toBeUndefined();

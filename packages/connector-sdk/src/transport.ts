@@ -79,6 +79,18 @@ export const syncRequestSchema = z
      */
     previousCursor: z.string().min(1).optional(),
     resources: z.array(z.string().min(1)).optional(),
+    /**
+     * Optional (SDK 0.2.28, #964): the declared datasets this run reads,
+     * set when the connection turned off some of the manifest's
+     * `optionalDatasets`. Absent: every declared dataset. The connector
+     * fetches nothing for a dataset left out and returns no pages,
+     * `receivedDatasets` or freshness entries for it; the host drops any
+     * it returns. Every required dataset is always named.
+     */
+    datasets: z
+      .array(z.string().min(1).max(200))
+      .max(DATASET_LIMITS.datasets)
+      .optional(),
   })
   .refine((request) => request.from < request.to, {
     message: "from must be before to",

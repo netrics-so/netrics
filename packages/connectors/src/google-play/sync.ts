@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 
 import {
   DATASET_LIMITS,
+  readsDataset,
   type ConnectorDatasetStaging,
   type ConnectorRuntime,
   type DatasetPage,
@@ -292,8 +293,11 @@ const FILES: Record<Task["kind"], RegExp> = {
 
 export async function reportCatalog(
   client: PlayReportsClient,
+  /** Report kinds the run reads (#964): the others are not listed. */
+  reads: (kind: Task["kind"]) => boolean = () => true,
 ): Promise<Catalog> {
-  const read = async (prefix: string) => {
+  const read = async (prefix: string, kind: Task["kind"]) => {
+    if (!reads(kind)) return { objects: [], permission: true };
     try {
       return { objects: await client.list(prefix), permission: true };
     } catch (error) {
@@ -303,9 +307,9 @@ export async function reportCatalog(
     }
   };
   const [installs, earnings, ratings] = await Promise.all([
-    read("stats/installs/"),
-    read("earnings/"),
-    read("stats/ratings/"),
+    read("stats/installs/", "installs"),
+    read("earnings/", "earnings"),
+    read("stats/ratings/", "ratings"),
   ]);
   return {
     installs: installs.objects,
@@ -328,7 +332,12 @@ export function reportedPackages(objects: ReportObject[]): string[] {
   ].sort();
 }
 
-function tasksFor(state: State, apps: string[], catalog: Catalog): Task[] {
+function tasksFor(
+  state: State,
+  apps: string[],
+  catalog: Catalog,
+  reads: (kind: Task["kind"]) => boolean = () => true,
+): Task[] {
   const months = new Set<string>();
   const current = monthOf(state.to),
     previous = priorMonth(current),
@@ -381,7 +390,9 @@ function tasksFor(state: State, apps: string[], catalog: Catalog): Task[] {
         appId,
       });
   }
-  return tasks.sort((a, b) => a.key.localeCompare(b.key));
+  return tasks
+    .filter((task) => reads(task.kind))
+    .sort((a, b) => a.key.localeCompare(b.key));
 }
 
 interface Frame {
@@ -863,6 +874,39 @@ export async function syncPlayReports(
   if (apps.length === 0)
     return { observations: [], nextCursor: finished(state.to), done: true };
   const capturedAt = new Date(options.now).toISOString();
+  // Datasets a connection turned off (#964): their reports and the store
+  // listing are not read at all.
+  const reportDataset = {
+    installs: installDataset.key,
+    earnings: earningsDataset.key,
+    ratings: ratingReportDataset.key,
+  } as const;
+  const readsKind = (kind: Task["kind"]) =>
+    readsDataset(request, reportDataset[kind]);
+  if (
+    state.phase === "ratings" &&
+    !readsDataset(request, listingRatingDataset.key)
+  )
+    state = {
+      ...state,
+      phase: "reports",
+      fresh: { ...state.fresh, listing: false },
+    };
+  if (state.task && !readsKind(state.task.kind))
+    // A run resumed in a report turned off since: on to the next task.
+    state = {
+      ...state,
+      offset: 0,
+      previous: null,
+      refresh: randomUUID(),
+      digest: null,
+      task: undefined,
+      app: undefined,
+      roster: undefined,
+      stageId: undefined,
+      source: undefined,
+      afterTask: state.task.key,
+    };
   if (state.phase === "ratings") {
     const ratingAfter = state.ratingAfter;
     const remaining = apps.filter(
@@ -910,11 +954,11 @@ export async function syncPlayReports(
       done: false,
     };
   }
-  const catalog = await reportCatalog(options.client);
+  const catalog = await reportCatalog(options.client, readsKind);
   const afterTask = state.afterTask;
   const task =
     state.task ??
-    tasksFor(state, apps, catalog).find(
+    tasksFor(state, apps, catalog, readsKind).find(
       (task) =>
         afterTask === undefined || task.key.localeCompare(afterTask) > 0,
     );
@@ -931,7 +975,7 @@ export async function syncPlayReports(
       // without any would otherwise stay pending forever: declared received,
       // the host stores it as empty while it has no rows and never replaces
       // stored rows (#666). Install and earnings reports are not declared.
-      receivedDatasets: [ratingReportDataset.key],
+      receivedDatasets: readsKind("ratings") ? [ratingReportDataset.key] : [],
       done: true,
     };
   }

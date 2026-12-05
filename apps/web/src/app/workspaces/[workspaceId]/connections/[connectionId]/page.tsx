@@ -18,6 +18,7 @@ import { AppStoreAnalyticsPanel } from "./app-store-analytics-panel";
 import { AppStoreReviewsPanel } from "./app-store-reviews-panel";
 import { AddAdAccountPanel } from "./add-ad-account-panel";
 import { SignedKeyPanel } from "./signed-key-panel";
+import { DatasetSettings } from "./dataset-settings";
 import { RetentionSettings } from "./retention-settings";
 import { SyncIntervalSettings } from "./sync-interval-settings";
 import { ConnectionProject } from "./connection-project";
@@ -33,6 +34,7 @@ import { CustomApiConnectionRequests } from "@/components/custom-api/connection-
 import { CustomApiUpdateBanner } from "@/components/custom-api/connection-update-review";
 import {
   getConnection,
+  getConnectionDatasets,
   getConnectionRetention,
   getCustomApiDefinitionVersion,
   getWorkspace,
@@ -91,6 +93,7 @@ export default async function ConnectionDetailPage({
   const ads = await getT("connections.appleAds");
   const health = await getT("health");
   const retentionT = await getT("connections.retention");
+  const datasetsT = await getT("connections.datasets");
   const syncIntervalT = await getT("connections.syncInterval");
   const historyT = await getT("connections.history");
   const loginT = await getT("customApi.connectionLogin");
@@ -119,6 +122,7 @@ export default async function ConnectionDetailPage({
     { metrics },
     retentionResult,
     { projects },
+    datasetsResult,
   ] = await Promise.all([
     listConnectors(forwarded),
     canReadData
@@ -135,7 +139,13 @@ export default async function ConnectionDetailPage({
     listWorkspaceMetrics(forwarded, workspaceId),
     getConnectionRetention(forwarded, workspaceId, connectionId),
     listProjects(forwarded, workspaceId),
+    getConnectionDatasets(forwarded, workspaceId, connectionId),
   ]);
+  // Which datasets it syncs (#964), for connectors with optional ones.
+  const datasetChoice =
+    datasetsResult?.datasets.some((dataset) => dataset.optional) === true
+      ? datasetsResult.datasets
+      : null;
   // Dataset retention (#492), for connectors that collect data tables.
   const retention =
     retentionResult && retentionResult.retention.datasets.length > 0
@@ -747,6 +757,19 @@ export default async function ConnectionDetailPage({
             workspaceId={workspaceId}
             connectionId={connection.id}
             syncInterval={connection.syncInterval}
+          />
+        </div>
+      ) : null}
+
+      {datasetChoice && !connection.setupPending ? (
+        <div className="card" id="datasets">
+          <h2>{datasetsT(customApi ? "titleStreams" : "title")}</h2>
+          <DatasetSettings
+            workspaceId={workspaceId}
+            connectionId={connection.id}
+            datasets={datasetChoice}
+            canUpdate={canUpdate}
+            streams={customApi !== null}
           />
         </div>
       ) : null}

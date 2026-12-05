@@ -146,6 +146,11 @@ import {
   type ConnectionRetentionResponse,
   updateConnectionRetentionRequestSchema,
   type UpdateConnectionRetentionRequest,
+  connectionDatasetImpactResponseSchema,
+  type ConnectionDatasetImpact,
+  connectionDatasetsResponseSchema,
+  type ConnectionDatasetsResponse,
+  updateConnectionDatasetsRequestSchema,
   connectorListResponseSchema,
   connectionsResponseSchema,
   createConnectionRequestSchema,
@@ -660,6 +665,22 @@ export async function getConnectionRetention(
   return parseResponse(connectionRetentionResponseSchema, response);
 }
 
+/** Which of a connection's datasets are synced (#964); null when hidden. */
+export async function getConnectionDatasets(
+  forwarded: Headers,
+  workspaceId: string,
+  connectionId: string,
+): Promise<ConnectionDatasetsResponse | null> {
+  const response = await apiFetch(
+    `/v1/workspaces/${workspaceId}/connections/${connectionId}/datasets`,
+    { headers: forwarded },
+  );
+  if (response.status === 404 || response.status === 403) {
+    return null;
+  }
+  return parseResponse(connectionDatasetsResponseSchema, response);
+}
+
 export function listObservations(
   forwarded: Headers,
   workspaceId: string,
@@ -1086,6 +1107,34 @@ export function updateConnection(
     "PATCH",
     `/v1/workspaces/${workspaceId}/connections/${connectionId}`,
     updateConnectionRequestSchema.parse(input),
+  );
+}
+
+/** Chooses the datasets a connection does not sync (#964). */
+export function updateConnectionDatasets(
+  workspaceId: string,
+  connectionId: string,
+  disabled: string[],
+): Promise<ConnectionDatasetsResponse> {
+  return browserSend(
+    connectionDatasetsResponseSchema,
+    "PUT",
+    `/v1/workspaces/${workspaceId}/connections/${connectionId}/datasets`,
+    updateConnectionDatasetsRequestSchema.parse({ disabled }),
+  );
+}
+
+/** What reads datasets of a connection, before they are turned off (#964). */
+export function connectionDatasetImpact(
+  workspaceId: string,
+  connectionId: string,
+  keys: string[],
+): Promise<ConnectionDatasetImpact> {
+  const query = new URLSearchParams(keys.map((key) => ["key", key]));
+  return browserSend(
+    connectionDatasetImpactResponseSchema,
+    "GET",
+    `/v1/workspaces/${workspaceId}/connections/${connectionId}/datasets/impact?${query}`,
   );
 }
 

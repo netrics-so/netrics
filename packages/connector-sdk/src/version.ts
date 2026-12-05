@@ -51,7 +51,11 @@ import { satisfiesRange } from "./semver.js";
 // place of the initials tile (#965).
 // 0.2.27: the optional dataset field member format, how widgets show a
 // numeric field (presentation only, ADR 0032 §8, #959).
-export const SDK_VERSION = "0.2.27";
+// 0.2.28: the optional manifest field optionalDatasets, the optional
+// SyncRequest.datasets and ConnectorRuntime.datasets: a connection may
+// turn off optional datasets; a run then reads only the datasets the
+// request names, and check and discover see them on the runtime (#964).
+export const SDK_VERSION = "0.2.28";
 
 /**
  * Validates a manifest against the contract schema and verifies that its

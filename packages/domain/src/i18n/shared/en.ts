@@ -252,6 +252,8 @@ export const sharedEn = {
         "The API denied access (HTTP 403). Check that these credentials may read the endpoints of this custom API.",
       hostChanged:
         "This connection's credentials were entered for another API host. Enter them again for the connection's environment.",
+      everyStreamOff:
+        "Every stream of this custom API is turned off on the connection. Turn one on to check its login.",
       notJson:
         "The API did not answer with JSON. Check the base URL and the request path.",
       recordsNotList:

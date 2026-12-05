@@ -678,6 +678,34 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       belowMinimum:
         "Das für diese Verbindung gewählte Intervall ({chosen}) ist kürzer, als ihr Connector jetzt erlaubt. Sie synchronisiert stattdessen alle {min}.",
     },
+    datasets: {
+      title: "Synchronisierte Daten",
+      titleStreams: "Synchronisierte Streams",
+      intro:
+        "Wähle, welche Datentabellen dieser Verbindung netrics abruft. Eine ausgeschaltete Tabelle wird nicht mehr abgerufen; bereits gespeicherte Daten bleiben lesbar, und Widgets darauf zeigen, dass sie nicht synchronisiert wird. Wieder eingeschaltet, wird der fehlende Verlauf nach der nächsten Synchronisierung nachgeladen.",
+      introStreams:
+        "Wähle, welche Streams der eigenen API diese Verbindung abruft. Ein ausgeschalteter Stream wird nicht mehr abgefragt; bereits gespeicherte Daten bleiben lesbar, und Widgets darauf zeigen, dass er nicht synchronisiert wird. Ein Stream bleibt immer eingeschaltet.",
+      listLabel: "Datentabellen",
+      required: "Wird immer synchronisiert",
+      synced: "Wird synchronisiert",
+      lastStream: "Wird synchronisiert (ein Stream bleibt eingeschaltet)",
+      off: "Nicht synchronisiert (ausgeschaltet)",
+      offWithData:
+        "Nicht synchronisiert (ausgeschaltet). Gespeicherte Daten bleiben lesbar.",
+      readOnly:
+        "Nur Mitglieder, die Verbindungen bearbeiten dürfen, können das ändern.",
+      turnedOff: "{name} wird nicht mehr synchronisiert.",
+      turnedOn:
+        "{name} wird wieder synchronisiert. Der fehlende Verlauf wird nach der nächsten Synchronisierung nachgeladen.",
+      confirmTitle: "{name} ausschalten?",
+      confirmText:
+        "netrics ruft sie nicht mehr ab. Bereits gespeicherte Daten bleiben lesbar, und die Aufbereitungen, Modelle und Widgets unten, die sie lesen, zeigen, dass sie nicht synchronisiert wird.",
+      impactLoading: "Prüfe, was sie liest …",
+      impactFailed:
+        "Konnte nicht prüfen, was sie liest. Du kannst sie trotzdem ausschalten.",
+      confirm: "Ausschalten",
+      cancel: "Abbrechen",
+    },
     retention: {
       title: "Datenaufbewahrung",
       setupTitle: "Datenaufbewahrung",

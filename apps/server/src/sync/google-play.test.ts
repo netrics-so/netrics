@@ -33,6 +33,7 @@ import {
 } from "../../../../packages/connectors/src/google-play/api.js";
 import { createCredentialKeyring } from "../credentials.js";
 import { createDataService, type DataActor } from "../data/service.js";
+import { createConnectionService } from "../connections/service.js";
 import { createJobHandlers } from "../jobs/handlers.js";
 import { OAuthProviders } from "../oauth/config.js";
 import {
@@ -71,6 +72,7 @@ let actor: DataActor,
   ratingModelId: string;
 let clockMs = TEST_NOW;
 let service: ReturnType<typeof createDataService>;
+let connections: ReturnType<typeof createConnectionService>;
 const logs: string[] = [],
   credentialFields: string[][] = [];
 const ACCOUNT_SUB = "google-play-engine-account";
@@ -230,6 +232,21 @@ beforeAll(async () => {
   const logger = capturingLogger(logs);
   const lookup: LookupFunction = (_hostname, _options, callback) =>
     callback(null, [{ address: "127.0.0.1", family: 4 }]);
+  const oauthTokens = createOAuthTokenService({
+    db: appDb,
+    credentialKeyring: KEYRING,
+    providers,
+    logger,
+    egress: TEST_PROVIDER_EGRESS,
+  });
+  connections = createConnectionService({
+    db: appDb,
+    registry,
+    credentialKeyring: KEYRING,
+    oauthProviders: providers,
+    oauthTokens,
+    executeOptions: { egress: { ...TEST_PROVIDER_EGRESS, lookup } },
+  });
   worker = createWorker({
     appDb,
     schedulerDb,
@@ -238,13 +255,7 @@ beforeAll(async () => {
       credentialKeyring: KEYRING,
       dataPolicy: { ...DEFAULT_DATA_POLICY, syncPagesPerRun: 2 },
       now: () => new Date(clockMs),
-      oauthTokens: createOAuthTokenService({
-        db: appDb,
-        credentialKeyring: KEYRING,
-        providers,
-        logger,
-        egress: TEST_PROVIDER_EGRESS,
-      }),
+      oauthTokens,
       executeOptions: { egress: { ...TEST_PROVIDER_EGRESS, lookup } },
     }),
     pollMs: 25,
@@ -627,6 +638,80 @@ describe("Google Play through OAuth, worker, datasets and models", () => {
       ]);
     } finally {
       fake.privateStatus.delete("stats/ratings/");
+    }
+  });
+  it("sends nothing for reports turned off: not in the check, the sync or discovery (#964)", async () => {
+    await withWorkspace(appDb, { workspaceId: actor.workspaceId }, (tx) =>
+      tx
+        .update(schema.connections)
+        .set({
+          disabledDatasets: ["earning_rows", "rating_rows", "store_ratings"],
+        })
+        .where(eq(schema.connections.id, connectionId)),
+    );
+    fake.calls.length = 0;
+    // A day later: the run also discovers the apps again.
+    clockMs += 25 * 60 * 60 * 1000;
+    try {
+      expect(await runJob("connection.sync")).toMatchObject({
+        status: "succeeded",
+      });
+      const urls = fake.calls.map((call) =>
+        decodeURIComponent(call.url.toString()),
+      );
+      expect(urls.some((url) => url.includes("stats/installs/"))).toBe(true);
+      expect(
+        urls.filter(
+          (url) =>
+            url.includes("earnings/") ||
+            url.includes("stats/ratings/") ||
+            url.includes("play.google.com"),
+        ),
+      ).toEqual([]);
+    } finally {
+      await withWorkspace(appDb, { workspaceId: actor.workspaceId }, (tx) =>
+        tx
+          .update(schema.connections)
+          .set({ disabledDatasets: [] })
+          .where(eq(schema.connections.id, connectionId)),
+      );
+    }
+  });
+  it("checks a changed config without the reports turned off (#964 review)", async () => {
+    const config = {
+      reportBucket: TEST_BUCKET,
+      ratingStorefront: "DE",
+      ratingLanguage: "de",
+      resourceSelection: [ALPHA, BETA],
+    };
+    await withWorkspace(appDb, { workspaceId: actor.workspaceId }, (tx) =>
+      tx
+        .update(schema.connections)
+        .set({ disabledDatasets: ["earning_rows"] })
+        .where(eq(schema.connections.id, connectionId)),
+    );
+    fake.calls.length = 0;
+    try {
+      const updated = await connections.update(actor, connectionId, {
+        config: {
+          reportBucket: TEST_BUCKET,
+          ratingStorefront: "AT",
+          ratingLanguage: "de",
+        },
+      });
+      expect(updated.ok, JSON.stringify(updated)).toBe(true);
+      const urls = fake.calls.map((call) =>
+        decodeURIComponent(call.url.toString()),
+      );
+      expect(urls.some((url) => url.includes("stats/installs/"))).toBe(true);
+      expect(urls.filter((url) => url.includes("earnings/"))).toEqual([]);
+    } finally {
+      await withWorkspace(appDb, { workspaceId: actor.workspaceId }, (tx) =>
+        tx
+          .update(schema.connections)
+          .set({ disabledDatasets: [], config })
+          .where(eq(schema.connections.id, connectionId)),
+      );
     }
   });
   it("pauses revoked authorization without deleting retained history or logging credentials", async () => {

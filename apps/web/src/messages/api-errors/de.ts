@@ -200,6 +200,15 @@ export const apiErrorsDe: Catalog<typeof apiErrorsEn> = {
     custom_api_version_not_found: "Diese Version gibt es nicht.",
     custom_api_update_stale:
       "Die Verbindung wurde inzwischen geändert. Sieh dir die Aktualisierung noch einmal an.",
+    custom_api_update_every_stream_off:
+      "Alle Streams dieser Version sind in der Verbindung ausgeschaltet. Schalte zuerst einen davon ein.",
+    // Welche Datentabellen eine Verbindung synchronisiert (#964).
+    connection_dataset_unknown:
+      "Diese Verbindung hat keine solche Datentabelle.",
+    connection_dataset_required:
+      "Diese Datentabelle wird immer synchronisiert.",
+    connection_datasets_empty:
+      "Mindestens eine Datentabelle bleibt eingeschaltet, sonst würde die Verbindung nichts synchronisieren.",
     custom_api_update_blocked: "Kläre zuerst, was die Aktualisierung braucht.",
     custom_api_update_none: "Diese Verbindung nutzt schon die neueste Version.",
     custom_api_import_invalid:

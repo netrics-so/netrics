@@ -113,6 +113,19 @@ presentation source, **not a documented API**: an incomplete listing is recorded
 as such; a site change, blocking response or failed lookup records nothing, so a
 snapshot collected earlier the same day is kept.
 
+## Optional datasets
+
+On the connection's page, **Synced data** can turn off `earning_rows` (the
+earnings reports), `rating_rows` (the Play Console rating reports) and
+`store_ratings` (the public store listing). A sync then neither lists nor
+reads those report files, and does not ask the Play Store for the
+listing; `report_status` names only the reports it read. `install_rows`
+and `report_status` are always read. The connection check does not probe
+the earnings reports while they are off, and judges access by the install
+reports alone; discovery lists install reports only. Stored rows of a dataset turned off stay readable; preparations, models
+and widgets that use it say it is not synced. Turning it on again reads
+its history once more with a backfill.
+
 ## Refresh, correction and retention
 
 The default first import requests one year. An optional earliest date can

@@ -4,6 +4,9 @@ import {
   configuredHostsOf,
   configuredUrlsFollowSameHostOnly,
   credentialHostsMatch,
+  freshnessStreamOff,
+  isOptionalDataset,
+  readsDataset,
   validateDatasetPage,
   withoutCredentialHosts,
 } from "@netrics/connector-sdk";
@@ -54,6 +57,11 @@ import {
 const CUSTOM_API_CALL_OPTIONS: unique symbol = Symbol("customApiCallOptions");
 
 export interface ExecuteOptions {
+  /**
+   * The datasets the connection syncs (SDK 0.2.28, #964), handed to the
+   * connector as `runtime.datasets` on every call; absent: every one.
+   */
+  datasets?: readonly string[];
   /** Host-owned, already connection-scoped durable dataset staging. */
   datasetStaging?: (signal: AbortSignal) => ConnectorDatasetStaging;
   timeoutMs?: number;
@@ -258,6 +266,7 @@ async function withRuntime<T>(
     ...(options.datasetStaging
       ? { datasetStaging: options.datasetStaging(controller.signal) }
       : {}),
+    ...(options.datasets ? { datasets: [...options.datasets] } : {}),
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
@@ -371,6 +380,75 @@ export function assertContextIsPlain(context: ConnectionContext): void {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * A request's dataset list (SDK 0.2.28, #964) names declared datasets
+ * only, and every required one: the host leaves out optional datasets a
+ * connection turned off, nothing else.
+ */
+function datasetRequestProblem(
+  manifest: ConnectorManifest,
+  request: SyncRequest,
+): string | null {
+  if (request.datasets === undefined) return null;
+  const declared = new Set((manifest.datasets ?? []).map((d) => d.key));
+  const named = new Set(request.datasets);
+  for (const key of named)
+    if (!declared.has(key)) return `names undeclared dataset "${key}"`;
+  for (const key of declared)
+    if (!named.has(key) && !isOptionalDataset(manifest, key))
+      return `leaves out required dataset "${key}"`;
+  return null;
+}
+
+/**
+ * Drops what a result returns for datasets the request left out (SDK
+ * 0.2.28, #964): their pages, received marks, and the freshness of
+ * streams nothing of which was read. A connection's datasets turned off
+ * are never written, whatever a connector returns.
+ */
+function withoutUnreadDatasets(
+  manifest: ConnectorManifest,
+  request: SyncRequest,
+  result: SyncResult,
+): SyncResult {
+  if (request.datasets === undefined) return result;
+  const off = new Set(
+    (manifest.datasets ?? [])
+      .map((dataset) => dataset.key)
+      .filter((key) => !readsDataset(request, key)),
+  );
+  if (off.size === 0) return result;
+  const offStreams = new Set(
+    (manifest.freshnessStreams ?? [])
+      .filter((stream) => freshnessStreamOff(stream, off))
+      .map((stream) => stream.key),
+  );
+  return {
+    ...result,
+    ...(result.datasetPages
+      ? {
+          datasetPages: result.datasetPages.filter(
+            (page) => !off.has(page.datasetKey),
+          ),
+        }
+      : {}),
+    ...(result.receivedDatasets
+      ? {
+          receivedDatasets: result.receivedDatasets.filter(
+            (key) => !off.has(key),
+          ),
+        }
+      : {}),
+    ...(result.freshness
+      ? {
+          freshness: result.freshness.filter(
+            (entry) => !offStreams.has(entry.stream),
+          ),
+        }
+      : {}),
+  };
+}
+
 function validateSyncResult(
   manifest: ConnectorManifest,
   request: SyncRequest,
@@ -382,7 +460,7 @@ function validateSyncResult(
       `connector "${manifest.id}" returned an invalid sync result: ${formatIssues(parsed.error.issues)}`,
     );
   }
-  const result = parsed.data;
+  const result = withoutUnreadDatasets(manifest, request, parsed.data);
   if (result.done && result.datasetPages?.some((page) => !page.complete))
     throw new ContractViolationError(
       "Final sync page contains an incomplete dataset refresh",
@@ -519,6 +597,12 @@ export async function executeSync(
       `invalid sync request: ${formatIssues(parsedRequest.error.issues)}`,
     );
   }
+  const datasetProblem = datasetRequestProblem(
+    connector.manifest,
+    parsedRequest.data,
+  );
+  if (datasetProblem)
+    throw new ContractViolationError(`invalid sync request: ${datasetProblem}`);
   assertContextIsPlain(context);
   context = boundContext(connector, context);
   let raw: unknown;

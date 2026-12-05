@@ -192,6 +192,13 @@ export const apiErrorsEn = {
     custom_api_version_not_found: "This version doesn't exist.",
     custom_api_update_stale:
       "The connection changed meanwhile. Review the update again.",
+    custom_api_update_every_stream_off:
+      "Every stream of this version is turned off on the connection. Turn one of them on first.",
+    // Which datasets a connection syncs (#964).
+    connection_dataset_unknown: "This connection has no such data table.",
+    connection_dataset_required: "This data table is always synced.",
+    connection_datasets_empty:
+      "At least one data table stays on, or the connection would sync nothing.",
     custom_api_update_blocked: "Resolve what the update needs first.",
     custom_api_update_none: "This connection already uses the newest version.",
     custom_api_import_invalid:

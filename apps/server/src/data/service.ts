@@ -21,6 +21,7 @@ import {
   preparationGraphSchema,
   semanticModelDefinitionSchema,
   SOURCE_HISTORY_INCOMPLETE_WARNING,
+  SOURCE_NOT_SYNCED_WARNING,
   type DataImpact,
   type DataImpactTarget,
   type DataUsers,
@@ -331,16 +332,21 @@ function readPageToken(token: string): PageToken {
  */
 const historyIncompletePin = (datasetId: string) =>
   "history_incomplete:" + datasetId;
+/** A pinned source turned off on its connection when it was pinned (#964). */
+const notSyncedPin = (datasetId: string) => "not_synced:" + datasetId;
 /** The generation map a snapshot stores: the pins and their history marks. */
 function snapshotGenerations(
   loader: {
     generations: Readonly<Record<string, string>>;
     historyIncomplete: ReadonlySet<string>;
+    notSynced?: ReadonlySet<string>;
   },
   generations: Record<string, string> = { ...loader.generations },
 ): Record<string, string> {
   for (const id of loader.historyIncomplete)
     if (generations[id]) generations[historyIncompletePin(id)] = "1";
+  for (const id of loader.notSynced ?? [])
+    if (generations[id]) generations[notSyncedPin(id)] = "1";
   return generations;
 }
 function writePageToken(token: PageToken) {
@@ -1128,6 +1134,8 @@ export function createDataLoader(
   const warnings = new Set<string>(seed?.warnings);
   /** Sources whose connection's history is incomplete (#635). */
   const historyIncompleteSources = new Set<string>(seed?.historyIncomplete);
+  /** Sources turned off on their connection (#964). */
+  const notSyncedSources = new Set<string>(seed?.notSynced);
   const policy = options.policy ?? { ...DEFAULT_DATA_POLICY };
   /**
    * The workspace's custom API connection names, read once per loader and
@@ -1153,11 +1161,58 @@ export function createDataLoader(
    * warnings of this source itself: not what the load added to this
    * loader's set, which may already hold them from another source.
    */
+  /**
+   * The datasets turned off on a connection (#964), read once per loader
+   * and connection.
+   */
+  const turnedOff = new Map<string, Promise<ReadonlySet<string>>>();
+  const notSynced = async (dataset: {
+    kind: string;
+    connectionId: string | null;
+    key: string;
+  }): Promise<boolean> => {
+    if (dataset.kind !== "source" || !dataset.connectionId) return false;
+    let off = turnedOff.get(dataset.connectionId);
+    if (!off) {
+      // What the worker and the settings take as turned off: the stored
+      // choice, of the connector's optional datasets only (a custom API's
+      // every stream), as the catalogue's manifest names them.
+      off = tx
+        .select({
+          disabled: schema.connections.disabledDatasets,
+          connectorId: schema.connections.connectorId,
+          optional: sql<unknown>`${schema.connectors.manifest} -> 'optionalDatasets'`,
+        })
+        .from(schema.connections)
+        .leftJoin(
+          schema.connectors,
+          eq(schema.connectors.id, schema.connections.connectorId),
+        )
+        .where(
+          and(
+            eq(schema.connections.workspaceId, workspaceId),
+            eq(schema.connections.id, dataset.connectionId),
+          ),
+        )
+        .then(([row]) => {
+          if (!row) return new Set<string>();
+          const optional = Array.isArray(row.optional) ? row.optional : [];
+          return new Set(
+            row.connectorId === CUSTOM_API_CONNECTOR_ID
+              ? row.disabled
+              : row.disabled.filter((key) => optional.includes(key)),
+          );
+        });
+      turnedOff.set(dataset.connectionId, off);
+    }
+    return (await off).has(dataset.key);
+  };
   const share = (
     id: string,
     table: DataTable,
     historyIncomplete = false,
     backfillIncomplete = false,
+    sourceNotSynced = false,
   ) =>
     shareable(id)?.set(id, {
       table,
@@ -1168,6 +1223,7 @@ export function createDataLoader(
         ...(table.pendingSources?.length ? ["data_source_pending"] : []),
         ...(historyIncomplete ? ["retained_source_history_incomplete"] : []),
         ...(backfillIncomplete ? [SOURCE_HISTORY_INCOMPLETE_WARNING] : []),
+        ...(sourceNotSynced ? [SOURCE_NOT_SYNCED_WARNING] : []),
       ],
     });
   const load = async (id: string): Promise<DataTable> => {
@@ -1186,6 +1242,8 @@ export function createDataLoader(
       shared.warnings.forEach((warning) => warnings.add(warning));
       if (shared.warnings.includes(SOURCE_HISTORY_INCOMPLETE_WARNING))
         historyIncompleteSources.add(id);
+      if (shared.warnings.includes(SOURCE_NOT_SYNCED_WARNING))
+        notSyncedSources.add(id);
       if (shared.generationId) generations[id] = shared.generationId;
       views.set(id, shared.view);
       if (shared.reportingField) reportingFields.set(id, shared.reportingField);
@@ -1194,7 +1252,8 @@ export function createDataLoader(
       return shared.table;
     }
     let historyIncomplete = false,
-      backfillIncomplete = false;
+      backfillIncomplete = false,
+      sourceNotSynced = false;
     visiting.add(id);
     let result: DataTable;
     if (id.startsWith("prepared:")) {
@@ -1432,7 +1491,18 @@ export function createDataLoader(
           ),
         );
       if (!dataset) fail("data_source_not_found", 404);
+      // Turned off on its connection (#964): its stored rows read as
+      // they are, with this warning in place of a missing-history one.
       const requested = options.generations?.[id];
+      // A pinned generation (a page of a query) reads as it did when it
+      // was pinned (#964 review).
+      sourceNotSynced = requested
+        ? options.generations?.[notSyncedPin(id)] !== undefined
+        : await notSynced(dataset);
+      if (sourceNotSynced) {
+        warnings.add(SOURCE_NOT_SYNCED_WARNING);
+        notSyncedSources.add(id);
+      }
       const generation = await currentGeneration(
         tx,
         workspaceId,
@@ -1448,7 +1518,10 @@ export function createDataLoader(
           (!options.allowPendingSchemas && !options.allowPendingResults) ||
           requested
         )
-          fail("data_source_pending", 409);
+          fail(
+            sourceNotSynced ? SOURCE_NOT_SYNCED_WARNING : "data_source_pending",
+            409,
+          );
         const [version] = await tx
           .select()
           .from(schema.dataSchemaVersions)
@@ -1464,13 +1537,15 @@ export function createDataLoader(
         const definition = sourceDatasetSchema.parse(version.definition);
         if (definition.reportingField)
           reportingFields.set(id, definition.reportingField);
+        // Turned off before its first rows (#964 review): not pending,
+        // nothing is coming. Its schema stays readable, with no rows.
         const pending: DataTable = {
           fields: definition.fields.map((field) => ({ ...field })),
           rows: [],
-          pendingSources: [id],
+          ...(sourceNotSynced ? {} : { pendingSources: [id] }),
         };
         validateDataTable(pending, budget);
-        warnings.add("data_source_pending");
+        if (!sourceNotSynced) warnings.add("data_source_pending");
         bindings[id] = pending.fields;
         views.set(id, {
           id,
@@ -1486,7 +1561,7 @@ export function createDataLoader(
         });
         visiting.delete(id);
         tables.set(id, pending);
-        share(id, pending);
+        share(id, pending, false, false, sourceNotSynced);
         return pending;
       }
       if (generation.expiresAt !== null && generation.expiresAt <= now)
@@ -1526,6 +1601,7 @@ export function createDataLoader(
       if (
         dataset.kind === "source" &&
         dataset.connectionId &&
+        !sourceNotSynced &&
         (requested
           ? options.generations?.[historyIncompletePin(id)] !== undefined
           : await sourceHistoryIncomplete(tx, {
@@ -1579,7 +1655,7 @@ export function createDataLoader(
     bindings[id] = result.fields;
     visiting.delete(id);
     tables.set(id, result);
-    share(id, result, historyIncomplete, backfillIncomplete);
+    share(id, result, historyIncomplete, backfillIncomplete, sourceNotSynced);
     return result;
   };
   return {
@@ -1593,6 +1669,7 @@ export function createDataLoader(
     bindings,
     warnings,
     historyIncomplete: historyIncompleteSources,
+    notSynced: notSyncedSources,
     budget,
   };
 }
@@ -1610,6 +1687,7 @@ interface LoaderState {
   bindings: Readonly<Record<string, DataField[]>>;
   warnings: ReadonlySet<string>;
   historyIncomplete?: ReadonlySet<string>;
+  notSynced?: ReadonlySet<string>;
 }
 /** Loads shared by the loaders of one batch (#668). */
 export interface SharedLoads {
@@ -4004,6 +4082,7 @@ export async function queryDataModel(
         [
           "data_model_schema_changed",
           "data_source_pending",
+          SOURCE_NOT_SYNCED_WARNING,
           "data_schema_not_found",
           "data_source_row_limit",
           "data_dependency_version_conflict",

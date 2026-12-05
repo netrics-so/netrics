@@ -300,6 +300,40 @@ describe("custom API item images after a sync", () => {
     });
   });
 
+  it("neither syncs nor copies the images of a stream turned off (#964)", async () => {
+    // Photos and a stats stream that stays on.
+    const photos = definition("photos");
+    const connectionId = await connect({
+      ...photos,
+      streams: [...photos.streams, definition("stats").streams[0]!],
+    });
+    await runSync(connectionId);
+    const synced = await streamStatus(connectionId);
+    expect(synced).toMatchObject({ stored: 3 });
+    const [before] = await owner<{ count: number }[]>`
+      select count(*)::int as count from data_generations g
+      join data_datasets d on d.id = g.dataset_id
+      where d.connection_id = ${connectionId} and d.key = 'photos'`;
+    await owner`update connections set disabled_datasets = '{photos}'
+      where id = ${connectionId}`;
+    fixture.reset();
+    await runSync(connectionId);
+    expect(await lastRunStatus(connectionId)).toBe("succeeded");
+    // Only the stream that is on, for the check and the sync: no photos
+    // page is read and no image fetched.
+    expect(new Set(fixture.requests.map((r) => r.path))).toEqual(
+      new Set(["/stats"]),
+    );
+    const [after] = await owner<{ count: number }[]>`
+      select count(*)::int as count from data_generations g
+      join data_datasets d on d.id = g.dataset_id
+      where d.connection_id = ${connectionId} and d.key = 'photos'`;
+    expect(after!.count).toBe(before!.count);
+    // The image step did not run for it: its outcome is the first sync's.
+    expect(await streamStatus(connectionId)).toEqual(synced);
+    expect(await customApiImageCount()).toBe(3);
+  });
+
   it("reuses the stored image when a new URL returns the same bytes", async () => {
     const connectionId = await connect(definition("photos"));
     await runSync(connectionId);

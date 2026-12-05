@@ -489,6 +489,41 @@ keeps loading on every 0.2.x runtime.
 | 0.2.25 | Optional `Resource.domains`: a resource's web domains (#987)         |
 | 0.2.26 | Optional `logo`: a static SVG in place of the initials tile (#965)   |
 | 0.2.27 | Optional dataset field `format`: how widgets show a number (#959)    |
+| 0.2.28 | Optional `optionalDatasets` and `SyncRequest.datasets` (#964)        |
+
+Since SDK 0.2.28 a manifest may name datasets a connection can turn off
+(`optionalDatasets`); every dataset is required without it, and every
+dataset is on until a person turns it off. The choice is stored per
+connection (`connections.disabled_datasets`, migration 0107) and set on the
+connection page or with `PUT …/connections/{id}/datasets`
+(`connections:update`, audited as `connection.datasets_updated`); `GET
+…/connections/{id}/datasets/impact?key=…` lists the preparations, models,
+dashboards and screens that read the datasets first. A run of a connection
+with datasets turned off names the datasets it reads in
+`SyncRequest.datasets`, and every call of the connection (check, discover,
+sync) gets the same list as `ConnectorRuntime.datasets`; the connector
+fetches nothing for the others (`readsDataset`), not even to check the
+login, and the runtime drops any pages, `receivedDatasets` and freshness
+entries of datasets left out and refuses a request that leaves out a
+required one. A backfill neither reads nor records a dataset turned off,
+also one turned off while it ran (its record is written with what is off
+when it commits, under the connection row's lock). Turning one off removes
+it from the backfill record; turning it on again records a catch-up request
+(`connection_state.dataset_catch_up`), so one backfill is queued for it
+after the next incremental run, with or without stored rows (audited reason
+`dataset_turned_on`). "Reload history" and the interval planning count only
+the datasets and freshness streams the connection syncs. Reads take the
+same effective choice: the stored keys that the connector's catalogue
+manifest names optional (every stream of a custom API). Its stored rows
+stay readable: reads carry the warning `data_source_not_synced` instead of
+`source_history_incomplete` (a read of one that never stored rows fails with
+that code; with pending reads allowed, it reads as an empty table with
+its schema, not as pending), a query's pinned pages keep the state they
+were pinned with, dashboard tiles and paired screens say "Not synced", and a
+freshness stream all of whose datasets are off is shown as "not synced
+(turned off)" and is never late or overdue. A custom API connection may turn
+off any of its definition's streams, as long as one stays on
+(`connection_datasets_empty` for a connector without metrics).
 
 Since SDK 0.2.24 a manifest may name string config fields that are chosen
 from lists instead of typed (`configOptions`, per resource, at most

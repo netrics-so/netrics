@@ -409,6 +409,77 @@ describe("rating checkpoint protocol", () => {
   });
 });
 
+describe("store ratings turned off (#964)", () => {
+  const context = {
+    connectionId: "test",
+    config: { vendorNumber: "123", ratingStorefront: "DE" },
+    credentials: { accessToken: "signed-token" },
+  };
+  const fakeTeam = () =>
+    createFakeAppStoreConnect({
+      teams: [
+        { tokens: ["signed-token"], vendorNumbers: ["123"], reports: {} },
+      ],
+    });
+  const connector = () =>
+    createAppStoreConnectConnector({ now: () => NOW, analytics: false });
+
+  it("are the one optional dataset; sales stay required", () => {
+    expect(appStoreConnectManifest.optionalDatasets).toEqual([
+      storeRatingsDataset.key,
+    ]);
+  });
+
+  it("asks the storefront nothing and reads the sales at once", async () => {
+    const fake = fakeTeam();
+    const result = syncResultSchema.parse(
+      await connector().sync(
+        context,
+        { ...request, datasets: ["sales_rows"] },
+        fake.runtime,
+      ),
+    );
+    expect(
+      fake.requests.some((r) => r.url.hostname === "itunes.apple.com"),
+    ).toBe(false);
+    expect(
+      fake.requests.some((r) => r.url.pathname === "/v1/salesReports"),
+    ).toBe(true);
+    expect(
+      (result.datasetPages ?? []).some(
+        (page) => page.datasetKey === storeRatingsDataset.key,
+      ),
+    ).toBe(false);
+    expect(
+      (result.freshness ?? []).some(
+        (entry) => entry.stream === "listing_ratings",
+      ),
+    ).toBe(false);
+  });
+
+  it("goes on from the sales position of a rating cursor once they are turned off", async () => {
+    // A run that began with the ratings: its first page read them and
+    // carries the sales position to continue from.
+    const first = await connector().sync(context, request, fakeTeam().runtime);
+    expect(first.nextCursor?.startsWith("store-ratings")).toBe(true);
+    const fake = fakeTeam();
+    const second = syncResultSchema.parse(
+      await connector().sync(
+        context,
+        { ...request, cursor: first.nextCursor, datasets: ["sales_rows"] },
+        fake.runtime,
+      ),
+    );
+    expect(
+      fake.requests.some((r) => r.url.hostname === "itunes.apple.com"),
+    ).toBe(false);
+    expect(
+      fake.requests.some((r) => r.url.pathname === "/v1/salesReports"),
+    ).toBe(true);
+    expect(second.nextCursor?.startsWith("store-ratings")).not.toBe(true);
+  });
+});
+
 describe("app discovery pagination", () => {
   it("reads beyond the former fixed 50-page ceiling", async () => {
     const getJson = vi.fn(async () => {

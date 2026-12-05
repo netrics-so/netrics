@@ -45,6 +45,7 @@ async function runAll(
   fake: ReturnType<typeof fakePlay>,
   config = context.config,
   selected: string[] | null = request.resources!,
+  extra: Partial<SyncRequest> = {},
 ) {
   const connector = createGooglePlayConnector({ now: () => TEST_NOW });
   const pages: SyncResult[] = [];
@@ -53,7 +54,7 @@ async function runAll(
     const result = syncResultSchema.parse(
       await connector.sync(
         { ...context, config },
-        { ...request, resources: selected ?? undefined, cursor },
+        { ...request, ...extra, resources: selected ?? undefined, cursor },
         fake.runtime,
       ),
     );
@@ -153,6 +154,29 @@ describe("Google Play account connector", () => {
       ok: false,
       message: expect.stringContaining("report URI"),
     });
+  });
+  it("judges the check by the reports that are on when earnings are turned off (#964 review)", async () => {
+    const fake = fakePlay(),
+      connector = createGooglePlayConnector();
+    const earningsOff = {
+      ...fake.runtime,
+      datasets: ["install_rows", "report_status"],
+    };
+    // Installs readable: connected, with nothing said about earnings.
+    expect(await connector.check(context, earningsOff)).toEqual({ ok: true });
+    // Installs refused: nothing that is on passed, so it is refused and
+    // never "connected for earnings", which it did not probe.
+    fake.privateStatus.set("stats/installs/", 403);
+    const refused = await connector.check(context, earningsOff);
+    expect(refused).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("install reports"),
+    });
+    expect(
+      fake.calls.some((call) =>
+        decodeURIComponent(call.url.toString()).includes("earnings/"),
+      ),
+    ).toBe(false);
   });
   it("discovers named apps across pages, includes manually named new apps and falls back to report IDs", async () => {
     const fake = fakePlay({ pageSize: 1 }),
@@ -435,6 +459,87 @@ describe("complete report ingestion", () => {
           (page) => page.records[0]?.values.availability === "invalid_report",
         ),
     ).toBe(true);
+  });
+  it("reads no earnings, rating reports or listing turned off on the connection (#964)", async () => {
+    expect(googlePlayManifest.optionalDatasets).toEqual([
+      "earning_rows",
+      "rating_rows",
+      "store_ratings",
+    ]);
+    const fake = fakePlay();
+    const pages = await runAll(fake, context.config, request.resources!, {
+      datasets: ["install_rows", "report_status"],
+    });
+    const urls = fake.calls.map((call) => call.url.href);
+    expect(urls.some((url) => url.includes("earnings"))).toBe(false);
+    expect(urls.some((url) => url.includes("stats%2Fratings"))).toBe(false);
+    expect(urls.some((url) => url.includes("stats/ratings"))).toBe(false);
+    expect(fake.calls.some((call) => call.url.host === "play.google.com")).toBe(
+      false,
+    );
+    const all = pages.flatMap((page) => page.datasetPages ?? []);
+    expect(new Set(all.map((page) => page.datasetKey))).toEqual(
+      new Set(["install_rows", "report_status"]),
+    );
+    expect(
+      all
+        .filter((page) => page.datasetKey === "report_status")
+        .flatMap((page) => page.records.map((row) => row.values.report_type)),
+    ).not.toContain("earnings");
+    expect(pages.at(-1)).toMatchObject({ done: true, receivedDatasets: [] });
+    expect(
+      (pages.at(-1)!.freshness ?? []).map((entry) => entry.stream),
+    ).not.toContain("earnings");
+  });
+  it("moves a run resumed in a report turned off since on to the next one (#964)", async () => {
+    const connector = createGooglePlayConnector({ now: () => TEST_NOW });
+    // Read until the run is inside the earnings report: its first app's
+    // rows are read, the second app's are next.
+    let cursor: string | undefined;
+    for (let page = 0; page < 100; page++) {
+      const result = await connector.sync(
+        context,
+        { ...request, cursor },
+        fakePlay().runtime,
+      );
+      cursor = result.nextCursor;
+      if (
+        (result.datasetPages ?? []).some((p) => p.datasetKey === "earning_rows")
+      )
+        break;
+    }
+    const resumed = JSON.parse(
+      Buffer.from(
+        cursor!.slice("google-play-data:".length),
+        "base64url",
+      ).toString("utf8"),
+    ) as { task?: { kind: string } };
+    expect(resumed.task?.kind).toBe("earnings");
+    const fake = fakePlay();
+    const rest: SyncResult[] = [];
+    for (let page = 0; page < 100; page++) {
+      const result = syncResultSchema.parse(
+        await connector.sync(
+          context,
+          { ...request, cursor, datasets: ["install_rows", "report_status"] },
+          fake.runtime,
+        ),
+      );
+      rest.push(result);
+      if (result.done) break;
+      cursor = result.nextCursor;
+    }
+    expect(rest.at(-1)?.done).toBe(true);
+    expect(
+      rest.some((result) =>
+        (result.datasetPages ?? []).some(
+          (p) => p.datasetKey === "earning_rows",
+        ),
+      ),
+    ).toBe(false);
+    expect(fake.calls.some((call) => call.url.href.includes("earnings"))).toBe(
+      false,
+    );
   });
   it("does not access any provider when no apps are selected", async () => {
     const fake = fakePlay();

@@ -15,6 +15,7 @@ import { z } from "zod";
 import {
   CURRENCY_DIMENSION,
   CURRENCY_MINOR_UNIT,
+  readsDataset,
 } from "@netrics/connector-sdk";
 
 import {
@@ -60,6 +61,7 @@ import {
   ratingStorefront,
   storeRatingsDataset,
   syncWithStoreRatings,
+  withoutStoreRatingsCursor,
 } from "./store-ratings.js";
 import {
   RATINGS,
@@ -329,9 +331,10 @@ const appStoreConnectDe: ManifestTranslation = {
 
 export const appStoreConnectManifest: ConnectorManifest = {
   id: "app-store-connect",
-  version: "0.1.5",
-  // 0.2.25: Resource.domains, the apps' seller and support websites (#987).
-  sdkVersion: "^0.2.25",
+  version: "0.1.6",
+  // 0.2.25: Resource.domains, the apps' seller and support websites (#987);
+  // 0.2.28: `optionalDatasets`, the store ratings turned off (#964).
+  sdkVersion: "^0.2.28",
   category: "apps",
   brandColor: "#0d84ff",
   name: "App Store Connect",
@@ -365,6 +368,9 @@ export const appStoreConnectManifest: ConnectorManifest = {
     additionalProperties: false,
   },
   datasets: [storeRatingsDataset, salesDataset],
+  // The storefront ratings are read on their own and may be turned off per
+  // connection (#964); the sales report also carries the sales metrics.
+  optionalDatasets: [storeRatingsDataset.key],
   supportsResourceSelection: true,
   metrics: [
     {
@@ -1034,9 +1040,18 @@ export function createAppStoreConnectConnector(
     },
 
     async sync(context, request: SyncRequest, runtime): Promise<SyncResult> {
-      if (!ratings)
+      // The store ratings may be turned off per connection (#964): then
+      // the storefront is not asked, and a run begun with them goes on
+      // from the position its rating cursor carries.
+      if (!ratings || !readsDataset(request, storeRatingsDataset.key)) {
+        const cursor = withoutStoreRatingsCursor(request.cursor);
+        const { cursor: _cursor, ...rest } = request;
         return withBoundFreshness(
-          await syncLegacy(context, request, runtime),
+          await syncLegacy(
+            context,
+            { ...rest, ...(cursor !== undefined ? { cursor } : {}) },
+            runtime,
+          ),
           async () =>
             request.resources ??
             (
@@ -1045,6 +1060,7 @@ export function createAppStoreConnectConnector(
               )
             ).map((app) => app.id),
         );
+      }
       return syncWithStoreRatings(request, runtime, {
         storefront: ratingStorefront(context.config),
         now: now(),

@@ -1242,6 +1242,115 @@ it("does not accept a successful final sync with an incomplete dataset page", as
   ).rejects.toThrow("Final sync page contains an incomplete dataset refresh");
 });
 
+describe("datasets turned off (SDK 0.2.28, #964)", () => {
+  const dataset = (key: string) =>
+    sourceDatasetSchema.parse({
+      key,
+      name: key,
+      version: 1,
+      keyFields: ["id"],
+      grain: `one ${key}`,
+      mode: "snapshot",
+      fields: [
+        {
+          id: "id",
+          name: "ID",
+          type: "string",
+          nullable: false,
+          classification: "internal",
+        },
+      ],
+    });
+  const manifest: ConnectorManifest = {
+    ...demoManifest,
+    datasets: [dataset("events"), dataset("costs")],
+    optionalDatasets: ["costs"],
+    freshnessStreams: [
+      {
+        key: "events",
+        name: "Events",
+        kind: "continuous",
+        datasets: ["events"],
+      },
+      { key: "costs", name: "Costs", kind: "continuous", datasets: ["costs"] },
+    ],
+  };
+  const page = (datasetKey: string) => ({
+    datasetKey,
+    schemaVersion: 1,
+    refreshKey: "r",
+    pageKey: "p",
+    previousPageKey: null,
+    complete: true,
+    records: [{ values: { id: "a" } }],
+  });
+  const everything = {
+    observations: [],
+    datasetPages: [page("events"), page("costs")],
+    receivedDatasets: ["events", "costs"],
+    freshness: [{ stream: "events" }, { stream: "costs" }],
+    done: true,
+  };
+
+  it("hands the connector the datasets it reads and drops what it returns for others", async () => {
+    let seen: SyncRequest | undefined;
+    const result = await executeSync(
+      connectorWith(manifest, (_context, req) => {
+        seen = req;
+        return everything;
+      }),
+      baseContext,
+      { ...request, datasets: ["events"] },
+    );
+    expect(seen?.datasets).toEqual(["events"]);
+    expect(result.datasetPages?.map((p) => p.datasetKey)).toEqual(["events"]);
+    expect(result.receivedDatasets).toEqual(["events"]);
+    expect(result.freshness).toEqual([{ stream: "events" }]);
+  });
+
+  it("passes everything through when the request names no datasets", async () => {
+    const result = await executeSync(
+      connectorWith(manifest, () => everything),
+      baseContext,
+      request,
+    );
+    expect(result.datasetPages).toHaveLength(2);
+    expect(result.receivedDatasets).toEqual(["events", "costs"]);
+  });
+
+  it("hands check and discover the datasets the connection syncs (#964 review)", async () => {
+    const seen: Array<readonly string[] | undefined> = [];
+    const connector: Connector = {
+      ...connectorWith(manifest),
+      async check(_context, runtime) {
+        seen.push(runtime.datasets);
+        return { ok: true };
+      },
+      async discover(_context, runtime) {
+        seen.push(runtime.datasets);
+        return [];
+      },
+    };
+    await executeCheck(connector, baseContext, { datasets: ["events"] });
+    await executeDiscover(connector, baseContext, { datasets: ["events"] });
+    await executeCheck(connector, baseContext);
+    expect(seen).toEqual([["events"], ["events"], undefined]);
+  });
+
+  it("refuses a request that leaves out a required dataset or names an undeclared one", async () => {
+    const connector = connectorWith(manifest);
+    await expect(
+      executeSync(connector, baseContext, { ...request, datasets: ["costs"] }),
+    ).rejects.toThrow(/leaves out required dataset "events"/);
+    await expect(
+      executeSync(connector, baseContext, {
+        ...request,
+        datasets: ["events", "other"],
+      }),
+    ).rejects.toThrow(/names undeclared dataset "other"/);
+  });
+});
+
 describe("freshness (SDK 0.2.13, ADR 0025 §2)", () => {
   const manifest: ConnectorManifest = {
     ...demoManifest,

@@ -241,6 +241,9 @@ export const dataEn = {
       /** A source's history is still loading or incomplete (#635). */
       historyIncomplete:
         "History incomplete: a source is still loading earlier days, so they may be missing.",
+      /** A source turned off on its connection (#964). */
+      notSynced:
+        "Not synced: a data table this widget reads is turned off on its connection. It shows the data stored before.",
       /**
        * The same states on a paired screen (kiosk), where nobody can act on
        * editor instructions; worded as tvOS words them (#649).
@@ -250,6 +253,7 @@ export const dataEn = {
         stale: "Last valid data",
         partial: "Some source data is missing.",
         historyIncomplete: "History incomplete. Earlier days may be missing.",
+        notSynced: "Not synced. Showing earlier data.",
         warnings:
           "{count, plural, one {# data warning} other {# data warnings}}",
         sourceOutage: "Imports from {name} are interrupted.",
@@ -538,6 +542,8 @@ export const dataEn = {
     warningLabels: {
       data_source_pending:
         "Schema checked. This source’s first complete import is still pending, so this preview contains no calculated values.",
+      data_source_not_synced:
+        "Not synced: a source is turned off on its connection. Its stored data reads as it is, and nothing new arrives until it is turned on again.",
       aggregate_missing_inputs:
         "An aggregate contains missing input values. The result uses the reported values and may be incomplete.",
       decimal_rounded:
@@ -813,6 +819,8 @@ export const dataEn = {
         "Choose a text column for display names. Each identity needs one consistent name.",
       pending:
         "Waiting for this source’s first complete import. Check the connection’s sync status; data will appear when the provider report arrives.",
+      notSynced:
+        "This source is turned off on its connection and has no stored data. Turn it on in the connection’s settings to sync it.",
       generic: "This operation could not finish. Try again.",
       conflict:
         "Someone changed this data. Reload the page before saving again.",

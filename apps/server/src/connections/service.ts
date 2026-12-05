@@ -48,6 +48,7 @@ import {
 import {
   ConnectorError,
   bindCredentialHosts,
+  datasetSelection,
   configuredHostsChanged,
   isErrorCode,
   type ConnectionContext,
@@ -198,6 +199,7 @@ import {
 import {
   periodicExpectations,
   selectedResourcesOf,
+  syncedFreshnessStreams,
 } from "../sync/freshness.js";
 import {
   presentConnection,
@@ -438,21 +440,34 @@ export async function checkCredentials(
     executeOptions?: ExecuteOptions;
     privateHosts?: readonly string[];
     connectorPrivateHosts?: readonly string[];
+    /**
+     * An existing connection's stored choice (#964): the check asks
+     * nothing of a dataset turned off.
+     */
+    disabledDatasets?: readonly string[];
   } = {},
 ): Promise<Result<true>> {
   if (!registered) {
     return fail(400, "invalid_request");
   }
+  const reads = datasetSelection(
+    registered.manifest,
+    options.disabledDatasets ?? [],
+  ).reads;
   try {
     const check = await executeCheck(
       registered.connector,
       { connectionId, config, credentials },
-      callOptionsFor(registered, options.executeOptions ?? {}, {
-        credentials,
-        config,
-        privateHosts: options.privateHosts ?? [],
-        connectorPrivateHosts: options.connectorPrivateHosts ?? [],
-      }),
+      callOptionsFor(
+        registered,
+        { ...options.executeOptions, ...(reads ? { datasets: reads } : {}) },
+        {
+          credentials,
+          config,
+          privateHosts: options.privateHosts ?? [],
+          connectorPrivateHosts: options.connectorPrivateHosts ?? [],
+        },
+      ),
     );
     return check.ok
       ? ok(true)
@@ -728,10 +743,15 @@ async function incompleteHistory(
   if (row.setupPending || !manifest?.supportsBackfill) {
     return { datasets: [], backfillFailed: false };
   }
+  // Only the datasets the connection syncs (#964): one turned off has no
+  // history to complete, so it never asks for "Reload history".
+  const { off } = datasetSelection(manifest, row.disabledDatasets);
   const scope = {
     workspaceId: row.workspaceId,
     connectionId: row.id,
-    declared: datasetVersions(manifest.datasets),
+    declared: datasetVersions(
+      manifest.datasets?.filter((dataset) => !off.includes(dataset.key)),
+    ),
   };
   if (
     backfill === "idle" &&
@@ -842,11 +862,14 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
     connectionId: string,
     provider: string,
     config: Record<string, unknown>,
+    /** The connection's datasets turned off (#964): never checked. */
+    disabledDatasets: readonly string[] = [],
   ): Promise<Result<true>> {
     const requiredScopes = requiredOAuthScopes(registered, provider);
     if (!requiredScopes) {
       return fail(400, "invalid_request");
     }
+    const reads = datasetSelection(registered.manifest, disabledDatasets).reads;
     try {
       const check = await callWithAccessToken({
         tokens: oauthTokens,
@@ -858,7 +881,11 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
             { connectionId, config, credentials: { ...credentials } },
             callOptionsFor(
               registered,
-              { ...deps.executeOptions, ...options },
+              {
+                ...deps.executeOptions,
+                ...options,
+                ...(reads ? { datasets: reads } : {}),
+              },
               {
                 credentials: { ...credentials },
                 config,
@@ -903,6 +930,13 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
     const config =
       configOverride ?? (existing.row.config as Record<string, unknown>);
     const connector = registered.connector;
+    // The datasets the connection syncs (#964): a check or discovery of
+    // it asks nothing of one turned off.
+    const reads = datasetSelection(
+      registered.manifest,
+      existing.row.disabledDatasets,
+    ).reads;
+    const datasetScope = reads ? { datasets: reads } : {};
     /** Every call through here: custom API egress, bounds and redaction (ADR 0027). */
     const optionsFor = (
       base: ExecuteOptions,
@@ -910,7 +944,7 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
     ): ExecuteOptions =>
       callOptionsFor(
         registered,
-        { ...deps.executeOptions, ...base },
+        { ...deps.executeOptions, ...base, ...datasetScope },
         {
           credentials,
           config,
@@ -1211,6 +1245,8 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
        * credentials keep their binding.
        */
       fresh?: boolean;
+      /** The connection's datasets turned off (#964). */
+      disabledDatasets?: readonly string[];
     } = {},
   ): Promise<Result<Record<string, unknown>>> {
     const manifest = registered.manifest;
@@ -1242,7 +1278,12 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
       connectionId,
       config,
       bound,
-      callOptions,
+      {
+        ...callOptions,
+        ...(options.disabledDatasets
+          ? { disabledDatasets: options.disabledDatasets }
+          : {}),
+      },
     );
     return check.ok ? ok(bound) : check;
   }
@@ -3171,7 +3212,7 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
           (body.config as Record<string, unknown> | undefined) ??
             (existing.row.config as Record<string, unknown>),
           envelope ?? {},
-          callOptions,
+          { ...callOptions, disabledDatasets: existing.row.disabledDatasets },
         );
         if (!check.ok) {
           return check;
@@ -3284,6 +3325,7 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
           connectionId,
           oauthProvider,
           nextConfig ?? existingConfig,
+          existing.row.disabledDatasets,
         );
         if (!check.ok) {
           return check;
@@ -3367,6 +3409,7 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
           {
             probeAdditional: body.credentials !== undefined,
             fresh: body.credentials !== undefined,
+            disabledDatasets: existing.row.disabledDatasets,
           },
         );
         if (!check.ok) {
@@ -3403,7 +3446,11 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
               sibling.row.id,
               sibling.row.config as Record<string, unknown>,
               body.credentials,
-              { probeAdditional: true, fresh: true },
+              {
+                probeAdditional: true,
+                fresh: true,
+                disabledDatasets: sibling.row.disabledDatasets,
+              },
             );
             if (!siblingCheck.ok) {
               return fail(
@@ -3589,7 +3636,11 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
                 periodicExpectations(tx, {
                   workspaceId: actor.workspaceId,
                   connectionId,
-                  streams: registered.manifest.freshnessStreams,
+                  // Not the streams turned off (#964), as a run plans.
+                  streams: syncedFreshnessStreams(
+                    registered.manifest,
+                    row.disabledDatasets,
+                  ),
                   selectedResources: selectedResourcesOf(
                     row.config as Record<string, unknown>,
                     registered.manifest,

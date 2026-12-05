@@ -156,6 +156,8 @@ export const sharedDe: Catalog<SharedMessages> = {
         "Die API hat den Zugriff verweigert (HTTP 403). Prüf, ob diese Zugangsdaten die Endpunkte dieser eigenen API lesen dürfen.",
       hostChanged:
         "Die Zugangsdaten dieser Verbindung gelten für einen anderen API-Host. Gib sie für die Umgebung der Verbindung erneut ein.",
+      everyStreamOff:
+        "Alle Streams dieser eigenen API sind in der Verbindung ausgeschaltet. Schalte einen ein, um die Anmeldung zu prüfen.",
       notJson:
         "Die API hat nicht mit JSON geantwortet. Prüf die Basis-URL und den Anfragepfad.",
       recordsNotList:
