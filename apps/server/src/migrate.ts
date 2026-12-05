@@ -10,6 +10,7 @@ import {
   runMigrations,
 } from "@netrics/database";
 
+import { virtualSourceFields } from "./data/virtual-source-fields.js";
 import { ConfigError, loadMigrationConfig } from "./env.js";
 import { syncCatalog } from "./sync/catalog.js";
 
@@ -53,7 +54,9 @@ try {
     });
     // Pinned prepared schemas computed before amounts with a currency
     // field required a unit (#1024): once, as migration 0108 asked.
-    const reconciled = await reconcileCurrencyUnits(ownerDb);
+    const reconciled = await reconcileCurrencyUnits(ownerDb, {
+      virtualFields: virtualSourceFields,
+    });
     if (reconciled)
       console.log(`Currency units reconciled: ${JSON.stringify(reconciled)}`);
     // Backups name and carry the release that wrote them (#642).

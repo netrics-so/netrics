@@ -65,6 +65,8 @@ checks them for every record:
 **Money.** A field with `currencyField`, or with unit `currency` or
 `currency_minor`, must be `decimal` or `integer`, and its currency field must
 exist, be a `string` and be non-null (`sourceDatasetSchema` refinement).
+Every non-deleted record's currency value is three uppercase letters
+(`validateDatasetPage`).
 
 **Readers fill in a money unit (#1024).** v1 lets a field with a
 `currencyField` leave out `unit`. Arithmetic keeps an amount's currency
@@ -73,9 +75,7 @@ through its unit, so `sourceDatasetSchema` reads such a field as
 declare `currency_minor`). The fixtures stay as they are. Only what a
 person authors is refused: manual tables (`sourceDatasetAuthoringSchema`)
 and custom API definitions from schema version 3 on. Bundled connectors
-declare the unit. Stored schema versions were given it by migration 0108.
-Every non-deleted record's currency value is three uppercase letters
-(`validateDatasetPage`).
+declare the unit. Stored schema versions stay as they are, read normalized.
 
 **The `image` role.** `role: "image"` says the field's value is an image URL.
 Only `string` fields may carry it ("Image fields must be strings"); a key

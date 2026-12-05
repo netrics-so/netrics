@@ -513,8 +513,10 @@ export type { ProjectFilter } from "./project-filter.js";
 export {
   RECONCILE_CURRENCY_UNITS_KEY,
   reconcileCurrencyUnits,
-  reconcileFields,
+  reconcilePinnedFields,
+  unitWithoutCurrency,
 } from "./currency-units-reconcile.js";
+export type { VirtualSourceFields } from "./currency-units-reconcile.js";
 
 export type Database = ReturnType<typeof createDatabase>;
 

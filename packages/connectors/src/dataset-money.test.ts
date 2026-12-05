@@ -16,9 +16,9 @@ import { railwayManifest } from "./railway/index.js";
 import { vercelManifest } from "./vercel/index.js";
 
 // #1024: an amount with a currency field declares its unit (currency or
-// currency_minor), so arithmetic on it keeps its currency. The stored
-// schemas were given unit "currency" by migration 0108, which is what the
-// connectors declare now: the same dataset version stays the same schema.
+// currency_minor), so arithmetic on it keeps its currency. Stored schemas
+// are read with unit "currency" filled in, which is what the connectors
+// declare now: the same dataset version stays the same schema.
 
 const FIRST_PARTY: ConnectorManifest[] = [
   demoManifest,

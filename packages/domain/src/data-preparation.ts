@@ -185,6 +185,49 @@ function madeCompanion(field: DataField): string | undefined {
     : undefined;
 }
 
+/**
+ * `ids` (a select's fields, a group's keys) with the made companion of each
+ * amount among them right after it, unless already named (#1024): the
+ * effective fields a stored node reads.
+ */
+export function withMadeCompanions(
+  table: Pick<DataTable, "fields">,
+  ids: readonly string[],
+): string[] {
+  return ids.flatMap((id) => {
+    const field = table.fields.find((f) => f.id === id);
+    const companion = field && madeCompanion(field);
+    return companion &&
+      !ids.includes(companion) &&
+      table.fields.some((f) => f.id === companion)
+      ? [id, companion]
+      : [id];
+  });
+}
+
+/**
+ * An append input's column mapping with the made companion of each mapped
+ * amount mapped next to it (`<target>.currency`), unless already mapped
+ * (#1024): the effective mapping execution and field references share.
+ */
+export function effectiveColumnMapping(
+  table: Pick<DataTable, "fields">,
+  mapping: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const effective = { ...mapping };
+  for (const [sourceId, targetId] of Object.entries(mapping)) {
+    const field = table.fields.find((f) => f.id === sourceId);
+    const companion = field && madeCompanion(field);
+    if (
+      companion &&
+      !Object.hasOwn(effective, companion) &&
+      table.fields.some((f) => f.id === companion)
+    )
+      effective[companion] = targetId.slice(0, 90) + ".currency";
+  }
+  return effective;
+}
+
 export function assertDataFields(fields: readonly DataField[]): void {
   if (
     !fields.length ||
@@ -611,17 +654,11 @@ export function executePreparation(
           pay(deferredOf(input));
           if (!node.columnMappings || !Object.hasOwn(node.columnMappings, id))
             return input;
-          const mapping = { ...node.columnMappings[id]! };
-          // A made companion follows its amount (#1024), next to it.
-          for (const [sourceId, targetId] of Object.entries(mapping)) {
-            const companion = madeCompanion(fieldOf(input, sourceId));
-            if (
-              companion &&
-              !Object.hasOwn(mapping, companion) &&
-              input.fields.some((f) => f.id === companion)
-            )
-              mapping[companion] = targetId.slice(0, 90) + ".currency";
-          }
+          // A made companion follows its amount (#1024).
+          const mapping = effectiveColumnMapping(
+            input,
+            node.columnMappings[id]!,
+          );
           const entries = Object.entries(mapping),
             fields = entries.map(([sourceId, targetId]) => {
               budget.tick();
@@ -776,14 +813,7 @@ export function executePreparation(
       if (node.type === "select") {
         keysValid(input, node.fields);
         // A made companion follows its amount (#1024), next to it.
-        const selected = node.fields.flatMap((id) => {
-          const companion = madeCompanion(fieldOf(input, id));
-          return companion &&
-            !node.fields.includes(companion) &&
-            input.fields.some((f) => f.id === companion)
-            ? [id, companion]
-            : [id];
-        });
+        const selected = withMadeCompanions(input, node.fields);
         output.fields = selected.map((id) => ({ ...fieldOf(input, id) }));
         for (const f of output.fields)
           if (f.currencyField && !selected.includes(f.currencyField))
@@ -939,21 +969,24 @@ export function executePreparation(
         output.rows = [...unique.values()];
       } else if (node.type === "group") {
         if (node.keys.length) keysValid(input, node.keys);
+        // A key amount groups with its made companion (#1024): equal
+        // amounts in two currencies are two groups.
+        const keys = withMadeCompanions(input, node.keys);
         if (!node.aggregates.length || node.aggregates.length > 50)
           dataFail("preparation_aggregate_limit");
         // Grouping reads its input; only its own averages are deferred.
         pay(carried);
         const groups = new Map<string, DataRow[]>();
-        if (!node.keys.length) groups.set("[]", []);
+        if (!keys.length) groups.set("[]", []);
         for (const row of input.rows) {
           budget.tick();
-          const key = dataKey(input.fields, row, node.keys);
+          const key = dataKey(input.fields, row, keys);
           const group = groups.get(key) ?? [];
           group.push(row);
           groups.set(key, group);
         }
         output = {
-          fields: node.keys.map((k) => ({ ...fieldOf(input, k) })),
+          fields: keys.map((k) => ({ ...fieldOf(input, k) })),
           rows: [],
           ...sourceContext([input]),
           aggregated: true,
@@ -988,7 +1021,7 @@ export function executePreparation(
         assertDataFields(output.fields);
         for (const rows of groups.values()) {
           const result: DataRow = Object.fromEntries(
-            node.keys.map((k) => [k, rows[0]![k]]),
+            keys.map((k) => [k, rows[0]![k]]),
           );
           node.aggregates.forEach((a) => {
             const mark = roundingMark(budget);

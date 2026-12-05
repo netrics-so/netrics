@@ -1476,7 +1476,14 @@ export function setFieldType(
             (next.type === "date" &&
               !["iso", "unix_seconds", "unix_millis"].includes(format)));
         if (keepFormat) next.format = format;
-        if (unit !== undefined && NUMERIC.has(next.type)) next.unit = unit;
+        // A money unit stays only where a currency field can (#1024).
+        const moneyUnit = unit === "currency" || unit === "currency_minor";
+        if (
+          unit !== undefined &&
+          NUMERIC.has(next.type) &&
+          (!moneyUnit || MONEY.has(next.type))
+        )
+          next.unit = unit;
         if (currencyField !== undefined && MONEY.has(next.type))
           next.currencyField = currencyField;
         if (scale !== undefined && MONEY.has(next.type)) next.scale = scale;

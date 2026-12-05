@@ -14,7 +14,7 @@ import {
 // #1024: the cost amounts of the bundled connectors (Railway, Vercel,
 // Hetzner Cloud) had a currency field but no unit, so a calculated column
 // over them (a sum of two costs, a cost times two) lost its currency. They
-// declare unit "currency" now (as migration 0108 stored it), so arithmetic
+// declare unit "currency" now (as readers fill it in), so arithmetic
 // keeps the row's currency in the column's `.currency` companion.
 
 const DATASET = "00000000-0000-4000-8000-000000001024";

@@ -11,12 +11,10 @@ import {
   type TestDatabase,
 } from "./test-db.js";
 
-// Migration 0108 (#1024) on field schemas in the previous shape: an amount
-// with a currency field and no unit gets unit "currency" in the stored
-// dataset schema versions. Fields with a unit, fields without a currency
-// field, everything else and the order of fields stay. Every other stored
-// copy stays as it is (read-time normalization, reconcileCurrencyUnits),
-// and the migration asks for the reconciliation.
+// Migration 0108 (#1024) on field schemas in the previous shape: no stored
+// copy is rewritten (readers fill the unit in, and the stored shapes are
+// the reconciliation's evidence); the migration asks for the
+// reconciliation of pinned derived schemas, once.
 
 const LAST_BEFORE = "0107_connection_disabled_datasets";
 const MIGRATION = "0108_currency_field_unit";
@@ -196,14 +194,7 @@ describe("migration 0108 on stored field schemas", () => {
       await testDb.migrate();
 
       const after = await read();
-      // Dataset schema versions: stored JSON a registration compares.
-      expect(after.schemas).toEqual([
-        { ...definition, fields: NEW_FIELDS },
-        { ...definition, version: 2, fields: NEW_FIELDS },
-      ]);
-      // Readers fill the unit in for manifests and custom API documents
-      // (hashed and size-limited: kept as stored); the derived pins are
-      // reconciled from their graphs after the migrations.
+      expect(after.schemas).toEqual(before.schemas);
       expect(after.manifests).toEqual(before.manifests);
       expect(after.documents).toEqual(before.documents);
       expect(after.configs).toEqual(before.configs);

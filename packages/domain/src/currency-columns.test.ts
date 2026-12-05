@@ -13,6 +13,7 @@ import {
   executePreparation,
   type DataTable,
 } from "./data-preparation.js";
+import { preparationFieldReferences } from "./data-field-references.js";
 import { tableModelDefinition } from "./table-binding.js";
 
 // Amounts from two currency columns (#1011): arithmetic, comparisons, IF
@@ -1083,6 +1084,76 @@ describe("a currency field requires a unit (#1024)", () => {
         "pick",
       ),
     ).toThrow("preparation_currency_field_required");
+
+    // A group by the calculation, written before (round 2 of #1033): it
+    // groups by the companion too, so equal amounts in two currencies are
+    // two groups.
+    const grouped = executePreparation(
+      {
+        version: 1,
+        nodes: [
+          { id: "source", type: "source", datasetId: SALES },
+          scaled,
+          {
+            id: "by",
+            type: "group",
+            input: "scaled",
+            keys: ["scaled"],
+            aggregates: [{ id: "n", name: "Rows", op: "count" }],
+          },
+        ],
+        outputs: ["by"],
+      },
+      new Map([
+        [
+          SALES,
+          {
+            fields: amounts("currency"),
+            rows: [
+              { price: "10.00", fee: "1.00", currency: "EUR" },
+              { price: "10.00", fee: "2.00", currency: "USD" },
+              { price: "10.00", fee: "3.00", currency: "EUR" },
+            ],
+          },
+        ],
+      ]),
+    ).outputs.by!;
+    expect(grouped.fields.map((f) => f.id)).toEqual([
+      "scaled",
+      "scaled.currency",
+      "n",
+    ]);
+    expect(grouped.rows).toEqual([
+      { scaled: "20", "scaled.currency": "EUR", n: 2 },
+      { scaled: "20", "scaled.currency": "USD", n: 1 },
+    ]);
+
+    // Field references follow the same effective append mapping: the
+    // companion alone traces back to the source's currency column.
+    const graph = {
+      version: 1,
+      nodes: [
+        { id: "source", type: "source", datasetId: SALES },
+        scaled,
+        { id: "a", type: "select", input: "scaled", fields: ["scaled"] },
+        { id: "b", type: "select", input: "scaled", fields: ["scaled"] },
+        {
+          id: "both",
+          type: "append",
+          inputs: ["a", "b"],
+          columnMappings: { a: { scaled: "cost" }, b: { scaled: "cost" } },
+        },
+      ],
+      outputs: ["both"],
+    } as never;
+    expect(
+      preparationFieldReferences(
+        graph,
+        new Map([[SALES, table]]),
+        "both",
+        new Set(["cost.currency"]),
+      ).get(SALES),
+    ).toEqual(new Set(["price", "currency"]));
   });
 
   // Review of #1033: amount / amount cancels the unit, by an amount

@@ -347,6 +347,20 @@ describe("custom API builder state", () => {
     expect(saveable(state)).toContainEqual(
       expect.objectContaining({ code: "money_unit" }),
     );
+    // A type that cannot carry a currency field drops a money unit with it
+    // (round 2 of #1033); an ordinary unit stays.
+    state = setFieldCurrency(state, "amount", "currency");
+    state = updateField(state, "amount", { unit: "currency" });
+    state = setFieldType(state, "amount", "number");
+    expect(byId("amount")).not.toHaveProperty("currencyField");
+    expect(byId("amount")).not.toHaveProperty("unit");
+    expect(saveable(state)).toEqual([]);
+    state = updateField(state, "cents", { unit: "currency_minor" });
+    state = setFieldType(state, "cents", "decimal");
+    expect(byId("cents")?.unit).toBe("currency_minor");
+    state = updateField(state, "amount", { unit: "kg" });
+    state = setFieldType(state, "amount", "integer");
+    expect(byId("amount")?.unit).toBe("kg");
   });
 
   it("ticking a suggested image field maps a string with role image", () => {
