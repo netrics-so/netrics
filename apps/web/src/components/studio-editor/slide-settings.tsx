@@ -159,6 +159,7 @@ export function SlideSettings({
       </label>
       <ImagePicker
         id="slide-background"
+        target={selected.id}
         label={t("background")}
         noneLabel={t("noBackground")}
         images={images}
@@ -208,6 +209,7 @@ export function SlideSettings({
       ) : null}
       <ImagePicker
         id="slide-logo"
+        target={selected.id}
         label={t("logo")}
         noneLabel={t("dashboardLogo")}
         images={images}

@@ -743,16 +743,17 @@ export function StudioEditor({
       setError(null);
       setConflict(false);
       const sent = state.draft;
-      // A new primary re-bases every slide on the server: the draft waits
-      // for it, so no edit made on the old grid is kept or lost (#1022).
-      if (rebaseTo) dispatch({ type: "freeze", frozen: true });
+      // The draft waits for the answer: the server's copy (its ids, the
+      // field types it recorded, a re-based primary) replaces it, and no
+      // edit made meanwhile is lost to it (#1022).
+      dispatch({ type: "freeze", frozen: true });
       try {
         const { dashboard: saved } = await saveDashboard(
           workspaceId,
           state.dashboardId,
           toReplaceRequest(state, rebaseTo ? { primaryFormat: rebaseTo } : {}),
         );
-        dispatch({ type: "saved", dashboard: saved, sent });
+        dispatch({ type: "saved", dashboard: saved });
         setSavedSlides(saved.slides);
         setShowProblems(false);
         if (rebaseTo && saved.primaryFormat === rebaseTo) {
@@ -762,16 +763,16 @@ export function StudioEditor({
           });
         }
       } catch (cause) {
-        // Refused: nothing was re-based, and the answer to a question may
-        // change the draft again.
-        if (rebaseTo) dispatch({ type: "freeze", frozen: false });
+        // Refused: the draft is the user's again, and the answer to a
+        // question may change it.
+        dispatch({ type: "freeze", frozen: false });
         if (cause instanceof ApiError && cause.code === "version_conflict") {
           setConflict(true);
         } else if (!(await onPersonalRefusal(cause, sent))) {
           setError(apiErrorMessage(cause, locale));
         }
       } finally {
-        if (rebaseTo) dispatch({ type: "freeze", frozen: false });
+        dispatch({ type: "freeze", frozen: false });
         setSaving(false);
       }
     },
@@ -819,6 +820,8 @@ export function StudioEditor({
     setSaving(true);
     setError(null);
     const sent = draft;
+    // As for a save: the copy is made of the draft as sent (#1022).
+    dispatch({ type: "freeze", frozen: true });
     try {
       const { dashboard: copy } = await createDashboard(
         workspaceId,
@@ -826,6 +829,7 @@ export function StudioEditor({
       );
       router.push(`/workspaces/${workspaceId}/dashboards/${copy.id}/studio`);
     } catch (cause) {
+      dispatch({ type: "freeze", frozen: false });
       // The copy is checked like a save: a rows widget's personal fields
       // are asked for here too (#1022).
       if (!(await onPersonalRefusal(cause, sent)))
@@ -976,7 +980,7 @@ export function StudioEditor({
                 type="button"
                 className="icon-button"
                 onClick={() => dispatch({ type: "undo" })}
-                disabled={state.past.length === 0}
+                disabled={state.past.length === 0 || saving}
                 aria-keyshortcuts="Control+Z Meta+Z"
                 aria-label={t("undo")}
                 title={t("undo")}
@@ -987,7 +991,7 @@ export function StudioEditor({
                 type="button"
                 className="icon-button"
                 onClick={() => dispatch({ type: "redo" })}
-                disabled={state.future.length === 0}
+                disabled={state.future.length === 0 || saving}
                 aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z"
                 aria-label={t("redo")}
                 title={t("redo")}

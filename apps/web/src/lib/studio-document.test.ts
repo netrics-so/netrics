@@ -870,45 +870,6 @@ describe("rows widgets in the Studio (review of #1021)", () => {
     expect(full.draft.settings.dataFilters).toEqual([team()]);
   });
 
-  it("keeps an edit that landed while the save ran", () => {
-    const before = initialStudioState(
-      dashboard({ slides: [{ ...dashboard().slides[0]!, widgets: [rows()] }] }),
-      "en",
-    );
-    const sent = before.draft;
-    // A column check answered during the PUT: a second column.
-    const edited = run(before, {
-      type: "updateWidget",
-      widgetId: ID(82),
-      patch: {
-        binding: {
-          ...(rows() as Extract<DashboardWidget, { type: "rows" }>).binding,
-          columns: [{ id: "name" }, { id: "team" }],
-        },
-      },
-    });
-    // The server's answer is the document as sent.
-    const response = dashboard({
-      version: 4,
-      slides: [{ ...dashboard().slides[0]!, widgets: [rows()] }],
-    });
-    const saved = run(edited, { type: "saved", dashboard: response, sent });
-    expect(saved.version).toBe(4);
-    const widget = saved.draft.slides[0]!.widgets[0]!;
-    expect(widget.type === "rows" && widget.binding.columns).toEqual([
-      { id: "name" },
-      { id: "team" },
-    ]);
-    // Unsaved: the next save sends it.
-    expect(isDirty(saved)).toBe(true);
-    expect(saved.saved.slides[0]!.widgets[0]).toMatchObject({
-      binding: { columns: [{ id: "name" }] },
-    });
-    // Nothing landed: the draft follows the server's copy.
-    const plain = run(before, { type: "saved", dashboard: response, sent });
-    expect(isDirty(plain)).toBe(false);
-  });
-
   it("adds fields confirmed after a refused save to the binding as it is now", () => {
     const state = initialStudioState(
       dashboard({
@@ -1039,26 +1000,36 @@ describe("rows widgets in the Studio (review of #1021)", () => {
     }
   });
 
-  it("gives a newer draft the server's ids and recorded field types", () => {
-    // A new rows widget, a rename, the save; the rename undone during it.
+  it("ignores edits and undo while a save runs, then follows the server's copy", () => {
+    // A new rows widget and a rename; the save starts.
     const added = run(
       withTeam(),
       { type: "addWidget", widget: newRows as never },
       { type: "rename", name: "Teams" },
     );
     const temp = added.draft.slides[0]!.widgets[1]!.id;
-    expect(added.selectedWidgetId).toBe(temp);
-    const sent = added.draft;
-    const undone = run(added, { type: "undo" });
-    expect(undone.draft.name).toBe("Overview");
+    const saving = run(added, { type: "freeze", frozen: true });
+    // During the PUT: an undo and a late edit change nothing.
+    const during = run(
+      saving,
+      { type: "undo" },
+      {
+        type: "updateWidget",
+        widgetId: temp,
+        patch: { title: "Late" },
+      },
+      { type: "rename", name: "Other" },
+    );
+    expect(during.draft).toBe(saving.draft);
+    expect(during.past).toBe(saving.past);
     // The server gave the widget its id and recorded its field types.
     const stored = {
       ...(rows() as Extract<DashboardWidget, { type: "rows" }>),
-      ...sent.slides[0]!.widgets[1]!,
+      ...saving.draft.slides[0]!.widgets[1]!,
       id: ID(500),
       binding: {
         ...(
-          sent.slides[0]!.widgets[1] as Extract<
+          saving.draft.slides[0]!.widgets[1] as Extract<
             DashboardWidget,
             { type: "rows" }
           >
@@ -1069,20 +1040,26 @@ describe("rows widgets in the Studio (review of #1021)", () => {
     const response = dashboard({
       name: "Teams",
       version: 4,
-      settings: sent.settings,
+      settings: saving.draft.settings,
       slides: [{ ...dashboard().slides[0]!, widgets: [metric, stored] }],
     });
-    const saved = run(undone, { type: "saved", dashboard: response, sent });
-    const widget = saved.draft.slides[0]!.widgets[1]!;
-    expect(widget.id).toBe(ID(500));
-    expect(widget).toMatchObject({
+    const saved = run(
+      during,
+      { type: "saved", dashboard: response },
+      { type: "freeze", frozen: false },
+    );
+    expect(saved.version).toBe(4);
+    expect(saved.draft).toEqual(saved.saved);
+    expect(isDirty(saved)).toBe(false);
+    expect(saved.draft.slides[0]!.widgets[1]).toMatchObject({
+      id: ID(500),
       binding: { fieldTypes: { name: "string" } },
     });
     expect(saved.selectedWidgetId).toBe(ID(500));
-    // The undo stays, unsaved; its history knows the server's id too.
-    expect(saved.draft.name).toBe("Overview");
-    expect(isDirty(saved)).toBe(true);
-    expect(JSON.stringify([saved.past, saved.future])).not.toContain(temp);
+    // Then edits go on.
+    expect(run(saved, { type: "rename", name: "Other" }).draft.name).toBe(
+      "Other",
+    );
   });
 
   it("keeps the draft as sent while a save makes another format primary", () => {
@@ -1104,7 +1081,6 @@ describe("rows widgets in the Studio (review of #1021)", () => {
       {
         type: "saved",
         dashboard: dashboard({ name: "Sales board", primaryFormat: "4x3" }),
-        sent: frozen.draft,
       },
       { type: "freeze", frozen: false },
     );

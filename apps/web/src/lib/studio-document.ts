@@ -119,8 +119,9 @@ export interface StudioState {
   /** The editor's language: announcements and problems use it. */
   locale: Locale;
   /**
-   * A save that re-bases the primary format is running: actions that
-   * change the draft (undo and redo too) are ignored (#1022).
+   * A save is running: actions that change the draft (undo and redo too)
+   * are ignored until it answers, so the server's copy replaces nothing
+   * newer (#1022).
    */
   frozen?: boolean;
 }
@@ -155,91 +156,7 @@ export function personalConfirmationApplies(
   );
 }
 
-/**
- * The ids the server gave to what the save sent (`sent` → `saved`): new
- * slides and widgets get new ids, matched by their place.
- */
-function savedIds(
-  sent: StudioDocument,
-  saved: StudioDocument,
-): Map<string, string> {
-  const ids = new Map<string, string>();
-  if (sent.slides.length !== saved.slides.length) return ids;
-  sent.slides.forEach((slide, index) => {
-    const now = saved.slides[index]!;
-    if (slide.id !== now.id) ids.set(slide.id, now.id);
-    if (slide.widgets.length !== now.widgets.length) return;
-    slide.widgets.forEach((widget, at) => {
-      const stored = now.widgets[at]!;
-      if (widget.type === stored.type && widget.id !== stored.id)
-        ids.set(widget.id, stored.id);
-    });
-  });
-  return ids;
-}
-
-/** A value with every id in `ids` replaced (ids are UUIDs). */
-function withIds<T>(value: T, ids: ReadonlyMap<string, string>): T {
-  if (!ids.size) return value;
-  let text = JSON.stringify(value);
-  for (const [from, to] of ids) text = text.split(from).join(to);
-  return JSON.parse(text) as T;
-}
-
-/**
- * The state after a save that answered once the draft had moved on
- * (#1022): the server's copy is the new base; the draft keeps its newer
- * edits, with the server's ids (in its history too), and every widget the
- * edits left as sent becomes the server's (its recorded field types, for
- * one), or at least its binding when only the rest changed.
- */
-function rebaseOnSaved(
-  state: StudioState,
-  sentDocument: StudioDocument,
-  saved: StudioDocument,
-): StudioState {
-  const ids = savedIds(sentDocument, saved);
-  const sent = withIds(sentDocument, ids);
-  const draft = withIds(state.draft, ids);
-  const find = (document: StudioDocument, id: string) =>
-    document.slides
-      .flatMap((slide) => slide.widgets)
-      .find((widget) => widget.id === id);
-  const rebased: StudioDocument = {
-    ...draft,
-    slides: draft.slides.map((slide) => ({
-      ...slide,
-      widgets: slide.widgets.map((widget) => {
-        const before = find(sent, widget.id);
-        const stored = find(saved, widget.id);
-        if (!before || !stored || stored.type !== widget.type) return widget;
-        if (stableStringify(widget) === stableStringify(before)) return stored;
-        if (
-          "binding" in widget &&
-          "binding" in before &&
-          "binding" in stored &&
-          stableStringify(widget.binding) === stableStringify(before.binding)
-        )
-          return { ...widget, binding: stored.binding } as DashboardWidget;
-        return widget;
-      }),
-    })),
-  };
-  return {
-    ...state,
-    saved,
-    draft: rebased,
-    past: state.past.map((entry) => withIds(entry, ids)),
-    future: state.future.map((entry) => withIds(entry, ids)),
-    selectedSlideId: ids.get(state.selectedSlideId) ?? state.selectedSlideId,
-    selectedWidgetId:
-      state.selectedWidgetId === null
-        ? null
-        : (ids.get(state.selectedWidgetId) ?? state.selectedWidgetId),
-  };
-}
-
-/** What the draft may still do while a re-basing save runs. */
+/** What the draft may still do while a save runs. */
 const WHILE_FROZEN = new Set<StudioAction["type"]>([
   "selectSlide",
   "selectWidget",
@@ -393,11 +310,10 @@ export type StudioAction =
   | { type: "redo" }
   | { type: "discard" }
   /**
-   * The server's copy after a Save: the new base, the draft follows it.
-   * `sent` is the draft the save sent: when the draft changed while the
-   * save ran, the newer draft stays, on the new base (#1022).
+   * The server's copy after a Save: the new base, the draft follows it
+   * (the draft did not change while the save ran: `freeze`).
    */
-  | { type: "saved"; dashboard: Dashboard; sent?: StudioDocument }
+  | { type: "saved"; dashboard: Dashboard }
   /**
    * Personal fields of a rows widget confirmed after a save was refused
    * (#948 review): the fields newly confirmed, added to its binding as it
@@ -411,9 +327,9 @@ export type StudioAction =
       refused: RefusedRows;
     }
   /**
-   * A save that makes another format the primary is running (#1022): the
-   * draft stays as sent until it answers, so the server's re-based copy
-   * replaces no newer edit made on the old grid.
+   * A save (or a copy) is running (#1022): the draft stays as sent until
+   * it answers, so the server's copy (its ids, the field types it
+   * recorded, a re-based primary format) replaces no newer edit.
    */
   | { type: "freeze"; frozen: boolean }
   /** The server's copy replaces the draft (after a conflict). */
@@ -1744,22 +1660,6 @@ export function createStudioReducer(newId: () => string) {
         );
       case "saved": {
         const document = toDocument(action.dashboard);
-        // The draft changed while the save ran (undo, a late answer): the
-        // newer draft stays, unsaved, on the new base (#1022), with the
-        // ids the server gave and, where the edit did not touch them, the
-        // widgets (or bindings) as the server recorded them.
-        if (
-          action.sent !== undefined &&
-          draft !== action.sent &&
-          !documentsEqual(draft, action.sent)
-        )
-          return announce(
-            {
-              ...rebaseOnSaved(state, action.sent, document),
-              version: action.dashboard.version,
-            },
-            t("announce.saved"),
-          );
         // New slides and widgets got their ids on the server: keep the
         // selection by position.
         const slideIndex = Math.max(

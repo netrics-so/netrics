@@ -15,7 +15,11 @@ import {
 } from "@netrics/contracts";
 import type { Locale } from "@netrics/domain";
 
-import { useTrackEdit } from "@/lib/studio-pending";
+import {
+  applyWhileCurrent,
+  liveTargets,
+  useTrackEdit,
+} from "@/lib/studio-pending";
 
 import {
   apiErrorMessage,
@@ -138,10 +142,13 @@ function AppIconChooser({
   id,
   onChange,
   disabled,
+  liveness,
 }: {
   id: string;
   onChange: (imageId: string) => void;
   disabled: boolean;
+  /** Whether a fetch started now may still choose its icon later. */
+  liveness: () => () => boolean;
 }) {
   const locale = useLocale();
   const t = useT("studio.images");
@@ -188,11 +195,15 @@ function AppIconChooser({
           if (!chosen) return;
           setBusy(true);
           setProblem(null);
-          void track(
-            storeIconOf(chosen, locale).then((result) => {
+          // Only for the widget or slide it was asked for (#1022).
+          void applyWhileCurrent(
+            track,
+            storeIconOf(chosen, locale),
+            liveness(),
+            (result) => {
               if ("imageId" in result) onChange(result.imageId);
               else setProblem(result.problem);
-            }),
+            },
           ).finally(() => setBusy(false));
         }}
       >
@@ -221,8 +232,15 @@ export function ImagePicker({
   value,
   onChange,
   onUpload,
+  target = id,
 }: {
   id: string;
+  /**
+   * What it edits (a widget's or a slide's id): an upload or icon that
+   * answers after another target is shown, or the picker is gone, is not
+   * chosen (#1022). Default: the picker's id.
+   */
+  target?: string;
   label: string;
   /** Offered as the empty choice; without it an image is required. */
   noneLabel?: string;
@@ -235,8 +253,14 @@ export function ImagePicker({
   const t = useT("studio.images");
   const [problem, setProblem] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
-  // Until the uploaded image is chosen, a save waits (#1022).
+  // Until the uploaded image is chosen, a save waits (#1022), while the
+  // picker still edits what it was asked for.
   const track = useTrackEdit();
+  const [targets] = useState(liveTargets);
+  useEffect(() => {
+    targets.show(target);
+  });
+  useEffect(() => () => targets.show(null), [targets]);
   const current = images.find((image) => image.id === value) ?? null;
 
   const [dragging, setDragging] = useState(false);
@@ -248,10 +272,14 @@ export function ImagePicker({
     if (local) return;
     setUploading(true);
     try {
-      const uploaded = await track(onUpload(file));
-      if (uploaded) {
-        onChange(uploaded);
-      }
+      await applyWhileCurrent(
+        track,
+        onUpload(file),
+        targets.isCurrent(target),
+        (uploaded) => {
+          if (uploaded) onChange(uploaded);
+        },
+      );
     } finally {
       setUploading(false);
     }
@@ -290,7 +318,12 @@ export function ImagePicker({
         </select>
       </div>
       {onUpload ? (
-        <AppIconChooser id={id} onChange={onChange} disabled={uploading} />
+        <AppIconChooser
+          id={id}
+          onChange={onChange}
+          disabled={uploading}
+          liveness={() => targets.isCurrent(target)}
+        />
       ) : null}
       {onUpload ? (
         <div

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { pendingEdits } from "./studio-pending";
+import { applyWhileCurrent, liveTargets, pendingEdits } from "./studio-pending";
 
 // The Studio's pending edits (#1022): a save waits until every check whose
 // answer changes the draft has settled, answered or failed.
@@ -49,5 +49,46 @@ describe("pending edits", () => {
     const seen: number[] = [];
     await pending.track(Promise.resolve()).then(() => seen.push(pending.count));
     expect(seen).toEqual([0]);
+  });
+
+  it("drops an upload for a widget deleted meanwhile, and stops waiting for it", async () => {
+    const pending = pendingEdits();
+    const track = <V>(work: Promise<V>, isCurrent?: () => boolean) =>
+      pending.track(work, isCurrent);
+    const targets = liveTargets();
+    targets.show("widget-1");
+    const chosen: string[] = [];
+    let uploaded!: (id: string) => void;
+    const upload = applyWhileCurrent(
+      track,
+      new Promise<string>((resolve) => (uploaded = resolve)),
+      targets.isCurrent("widget-1"),
+      (id) => chosen.push(id),
+    );
+    expect(pending.count).toBe(1);
+    // The widget deleted (its picker gone): a save no longer waits…
+    targets.show(null);
+    expect(pending.count).toBe(0);
+    // …and the late image is not chosen.
+    uploaded("image-1");
+    await upload;
+    expect(chosen).toEqual([]);
+    // Another widget shown in the same picker: the same.
+    targets.show("widget-2");
+    await applyWhileCurrent(
+      track,
+      Promise.resolve("image-2"),
+      targets.isCurrent("widget-1"),
+      (id) => chosen.push(id),
+    );
+    expect(chosen).toEqual([]);
+    // Still shown: chosen.
+    await applyWhileCurrent(
+      track,
+      Promise.resolve("image-3"),
+      targets.isCurrent("widget-2"),
+      (id) => chosen.push(id),
+    );
+    expect(chosen).toEqual(["image-3"]);
   });
 });

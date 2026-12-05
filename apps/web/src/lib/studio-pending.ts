@@ -60,6 +60,37 @@ export function pendingEdits(): PendingEdits {
   };
 }
 
+/**
+ * What an editor field edits now (a widget's or a slide's id), for answers
+ * that come later (#1022): `isCurrent(target)` holds while the field still
+ * shows that target; `show(null)` when the field is gone (the widget
+ * deleted, the inspector closed).
+ */
+export function liveTargets() {
+  let shown: string | null = null;
+  return {
+    show(target: string | null) {
+      shown = target;
+    },
+    isCurrent: (target: string) => () => shown === target,
+  };
+}
+
+/**
+ * `work`'s answer, applied only while `isCurrent` still holds, and a
+ * pending edit only while so too (#1022).
+ */
+export async function applyWhileCurrent<T>(
+  track: <V>(work: Promise<V>, isCurrent?: () => boolean) => Promise<V>,
+  work: Promise<T>,
+  isCurrent: () => boolean,
+  apply: (value: T) => void,
+): Promise<T> {
+  const value = await track(work, isCurrent);
+  if (isCurrent()) apply(value);
+  return value;
+}
+
 /** The Studio's pending edits; none outside the Studio (tests, viewers). */
 export const PendingEditsContext = createContext<PendingEdits | null>(null);
 

@@ -680,6 +680,7 @@ function ReviewFields({
         </div>
         <ImagePicker
           id="widget-review-icon"
+          target={widget.id}
           label={t("appIcon")}
           noneLabel={t("noIcon")}
           images={images}
@@ -1916,6 +1917,7 @@ function StyleFields({
           <legend>{t("image")}</legend>
           <ImagePicker
             id="widget-image"
+            target={widget.id}
             label={t("image")}
             images={images}
             value={widget.imageId}
