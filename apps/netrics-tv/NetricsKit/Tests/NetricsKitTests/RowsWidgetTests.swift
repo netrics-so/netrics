@@ -237,7 +237,7 @@ enum RowsServerFixture {
         #expect(RowsWidgetData.count(1, language: language) == (en ? "1 row" : "1 Zeile"))
         #expect(RowsWidgetData.count(3, language: language) == (en ? "3 rows" : "3 Zeilen"))
         #expect(KitStrings.text(.rowsDistinct, language) == (en ? "Distinct combinations" : "Unterschiedliche Kombinationen"))
-        #expect(KitStrings.text(.rowsEmpty, language) == (en ? "No rows" : "Keine Zeilen"))
+        #expect(KitStrings.text(.rowsEmpty, language) == (en ? "No rows match." : "Keine passenden Zeilen."))
     }
 
     @Test func statesInsteadOfTheTable() throws {
@@ -250,7 +250,7 @@ enum RowsServerFixture {
         #expect(shown.distinctLine == nil && shown.rowsLine == nil && shown.shown == 0)
         let empty = RowsWidgetData(
             status: .noData, columns: [RowsWidgetColumn(id: "n", name: "N")], rows: [], totalRows: 0)
-        #expect(empty.viewerEmpty(language: .en) == "No rows")
+        #expect(empty.viewerEmpty(language: .en) == "No rows match.")
         #expect(try data().viewerEmpty(language: .en) == nil)
     }
 

@@ -1960,11 +1960,13 @@ extension StudioLayout {
 
     /**
      * A rows widget's column widths in units, padding included
-     * (rowsWidgetColumnWidths): every column as wide as its head and cells
-     * need while that is less than an even share of what the others leave;
-     * the columns that need more share the rest evenly (their text ends in
-     * "…"). Width left over goes to the text columns (to every column when
-     * all hold numbers).
+     * (rowsWidgetColumnWidths): the numeric columns first, each as wide as
+     * its head and cells need, when all of them fit the width; then every
+     * other column as wide as it needs while that is less than an even
+     * share of the width left; the columns that need more share the rest
+     * evenly (their text ends in "…"). When the numbers alone do not fit,
+     * every column is shared this way. Width left over goes to the text
+     * columns (to every column when all hold numbers).
      */
     public static func rowsWidgetColumnWidths(
         width inputWidth: Double, columns: [RowsLayoutColumn], fontScale: Double? = nil, pixel: Double? = nil,
@@ -1984,6 +1986,15 @@ extension StudioLayout {
         }
         var widths: [Double?] = needs.map { _ in nil }
         var left = width
+        // Numbers first: numeric columns take what they need while all of
+        // them fit, so an amount is never cut for a long text; the text
+        // columns share what is left.
+        let numeric = columns.indices.filter { columns[$0].numeric }
+        let reserved = numeric.reduce(0) { $0 + needs[$1] }
+        if numeric.count < count && reserved <= width + 1e-9 {
+            for index in numeric { widths[index] = needs[index] }
+            left = width - reserved
+        }
         // Columns that need less than an even share of what is left take
         // what they need, until none does; the others share the rest.
         while true {
@@ -2054,5 +2065,34 @@ extension StudioLayout {
         if all >= total { return (total, nil) }
         let shown = fit(footer + [rowsLine(all, total)])
         return (shown, rowsLine(shown, total))
+    }
+
+    /**
+     * The rows a rows widget of distinct combinations shows
+     * (rowsWidgetDistinctShown): every row with the note ("Distinct
+     * combinations") when they all fit with it; otherwise no note, and the
+     * count line ("12 of 87 combinations") is always shown, also where only
+     * the note's room cut a row.
+     */
+    public static func rowsWidgetDistinctShown(
+        label: String, width: Double, height: Double, fontScale: Double? = nil, rows inputRows: Int, total: Int,
+        footer: [String?], note: String, pixel: Double? = nil, font: MeasureFont = .any, points: Double? = nil,
+        rowsLine: (Int, Int) -> String
+    ) -> (shown: Int, rowsLine: String?, note: Bool) {
+        let noted = rowsWidgetRowsShown(
+            label: label, width: width, height: height, fontScale: fontScale, rows: inputRows, total: total,
+            footer: [note] + footer, pixel: pixel, font: font, points: points, rowsLine: rowsLine)
+        if noted.rowsLine == nil { return (noted.shown, nil, true) }
+        let rows = Swift.max(0, inputRows)
+        let total = Swift.max(total, rows)
+        // The line's own room, measured at the count without it.
+        let line = rowsLine(rows, total)
+        let shown = Swift.min(
+            rows,
+            rowsWidgetLayout(
+                label: label, width: width, height: height, fontScale: fontScale, footer: footer + [line],
+                pixel: pixel, font: font, points: points
+            ).rowCapacity)
+        return (shown, rowsLine(shown, total), false)
     }
 }
