@@ -47,6 +47,14 @@ import Foundation
 // (#998), when the stored pair is still the one it rotated. Rotations run
 // on the store's registry: a later step or a client that replaced this one
 // joins the rotation under way instead of presenting its token again.
+//
+// Pairing identity (#1025): the app reuses one store when it switches
+// servers, so everything a client reads from it or writes to it is bound to
+// the pairing it belongs to, the server's URL and the device
+// (`PairingIdentity`). A client takes over another pair from the store only
+// when it is the same pairing's (another client rotated it); when the store
+// holds another server's or another pairing's credentials, or none, the
+// client abandons: it sends no token anywhere and writes nothing.
 
 public enum DevicePhase: Sendable, Equatable {
     /** Reading the stored credentials. */
@@ -124,6 +132,8 @@ public struct UnexpectedResponseError: Error, Sendable, Equatable, LocalizedErro
 
 enum RefreshOutcome: Sendable, Equatable {
     case ok, revoked, failed
+    /** The store no longer holds this client's pairing (#1025): the client stopped. */
+    case abandoned
 }
 
 public actor DeviceClient {
@@ -195,11 +205,16 @@ public actor DeviceClient {
     // phase are dropped instead of acting on the new one.
     private var epoch = 0
     /**
-     * Refresh tokens this client rotated away from. A store that still holds
-     * one (its write of the new pair failed) is not another client's
-     * handoff: it is never adopted (#998).
+     * The pairing `credentials` belong to (#1025): the server's URL and the
+     * device. Every store write and every rotation is bound to it.
      */
-    private var retiredRefreshTokens: Set<String> = []
+    private var pairing: PairingIdentity?
+    /**
+     * The store refused this client's pairing because it holds no server
+     * (the Keychain could not save it, `DeviceSession.use`): the pairing
+     * lives in memory until the app restarts, as it did before #1025.
+     */
+    private var memoryOnly = false
     /** False while the app is in the background: the loops wait and nothing is sent. */
     private var active = true
     /** Bumped on every change between foreground and background. */
@@ -302,9 +317,18 @@ public actor DeviceClient {
         running = true
         epoch += 1
         startedAt = now()
-        credentials = store.loadCredentials()
+        memoryOnly = false
+        // Only this server's credentials (#1025): another server's are never sent.
+        let stored = store.loadPairing()
+        if stored.server?.baseURL == server.baseURL, let found = stored.credentials {
+            credentials = found
+            pairing = PairingIdentity(server: server.baseURL, deviceId: stored.device?.id)
+        } else {
+            credentials = nil
+            pairing = nil
+        }
         guard credentials != nil else {
-            enterPairing()
+            if !enterPairing() { abandon() }
             return
         }
         var cached = cache.load()
@@ -328,7 +352,7 @@ public actor DeviceClient {
         next.pollingSince = startedAt
         next.offline = false
         next.lastError = nil
-        next.device = store.loadDevice()
+        next.device = stored.device
         publish(next)
     }
 
@@ -442,8 +466,9 @@ public actor DeviceClient {
      */
     private func revokeOnServer() async {
         do {
-            if needsRefresh(), try await refresh() == .revoked {
-                return
+            if needsRefresh() {
+                let outcome = try await refresh()
+                if outcome == .revoked || outcome == .abandoned { return }
             }
             let response = try await sendRevoke()
             if response.status == 401, try await refresh() == .ok {
@@ -675,6 +700,32 @@ public actor DeviceClient {
         }
     }
 
+    /**
+     * Whether a step that began at `at` still speaks for this client: not
+     * stopped or restarted since, and its task not cancelled (the app ends
+     * a client it replaced by cancelling its run, #1025).
+     */
+    private func isCurrent(_ at: Int) -> Bool {
+        at == epoch && !Task.isCancelled
+    }
+
+    /**
+     * The store no longer holds this client's pairing (#1025): the server
+     * was forgotten or switched, or another pairing replaced it. The client
+     * stops, and forgets its tokens so nothing sends them again.
+     */
+    @discardableResult
+    private func abandon() -> RefreshOutcome {
+        epoch += 1
+        running = false
+        credentials = nil
+        pairing = nil
+        pairingSecret = nil
+        wakeWaiters()
+        finishRefreshes()
+        return .abandoned
+    }
+
     private func block() -> Duration? {
         epoch += 1
         running = false
@@ -690,12 +741,22 @@ public actor DeviceClient {
 
     // MARK: Pairing
 
-    private func enterPairing() {
+    /**
+     * Clears this pairing's credentials (only if the store still holds
+     * them, #1025) and shows a code. False when the store holds another
+     * pairing by now: then nothing is cleared, and the caller abandons.
+     */
+    private func enterPairing() -> Bool {
+        if !memoryOnly {
+            let mine = pairing ?? PairingIdentity(server: server.baseURL, deviceId: nil)
+            guard store.clearCredentials(ifCurrent: credentials?.refreshToken, of: mine) else { return false }
+        }
         epoch += 1
         credentials = nil
+        pairing = nil
+        memoryOnly = false
         etag = nil
         pairingSecret = nil
-        store.clearCredentials()
         cache.clear()
         images.clear()
         failures = 0
@@ -708,6 +769,16 @@ public actor DeviceClient {
             $0.offline = false
             $0.device = nil
         }
+        return true
+    }
+
+    /** Revoked: pair again, or stop when the store belongs to another pairing by now. */
+    private func pairAgain() async -> Duration? {
+        guard enterPairing() else {
+            abandon()
+            return nil
+        }
+        return await startPairing()
     }
 
     private func startPairing() async -> Duration? {
@@ -717,7 +788,7 @@ public actor DeviceClient {
                 "POST", "/v1/device/pairings", body: CreatePairingRequest(platform: platform))
             guard response.isSuccess else { throw HTTPStatusError(status: response.status) }
             let pairing = try decode(CreatePairingResponse.self, response, "pairing")
-            guard at == epoch else { return superseded() }
+            guard isCurrent(at) else { return superseded() }
             failures = 0
             pairingSecret = PollPairingRequest(pairingId: pairing.pairingId, pollSecret: pairing.pollSecret)
             pollInterval = .seconds(max(pairing.pollIntervalSeconds, 1))
@@ -754,7 +825,7 @@ public actor DeviceClient {
         }
         do {
             let response = try await send("POST", "/v1/device/pairings/poll", body: secret)
-            guard at == epoch else { return superseded() }
+            guard isCurrent(at) else { return superseded() }
             if response.status == 404 || response.status == 410 {
                 update { $0.pairing = nil }
                 return await startPairing()
@@ -764,7 +835,10 @@ public actor DeviceClient {
             failures = 0
             switch result {
             case .approved(let device, let credentials):
-                enterPaired(credentials, device: device)
+                guard enterPaired(credentials, device: device) else {
+                    abandon()
+                    return nil
+                }
                 return await fetchDashboard()
             case .pending:
                 update {
@@ -788,17 +862,22 @@ public actor DeviceClient {
 
     // MARK: Paired: credentials, dashboard, heartbeat
 
-    private func persistCredentials(_ next: DeviceCredentials) {
-        // Stored before first use: a crash after the server rotated the pair
-        // must not leave only the retired refresh token behind.
-        try? store.saveCredentials(next)
-        credentials = next
-    }
-
-    private func enterPaired(_ next: DeviceCredentials, device: DeviceSummary) {
+    /**
+     * Stores a new pairing before its first use, only on this client's
+     * server and over no other credentials (#1025). False when the store
+     * belongs to another server or pairing by now: nothing is stored.
+     */
+    private func enterPaired(_ next: DeviceCredentials, device: DeviceSummary) -> Bool {
+        if !store.storePairing(next, device: device, on: server.baseURL) {
+            // The Keychain could not keep the server (`DeviceSession.use`):
+            // go on in memory, as before. Anything else is another pairing.
+            let stored = store.loadPairing()
+            guard !Task.isCancelled, stored.server == nil, stored.credentials == nil else { return false }
+            memoryOnly = true
+        }
         epoch += 1
-        persistCredentials(next)
-        try? store.saveDevice(device)
+        credentials = next
+        pairing = PairingIdentity(server: server.baseURL, deviceId: device.id)
         cache.clear()
         images.clear()
         etag = nil
@@ -814,6 +893,61 @@ public actor DeviceClient {
             $0.lastError = nil
             $0.device = device
         }
+        return true
+    }
+
+    /** What the store holds for this client's pairing (#1025). */
+    private enum StoreCheck {
+        /** The pair this client uses. */
+        case same
+        /** Another pair of this pairing (another client rotated it): now this client's. */
+        case adopted
+        /** This server, no credentials: the pairing was revoked by another client. */
+        case cleared
+        /** Another server, another pairing, or none at all. */
+        case other
+    }
+
+    /**
+     * Follows the store (#998, #1025): takes over another pair of the same
+     * pairing, never one of another server or pairing. A write the Keychain
+     * refused is pending in the store, so the store gives this client's own
+     * newest pair, not the retired one it still holds.
+     */
+    private func followStore() -> StoreCheck {
+        guard !memoryOnly, let current = credentials, var mine = pairing else { return .same }
+        let stored = store.loadPairing()
+        guard stored.server?.baseURL == mine.server else { return .other }
+        guard let line = stored.credentials else { return .cleared }
+        guard stored.holds(mine) else { return .other }
+        if mine.deviceId == nil, let id = stored.device?.id {
+            // Stored before its device was known: the device is known now.
+            mine.deviceId = id
+            pairing = mine
+        }
+        guard line.refreshToken != current.refreshToken else { return .same }
+        credentials = line
+        return .adopted
+    }
+
+    /**
+     * Acts on the store after a rotation; `same` is the outcome when the
+     * store holds this client's pair. A pair taken over that is due too is
+     * rotated in the same step, once: a store that keeps handing out due
+     * pairs waits for the next step.
+     */
+    private func settle(_ at: Int, same: RefreshOutcome, depth: Int) async throws -> RefreshOutcome {
+        switch followStore() {
+        case .same:
+            return same
+        case .adopted:
+            guard needsRefresh() else { return .ok }
+            return depth < 1 ? try await refresh(depth: depth + 1) : .failed
+        case .cleared:
+            return isCurrent(at) ? .revoked : .failed
+        case .other:
+            return abandon()
+        }
     }
 
     /**
@@ -824,68 +958,83 @@ public actor DeviceClient {
      * refresh token again, and a rotation that completes after any of them
      * is still stored if the store holds the pair it rotated.
      */
-    func refresh() async throws -> RefreshOutcome {
+    func refresh(depth: Int = 0) async throws -> RefreshOutcome {
         let at = epoch
         // Another client of this store may have rotated the pair already:
         // use its tokens rather than presenting a retired refresh token.
-        if let stored = store.loadCredentials(), let current = credentials,
-            stored.refreshToken != current.refreshToken,
-            !retiredRefreshTokens.contains(stored.refreshToken),
-            let expiry = ISODate.parse(stored.accessTokenExpiresAt),
-            expiry.timeIntervalSince(now()) > Self.refreshMargin
-        {
-            credentials = stored
-            return .ok
+        // Only this pairing's (#1025): never another server's.
+        switch followStore() {
+        case .same:
+            break
+        case .adopted:
+            if !needsRefresh() { return .ok }
+        case .cleared:
+            return isCurrent(at) ? .revoked : .failed
+        case .other:
+            return abandon()
         }
         // The pair to rotate, taken now: the rotation never reads `credentials`.
         guard let current = credentials else {
             return .revoked
         }
-        let task = store.rotations.rotation(of: current.refreshToken) { finish in
+        let mine = pairing ?? PairingIdentity(server: server.baseURL, deviceId: nil)
+        let bound = !memoryOnly
+        let key = RotationKey(server: mine.server, refreshToken: current.refreshToken)
+        let task = store.rotations.rotation(of: key) { finish in
             Task { [store] in
                 defer { finish() }
-                return try await self.rotate(current, store: store)
+                return try await self.rotate(current, of: mine, bound: bound, store: store)
             }
         }
-        switch try await task.value {
+        let result = try await task.value
+        // Abandoned or paired again meanwhile: nothing to follow.
+        guard let held = credentials else { return .failed }
+        guard held.refreshToken == current.refreshToken else {
+            // Another step of this client moved on already (it shared this rotation).
+            if case .rotated(let next) = result, held.refreshToken == next.refreshToken { return .ok }
+            return .failed
+        }
+        switch result {
         case .revoked:
             // Revocation acts on the loops (pair again): only for this
-            // epoch, and only while this client still uses that pair.
-            return at == epoch && credentials?.refreshToken == current.refreshToken ? .revoked : .failed
+            // epoch. A sibling refused while its line lives on in the store
+            // (ADR 0011) is not the device: go on with that line.
+            guard isCurrent(at) else { return .failed }
+            return try await settle(at, same: .revoked, depth: depth)
         case .rotated(let next):
             // The server retired the presented token: memory follows the
-            // rotation when it still holds that pair (compare-and-set too).
-            retiredRefreshTokens.insert(current.refreshToken)
-            if credentials?.refreshToken == current.refreshToken {
-                credentials = next
-            }
-            return credentials?.refreshToken == next.refreshToken ? .ok : .failed
-        case .handedOff(let stored):
-            // Another client rotated this pair already: go on with its pair,
-            // and rotate that one when it is due too.
-            if credentials?.refreshToken == current.refreshToken {
-                credentials = stored
-            }
-            guard credentials?.refreshToken == stored.refreshToken else { return .failed }
-            return needsRefresh() ? try await refresh() : .ok
+            // rotation, then the store (compare-and-set, the same pairing).
+            credentials = next
+            return try await settle(at, same: .ok, depth: depth)
+        case .superseded:
+            // The store moved on before the token was presented.
+            return try await settle(at, same: .failed, depth: depth)
         }
     }
 
     /**
-     * `POST /v1/device/token` with `current` unless the store already holds
-     * another pair, then the new pair into the
-     * store, before anyone uses it, but only over `current`
-     * (`replaceCredentials(ifCurrent:)`): an unpair, a forgotten server or
-     * a new pairing meanwhile is never undone.
+     * `POST /v1/device/token` with `current`, to the server that issued it,
+     * unless the store no longer holds that pair of that pairing; then the
+     * new pair into the store, before anyone uses it, but only over
+     * `current` of the same pairing (`replaceCredentials`): an unpair, a
+     * forgotten or switched server or a new pairing meanwhile is never
+     * undone (#998, #1025). A Keychain that refuses the write leaves it
+     * pending in the store, which retries it.
      */
-    private func rotate(_ current: DeviceCredentials, store: any CredentialStore) async throws -> RotationResult {
-        // Read again once registered: a client this one replaced may have
-        // stored its rotation of `current` (and left the registry) between
-        // this client's read and now. Never present a token it retired.
-        if let stored = store.loadCredentials(), stored.refreshToken != current.refreshToken,
-            !retiredRefreshTokens.contains(stored.refreshToken)
-        {
-            return .handedOff(stored: stored)
+    private func rotate(
+        _ current: DeviceCredentials, of pairing: PairingIdentity, bound: Bool, store: any CredentialStore
+    ) async throws -> RotationResult {
+        // A token only ever goes to the server of its pairing.
+        guard pairing.server == server.baseURL else { return .superseded }
+        if bound {
+            // Read again once registered: a client this one replaced may have
+            // stored its rotation of `current` (and left the registry)
+            // between this client's read and now, or the store may belong
+            // to another server by now. Never present a token it retired.
+            let stored = store.loadPairing()
+            guard stored.holds(pairing), stored.credentials?.refreshToken == current.refreshToken else {
+                return .superseded
+            }
         }
         let response = try await send(
             "POST", "/v1/device/token", body: RefreshDeviceTokenRequest(refreshToken: current.refreshToken))
@@ -894,7 +1043,9 @@ public actor DeviceClient {
         }
         guard response.isSuccess else { throw HTTPStatusError(status: response.status) }
         let body = try decode(RefreshDeviceTokenResponse.self, response, "token")
-        _ = try? store.replaceCredentials(ifCurrent: current.refreshToken, with: body.credentials)
+        if bound {
+            _ = store.replaceCredentials(ifCurrent: current.refreshToken, of: pairing, with: body.credentials)
+        }
         return .rotated(next: body.credentials)
     }
 
@@ -908,18 +1059,28 @@ public actor DeviceClient {
         let at = epoch
         /** This request asked for a wait, so a live server may hold it (#789). */
         var held = false
+        // The pair the store holds for this pairing, before anything is sent
+        // (#1025): another client's rotation, or none any more.
+        switch followStore() {
+        case .same, .adopted:
+            break
+        case .cleared:
+            return isCurrent(at) ? await pairAgain() : superseded()
+        case .other:
+            abandon()
+            return nil
+        }
         do {
             if needsRefresh() {
                 let outcome = try await refresh()
-                guard at == epoch else { return superseded() }
+                guard isCurrent(at) else { return superseded() }
                 if outcome == .revoked {
-                    enterPairing()
-                    return await startPairing()
+                    return await pairAgain()
                 }
             }
             if needsSchemaCheck() {
                 try await checkServerSchema()
-                guard at == epoch else { return superseded() }
+                guard isCurrent(at) else { return superseded() }
             }
             let schema = requestSchema()
             let started = now()
@@ -943,14 +1104,13 @@ public actor DeviceClient {
             // Answered at once for a refresh or a return: says nothing
             // about live updates; the next held request does.
             var keepLive = sent.interrupted || (wait == 0 && noWait)
-            guard at == epoch else { return superseded() }
+            guard isCurrent(at) else { return superseded() }
             if response.status == 401 {
                 // Expired early or rotated elsewhere: one refresh, one retry.
                 let outcome = try await refresh()
-                guard at == epoch else { return superseded() }
+                guard isCurrent(at) else { return superseded() }
                 if outcome == .revoked {
-                    enterPairing()
-                    return await startPairing()
+                    return await pairAgain()
                 }
                 // Through the same dispatch and the same decision, so a
                 // refresh or a return during the token exchange is answered
@@ -969,11 +1129,10 @@ public actor DeviceClient {
                     held = false
                     keepLive = true
                 }
-                guard at == epoch else { return superseded() }
+                guard isCurrent(at) else { return superseded() }
                 if response.status == 401 {
                     // A fresh token refused: the device was revoked.
-                    enterPairing()
-                    return await startPairing()
+                    return await pairAgain()
                 }
             }
             let confirmedAt = now()
@@ -1293,11 +1452,10 @@ public actor DeviceClient {
         if let response = try? await send("GET", "/v1/device/me", headers: authorization),
             response.isSuccess,
             let me = try? JSONDecoder().decode(DeviceSelfResponse.self, from: response.body),
-            at == epoch
+            isCurrent(at)
         {
             let device = DeviceSummary(id: me.device.id, name: me.device.name)
-            if device != state.device {
-                try? store.saveDevice(device)
+            if device != state.device, keepDevice(device) {
                 update { $0.device = device }
             }
             if me.device.reportsDashboard, let payload = state.payload,
@@ -1305,6 +1463,26 @@ public actor DeviceClient {
             {
                 pollNow()
             }
+        }
+        return true
+    }
+
+    /**
+     * Stores the device's info from the server, only while the store still
+     * holds this pairing (#1025): never after "Forget server", a switch of
+     * server or a new pairing. A Keychain failure still shows it.
+     */
+    private func keepDevice(_ device: DeviceSummary) -> Bool {
+        guard !memoryOnly else { return true }
+        guard var mine = pairing, let token = credentials?.refreshToken else { return false }
+        do {
+            guard try store.saveDevice(device, of: mine, refreshToken: token) else { return false }
+        } catch {
+            return true
+        }
+        if mine.deviceId == nil {
+            mine.deviceId = device.id
+            pairing = mine
         }
         return true
     }

@@ -1,0 +1,439 @@
+import Foundation
+import Synchronization
+import Testing
+
+@testable import NetricsKit
+
+// #1025: the app keeps one credential store and replaces its client over it,
+// also when it switches servers. Whatever a client reads from it or writes
+// to it is bound to its pairing (server URL and device): a token never goes
+// to another server, and a late answer never writes over another server's
+// or another pairing's credentials. A write the Keychain refuses is retried
+// against the pair storage still holds.
+
+private let tokenRoute = "POST /v1/device/token"
+private let dashboardRoute = "GET /v1/device/dashboard"
+private let meRoute = "GET /v1/device/me"
+private let otherServer = ServerConfig(baseURL: URL(string: "https://other.test")!, kind: .custom)
+private let deviceX = DeviceSummary(id: pairingID, name: "Lobby")
+private let deviceY = DeviceSummary(id: "7f3e2d1c-0b9a-4876-9543-210fedcba987", name: "Hall")
+
+/** Every token a transport was given: bearer tokens and refresh tokens in bodies. */
+private func tokensSent(_ api: FakeAPI) -> [String] {
+    api.calls.flatMap { call -> [String] in
+        var tokens: [String] = []
+        if let bearer = call.header("authorization") { tokens.append(bearer.replacingOccurrences(of: "Bearer ", with: "")) }
+        if let refresh = call.json()?["refreshToken"] as? String { tokens.append(refresh) }
+        return tokens
+    }
+}
+
+/** What `DeviceSession` does on a switch: forget the server, use the other one, pair there. */
+private func switchToOtherServer(_ store: InMemoryCredentialStore, pair: DeviceCredentials?) {
+    store.clearAll()
+    store.saveServer(otherServer)
+    if let pair {
+        store.saveCredentials(pair)
+        store.saveDevice(deviceY)
+    }
+}
+
+/** A token route that answers r1, r2, ... in turn. */
+private func countingTokens(clock: ManualClock) -> Handler {
+    let issued = Mutex(0)
+    return { _ in
+        let n = issued.withLock {
+            $0 += 1
+            return $0
+        }
+        return json(RefreshDeviceTokenResponse(credentials: credentialsFor("r\(n)", clock: clock)))
+    }
+}
+
+@Suite struct ServerSwitchTests {
+    @Test(arguments: [60.0, 3600.0])
+    func anotherServersTokenIsNeverSentToTheOldServer(newPairExpiresIn: TimeInterval) async throws {
+        let h = Harness(credentials: { credentialsFor("a", accessExpiresIn: 60, clock: $0) }) { clock in
+            [
+                tokenRoute: { _ in json(RefreshDeviceTokenResponse(credentials: credentialsFor("b", clock: clock))) },
+                dashboardRoute: { _ in json(dashboard("v1")) },
+            ]
+        }
+        h.store.saveDevice(deviceX)
+        await h.start()
+        // The other server's pair is due (it would be rotated) or fresh (used as it is).
+        switchToOtherServer(h.store, pair: credentialsFor("c", accessExpiresIn: newPairExpiresIn, clock: h.clock))
+
+        let next = await h.client.tick()
+
+        #expect(next == nil)
+        #expect(!tokensSent(h.api).contains { $0.hasSuffix("-c") })
+        #expect(h.api.calls.isEmpty)
+        #expect(await !h.client.isRunning)
+        #expect(h.store.snapshot.server == otherServer)
+        #expect(h.store.snapshot.credentials?.refreshToken == "refresh-c")
+    }
+
+    @Test func aServerSwitchDuringARotationAbandonsIt() async throws {
+        let gate = Gate()
+        let h = Harness(credentials: { credentialsFor("a", accessExpiresIn: 60, clock: $0) }) { clock in
+            [
+                tokenRoute: { _ in
+                    await gate.wait()
+                    return json(RefreshDeviceTokenResponse(credentials: credentialsFor("b", clock: clock)))
+                },
+                dashboardRoute: { _ in json(dashboard("v1")) },
+            ]
+        }
+        h.store.saveDevice(deviceX)
+        await h.start()
+        let client = h.client
+        let first = Task { await client.tick() }
+        #expect(await eventually { h.api.callsTo(tokenRoute).count == 1 })
+
+        // Switched and paired with the other server while the rotation is out;
+        // the new client there runs on the same store with its own transport.
+        switchToOtherServer(h.store, pair: credentialsFor("c", accessExpiresIn: 60, clock: h.clock))
+        let clock = h.clock
+        let otherAPI = FakeAPI(
+            clock: clock,
+            routes: [
+                tokenRoute: { _ in json(RefreshDeviceTokenResponse(credentials: credentialsFor("d", clock: clock))) },
+                dashboardRoute: { _ in json(dashboard("v1")) },
+            ])
+        let other = DeviceClient(
+            server: otherServer, transport: otherAPI, store: h.store, cache: InMemoryDashboardCache(),
+            appVersion: "1.2.3", now: { clock.now })
+        await other.start()
+        _ = await other.tick()
+        gate.open()
+        let next = await first.value
+
+        #expect(next == nil)
+        #expect(await !client.isRunning)
+        // The old client neither used its late pair nor stored it.
+        #expect(h.api.callsTo(dashboardRoute).isEmpty)
+        #expect(tokensSent(h.api) == ["refresh-a"])
+        #expect(tokensSent(otherAPI).allSatisfy { $0.hasSuffix("-c") || $0.hasSuffix("-d") })
+        #expect(h.store.snapshot.server == otherServer)
+        #expect(h.store.snapshot.credentials?.refreshToken == "refresh-d")
+        #expect(h.store.snapshot.device == deviceY)
+    }
+
+    @Test func aRevocationAfterAServerSwitchLeavesTheNewPairingAlone() async throws {
+        let gate = Gate()
+        let h = Harness(credentials: { credentialsFor("a", accessExpiresIn: 60, clock: $0) }) { clock in
+            [
+                tokenRoute: { _ in
+                    await gate.wait()
+                    return jsonObject(["error": "unauthorized"], status: 401)
+                },
+                "POST /v1/device/pairings": { _ in pairingResponse(clock: clock) },
+            ]
+        }
+        h.store.saveDevice(deviceX)
+        await h.start()
+        let client = h.client
+        let first = Task { await client.tick() }
+        #expect(await eventually { h.api.callsTo(tokenRoute).count == 1 })
+        switchToOtherServer(h.store, pair: credentialsFor("c", clock: h.clock))
+        gate.open()
+        let next = await first.value
+
+        #expect(next == nil)
+        #expect(h.store.snapshot.credentials?.refreshToken == "refresh-c")
+        #expect(h.store.snapshot.device == deviceY)
+        #expect(h.api.callsTo("POST /v1/device/pairings").isEmpty)
+    }
+
+    @Test func aLatePairingApprovalAfterAServerSwitchIsNotStored() async throws {
+        let gate = Gate()
+        let h = Harness { clock in
+            [
+                "POST /v1/device/pairings": { _ in pairingResponse(clock: clock) },
+                "POST /v1/device/pairings/poll": { _ in
+                    await gate.wait()
+                    return json(PollPairingResponse.approved(device: deviceX, credentials: credentialsFor("p", clock: clock)))
+                },
+                dashboardRoute: { _ in json(dashboard("v1")) },
+            ]
+        }
+        await h.start()
+        let client = h.client
+        _ = await client.tick()
+        #expect(await h.state.pairing != nil)
+        let poll = Task { await client.tick() }
+        #expect(await eventually { h.api.callsTo("POST /v1/device/pairings/poll").count == 1 })
+        switchToOtherServer(h.store, pair: nil)
+        gate.open()
+        let next = await poll.value
+
+        #expect(next == nil)
+        #expect(h.store.snapshot == InMemoryCredentialStore.Contents(server: otherServer))
+        #expect(h.api.callsTo(dashboardRoute).isEmpty)
+    }
+
+    @Test func aPairingClearedByAnotherClientIsPairedAgainNotUsed() async throws {
+        // Another client of this pairing was refused and cleared it; the
+        // server stays. Its tokens are not sent again: this client pairs.
+        let h = Harness(credentials: { credentialsFor("a", clock: $0) }) { clock in
+            [
+                dashboardRoute: { _ in json(dashboard("v1")) },
+                "POST /v1/device/pairings": { _ in pairingResponse(clock: clock) },
+            ]
+        }
+        h.store.saveDevice(deviceX)
+        await h.start()
+        h.store.clearCredentials()
+
+        #expect(await h.client.tick() != nil)
+        #expect(await h.client.isRunning)
+        #expect(await h.state.phase == .pairing)
+        #expect(h.api.callsTo(dashboardRoute).isEmpty)
+        #expect(h.api.callsTo("POST /v1/device/pairings").count == 1)
+        #expect(h.store.snapshot == InMemoryCredentialStore.Contents(server: testServer))
+    }
+
+    @Test func aRefusedSiblingGoesOnWithTheLineTheStoreHolds() async throws {
+        // ADR 0011: a sibling refresh token can be revoked while its line
+        // lives on. The store holds that line: it is this pairing's.
+        let gate = Gate()
+        let h = Harness(credentials: { credentialsFor("a", accessExpiresIn: 60, clock: $0) }) { clock in
+            [
+                tokenRoute: { _ in
+                    await gate.wait()
+                    return jsonObject(["error": "unauthorized"], status: 401)
+                },
+                dashboardRoute: { _ in json(dashboard("v1")) },
+            ]
+        }
+        h.store.saveDevice(deviceX)
+        await h.start()
+        let client = h.client
+        let first = Task { await client.tick() }
+        #expect(await eventually { h.api.callsTo(tokenRoute).count == 1 })
+        h.store.saveCredentials(credentialsFor("c", clock: h.clock))
+        gate.open()
+        _ = await first.value
+
+        #expect(h.store.snapshot.credentials?.refreshToken == "refresh-c")
+        #expect(h.store.snapshot.device == deviceX)
+        #expect(await h.state.phase == .paired)
+        #expect(h.api.callsTo(dashboardRoute).map { $0.header("authorization") } == ["Bearer access-c"])
+    }
+}
+
+@Suite struct DeviceInfoAfterForgetTests {
+    private func renamed(_ gate: Gate) -> Handler {
+        { _ in
+            await gate.wait()
+            return jsonObject(["device": ["id": pairingID, "name": "Renamed", "dashboardId": fixtureDashboardID]], status: 200)
+        }
+    }
+
+    @Test func aHeartbeatAnsweredAfterForgetServerStoresNoDevice() async throws {
+        let gate = Gate()
+        let h = Harness(credentials: { credentialsFor("a", clock: $0) }) { _ in
+            ["POST /v1/device/heartbeat": { _ in HTTPResponse(status: 204) }, meRoute: renamed(gate)]
+        }
+        h.store.saveDevice(deviceX)
+        await h.start()
+        let client = h.client
+        let beat = Task { await client.sendHeartbeat() }
+        #expect(await eventually { h.api.callsTo(meRoute).count == 1 })
+        h.store.clearAll()
+        gate.open()
+        _ = await beat.value
+
+        #expect(h.store.snapshot == InMemoryCredentialStore.Contents())
+    }
+
+    @Test func aHeartbeatAnsweredAfterAServerSwitchLeavesTheOtherDevice() async throws {
+        let gate = Gate()
+        let h = Harness(credentials: { credentialsFor("a", clock: $0) }) { _ in
+            ["POST /v1/device/heartbeat": { _ in HTTPResponse(status: 204) }, meRoute: renamed(gate)]
+        }
+        h.store.saveDevice(deviceX)
+        await h.start()
+        let client = h.client
+        let beat = Task { await client.sendHeartbeat() }
+        #expect(await eventually { h.api.callsTo(meRoute).count == 1 })
+        switchToOtherServer(h.store, pair: credentialsFor("c", clock: h.clock))
+        gate.open()
+        _ = await beat.value
+
+        #expect(h.store.snapshot.device == deviceY)
+    }
+
+    @Test func aRenamedDeviceIsStoredWhileItsPairingIs() async throws {
+        let gate = Gate()
+        gate.open()
+        let h = Harness(credentials: { credentialsFor("a", clock: $0) }) { _ in
+            ["POST /v1/device/heartbeat": { _ in HTTPResponse(status: 204) }, meRoute: renamed(gate)]
+        }
+        await h.start()
+        // Stored without a device (before device info was kept): the pair binds it.
+        await h.client.sendHeartbeat()
+        #expect(h.store.snapshot.device == DeviceSummary(id: pairingID, name: "Renamed"))
+        #expect(await h.state.device?.name == "Renamed")
+    }
+}
+
+@Suite struct KeychainRecoveryTests {
+    private func harness() -> Harness {
+        let h = Harness(credentials: { credentialsFor("a", accessExpiresIn: 60, clock: $0) }) { clock in
+            [tokenRoute: countingTokens(clock: clock), dashboardRoute: { _ in json(dashboard("v1")) }]
+        }
+        h.store.saveDevice(deviceX)
+        return h
+    }
+
+    private func presented(_ h: Harness) -> [String?] {
+        h.api.callsTo(tokenRoute).map { $0.json()?["refreshToken"] as? String }
+    }
+
+    @Test func aRefusedWriteIsRetriedAgainstThePairStorageHolds() async throws {
+        let h = harness()
+        h.store.failWrites(.max)
+        await h.start()
+        _ = await h.client.tick()
+        // The Keychain kept the retired pair; the store gives the new one.
+        #expect(h.store.snapshot.credentials?.refreshToken == "refresh-a")
+        #expect(h.store.loadCredentials()?.refreshToken == "refresh-r1")
+        #expect(h.store.pendingWrites == 1)
+        #expect(h.api.callsTo(dashboardRoute).last?.header("authorization") == "Bearer access-r1")
+
+        h.store.failWrites(0)
+        _ = await h.client.tick()
+        #expect(h.store.snapshot.credentials?.refreshToken == "refresh-r1")
+        #expect(h.store.snapshot.device == deviceX)
+        #expect(h.store.pendingWrites == 0)
+        #expect(presented(h) == ["refresh-a"])
+    }
+
+    @Test func rotationsWhileTheKeychainRefusesAreStoredOverThePairItHolds() async throws {
+        let h = harness()
+        h.store.failWrites(.max)
+        await h.start()
+        _ = await h.client.tick()
+        h.clock.advance(seconds: 3600)
+        _ = await h.client.tick()
+        #expect(presented(h) == ["refresh-a", "refresh-r1"])
+        #expect(h.store.snapshot.credentials?.refreshToken == "refresh-a")
+        #expect(h.store.pendingWrites == 1)
+
+        h.store.failWrites(0)
+        _ = await h.client.tick()
+        #expect(h.store.snapshot.credentials?.refreshToken == "refresh-r2")
+        #expect(h.store.pendingWrites == 0)
+    }
+
+    @Test func aReplacementClientUsesThePendingPairNotTheRetiredOne() async throws {
+        let h = harness()
+        h.store.failWrites(.max)
+        await h.start()
+        _ = await h.client.tick()
+        await h.client.stop()
+
+        let clock = h.clock
+        let replacement = DeviceClient(
+            server: testServer, transport: h.api, store: h.store, cache: h.cache, appVersion: "1.2.3",
+            now: { clock.now })
+        await replacement.start()
+        _ = await replacement.tick()
+        #expect(presented(h) == ["refresh-a"])
+        #expect(h.api.callsTo(dashboardRoute).map { $0.header("authorization") } == ["Bearer access-r1", "Bearer access-r1"])
+    }
+
+    @Test func aRefusedWriteNeverRestoresAClearedStore() async throws {
+        let h = harness()
+        h.store.failWrites(.max)
+        await h.start()
+        _ = await h.client.tick()
+        h.store.clearAll()
+        h.store.failWrites(0)
+
+        #expect(await h.client.tick() == nil)
+        #expect(h.store.snapshot == InMemoryCredentialStore.Contents())
+        #expect(h.store.loadCredentials() == nil)
+        #expect(h.store.pendingWrites == 0)
+    }
+
+    @Test func aRefusedWriteNeverOverwritesANewPairing() async throws {
+        let h = harness()
+        h.store.failWrites(.max)
+        await h.start()
+        _ = await h.client.tick()
+        // Paired again on the same server, a new device (the Keychain works again).
+        h.store.failWrites(0)
+        h.store.saveCredentials(credentialsFor("p", clock: h.clock))
+        h.store.saveDevice(deviceY)
+
+        #expect(await h.client.tick() == nil)
+        #expect(h.store.snapshot.credentials?.refreshToken == "refresh-p")
+        #expect(h.store.snapshot.device == deviceY)
+        #expect(h.store.pendingWrites == 0)
+        #expect(!tokensSent(h.api).contains("refresh-p"))
+    }
+
+    @Test func aPairingTheKeychainRefusedIsStoredLater() async throws {
+        let h = Harness { clock in
+            [
+                "POST /v1/device/pairings": { _ in pairingResponse(clock: clock) },
+                "POST /v1/device/pairings/poll": { _ in
+                    json(PollPairingResponse.approved(device: deviceX, credentials: credentialsFor("p", clock: clock)))
+                },
+                dashboardRoute: { _ in json(dashboard("v1")) },
+            ]
+        }
+        await h.start()
+        _ = await h.client.tick()
+        h.store.failWrites(.max)
+        _ = await h.client.tick()
+        #expect(await h.state.phase == .paired)
+        #expect(h.store.snapshot.credentials == nil)
+        #expect(h.store.pendingWrites == 1)
+
+        h.store.failWrites(0)
+        _ = await h.client.tick()
+        #expect(h.store.snapshot.credentials?.refreshToken == "refresh-p")
+        #expect(h.store.snapshot.device == deviceX)
+        #expect(h.store.pendingWrites == 0)
+    }
+
+    @Test func aKeychainThatCannotBeReadIsNotACleanedStore() async throws {
+        // The client follows the store on every step: a refused read must
+        // not look like "Forget server" (stop) or a revocation (pair again).
+        let h = harness()
+        await h.start()
+        h.store.failReads(true)
+        _ = await h.client.tick()
+        h.clock.advance(seconds: 60)
+        _ = await h.client.tick()
+
+        #expect(await h.client.isRunning)
+        #expect(await h.state.phase == .paired)
+        #expect(presented(h) == ["refresh-a"])
+        #expect(h.store.snapshot.credentials?.refreshToken == "refresh-r1")
+        #expect(h.store.snapshot.device == deviceX)
+        #expect(h.api.callsTo(dashboardRoute).map { $0.header("authorization") } == ["Bearer access-r1", "Bearer access-r1"])
+    }
+
+    @Test func atMostOneWriteIsKeptHoweverManyRotationsTheKeychainRefuses() async throws {
+        let h = harness()
+        h.store.failWrites(.max)
+        await h.start()
+        for _ in 0..<50 {
+            _ = await h.client.tick()
+            #expect(h.store.pendingWrites == 1)
+            h.clock.advance(seconds: 3600)
+        }
+        #expect(h.api.callsTo(tokenRoute).count == 50)
+        #expect(h.store.snapshot.credentials?.refreshToken == "refresh-a")
+
+        h.store.failWrites(0)
+        _ = await h.client.tick()
+        #expect(h.store.snapshot.credentials?.refreshToken == "refresh-r51")
+        #expect(h.store.pendingWrites == 0)
+    }
+}
