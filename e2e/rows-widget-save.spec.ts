@@ -1,23 +1,32 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { commonDe } from "../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
+import { dataDe } from "../apps/web/src/messages/data/de.ts";
+import { dataEn } from "../apps/web/src/messages/data/en.ts";
+import { studioDe } from "../apps/web/src/messages/studio/de.ts";
+import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import type { Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 
 /**
- * A dashboard with a rows widget (#948) made through the API, its shared
- * filter mapped to the widget's table, is renamed and saved in the Studio
- * (review of R1): the Studio checks the widget's filters through its
- * binding's source, so it does not block the save, and the widget comes
- * back unchanged.
+ * Dashboards with a rows widget (#948) made through the API are edited and
+ * saved in the Studio (review of R1), whose own editor follows in R2: the
+ * Studio checks the widget's filters through its binding's source, drops
+ * its exclusion of a deleted filter, and lays it out at its own minimum in
+ * a custom format.
  */
-test("a dashboard with a rows widget is renamed and saved in the Studio", async ({
-  page,
-}, testInfo) => {
-  const locale = testInfo.project.name as Locale;
-  const common = (locale === "de" ? commonDe : commonEn)
-    .common as typeof commonEn.common;
+const catalogs = (locale: Locale) => {
+  const de = locale === "de";
+  return {
+    save: ((de ? commonDe : commonEn).common as typeof commonEn.common).save,
+    dashboard: ((de ? dataDe : dataEn).data as typeof dataEn.data).dashboard,
+    formats: ((de ? studioDe : studioEn).studio as typeof studioEn.studio)
+      .formats,
+  };
+};
+
+async function setup(page: Page, locale: Locale, excluded: boolean) {
   const { workspaceId } = await startWorkspace(page, locale);
   const ws = `/v1/workspaces/${workspaceId}`;
   const datasetId = await seedReferenceTable(page, workspaceId, {
@@ -37,7 +46,9 @@ test("a dashboard with a rows widget is renamed and saved in the Studio", async 
     columns: [{ id: "id" }, { id: "team" }],
     sort: { columnId: "id", direction: "asc" },
     limit: 10,
-    exclusions: [],
+    exclusions: excluded
+      ? [{ filterId: "team", reason: "Every team" }]
+      : ([] as { filterId: string; reason: string }[]),
   };
   const created = await page.request.post(`${ws}/dashboards`, {
     headers: { origin: ORIGIN },
@@ -67,32 +78,97 @@ test("a dashboard with a rows widget is renamed and saved in the Studio", async 
   expect(created.status(), await created.text()).toBe(200);
   const dashboardId = ((await created.json()) as { dashboard: { id: string } })
     .dashboard.id;
-
   await page.goto(
     `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
   );
-  const name = page.locator("#dashboard-name");
-  await expect(name).toHaveValue("Players board");
-  await name.fill("Renamed players");
-  const saved = page.waitForResponse(
-    (response) =>
-      response.url().includes(`/dashboards/${dashboardId}`) &&
-      response.request().method() === "PUT",
-  );
-  await page.getByRole("button", { name: common.save, exact: true }).click();
-  expect((await saved).status()).toBe(200);
-
-  const stored = (await (
-    await page.request.get(`${ws}/dashboards/${dashboardId}`)
-  ).json()) as {
-    dashboard: {
-      name: string;
-      slides: Array<{ widgets: Array<{ type: string; binding: unknown }> }>;
-    };
+  await expect(page.locator("#dashboard-name")).toHaveValue("Players board");
+  const stored = async () =>
+    (
+      (await (
+        await page.request.get(`${ws}/dashboards/${dashboardId}`)
+      ).json()) as {
+        dashboard: {
+          name: string;
+          settings: { dataFilters?: unknown[] };
+          slides: Array<{
+            widgets: Array<{ id: string; type: string; binding: unknown }>;
+            layouts: Array<{
+              format: string;
+              placements: Array<{ widgetId: string; w: number; h: number }>;
+            }>;
+          }>;
+        };
+      }
+    ).dashboard;
+  const save = async () => {
+    const saved = page.waitForResponse(
+      (response) =>
+        response.url().includes(`/dashboards/${dashboardId}`) &&
+        response.request().method() === "PUT",
+    );
+    await page
+      .getByRole("button", { name: catalogs(locale).save, exact: true })
+      .click();
+    expect((await saved).status()).toBe(200);
   };
-  expect(stored.dashboard.name).toBe("Renamed players");
-  expect(stored.dashboard.slides[0]!.widgets[0]).toMatchObject({
+  return { binding, stored, save };
+}
+
+test("a dashboard with a rows widget is renamed and saved in the Studio", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { binding, stored, save } = await setup(page, locale, false);
+  await page.locator("#dashboard-name").fill("Renamed players");
+  await save();
+  const dashboard = await stored();
+  expect(dashboard.name).toBe("Renamed players");
+  expect(dashboard.slides[0]!.widgets[0]).toMatchObject({
     type: "rows",
     binding: { ...binding, fieldTypes: { id: "string", team: "string" } },
   });
+});
+
+test("deleting a filter a rows widget excludes drops the exclusion on save", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { stored, save } = await setup(page, locale, true);
+  await page
+    .getByRole("button", {
+      name: catalogs(locale).dashboard.removeFilter,
+      exact: true,
+    })
+    .click();
+  await save();
+  const dashboard = await stored();
+  expect(dashboard.settings.dataFilters ?? []).toEqual([]);
+  expect(dashboard.slides[0]!.widgets[0]).toMatchObject({
+    type: "rows",
+    binding: { exclusions: [] },
+  });
+});
+
+test("a portrait layout with a rows widget is customised and saved", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { stored, save } = await setup(page, locale, false);
+  await page.locator('.format-chip[data-target="9x16"]').click();
+  await page
+    .getByRole("button", {
+      name: catalogs(locale).formats.customize,
+      exact: true,
+    })
+    .click();
+  await save();
+  const slide = (await stored()).slides[0]!;
+  const portrait = slide.layouts.find((layout) => layout.format === "9x16");
+  expect(portrait).toBeDefined();
+  // The rows widget at least its own minimum, 4 × 3.
+  const placement = portrait!.placements.find(
+    (placement) => placement.widgetId === slide.widgets[0]!.id,
+  )!;
+  expect(placement.w).toBeGreaterThanOrEqual(4);
+  expect(placement.h).toBeGreaterThanOrEqual(3);
 });

@@ -1097,6 +1097,17 @@ export function createStudioReducer(newId: () => string) {
                       const ids = new Set(
                         action.patch.dataFilters!.map((filter) => filter.id),
                       );
+                      // A rows widget's exclusions are its binding's (#948).
+                      if (widget.type === "rows")
+                        return {
+                          ...widget,
+                          binding: {
+                            ...widget.binding,
+                            exclusions: widget.binding.exclusions.filter(
+                              (exclusion) => ids.has(exclusion.filterId),
+                            ),
+                          },
+                        };
                       if (widget.type === "state")
                         return {
                           ...widget,

@@ -11,6 +11,7 @@ import {
 import {
   canvasGeometry,
   isClassicCanvas,
+  layoutWidgets,
   pageLabel,
   screenFormatOf,
   slidePages,
@@ -295,5 +296,16 @@ describe("slidePages", () => {
     expect(pageLabel(0, 1)).toBeNull();
     expect(pageLabel(0, 2)).toBe("1/2");
     expect(pageLabel(1, 2)).toBe("2/2");
+  });
+});
+
+describe("the widget types a layout knows (#948 review)", () => {
+  it("lays out a rows widget as itself, not as the smallest widget", () => {
+    const [rows, unknown] = layoutWidgets([
+      { id: "r", type: "rows", x: 0, y: 0, w: 4, h: 3 },
+      { id: "u", type: "from-the-future", x: 4, y: 0, w: 2, h: 2 },
+    ]);
+    expect(rows!.type).toBe("rows");
+    expect(unknown!.type).toBe("image");
   });
 });

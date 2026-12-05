@@ -322,27 +322,31 @@ function loadedDisplayed(
 
 /**
  * The fields of a model's dataset as the query reads them now (#948
- * review): a dataset's current generation, a preparation output at the
- * version the release pins. Other catalogues (observations, resources)
- * classify nothing: their published fields.
+ * review): a dataset's current generation's schema; a preparation output
+ * as it evaluates now at the version the release pins (its fields carry
+ * its inputs' current classifications, as the data read's do). Other
+ * catalogues (observations, resources) classify nothing: their published
+ * fields.
  */
 async function currentModelFields(
   tx: Transaction,
   workspaceId: string,
   datasetId: string,
   model: { bindings: Record<string, DataField[]>; dependencies: unknown },
+  now: Date,
+  policy: DataPolicy,
 ): Promise<DataField[]> {
   const kind = tableBindingRefKind(datasetId);
   if (!kind) return model.bindings[datasetId] ?? [];
+  if (kind === "dataset")
+    return tableFields(tx, workspaceId, { ref: datasetId });
   const pins =
     (model.dependencies as { prepared?: Record<string, number> } | null)
       ?.prepared ?? {};
-  const version =
-    kind === "prepared" ? pins[datasetId.split(":")[1]!] : undefined;
-  return tableFields(tx, workspaceId, {
-    ref: datasetId,
-    ...(version === undefined ? {} : { version }),
+  const loader = createTableLoader(tx, workspaceId, now, policy, {
+    prepared: pins,
   });
+  return (await loader.load(datasetId)).fields;
 }
 
 /**
@@ -359,6 +363,7 @@ async function prepareModelRows(
   filters: readonly DashboardDataFilter[],
   slideScope: SlideFilterScope,
   now: Date,
+  policy: DataPolicy,
 ): Promise<PreparedRows & { release: ModelRelease }> {
   const modelId = input.source.modelId;
   const model = await publishedModel(tx, workspaceId, modelId);
@@ -388,7 +393,14 @@ async function prepareModelRows(
       if (!current.has(dimension.datasetId))
         current.set(
           dimension.datasetId,
-          await currentModelFields(tx, workspaceId, dimension.datasetId, model),
+          await currentModelFields(
+            tx,
+            workspaceId,
+            dimension.datasetId,
+            model,
+            now,
+            policy,
+          ),
         );
     checkPersonal(
       input,
@@ -442,24 +454,15 @@ async function prepareModelRows(
       args: [empty, { kind: "call", fn: "not", args: [empty] }],
     };
   });
-  const parts = [...(base.filter ? [base.filter] : []), ...probes];
-  const query = parts.length
-    ? {
-        ...base,
-        filter:
-          parts.length > 1
-            ? ({ kind: "call", fn: "and", args: parts } as DataExpression)
-            : parts[0]!,
-      }
-    : base;
+  // Each probe on its own, apart from the widget's executable predicate:
+  // a reachability check never combines expressions (nor spends their
+  // budget).
+  const checks = [base, ...probes.map((filter) => ({ ...base, filter }))];
   let first: unknown;
   const reaches = (candidate: string) => {
     try {
-      querySemanticModel(
-        rowsQueryModel(model.definition, candidate),
-        schemas,
-        query,
-      );
+      const counting = rowsQueryModel(model.definition, candidate);
+      for (const query of checks) querySemanticModel(counting, schemas, query);
       return true;
     } catch (error) {
       rethrowWorkspaceGone(error);
@@ -565,6 +568,7 @@ async function prepareRows(
         filters,
         slideScope,
         now,
+        policy,
       );
   // The shape and filter paths over the source's fields, without rows.
   querySemanticModel(
@@ -830,7 +834,9 @@ export async function rowsFilterRows(
   open: Record<string, DashboardFilterValue>,
   slideScope: SlideFilterScope,
   now: Date,
+  defaults: DataPolicy,
 ) {
+  const { policy } = await resolveDataPolicy(tx, workspaceId, defaults);
   const prepared = await prepareModelRows(
     tx,
     workspaceId,
@@ -838,6 +844,7 @@ export async function rowsFilterRows(
     filters,
     slideScope,
     now,
+    policy,
   );
   const counted = prepared.definition.measures[0]!;
   return {

@@ -1188,6 +1188,9 @@ export function createDataLoader(
         .update(
           stable({
             engine: DATA_EXECUTION_VERSION,
+            // Outputs carry the most restrictive classification of appended
+            // fields (#948 review): outputs cached before it are not reused.
+            classifications: 2,
             inputs: [...inputs.entries()].map(([source, table]) => ({
               source,
               provenance: table.provenance ?? [],

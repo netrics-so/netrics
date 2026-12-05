@@ -1730,6 +1730,7 @@ async function widgetFilterValues(
             open,
             slideScope,
             now,
+            defaults,
           );
           return { rows: [{ datasetId }], predicate };
         },

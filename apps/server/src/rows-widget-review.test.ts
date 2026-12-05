@@ -736,3 +736,261 @@ describe("rows widget review, round 2 (#948)", () => {
     expect(rowsSourceState([], at)).toEqual({ sourceHealth: [], stale: false });
   });
 });
+
+/** A published preparation over `inputs` (one: a select, several: an append). */
+async function preparation(name: string, inputs: string[], fields: string[]) {
+  const nodes =
+    inputs.length === 1
+      ? [
+          { id: "source", type: "source", datasetId: inputs[0] },
+          { id: "kept", type: "select", input: "source", fields },
+        ]
+      : [
+          ...inputs.map((datasetId, index) => ({
+            id: `in${index}`,
+            type: "source",
+            datasetId,
+          })),
+          {
+            id: "kept",
+            type: "append",
+            inputs: inputs.map((_, index) => `in${index}`),
+          },
+        ];
+  const created = await f.call("POST", "/data/preparations", {
+    name,
+    graph: { version: 1, nodes, outputs: ["kept"] },
+  });
+  expect(created.statusCode, created.body).toBe(200);
+  const id = created.json().preparation.id as string;
+  const published = await f.call("POST", `/data/preparations/${id}/publish`, {
+    version: 1,
+  });
+  expect(published.statusCode, published.body).toBe(200);
+  return { id, ref: `prepared:${id}:kept` };
+}
+
+describe("rows widget review, round 3 (#948)", () => {
+  it("treats an appended column personal when only the second input marks it", async () => {
+    const internal = await manual(
+      "staff",
+      [field("id", "string"), field("name", "string")],
+      [{ id: "s1", name: "Ada" }],
+    );
+    const personalInput = await manual(
+      "visitors",
+      [field("id", "string"), field("name", "string", personal)],
+      [{ id: "v1", name: "Bob" }],
+    );
+    const { ref } = await preparation(
+      "People appended",
+      [internal.id, personalInput.id],
+      [],
+    );
+    const binding = rows({ table: { ref } }, ["name"]);
+    const refused = await save(binding);
+    expect(refused.statusCode, refused.body).toBe(400);
+    expect(refused.json().error).toBe("rows_personal_field_unconfirmed");
+    const confirmed = await previewRows({ ...binding, allowPersonal: true });
+    expect(confirmed.error).toBeNull();
+    expect(column(confirmed, "name")).toEqual(["Ada", "Bob"]);
+  });
+
+  it("checks a prepared model source's fields as they evaluate now on save", async () => {
+    const v1 = await manual(
+      "patrons",
+      [field("id", "string"), field("name", "string")],
+      [{ id: "p1", name: "Ada" }],
+    );
+    const { ref } = await preparation("Patron names", [v1.id], ["id", "name"]);
+    const modelId = await model("Patrons", {
+      datasets: [ref],
+      relationships: [],
+      dimensions: [
+        { id: "name", name: "Name", datasetId: ref, fieldId: "name" },
+      ],
+      measures: [count(ref)],
+    });
+    // The input's name becomes personal after the preparation was published.
+    const v2 = await manual(
+      "patrons",
+      [field("id", "string")],
+      [{ id: "p1" }],
+      {
+        ...v1,
+        version: 2,
+      },
+    );
+    await manual(
+      "patrons",
+      [field("id", "string"), field("name", "string", personal)],
+      [{ id: "p1", name: "Ada" }],
+      { ...v2, version: 3 },
+    );
+    const refused = await save(rows({ modelId }, ["name"]));
+    expect(refused.statusCode, refused.body).toBe(400);
+    expect(refused.json().error).toBe("rows_personal_field_unconfirmed");
+  });
+
+  it("checks reachability with three followed filters and a widget filter", async () => {
+    const products = await manual(
+      "products3",
+      [field("id", "string"), field("name", "string")],
+      [
+        { id: "p1", name: "Boots" },
+        { id: "p2", name: "Shoes" },
+      ],
+    );
+    const stores = await manual(
+      "stores3",
+      [field("id", "string"), field("name", "string")],
+      [
+        { id: "s1", name: "Berlin" },
+        { id: "s2", name: "Paris" },
+      ],
+    );
+    const sales = await manual(
+      "sales3",
+      [
+        field("id", "string"),
+        field("product_id", "string"),
+        field("store_id", "string"),
+        field("channel", "string"),
+      ],
+      [
+        { id: "x1", product_id: "p1", store_id: "s1", channel: "web" },
+        { id: "x2", product_id: "p2", store_id: "s1", channel: "shop" },
+        { id: "x3", product_id: "p2", store_id: "s2", channel: "web" },
+      ],
+    );
+    const modelId = await model("Sales by channel", {
+      datasets: [sales.id, products.id, stores.id],
+      relationships: [
+        {
+          id: "s3_product",
+          from: { datasetId: sales.id, fieldId: "product_id" },
+          to: { datasetId: products.id, fieldId: "id" },
+          cardinality: "many_to_one",
+        },
+        {
+          id: "s3_store",
+          from: { datasetId: sales.id, fieldId: "store_id" },
+          to: { datasetId: stores.id, fieldId: "id" },
+          cardinality: "many_to_one",
+        },
+      ],
+      dimensions: [
+        {
+          id: "product",
+          name: "Product",
+          datasetId: products.id,
+          fieldId: "name",
+        },
+        { id: "store", name: "Store", datasetId: stores.id, fieldId: "name" },
+        {
+          id: "channel",
+          name: "Channel",
+          datasetId: sales.id,
+          fieldId: "channel",
+        },
+      ],
+      measures: [count(sales.id)],
+    });
+    const filter = (id: string) => ({
+      id,
+      name: id,
+      type: "string",
+      mode: "values",
+      mappings: [{ modelId, dimensionId: id }],
+      defaultValue: null,
+    });
+    const created = await f.call("POST", "/dashboards", {
+      name: "Three filters",
+      settings: {
+        dataFilters: ["product", "store", "channel"].map(filter),
+      },
+      slides: [
+        {
+          widgets: [
+            {
+              type: "rows",
+              x: 0,
+              y: 0,
+              w: 6,
+              h: 4,
+              binding: rows({ modelId }, ["product"], {
+                filter: {
+                  kind: "call",
+                  fn: "ne",
+                  args: [
+                    { kind: "field", fieldId: "product" },
+                    { kind: "literal", type: "string", value: "Hats" },
+                  ],
+                },
+              }),
+            },
+          ],
+        },
+      ],
+    });
+    expect(created.statusCode, created.body).toBe(200);
+    const board = dashboardResponseSchema.parse(created.json()).dashboard.id;
+    const response = await f.call("POST", `/dashboards/${board}/data`, {
+      values: {
+        store: { kind: "values", values: ["Berlin"] },
+        channel: { kind: "values", values: ["web"] },
+      },
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    const data = dashboardDataResponseSchema.parse(response.json()).rows[0]!;
+    expect(data.error).toBeNull();
+    expect(column(data, "product")).toEqual(["Boots"]);
+  });
+
+  it("does not read rows widgets for screens that cannot show them", async () => {
+    const input = await manual(
+      "visits",
+      [field("id", "string"), field("page", "string")],
+      [{ id: "w1", page: "/home" }],
+    );
+    const { id: preparationId, ref } = await preparation(
+      "Visit pages",
+      [input.id],
+      ["id", "page"],
+    );
+    const saved = await save(rows({ table: { ref } }, ["page"]));
+    expect(saved.statusCode, saved.body).toBe(200);
+    const board = dashboardResponseSchema.parse(saved.json()).dashboard.id;
+    const screen = await f.pairScreen(board);
+    // No cached output: a read of the widget would evaluate and cache one.
+    const cached = async () =>
+      (
+        await f.admin`
+          select count(*)::int as n from data_prepared_generations
+          where preparation_id = ${preparationId}`
+      )[0]!.n as number;
+    await f.admin`
+      delete from data_prepared_generations
+      where preparation_id = ${preparationId}`;
+    const payload = async (query: string) => {
+      const response = await f.app.inject({
+        method: "GET",
+        url: `/v1/device/dashboard${query}`,
+        headers: { authorization: `Bearer ${screen.token}` },
+      });
+      expect(response.statusCode, response.body).toBe(200);
+      return response.json() as {
+        slides: Array<{ widgets: Array<Record<string, unknown>> }>;
+      };
+    };
+    const older = await payload("?schema=3&features=measure_split,items,state");
+    expect(older.slides[0]!.widgets[0]).toMatchObject({ type: "text" });
+    expect(await cached()).toBe(0);
+    const newer = await payload("?schema=3&features=rows");
+    expect(newer.slides[0]!.widgets[0]).toMatchObject({
+      type: "rows",
+      data: { status: "ok", totalRows: 1 },
+    });
+    expect(await cached()).toBeGreaterThan(0);
+  });
+});

@@ -217,3 +217,45 @@ describe("the image field role through preparations", () => {
     expect(roleOf(mapped, "picture")).toBe("image");
   });
 });
+
+describe("a field's classification through an append (#948 review)", () => {
+  const classified = (classification: string): DataTable => ({
+    ...source,
+    fields: source.fields.map((field) =>
+      field.id === "title" ? { ...field, classification } : field,
+    ) as DataField[],
+  });
+  const classificationOf = (fields: DataField[], id: string) =>
+    (fields.find((f) => f.id === id) as { classification?: string })
+      .classification;
+  const appended = (a: DataTable, b: DataTable) =>
+    run(
+      [
+        { id: "a", type: "source", datasetId: "a" },
+        { id: "b", type: "source", datasetId: "b" },
+        { id: "app", type: "append", inputs: ["a", "b"] },
+      ],
+      { a, b },
+    );
+
+  it("is the most restrictive of the inputs', whichever input marks it", () => {
+    expect(
+      classificationOf(
+        appended(classified("internal"), classified("personal")),
+        "title",
+      ),
+    ).toBe("personal");
+    expect(
+      classificationOf(
+        appended(classified("personal"), classified("public")),
+        "title",
+      ),
+    ).toBe("personal");
+    expect(
+      classificationOf(
+        appended(classified("public"), classified("internal")),
+        "title",
+      ),
+    ).toBe("internal");
+  });
+});

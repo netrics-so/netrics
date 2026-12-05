@@ -688,4 +688,26 @@ describe("a rows widget's shared filters (#948 review)", () => {
       ];
     expect(problems(excluded, [])).toEqual([]);
   });
+
+  it("drops the exclusion of a deleted filter", () => {
+    const widget = rowsWidget({ table: { ref: ID(81) } });
+    if (widget.type === "rows")
+      widget.binding.exclusions = [
+        { filterId: "country", reason: "All countries" },
+      ];
+    const state = run(
+      initialStudioState(
+        dashboard({
+          settings: { ...dashboard().settings, dataFilters: [country([])] },
+          slides: [{ ...dashboard().slides[0]!, widgets: [widget] }],
+        }),
+        "en",
+      ),
+      { type: "updateSettings", patch: { dataFilters: [] } },
+    );
+    const kept = state.draft.slides[0]!.widgets[0]!;
+    expect(kept.type === "rows" && kept.binding.exclusions).toEqual([]);
+    // Nothing left to flag: the save goes through.
+    expect(documentProblems(state.draft, "en")).toEqual([]);
+  });
 });

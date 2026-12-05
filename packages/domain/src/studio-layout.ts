@@ -34,7 +34,8 @@ export type StudioWidgetType =
 
 /**
  * The types the layout vectors cover, which web and netrics TV share. The
- * rows widget (#948) joins with its layout function and Swift port.
+ * rows widget (#948) joins with its layout function and Swift port. Which
+ * types a layout knows at runtime is `isStudioWidgetType`.
  */
 export const STUDIO_WIDGET_TYPES: readonly StudioWidgetType[] = [
   "metric",
@@ -95,6 +96,15 @@ export const STUDIO_SPACING = {
   gap: 16,
   widgetPadding: 24,
 } as const;
+
+/**
+ * Whether a layout knows a widget type at runtime (its minimum size and
+ * text sizes): every `StudioWidgetType`, the rows widget (#948) too,
+ * whether or not the vectors cover it yet.
+ */
+export function isStudioWidgetType(type: string): type is StudioWidgetType {
+  return Object.hasOwn(STUDIO_MIN_WIDGET_SIZE, type);
+}
 
 /** The smallest widget per type, chosen so the minimum text sizes fit. */
 export const STUDIO_MIN_WIDGET_SIZE: Readonly<

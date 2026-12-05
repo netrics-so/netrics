@@ -780,6 +780,8 @@ export function createDeviceService(deps: DeviceServiceDeps) {
             now: now(),
             scope,
             locale,
+            // Rows widgets are read only for clients that draw them (#948).
+            skipRows: !features.has("rows"),
             exchangeRates: deps.exchangeRates ?? false,
             ...(deps.dataPolicy ? { dataPolicy: deps.dataPolicy } : {}),
             ...(deps.registry ? { freshness: deps.registry } : {}),

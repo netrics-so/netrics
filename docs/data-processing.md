@@ -804,7 +804,8 @@ save and query answer `rows_personal_field_unconfirmed`. Every field a
 column shows counts: its own, a model dimension's label field and an
 amount's currency field, classified as published and as the generation or
 version the query reads now (a later schema version can make a shown field
-personal). The data carries its sources' connection health (`sourceHealth`,
+personal). An append keeps the most restrictive classification of its inputs'
+fields, so a column personal in any input is personal in the output. The data carries its sources' connection health (`sourceHealth`,
 as a measure widget's): a failing, unauthorized or overdue connection makes
 it `stale`. A failed query is the error state (`outage`).
 Shared filters, slide scopes, fixed values and a screen's scope apply as for

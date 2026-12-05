@@ -1,7 +1,7 @@
 import {
   SCREEN_FORMATS,
   STUDIO_HEADER_BAND,
-  STUDIO_WIDGET_TYPES,
+  isStudioWidgetType,
   completeCustomLayout,
   formatFor,
   placementRect,
@@ -72,9 +72,7 @@ export function screenFormatOf(
  * as the smallest widget (its box shows a notice, ADR 0015 section 7).
  */
 function layoutType(type: string): StudioWidgetType {
-  return (STUDIO_WIDGET_TYPES as readonly string[]).includes(type)
-    ? (type as StudioWidgetType)
-    : "image";
+  return isStudioWidgetType(type) ? (type as StudioWidgetType) : "image";
 }
 
 /** The widgets as the layout functions take them. */

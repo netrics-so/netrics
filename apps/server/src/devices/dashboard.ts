@@ -168,6 +168,12 @@ export interface TileErrorLogger {
 
 export interface BuildOptions {
   now: Date;
+  /**
+   * The client does not draw rows widgets (no `features=rows`, #948): they
+   * are not queried; each is left as an empty placeholder that
+   * `withoutRows` turns into the update notice.
+   */
+  skipRows?: boolean;
   dataPolicy?: import("@netrics/domain").DataPolicy;
   log?: TileErrorLogger;
   /** NETRICS_EXCHANGE_RATES: display-currency conversion (#191). */
@@ -1623,7 +1629,26 @@ async function buildSlides(
         // state.
         const binding = rowsWidgetBindingSchema.safeParse(widget.modelBinding);
         const parsed = rowsWidgetOptionsSchema.safeParse(widget.options);
-        if (binding.success && parsed.success) {
+        if (options.skipRows)
+          // Never read for a client that cannot show it: the placeholder
+          // becomes the update notice (`withoutRows`).
+          widgets.push({
+            type: "rows",
+            ...placement,
+            label: rowsWidgetLabel(
+              widget.title,
+              options.locale ?? DEFAULT_LOCALE,
+            ),
+            options: {},
+            data: {
+              status: "no_data",
+              columns: [],
+              rows: [],
+              totalRows: 0,
+              distinct: false,
+            },
+          });
+        else if (binding.success && parsed.success) {
           const data = await queryDashboardRows(
             tx,
             workspaceId,
