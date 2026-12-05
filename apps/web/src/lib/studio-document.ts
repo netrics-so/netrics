@@ -588,10 +588,21 @@ export function documentProblems(
           namesProduct(slide.scope?.[filter.id])
         )
           continue;
+        // The source whose mappings a model- or table-bound widget
+        // follows: a rows widget's is its binding's `source` (#948).
+        const source =
+          widget.type === "rows"
+            ? widget.binding.source
+            : widget.type === "measure" ||
+                widget.type === "items" ||
+                widget.type === "state"
+              ? widget.binding
+              : null;
         const exclusions =
           widget.type === "measure" ||
           widget.type === "items" ||
-          widget.type === "state"
+          widget.type === "state" ||
+          widget.type === "rows"
             ? widget.binding.exclusions
             : (widget.filterExclusions ?? []);
         const excluded = exclusions.find(
@@ -600,16 +611,14 @@ export function documentProblems(
         if (
           dataWidgetCost(widget.type) > 0 &&
           ((!excluded &&
-            ((widget.type !== "measure" &&
-              widget.type !== "items" &&
-              widget.type !== "state") ||
-              !filterMappingDimensions(filter, widget.binding).length)) ||
+            (!source || !filterMappingDimensions(filter, source).length)) ||
             (excluded && (!excluded.reason.trim() || filter.fixedValue)))
         )
           at(
             webTranslator(locale, "data.dashboard")(
               // A table-bound widget maps a field of its table (#947).
-              widget.type === "measure" && "table" in widget.binding
+              (widget.type === "measure" && "table" in widget.binding) ||
+                (widget.type === "rows" && "table" in widget.binding.source)
                 ? "filterTableProblem"
                 : "filterProblem",
               { name, filter: filter.name },

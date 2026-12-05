@@ -780,21 +780,33 @@ A `rows` widget shows rows of a table or of a published model
 `source` is `{ modelId }` or `{ table }` (as a table binding's), with one to
 eight `columns` (field or dimension ids, each with an optional label and
 format), a `sort` by one of them, a `limit` of 1–50 (default 10), a filter
-and exclusions. The query groups by the columns, the currency fields their
-amounts read, and the table's key fields when they fit within the engine's
-ten grouped fields, with a row count; it is ordered by the sort column
-(`ModelQuery.orderBy` accepts a dimension) before the limit. A connector
+and exclusions. The query groups by the columns and the table's key fields
+when they fit within the engine's ten grouped fields, with a row count; it
+is ordered by the sort column (`ModelQuery.orderBy` accepts a dimension)
+before the limit. An amount column is grouped with its currency, read as an
+internal column (`#currency:<dataset>:<field>`, `ModelQuery.groupCurrencies`)
+whether or not the model has a dimension on the currency field, so 10 EUR
+and 10 USD stay two rows and each cell carries its currency. A connector
 dataset or manual table with its keys gives its rows; a model, a
 preparation's output or keys that do not fit give distinct combinations
-(`distinct: true` in the data, which the Studio says). Each cell is a
-measure cell (an amount with its unit and currency, text cut at 200
-characters), and `totalRows` counts every match. A table source records its
-field types on save (`table_field_changed`), as a table-bound measure
-widget. A field classified `personal` may be a column only with
-`allowPersonal: true`, the Studio's explicit confirmation; otherwise save and
-query answer `rows_personal_field_unconfirmed`. Classifications are read from
-the table's or model's schema, so they reach a preparation's output only
-where its fields carry them. A failed query is the error state (`outage`).
+(`distinct: true` in the data, which the Studio says). Rows that share
+their key (an append dataset that repeats one) stay a single row for now.
+On a model the rows are counted on the first column's dataset that reaches
+every column, else on the one other dataset that does (a fact table
+between dimension tables); several such fail with
+`rows_count_dataset_ambiguous`. Each cell is a measure cell (an amount with
+its unit and currency, text cut at 200 characters), and `totalRows` counts
+every match. A table source records its field types on save; a column
+removed or retyped since then fails with `table_field_changed`, as a
+table-bound measure widget. A field classified `personal` may be shown only
+with `allowPersonal: true`, the Studio's explicit confirmation; otherwise
+save and query answer `rows_personal_field_unconfirmed`. Every field a
+column shows counts: its own, a model dimension's label field and an
+amount's currency field, classified as published and as the generation or
+version the query reads now (a later schema version can make a shown field
+personal). The data carries its sources' connection health (`sourceHealth`,
+as a measure widget's): a failing, unauthorized or overdue connection makes
+it `stale`. A failed query is the error state (`outage`).
 Shared filters, slide scopes, fixed values and a screen's scope apply as for
 measure widgets; a viewer's filter values include what rows widgets can show.
 Screens get the widget only with `?features=rows`; others get a text asking

@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   sourceDatasetSchema,
   type RowsWidgetData,
@@ -16,9 +16,12 @@ import {
   tableBindingRefKind,
   tableModelDefinition,
   tableRefKey,
+  DataProcessingError,
   DEFAULT_DATA_POLICY,
   ROWS_COUNT_MEASURE_ID,
+  filterMappingDimensions,
   type BindableTable,
+  type DataExpression,
   type DashboardDataFilter,
   type DashboardFilterValue,
   type DataField,
@@ -50,8 +53,11 @@ import {
   activeExclusions,
   checkFilterMappings,
   publishedModel,
+  readSourceConnections,
   safeDataError,
+  sourceHealthOf,
   type ProductScopeInputs,
+  type SourceConnectionState,
 } from "./data.js";
 import {
   sourceFreshnessDependencies,
@@ -59,7 +65,12 @@ import {
   type WidgetFreshnessResult,
 } from "./freshness.js";
 import { modelSourceDatasets, type ModelRelease } from "./model-sources.js";
-import { tableSourceRelease, withQueryTimeout } from "./table-measure.js";
+import { sourceStatesOf, stateSourcesStale } from "./state.js";
+import {
+  tableFields,
+  tableSourceRelease,
+  withQueryTimeout,
+} from "./table-measure.js";
 
 /** A column as a rows query reads and shows it. */
 interface RowsColumn {
@@ -68,7 +79,10 @@ interface RowsColumn {
   type: DataType;
   format: FieldFormat | null;
   unit?: string;
-  /** The grouped field or dimension holding an amount's currency. */
+  /**
+   * The internal column holding an amount's currency in the query's rows
+   * (`#currency:<dataset>:<field>`, grouped with the amount).
+   */
   currencyId?: string;
 }
 
@@ -92,11 +106,15 @@ interface PreparedRows {
   ) => Promise<DataModelQueryResult>;
 }
 
+/** The internal column an amount's currency is grouped and read in. */
+const currencyColumn = (datasetId: string, currencyField: string) =>
+  `#currency:${datasetId}:${currencyField}`;
+
 /** Whether a field is classified personal (ADR 0026 §1), as its schema says. */
-function isPersonal(field: DataField): boolean {
+function isPersonal(field: DataField | undefined): boolean {
   return (
-    (field as DataField & { classification?: string }).classification ===
-    "personal"
+    (field as (DataField & { classification?: string }) | undefined)
+      ?.classification === "personal"
   );
 }
 
@@ -106,14 +124,31 @@ function fieldFormatOf(field: DataField): FieldFormat | null {
 }
 
 /**
+ * The fields a column shows on a screen (#948 review): its own, the label
+ * field a model dimension shows in its place, and an amount's currency.
+ */
+function displayedFieldIds(
+  field: Pick<DataField, "id" | "currencyField">,
+  labelFieldId?: string,
+): string[] {
+  return [
+    field.id,
+    ...(labelFieldId ? [labelFieldId] : []),
+    ...(field.currencyField ? [field.currencyField] : []),
+  ];
+}
+
+/**
  * Columns may show personal fields on screens only with the Studio's
- * explicit confirmation (ADR 0032 §7, owner decision).
+ * explicit confirmation (ADR 0032 §7, owner decision): every displayed
+ * field of every column, in each schema given (the one the query reads,
+ * and a model's published one).
  */
 function checkPersonal(
   binding: RowsWidgetBinding,
-  fields: ReadonlyArray<DataField>,
+  displayed: ReadonlyArray<DataField | undefined>,
 ): void {
-  if (binding.allowPersonal !== true && fields.some(isPersonal))
+  if (binding.allowPersonal !== true && displayed.some(isPersonal))
     throw new DataServiceError("rows_personal_field_unconfirmed");
 }
 
@@ -147,9 +182,10 @@ async function tableKeyFields(
 
 /**
  * A rows widget on a table (#948): the table's current fields (at its
- * pinned preparation version), its key fields, the columns (no JSON, no
- * personal field without confirmation), the binding's saved field types
- * (`table_field_changed`) and the dashboard's mappings to the table.
+ * pinned preparation version), first against the types it was saved with
+ * (`table_field_changed`), then its key fields, the columns (no JSON, no
+ * personal field shown without confirmation) and the dashboard's mappings
+ * to the table.
  */
 async function prepareTableRows(
   tx: Transaction,
@@ -178,23 +214,28 @@ async function prepareTableRows(
     fields: loaded.fields,
     ...(reportingFieldId ? { reportingFieldId } : {}),
   };
-  const fieldOf = (id: string) => {
-    const field = loaded.fields.find((field) => field.id === id);
+  const current = (id: string) =>
+    loaded.fields.find((field) => field.id === id);
+  // A column removed or retyped since the save is a changed field, not an
+  // unknown one (ADR 0032 §3).
+  for (const [id, type] of Object.entries(input.fieldTypes ?? {}))
+    if (current(id)?.type !== type)
+      throw new DataProcessingError("table_field_changed", id);
+  const fields = input.columns.map((column) => {
+    const field = current(column.id);
     if (!field) throw new DataServiceError("table_field_not_found");
     return field;
-  };
-  const fields = input.columns.map((column) => fieldOf(column.id));
+  });
   if (fields.some((field) => field.type === "json"))
     throw new DataServiceError("rows_column_invalid");
-  checkPersonal(input, fields);
+  // The fields of the generation (or version) the query reads.
+  checkPersonal(
+    input,
+    fields.flatMap((field) => displayedFieldIds(field).map(current)),
+  );
   const { groupBy, distinct } = rowsGroupBy(input, {
-    currencies: fields.flatMap((field) =>
-      field.currencyField ? [field.currencyField] : [],
-    ),
     keys: await tableKeyFields(tx, workspaceId, loader, ref),
   });
-  // The fields it was saved against must still hold, or the build says
-  // table_field_changed, as a query does (ADR 0032 §3).
   const count = [{ op: "count" as const }];
   const built = tableModelDefinition(table, {
     table: tableRef,
@@ -208,8 +249,7 @@ async function prepareTableRows(
       if (
         "table" in mapping &&
         tableRefKey(mapping.table) === ref &&
-        loaded.fields.find((field) => field.id === mapping.fieldId)?.type !==
-          filter.type
+        current(mapping.fieldId)?.type !== filter.type
       )
         throw new DataServiceError("dashboard_filter_type_changed");
   const { fieldTypes: _saved, ...edited } = input;
@@ -228,7 +268,9 @@ async function prepareTableRows(
         type: field.type,
         format: column.format ?? fieldFormatOf(field),
         ...(field.unit ? { unit: field.unit } : {}),
-        ...(field.currencyField ? { currencyId: field.currencyField } : {}),
+        ...(field.currencyField
+          ? { currencyId: currencyColumn(ref, field.currencyField) }
+          : {}),
       };
     }),
     groupBy,
@@ -236,16 +278,79 @@ async function prepareTableRows(
     measureId: built.measureIds[0]!,
     definition: built.definition,
     schemas: new Map([[ref, { fields: [...loaded.fields], rows: [] }]]),
-    run: (query) =>
-      queryDataTable(tx, workspaceId, loader, built.definition, query, now),
+    run: async (query) => {
+      const result = await queryDataTable(
+        tx,
+        workspaceId,
+        loader,
+        built.definition,
+        query,
+        now,
+      );
+      // As the read evaluated the table (a preparation's output carries
+      // its input generation's classifications).
+      checkPersonal(
+        input,
+        loadedDisplayed(loader, [{ datasetId: ref, fields: fields }]),
+      );
+      return result;
+    },
   };
+}
+
+/**
+ * The displayed fields of columns as a loader read their tables (#948
+ * review): what the evaluation that produced a result classified them as.
+ */
+function loadedDisplayed(
+  loader: Pick<DataLoader, "tables">,
+  columns: ReadonlyArray<{
+    datasetId: string;
+    fields: ReadonlyArray<Pick<DataField, "id" | "currencyField">>;
+    labelFieldId?: string | undefined;
+  }>,
+): Array<DataField | undefined> {
+  return columns.flatMap(({ datasetId, fields, labelFieldId }) => {
+    const loaded = loader.tables.get(datasetId)?.fields ?? [];
+    return fields.flatMap((field) =>
+      displayedFieldIds(field, labelFieldId).map((id) =>
+        loaded.find((candidate) => candidate.id === id),
+      ),
+    );
+  });
+}
+
+/**
+ * The fields of a model's dataset as the query reads them now (#948
+ * review): a dataset's current generation, a preparation output at the
+ * version the release pins. Other catalogues (observations, resources)
+ * classify nothing: their published fields.
+ */
+async function currentModelFields(
+  tx: Transaction,
+  workspaceId: string,
+  datasetId: string,
+  model: { bindings: Record<string, DataField[]>; dependencies: unknown },
+): Promise<DataField[]> {
+  const kind = tableBindingRefKind(datasetId);
+  if (!kind) return model.bindings[datasetId] ?? [];
+  const pins =
+    (model.dependencies as { prepared?: Record<string, number> } | null)
+      ?.prepared ?? {};
+  const version =
+    kind === "prepared" ? pins[datasetId.split(":")[1]!] : undefined;
+  return tableFields(tx, workspaceId, {
+    ref: datasetId,
+    ...(version === undefined ? {} : { version }),
+  });
 }
 
 /**
  * A rows widget on a published model (#948): distinct combinations of its
  * dimensions (a model declares no row key), counted on the first column's
  * dataset from which every column is reached through the model's
- * relationships.
+ * relationships, else on the one other dataset that reaches them all (a
+ * fact table between dimension tables); several such: ambiguous.
  */
 async function prepareModelRows(
   tx: Transaction,
@@ -272,26 +377,31 @@ async function prepareModelRows(
     if (!field) throw new DataServiceError("data_model_schema_changed", 409);
     if (field.type === "json")
       throw new DataServiceError("rows_column_invalid");
-    // An amount's currency, when the model has a dimension on that field.
-    const currency = field.currencyField
-      ? model.definition.dimensions.find(
-          (candidate) =>
-            candidate.datasetId === dimension.datasetId &&
-            candidate.fieldId === field.currencyField,
-        )
-      : undefined;
-    return { column, dimension, field, currency };
+    return { column, dimension, field };
   });
-  checkPersonal(
-    input,
-    columns.map(({ field }) => field),
-  );
+  // Every field a column shows (its own, its label, its currency), as
+  // published and as the query reads it now: a field classified personal
+  // in either needs the confirmation.
+  if (input.allowPersonal !== true) {
+    const current = new Map<string, DataField[]>();
+    for (const { dimension } of columns)
+      if (!current.has(dimension.datasetId))
+        current.set(
+          dimension.datasetId,
+          await currentModelFields(tx, workspaceId, dimension.datasetId, model),
+        );
+    checkPersonal(
+      input,
+      columns.flatMap(({ dimension, field }) =>
+        displayedFieldIds(field, dimension.labelFieldId).flatMap((id) => [
+          fieldOf(dimension.datasetId, id),
+          current.get(dimension.datasetId)!.find((field) => field.id === id),
+        ]),
+      ),
+    );
+  }
   checkFilterMappings(filters, input.source, model.metadata.dimensions);
-  const { groupBy, distinct } = rowsGroupBy(input, {
-    currencies: columns.flatMap(({ currency }) =>
-      currency ? [currency.id] : [],
-    ),
-  });
+  const { groupBy, distinct } = rowsGroupBy(input);
   const schemas = new Map(
     Object.entries(model.bindings).map(([id, fields]) => [
       id,
@@ -299,10 +409,11 @@ async function prepareModelRows(
     ]),
   );
   const { fieldTypes: _types, ...binding } = input;
-  // The dataset the rows are counted on: the first column's from which
-  // every grouped dimension is reached; the shape and filter paths are
-  // checked against the published schema, without rows.
-  const query = rowsModelQuery(
+  // The dataset the rows are counted on: one that reaches every column and
+  // every dimension a shared filter it follows maps to (a viewer's choice,
+  // a screen's or a slide's scope reads it); the shape and filter paths
+  // are checked against the published schema, without rows.
+  const base = rowsModelQuery(
     filters,
     {},
     binding,
@@ -311,45 +422,90 @@ async function prepareModelRows(
     {},
     slideScope,
   );
-  let datasetId: string | undefined;
+  const followed = filters
+    .filter(
+      (filter) =>
+        !binding.exclusions.some(
+          (exclusion) => exclusion.filterId === filter.id,
+        ),
+    )
+    .flatMap((filter) => filterMappingDimensions(filter, input.source));
+  const probes = followed.map((id): DataExpression => {
+    const empty: DataExpression = {
+      kind: "call",
+      fn: "is_null",
+      args: [{ kind: "field", fieldId: id }],
+    };
+    return {
+      kind: "call",
+      fn: "or",
+      args: [empty, { kind: "call", fn: "not", args: [empty] }],
+    };
+  });
+  const parts = [...(base.filter ? [base.filter] : []), ...probes];
+  const query = parts.length
+    ? {
+        ...base,
+        filter:
+          parts.length > 1
+            ? ({ kind: "call", fn: "and", args: parts } as DataExpression)
+            : parts[0]!,
+      }
+    : base;
   let first: unknown;
-  for (const candidate of new Set(
-    columns.map(({ dimension }) => dimension.datasetId),
-  )) {
+  const reaches = (candidate: string) => {
     try {
       querySemanticModel(
         rowsQueryModel(model.definition, candidate),
         schemas,
         query,
       );
-      datasetId = candidate;
-      break;
+      return true;
     } catch (error) {
       rethrowWorkspaceGone(error);
       first ??= error;
+      return false;
     }
+  };
+  const own = [...new Set(columns.map(({ dimension }) => dimension.datasetId))];
+  let found = own.find(reaches);
+  if (found === undefined) {
+    const facts = model.definition.datasets
+      .filter((datasetId) => !own.includes(datasetId))
+      .filter(reaches);
+    if (facts.length > 1)
+      throw new DataServiceError("rows_count_dataset_ambiguous");
+    found = facts[0];
   }
-  if (datasetId === undefined) throw first;
-  const counted = datasetId;
+  if (found === undefined) throw first;
+  const counted = found;
   const definition = rowsQueryModel(model.definition, counted);
   return {
     release: model,
     binding,
-    columns: columns.map(({ column, dimension, field, currency }) => ({
+    columns: columns.map(({ column, dimension, field }) => ({
       id: column.id,
       name: column.label ?? dimension.name,
       type: field.type,
       format: column.format ?? fieldFormatOf(field),
       ...(field.unit ? { unit: field.unit } : {}),
-      ...(currency ? { currencyId: currency.id } : {}),
+      ...(field.currencyField
+        ? {
+            currencyId: currencyColumn(
+              dimension.datasetId,
+              field.currencyField,
+            ),
+          }
+        : {}),
     })),
     groupBy,
     distinct,
     measureId: ROWS_COUNT_MEASURE_ID,
     definition,
     schemas,
-    run: (query, policy) =>
-      queryDataModel(
+    run: async (query, policy) => {
+      let used: DataLoader | undefined;
+      const result = await queryDataModel(
         tx,
         workspaceId,
         modelId,
@@ -360,7 +516,26 @@ async function prepareModelRows(
         undefined,
         true,
         (published) => rowsQueryModel(published, counted),
-      ),
+        (loader) => {
+          used = loader;
+        },
+      );
+      // As the evaluation that produced the result read its tables: the
+      // current generation, or a last valid snapshot's.
+      if (used)
+        checkPersonal(
+          input,
+          loadedDisplayed(
+            used,
+            columns.map(({ dimension, field }) => ({
+              datasetId: dimension.datasetId,
+              fields: [field],
+              labelFieldId: dimension.labelFieldId,
+            })),
+          ),
+        );
+      return result;
+    },
   };
 }
 
@@ -445,12 +620,48 @@ export async function validateDashboardRows(
 }
 
 /**
+ * A rows widget's connection health and whether it leaves the rows out of
+ * date (#948 review), both from one read of its sources' connections:
+ * `sourceHealth` as a measure widget's, `stale` as a state widget's (a
+ * failing, unauthorized or overdue connection, `stateSourcesStale`).
+ */
+export function rowsSourceState(
+  connections: readonly SourceConnectionState[],
+  now: Date,
+): {
+  sourceHealth: NonNullable<RowsWidgetData["sourceHealth"]>;
+  stale: boolean;
+} {
+  return {
+    sourceHealth: sourceHealthOf(connections),
+    stale: stateSourcesStale(sourceStatesOf(connections), now.getTime()),
+  };
+}
+
+/**
+ * A rows widget's status (ADR 0025 precedence, as a state widget's): an
+ * error is an outage, no rows no data; rows from a last valid snapshot, of
+ * a failing or overdue source, are stale.
+ */
+export function rowsWidgetStatus(input: {
+  rows: number;
+  stale: boolean;
+  overdue: boolean;
+}): "ok" | "no_data" | "stale" {
+  if (input.rows === 0) return "no_data";
+  return input.stale || input.overdue ? "stale" : "ok";
+}
+
+/**
  * The rows of a rows widget (#948, ADR 0032 §7): grouped by its columns
- * (and a table's keys, else distinct combinations), sorted by its sort
- * column before its limit, under its filter, the dashboard's filters, the
- * screen's and the slide's scopes. Each cell is a measure cell. A failure
- * answers `outage` with its code: a table has no last valid result
- * (ADR 0032 §6); a model's last valid snapshot answers `stale`.
+ * (and a table's keys, else distinct combinations), an amount with its
+ * currency, sorted by its sort column before its limit, under its filter,
+ * the dashboard's filters, the screen's and the slide's scopes. Each cell
+ * is a measure cell. Its sources' connection health, as a measure
+ * widget's. Read under the policy's query timeout, the caller's restored
+ * afterwards. A failure answers `outage` with its code: a table has no
+ * last valid result (ADR 0032 §6); a model's last valid snapshot answers
+ * `stale`.
  */
 export async function queryDashboardRows(
   tx: Transaction,
@@ -472,6 +683,7 @@ export async function queryDashboardRows(
   freshnessReader?: FreshnessReader,
 ): Promise<RowsWidgetData> {
   let fresh: WidgetFreshnessResult = { overdue: false };
+  let sourceHealth: RowsWidgetData["sourceHealth"];
   const { binding } = input;
   const exclusions = activeExclusions(
     filters,
@@ -484,12 +696,19 @@ export async function queryDashboardRows(
       const release = isTableRowsSource(binding.source)
         ? await tableSourceRelease(savepoint, workspaceId, binding.source.table)
         : await publishedModel(savepoint, workspaceId, binding.source.modelId);
-      if (freshnessReader) {
-        const sources = await modelSourceDatasets(
-          savepoint,
-          workspaceId,
-          release,
-        );
+      const sources = await modelSourceDatasets(
+        savepoint,
+        workspaceId,
+        release,
+      );
+      // One read of the connections and their sync state, for both.
+      const health = rowsSourceState(
+        await readSourceConnections(savepoint, workspaceId, sources),
+        now,
+      );
+      sourceHealth = health.sourceHealth;
+      const sourcesStale = health.stale;
+      if (freshnessReader)
         fresh = await freshnessReader.read(
           savepoint,
           await sourceFreshnessDependencies(
@@ -509,35 +728,38 @@ export async function queryDashboardRows(
             { filters, values },
           ),
         );
-      }
       const { policy } = await resolveDataPolicy(
         savepoint,
         workspaceId,
         defaults,
       );
-      await savepoint.execute(
-        sql`select set_config('statement_timeout', ${String(policy.queryTimeoutMs ?? 0)}, true)`,
-      );
-      const prepared = await prepareRows(
+      const { prepared, result } = await withQueryTimeout(
         savepoint,
-        workspaceId,
-        binding,
-        filters,
-        slideScope,
-        now,
         policy,
-      );
-      const result = await prepared.run(
-        rowsModelQuery(
-          filters,
-          values,
-          prepared.binding,
-          prepared.groupBy,
-          prepared.measureId,
-          deviceScope,
-          slideScope,
-        ),
-        policy,
+        async (read) => {
+          const prepared = await prepareRows(
+            read,
+            workspaceId,
+            binding,
+            filters,
+            slideScope,
+            now,
+            policy,
+          );
+          const result = await prepared.run(
+            rowsModelQuery(
+              filters,
+              values,
+              prepared.binding,
+              prepared.groupBy,
+              prepared.measureId,
+              deviceScope,
+              slideScope,
+            ),
+            policy,
+          );
+          return { prepared, result };
+        },
       );
       const rows = result.rows.map((row) => ({
         cells: Object.fromEntries(
@@ -556,11 +778,12 @@ export async function queryDashboardRows(
       }));
       return {
         widgetId: input.id,
-        status: !rows.length
-          ? "no_data"
-          : result.stale || fresh.overdue
-            ? "stale"
-            : "ok",
+        status: rowsWidgetStatus({
+          rows: rows.length,
+          stale: result.stale || sourcesStale,
+          overdue: fresh.overdue,
+        }),
+        sourceHealth,
         columns: prepared.columns.map(({ id, name, type, format }) => ({
           id,
           name,
@@ -580,6 +803,7 @@ export async function queryDashboardRows(
     return {
       widgetId: input.id,
       status: "outage",
+      ...(sourceHealth ? { sourceHealth } : {}),
       columns: [],
       rows: [],
       totalRows: 0,

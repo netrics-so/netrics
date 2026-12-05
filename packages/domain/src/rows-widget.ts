@@ -27,9 +27,10 @@ export const ROWS_LIMIT_DEFAULT = 10;
 /** Text values (and labels) are cut to this many characters, with "…". */
 export const ROWS_TEXT_MAX = 200;
 /**
- * The most fields a rows query groups by: the engine's limit. The columns,
- * the currency fields their amounts read, and a table's key fields when
- * they fit (otherwise the widget shows distinct combinations).
+ * The most fields a rows query groups by: the engine's limit. The columns
+ * and a table's key fields when they fit (otherwise the widget shows
+ * distinct combinations); an amount's currency is grouped with it
+ * internally (`ModelQuery.groupCurrencies`) and does not count.
  */
 export const ROWS_GROUP_MAX = 10;
 /** The internal row count a rows query over a model reads (#948). */
@@ -79,17 +80,14 @@ export function isTableRowsSource(
 
 /**
  * The fields a rows query groups by, in order (#948): the columns, then
- * the currency fields their amounts read (always: a cell carries its
- * currency), then the key fields of a table that declares them, when all
- * of them fit within `ROWS_GROUP_MAX`, so equal rows stay apart. Without
- * keys (a model, a preparation's output, keys that do not fit), the query
- * groups distinct combinations: `distinct` says so, and the Studio labels
- * it. Columns with their currencies beyond the limit are refused
- * (`rows_columns_invalid`).
+ * the key fields of a table that declares them, when all of them fit
+ * within `ROWS_GROUP_MAX`, so equal rows stay apart. Without keys (a
+ * model, a preparation's output, keys that do not fit), the query groups
+ * distinct combinations: `distinct` says so, and the Studio labels it.
  */
 export function rowsGroupBy(
   binding: Pick<RowsWidgetBinding, "columns" | "sort">,
-  hidden: { currencies?: readonly string[]; keys?: readonly string[] } = {},
+  hidden: { keys?: readonly string[] } = {},
 ): { groupBy: string[]; distinct: boolean } {
   const columns = binding.columns.map((column) => column.id);
   if (
@@ -101,9 +99,6 @@ export function rowsGroupBy(
   if (!columns.includes(binding.sort.columnId))
     dataFail("rows_sort_invalid", binding.sort.columnId);
   const groupBy = [...columns];
-  for (const id of hidden.currencies ?? [])
-    if (!groupBy.includes(id)) groupBy.push(id);
-  if (groupBy.length > ROWS_GROUP_MAX) dataFail("rows_columns_invalid");
   const keys = (hidden.keys ?? []).filter((id) => !groupBy.includes(id));
   if (!hidden.keys?.length || groupBy.length + keys.length > ROWS_GROUP_MAX)
     return { groupBy, distinct: true };
@@ -137,8 +132,9 @@ export function rowsQueryModel(
 
 /**
  * A rows widget's query (#948): one row count (`measureId`), grouped by
- * `groupBy` (`rowsGroupBy`), ordered by the sort column before the limit,
- * and the widget's filter. The dashboard's filters, exclusions, the
+ * `groupBy` (`rowsGroupBy`) and each grouped amount's currency (so 10 EUR
+ * and 10 USD stay apart, and each row carries its currency), ordered by
+ * the sort column before the limit, and the widget's filter. The dashboard's filters, exclusions, the
  * screen's and the slide's scopes apply as in `dashboardModelQuery`, on
  * the source's mappings.
  */
@@ -160,7 +156,7 @@ export function rowsModelQuery(
     binding.limit > ROWS_LIMIT_MAX
   )
     dataFail("rows_limit_invalid");
-  return dashboardModelQuery(
+  const query = dashboardModelQuery(
     filters,
     values,
     {
@@ -176,6 +172,7 @@ export function rowsModelQuery(
     slide,
     { dimensionId: binding.sort.columnId, direction: binding.sort.direction },
   );
+  return { ...query, groupCurrencies: true };
 }
 
 /** A value as text of at most `max` characters, cut with "…". */

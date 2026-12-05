@@ -1345,24 +1345,24 @@ function denominatorInputOf(
 }
 
 /**
- * Whether every preparation a dashboard's table-bound widgets and table
- * filter mappings read still exists (#947): what a copy checks under
- * lockPreparationsForTables, since table refs have no foreign key.
+ * Whether every preparation a dashboard's table-bound widgets (measure,
+ * #947; rows, #948) and table filter mappings read still exists: what a
+ * copy checks under lockPreparationsForTables, since table refs have no
+ * foreign key.
  */
 async function tablePreparationsExist(
   tx: Transaction,
   workspaceId: string,
-  slides: readonly { widgets: readonly { modelBinding?: unknown }[] }[],
+  slides: readonly {
+    widgets: readonly { type: string; modelBinding?: unknown }[];
+  }[],
   rawFilters: unknown,
 ): Promise<boolean> {
   const refs = [
     ...slides.flatMap((slide) =>
       slide.widgets.flatMap((widget) => {
-        const binding = widget.modelBinding as
-          { table?: { ref?: unknown } } | null | undefined;
-        return typeof binding?.table?.ref === "string"
-          ? [binding.table.ref]
-          : [];
+        const table = boundTable(widget);
+        return table ? [table.ref] : [];
       }),
     ),
     ...(dashboardDataFiltersSchema.safeParse(rawFilters ?? []).data ?? [])

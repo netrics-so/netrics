@@ -294,19 +294,30 @@ export function safeDataError(error: unknown): string {
 }
 
 /**
- * The health of each connection a model reads, once per connection: those
- * it binds and those its preparations read, as its freshness resolves them
- * (#721).
+ * The connections a model reads, once each (those it binds and those its
+ * preparations read, as its freshness resolves them, #721), with their
+ * sync state, read in one query: what both a widget's connection health
+ * and its stale flag derive from (#948 review).
  */
-async function modelSourceHealth(
+export interface SourceConnectionState {
+  id: string;
+  name: string;
+  paused: boolean;
+  setupPending: boolean;
+  authState: string | null;
+  failures: number | null;
+  lastSuccess: Date | null;
+  interval: number | null;
+}
+export async function readSourceConnections(
   tx: Transaction,
   workspaceId: string,
   sources: ModelSourceDatasets,
-): Promise<NonNullable<DashboardWidgetData["sourceHealth"]>> {
+): Promise<SourceConnectionState[]> {
   const connections = (await modelSourceConnections(tx, workspaceId, sources))
     .all;
   if (!connections.length) return [];
-  const rows = await tx
+  return tx
     .select({
       id: schema.connections.id,
       name: schema.connections.name,
@@ -319,6 +330,7 @@ async function modelSourceHealth(
       authState: schema.connectionState.authState,
       failures: schema.connectionState.consecutiveFailures,
       lastSuccess: schema.connectionState.lastSuccessAt,
+      interval: schema.connectionState.pollIntervalSeconds,
     })
     .from(schema.connections)
     .leftJoin(
@@ -335,6 +347,12 @@ async function modelSourceHealth(
         inArray(schema.connections.id, connections),
       ),
     );
+}
+
+/** Each connection's health, as widgets show it (#721). */
+export function sourceHealthOf(
+  rows: readonly SourceConnectionState[],
+): NonNullable<DashboardWidgetData["sourceHealth"]> {
   return rows.map((row) => {
     const status: NonNullable<
       DashboardWidgetData["sourceHealth"]
@@ -355,6 +373,19 @@ async function modelSourceHealth(
       lastSuccessAt: row.lastSuccess?.toISOString() ?? null,
     };
   });
+}
+
+/**
+ * The health of each connection a model reads, once per connection: those
+ * it binds and those its preparations read, as its freshness resolves them
+ * (#721).
+ */
+export async function modelSourceHealth(
+  tx: Transaction,
+  workspaceId: string,
+  sources: ModelSourceDatasets,
+): Promise<NonNullable<DashboardWidgetData["sourceHealth"]>> {
+  return sourceHealthOf(await readSourceConnections(tx, workspaceId, sources));
 }
 /**
  * A model-bound widget's filter mappings against its published model's

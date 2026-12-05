@@ -4051,6 +4051,8 @@ export type DeviceStateData = z.infer<typeof deviceStateDataSchema>;
 export const deviceRowsDataSchema = z.object({
   /** "outage": the query failed; screens show the error state. */
   status: z.enum(["ok", "no_data", "stale", "outage"]),
+  /** The source's connections and their health. */
+  sourceHealth: dashboardWidgetDataSchema.shape.sourceHealth,
   columns: z.array(rowsWidgetColumnSchema).max(ROWS_COLUMNS_MAX),
   rows: z.array(rowsWidgetRowSchema).max(ROWS_LIMIT_MAX),
   totalRows: z.number().int().min(0),

@@ -121,6 +121,12 @@ export interface ModelQuery {
   orderBy?: ModelQueryOrder;
   /** Internal: groups ranked by their own values (`ModelQueryRank`). */
   rank?: ModelQueryRank;
+  /**
+   * Internal (rows widget, #948): a grouped amount's currency (its
+   * internal `#currency:<dataset>:<field>` column) is part of the group,
+   * so 10 EUR and 10 USD stay apart, and each row's dimensions carry it.
+   */
+  groupCurrencies?: boolean;
 }
 /**
  * Internal (state widget, #900): every group ranked by its own dimension
@@ -894,6 +900,18 @@ export function querySemanticModel(
       ...(currency ? { currencyField: currency.key } : {}),
     });
   }
+  // A grouped amount's currency in the group's identity (#948, internal).
+  const groupKeys = query.groupCurrencies
+    ? [
+        ...query.groupBy,
+        ...new Set(
+          query.groupBy.flatMap((id) => {
+            const currency = currencyOf.get(id);
+            return currency ? [currency.key] : [];
+          }),
+        ),
+      ]
+    : query.groupBy;
   // Time grains (#838): a grouped date or timestamp read as the first day of
   // its day, week or month. Groups are keyed, ordered and returned by that
   // date; `dimensionFields` keeps the dimension's own type for filters.
@@ -1194,11 +1212,11 @@ export function querySemanticModel(
       } else if (filter && filter.evaluate(values, budget).value !== true)
         continue;
       else shown = groupedValues(values);
-      const group = dataKey(groupFields, shown, query.groupBy);
+      const group = dataKey(groupFields, shown, groupKeys);
       if (!groupValues.has(group))
         groupValues.set(
           group,
-          Object.fromEntries(query.groupBy.map((id) => [id, shown[id]])),
+          Object.fromEntries(groupKeys.map((id) => [id, shown[id]])),
         );
       if (windowPlan) continue;
       const members = groups.get(group) ?? [];
@@ -1231,7 +1249,9 @@ export function querySemanticModel(
   );
   const orderedGroups = [...groupValues].sort(([, a], [, b]) => {
     budget.tick();
-    for (const id of query.groupBy) {
+    // Every group key, an amount's grouped currency too (#948), so ties
+    // never depend on the order of the source rows.
+    for (const id of groupKeys) {
       const av = a[id],
         bv = b[id];
       if (av === null && bv === null) continue;

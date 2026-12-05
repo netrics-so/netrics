@@ -586,6 +586,8 @@ export const rowsWidgetDataSchema = z.object({
    * last valid snapshot, or a source is overdue.
    */
   status: z.enum(["ok", "no_data", "stale", "outage"]),
+  /** The source's connections and their health, as a measure widget's. */
+  sourceHealth: dashboardWidgetDataSchema.shape.sourceHealth,
   columns: z.array(rowsWidgetColumnSchema).max(ROWS_COLUMNS_MAX),
   /** In the binding's sort, at most its limit. */
   rows: z.array(rowsWidgetRowSchema).max(ROWS_LIMIT_MAX),

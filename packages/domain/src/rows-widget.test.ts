@@ -25,13 +25,11 @@ const binding = (
 });
 
 describe("rowsGroupBy (#948)", () => {
-  it("groups by the columns, their currencies and the keys that fit", () => {
-    expect(
-      rowsGroupBy(binding(["name", "amount"]), {
-        currencies: ["cur"],
-        keys: ["id"],
-      }),
-    ).toEqual({ groupBy: ["name", "amount", "cur", "id"], distinct: false });
+  it("groups by the columns and the keys that fit", () => {
+    expect(rowsGroupBy(binding(["name", "amount"]), { keys: ["id"] })).toEqual({
+      groupBy: ["name", "amount", "id"],
+      distinct: false,
+    });
     // A key that is a column already is not grouped twice.
     expect(rowsGroupBy(binding(["id", "name"]), { keys: ["id"] })).toEqual({
       groupBy: ["id", "name"],
@@ -62,11 +60,6 @@ describe("rowsGroupBy (#948)", () => {
     expect(() => rowsGroupBy(binding(["a", "a"]))).toThrow(
       "rows_columns_invalid",
     );
-    // Eight columns with three more currencies exceed ten grouped fields.
-    const eight = ["a", "b", "c", "d", "e", "f", "g", "h"];
-    expect(() =>
-      rowsGroupBy(binding(eight), { currencies: ["x", "y", "z"] }),
-    ).toThrow("rows_columns_invalid");
     expect(() =>
       rowsGroupBy(
         binding(["a"], { sort: { columnId: "b", direction: "asc" } }),
@@ -172,5 +165,78 @@ describe("rowsCell (#948)", () => {
     const long = rowsCell("x".repeat(250), { type: "string" });
     expect([...(long.value as string)]).toHaveLength(200);
     expect(cutRowsText("😀".repeat(201))).toBe(`${"😀".repeat(199)}…`);
+  });
+});
+
+describe("an amount's currency in a rows group (#948 review)", () => {
+  const sales: DataTable = {
+    fields: [
+      { id: "id", name: "ID", type: "string", nullable: false },
+      {
+        id: "amount",
+        name: "Amount",
+        type: "decimal",
+        nullable: false,
+        unit: "currency",
+        currencyField: "cur",
+      },
+      { id: "cur", name: "Currency", type: "string", nullable: false },
+    ],
+    rows: [
+      { id: "1", amount: "10", cur: "EUR" },
+      { id: "2", amount: "10", cur: "USD" },
+      { id: "3", amount: "10", cur: "EUR" },
+    ],
+  };
+  // The amount is a dimension; its currency field is none.
+  const model = rowsQueryModel(
+    {
+      version: 1,
+      datasets: ["sales"],
+      relationships: [],
+      dimensions: [
+        { id: "amount", name: "Amount", datasetId: "sales", fieldId: "amount" },
+      ],
+      measures: [],
+    },
+    "sales",
+  );
+  it("keeps 10 EUR and 10 USD apart, each row with its currency", () => {
+    const result = querySemanticModel(
+      model,
+      new Map([["sales", sales]]),
+      rowsModelQuery(
+        [],
+        {},
+        binding(["amount"]),
+        ["amount"],
+        ROWS_COUNT_MEASURE_ID,
+      ),
+    );
+    expect(result.rows.map((row) => row.dimensions)).toEqual([
+      { amount: "10", "#currency:sales:cur": "EUR" },
+      { amount: "10", "#currency:sales:cur": "USD" },
+    ]);
+    expect(result.totalRows).toBe(2);
+  });
+
+  it("breaks ties on the currency before the limit, whatever the source order", () => {
+    const two = sales.rows.slice(0, 2);
+    for (const ordered of [two, [...two].reverse()]) {
+      const result = querySemanticModel(
+        model,
+        new Map([["sales", { ...sales, rows: ordered }]]),
+        rowsModelQuery(
+          [],
+          {},
+          binding(["amount"], { limit: 1 }),
+          ["amount"],
+          ROWS_COUNT_MEASURE_ID,
+        ),
+      );
+      expect(result.rows.map((row) => row.dimensions)).toEqual([
+        { amount: "10", "#currency:sales:cur": "EUR" },
+      ]);
+    }
   });
 });

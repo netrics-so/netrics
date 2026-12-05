@@ -3780,6 +3780,12 @@ export async function queryDataModel(
    * so its snapshots never mix with plain queries.
    */
   extend?: (definition: SemanticModelDefinition) => SemanticModelDefinition,
+  /**
+   * Called with the loader of the evaluation whose result is returned (the
+   * current one, a page's or a last-valid fallback's): what its tables were
+   * as read, for checks on the fields the result shows (#948).
+   */
+  loaded?: (loader: DataLoader) => void,
 ): Promise<DataModelQueryResult> {
   if (typeof admit === "object") admit.admit = undefined;
   if ((query.pageToken || query.pinPages) && !pageOwner)
@@ -3958,6 +3964,7 @@ export async function queryDataModel(
     }
     if (execution.loader.warnings.has("data_source_pending"))
       fail("data_page_unavailable", 409);
+    loaded?.(execution.loader);
     return pageResult(
       execution.result,
       continuation.sessionId,
@@ -4006,6 +4013,7 @@ export async function queryDataModel(
       snapshot.generations as Record<string, string>,
       true,
     );
+    loaded?.(fallback.loader);
     return {
       ...fallback.result,
       stale: true,
@@ -4029,6 +4037,7 @@ export async function queryDataModel(
           warnings: [...result.warnings, "immutable_pagination_unavailable"],
         }
       : result;
+  loaded?.(execution.loader);
   let result: ReturnType<typeof pageResult> = execution.result;
   if (release && !execution.result.pendingSources?.length) {
     // Cache only generation identities, never a second copy of source rows.

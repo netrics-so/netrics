@@ -1646,6 +1646,7 @@ async function buildSlides(
             options: parsed.data,
             data: {
               status: data.status,
+              ...(data.sourceHealth ? { sourceHealth: data.sourceHealth } : {}),
               columns: data.columns,
               rows: data.rows,
               totalRows: data.totalRows,
