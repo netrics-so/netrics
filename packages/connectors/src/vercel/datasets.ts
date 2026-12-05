@@ -137,10 +137,12 @@ export const billingChargesDataset: SourceDatasetDefinition = {
     field("as_of", "As of", "timestamp"),
     field("billed_cost", "Billed cost", "decimal", {
       scale: 6,
+      unit: "currency",
       currencyField: "currency",
     }),
     field("effective_cost", "Effective cost", "decimal", {
       scale: 6,
+      unit: "currency",
       currencyField: "currency",
     }),
     field("consumed_quantity", "Consumed quantity", "number", {

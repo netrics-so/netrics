@@ -51,7 +51,7 @@ const FIELDS = [
 
 /** A saved definition: a confirmed JSON-body stream and a GraphQL stream. */
 const SAVED: CustomApiDefinition = customApiDefinitionSchema.parse({
-  schemaVersion: 2,
+  schemaVersion: 3,
   name: "Query API",
   environments: [
     {

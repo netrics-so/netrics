@@ -689,6 +689,8 @@ export const customApiDe: Catalog<typeof customApiEn> = {
           "Diese Speicherart passt nicht zum Zeitraum (Zeitraum ersetzen braucht einen, Alles ersetzen keinen).",
         money_field:
           "Geld braucht eine ganze Zahl oder Dezimalzahl und ein Währungsfeld, das nie leer ist.",
+        money_unit:
+          "Ein Feld mit Währungsfeld braucht eine Einheit: currency, oder currency_minor für Beträge in Cent.",
         scale_type:
           "Nachkommastellen brauchen eine ganze Zahl oder Dezimalzahl.",
         personal_retention:

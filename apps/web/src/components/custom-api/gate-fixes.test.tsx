@@ -38,7 +38,7 @@ const noop = () => {};
 
 /** A definition with a connection value, as the gate's voilà API. */
 const IMAGES: CustomApiDefinition = customApiDefinitionSchema.parse({
-  schemaVersion: 2,
+  schemaVersion: 3,
   name: "Public images",
   environments: [
     {

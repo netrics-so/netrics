@@ -32,7 +32,7 @@ function definition(
     updatedAt: "2026-11-02T10:00:00.000Z",
     datasetVersions: { stats: 1 },
     document: {
-      schemaVersion: 2,
+      schemaVersion: 3,
       name: "Shop API",
       environments: [
         {

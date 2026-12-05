@@ -10,6 +10,11 @@ describe("data error keys", () => {
     expect(dataErrorCodeKey("expression_numeric_required")).toBe("numeric");
     expect(dataErrorCodeKey("expression_units_incompatible")).toBe("units");
   });
+  it("says an amount with a currency column needs a unit (#1024)", () => {
+    expect(dataErrorCodeKey("data_currency_unit_required")).toBe(
+      "currencyUnit",
+    );
+  });
   it("gives time grain refusals their own messages (#838)", () => {
     expect(dataErrorCodeKey("dashboard_measure_grain_unsupported")).toBe(
       "grainUnsupported",

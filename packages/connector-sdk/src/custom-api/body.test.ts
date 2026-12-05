@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   CUSTOM_API_BODY_LIMITS,
+  CUSTOM_API_SCHEMA_VERSION,
   CustomApiBodyError,
   checkCustomApiStreamRequest,
   customApiTemplateNames,
@@ -19,10 +20,13 @@ import {
 
 type Doc = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-const fixture = (): Doc =>
-  JSON.parse(
+/** The version 2 fixture at the current schema version (it holds no money). */
+const fixture = (): Doc => ({
+  ...JSON.parse(
     readFileSync(new URL("./fixtures/v2-post.json", import.meta.url), "utf8"),
-  );
+  ),
+  schemaVersion: CUSTOM_API_SCHEMA_VERSION,
+});
 
 /** The fixture with `change` applied to its GraphQL stream (0) and JSON stream (1). */
 function doc(change: (graphql: Doc, json: Doc, d: Doc) => void): Doc {

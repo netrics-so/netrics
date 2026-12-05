@@ -31,7 +31,12 @@ export function ReferenceFieldOptions({
           maxLength={100}
           value={field.unit ?? ""}
           onChange={(event) =>
-            onChange({ unit: event.target.value || undefined })
+            onChange({
+              // An amount with a currency column keeps a unit (#1024).
+              unit:
+                event.target.value ||
+                (field.currencyField ? "currency" : undefined),
+            })
           }
         />
       </label>

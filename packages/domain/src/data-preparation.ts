@@ -169,6 +169,245 @@ export function aggregateFormat(
   return { ...format };
 }
 
+/**
+ * Whether `field`'s currency field is the companion a calculation or an
+ * aggregate made for it (`<id>.currency`). Since #1024 an amount with a
+ * currency field always has a unit, so a calculation that lost its
+ * currency before keeps it now; a stored select or append written before
+ * does not name the new companion, so it goes with its amount implicitly.
+ */
+function madeCompanion(field: DataField): string | undefined {
+  const currency = field.currencyField;
+  return currency !== undefined &&
+    (currency === field.id + ".currency" ||
+      currency === field.id.slice(0, 90) + ".currency")
+    ? currency
+    : undefined;
+}
+
+/**
+ * Whether an expression holds a quotient whose typing changed (#1024): an
+ * amount whose currency is decided per row divided by an amount of the
+ * same unit without a currency of its own. Engine 6 gave it a per-row
+ * currency (and a calculated column a companion); engine 7 cancels the
+ * units and gives it none.
+ */
+export function legacyCurrencyQuotient(
+  expression: unknown,
+  fields: readonly DataField[],
+): boolean {
+  if (!expression || typeof expression !== "object") return false;
+  const e = expression as { kind?: string; fn?: string; args?: unknown[] };
+  if (e.kind !== "call" || !Array.isArray(e.args)) return false;
+  return (
+    legacyQuotientAt(e, fields) ||
+    e.args.some((arg) => legacyCurrencyQuotient(arg, fields))
+  );
+}
+
+/** Whether this call itself is such a quotient (not one in an operand). */
+function legacyQuotientAt(
+  e: { fn?: string; args?: unknown[] },
+  fields: readonly DataField[],
+): boolean {
+  if (e.fn === "divide" && Array.isArray(e.args) && e.args.length === 2) {
+    try {
+      const a = compileRowExpression(
+        e.args[0] as DataExpression,
+        fields,
+      ).result;
+      const b = compileRowExpression(
+        e.args[1] as DataExpression,
+        fields,
+      ).result;
+      if (
+        a.currencyPerRow &&
+        a.unit !== undefined &&
+        a.unit === b.unit &&
+        !(b.currencyField || b.currency || b.currencyPerRow)
+      )
+        return true;
+    } catch {
+      // Not compilable: not this case.
+    }
+  }
+  return false;
+}
+
+/** Operations whose result keeps an operand's currency (engine 6 too). */
+const CURRENCY_KEEPING = new Set([
+  "add",
+  "subtract",
+  "multiply",
+  "divide",
+  "negate",
+  "abs",
+  "round",
+]);
+
+/**
+ * Whether an expression's value had a currency under engine 6 that it has
+ * no longer (#1024): a legacy quotient, a field of `lost`, or arithmetic,
+ * IF or COALESCE over one. A boolean, text, count or cast of one never had
+ * a currency.
+ */
+function carriesLostCurrency(
+  expression: unknown,
+  lost: ReadonlySet<string>,
+  fields: readonly DataField[] | undefined,
+): boolean {
+  if (!expression || typeof expression !== "object") return false;
+  const e = expression as {
+    kind?: string;
+    fieldId?: unknown;
+    fn?: string;
+    args?: unknown[];
+  };
+  if (e.kind === "field")
+    return typeof e.fieldId === "string" && lost.has(e.fieldId);
+  if (e.kind !== "call" || !Array.isArray(e.args)) return false;
+  if (fields !== undefined && legacyQuotientAt(e, fields)) return true;
+  const carries = (arg: unknown) => carriesLostCurrency(arg, lost, fields);
+  if (CURRENCY_KEEPING.has(e.fn ?? "")) return e.args.some(carries);
+  if (e.fn === "if") return e.args.slice(1).some(carries);
+  if (e.fn === "coalesce") return e.args.some(carries);
+  return false;
+}
+
+/**
+ * Per table of an execution: the fields calculated in this graph (or
+ * carried from one) that engine 6 gave a made companion and engine 7 does
+ * not (#1024): a legacy quotient, a calculation over one, an aggregate of
+ * one. Only their `<id>.currency` may be missing from a stored reference.
+ */
+const LOST_COMPANIONS = new WeakMap<DataTable, ReadonlySet<string>>();
+
+function lostCompanions(
+  node: PreparationNode,
+  output: DataTable,
+  tableOf: (id: string) => DataTable | undefined,
+): Set<string> {
+  const lost = new Set<string>();
+  const has = (id: string) => output.fields.some((f) => f.id === id);
+  const lostIn = (id: string) => {
+    const table = tableOf(id);
+    return (table && LOST_COMPANIONS.get(table)) ?? new Set<string>();
+  };
+  const carry = (input: string, map: (id: string) => string | undefined) => {
+    for (const id of lostIn(input)) {
+      const to = map(id);
+      if (to !== undefined && has(to)) lost.add(to);
+    }
+  };
+  if (node.type === "source") return lost;
+  if (node.type === "join") {
+    carry(node.left, (id) => id);
+    carry(node.right, (id) => node.rightPrefix + id);
+  } else if (node.type === "append") {
+    for (const input of node.inputs) {
+      const mapping =
+        node.columnMappings && Object.hasOwn(node.columnMappings, input)
+          ? node.columnMappings[input]
+          : undefined;
+      carry(input, (id) => (mapping ? mapping[id] : id));
+    }
+  } else {
+    const before = lostIn(node.input);
+    carry(node.input, (id) => id);
+    if (node.type === "calculate") {
+      const input = tableOf(node.input);
+      const field = output.fields.find((f) => f.id === node.fieldId);
+      lost.delete(node.fieldId);
+      // Only a numeric result that kept the currency under engine 6.
+      if (
+        field &&
+        field.currencyField === undefined &&
+        ["integer", "number", "decimal"].includes(field.type) &&
+        carriesLostCurrency(node.expression, before, input?.fields)
+      )
+        lost.add(node.fieldId);
+    } else if (node.type === "group")
+      for (const aggregate of node.aggregates)
+        if (
+          aggregate.fieldId !== undefined &&
+          before.has(aggregate.fieldId) &&
+          // A count, distinct count, any or all never had a currency.
+          !["count", "distinct_count", "any", "all"].includes(aggregate.op)
+        )
+          lost.add(aggregate.id);
+  }
+  return lost;
+}
+
+/**
+ * Whether `id` names the made companion of a field of `table` that no
+ * longer has one because the upgrade removed it (#1024): the field is a
+ * calculation of this graph whose typing no longer gives it one. Any other
+ * missing field, a raw source column's above all, still fails.
+ */
+function removedCompanion(table: Pick<DataTable, "fields">, id: string) {
+  const lost = LOST_COMPANIONS.get(table as DataTable);
+  return (
+    !!lost &&
+    id.endsWith(".currency") &&
+    !table.fields.some((f) => f.id === id) &&
+    table.fields.some(
+      (f) =>
+        lost.has(f.id) &&
+        (f.id + ".currency" === id || f.id.slice(0, 90) + ".currency" === id) &&
+        f.currencyField !== id,
+    )
+  );
+}
+
+/**
+ * `ids` (a select's fields, a group's keys) as a stored node reads them
+ * since #1024: the made companion of each amount among them right after
+ * it, unless already named, and without a companion the upgrade removed.
+ */
+export function withMadeCompanions(
+  table: Pick<DataTable, "fields">,
+  stored: readonly string[],
+): string[] {
+  const ids = stored.filter((id) => !removedCompanion(table, id));
+  return ids.flatMap((id) => {
+    const field = table.fields.find((f) => f.id === id);
+    const companion = field && madeCompanion(field);
+    return companion &&
+      !ids.includes(companion) &&
+      table.fields.some((f) => f.id === companion)
+      ? [id, companion]
+      : [id];
+  });
+}
+
+/**
+ * An append input's column mapping with the made companion of each mapped
+ * amount mapped next to it (`<target>.currency`), unless already mapped
+ * (#1024): the effective mapping execution and field references share.
+ */
+export function effectiveColumnMapping(
+  table: Pick<DataTable, "fields">,
+  stored: Readonly<Record<string, string>>,
+): Record<string, string> {
+  // A companion the upgrade removed maps to nothing.
+  const mapping = Object.fromEntries(
+    Object.entries(stored).filter(([id]) => !removedCompanion(table, id)),
+  );
+  const effective = { ...mapping };
+  for (const [sourceId, targetId] of Object.entries(mapping)) {
+    const field = table.fields.find((f) => f.id === sourceId);
+    const companion = field && madeCompanion(field);
+    if (
+      companion &&
+      !Object.hasOwn(effective, companion) &&
+      table.fields.some((f) => f.id === companion)
+    )
+      effective[companion] = targetId.slice(0, 90) + ".currency";
+  }
+  return effective;
+}
+
 export function assertDataFields(fields: readonly DataField[]): void {
   if (
     !fields.length ||
@@ -189,6 +428,10 @@ export function assertDataFields(fields: readonly DataField[]): void {
       !fields.some((f) => f.id === field.currencyField && f.type === "string")
     )
       dataFail("data_currency_field_missing");
+    // A currency field makes an amount money; its unit (currency,
+    // currency_minor) is what arithmetic keeps the currency through (#1024).
+    if (field.currencyField && !field.unit)
+      dataFail("data_currency_unit_required", field.id);
   }
 }
 export function validateDataTable(
@@ -591,8 +834,12 @@ export function executePreparation(
           pay(deferredOf(input));
           if (!node.columnMappings || !Object.hasOwn(node.columnMappings, id))
             return input;
-          const mapping = node.columnMappings[id]!,
-            entries = Object.entries(mapping),
+          // A made companion follows its amount (#1024).
+          const mapping = effectiveColumnMapping(
+            input,
+            node.columnMappings[id]!,
+          );
+          const entries = Object.entries(mapping),
             fields = entries.map(([sourceId, targetId]) => {
               budget.tick();
               const field = fieldOf(input, sourceId);
@@ -744,16 +991,18 @@ export function executePreparation(
         rows: input.rows.map((row) => ({ ...row })),
       };
       if (node.type === "select") {
-        keysValid(input, node.fields);
-        output.fields = node.fields.map((id) => ({ ...fieldOf(input, id) }));
+        // A made companion follows its amount (#1024), next to it.
+        const selected = withMadeCompanions(input, node.fields);
+        keysValid(input, selected);
+        output.fields = selected.map((id) => ({ ...fieldOf(input, id) }));
         for (const f of output.fields)
-          if (f.currencyField && !node.fields.includes(f.currencyField))
+          if (f.currencyField && !selected.includes(f.currencyField))
             dataFail("preparation_currency_field_required");
         output.rows = input.rows.map((row) =>
-          Object.fromEntries(node.fields.map((id) => [id, row[id]])),
+          Object.fromEntries(selected.map((id) => [id, row[id]])),
         );
         for (const id of [...carried.keys()])
-          if (!node.fields.includes(id)) carried.delete(id);
+          if (!selected.includes(id)) carried.delete(id);
       } else if (node.type === "rename") {
         for (const [id, name] of Object.entries(node.names)) {
           fieldOf(input, id);
@@ -811,7 +1060,15 @@ export function executePreparation(
           },
           input.fields,
         );
-        if (original.unit)
+        // An exact widening of an amount in major units keeps its value
+        // and currency: a legacy integer amount (#1024: its unit is filled
+        // in now) cast to a decimal, as published before.
+        const widening =
+          original.unit === "currency" &&
+          original.type === "integer" &&
+          node.to === "decimal" &&
+          !node.read;
+        if (original.unit && !widening)
           dataFail("preparation_unit_cast_requires_calculation");
         // A reading (#958) is for text read as another type only.
         const read = node.read;
@@ -899,22 +1156,25 @@ export function executePreparation(
         rejectedRows += input.rows.length - unique.size;
         output.rows = [...unique.values()];
       } else if (node.type === "group") {
-        if (node.keys.length) keysValid(input, node.keys);
+        // A key amount groups with its made companion (#1024): equal
+        // amounts in two currencies are two groups.
+        const keys = withMadeCompanions(input, node.keys);
+        if (keys.length) keysValid(input, keys);
         if (!node.aggregates.length || node.aggregates.length > 50)
           dataFail("preparation_aggregate_limit");
         // Grouping reads its input; only its own averages are deferred.
         pay(carried);
         const groups = new Map<string, DataRow[]>();
-        if (!node.keys.length) groups.set("[]", []);
+        if (!keys.length) groups.set("[]", []);
         for (const row of input.rows) {
           budget.tick();
-          const key = dataKey(input.fields, row, node.keys);
+          const key = dataKey(input.fields, row, keys);
           const group = groups.get(key) ?? [];
           group.push(row);
           groups.set(key, group);
         }
         output = {
-          fields: node.keys.map((k) => ({ ...fieldOf(input, k) })),
+          fields: keys.map((k) => ({ ...fieldOf(input, k) })),
           rows: [],
           ...sourceContext([input]),
           aggregated: true,
@@ -949,7 +1209,7 @@ export function executePreparation(
         assertDataFields(output.fields);
         for (const rows of groups.values()) {
           const result: DataRow = Object.fromEntries(
-            node.keys.map((k) => [k, rows[0]![k]]),
+            keys.map((k) => [k, rows[0]![k]]),
           );
           node.aggregates.forEach((a) => {
             const mark = roundingMark(budget);
@@ -978,6 +1238,10 @@ export function executePreparation(
       } else return dataFail("preparation_operation_unknown");
     }
     validateDataTable(output, budget);
+    LOST_COMPANIONS.set(
+      output,
+      lostCompanions(node, output, (input) => done.get(input)),
+    );
     visiting.delete(id);
     done.set(id, output);
     if (carried.size) deferred.set(output, carried);

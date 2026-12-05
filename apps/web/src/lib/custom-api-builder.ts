@@ -1476,7 +1476,14 @@ export function setFieldType(
             (next.type === "date" &&
               !["iso", "unix_seconds", "unix_millis"].includes(format)));
         if (keepFormat) next.format = format;
-        if (unit !== undefined && NUMERIC.has(next.type)) next.unit = unit;
+        // A money unit stays only where a currency field can (#1024).
+        const moneyUnit = unit === "currency" || unit === "currency_minor";
+        if (
+          unit !== undefined &&
+          NUMERIC.has(next.type) &&
+          (!moneyUnit || MONEY.has(next.type))
+        )
+          next.unit = unit;
         if (currencyField !== undefined && MONEY.has(next.type))
           next.currencyField = currencyField;
         if (scale !== undefined && MONEY.has(next.type)) next.scale = scale;
@@ -1505,6 +1512,36 @@ export function updateField(
       }),
     },
   });
+}
+
+/**
+ * Picks a field's currency field (undefined: none). Money needs a currency
+ * that is never empty, and a unit (#1024): an amount without one gets
+ * "currency"; a unit already set (currency_minor) stays. Clearing the
+ * currency field clears a money unit (currency, currency_minor) with it.
+ */
+export function setFieldCurrency(
+  state: BuilderState,
+  fieldId: string,
+  currencyField: string | undefined,
+): BuilderState {
+  const field = state.stream.fields.find((f) => f.id === fieldId);
+  const moneyUnit = ["currency", "currency_minor"].includes(field?.unit ?? "");
+  let next = updateField(state, fieldId, {
+    currencyField,
+    // Picked: an amount without a unit gets "currency". Cleared: a money
+    // unit goes too, or the field would still be money without a currency.
+    ...(currencyField
+      ? field?.unit === undefined
+        ? { unit: "currency" }
+        : {}
+      : moneyUnit
+        ? { unit: undefined }
+        : {}),
+  });
+  if (currencyField)
+    next = updateField(next, currencyField, { nullable: false });
+  return next;
 }
 
 /** The user picks the key field (null: back to the default) and the time field. */

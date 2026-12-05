@@ -264,6 +264,46 @@ describe("custom API version history", () => {
     });
   });
 
+  it("reads, compares and restores a version 2 document whose amount has no unit (#1024)", async () => {
+    const definition = await create();
+    await save(definition.id, 1, shop(90));
+    // Version 1 as a version-2 server stored it, with its hash then: the
+    // amount names its currency field and no unit.
+    const [stored] = await t.admin<{ document: Doc }[]>`
+      select document from custom_api_definition_versions
+      where definition_id = ${definition.id} and version = 1`;
+    const v2 = {
+      ...stored!.document,
+      schemaVersion: 2,
+      streams: (stored!.document.streams as Doc[]).map((stream) => ({
+        ...stream,
+        fields: (stream.fields as Doc[]).map(
+          ({ unit: _unit, ...field }) => field,
+        ),
+      })),
+    };
+    expect(JSON.stringify(v2)).not.toContain('"unit"');
+    await t.admin`
+      update custom_api_definition_versions
+      set document = ${t.admin.json(v2 as never)},
+          document_sha256 = ${canonicalSha256(v2)}, schema_version = 2
+      where definition_id = ${definition.id} and version = 1`;
+    const read = await t.call("GET", `${defs()}/${definition.id}`, editor);
+    expect(read.statusCode, read.body).toBe(200);
+    const res = await restore(definition.id, 1, 2);
+    expect(res.statusCode, res.body).toBe(201);
+    const restored = customApiDefinitionResponseSchema.parse(res.json());
+    expect(restored.definition.document.schemaVersion).toBe(3);
+    expect(
+      restored.definition.document.streams[0]!.fields.find(
+        (f) => f.id === "revenue",
+      ),
+    ).toMatchObject({ unit: "currency", currencyField: "currency" });
+    // The restored version is the same content as version 1, read today.
+    const page = await history(definition.id);
+    expect(page.versions[0]).toMatchObject({ version: 3, sameAs: 1 });
+  });
+
   it("reads a stored version that a later rule rejects, and refuses restoring it", async () => {
     // Saved before secret variables could not be named like a credential
     // (#807): reading must not fail, restoring answers the issue.

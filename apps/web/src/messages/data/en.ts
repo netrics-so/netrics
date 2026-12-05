@@ -893,6 +893,8 @@ export const dataEn = {
         "The matching side contains duplicate keys. Choose a unique key or remove duplicates before merging.",
       units:
         "These values have incompatible types, units or currencies. Align them explicitly before calculating.",
+      currencyUnit:
+        "An amount with a currency column needs a unit (currency, or currency_minor for amounts in cents). Set its unit and try again.",
       limit:
         "This operation exceeds your workspace’s processing or storage policy. Narrow the data or ask your administrator to adjust it.",
       expired:

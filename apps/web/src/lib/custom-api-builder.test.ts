@@ -14,7 +14,9 @@ import {
   environmentIdFromName,
   chooseKey,
   pickRecords,
+  setFieldCurrency,
   setFieldType,
+  updateField,
   stateFromDefinition,
   stepIssues,
   keyHint,
@@ -28,7 +30,7 @@ import {
 
 /** The spec's section 2 example (the currency field made non-null, as money needs). */
 const SHOP: CustomApiDefinition = customApiDefinitionSchema.parse({
-  schemaVersion: 2,
+  schemaVersion: 3,
   name: "Shop API",
   environments: [
     {
@@ -64,6 +66,7 @@ const SHOP: CustomApiDefinition = customApiDefinitionSchema.parse({
           name: "Revenue",
           path: "revenue.amount",
           type: "decimal",
+          unit: "currency",
           currencyField: "currency",
         },
         {
@@ -303,6 +306,61 @@ describe("custom API builder state", () => {
     expect(byId("prompt")?.nullable).toBe(true);
     expect(byId("count")?.nullable).toBe(false);
     expect(byId("id")?.nullable).toBe(false);
+  });
+
+  it("gives an amount a unit when it gets a currency field (#1024)", () => {
+    let state = pickRecords(basics(), "data");
+    state = toggleField(state, suggestion("amount", "decimal"), true);
+    state = toggleField(state, suggestion("cents", "integer"), true);
+    state = toggleField(state, suggestion("currency", "string"), true);
+    state = updateField(state, "cents", { unit: "currency_minor" });
+    state = setFieldCurrency(state, "amount", "currency");
+    state = setFieldCurrency(state, "cents", "currency");
+    const byId = (id: string) => state.stream.fields.find((f) => f.id === id);
+    expect(byId("amount")).toMatchObject({
+      unit: "currency",
+      currencyField: "currency",
+    });
+    expect(byId("cents")).toMatchObject({
+      unit: "currency_minor",
+      currencyField: "currency",
+    });
+    expect(byId("currency")?.nullable).toBe(false);
+    const saveable = (s: BuilderState) =>
+      definitionIssues(withRequest(s, { path: "/items" }));
+    expect(saveable(state)).toEqual([]);
+    // Cleared again (review of #1033): the money unit goes with it, so the
+    // definition still saves; a unit of its own would stay.
+    state = setFieldCurrency(state, "amount", undefined);
+    state = setFieldCurrency(state, "cents", undefined);
+    expect(byId("amount")).not.toHaveProperty("currencyField");
+    expect(byId("amount")).not.toHaveProperty("unit");
+    expect(byId("cents")).not.toHaveProperty("unit");
+    expect(saveable(state)).toEqual([]);
+    state = updateField(state, "amount", { unit: "kg" });
+    state = setFieldCurrency(state, "amount", "currency");
+    state = setFieldCurrency(state, "amount", undefined);
+    expect(byId("amount")?.unit).toBe("kg");
+    // A currency field without a unit is refused (#1024).
+    state = updateField(state, "amount", { currencyField: "currency" });
+    state = updateField(state, "amount", { unit: undefined });
+    expect(saveable(state)).toContainEqual(
+      expect.objectContaining({ code: "money_unit" }),
+    );
+    // A type that cannot carry a currency field drops a money unit with it
+    // (round 2 of #1033); an ordinary unit stays.
+    state = setFieldCurrency(state, "amount", "currency");
+    state = updateField(state, "amount", { unit: "currency" });
+    state = setFieldType(state, "amount", "number");
+    expect(byId("amount")).not.toHaveProperty("currencyField");
+    expect(byId("amount")).not.toHaveProperty("unit");
+    expect(saveable(state)).toEqual([]);
+    state = updateField(state, "cents", { unit: "currency_minor" });
+    state = setFieldType(state, "cents", "decimal");
+    expect(byId("cents")?.unit).toBe("currency_minor");
+    state = updateField(state, "amount", { unit: "kg" });
+    state = setFieldType(state, "amount", "integer");
+    expect(byId("amount")?.unit).toBe("kg");
   });
 
   it("ticking a suggested image field maps a string with role image", () => {

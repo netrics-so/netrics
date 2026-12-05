@@ -859,7 +859,7 @@ function checkRestoredModelBindings(
   }
 }
 
-const RESOURCE_FIELDS: DataField[] = [
+export const RESOURCE_FIELDS: DataField[] = [
   {
     id: "resource_id",
     name: "Resource ID",

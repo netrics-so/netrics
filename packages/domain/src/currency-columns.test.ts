@@ -8,7 +8,12 @@ import {
   type DataRow,
 } from "./data-expression.js";
 import { querySemanticModel } from "./data-model.js";
-import { executePreparation, type DataTable } from "./data-preparation.js";
+import {
+  assertDataFields,
+  executePreparation,
+  type DataTable,
+} from "./data-preparation.js";
+import { preparationFieldReferences } from "./data-field-references.js";
 import { tableModelDefinition } from "./table-binding.js";
 
 // Amounts from two currency columns (#1011): arithmetic, comparisons, IF
@@ -530,29 +535,6 @@ describe("amounts of two currency columns, decided per row (#1011)", () => {
 describe("amounts of two currency columns, review of #1011", () => {
   const five: DataExpression = { kind: "literal", type: "integer", value: 5 };
   const zero = decimal("0");
-  // Amounts without a unit string: money by their currency field alone.
-  const plain: DataField[] = [
-    ...fields,
-    {
-      id: "price_plain",
-      name: "Price (no unit)",
-      type: "decimal",
-      nullable: true,
-      currencyField: "price_currency",
-    },
-    {
-      id: "fee_plain",
-      name: "Fee (no unit)",
-      type: "decimal",
-      nullable: true,
-      currencyField: "fee_currency",
-    },
-  ];
-  const plainRow = (r: DataRow): DataRow => ({
-    ...r,
-    price_plain: r.price,
-    fee_plain: r.fee,
-  });
   interface RowCase {
     name: string;
     expression: DataExpression;
@@ -624,46 +606,31 @@ describe("amounts of two currency columns, review of #1011", () => {
       value: "0",
       currency: "EUR",
     },
-    // 4. Amounts without a unit string keep a per-row currency through
-    // a sum.
+    // 4. A per-row currency stays through a sum. (Amounts without a
+    // unit string are refused since #1024.)
     {
-      name: "COALESCE(price, fee) + fee without units, one currency",
+      name: "COALESCE(price, fee) + fee, one currency",
       expression: call(
         "add",
-        call("coalesce", ref("price_plain"), ref("fee_plain")),
-        ref("fee_plain"),
+        call("coalesce", ref("price"), ref("fee")),
+        ref("fee"),
       ),
-      row: plainRow(row(null, "EUR", "2.50", "USD")),
+      row: row(null, "EUR", "2.50", "USD"),
       value: "5",
       currency: "USD",
     },
     {
-      name: "COALESCE(price, fee) - fee without units, two currencies",
+      name: "COALESCE(price, fee) - fee, two currencies",
       expression: call(
         "subtract",
-        call("coalesce", ref("price_plain"), ref("fee_plain")),
-        ref("fee_plain"),
+        call("coalesce", ref("price"), ref("fee")),
+        ref("fee"),
       ),
-      row: plainRow(EUR_USD),
+      row: EUR_USD,
       error: "expression_units_incompatible",
     },
-    // Round 2: a sum fixed by one column without a unit string is in that
-    // column's currency, so a plain number may stand next to it.
-    {
-      name: "COALESCE(COALESCE(price, fee) + fee, 0) without units",
-      expression: call(
-        "coalesce",
-        call(
-          "add",
-          call("coalesce", ref("price_plain"), ref("fee_plain")),
-          ref("fee_plain"),
-        ),
-        zero,
-      ),
-      row: plainRow(EUR_EUR),
-      value: "12.5",
-      currency: "EUR",
-    },
+    // Round 2: a sum fixed by one column is in that column's currency, so
+    // a plain number may stand next to it.
     {
       name: "COALESCE(COALESCE(price, fee) + fee, 0)",
       expression: call(
@@ -703,12 +670,12 @@ describe("amounts of two currency columns, review of #1011", () => {
     }),
   ])("$name", (c) => {
     if (c.compileError) {
-      expect(() => compileRowExpression(c.expression, plain)).toThrow(
+      expect(() => compileRowExpression(c.expression, fields)).toThrow(
         c.compileError,
       );
       return;
     }
-    const compiled = compileRowExpression(c.expression, plain);
+    const compiled = compileRowExpression(c.expression, fields);
     if (c.error) {
       expect(() => compiled.evaluate(c.row)).toThrow(c.error);
       return;
@@ -720,50 +687,29 @@ describe("amounts of two currency columns, review of #1011", () => {
   });
 
   it.each([
-    // 4. Only a result already decided per row gains a companion; a
-    // single column without a unit stays as it was (#1024).
+    // 4. A result decided per row gains a companion, and so does one
+    // column's amount through arithmetic (#1024: it always has a unit).
     {
-      name: "COALESCE(price, fee) + fee without units",
+      name: "COALESCE(price, fee) + COALESCE(price, fee)",
       expression: call(
         "add",
-        call("coalesce", ref("price_plain"), ref("fee_plain")),
-        ref("fee_plain"),
-      ),
-      // Fixed by the fee's column, as with a unit (round 2).
-      result: { currencyField: "fee_currency" },
-      companion: true,
-    },
-    {
-      name: "COALESCE(price, fee) + COALESCE(price, fee) without units",
-      expression: call(
-        "add",
-        call("coalesce", ref("price_plain"), ref("fee_plain")),
-        call("coalesce", ref("price_plain"), ref("fee_plain")),
+        call("coalesce", ref("price"), ref("fee")),
+        call("coalesce", ref("price"), ref("fee")),
       ),
       result: { currencyPerRow: true },
       companion: true,
     },
-    // Round 2: a plain factor or divisor keeps a per-row currency without
-    // a unit string; amount / amount cancels it.
-    ...(["multiply", "divide"] as const).map((fn) => ({
-      name: `COALESCE(price, fee) ${fn} 2 without units`,
+    // Round 2: a plain divisor keeps a per-row currency (a factor below);
+    // amount / amount cancels it.
+    {
+      name: "COALESCE(price, fee) / 2",
       expression: call(
-        fn,
-        call("coalesce", ref("price_plain"), ref("fee_plain")),
+        "divide",
+        call("coalesce", ref("price"), ref("fee")),
         decimal("2"),
       ),
       result: { currencyPerRow: true },
       companion: true,
-    })),
-    {
-      name: "COALESCE(price, fee) / COALESCE(price, fee) without units",
-      expression: call(
-        "divide",
-        call("coalesce", ref("price_plain"), ref("fee_plain")),
-        call("coalesce", ref("price_plain"), ref("fee_plain")),
-      ),
-      result: {},
-      companion: false,
     },
     {
       name: "COALESCE(price, fee) / COALESCE(price, fee)",
@@ -776,10 +722,10 @@ describe("amounts of two currency columns, review of #1011", () => {
       companion: false,
     },
     {
-      name: "price + price without units",
-      expression: call("add", ref("price_plain"), ref("price_plain")),
-      result: {},
-      companion: false,
+      name: "price + price",
+      expression: call("add", ref("price"), ref("price")),
+      result: { currencyField: "price_currency" },
+      companion: true,
     },
     // 5. A sum whose other operand fixes the currency keeps that one.
     {
@@ -813,7 +759,7 @@ describe("amounts of two currency columns, review of #1011", () => {
       companion: true,
     },
   ])("types $name", ({ expression, result, companion }) => {
-    const compiled = compileRowExpression(expression, plain).result;
+    const compiled = compileRowExpression(expression, fields).result;
     const keys = ["currency", "currencyField", "currencyPerRow"] as const;
     expect(
       Object.fromEntries(
@@ -836,15 +782,15 @@ describe("amounts of two currency columns, review of #1011", () => {
         ],
         outputs: ["calc"],
       },
-      new Map([[SALES, { fields: plain, rows: [plainRow(EUR_EUR)] }]]),
+      new Map([[SALES, { fields, rows: [EUR_EUR] }]]),
     ).outputs.calc!;
     expect(output.fields.some((f) => f.id === "calc.currency")).toBe(companion);
     if (companion) expect(output.rows[0]!["calc.currency"]).toBe("EUR");
   });
 
   // 3. A measure without a value is still an amount of a currency,
-  // whatever its unit.
-  it.each(["currency", "currency_minor", "EUR_minor", undefined])(
+  // whatever its unit (an amount without one is refused, #1024).
+  it.each(["currency", "currency_minor", "EUR_minor"])(
     "COALESCE of two measures takes the other one's currency, unit %s",
     (unit) => {
       const amount = (id: string, currencyField: string): DataField => ({
@@ -852,7 +798,7 @@ describe("amounts of two currency columns, review of #1011", () => {
         name: id,
         type: "integer",
         nullable: true,
-        ...(unit ? { unit } : {}),
+        unit,
         currencyField,
       });
       const table: DataTable = {
@@ -912,8 +858,602 @@ describe("amounts of two currency columns, review of #1011", () => {
     },
   );
 
-  // 6. Results change for expressions that compiled before.
-  it("is engine version 6", () => {
-    expect(DATA_EXECUTION_VERSION).toBe(6);
+  // 6. Results change for expressions that compiled before (#1011, and
+  // amounts that gained a unit in #1024).
+  it("is engine version 7", () => {
+    expect(DATA_EXECUTION_VERSION).toBe(7);
+  });
+});
+
+// #1024: an amount with a currency field always has a unit (older schemas
+// get "currency" filled in when read), so arithmetic keeps its currency;
+// one authored without it is refused.
+describe("a currency field requires a unit (#1024)", () => {
+  const amounts = (unit?: string): DataField[] => [
+    {
+      id: "price",
+      name: "Price",
+      type: "decimal",
+      nullable: true,
+      ...(unit ? { unit } : {}),
+      currencyField: "currency",
+    },
+    {
+      id: "fee",
+      name: "Fee",
+      type: "decimal",
+      nullable: true,
+      ...(unit ? { unit } : {}),
+      currencyField: "currency",
+    },
+    { id: "currency", name: "Currency", type: "string", nullable: false },
+  ];
+  const rows: DataRow[] = [
+    { price: "10.00", fee: "2.50", currency: "EUR" },
+    { price: "4.00", fee: "1.00", currency: "USD" },
+  ];
+  const sum = (id: string) => ({
+    id: `sum_${id}`,
+    name: id,
+    kind: "aggregate" as const,
+    datasetId: SALES,
+    aggregate: { id: `sum_${id}`, name: id, op: "sum" as const, fieldId: id },
+  });
+  const prepare = (table: DataTable) =>
+    executePreparation(
+      {
+        version: 1,
+        nodes: [
+          { id: "source", type: "source", datasetId: SALES },
+          {
+            id: "total",
+            type: "calculate",
+            input: "source",
+            fieldId: "total",
+            name: "Total",
+            expression: call("add", ref("price"), ref("fee")),
+          },
+          {
+            id: "double",
+            type: "calculate",
+            input: "total",
+            fieldId: "double",
+            name: "Double",
+            expression: call("multiply", ref("price"), decimal("2")),
+          },
+        ],
+        outputs: ["double"],
+      },
+      new Map([[SALES, table]]),
+    ).outputs.double!;
+
+  it("refuses an amount with a currency field and no unit", () => {
+    expect(() => assertDataFields(amounts())).toThrow(
+      "data_currency_unit_required",
+    );
+    expect(() => prepare({ fields: amounts(), rows })).toThrow(
+      "data_currency_unit_required",
+    );
+    expect(() =>
+      querySemanticModel(
+        {
+          version: 1,
+          datasets: [SALES],
+          relationships: [],
+          dimensions: [],
+          measures: [sum("price")],
+        },
+        new Map([[SALES, { fields: amounts(), rows }]]),
+        { measureIds: ["sum_price"], groupBy: [] },
+      ),
+    ).toThrow("data_currency_unit_required");
+    expect(() => assertDataFields(amounts("currency"))).not.toThrow();
+  });
+
+  it("keeps the currency of price + fee and price * 2", () => {
+    const output = prepare({ fields: amounts("currency"), rows });
+    for (const id of ["total", "double"]) {
+      expect(output.fields.find((f) => f.id === id)).toMatchObject({
+        unit: "currency",
+        currencyField: `${id}.currency`,
+      });
+      expect(output.rows.map((r) => r[`${id}.currency`])).toEqual([
+        "EUR",
+        "USD",
+      ]);
+    }
+    expect(output.rows.map((r) => [r.total, r.double])).toEqual([
+      ["12.5", "20"],
+      ["5", "8"],
+    ]);
+    for (const expression of [
+      call("add", ref("price"), ref("fee")),
+      call("multiply", ref("price"), decimal("2")),
+    ])
+      expect(
+        compileRowExpression(expression, amounts("currency")).evaluate(
+          rows[1]!,
+        ),
+      ).toMatchObject({ unit: "currency", currency: "USD" });
+  });
+
+  it("keeps the currency of formulas over sums of price and fee", () => {
+    const result = querySemanticModel(
+      {
+        version: 1,
+        datasets: [SALES],
+        relationships: [],
+        dimensions: [],
+        measures: [
+          sum("price"),
+          sum("fee"),
+          {
+            id: "total",
+            name: "Total",
+            kind: "formula",
+            expression: call("add", ref("sum_price"), ref("sum_fee")),
+          },
+          {
+            id: "double",
+            name: "Double",
+            kind: "formula",
+            expression: call("multiply", ref("sum_price"), decimal("2")),
+          },
+        ],
+      },
+      new Map([
+        [SALES, { fields: amounts("currency"), rows: rows.slice(0, 1) }],
+      ]),
+      { measureIds: ["total", "double"], groupBy: [] },
+    );
+    expect(result.rows[0]!.measures.total).toMatchObject({
+      value: "12.5",
+      currency: "EUR",
+    });
+    expect(result.rows[0]!.measures.double).toMatchObject({
+      value: "20",
+      currency: "EUR",
+    });
+  });
+
+  // A graph saved before #1024 selects or maps a calculation that had no
+  // currency then, so it does not name the companion it has now: the
+  // companion goes with its amount (review of #1033).
+  it("carries a calculation's new companion through a select and an append written before", () => {
+    const table = { fields: amounts("currency"), rows };
+    const scaled = {
+      id: "scaled",
+      type: "calculate" as const,
+      input: "source",
+      fieldId: "scaled",
+      name: "Scaled",
+      expression: call("multiply", ref("price"), decimal("2")),
+    };
+    const run = (nodes: object[], output: string) =>
+      executePreparation(
+        {
+          version: 1,
+          nodes: [
+            { id: "source", type: "source", datasetId: SALES },
+            scaled,
+            ...nodes,
+          ] as never,
+          outputs: [output],
+        },
+        new Map([[SALES, table]]),
+      ).outputs[output]!;
+    const selected = run(
+      [{ id: "pick", type: "select", input: "scaled", fields: ["scaled"] }],
+      "pick",
+    );
+    expect(selected.fields.map((f) => f.id)).toEqual([
+      "scaled",
+      "scaled.currency",
+    ]);
+    expect(selected.rows).toEqual([
+      { scaled: "20", "scaled.currency": "EUR" },
+      { scaled: "8", "scaled.currency": "USD" },
+    ]);
+    const appended = run(
+      [
+        { id: "a", type: "select", input: "scaled", fields: ["scaled"] },
+        { id: "b", type: "select", input: "scaled", fields: ["scaled"] },
+        {
+          id: "both",
+          type: "append",
+          inputs: ["a", "b"],
+          columnMappings: { a: { scaled: "cost" }, b: { scaled: "cost" } },
+        },
+      ],
+      "both",
+    );
+    expect(appended.fields.find((f) => f.id === "cost")).toMatchObject({
+      unit: "currency",
+      currencyField: "cost.currency",
+    });
+    expect(appended.rows.map((r) => r["cost.currency"])).toEqual([
+      "EUR",
+      "USD",
+      "EUR",
+      "USD",
+    ]);
+    // A currency column of its own still has to be selected.
+    expect(() =>
+      run(
+        [{ id: "pick", type: "select", input: "scaled", fields: ["price"] }],
+        "pick",
+      ),
+    ).toThrow("preparation_currency_field_required");
+
+    // A group by the calculation, written before (round 2 of #1033): it
+    // groups by the companion too, so equal amounts in two currencies are
+    // two groups.
+    const grouped = executePreparation(
+      {
+        version: 1,
+        nodes: [
+          { id: "source", type: "source", datasetId: SALES },
+          scaled,
+          {
+            id: "by",
+            type: "group",
+            input: "scaled",
+            keys: ["scaled"],
+            aggregates: [{ id: "n", name: "Rows", op: "count" }],
+          },
+        ],
+        outputs: ["by"],
+      },
+      new Map([
+        [
+          SALES,
+          {
+            fields: amounts("currency"),
+            rows: [
+              { price: "10.00", fee: "1.00", currency: "EUR" },
+              { price: "10.00", fee: "2.00", currency: "USD" },
+              { price: "10.00", fee: "3.00", currency: "EUR" },
+            ],
+          },
+        ],
+      ]),
+    ).outputs.by!;
+    expect(grouped.fields.map((f) => f.id)).toEqual([
+      "scaled",
+      "scaled.currency",
+      "n",
+    ]);
+    expect(grouped.rows).toEqual([
+      { scaled: "20", "scaled.currency": "EUR", n: 2 },
+      { scaled: "20", "scaled.currency": "USD", n: 1 },
+    ]);
+
+    // Field references follow the same effective append mapping: the
+    // companion alone traces back to the source's currency column.
+    const graph = {
+      version: 1,
+      nodes: [
+        { id: "source", type: "source", datasetId: SALES },
+        scaled,
+        { id: "a", type: "select", input: "scaled", fields: ["scaled"] },
+        { id: "b", type: "select", input: "scaled", fields: ["scaled"] },
+        {
+          id: "both",
+          type: "append",
+          inputs: ["a", "b"],
+          columnMappings: { a: { scaled: "cost" }, b: { scaled: "cost" } },
+        },
+      ],
+      outputs: ["both"],
+    } as never;
+    expect(
+      preparationFieldReferences(
+        graph,
+        new Map([[SALES, table]]),
+        "both",
+        new Set(["cost.currency"]),
+      ).get(SALES),
+    ).toEqual(new Set(["price", "currency"]));
+  });
+
+  // Review of #1033: amount / amount cancels the unit, by an amount
+  // without a code too, so the quotient has no currency.
+  it("gives a quotient whose units cancel no currency", () => {
+    const quotient = call(
+      "divide",
+      call("coalesce", ref("price"), ref("fee")),
+      {
+        kind: "literal",
+        type: "decimal",
+        value: "2",
+        unit: "currency",
+      },
+    );
+    const compiled = compileRowExpression(quotient, fields);
+    expect(compiled.result).not.toHaveProperty("unit");
+    expect(compiled.result).not.toHaveProperty("currencyPerRow");
+    expect(compiled.evaluate(EUR_USD)).not.toHaveProperty("currency");
+    const output = executePreparation(
+      {
+        version: 1,
+        nodes: [
+          { id: "source", type: "source", datasetId: SALES },
+          {
+            id: "calc",
+            type: "calculate",
+            input: "source",
+            fieldId: "calc",
+            name: "Calc",
+            expression: quotient,
+          },
+        ],
+        outputs: ["calc"],
+      },
+      new Map([[SALES, { fields, rows: [EUR_USD] }]]),
+    ).outputs.calc!;
+    expect(output.fields.some((f) => f.id === "calc.currency")).toBe(false);
+    expect(output.rows[0]!.calc).toBe("5");
+
+    // An engine-6 graph named the companion the quotient had then, in a
+    // select, a group and an append mapping (round 3 of #1033): the
+    // reference goes; any other missing field still fails.
+    const named = (nodes: object[], out: string) =>
+      executePreparation(
+        {
+          version: 1,
+          nodes: [
+            { id: "source", type: "source", datasetId: SALES },
+            {
+              id: "calc",
+              type: "calculate",
+              input: "source",
+              fieldId: "calc",
+              name: "Calc",
+              expression: quotient,
+            },
+            ...nodes,
+          ] as never,
+          outputs: [out],
+        },
+        new Map([[SALES, { fields, rows: [EUR_USD] }]]),
+      ).outputs[out]!;
+    expect(
+      named(
+        [
+          {
+            id: "pick",
+            type: "select",
+            input: "calc",
+            fields: ["calc", "calc.currency"],
+          },
+        ],
+        "pick",
+      ).fields.map((f) => f.id),
+    ).toEqual(["calc"]);
+    expect(
+      named(
+        [
+          {
+            id: "by",
+            type: "group",
+            input: "calc",
+            keys: ["calc", "calc.currency"],
+            aggregates: [{ id: "n", name: "Rows", op: "count" }],
+          },
+        ],
+        "by",
+      ).rows,
+    ).toEqual([{ calc: "5", n: 1 }]);
+    expect(
+      named(
+        [
+          {
+            id: "a",
+            type: "select",
+            input: "calc",
+            fields: ["calc", "calc.currency"],
+          },
+          {
+            id: "b",
+            type: "select",
+            input: "calc",
+            fields: ["calc", "calc.currency"],
+          },
+          {
+            id: "both",
+            type: "append",
+            inputs: ["a", "b"],
+            columnMappings: {
+              a: { calc: "q", "calc.currency": "q.currency" },
+              b: { calc: "q" },
+            },
+          },
+        ],
+        "both",
+      ).fields.map((f) => f.id),
+    ).toEqual(["q"]);
+    expect(() =>
+      named(
+        [
+          {
+            id: "pick",
+            type: "select",
+            input: "calc",
+            fields: ["calc", "other.currency"],
+          },
+        ],
+        "pick",
+      ),
+    ).toThrow("data_field_not_found");
+    // Nor is the `.currency` of a result over the quotient that never had
+    // a currency (round 5 of #1033): a boolean, a count.
+    expect(() =>
+      named(
+        [
+          {
+            id: "missing",
+            type: "calculate",
+            input: "calc",
+            fieldId: "missing",
+            name: "Missing",
+            expression: call("is_null", ref("calc")),
+          },
+          {
+            id: "by",
+            type: "group",
+            input: "missing",
+            keys: ["missing", "missing.currency"],
+            aggregates: [{ id: "n", name: "Rows", op: "count" }],
+          },
+        ],
+        "by",
+      ),
+    ).toThrow("data_field_not_found");
+    expect(() =>
+      named(
+        [
+          {
+            id: "counted",
+            type: "group",
+            input: "calc",
+            keys: [],
+            aggregates: [
+              { id: "n", name: "Rows", op: "count", fieldId: "calc" },
+            ],
+          },
+          {
+            id: "pick",
+            type: "select",
+            input: "counted",
+            fields: ["n", "n.currency"],
+          },
+        ],
+        "pick",
+      ),
+    ).toThrow("data_field_not_found");
+    // A sum of the quotient had one: its companion still goes.
+    expect(
+      named(
+        [
+          {
+            id: "summed",
+            type: "group",
+            input: "calc",
+            keys: [],
+            aggregates: [
+              { id: "total", name: "Total", op: "sum", fieldId: "calc" },
+            ],
+          },
+          {
+            id: "pick",
+            type: "select",
+            input: "summed",
+            fields: ["total", "total.currency"],
+          },
+        ],
+        "pick",
+      ).fields.map((f) => f.id),
+    ).toEqual(["total"]);
+    // A raw column's `.currency` is never the upgrade's to drop: a key, a
+    // selected field or a mapped column that is missing still fails.
+    const raw = (node: object) => () =>
+      executePreparation(
+        {
+          version: 1,
+          nodes: [
+            { id: "source", type: "source", datasetId: SALES },
+            { id: "other", type: "source", datasetId: "other" },
+            node,
+          ] as never,
+          outputs: [(node as { id: string }).id],
+        },
+        new Map([
+          [SALES, { fields, rows: [EUR_USD] }],
+          ["other", { fields, rows: [EUR_USD] }],
+        ]),
+      );
+    expect(
+      raw({
+        id: "by",
+        type: "group",
+        input: "source",
+        keys: ["price.currency"],
+        aggregates: [{ id: "n", name: "Rows", op: "count" }],
+      }),
+    ).toThrow("data_field_not_found");
+    expect(
+      raw({
+        id: "pick",
+        type: "select",
+        input: "source",
+        fields: ["price", "price_currency", "price.currency"],
+      }),
+    ).toThrow("data_field_not_found");
+    expect(
+      raw({
+        id: "both",
+        type: "append",
+        inputs: ["source", "other"],
+        columnMappings: {
+          source: { price: "p", price_currency: "c", "price.currency": "x" },
+          other: { price: "p", price_currency: "c" },
+        },
+      }),
+    ).toThrow("data_field_not_found");
+  });
+
+  // Round 4 of #1033: a legacy integer amount (unit filled in) cast to a
+  // decimal, as published before, keeps its value and currency; minor
+  // units and every other cast of an amount stay refused.
+  it("widens a legacy integer amount to a decimal", () => {
+    const cents = (unit: string): DataField[] => [
+      {
+        id: "amount",
+        name: "Amount",
+        type: "integer",
+        nullable: false,
+        unit,
+        currencyField: "currency",
+      },
+      { id: "currency", name: "Currency", type: "string", nullable: false },
+    ];
+    const cast = (unit: string, to: string) =>
+      executePreparation(
+        {
+          version: 1,
+          nodes: [
+            { id: "source", type: "source", datasetId: SALES },
+            {
+              id: "cast",
+              type: "cast",
+              input: "source",
+              fieldId: "amount",
+              to,
+            },
+          ] as never,
+          outputs: ["cast"],
+        },
+        new Map([
+          [
+            SALES,
+            { fields: cents(unit), rows: [{ amount: 12, currency: "EUR" }] },
+          ],
+        ]),
+      ).outputs.cast!;
+    const widened = cast("currency", "decimal");
+    expect(widened.fields[0]).toMatchObject({
+      type: "decimal",
+      unit: "currency",
+      currencyField: "currency",
+    });
+    expect(widened.rows).toEqual([{ amount: "12", currency: "EUR" }]);
+    for (const [unit, to] of [
+      ["currency_minor", "decimal"],
+      ["currency", "number"],
+      ["currency", "string"],
+    ])
+      expect(() => cast(unit!, to!)).toThrow(
+        "preparation_unit_cast_requires_calculation",
+      );
   });
 });

@@ -92,11 +92,13 @@ export const costItemsDataset: SourceDatasetDefinition = {
     field("monthly_net", "Monthly price (net)", "decimal", {
       nullable: true,
       scale: 6,
+      unit: "currency",
       currencyField: "currency",
     }),
     field("monthly_gross", "Monthly price (gross)", "decimal", {
       nullable: true,
       scale: 6,
+      unit: "currency",
       currencyField: "currency",
     }),
     field("currency", "Currency", "string"),

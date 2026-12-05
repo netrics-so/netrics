@@ -22,6 +22,7 @@ export {
   customApiAuthSchema,
   customApiBodyPathProblem,
   customApiBodySchema,
+  assertCustomApiDocumentFits,
   customApiBodyStringLeaves,
   renderCustomApiBody,
   customApiGraphqlProblem,

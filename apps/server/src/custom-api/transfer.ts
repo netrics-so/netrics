@@ -11,6 +11,7 @@ import {
   CustomApiDefinitionError,
   customApiExportSchema,
   customApiIssues,
+  assertCustomApiDocumentFits,
   upgradeCustomApiDefinition,
   type CustomApiDefinition,
   type CustomApiDefinitionResponse,
@@ -159,10 +160,10 @@ export function parseImport(
       })),
     };
   try {
-    return {
-      ok: true,
-      document: upgradeCustomApiDefinition(imported.definition),
-    };
+    const document = upgradeCustomApiDefinition(imported.definition);
+    // An older file's upgrade may add a few bytes (#1024): what is saved fits.
+    assertCustomApiDocumentFits(document);
+    return { ok: true, document };
   } catch (error) {
     if (error instanceof CustomApiDefinitionError)
       return {

@@ -491,12 +491,72 @@ to such a result has no single currency to take and fails with
 operands. A plain number IF or COALESCE takes in place of one column's amount
 is an amount in that column's currency, so a later sum still checks it. A sum
 whose other operand fixes the currency (a currency literal or one currency
-column) is in that currency; otherwise it stays per row, with or without a
-unit string. In formula measures a measure without a value is still an amount
-of its currency, whatever its unit. Minor units (`currency_minor`,
-`<ISO>_minor`) are a different unit from major units and never mix with them.
-These rules are engine version 6 (`DATA_EXECUTION_VERSION`): prepared
-generations and query snapshots cached by an earlier engine are recomputed.
+column) is in that currency; otherwise it stays per row. In formula measures a
+measure without a value is still an amount of its currency, whatever its unit.
+Minor units (`currency_minor`, `<ISO>_minor`) are a different unit from major
+units and never mix with them.
+
+An amount with a currency column always has a unit (#1024): its currency
+travels through arithmetic with the unit, so `price + fee` and `price * 2`
+keep the row's currency (a calculated column gets its `.currency` companion)
+and so do formula measures over such amounts. A quotient whose units cancel
+has no currency.
+
+What is written in an older format gets the unit filled in when it is read;
+what is authored now is refused:
+
+- Connector dataset schemas (dataset contract v1) are read with
+  `unit: "currency"` filled in (`withMoneyUnits`). Manual and pasted tables
+  are authored, and are refused ("A field with a currency field requires a
+  unit", `sourceDatasetAuthoringSchema`).
+- Custom API definitions: schema version 3 refuses such a field
+  (`money_unit`); version 1 and 2 documents (stored versions, older exports)
+  upgrade by filling it in. The builder sets `unit: "currency"` when a
+  currency field is picked and clears a money unit with it.
+- Preparation outputs and every table loaded for a query or preview refuse
+  it (`data_currency_unit_required`).
+
+No stored document is rewritten: readers fill the unit in (a connector's
+registration compares the stored definition as read), and the stored shapes
+remain the evidence of which fields were filled in. A select, a group or an
+append mapping written before carries a calculation's new `<id>.currency`
+companion with its amount: equal amounts in two currencies are two groups.
+A reference to the `.currency` companion of a field that no longer has one
+(engine 6 gave a quotient whose units cancel a currency) is dropped; any
+other missing field still fails.
+
+Migration 0109 asks for `reconcileCurrencyUnits`, which the migrate command
+runs once. It reconciles the pinned output schemas of preparation versions
+and the schema bindings of model releases with what the engine computes
+now from their stored graphs. One rule decides: a pinned field changes only
+where the upgrade demonstrably caused the change. That is the case when a
+field in its lineage within the graph changed: an input field that had a
+currency field and no unit (a release judges by the inputs it pinned at
+publication, a preparation version by the schema of its source's current
+generation), a quotient whose typing changed (engine 6 gave it a currency),
+or the field itself has a currency field and no unit. Such a field takes
+the computed unit and currency field, but only when they differ by the
+currency alone, compared as factors with cancellation
+(`currency*hour/hour` is `currency` and none):
+
+| Pinned                                                  | Computed now                  | Reconciled                           |
+| ------------------------------------------------------- | ----------------------------- | ------------------------------------ |
+| `cost * 2`: no unit, no currency                        | `currency`, `scaled.currency` | `currency`, companion added          |
+| `cost * hours`: `hour`                                  | `currency*hour`               | `currency*hour`                      |
+| quotient: currency field, no unit                       | no unit, no currency          | currency field and companion removed |
+| `q * hours` after such a quotient: `hour` with currency | `hour`                        | currency field and companion removed |
+| `(cost * hours) / hours`: none                          | `currency*hour/hour`          | adopted, companion added             |
+| any field the upgrade does not reach                    | anything                      | as published                         |
+| `currency` amount, source now `currency_minor`          | `currency_minor`              | as published                         |
+
+Virtual inputs (a connection's resource list or observations) are resolved
+to their fields for this too. Published models then read their unchanged
+graphs, and the catalogue advertises the companions. Any other change still
+fails as `data_model_schema_changed`.
+
+These rules are engine version 7 (`DATA_EXECUTION_VERSION`; 6 was #1011):
+prepared generations and query snapshots cached by an earlier engine are
+recomputed.
 
 Published models pin preparation definition versions while reading newer
 compatible source generations. Editing drafts cannot change live queries.

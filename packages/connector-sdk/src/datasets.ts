@@ -104,88 +104,124 @@ export const datasetFieldSchema = z.strictObject({
    */
   format: datasetFieldFormatSchema.optional(),
 });
+const datasetShape = {
+  key: id,
+  name: z.string().min(1).max(100),
+  version: z.number().int().positive(),
+  fields: z.array(datasetFieldSchema).min(1).max(DATASET_LIMITS.fields),
+  keyFields: z.array(id).min(1).max(10),
+  grain: z.string().min(1).max(300),
+  mode: z.enum(["upsert", "append", "replace_window", "snapshot"]),
+  reportingField: id.optional(),
+  reportingTimeZone: z.string().min(1).max(100).optional(),
+  retentionDays: z
+    .number()
+    .int()
+    .min(1)
+    .max(Number.MAX_SAFE_INTEGER)
+    .nullable()
+    .default(DATASET_LIMITS.retentionDays),
+};
+/**
+ * An amount with a currency field always has a unit (#1024): arithmetic
+ * keeps its currency through the unit. Dataset contract v1 let it out, so
+ * readers fill in `unit: "currency"` (amounts in minor units always
+ * declared `currency_minor`). Authoring refuses it instead
+ * (`sourceDatasetAuthoringSchema`).
+ */
+export function withMoneyUnits<T extends DatasetField>(fields: T[]): T[] {
+  return fields.map((field) =>
+    field.currencyField !== undefined && field.unit === undefined
+      ? { ...field, unit: "currency" }
+      : field,
+  );
+}
+function checkDataset(
+  schema: z.output<z.ZodObject<typeof datasetShape>>,
+  ctx: z.core.$RefinementCtx,
+) {
+  const fields = new Map(schema.fields.map((f) => [f.id, f]));
+  const problem = (message: string) =>
+    ctx.addIssue({ code: "custom", message });
+  if (fields.size !== schema.fields.length) problem("Field IDs must be unique");
+  if (new Set(schema.keyFields).size !== schema.keyFields.length)
+    problem("Key fields must be unique");
+  for (const key of schema.keyFields) {
+    const field = fields.get(key);
+    if (!field || field.nullable || field.type === "json")
+      problem("Keys require non-null scalar fields");
+  }
+  if (schema.reportingField) {
+    const field = fields.get(schema.reportingField);
+    if (!field || field.nullable || !["date", "timestamp"].includes(field.type))
+      problem("Reporting field must be a non-null date or timestamp");
+  }
+  if (schema.mode === "replace_window" && !schema.reportingField)
+    problem("Window replacement requires a reporting field");
+  if (schema.reportingTimeZone) {
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: schema.reportingTimeZone });
+    } catch {
+      problem("Invalid reporting timezone");
+    }
+  }
+  for (const field of schema.fields) {
+    if (
+      field.currencyField ||
+      field.unit === "currency" ||
+      field.unit === "currency_minor"
+    ) {
+      const currency = fields.get(field.currencyField ?? "");
+      if (
+        !["decimal", "integer"].includes(field.type) ||
+        !currency ||
+        currency.type !== "string" ||
+        currency.nullable
+      )
+        problem(
+          "Money requires exact numeric values and a non-null currency field",
+        );
+    }
+    if (
+      field.scale !== undefined &&
+      !["decimal", "integer"].includes(field.type)
+    )
+      problem("Scale requires an exact numeric field");
+    if (field.role === "image" && field.type !== "string")
+      problem("Image fields must be strings");
+    if (field.format && !DATASET_FORMAT_TYPES.has(field.type))
+      problem("Formats require a numeric field");
+    if (
+      field.classification === "personal" &&
+      field.retentionDays === undefined
+    )
+      problem("Personal fields require an explicit retention policy");
+  }
+}
+/**
+ * A source dataset as connectors declare it (dataset contract v1, ADR
+ * 0026). Reading fills in the unit of an amount with a currency field
+ * (`withMoneyUnits`, #1024).
+ */
 export const sourceDatasetSchema = z
   .strictObject({
-    key: id,
-    name: z.string().min(1).max(100),
-    version: z.number().int().positive(),
-    fields: z.array(datasetFieldSchema).min(1).max(DATASET_LIMITS.fields),
-    keyFields: z.array(id).min(1).max(10),
-    grain: z.string().min(1).max(300),
-    mode: z.enum(["upsert", "append", "replace_window", "snapshot"]),
-    reportingField: id.optional(),
-    reportingTimeZone: z.string().min(1).max(100).optional(),
-    retentionDays: z
-      .number()
-      .int()
-      .min(1)
-      .max(Number.MAX_SAFE_INTEGER)
-      .nullable()
-      .default(DATASET_LIMITS.retentionDays),
+    ...datasetShape,
+    fields: datasetShape.fields.overwrite(withMoneyUnits),
   })
+  .superRefine(checkDataset);
+/**
+ * A source dataset as a person authors it (a manual table): an amount with
+ * a currency field needs its unit; none is filled in (#1024).
+ */
+export const sourceDatasetAuthoringSchema = z
+  .strictObject(datasetShape)
   .superRefine((schema, ctx) => {
-    const fields = new Map(schema.fields.map((f) => [f.id, f]));
-    const problem = (message: string) =>
-      ctx.addIssue({ code: "custom", message });
-    if (fields.size !== schema.fields.length)
-      problem("Field IDs must be unique");
-    if (new Set(schema.keyFields).size !== schema.keyFields.length)
-      problem("Key fields must be unique");
-    for (const key of schema.keyFields) {
-      const field = fields.get(key);
-      if (!field || field.nullable || field.type === "json")
-        problem("Keys require non-null scalar fields");
-    }
-    if (schema.reportingField) {
-      const field = fields.get(schema.reportingField);
-      if (
-        !field ||
-        field.nullable ||
-        !["date", "timestamp"].includes(field.type)
-      )
-        problem("Reporting field must be a non-null date or timestamp");
-    }
-    if (schema.mode === "replace_window" && !schema.reportingField)
-      problem("Window replacement requires a reporting field");
-    if (schema.reportingTimeZone) {
-      try {
-        new Intl.DateTimeFormat("en", { timeZone: schema.reportingTimeZone });
-      } catch {
-        problem("Invalid reporting timezone");
-      }
-    }
-    for (const field of schema.fields) {
-      if (
-        field.currencyField ||
-        field.unit === "currency" ||
-        field.unit === "currency_minor"
-      ) {
-        const currency = fields.get(field.currencyField ?? "");
-        if (
-          !["decimal", "integer"].includes(field.type) ||
-          !currency ||
-          currency.type !== "string" ||
-          currency.nullable
-        )
-          problem(
-            "Money requires exact numeric values and a non-null currency field",
-          );
-      }
-      if (
-        field.scale !== undefined &&
-        !["decimal", "integer"].includes(field.type)
-      )
-        problem("Scale requires an exact numeric field");
-      if (field.role === "image" && field.type !== "string")
-        problem("Image fields must be strings");
-      if (field.format && !DATASET_FORMAT_TYPES.has(field.type))
-        problem("Formats require a numeric field");
-      if (
-        field.classification === "personal" &&
-        field.retentionDays === undefined
-      )
-        problem("Personal fields require an explicit retention policy");
-    }
+    checkDataset(schema, ctx);
+    if (schema.fields.some((f) => f.currencyField && !f.unit))
+      ctx.addIssue({
+        code: "custom",
+        message: "A field with a currency field requires a unit",
+      });
   });
 export type SourceDatasetDefinition = z.infer<typeof sourceDatasetSchema>;
 export type DatasetField = z.infer<typeof datasetFieldSchema>;

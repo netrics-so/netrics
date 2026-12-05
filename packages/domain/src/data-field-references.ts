@@ -5,7 +5,9 @@ import {
   type DataExpression,
 } from "./data-expression.js";
 import {
+  effectiveColumnMapping,
   executePreparation,
+  withMadeCompanions,
   type AggregateDefinition,
   type DataTable,
   type PreparationGraph,
@@ -172,9 +174,10 @@ export function preparationFieldReferences(
         const origins: References[] = [];
         for (const id of node.inputs) {
           const source = input(id);
+          // As execution maps it: made companions included (#1024).
           const mapping =
             node.columnMappings && Object.hasOwn(node.columnMappings, id)
-              ? node.columnMappings[id]
+              ? effectiveColumnMapping(source.table, node.columnMappings[id]!)
               : undefined;
           const sourceId = mapping
             ? Object.keys(mapping).find((key) => mapping[key] === field.id)
@@ -214,8 +217,10 @@ export function preparationFieldReferences(
       if (node.type === "deduplicate")
         rows = merge(rows, read(source, node.keys));
       if (node.type === "group") {
-        rows = merge(rows, read(source, node.keys));
-        for (const key of node.keys) fields.set(key, read(source, [key]));
+        // As execution groups: key amounts with their made companions.
+        const keys = withMadeCompanions(source.table, node.keys);
+        rows = merge(rows, read(source, keys));
+        for (const key of keys) fields.set(key, read(source, [key]));
         for (const aggregate of node.aggregates) {
           const origins = read(source, aggregateFields(aggregate, budget));
           fields.set(aggregate.id, origins);
