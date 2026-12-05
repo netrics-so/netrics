@@ -744,14 +744,17 @@ describe("rows widget (#948)", () => {
     expect(response.statusCode, response.body).toBe(200);
     const body = deviceDashboardV3ResponseSchema.parse(response.json());
     // Ids and times change on every run: the widget alone, with a fixed id
-    // and without its freshness (decoded by its own tests).
+    // and without its freshness (decoded by its own tests); the retention
+    // deadline (the personal e-mail's 90 days, ADR 0022) moved to a fixed
+    // instant far ahead.
     const { freshness: _freshness, ...data } = (
       body.slides[0]!.widgets[0] as { data: Record<string, unknown> }
     ).data;
+    expect(data.expiresAt).toEqual(expect.any(String));
     const widget = {
       ...body.slides[0]!.widgets[0]!,
       id: "00000000-0000-4000-8000-000000000948",
-      data,
+      data: { ...data, expiresAt: "2099-01-01T00:00:00.000Z" },
     };
     const file = new URL(
       "../../netrics-tv/fixtures/rows-widget-device.json",
@@ -760,6 +763,46 @@ describe("rows widget (#948)", () => {
     const text = `${JSON.stringify(widget, null, 2)}\n`;
     if (process.env.UPDATE_TV_FIXTURES) writeFileSync(file, text);
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(widget);
+  });
+
+  it("carries its source's retention deadline to screens and the data read", async () => {
+    // ADR 0022: rows are a derived copy, so a screen playing a cached
+    // payload offline drops them at the source's deadline (#539).
+    const listed = await f.call("GET", "/data/sources");
+    expect(listed.statusCode, listed.body).toBe(200);
+    const sources = (
+      listed.json() as {
+        sources: Array<{ id: string; expiresAt: string | null }>;
+      }
+    ).sources;
+    const deadline = sources.find((s) => s.id === peopleId)?.expiresAt;
+    expect(deadline).toEqual(expect.any(String));
+    const binding = {
+      source: { table: { ref: peopleId } },
+      columns: [{ id: "name" }],
+      sort: { columnId: "name", direction: "asc" },
+    };
+    expect((await previewRows(binding)).expiresAt).toBe(deadline);
+    const saved = await save(binding);
+    expect(saved.statusCode, saved.body).toBe(200);
+    const tv = await f.pairScreen(
+      dashboardResponseSchema.parse(saved.json()).dashboard.id,
+    );
+    const response = await f.app.inject({
+      method: "GET",
+      url: "/v1/device/dashboard?schema=3&features=rows",
+      headers: { authorization: `Bearer ${tv.token}` },
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    const body = deviceDashboardV3ResponseSchema.parse(response.json());
+    const widget = body.slides[0]!.widgets[0] as unknown as {
+      data: RowsWidgetData;
+    };
+    expect(widget.data.expiresAt).toBe(deadline);
+    // A source without a deadline sends none.
+    const photos = sources.find((s) => s.id === f.datasetId)?.expiresAt;
+    if (photos === null)
+      expect(await previewRows(photoRows())).not.toHaveProperty("expiresAt");
   });
 
   it("shows a failed refresh as its error state", async () => {

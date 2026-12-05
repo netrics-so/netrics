@@ -79,8 +79,14 @@ struct RowsWidgetView: View {
                     .font(font(24)).foregroundStyle(env.colors.warning).modifier(footer())
             }
             freshness
-            ForEach(data.viewerSourceNotices(language: env.language)) { notice in
-                Text(verbatim: notice.text).font(font(24)).foregroundStyle(env.colors.muted).modifier(footer())
+            if let summary = fit.sourceSummary {
+                // The notices do not fit the tile: one line; the scroll card
+                // and the detail sheet list them all.
+                Text(verbatim: summary).font(font(24)).foregroundStyle(env.colors.muted).modifier(footer())
+            } else {
+                ForEach(data.viewerSourceNotices(language: env.language)) { notice in
+                    Text(verbatim: notice.text).font(font(24)).foregroundStyle(env.colors.muted).modifier(footer())
+                }
             }
         }
         .foregroundStyle(env.colors.text)

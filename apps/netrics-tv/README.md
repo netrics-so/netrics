@@ -399,9 +399,13 @@ The details are in "How it works" below; the wall and desk setup of an iPad
   footer, and "12 of 87 rows" counts the rows left out, also those beyond
   the server's limit. Rows of a model or of a table without keys are
   distinct combinations ("3 of 20 combinations", or a "Distinct
-  combinations" note). "No rows", "Data not available" (a failed query),
-  "Last valid data", the freshness line and source notices read as on
-  measure widgets. Nothing in it takes focus or scrolls on Apple TV; a
+  combinations" note when every row fits with it; never both). "No rows",
+  "Data not available" (a failed query), "Last valid data", the freshness
+  line and source notices read as on measure widgets; notices that leave
+  no room for a row become "2 sources have problems" on the tile. Rows
+  carry their source's retention deadline (`expiresAt`, ADR 0022): after
+  it the tile, scroll card and detail sheet show "Data not available",
+  and a restored cache drops them from the stored copy too. Nothing in it takes focus or scrolls on Apple TV; a
   scroll card shows every row and scrolls sideways when wider than the
   card; the detail sheet lists every row. Damaged columns, rows or cells
   are dropped (a missing cell reads "—"); a widget without columns or rows

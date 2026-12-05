@@ -327,16 +327,18 @@ public struct WidgetDetail: Sendable, Equatable, Identifiable {
             return detail(
                 [Row(.value, summary), stale, freshness], items: items,
                 fallbackTitle: KitStrings.text(.stateLabel, language))
-        case .rows(_, let data):
-            // Each row: its first cell, its second as the value, the other
-            // columns named under it (#948); every row the payload carries.
+        case .rows(_, let rows):
+            // Past its retention deadline a cached payload shows no rows (#539).
+            let data = rows.shown(at: now)
+            // Each row: every cell with its column's name (#948), the first
+            // as the item's label and the others under it; every row the
+            // payload carries.
             let texts = data.texts(language: language, timeZone: timeZone)
             let items = texts.map { cells in
-                Item(
-                    label: cells.first ?? "—", value: cells.count > 1 ? cells[1] : "",
-                    lines: zip(data.columns, cells).dropFirst(2).map {
-                        Item.Line(text: "\($0.name): \($1)", warning: false)
-                    })
+                let pairs = zip(data.columns, cells).map { "\($0.name): \($1)" }
+                return Item(
+                    label: pairs.first ?? "—", value: "",
+                    lines: pairs.dropFirst().map { Item.Line(text: $0, warning: false) })
             }
             let count =
                 data.totalRows > data.rows.count
