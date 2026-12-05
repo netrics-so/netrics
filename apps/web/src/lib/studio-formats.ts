@@ -1,6 +1,7 @@
 import type { DashboardWidget, Device } from "@netrics/contracts";
 import {
   countdownLabel,
+  rowsKnownDistinct,
   effectiveFontScale,
   formatFor,
   formatWarnings,
@@ -276,6 +277,14 @@ function readabilityWidget(
       ...base!,
       label: widget.title,
       rows: widget.options.layout === "list" ? widget.options.limit : null,
+    };
+  // A rows widget's rows: at most its limit (#948), as the server.
+  if (widget.type === "rows")
+    return {
+      ...base!,
+      label: widget.title,
+      rows: widget.binding.limit,
+      distinct: rowsKnownDistinct(widget.binding.source),
     };
   if (widget.type === "measure") {
     // A measure table's rows above its footer lines (#768), as the server.

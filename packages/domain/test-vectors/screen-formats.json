@@ -15417,6 +15417,450 @@
       ]
     },
     {
+      "name": "rows beside metrics",
+      "format": "16x9",
+      "widgets": [
+        {
+          "id": "customers",
+          "type": "rows",
+          "x": 0,
+          "y": 0,
+          "w": 6,
+          "h": 4
+        },
+        {
+          "id": "m1",
+          "type": "metric",
+          "x": 6,
+          "y": 0,
+          "w": 3,
+          "h": 2
+        },
+        {
+          "id": "orders",
+          "type": "rows",
+          "x": 6,
+          "y": 2,
+          "w": 4,
+          "h": 3
+        },
+        {
+          "id": "m2",
+          "type": "metric",
+          "x": 0,
+          "y": 4,
+          "w": 3,
+          "h": 2
+        }
+      ],
+      "readingOrder": [
+        "customers",
+        "m2",
+        "m1",
+        "orders"
+      ],
+      "reflow": {
+        "21x9": [
+          [
+            {
+              "id": "customers",
+              "x": 0,
+              "y": 0,
+              "w": 8,
+              "h": 4
+            },
+            {
+              "id": "m2",
+              "x": 0,
+              "y": 4,
+              "w": 8,
+              "h": 4
+            },
+            {
+              "id": "m1",
+              "x": 8,
+              "y": 0,
+              "w": 5,
+              "h": 2
+            },
+            {
+              "id": "orders",
+              "x": 8,
+              "y": 2,
+              "w": 5,
+              "h": 6
+            }
+          ]
+        ],
+        "16x9": [
+          [
+            {
+              "id": "customers",
+              "x": 0,
+              "y": 0,
+              "w": 6,
+              "h": 4
+            },
+            {
+              "id": "m2",
+              "x": 0,
+              "y": 4,
+              "w": 3,
+              "h": 2
+            },
+            {
+              "id": "m1",
+              "x": 6,
+              "y": 0,
+              "w": 3,
+              "h": 2
+            },
+            {
+              "id": "orders",
+              "x": 6,
+              "y": 2,
+              "w": 4,
+              "h": 3
+            }
+          ]
+        ],
+        "4x3": [
+          [
+            {
+              "id": "customers",
+              "x": 0,
+              "y": 0,
+              "w": 5,
+              "h": 4
+            },
+            {
+              "id": "m2",
+              "x": 0,
+              "y": 4,
+              "w": 5,
+              "h": 4
+            },
+            {
+              "id": "m1",
+              "x": 5,
+              "y": 0,
+              "w": 4,
+              "h": 2
+            },
+            {
+              "id": "orders",
+              "x": 5,
+              "y": 2,
+              "w": 4,
+              "h": 6
+            }
+          ]
+        ],
+        "3x4": [
+          [
+            {
+              "id": "customers",
+              "x": 0,
+              "y": 0,
+              "w": 6,
+              "h": 4
+            },
+            {
+              "id": "m2",
+              "x": 0,
+              "y": 4,
+              "w": 6,
+              "h": 5
+            }
+          ],
+          [
+            {
+              "id": "m1",
+              "x": 0,
+              "y": 1,
+              "w": 6,
+              "h": 2
+            },
+            {
+              "id": "orders",
+              "x": 0,
+              "y": 3,
+              "w": 6,
+              "h": 5
+            }
+          ]
+        ],
+        "9x16": [
+          [
+            {
+              "id": "customers",
+              "x": 0,
+              "y": 0,
+              "w": 6,
+              "h": 4
+            },
+            {
+              "id": "m2",
+              "x": 0,
+              "y": 4,
+              "w": 6,
+              "h": 4
+            },
+            {
+              "id": "m1",
+              "x": 0,
+              "y": 8,
+              "w": 6,
+              "h": 2
+            },
+            {
+              "id": "orders",
+              "x": 0,
+              "y": 10,
+              "w": 6,
+              "h": 4
+            }
+          ]
+        ]
+      },
+      "scroll": [
+        {
+          "width": 320,
+          "columns": 1,
+          "contentWidth": 320,
+          "items": [
+            {
+              "id": "customers",
+              "type": "rows",
+              "row": 0,
+              "column": 0,
+              "span": 1,
+              "height": "content"
+            },
+            {
+              "id": "m2",
+              "type": "metric",
+              "row": 1,
+              "column": 0,
+              "span": 1,
+              "height": "content"
+            },
+            {
+              "id": "m1",
+              "type": "metric",
+              "row": 2,
+              "column": 0,
+              "span": 1,
+              "height": "content"
+            },
+            {
+              "id": "orders",
+              "type": "rows",
+              "row": 3,
+              "column": 0,
+              "span": 1,
+              "height": "content"
+            }
+          ]
+        },
+        {
+          "width": 599,
+          "columns": 1,
+          "contentWidth": 599,
+          "items": [
+            {
+              "id": "customers",
+              "type": "rows",
+              "row": 0,
+              "column": 0,
+              "span": 1,
+              "height": "content"
+            },
+            {
+              "id": "m2",
+              "type": "metric",
+              "row": 1,
+              "column": 0,
+              "span": 1,
+              "height": "content"
+            },
+            {
+              "id": "m1",
+              "type": "metric",
+              "row": 2,
+              "column": 0,
+              "span": 1,
+              "height": "content"
+            },
+            {
+              "id": "orders",
+              "type": "rows",
+              "row": 3,
+              "column": 0,
+              "span": 1,
+              "height": "content"
+            }
+          ]
+        },
+        {
+          "width": 600,
+          "columns": 2,
+          "contentWidth": 600,
+          "items": [
+            {
+              "id": "customers",
+              "type": "rows",
+              "row": 0,
+              "column": 0,
+              "span": 2,
+              "height": "content"
+            },
+            {
+              "id": "m2",
+              "type": "metric",
+              "row": 1,
+              "column": 0,
+              "span": 1,
+              "height": "content"
+            },
+            {
+              "id": "m1",
+              "type": "metric",
+              "row": 1,
+              "column": 1,
+              "span": 1,
+              "height": "content"
+            },
+            {
+              "id": "orders",
+              "type": "rows",
+              "row": 2,
+              "column": 0,
+              "span": 1,
+              "height": "content"
+            }
+          ]
+        },
+        {
+          "width": 1023,
+          "columns": 2,
+          "contentWidth": 1023,
+          "items": [
+            {
+              "id": "customers",
+              "type": "rows",
+              "row": 0,
+              "column": 0,
+              "span": 2,
+              "height": "content"
+            },
+            {
+              "id": "m2",
+              "type": "metric",
+              "row": 1,
+              "column": 0,
+              "span": 1,
+              "height": "content"
+            },
+            {
+              "id": "m1",
+              "type": "metric",
+              "row": 1,
+              "column": 1,
+              "span": 1,
+              "height": "content"
+            },
+            {
+              "id": "orders",
+              "type": "rows",
+              "row": 2,
+              "column": 0,
+              "span": 1,
+              "height": "content"
+            }
+          ]
+        },
+        {
+          "width": 1024,
+          "columns": 3,
+          "contentWidth": 1024,
+          "items": [
+            {
+              "id": "customers",
+              "type": "rows",
+              "row": 0,
+              "column": 0,
+              "span": 3,
+              "height": "content"
+            },
+            {
+              "id": "m2",
+              "type": "metric",
+              "row": 1,
+              "column": 0,
+              "span": 1,
+              "height": "content"
+            },
+            {
+              "id": "m1",
+              "type": "metric",
+              "row": 1,
+              "column": 1,
+              "span": 1,
+              "height": "content"
+            },
+            {
+              "id": "orders",
+              "type": "rows",
+              "row": 1,
+              "column": 2,
+              "span": 1,
+              "height": "content"
+            }
+          ]
+        },
+        {
+          "width": 1440,
+          "columns": 3,
+          "contentWidth": 1200,
+          "items": [
+            {
+              "id": "customers",
+              "type": "rows",
+              "row": 0,
+              "column": 0,
+              "span": 3,
+              "height": "content"
+            },
+            {
+              "id": "m2",
+              "type": "metric",
+              "row": 1,
+              "column": 0,
+              "span": 1,
+              "height": "content"
+            },
+            {
+              "id": "m1",
+              "type": "metric",
+              "row": 1,
+              "column": 1,
+              "span": 1,
+              "height": "content"
+            },
+            {
+              "id": "orders",
+              "type": "rows",
+              "row": 1,
+              "column": 2,
+              "span": 1,
+              "height": "content"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "a later type with its minimum",
       "format": "16x9",
       "widgets": [

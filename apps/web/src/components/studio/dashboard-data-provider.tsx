@@ -11,6 +11,7 @@ import type {
   DashboardWidget,
   DashboardWidgetData,
   ItemsWidgetData,
+  RowsWidgetData,
   StateWidgetData,
 } from "@netrics/contracts";
 import type {
@@ -28,6 +29,8 @@ const Context = createContext<{
   items?: ReadonlyMap<string, ItemsWidgetData>;
   /** State widgets' data (#875); absent in older test doubles. */
   states?: ReadonlyMap<string, StateWidgetData>;
+  /** Rows widgets' data (#948); absent in older test doubles. */
+  rows?: ReadonlyMap<string, RowsWidgetData>;
   loading: boolean;
 } | null>(null);
 export const useDashboardData = () => useContext(Context);
@@ -48,6 +51,47 @@ type StateWidget = Extract<DashboardWidget, { type: "state" }>;
 type StateQuery = Pick<StateWidget, "id" | "binding" | "options"> & {
   scope?: SlideFilterScope;
 };
+
+type RowsWidget = Extract<DashboardWidget, { type: "rows" }>;
+/** A rows widget as queried (#948), with its slide's scope. */
+type RowsQuery = Pick<RowsWidget, "id" | "binding" | "options"> & {
+  scope?: SlideFilterScope;
+};
+
+/**
+ * The rows widgets after a failed load (#948): with `keepLastGood` (a wall
+ * screen that lost its network) each one's last rows, marked stale; else
+ * the error state (ADR 0032 §6: no last valid rows to fall back on).
+ */
+export function failedRows(
+  widgets: readonly Pick<RowsWidget, "id" | "binding">[],
+  previous: ReadonlyMap<string, RowsWidgetData> | undefined,
+  keepLastGood: boolean,
+): Map<string, RowsWidgetData> {
+  return new Map(
+    widgets.map((widget) => {
+      const last = keepLastGood ? previous?.get(widget.id) : undefined;
+      return [
+        widget.id,
+        last && !last.error && last.status !== "outage"
+          ? {
+              ...last,
+              status: last.rows.length ? ("stale" as const) : last.status,
+            }
+          : {
+              widgetId: widget.id,
+              status: "outage",
+              columns: [],
+              rows: [],
+              totalRows: 0,
+              distinct: false,
+              error: "data_storage_failed",
+              exclusions: widget.binding.exclusions,
+            },
+      ];
+    }),
+  );
+}
 
 /**
  * The state widgets after a failed load (#875): with `keepLastGood` each
@@ -257,6 +301,22 @@ export function DashboardDataProvider({
           : [],
       ),
     ),
+    rows: slides.flatMap((slide) =>
+      slide.widgets.flatMap((widget): RowsQuery[] =>
+        widget.type === "rows"
+          ? [
+              {
+                id: widget.id,
+                binding: widget.binding,
+                options: widget.options,
+                ...(slide.scope && Object.keys(slide.scope).length
+                  ? { scope: slide.scope }
+                  : {}),
+              },
+            ]
+          : [],
+      ),
+    ),
     filters,
     values,
   });
@@ -265,12 +325,14 @@ export function DashboardDataProvider({
     widgets: Map<string, DashboardWidgetData>;
     items: Map<string, ItemsWidgetData>;
     states: Map<string, StateWidgetData>;
+    rows: Map<string, RowsWidgetData>;
     loading: boolean;
   }>({
     key,
     widgets: new Map(),
     items: new Map(),
     states: new Map(),
+    rows: new Map(),
     loading: true,
   });
   useEffect(() => {
@@ -279,6 +341,7 @@ export function DashboardDataProvider({
       widgets: MeasureQuery[];
       items: ItemsQuery[];
       states: StateQuery[];
+      rows: RowsQuery[];
       filters: DashboardDataFilter[];
       values: Record<string, DashboardFilterValue>;
     };
@@ -286,7 +349,8 @@ export function DashboardDataProvider({
       if (
         !input.widgets.length &&
         !input.items.length &&
-        !input.states.length
+        !input.states.length &&
+        !input.rows.length
       ) {
         if (alive)
           setState({
@@ -294,6 +358,7 @@ export function DashboardDataProvider({
             widgets: new Map(),
             items: new Map(),
             states: new Map(),
+            rows: new Map(),
             loading: false,
           });
         return;
@@ -304,10 +369,12 @@ export function DashboardDataProvider({
           widgets: state.key === key ? state.widgets : new Map(),
           items: state.key === key ? state.items : new Map(),
           states: state.key === key ? state.states : new Map(),
+          rows: state.key === key ? state.rows : new Map(),
           loading: true,
         }));
       let items = new Map<string, ItemsWidgetData>();
       let states = new Map<string, StateWidgetData>();
+      let rows = new Map<string, RowsWidgetData>();
       const result = await loadDashboardData(
         async () => {
           const response = dashboardId
@@ -323,18 +390,27 @@ export function DashboardDataProvider({
                 input.widgets,
                 input.items,
                 input.states,
+                input.rows,
               );
           items = new Map(response.items.map((data) => [data.widgetId, data]));
           states = new Map(
             response.states.map((data) => [data.widgetId, data]),
           );
+          rows = new Map(response.rows.map((data) => [data.widgetId, data]));
           return response;
         },
         (at) => loaded.current?.(at),
       );
       if (!alive) return;
       if (result) {
-        setState({ key, widgets: result, items, states, loading: false });
+        setState({
+          key,
+          widgets: result,
+          items,
+          states,
+          rows,
+          loading: false,
+        });
       } else {
         setState((state) => ({
           key,
@@ -351,6 +427,11 @@ export function DashboardDataProvider({
           states: failedStates(
             input.states,
             state.key === key ? state.states : undefined,
+            keepLastGood,
+          ),
+          rows: failedRows(
+            input.rows,
+            state.key === key ? state.rows : undefined,
             keepLastGood,
           ),
           loading: false,
@@ -374,6 +455,7 @@ export function DashboardDataProvider({
               widgets: new Map(),
               items: new Map(),
               states: new Map(),
+              rows: new Map(),
               loading: true,
             }
       }

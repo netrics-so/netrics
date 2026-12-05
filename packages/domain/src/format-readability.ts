@@ -34,6 +34,11 @@ import {
   MEASURE_SPLIT_SAMPLES,
   parseTextWidget,
   placementRect,
+  ROWS_COUNT_SAMPLE,
+  ROWS_DISTINCT_SAMPLE,
+  ROWS_FOOTER_SAMPLES,
+  rowsWidgetDistinctShown,
+  rowsWidgetRowsShown,
   screenFrame,
   statusLayout,
   statusRowsShown,
@@ -383,11 +388,16 @@ export interface ReadabilityWidget extends LayoutWidget {
     zone: string | null;
   } | null;
   /**
-   * Tables and measure tables (a measure widget in its table view): the
-   * rows asked for (`limit`); status boards: the sources they list (the
-   * chosen ones, or every connection of the workspace).
+   * Tables, measure tables (a measure widget in its table view) and rows
+   * widgets: the rows asked for (`limit`); status boards: the sources they
+   * list (the chosen ones, or every connection of the workspace).
    */
   rows?: number | null;
+  /**
+   * Rows widgets known to show distinct combinations (a model's, a
+   * table's without keys, #948): their note or count line is counted.
+   */
+  distinct?: boolean;
   /**
    * Measure value views with a grouping (a total with its split, #784):
    * the group lines asked for (`limit`); null otherwise.
@@ -561,6 +571,40 @@ export function formatWarnings(
           null,
           { shown: rowCapacity, limit: widget.rows },
           rowCapacity >= MEASURE_TABLE_MIN_ROWS
+            ? MEASURE_ROWS_FITTED_SEVERITY
+            : "attention",
+        );
+      }
+    } else if (widget.type === "rows" && widget.rows) {
+      // A rows widget (#948) shows the rows that fit above its footer and
+      // says "N of M", as a measure table: fewer than asked for is said
+      // (info); not even one row is cut (attention).
+      // As screens fit them (#948 review): the count line joins the
+      // footer when rows are left out, and takes its room from the rows.
+      const box = contentBoxIn(placement, format, context.showHeader);
+      // A widget known to show distinct combinations (a model, a table
+      // without keys) fits as screens fit it: with its note, or the count
+      // line in its place (#948 review).
+      const input = {
+        label: widget.label ?? "",
+        width: box.width,
+        height: box.height,
+        fontScale: context.fontScale,
+        rows: widget.rows,
+        total: widget.rows,
+        footer: ROWS_FOOTER_SAMPLES,
+        rowsLine: () => ROWS_COUNT_SAMPLE,
+      };
+      const { shown } = widget.distinct
+        ? rowsWidgetDistinctShown({ ...input, note: ROWS_DISTINCT_SAMPLE })
+        : rowsWidgetRowsShown(input);
+      if (shown < widget.rows) {
+        warn(
+          "rows_cut",
+          widget.id,
+          null,
+          { shown, limit: widget.rows },
+          shown >= MEASURE_TABLE_MIN_ROWS
             ? MEASURE_ROWS_FITTED_SEVERITY
             : "attention",
         );

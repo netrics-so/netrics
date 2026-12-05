@@ -238,6 +238,7 @@ import {
   createThemeRequestSchema,
   themeErrorResponseSchema,
   dataErrorResponseSchema,
+  dashboardSaveErrorResponseSchema,
   dataUsersSchema,
   themeListResponseSchema,
   themeResponseSchema,
@@ -245,6 +246,7 @@ import {
   type CreateThemeRequest,
   type ThemeErrorResponse,
   type DataErrorResponse,
+  type DashboardSaveErrorResponse,
   type DataUsers,
   type ThemeListResponse,
   type ThemeResponse,
@@ -274,7 +276,10 @@ export class ApiError extends Error {
      * failing preparation step and column).
      */
     public readonly details: Omit<
-      ThemeErrorResponse & DataErrorResponse & StoreTemplateErrorDetails,
+      ThemeErrorResponse &
+        DataErrorResponse &
+        StoreTemplateErrorDetails &
+        DashboardSaveErrorResponse,
       "error"
     > & {
       usedBy?: DataUsers;
@@ -383,6 +388,8 @@ async function readErrorCode(response: Response): Promise<string> {
 const detailedErrorResponseSchema = themeErrorResponseSchema
   .extend(dataErrorResponseSchema.shape)
   .extend(storeTemplateDashboardErrorSchema.shape)
+  // A dashboard save refused for a rows widget's personal fields (#948).
+  .extend(dashboardSaveErrorResponseSchema.omit({ error: true }).shape)
   .extend({
     usedBy: dataUsersSchema.optional(),
     errorCode: connectionErrorResponseSchema.shape.errorCode,

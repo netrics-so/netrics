@@ -58,6 +58,12 @@ export const dataFieldViewSchema = z.object({
     .describe(
       "How a numeric field's values are shown (presentation only, SDK 0.2.27, ADR 0032 §8).",
     ),
+  classification: z
+    .enum(["public", "internal", "personal"])
+    .optional()
+    .describe(
+      'How the dataset schema classifies the field (ADR 0026 section 1). A rows widget shows a "personal" field on screens only after the Studio\'s explicit confirmation (ADR 0032 section 7).',
+    ),
 });
 const literal = z.strictObject({
   kind: z.literal("literal"),

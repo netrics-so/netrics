@@ -28,6 +28,7 @@ import {
   stateWidgetBindingSchema,
   stateWidgetOptionsSchema,
   rowsWidgetBindingSchema,
+  storedRowsWidgetBindingSchema,
   rowsWidgetOptionsSchema,
   measureWidgetBindingSchema,
   measureWidgetOptionsSchema,
@@ -129,7 +130,7 @@ import {
 import { compareBindingProblem } from "./compare-measure.js";
 import { validateDashboardItems } from "./items.js";
 import { validateDashboardState } from "./state.js";
-import { validateDashboardRows } from "./rows.js";
+import { RowsPersonalFieldError, validateDashboardRows } from "./rows.js";
 import { presentSummaries } from "./summaries.js";
 import { copyLayouts, rebaseSlides, resolveSlideLayouts } from "./layouts.js";
 import {
@@ -163,7 +164,16 @@ export interface Actor {
 
 export type Result<T> =
   | { ok: true; value: T }
-  | { ok: false; status: 400 | 404 | 409; error: string };
+  | {
+      ok: false;
+      status: 400 | 404 | 409;
+      error: string;
+      /**
+       * A rows widget refused for personal fields nobody confirmed (#948
+       * review): which widget, its columns and the fields to confirm.
+       */
+      details?: Record<string, unknown>;
+    };
 
 function ok<T>(value: T): Result<T> {
   return { ok: true, value };
@@ -431,7 +441,7 @@ export async function presentDashboard(
       return {
         ...base,
         type: "rows",
-        binding: rowsWidgetBindingSchema.parse(widget.modelBinding),
+        binding: storedRowsWidgetBindingSchema.parse(widget.modelBinding),
         options: rowsWidgetOptionsSchema.parse(widget.options),
       };
     if (isDataRow(widget)) {
@@ -1514,8 +1524,14 @@ async function validateDataBindings(
       inputs,
       { only: scopeProducts(slides.map((slide) => slideScopeOf(slide))) },
     );
-    for (const { widget, scope } of slides.flatMap((slide) =>
-      slide.widgets.map((widget) => ({ widget, scope: slideScopeOf(slide) })),
+    for (const { widget, scope, slideIndex, widgetIndex } of slides.flatMap(
+      (slide, slideIndex) =>
+        slide.widgets.map((widget, widgetIndex) => ({
+          widget,
+          scope: slideScopeOf(slide),
+          slideIndex,
+          widgetIndex,
+        })),
     )) {
       if (widget.type === "measure") {
         const binding = measureWidgetBindingSchema.parse(widget.modelBinding);
@@ -1645,7 +1661,7 @@ async function validateDataBindings(
         const unchanged =
           previous?.type === "rows" &&
           JSON.stringify(
-            rowsWidgetBindingSchema.safeParse(previous.modelBinding).data,
+            storedRowsWidgetBindingSchema.safeParse(previous.modelBinding).data,
           ) === JSON.stringify(binding) &&
           storedScopes.get(previous.id) === JSON.stringify(scope) &&
           !changedFilters.some(
@@ -1661,14 +1677,31 @@ async function validateDataBindings(
               ),
           );
         if (!unchanged)
-          widget.modelBinding = await validateDashboardRows(
-            tx,
-            workspaceId,
-            filters,
-            binding,
-            scope,
-            inputs,
-          );
+          try {
+            widget.modelBinding = await validateDashboardRows(
+              tx,
+              workspaceId,
+              filters,
+              binding,
+              scope,
+              inputs,
+            );
+          } catch (error) {
+            // Which widget, and what to confirm (#948 review).
+            if (error instanceof RowsPersonalFieldError)
+              return {
+                ok: false,
+                status: 400,
+                error: error.code,
+                details: {
+                  ...(widget.id ? { widgetId: widget.id } : {}),
+                  slideIndex,
+                  widgetIndex,
+                  ...error.details(),
+                },
+              };
+            throw error;
+          }
       } else if (dataWidgetCost(widget.type) > 0) {
         const exclusions = widget.filterExclusions ?? [];
         if (
@@ -1749,7 +1782,12 @@ function widgetInputOf(widget: DashboardWidgetRow): WidgetInput {
   return {
     type: widget.type,
     modelId: widget.modelId,
-    modelBinding: widget.modelBinding as
+    // A rows widget as stored: R1's `allowPersonal` is ignored (#948
+    // review), so a template update does not trip over it.
+    modelBinding: (widget.type === "rows"
+      ? (storedRowsWidgetBindingSchema.safeParse(widget.modelBinding).data ??
+        widget.modelBinding)
+      : widget.modelBinding) as
       | import("@netrics/domain").MeasureWidgetBinding
       | import("@netrics/domain").ItemsWidgetBinding
       | import("@netrics/domain").StateWidgetBinding

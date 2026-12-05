@@ -5,10 +5,12 @@ import {
   dashboardResponseSchema,
   type RowsWidgetData,
 } from "@netrics/contracts";
-import { withWorkspace } from "@netrics/database";
+import { findDashboard, withWorkspace } from "@netrics/database";
 import { DEFAULT_DATA_POLICY } from "@netrics/domain";
 
 import { queryDashboardRows, rowsSourceState } from "./dashboards/rows.js";
+import { createUpdatedDashboardCopy } from "./dashboards/service.js";
+import { normalizeDashboard } from "./dashboards/store-template-items.js";
 import {
   createItemsFixture,
   ITEMS_NOW,
@@ -171,7 +173,12 @@ describe("rows widget review (#948)", () => {
       status: "outage",
       error: "rows_personal_field_unconfirmed",
     });
-    const confirmed = await previewRows({ ...binding, allowPersonal: true });
+    // The label, qualified by its dataset (#948 review).
+    expect(unconfirmed.personalFieldIds).toEqual([`${contacts.id}:email`]);
+    const confirmed = await previewRows({
+      ...binding,
+      personalFields: unconfirmed.personalFieldIds,
+    });
     expect(confirmed.error).toBeNull();
     expect(column(confirmed, "contact")).toEqual([
       "ada@example.com",
@@ -791,7 +798,10 @@ describe("rows widget review, round 3 (#948)", () => {
     const refused = await save(binding);
     expect(refused.statusCode, refused.body).toBe(400);
     expect(refused.json().error).toBe("rows_personal_field_unconfirmed");
-    const confirmed = await previewRows({ ...binding, allowPersonal: true });
+    const confirmed = await previewRows({
+      ...binding,
+      personalFields: (await previewRows(binding)).personalFieldIds,
+    });
     expect(confirmed.error).toBeNull();
     expect(column(confirmed, "name")).toEqual(["Ada", "Bob"]);
   });
@@ -992,5 +1002,389 @@ describe("rows widget review, round 3 (#948)", () => {
       data: { status: "ok", totalRows: 1 },
     });
     expect(await cached()).toBeGreaterThan(0);
+  });
+});
+
+describe("consent per personal field (last review of #1021)", () => {
+  const stored = (response: { json(): unknown }) =>
+    dashboardResponseSchema.parse(response.json()).dashboard.slides[0]!
+      .widgets[0]! as unknown as { binding: Record<string, unknown> };
+
+  it("asks for a column's own and its currency's personal fields on a table, by field", async () => {
+    const buyers = await manual(
+      "buyers",
+      [
+        field("id", "string"),
+        field("email", "string", personal),
+        field("amount", "decimal", { unit: "currency", currencyField: "cur" }),
+        field("cur", "string", { ...personal, nullable: false }),
+      ],
+      [{ id: "b1", email: "ada@example.com", amount: "12.50", cur: "EUR" }],
+    );
+    const source = { table: { ref: buyers.id } };
+    // Its own field.
+    expect(await previewRows(rows(source, ["email"]))).toMatchObject({
+      error: "rows_personal_field_unconfirmed",
+      personalColumns: ["email"],
+      personalFieldIds: ["email"],
+    });
+    expect(
+      (
+        await previewRows(
+          rows(source, ["email"], { personalFields: ["email"] }),
+        )
+      ).error,
+    ).toBeNull();
+    // An amount shows its currency: that field is the one to confirm.
+    expect(
+      await previewRows(
+        rows(source, ["amount"], { personalFields: ["email"] }),
+      ),
+    ).toMatchObject({
+      error: "rows_personal_field_unconfirmed",
+      personalColumns: ["amount"],
+      personalFieldIds: ["cur"],
+    });
+    expect(
+      (await previewRows(rows(source, ["amount"], { personalFields: ["cur"] })))
+        .error,
+    ).toBeNull();
+  });
+
+  it("asks for a model dimension's personal label, by field", async () => {
+    const contacts = await manual(
+      "contacts2",
+      [field("id", "string"), field("email", "string", personal)],
+      [{ id: "c1", email: "ada@example.com" }],
+    );
+    const modelId = await model("Contacts 2", {
+      datasets: [contacts.id],
+      relationships: [],
+      dimensions: [
+        {
+          id: "contact",
+          name: "Contact",
+          datasetId: contacts.id,
+          fieldId: "id",
+          labelFieldId: "email",
+        },
+      ],
+      measures: [count(contacts.id)],
+    });
+    const binding = rows({ modelId }, ["contact"]);
+    // Confirming the dimension's own field is not confirming its label,
+    // and fields are named with their dataset (#948 review).
+    expect(
+      await previewRows({
+        ...binding,
+        personalFields: [`${contacts.id}:id`, "email"],
+      }),
+    ).toMatchObject({
+      error: "rows_personal_field_unconfirmed",
+      personalColumns: ["contact"],
+      personalFieldIds: [`${contacts.id}:email`],
+      personalColumnFields: { contact: [`${contacts.id}:email`] },
+    });
+    const saved = await save({
+      ...binding,
+      personalFields: [`${contacts.id}:email`],
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+  });
+
+  it("refuses a column whose field turned personal upstream after its confirmation went with another column", async () => {
+    const v1 = await manual(
+      "people2",
+      [
+        field("id", "string"),
+        field("name", "string"),
+        field("email", "string", personal),
+      ],
+      [{ id: "p1", name: "Ada", email: "ada@example.com" }],
+    );
+    const prep = await f.call("POST", "/data/preparations", {
+      name: "People 2",
+      graph: {
+        version: 1,
+        nodes: [
+          { id: "source", type: "source", datasetId: v1.id },
+          {
+            id: "kept",
+            type: "select",
+            input: "source",
+            fields: ["id", "name", "email"],
+          },
+        ],
+        outputs: ["kept"],
+      },
+    });
+    expect(prep.statusCode, prep.body).toBe(200);
+    const preparationId = prep.json().preparation.id as string;
+    expect(
+      (
+        await f.call("POST", `/data/preparations/${preparationId}/publish`, {
+          version: 1,
+        })
+      ).statusCode,
+    ).toBe(200);
+    const source = { table: { ref: `prepared:${preparationId}:kept` } };
+    // Confirm the email; add the name; remove the email (and its field).
+    expect(
+      (await save(rows(source, ["email"], { personalFields: ["email"] })))
+        .statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await save(
+          rows(source, ["email", "name"], { personalFields: ["email"] }),
+        )
+      ).statusCode,
+    ).toBe(200);
+    const nameOnly = await save(rows(source, ["name"]));
+    expect(nameOnly.statusCode, nameOnly.body).toBe(200);
+    const board = dashboardResponseSchema.parse(nameOnly.json()).dashboard.id;
+    // The name turns personal upstream: nothing confirmed it.
+    const v2 = await manual(
+      "people2",
+      [field("id", "string"), field("email", "string", personal)],
+      [{ id: "p1", email: "ada@example.com" }],
+      { ...v1, version: 2 },
+    );
+    await manual(
+      "people2",
+      [
+        field("id", "string"),
+        field("name", "string", personal),
+        field("email", "string", personal),
+      ],
+      [{ id: "p1", name: "Ada", email: "ada@example.com" }],
+      { ...v2, version: 3 },
+    );
+    expect(await read(board)).toMatchObject({
+      status: "outage",
+      error: "rows_personal_field_unconfirmed",
+      personalColumns: ["name"],
+      personalFieldIds: ["name"],
+    });
+    // An earlier confirmation of the email is no confirmation of the name.
+    const refused = await save(
+      rows(source, ["name"], { personalFields: ["email"] }),
+    );
+    expect(refused.statusCode).toBe(400);
+    expect(refused.json().error).toBe("rows_personal_field_unconfirmed");
+    expect(
+      (await save(rows(source, ["name"], { personalFields: ["name"] })))
+        .statusCode,
+    ).toBe(200);
+  });
+
+  it("keeps one dataset's confirmation from covering another's field of the same name", async () => {
+    const customers = await manual(
+      "customers3",
+      [field("id", "string"), field("email", "string", personal)],
+      [{ id: "c1", email: "ada@example.com" }],
+    );
+    const suppliers = await manual(
+      "suppliers3",
+      [field("id", "string"), field("email", "string", personal)],
+      [{ id: "c1", email: "acme@example.com" }],
+    );
+    const modelId = await model("Customers and suppliers", {
+      datasets: [customers.id, suppliers.id],
+      relationships: [
+        {
+          id: "same",
+          from: { datasetId: customers.id, fieldId: "id" },
+          to: { datasetId: suppliers.id, fieldId: "id" },
+          cardinality: "many_to_one",
+        },
+      ],
+      dimensions: [
+        {
+          id: "customer",
+          name: "Customer",
+          datasetId: customers.id,
+          fieldId: "email",
+        },
+        {
+          id: "supplier",
+          name: "Supplier",
+          datasetId: suppliers.id,
+          fieldId: "email",
+        },
+      ],
+      measures: [count(customers.id)],
+    });
+    const binding = rows({ modelId }, ["customer", "supplier"]);
+    // The customers' email confirmed: the suppliers' is not.
+    expect(
+      await previewRows({
+        ...binding,
+        personalFields: [`${customers.id}:email`],
+      }),
+    ).toMatchObject({
+      error: "rows_personal_field_unconfirmed",
+      personalColumns: ["supplier"],
+      personalColumnFields: { supplier: [`${suppliers.id}:email`] },
+    });
+    const refused = await save({
+      ...binding,
+      personalFields: [`${customers.id}:email`],
+    });
+    expect(refused.statusCode).toBe(400);
+    // A save says which widget and what to confirm (#948 review).
+    expect(refused.json()).toMatchObject({
+      error: "rows_personal_field_unconfirmed",
+      slideIndex: 0,
+      widgetIndex: 0,
+      personalColumns: ["supplier"],
+      personalFieldIds: [`${suppliers.id}:email`],
+    });
+    expect(
+      (
+        await save({
+          ...binding,
+          personalFields: [`${customers.id}:email`, `${suppliers.id}:email`],
+        })
+      ).statusCode,
+    ).toBe(200);
+  });
+
+  it("refuses R1's allowPersonal in requests and ignores it where stored", async () => {
+    const legacy = await manual(
+      "legacy",
+      [field("id", "string"), field("email", "string", personal)],
+      [{ id: "l1", email: "ada@example.com" }],
+    );
+    const binding = rows({ table: { ref: legacy.id } }, ["id", "email"]);
+    const request = await save({ ...binding, allowPersonal: true });
+    expect(request.statusCode).toBe(400);
+    expect(request.json().error).toBe("invalid_request");
+    const saved = await save({ ...binding, personalFields: ["email"] });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const board = dashboardResponseSchema.parse(saved.json()).dashboard.id;
+    // As R1 stored it: no list, the flag.
+    await withWorkspace(f.db, { workspaceId: f.workspaceId }, (tx) =>
+      tx.execute(sql`update dashboard_widgets
+        set model_binding = (model_binding - 'personalFields')
+          || '{"allowPersonal": true}'::jsonb
+        where workspace_id = ${f.workspaceId}
+          and dashboard_id = ${board}`),
+    );
+    expect(await read(board)).toMatchObject({
+      status: "outage",
+      error: "rows_personal_field_unconfirmed",
+      personalColumns: ["email"],
+    });
+    const view = await f.call("GET", `/dashboards/${board}`);
+    expect(view.statusCode, view.body).toBe(200);
+    expect(stored(view).binding).not.toHaveProperty("allowPersonal");
+  });
+});
+
+describe("final review of #1021", () => {
+  it("falls back to the last valid rows when a preparation-backed model's evaluation fails now", async () => {
+    const v1 = await manual(
+      "visitors_fallback",
+      [field("id", "string"), field("name", "string", personal)],
+      [{ id: "v1", name: "Ada" }],
+    );
+    const prep = await f.call("POST", "/data/preparations", {
+      name: "Visitors kept",
+      graph: {
+        version: 1,
+        nodes: [
+          { id: "source", type: "source", datasetId: v1.id },
+          {
+            id: "kept",
+            type: "select",
+            input: "source",
+            fields: ["id", "name"],
+          },
+        ],
+        outputs: ["kept"],
+      },
+    });
+    expect(prep.statusCode, prep.body).toBe(200);
+    const preparationId = prep.json().preparation.id as string;
+    expect(
+      (
+        await f.call("POST", `/data/preparations/${preparationId}/publish`, {
+          version: 1,
+        })
+      ).statusCode,
+    ).toBe(200);
+    const ref = `prepared:${preparationId}:kept`;
+    const modelId = await model("Visitors", {
+      datasets: [ref],
+      relationships: [],
+      dimensions: [
+        { id: "name", name: "Name", datasetId: ref, fieldId: "name" },
+      ],
+      measures: [count(ref)],
+    });
+    const saved = await save(
+      rows({ modelId }, ["name"], { personalFields: [`${ref}:name`] }),
+    );
+    expect(saved.statusCode, saved.body).toBe(200);
+    const board = dashboardResponseSchema.parse(saved.json()).dashboard.id;
+    // A successful read leaves a last valid snapshot…
+    expect(column(await read(board), "name")).toEqual(["Ada"]);
+    // …and the input drops the name: the preparation cannot evaluate now.
+    await manual("visitors_fallback", [field("id", "string")], [{ id: "v1" }], {
+      ...v1,
+      version: 2,
+    });
+    const fallback = await read(board);
+    expect(fallback.error).toBeNull();
+    expect(fallback.status).toBe("stale");
+    expect(column(fallback, "name")).toEqual(["Ada"]);
+  });
+
+  it("copies a dashboard for a template update with an R1 rows widget stored", async () => {
+    const legacy = await manual(
+      "legacy2",
+      [field("id", "string"), field("email", "string", personal)],
+      [{ id: "l1", email: "ada@example.com" }],
+    );
+    const saved = await save(
+      rows({ table: { ref: legacy.id } }, ["id", "email"], {
+        personalFields: ["email"],
+      }),
+    );
+    expect(saved.statusCode, saved.body).toBe(200);
+    const board = dashboardResponseSchema.parse(saved.json()).dashboard.id;
+    await withWorkspace(f.db, { workspaceId: f.workspaceId }, (tx) =>
+      tx.execute(sql`update dashboard_widgets
+        set model_binding = model_binding || '{"allowPersonal": true}'::jsonb
+        where workspace_id = ${f.workspaceId}
+          and dashboard_id = ${board}`),
+    );
+    const [ownerRow] = await f.admin<{ user_id: string }[]>`
+      select user_id from memberships
+      where workspace_id = ${f.workspaceId} and role = 'owner' limit 1`;
+    const copied = await withWorkspace(
+      f.db,
+      { workspaceId: f.workspaceId },
+      async (tx) => {
+        const source = (await findDashboard(tx, f.workspaceId, board))!;
+        return createUpdatedDashboardCopy(
+          tx,
+          { workspaceId: f.workspaceId, callerId: ownerRow!.user_id },
+          {
+            sourceId: board,
+            name: "Rows (updated)",
+            merged: normalizeDashboard(source, {}, new Map()),
+            widgetKeys: {},
+          },
+          {},
+        );
+      },
+    );
+    expect(copied.ok, JSON.stringify(copied)).toBe(true);
+    if (copied.ok)
+      expect(copied.value.dashboard.slides[0]!.widgets[0]!).not.toHaveProperty(
+        "binding.allowPersonal",
+      );
   });
 });

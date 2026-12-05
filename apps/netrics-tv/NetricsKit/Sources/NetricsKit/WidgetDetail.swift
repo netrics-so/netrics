@@ -79,7 +79,7 @@ public struct WidgetDetail: Sendable, Equatable, Identifiable {
     /** Whether a widget has a detail sheet: the widgets with numbers. */
     public static func available(_ widget: DeviceWidget) -> Bool {
         switch widget.content {
-        case .metric, .line, .bar, .table, .status, .compare, .gauge, .review, .measure, .items, .state: return true
+        case .metric, .line, .bar, .table, .status, .compare, .gauge, .review, .measure, .items, .state, .rows: return true
         case .image, .text, .clock, .countdown, .unsupported: return false
         }
     }
@@ -327,6 +327,33 @@ public struct WidgetDetail: Sendable, Equatable, Identifiable {
             return detail(
                 [Row(.value, summary), stale, freshness], items: items,
                 fallbackTitle: KitStrings.text(.stateLabel, language))
+        case .rows(_, let rows):
+            // Past its retention deadline a cached payload shows no rows (#539).
+            let data = rows.shown(at: now)
+            // Each row: every cell with its column's name (#948), the first
+            // as the item's label and the others under it; every row the
+            // payload carries.
+            let texts = data.texts(language: language, timeZone: timeZone)
+            let items = texts.map { cells in
+                let pairs = zip(data.columns, cells).map { "\($0.name): \($1)" }
+                return Item(
+                    label: pairs.first ?? "—", value: "",
+                    lines: pairs.dropFirst().map { Item.Line(text: $0, warning: false) })
+            }
+            let count =
+                data.totalRows > data.rows.count
+                ? RowsWidgetData.rowsLine(data.rows.count, data.totalRows, distinct: data.distinct, language: language)
+                : RowsWidgetData.count(data.rows.count, language: language)
+            let value = Row(.value, data.viewerEmpty(language: language) ?? count)
+            let notices: [Row?] = data.viewerSourceNotices(language: language).map { Row(.source, $0.text) }
+            let stale =
+                data.showsStaleLine(now: now, language: language)
+                ? Row(.source, KitStrings.text(.measureStale, language)) : nil
+            let freshness = data.freshness.map { updated(nil, freshness: $0, status: data.health.freshnessStatus) }
+            return detail(
+                [value, stale] + notices + [freshness], items: items,
+                text: data.distinct && !data.rows.isEmpty ? KitStrings.text(.rowsDistinct, language) : nil,
+                fallbackTitle: KitStrings.text(.rowsLabel, language))
         case .image, .text, .clock, .countdown, .unsupported:
             return nil
         }

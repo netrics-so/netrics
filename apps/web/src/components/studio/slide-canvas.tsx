@@ -45,6 +45,7 @@ import {
 
 import { LiveMeasureWidget } from "./measure-widget";
 import { LiveItemsWidget } from "./items-widget";
+import { LiveRowsWidget } from "./rows-widget";
 import { LiveStateWidget } from "./state-widget";
 
 import { LiveBarWidget } from "./bar-widget";
@@ -118,6 +119,8 @@ export function LiveWidget({
       return <LiveItemsWidget widget={widget} env={env} />;
     case "state":
       return <LiveStateWidget widget={widget} env={env} />;
+    case "rows":
+      return <LiveRowsWidget widget={widget} env={env} fit />;
     case "metric":
       return <LiveMetricWidget widget={widget} env={env} />;
     case "line":

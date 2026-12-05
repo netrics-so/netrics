@@ -68,6 +68,12 @@ struct ScrollCardView: View {
                 label: stateLabel(widget.label, env.language), options: options, data: data, env: env, now: now
             )
             .scrollCard(env)
+        case .rows(_, let data):
+            RowsWidgetView(
+                label: rowsWidgetLabel(widget.label, env.language), data: data.shown(at: now), env: env, scroll: true,
+                now: now
+            )
+            .scrollCard(env)
         case .compare(let options, let data):
             ScrollCompareCard(
                 label: label, options: options, data: data.shown(at: now), units: units, env: env, now: now)
