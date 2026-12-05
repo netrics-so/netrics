@@ -44,6 +44,27 @@ import Testing
         session.enterBackground()
     }
 
+    @Test func aDamagedDeviceSummaryDoesNotHoldTheLaunchScreen() async throws {
+        let custom = ServerConfig(baseURL: URL(string: "https://kiosk.test")!, kind: .custom)
+        let store = InMemoryCredentialStore.unread(
+            server: custom,
+            credentials: DeviceCredentials(
+                accessToken: "access-x", accessTokenExpiresAt: ISODate.format(Date().addingTimeInterval(3600)),
+                refreshToken: "refresh-x", refreshTokenExpiresAt: ISODate.format(Date().addingTimeInterval(86400))),
+            device: DeviceSummary(id: "device-x", name: "Lobby"))
+        store.damage([.device])
+        let requests = Requests()
+        let checker = ServerChecker(makeTransport: { _, _ in RecordingTransport(requests: requests) })
+        let session = DeviceSession(
+            platform: .tvos, appGroup: nil, store: store, checker: checker, storeRetryInterval: .milliseconds(1))
+
+        session.launch()
+        #expect(session.route == .running)
+        #expect(session.server == custom)
+        #expect(store.snapshot.device == nil)
+        session.enterBackground()
+    }
+
     @Test func aKeychainThisBuildCannotUseIsNotWaitedFor() async throws {
         // An unsigned build (README): the Keychain answers "missing
         // entitlement" for ever. This launch keeps nothing, and goes on.

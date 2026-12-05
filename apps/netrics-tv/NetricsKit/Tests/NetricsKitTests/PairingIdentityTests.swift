@@ -637,10 +637,10 @@ private func approvingRoutes(_ clock: ManualClock, gate: Gate? = nil) -> [String
     }
 
     @Test func keychainStatusesAreTransientOrPermanent() {
-        for status in [errSecMissingEntitlement, errSecNotAvailable, errSecNoSuchKeychain, errSecUnimplemented, errSecParam] {
+        for status in [errSecMissingEntitlement, errSecNoSuchKeychain, errSecUnimplemented, errSecParam] {
             #expect(KeychainItems.classify(status) == .permanent)
         }
-        for status in [errSecInteractionNotAllowed, errSecIO, errSecAuthFailed, errSecDecode] {
+        for status in [errSecInteractionNotAllowed, errSecNotAvailable, errSecIO, errSecAuthFailed] {
             #expect(KeychainItems.classify(status) == .transient)
         }
         // What a failed read gives: never a wait for an unsigned build.
@@ -651,6 +651,14 @@ private func approvingRoutes(_ clock: ManualClock, gate: Gate? = nil) -> [String
         if case .refused = KeychainItems.failedRead(errSecInteractionNotAllowed) as ItemRead<ServerRecord> {
         } else {
             Issue.record("a locked Keychain is not waited for")
+        }
+        if case .refused = KeychainItems.failedRead(errSecNotAvailable) as ItemRead<ServerRecord> {
+        } else {
+            Issue.record("a Keychain not available just now is not waited for")
+        }
+        if case .damaged = KeychainItems.failedRead(errSecDecode) as ItemRead<ServerRecord> {
+        } else {
+            Issue.record("a damaged item is not told apart")
         }
     }
 
@@ -692,5 +700,100 @@ private func approvingRoutes(_ clock: ManualClock, gate: Gate? = nil) -> [String
         #expect(h.api.callsTo(dashboardRoute).last?.header("authorization") == "Bearer access-c")
         #expect(h.api.callsTo("POST /v1/device/pairings").isEmpty)
         #expect(h.store.snapshot.credentials?.refreshToken == "refresh-c")
+    }
+}
+
+// Final review pass on #1034: a damaged item counts as none and is deleted
+// (never a wait), and the server's answer to the stored pair repairs a
+// device summary another device left.
+@Suite struct DamagedAndStaleItemTests {
+    private func coldStore(_ clock: ManualClock, device: DeviceSummary? = deviceX) -> InMemoryCredentialStore {
+        InMemoryCredentialStore.unread(server: testServer, credentials: credentialsFor("a", clock: clock), device: device)
+    }
+
+    @Test func aDamagedDeviceSummaryIsDroppedAndThePairingGoesOn() async throws {
+        let clock = ManualClock()
+        let store = coldStore(clock)
+        store.damage([.device])
+        let api = FakeAPI(clock: clock, routes: [dashboardRoute: { _ in json(dashboard("v1")) }])
+        let c = client(store, api: api, clock: clock)
+        await c.start()
+
+        #expect(await c.state.phase == .paired)
+        #expect(await c.state.device == nil)
+        #expect(store.snapshot.device == nil)
+        #expect(store.pendingDeletions.isEmpty)
+        _ = await c.tick()
+        #expect(api.callsTo(dashboardRoute).map { $0.header("authorization") } == ["Bearer access-a"])
+    }
+
+    @Test func aDamagedPairIsDeletedAndTheDevicePairsAgain() async throws {
+        let clock = ManualClock()
+        let store = coldStore(clock)
+        store.damage([.credentials])
+        let api = FakeAPI(clock: clock, routes: approvingRoutes(clock))
+        let c = client(store, api: api, clock: clock)
+        await c.start()
+
+        #expect(await c.state.phase == .pairing)
+        #expect(store.snapshot.credentials == nil)
+        _ = await c.tick()
+        #expect(api.callsTo("POST /v1/device/pairings").count == 1)
+        #expect(!tokensSent(api).contains { $0.hasSuffix("-a") })
+    }
+
+    @Test func theServersAnswerToTheStoredPairRepairsAnotherDevicesSummary() async throws {
+        // An older build's late heartbeat left another device's summary
+        // beside this pairing's newer pair.
+        let clock = ManualClock()
+        let stale = DeviceSummary(id: "5e4d3c2b-1a09-4f8e-8d7c-6b5a49382716", name: "Old lobby")
+        let store = InMemoryCredentialStore.olderBuild(
+            server: testServer, credentials: credentialsFor("a", clock: clock), device: stale)
+        let api = FakeAPI(
+            clock: clock,
+            routes: [
+                "POST /v1/device/heartbeat": { _ in HTTPResponse(status: 204) },
+                meRoute: { _ in
+                    jsonObject(["device": ["id": pairingID, "name": "Lobby", "dashboardId": fixtureDashboardID]], status: 200)
+                },
+                dashboardRoute: { _ in json(dashboard("v1")) },
+            ])
+        let c = client(store, api: api, clock: clock)
+        await c.start()
+        await c.sendHeartbeat()
+
+        #expect(store.snapshot.device == deviceX)
+        #expect(await c.state.device == deviceX)
+        // Still this pairing: the next step polls, it does not stop.
+        _ = await c.tick()
+        #expect(await c.isRunning)
+        #expect(api.callsTo(dashboardRoute).map { $0.header("authorization") } == ["Bearer access-a"])
+    }
+
+    @Test func anAnswerToAPairNoLongerStoredRepairsNothing() async throws {
+        let clock = ManualClock()
+        let gate = Gate()
+        let store = InMemoryCredentialStore(server: testServer, credentials: credentialsFor("a", clock: clock), device: deviceX)
+        let api = FakeAPI(
+            clock: clock,
+            routes: [
+                "POST /v1/device/heartbeat": { _ in HTTPResponse(status: 204) },
+                meRoute: { _ in
+                    await gate.wait()
+                    return jsonObject(["device": ["id": deviceY.id, "name": "Hall", "dashboardId": fixtureDashboardID]], status: 200)
+                },
+            ])
+        let c = client(store, api: api, clock: clock)
+        await c.start()
+        let beat = Task { await c.sendHeartbeat() }
+        #expect(await eventually { api.callsTo(meRoute).count == 1 })
+        // Another client rotated the pair meanwhile.
+        #expect(store.replaceCredentials(
+            ifCurrent: "refresh-a", of: PairingIdentity(server: testServer.baseURL, deviceId: deviceX.id),
+            with: credentialsFor("b", clock: clock)))
+        gate.open()
+        _ = await beat.value
+
+        #expect(store.snapshot.device == deviceX)
     }
 }

@@ -1512,7 +1512,7 @@ public actor DeviceClient {
             isCurrent(at)
         {
             let device = DeviceSummary(id: me.device.id, name: me.device.name)
-            if device != state.device, keepDevice(device) {
+            if device != state.device, keepDevice(device, answering: credentials) {
                 update { $0.device = device }
             }
             if me.device.reportsDashboard, let payload = state.payload,
@@ -1529,15 +1529,17 @@ public actor DeviceClient {
      * holds this pairing (#1025): never after "Forget server", a switch of
      * server or a new pairing. A Keychain failure still shows it.
      */
-    private func keepDevice(_ device: DeviceSummary) -> Bool {
+    private func keepDevice(_ device: DeviceSummary, answering answered: DeviceCredentials) -> Bool {
         guard !memoryOnly else { return true }
-        guard var mine = pairing, let token = credentials?.refreshToken else { return false }
+        guard var mine = pairing else { return false }
         do {
-            guard try store.saveDevice(device, of: mine, refreshToken: token) else { return false }
+            guard try store.saveDevice(device, of: mine, answering: answered) else { return false }
         } catch {
             return true
         }
-        if mine.deviceId == nil {
+        // The answer to this pairing's own pair names its device: also a
+        // summary another device left is repaired.
+        if mine.deviceId != device.id {
             mine.deviceId = device.id
             pairing = mine
         }

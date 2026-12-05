@@ -58,11 +58,14 @@ public protocol CredentialStore: Sendable {
      */
     func clearCredentials(ifCurrent expectedRefreshToken: String?, of pairing: PairingIdentity) -> Bool
     /**
-     * The device's name from the server (heartbeat): only while the store
-     * holds `pairing`, that is the same device; for a pairing stored
-     * without a device, while it holds the pair with `refreshToken`.
+     * The device's info from the server (heartbeat): while the store still
+     * holds `answered`, the exact pair that authenticated the answer, it is
+     * this pairing's device, and it replaces whatever summary is stored (an
+     * older build may have left another device's). Otherwise only while the
+     * store holds `pairing` with that same device.
      */
-    func saveDevice(_ device: DeviceSummary, of pairing: PairingIdentity, refreshToken: String) throws -> Bool
+    func saveDevice(_ device: DeviceSummary, of pairing: PairingIdentity, answering answered: DeviceCredentials) throws
+        -> Bool
     /** The token rotations under way on this store, shared by every client of it. */
     var rotations: RotationRegistry { get }
 }
@@ -211,6 +214,8 @@ enum ItemRead<Value> {
     case refused
     /** The Keychain cannot be used at all (an unsigned build): it never will be. */
     case unavailable
+    /** The item is damaged (`errSecDecode`): it counts as none, and is deleted. */
+    case damaged
 }
 
 /**
@@ -346,6 +351,9 @@ struct CredentialState<Items: CredentialItems>: Sendable {
             knownServerBinds = record?.bindsCredentials ?? false
         case .refused: complete = false
         case .unavailable: complete = false; unavailable = true
+        case .damaged:
+            known.server = nil
+            remove(.server)
         }
         switch items.readCredentials() {
         case .value(let record):
@@ -353,11 +361,19 @@ struct CredentialState<Items: CredentialItems>: Sendable {
             knownIssuer = record?.issuer
         case .refused: complete = false
         case .unavailable: complete = false; unavailable = true
+        case .damaged:
+            // As before #1025: a damaged pair means pairing again.
+            known.credentials = nil
+            knownIssuer = nil
+            remove(.credentials)
         }
         switch items.readDevice() {
         case .value(let device): known.device = device
         case .refused: complete = false
         case .unavailable: complete = false; unavailable = true
+        case .damaged:
+            known.device = nil
+            remove(.device)
         }
         if complete { loaded = true }
         if complete, known.credentials != nil, !deletions.contains(.credentials), !issuedByStoredServer(known.server) {
@@ -458,17 +474,15 @@ struct CredentialState<Items: CredentialItems>: Sendable {
         return true
     }
 
-    mutating func saveDevice(_ device: DeviceSummary, of pairing: PairingIdentity, refreshToken: String) throws -> Bool {
+    mutating func saveDevice(_ device: DeviceSummary, of pairing: PairingIdentity, answering answered: DeviceCredentials)
+        throws -> Bool
+    {
         let view = current()
         guard view.readable, view.holds(pairing), let stored = view.credentials else { return false }
-        if let id = pairing.deviceId {
-            guard device.id == id else { return false }
-        } else {
-            // Stored without a device: the pair itself says it is this pairing.
-            guard view.device == nil || view.device?.id == device.id, stored.refreshToken == refreshToken else {
-                return false
-            }
-        }
+        // The exact pair the server answered for is still stored: the answer
+        // names this pairing's device, also over a summary another device
+        // left (an older build's late heartbeat). Otherwise the same device only.
+        guard stored == answered || (pairing.deviceId != nil && device.id == pairing.deviceId) else { return false }
         if pending != nil, pending?.over == nil {
             // A pairing not written yet: its device goes with it.
             pending?.device = device
@@ -581,8 +595,10 @@ extension LockedCredentialStore {
     public func clearCredentials(ifCurrent expectedRefreshToken: String?, of pairing: PairingIdentity) -> Bool {
         state.withLock { $0.clear(ifCurrent: expectedRefreshToken, of: pairing) }
     }
-    public func saveDevice(_ device: DeviceSummary, of pairing: PairingIdentity, refreshToken: String) throws -> Bool {
-        try state.withLock { try $0.saveDevice(device, of: pairing, refreshToken: refreshToken) }
+    public func saveDevice(_ device: DeviceSummary, of pairing: PairingIdentity, answering answered: DeviceCredentials)
+        throws -> Bool
+    {
+        try state.withLock { try $0.saveDevice(device, of: pairing, answering: answered) }
     }
 }
 
@@ -606,6 +622,8 @@ public final class InMemoryCredentialStore: LockedCredentialStore {
         var serverBinds = true
         /** Reads fail as in an unsigned build: the Keychain is unavailable (tests). */
         var unavailable = false
+        /** Items that read as damaged until deleted or written (tests). */
+        var damaged: Set<CredentialItem> = []
         /** Credential and device writes to refuse, as a locked Keychain does (tests). */
         var failingWrites = 0
         /** Items whose reads are refused, as a locked Keychain does (tests). */
@@ -625,6 +643,7 @@ public final class InMemoryCredentialStore: LockedCredentialStore {
 
         private func read<Value>(_ item: CredentialItem, _ value: Value?) -> ItemRead<Value> {
             if unavailable { return .unavailable }
+            if damaged.contains(item) { return .damaged }
             guard refusedReads.contains(item) else { return .value(value) }
             refusals.count.withLock { $0 += 1 }
             return .refused
@@ -646,6 +665,7 @@ public final class InMemoryCredentialStore: LockedCredentialStore {
         }
         mutating func delete(_ item: CredentialItem) throws {
             if refusingDeletions { throw KeychainError(status: errSecInteractionNotAllowed) }
+            damaged.remove(item)
             switch item {
             case .server: contents.server = nil
             case .credentials:
@@ -692,6 +712,11 @@ public final class InMemoryCredentialStore: LockedCredentialStore {
         var items = Items(contents: StoredPairing(server: server, credentials: credentials, device: device))
         items.serverBinds = false
         return InMemoryCredentialStore(items: items)
+    }
+
+    /** These items read as damaged (`errSecDecode`) until deleted (tests). */
+    public func damage(_ items: Set<CredentialItem>) {
+        state.withLock { $0.items.damaged = items }
     }
 
     /** The Keychain is unavailable to this build, as in an unsigned one (tests). */
@@ -801,13 +826,15 @@ struct KeychainItems: CredentialItems {
 
     /**
      * Permanent: a missing entitlement (an unsigned build, README), no
-     * Keychain, an unimplemented call or a bad parameter. Everything else
-     * (a locked device before its first unlock, an interaction not allowed,
-     * I/O) is transient: waiting keeps the stored pairing.
+     * such Keychain, an unimplemented call or a bad parameter. Everything
+     * else (a locked device before its first unlock, an interaction not
+     * allowed, the Keychain not available just now, I/O) is transient:
+     * waiting keeps the stored pairing. A damaged item is neither
+     * (`failedRead`).
      */
     static func classify(_ status: OSStatus) -> StatusKind {
         switch status {
-        case errSecMissingEntitlement, errSecNotAvailable, errSecNoSuchKeychain, errSecUnimplemented, errSecParam:
+        case errSecMissingEntitlement, errSecNoSuchKeychain, errSecUnimplemented, errSecParam:
             return .permanent
         default:
             return .transient
@@ -816,7 +843,9 @@ struct KeychainItems: CredentialItems {
 
     /** A read that failed with `status`: wait for it, or never. */
     static func failedRead<Value>(_ status: OSStatus) -> ItemRead<Value> {
-        classify(status) == .permanent ? .unavailable : .refused
+        // A damaged item: no wait makes it readable.
+        if status == errSecDecode { return .damaged }
+        return classify(status) == .permanent ? .unavailable : .refused
     }
 
     func saveServer(_ server: ServerRecord) throws { try write(server, to: .server) }
