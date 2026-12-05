@@ -5,6 +5,7 @@ import {
   dashboardDataResponseSchema,
   dashboardProductAppsResponseSchema,
   type ItemsWidgetOptions,
+  type RowsWidgetOptions,
   type StateWidgetOptions,
   type MetricPeriod,
   type ProjectFilterQuery,
@@ -17,12 +18,14 @@ import type {
   DashboardFilterValue,
   ItemsWidgetBinding,
   MeasureWidgetBinding,
+  RowsWidgetBinding,
   SlideFilterScope,
   StateWidgetBinding,
 } from "@netrics/domain";
 import { tableRefKey } from "@netrics/domain";
 import { browserSend } from "./api";
 import { projectQueryString } from "./project-scope";
+import { widgetTableRef } from "./studio-tables";
 /** Published models for bindings; all, or those of a project scope (#573). */
 export const loadPublishedModels = (
   workspaceId: string,
@@ -75,6 +78,13 @@ export const previewDashboardMeasures = (
     options: StateWidgetOptions;
     scope?: SlideFilterScope;
   }> = [],
+  /** Rows widgets (#948). */
+  rows: Array<{
+    id: string;
+    binding: RowsWidgetBinding;
+    options: RowsWidgetOptions;
+    scope?: SlideFilterScope;
+  }> = [],
 ) =>
   browserSend(
     dashboardDataResponseSchema,
@@ -86,6 +96,7 @@ export const previewDashboardMeasures = (
       widgets,
       ...(items.length ? { items } : {}),
       ...(states.length ? { states } : {}),
+      ...(rows.length ? { rows } : {}),
     },
   );
 
@@ -199,18 +210,11 @@ export function pinnedTableVersions(
   slides: readonly { widgets: readonly unknown[] }[],
 ): Record<string, number> {
   const versions: Record<string, number> = {};
+  // A measure widget's table, and a rows widget's source (#948 review).
   for (const widget of slides.flatMap((slide) => slide.widgets)) {
-    const binding = (widget as { type?: string; binding?: unknown }).binding;
-    if (
-      (widget as { type?: string }).type !== "measure" ||
-      !binding ||
-      typeof binding !== "object" ||
-      !("table" in binding)
-    )
-      continue;
-    const { ref, version } = (
-      binding as { table: { ref: string; version?: number } }
-    ).table;
+    const table = widgetTableRef(widget);
+    if (!table) continue;
+    const { ref, version } = table;
     // By one spelling of the ref, as lookups read it (#947 review).
     const key = tableRefKey(ref);
     if (version !== undefined && !Object.hasOwn(versions, key))

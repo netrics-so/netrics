@@ -5641,6 +5641,28 @@ a.button.primary:hover {
 .sw-measure-table th {
   font-weight: 600;
 }
+/* The rows widget (#948): one line per head and cell, as rowsWidgetLayout
+   counts them; text that does not fit its column ends with "…" (its
+   tooltip has the whole text), numbers align to the end. */
+.sw-rows-scroll {
+  overflow: hidden;
+  min-height: 0;
+  flex-shrink: 0;
+}
+.sw-rows-table th,
+.sw-rows-table td {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+  line-height: 1.15;
+}
+.sw-rows-table .sw-rows-number {
+  text-align: end;
+}
+.scroll-card .sw-rows-scroll {
+  overflow: auto;
+}
 .sw-measure-bars,
 .sw-measure-line {
   overflow: auto;

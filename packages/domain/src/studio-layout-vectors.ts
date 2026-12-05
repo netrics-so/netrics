@@ -49,6 +49,11 @@ import {
   tableRowsShown,
   reviewLayout,
   reviewStarsFilled,
+  rowsColumnNumeric,
+  rowsWidgetColumnWidths,
+  rowsWidgetLayout,
+  rowsWidgetDistinctShown,
+  rowsWidgetRowsShown,
   textWidgetSizes,
   widgetRect,
   widgetTypeScale,
@@ -1302,8 +1307,7 @@ export function buildStudioLayoutVectors() {
   return {
     about:
       "Generated from packages/domain/src/studio-layout.ts by `pnpm vectors:studio`. Do not edit by hand.",
-    // The types the vectors cover (STUDIO_WIDGET_TYPES): the rows widget
-    // (#948) joins with its layout function and Swift port (R2, R3).
+    // The types the vectors cover (STUDIO_WIDGET_TYPES).
     minimumWidgetSizes: Object.fromEntries(
       STUDIO_WIDGET_TYPES.map((type) => [type, STUDIO_MIN_WIDGET_SIZE[type]]),
     ),
@@ -1396,6 +1400,7 @@ export function buildStudioLayoutVectors() {
     zoneLabels,
     clockLayouts,
     ...countdownVectors(),
+    ...rowsVectors(),
   };
 }
 
@@ -1555,5 +1560,179 @@ function countdownVectors() {
     zonedInstants,
     countdownParts: countdownPartsCases,
     countdownLayouts,
+  };
+}
+
+// Rows widget (#948, ADR 0032 §7): the layout (one line per row and for
+// the heads), the rows a screen shows with its footer, and the column
+// widths (numbers keep their width, text shares the rest).
+const ROWS_BOXES = [
+  // 4 × 3, the minimum, and 6 × 4 at 16:9 with the header.
+  { width: 560, height: 294.65 },
+  { width: 872, height: 414.2 },
+  { width: 404, height: 414.2 },
+  { width: 1808, height: 892.4 },
+  { width: 200, height: 100 },
+];
+const ROWS_FOOTERS: readonly (readonly (string | null)[])[] = [
+  [],
+  [null],
+  ["Unterschiedliche Kombinationen", null],
+];
+const ROWS_COLUMNS: ReadonlyArray<
+  ReadonlyArray<{ head: string; numeric: boolean; cells?: string[] }>
+> = [
+  [{ head: "Name", numeric: false }],
+  [
+    { head: "Name", numeric: false, cells: ["Ada", "Bob", "Grace Hopper"] },
+    { head: "Amount", numeric: true, cells: ["€12.50", "$7.00", "€3.00"] },
+  ],
+  [
+    {
+      head: "Customer",
+      numeric: false,
+      cells: ["Ada Lovelace", "Focus Timer: Pomodoro & Deep Work"],
+    },
+    {
+      head: "E-Mail-Adresse",
+      numeric: false,
+      cells: ["ada@example.com", "a.very.long.address@example.org"],
+    },
+    { head: "Orders", numeric: true, cells: ["1,234,567", "12"] },
+    { head: "Created", numeric: false, cells: ["Nov 18, 2026"] },
+  ],
+  [
+    { head: "Units", numeric: true, cells: ["5", "12"] },
+    { head: "Revenue", numeric: true, cells: ["€1,200.00"] },
+  ],
+  // A long text beside numbers: the numbers keep their width.
+  [
+    {
+      head: "Note",
+      numeric: false,
+      cells: ["A note far longer than any column of a small widget can hold"],
+    },
+    { head: "Orders", numeric: true, cells: ["1,234,567"] },
+    { head: "Revenue", numeric: true, cells: ["€1,200,000.00"] },
+  ],
+];
+
+function rowsVectors() {
+  const rowsLayouts = ROWS_BOXES.flatMap((box) =>
+    ["Customers", LABELS[5]!].flatMap((label) =>
+      FONT_SCALES.flatMap((fontScale) =>
+        ROWS_FOOTERS.map((footer) => ({
+          label,
+          ...box,
+          fontScale,
+          footer,
+          layout: rowsWidgetLayout({ label, ...box, fontScale, footer }),
+        })),
+      ),
+    ),
+  );
+  const rowsRowsShown = ROWS_BOXES.flatMap((box) =>
+    FONT_SCALES.flatMap((fontScale) =>
+      [0, 3, 10].flatMap((rows) =>
+        [rows, 40].flatMap((total) =>
+          ROWS_FOOTERS.slice(1).flatMap((footer) =>
+            (
+              [
+                [1, "any"],
+                [2.8, "tv"],
+                [1, "web"],
+              ] as const
+            ).map(([pixel, font]) => {
+              const input = {
+                label: "Customers",
+                ...box,
+                fontScale,
+                rows,
+                total,
+                footer,
+                pixel,
+                font,
+              };
+              return {
+                ...input,
+                ...rowsWidgetRowsShown({
+                  ...input,
+                  rowsLine: (shown, all) => `${shown} of ${all} rows`,
+                }),
+              };
+            }),
+          ),
+        ),
+      ),
+    ),
+  );
+  // Distinct combinations (#948 review): the note while every row fits
+  // with it, else the count line, also where only the note cut a row.
+  const rowsDistinctShown = ROWS_BOXES.flatMap((box) =>
+    FONT_SCALES.flatMap((fontScale) =>
+      [1, 2, 3, 4, 10].flatMap((rows) =>
+        [rows, 40].flatMap((total) =>
+          (
+            [
+              [1, "any"],
+              [2.8, "tv"],
+              [1, "web"],
+            ] as const
+          ).map(([pixel, font]) => {
+            const input = {
+              label: "Customers",
+              ...box,
+              fontScale,
+              rows,
+              total,
+              footer: [null],
+              note: "Unterschiedliche Kombinationen",
+              pixel,
+              font,
+            };
+            return {
+              ...input,
+              ...rowsWidgetDistinctShown({
+                ...input,
+                rowsLine: (shown, all) => `${shown} von ${all} Kombinationen`,
+              }),
+            };
+          }),
+        ),
+      ),
+    ),
+  );
+  const rowsColumnWidths = [200, 404, 560, 872, 1808].flatMap((width) =>
+    FONT_SCALES.flatMap((fontScale) =>
+      ROWS_COLUMNS.flatMap((columns) =>
+        (
+          [
+            [1, "any"],
+            [2.8, "tv"],
+            [1, "web"],
+          ] as const
+        ).map(([pixel, font]) => {
+          const input = { width, fontScale, columns, pixel, font };
+          return { ...input, widths: rowsWidgetColumnWidths(input) };
+        }),
+      ),
+    ),
+  );
+  const rowsNumeric = [
+    "string",
+    "integer",
+    "number",
+    "decimal",
+    "boolean",
+    "date",
+    "timestamp",
+    "json",
+  ].map((type) => ({ type, numeric: rowsColumnNumeric(type) }));
+  return {
+    rowsLayouts,
+    rowsRowsShown,
+    rowsDistinctShown,
+    rowsColumnWidths,
+    rowsNumeric,
   };
 }

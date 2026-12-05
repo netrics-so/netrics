@@ -57,6 +57,35 @@ export function findTable(
   return tables.find((table) => tableRefKey(table.id) === key);
 }
 
+/**
+ * The table a saved or draft widget reads directly, with its pinned
+ * version: a table-bound measure widget's `binding.table` (#947), a rows
+ * widget's `binding.source.table` (#948); null for anything else.
+ */
+export function widgetTableRef(
+  widget: unknown,
+): { ref: string; version?: number } | null {
+  const { type, binding } = widget as { type?: string; binding?: unknown };
+  if (!binding || typeof binding !== "object") return null;
+  const holder =
+    type === "rows"
+      ? (binding as { source?: unknown }).source
+      : type === "measure"
+        ? binding
+        : null;
+  if (!holder || typeof holder !== "object" || !("table" in holder))
+    return null;
+  const table = (holder as { table: unknown }).table;
+  if (
+    !table ||
+    typeof table !== "object" ||
+    typeof (table as { ref?: unknown }).ref !== "string"
+  )
+    return null;
+  const { ref, version } = table as { ref: string; version?: unknown };
+  return typeof version === "number" ? { ref, version } : { ref };
+}
+
 /** The preparation a `prepared:<id>:<output>` ref reads, else undefined. */
 export function tablePreparationId(ref: string): string | undefined {
   const parts = ref.split(":");

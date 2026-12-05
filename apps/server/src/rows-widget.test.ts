@@ -290,6 +290,8 @@ describe("rows widget (#948)", () => {
     expect(unconfirmed.status).toBe("outage");
     expect(unconfirmed.error).toBe("rows_personal_field_unconfirmed");
     expect(unconfirmed.rows).toEqual([]);
+    // The columns to confirm, for the Studio to name (#948 review).
+    expect(unconfirmed.personalColumns).toEqual(["email"]);
     expect(
       await refusal(await save({ ...binding, allowPersonal: false })),
     ).toBe("rows_personal_field_unconfirmed");
@@ -330,6 +332,32 @@ describe("rows widget (#948)", () => {
       (await f.call("POST", `/data/models/${modelId}/publish`, { version }))
         .statusCode,
     ).toBe(200);
+    // The catalogue says which fields a column shows and whether one is
+    // personal as published, for the Studio's confirmation (#948 review).
+    const catalogue = await f.call("GET", "/dashboards/published-models");
+    expect(catalogue.statusCode, catalogue.body).toBe(200);
+    const dimensions = (
+      catalogue.json() as {
+        models: Array<{
+          modelId: string;
+          dimensions: Array<{
+            id: string;
+            displayedFieldIds?: string[];
+            personal?: boolean;
+          }>;
+        }>;
+      }
+    ).models.find((entry) => entry.modelId === modelId)!.dimensions;
+    expect(
+      dimensions.map(({ id, displayedFieldIds, personal }) => ({
+        id,
+        displayedFieldIds,
+        personal,
+      })),
+    ).toEqual([
+      { id: "name", displayedFieldIds: ["name"], personal: false },
+      { id: "email", displayedFieldIds: ["email"], personal: true },
+    ]);
     const prep = await f.call("POST", "/data/preparations", {
       name: "Emails",
       graph: {
@@ -368,6 +396,7 @@ describe("rows widget (#948)", () => {
       expect(await refusal(await save(binding))).toBe(
         "rows_personal_field_unconfirmed",
       );
+      expect((await previewRows(binding)).personalColumns).toEqual(["email"]);
       const confirmed = await previewRows({ ...binding, allowPersonal: true });
       expect(confirmed.error).toBeNull();
       expect(column(confirmed, "email")).toEqual([

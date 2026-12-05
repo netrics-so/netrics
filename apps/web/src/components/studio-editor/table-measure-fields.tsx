@@ -96,11 +96,24 @@ export function MeasureSourcePicker({
   tables,
   connections = {},
   tablesFailed = false,
+  usable,
+  unusableLabel,
+  unusableHelp,
   onModel,
   onTable,
 }: {
   id: string;
   current: { modelId: string } | { table: { ref: string } };
+  /**
+   * Whether a source has what the widget needs (a rows widget: a field a
+   * column can show, #948 review); others are listed, disabled, with
+   * `unusableLabel` and `unusableHelp`. Absent: every source.
+   */
+  usable?: (
+    source: { modelId: string } | { table: { ref: string } },
+  ) => boolean;
+  unusableLabel?: (name: string) => string;
+  unusableHelp?: string;
   models: readonly CatalogModel[];
   tables: readonly BindableTable[];
   connections?: Readonly<Record<string, StudioConnection>>;
@@ -115,18 +128,27 @@ export function MeasureSourcePicker({
     models.some((model) => model.modelId === current.modelId);
   const knownTable =
     "table" in current && findTable(tables, current.table.ref) !== undefined;
+  const unusableTable = (table: BindableTable) =>
+    usable !== undefined && !usable({ table: { ref: table.id } });
+  const unusableModel = (model: CatalogModel) =>
+    usable !== undefined && !usable({ modelId: model.modelId });
   const option = (table: BindableTable) => {
     const connection = table.connectionId
       ? connections[table.connectionId]?.name
       : undefined;
     const name = connection ? `${table.name} · ${connection}` : table.name;
+    const unfit = unusableTable(table);
     return (
       <option
         key={table.id}
         value={`table:${tableRefKey(table.id)}`}
-        disabled={table.rowLimitExceeded === true}
+        disabled={table.rowLimitExceeded === true || unfit}
       >
-        {table.rowLimitExceeded ? t("table.tooManyRows", { name }) : name}
+        {table.rowLimitExceeded
+          ? t("table.tooManyRows", { name })
+          : unfit && unusableLabel
+            ? unusableLabel(name)
+            : name}
       </option>
     );
   };
@@ -146,11 +168,12 @@ export function MeasureSourcePicker({
           const key = rest.join(":");
           if (kind === "model") {
             const model = models.find((entry) => entry.modelId === key);
-            if (model) onModel(model);
+            if (model && !unusableModel(model)) onModel(model);
             return;
           }
           const table = findTable(tables, key);
-          if (table && !table.rowLimitExceeded) onTable(table);
+          if (table && !table.rowLimitExceeded && !unusableTable(table))
+            onTable(table);
         }}
       >
         {"modelId" in current && !knownModel ? (
@@ -161,11 +184,20 @@ export function MeasureSourcePicker({
         ) : null}
         {models.length ? (
           <optgroup label={t("table.models")}>
-            {models.map((model) => (
-              <option key={model.modelId} value={`model:${model.modelId}`}>
-                {model.modelName}
-              </option>
-            ))}
+            {models.map((model) => {
+              const unfit = unusableModel(model);
+              return (
+                <option
+                  key={model.modelId}
+                  value={`model:${model.modelId}`}
+                  disabled={unfit}
+                >
+                  {unfit && unusableLabel
+                    ? unusableLabel(model.modelName)
+                    : model.modelName}
+                </option>
+              );
+            })}
           </optgroup>
         ) : null}
         {groups.map(([kind, label]) => {
@@ -184,6 +216,10 @@ export function MeasureSourcePicker({
       ) : null}
       {tables.some((table) => table.rowLimitExceeded) ? (
         <p className="help">{t("table.tooManyRowsHelp")}</p>
+      ) : null}
+      {unusableHelp &&
+      (tables.some(unusableTable) || models.some(unusableModel)) ? (
+        <p className="help">{unusableHelp}</p>
       ) : null}
     </div>
   );

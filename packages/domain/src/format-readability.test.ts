@@ -230,6 +230,44 @@ describe("formatWarnings", () => {
     ).toEqual([]);
   });
 
+  it("rows_cut: a rows widget fits its rows; fewer is info, none is attention (#948)", () => {
+    const rows = (limit: number, h = 4): ReadabilityWidget => ({
+      id: "r",
+      type: "rows",
+      x: 0,
+      y: 0,
+      w: 6,
+      h,
+      label: "Customers",
+      rows: limit,
+    });
+    // At h 4 four one-line rows fit above the freshness line.
+    const warnings = formatWarnings(slide([rows(10)]), "16x9", context);
+    expect(codes(warnings)).toEqual(["16x9 rows_cut r"]);
+    expect(warnings[0]).toMatchObject({
+      severity: "info",
+      rows: { shown: 4, limit: 10 },
+    });
+    expect(formatWarnings(slide([rows(4)]), "16x9", context)).toEqual([]);
+    expect(formatWarnings(slide([rows(10, 8)]), "16x9", context)).toEqual([]);
+    // As screens fit them: the count line takes a row's room (#948
+    // review). At 4 × 3 two rows fit, one beside the count line.
+    const small = { ...rows(10, 3), w: 4 };
+    expect(formatWarnings(slide([small]), "16x9", context)[0]).toMatchObject({
+      severity: "info",
+      rows: { shown: 1, limit: 10 },
+    });
+    // Not even one row fits: attention.
+    const tiny = { ...rows(1, 2), w: 4 };
+    expect(formatWarnings(slide([tiny]), "16x9", context)).toContainEqual(
+      expect.objectContaining({
+        code: "rows_cut",
+        severity: "attention",
+        rows: { shown: 0, limit: 1 },
+      }),
+    );
+  });
+
   it("rows_cut: a total with its split shows every group line (#784)", () => {
     const split = (lines: number, h = 4, w = 4): ReadabilityWidget => ({
       id: "s",

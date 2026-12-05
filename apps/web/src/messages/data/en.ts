@@ -143,6 +143,65 @@ export const dataEn = {
           "The fields of version {version} could not be loaded. Try again, or choose another version.",
         mapTables: "Fields in each table",
       },
+      /** The rows widget (#948, ADR 0032 §7). */
+      rows: {
+        legend: "Rows",
+        defaultTitle: "Rows",
+        sourceHelpTable:
+          "Shows the table's rows. Where the table declares no keys, or too many to group by, equal rows show once.",
+        sourceHelpPrepared:
+          "Shows distinct combinations of the chosen columns: a preparation's output declares no keys.",
+        sourceHelpModel:
+          "Shows distinct combinations of the chosen columns, not individual rows.",
+        columns: "Columns",
+        columnsHelp:
+          "Up to 8 columns, in this order. A screen cuts long text with “…”.",
+        columnNumber: "Column {number}",
+        field: "Field",
+        personalOption: "{name} (personal)",
+        missingField: "{name} (not in the source)",
+        label: "Heading",
+        labelPlaceholder: "As the field: {name}",
+        moveUp: "Move column {number} up",
+        moveDown: "Move column {number} down",
+        remove: "Remove column {number}",
+        add: "Add column",
+        sort: "Sort by",
+        direction: "Order",
+        ascending: "Ascending",
+        descending: "Descending",
+        sortHelp: "Rows without a value come last.",
+        limit: "Rows",
+        limitHelp:
+          "At most {max}. A screen shows the rows that fit and says how many.",
+        filter: "Row filter",
+        addFilter: "Add row filter",
+        removeFilter: "Remove row filter",
+        applyFilter: "Apply filter",
+        discardFilter: "Discard filter changes",
+        personal: "Personal fields",
+        personalShown:
+          "Shown on TVs and kiosks after your confirmation: {names}.",
+        personalPending:
+          "Shown on TVs and kiosks only after your confirmation: {names}.",
+        noColumnsOption: "{name} (no columns to show)",
+        noColumnsHelp:
+          "Sources without a field a column can show (only JSON fields, or a model without dimensions) cannot be chosen.",
+        personalUnknown:
+          "Columns of a model may read fields classified personal. Confirm to show them on screens.",
+        personalAllow: "Allow personal fields…",
+        personalTitle: "Show personal fields on screens?",
+        personalText:
+          "{list} {count, plural, one {is classified personal} other {are classified personal}}. Every TV and kiosk that shows this dashboard will show {count, plural, one {it} other {them}} to anyone in the room. Only confirm when that is fine for the people concerned.",
+        personalTextUnknown:
+          "This model's columns may read fields classified personal. Every TV and kiosk that shows this dashboard will show them to anyone in the room. Only confirm when that is fine for the people concerned.",
+        personalConfirm: "Show on screens",
+        personalCancel: "Cancel",
+        distinct: "Distinct combinations",
+        empty: "No rows match.",
+        shownRows: "{shown} of {total} rows",
+        shownCombinations: "{shown} of {total} combinations",
+      },
       filterProblem:
         "{name}: map the {filter} filter to this model, or explain why it does not apply.",
       slideScopeConflict:

@@ -4,6 +4,7 @@ import {
   amountCurrency,
   isPerCurrencyUnit,
   type Locale,
+  type RowsWidgetBinding,
   type WidgetType,
 } from "@netrics/domain";
 
@@ -11,6 +12,12 @@ import type { NewWidget } from "./studio-document";
 import { pickableMetrics } from "./format-metric";
 import { webTranslator } from "./i18n/catalogs";
 import { itemsBindingFor, itemsModels } from "./studio-items";
+import {
+  rowsBindingForModel,
+  rowsBindingForTable,
+  rowsNeedsConsent,
+  startingRowsLimit,
+} from "./studio-rows";
 import { stateBindingFor, stateModels } from "./studio-state";
 import { tableBindingFor, type BindableTable } from "./studio-tables";
 import { needsCurrency } from "./tile-currency";
@@ -127,10 +134,53 @@ export function newWidget(
         },
       };
     }
-    case "rows":
-      // The rows widget's Studio editor follows (#948, slice R2); the add
-      // menu does not offer it yet.
-      return { reason: t("noModels") };
+    case "rows": {
+      // The rows of a table (#948), with the filter mappings an exact match
+      // proposes; else the distinct combinations of a model's dimensions.
+      // The first usable source wins (#948 review): nothing more is read.
+      // A new widget never starts on a column that needs the personal
+      // confirmation; the editor asks before one is shown.
+      const limit = startingRowsLimit(input.locale);
+      const plain = (made: RowsWidgetBinding | null) =>
+        made !== null &&
+        !rowsNeedsConsent(made, input.tables ?? [], input.models ?? []);
+      let onTable: ReturnType<typeof rowsBindingForTable> = null;
+      for (const table of input.tables ?? []) {
+        if (table.rowLimitExceeded) continue;
+        const made = rowsBindingForTable(
+          table,
+          input.filters ?? [],
+          input.models ?? [],
+          limit,
+        );
+        if (made && plain(made.binding)) {
+          onTable = made;
+          break;
+        }
+      }
+      let binding = onTable?.binding ?? null;
+      for (const model of binding ? [] : (input.models ?? [])) {
+        const made = rowsBindingForModel(
+          model,
+          input.tables ?? [],
+          input.models ?? [],
+          limit,
+        );
+        if (plain(made)) {
+          binding = made;
+          break;
+        }
+      }
+      if (!binding) return { reason: t("noModels") };
+      return {
+        widget: { type, title: null, binding, options: {} },
+        ...(onTable?.filters.some(
+          (filter, index) => filter !== input.filters?.[index],
+        )
+          ? { filters: onTable.filters }
+          : {}),
+      };
+    }
     case "state": {
       const binding = stateModels(input.models ?? [])
         .map((model) => stateBindingFor(model, input.filters))

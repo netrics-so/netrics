@@ -1,5 +1,6 @@
 "use client";
 import { ItemsFields } from "./items-fields";
+import { RowsFields } from "./rows-fields";
 import { StateFields } from "./state-fields";
 import { isModelMeasureWidget, MeasureFields } from "./measure-fields";
 import { TableMeasureFields } from "./table-measure-fields";
@@ -356,6 +357,20 @@ export function WidgetPanel(props: WidgetPanelProps) {
           workspaceId={props.workspaceId}
           dispatch={dispatch}
         />
+      ) : widget.type === "rows" ? (
+        <RowsFields
+          key={widget.id}
+          widget={widget}
+          filterDraft={props.filterDraft}
+          onFilterDraftChange={props.onFilterDraftChange}
+          models={props.models ?? []}
+          tables={props.tables ?? []}
+          tablesFailed={props.tablesFailed ?? false}
+          connections={props.connections}
+          filters={props.dataFilters ?? []}
+          workspaceId={props.workspaceId}
+          dispatch={dispatch}
+        />
       ) : widget.type === "state" ? (
         <StateFields
           key={widget.id}
@@ -442,6 +457,7 @@ function TypeField({
   dispatch,
   connections,
   models,
+  tables,
   dataFilters,
 }: WidgetPanelProps) {
   const locale = useLocale();
@@ -454,11 +470,9 @@ function TypeField({
     goals: goals ?? [],
     reviewConnectionIds: reviewConnectionIds(connections),
     filters: dataFilters ?? [],
+    tables: tables ?? [],
   };
-  // The rows widget's editor follows (#948, slice R2): not offered yet.
-  const options = WIDGET_TYPES.filter(
-    (type) => type !== "rows" || widget.type === "rows",
-  ).map((type) => ({
+  const options = WIDGET_TYPES.map((type) => ({
     type,
     made: convertWidget(widget, type, context),
   }));
@@ -475,10 +489,14 @@ function TypeField({
         onChange={(event) => {
           const option = options.find((o) => o.type === event.target.value);
           if (option && "widget" in option.made) {
+            // The mappings proposed for its table come along (#948 review).
             dispatch({
               type: "changeWidgetType",
               widgetId: widget.id,
               widget: option.made.widget,
+              ...(option.made.filters
+                ? { dataFilters: option.made.filters }
+                : {}),
             });
           }
         }}
