@@ -8,12 +8,18 @@
  * Without a format a cell reads as before formats existed: its currency code,
  * or its unit's precision and words (#619, #835).
  */
-import { amountCurrency, currencyExponent } from "./currency.js";
+import {
+  amountCurrency,
+  currencyExponent,
+  CURRENCY_MINOR_UNIT,
+  isCurrencyCode,
+} from "./currency.js";
 import {
   formatDataDate,
   MEASURE_UNIT_FRACTION_DIGITS,
   MEASURE_VALUE_FRACTION_DIGITS,
   measureUnitSuffix,
+  measureUnitWords,
   roundDecimalText,
 } from "./dashboard-data.js";
 
@@ -57,10 +63,11 @@ export type FieldFormat =
 /**
  * The format a value is shown with, highest precedence first: the widget's
  * override, the measure's, the field's, then what the unit or currency
- * implies (unit "percent": percent in points; a currency: that currency).
- * Null: the type default, which is how unformatted cells read (units with
- * their precision and words). An implied format reads exactly as the cell
- * without one.
+ * implies (unit "percent": percent in points; an amount of money: its
+ * currency). Null: the type default, which is how unformatted cells read
+ * (units with their precision and words). An implied format reads exactly
+ * as the cell without one and never scales a value differently (#1008): a
+ * rate or a ratio of amounts implies none.
  */
 export function effectiveFormat(input: {
   override?: FieldFormat | null;
@@ -71,9 +78,51 @@ export function effectiveFormat(input: {
 }): FieldFormat | null {
   const explicit = input.override ?? input.measure ?? input.field;
   if (explicit) return explicit;
-  if (input.currency) return { kind: "currency" };
-  if (input.unit === "percent") return { kind: "percent", base: "points" };
+  const reading = unitReading(
+    input.unit ?? undefined,
+    input.currency ?? undefined,
+  );
+  if (reading.kind === "money" && reading.currency) return { kind: "currency" };
+  if (input.unit === "percent" && !input.currency)
+    return { kind: "percent", base: "points" };
   return null;
+}
+
+/**
+ * A measure cell as widgets and screens receive it (#959, ADR 0032 §8):
+ * with its format, and, for clients that do not read formats (TV builds
+ * before it), the legacy fields that say the same where they can: a fixed
+ * currency as the cell's currency, percent in points as the unit
+ * "percent", a count as the unit "count". Values are never rewritten, and
+ * a unit or currency the cell has is kept (it says how to read the value).
+ */
+export function withCellFormat<
+  C extends {
+    type: string;
+    unit?: string | undefined;
+    currency?: string | undefined;
+  },
+>(
+  cell: C,
+  format: FieldFormat | null | undefined,
+): C & { format?: FieldFormat } {
+  if (!format || !NUMERIC_TYPES.has(cell.type)) return cell;
+  const next: C & { format?: FieldFormat } = { ...cell, format };
+  if (format.kind === "currency" && format.currency && !cell.currency) {
+    // Only where the unit names no money of its own, nor several parts.
+    const reading = unitReading(cell.unit, undefined);
+    if (
+      !/[/*]/.test(cell.unit ?? "") &&
+      (reading.kind === "plain" ||
+        (reading.kind === "money" && reading.currency === null))
+    )
+      next.currency = format.currency;
+  } else if (!cell.unit && !cell.currency) {
+    if (format.kind === "percent" && format.base === "points")
+      next.unit = "percent";
+    else if (format.kind === "count") next.unit = "count";
+  }
+  return next;
 }
 
 /** A measure cell as model queries return it. */
@@ -118,36 +167,133 @@ const NUMERIC_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The money in a unit (#959), as compare widgets read it
- * (`operandOf`, apps/server/src/dashboards/compare-measure.ts):
- * - `minor`: the currency whose minor units the value is in
- *   ("currency_minor": the cell's, "EUR_minor": EUR), also as the numerator
- *   of an amount per unit ("EUR_minor/count", spend per item);
- * - `perAmount`: an amount per amount ("EUR_minor/EUR_minor",
- *   "currency/currency_minor"), a plain number once `shift` (the powers of
- *   ten between the numerator's scale and the denominator's) is applied:
- *   1 EUR per 100 cents is 0.01 and reads 1. A unit per amount ("clicks/currency")
- *   is no money and keeps its unit.
+ * How a cell's unit and currency read (#959, #1006, #1008), with a format
+ * or without, as compare widgets read amounts (`operandOf`,
+ * apps/server/src/dashboards/compare-measure.ts). `shift` is the power of
+ * ten that brings the value to major units ("EUR_minor": -2).
+ *
+ * - `money`: an amount ("currency_minor" in the cell's currency,
+ *   "EUR_minor", "currency", or no unit with a currency), also per anything
+ *   else ("EUR_minor/count", spend per item): shown with its code.
+ *   `currency` null: not known; a minor amount then stays unscaled.
+ * - `ratio`: an amount per an amount of the same currency
+ *   ("EUR_minor/EUR_minor", "currency/currency_minor"): a plain number, both
+ *   sides in major units (1 EUR per 100 cents is 0.01 and reads 1).
+ * - `rate`: a unit per amount ("clicks/EUR_minor": clicks per EUR), or an
+ *   amount per an amount of another currency ("JPY_minor/EUR_minor": JPY
+ *   per EUR), shown as `words`/`per` in major units.
+ * - `plain`: anything else, with its unit's words. A unit of several
+ *   operators ("a/b/c", "a*b") is ambiguous, since a formula's unit names no
+ *   brackets: it is never scaled and names no currency.
  */
-export function unitAmount(
+export type UnitReading =
+  | { kind: "plain" }
+  | { kind: "money"; currency: string | null; shift: number; minor: boolean }
+  | { kind: "ratio"; shift: number }
+  | { kind: "rate"; shift: number; words: string; per: string };
+
+interface UnitMoney {
+  currency: string | null;
+  /** To major units; null when the currency is not known. */
+  shift: number | null;
+  minor: boolean;
+}
+
+export function unitReading(
   unit: string | undefined,
   currency: string | undefined,
-): { minor: string | null; perAmount: boolean; shift: number } {
-  const [base = "", per] = unit?.split("/") ?? [];
-  const isAmount = (part: string) =>
-    part.startsWith("currency") || amountCurrency(part) !== null;
-  if (per !== undefined && isAmount(per)) {
-    if (!isAmount(base)) return { minor: null, perAmount: false, shift: 0 };
-    // Major units ("currency") of the cell's currency are 10^exponent minor ones.
-    const scale = (part: string) =>
-      part === "currency" && currency ? currencyExponent(currency) : 0;
-    return { minor: null, perAmount: true, shift: scale(base) - scale(per) };
-  }
-  return {
-    minor: base === "currency_minor" ? currency || null : amountCurrency(base),
-    perAmount: false,
-    shift: 0,
+): UnitReading {
+  const known = currency && isCurrencyCode(currency) ? currency : null;
+  const money = (part: string): UnitMoney | null => {
+    if (part === "currency") return { currency: known, shift: 0, minor: false };
+    if (part === CURRENCY_MINOR_UNIT)
+      return {
+        currency: known,
+        shift: known ? -currencyExponent(known) : null,
+        minor: true,
+      };
+    const code = amountCurrency(part);
+    return code
+      ? { currency: code, shift: -currencyExponent(code), minor: true }
+      : null;
   };
+  const amount = (part: UnitMoney): UnitReading => ({
+    kind: "money",
+    currency: part.currency,
+    shift: part.shift ?? 0,
+    minor: part.minor && part.shift !== null,
+  });
+  // An amount whose currency comes from its field (`currencyField`).
+  const byCurrency: UnitReading = known
+    ? { kind: "money", currency: known, shift: 0, minor: false }
+    : { kind: "plain" };
+  if (!unit) return byCurrency;
+  const parts = unit.split("/");
+  if (unit.includes("*") || parts.length > 2) return { kind: "plain" };
+  const [top = "", bottom] = parts;
+  const above = money(top);
+  const below = bottom === undefined ? null : money(bottom);
+  if (!below) return above ? amount(above) : byCurrency;
+  if (!above)
+    return below.shift === null
+      ? { kind: "plain" }
+      : {
+          kind: "rate",
+          shift: -below.shift,
+          words: top,
+          per: below.currency ?? bottom!,
+        };
+  if (
+    above.shift === null ||
+    below.shift === null ||
+    above.currency === null ||
+    below.currency === null
+  )
+    return top === bottom ? { kind: "ratio", shift: 0 } : { kind: "plain" };
+  if (above.currency !== below.currency)
+    return {
+      kind: "rate",
+      shift: above.shift - below.shift,
+      words: above.currency,
+      per: below.currency,
+    };
+  return { kind: "ratio", shift: above.shift - below.shift };
+}
+
+/** What follows a number for its unit, a currency code aside. */
+function readingSuffix(
+  reading: UnitReading,
+  unit: string | undefined,
+  locale: string,
+): string {
+  if (reading.kind === "rate")
+    return ` ${measureUnitWords(reading.words, locale)}/${reading.per}`;
+  // An ambiguous unit over amounts names no money it cannot scale.
+  if (
+    reading.kind === "plain" &&
+    !unit
+      ?.split(/[/*]/)
+      .some((part) => part.startsWith("currency") || amountCurrency(part))
+  )
+    return measureUnitSuffix(unit, locale);
+  return "";
+}
+
+/**
+ * A plain decimal in major units, on its digits (never rounded, trailing
+ * zeros dropped: "150" EUR cents → "1.5"); as it is where nothing shifts.
+ */
+function readingDigits(text: string, reading: UnitReading): string {
+  if (reading.kind === "plain" || !readingShifts(reading)) return text;
+  return trimDecimalText(shiftDecimalText(text, reading.shift));
+}
+
+/** Whether a reading shifts a value's digits (to major units). */
+function readingShifts(reading: UnitReading): boolean {
+  return !(
+    reading.kind === "plain" ||
+    (reading.kind === "money" && !reading.minor && reading.shift === 0)
+  );
 }
 
 /**
@@ -207,22 +353,16 @@ function cellParts(cell: FormatCell, options: FormatCellOptions): CellParts {
   else if (typeof value === "string" && PLAIN_DECIMAL.test(value))
     text = shiftDecimalText(value, 0);
   else return { text: String(value) };
-  // The amount's currency: the cell's, a single-currency unit's
-  // ("EUR_minor", "EUR_minor/count"), else a fixed one; an amount per amount
-  // has none.
+  // The amount's currency: a single-currency unit's ("EUR_minor",
+  // "EUR_minor/count"), the cell's, else a fixed one; a ratio or rate of
+  // amounts has none.
   const fixed = format.kind === "currency" ? format.currency : undefined;
-  const amount = unitAmount(unit, cell.currency || fixed);
-  const currency = amount.perAmount
-    ? undefined
-    : cell.currency || amount.minor || fixed || undefined;
-  // Minor units in major ones, and an amount per amount in the same scale
-  // above and below, on the digits: only the display rounds.
-  const minor = amount.minor;
-  const raw = minor
-    ? trimDecimalText(shiftDecimalText(text, -currencyExponent(minor)))
-    : amount.shift
-      ? trimDecimalText(shiftDecimalText(text, amount.shift))
-      : text;
+  const reading = unitReading(unit, cell.currency || fixed);
+  const currency =
+    reading.kind === "money" ? (reading.currency ?? fixed) : undefined;
+  // Minor units in major ones, and both sides of a ratio or rate in major
+  // units, on the digits: only the display rounds.
+  const raw = readingDigits(text, reading);
   const decimals = clampDecimals(
     format.kind === "count" || format.kind === "duration"
       ? undefined
@@ -237,13 +377,10 @@ function cellParts(cell: FormatCell, options: FormatCellOptions): CellParts {
   switch (format.kind) {
     case "number":
       // Money and money per money name no unit words ("EUR_minor/count");
-      // other units keep theirs ("clicks/currency").
+      // rates and other units keep theirs ("clicks/EUR").
       return {
         number: decimalText(raw, locale, decimals, loose),
-        suffix:
-          amount.minor || amount.perAmount
-            ? ""
-            : measureUnitSuffix(unit, locale),
+        suffix: readingSuffix(reading, unit, locale),
       };
     case "count":
       return { number: decimalText(raw, locale, 0, undefined), suffix: "" };
@@ -255,10 +392,12 @@ function cellParts(cell: FormatCell, options: FormatCellOptions): CellParts {
       };
     }
     case "currency": {
+      // A ratio is a bare number; a rate keeps its words.
       if (!currency)
         return {
           number: decimalText(raw, locale, decimals, loose),
-          suffix: "",
+          suffix:
+            reading.kind === "rate" ? readingSuffix(reading, unit, locale) : "",
         };
       // Money keeps its minor digits unless decimals are fixed.
       const amount =
@@ -275,10 +414,8 @@ function cellParts(cell: FormatCell, options: FormatCellOptions): CellParts {
 /**
  * Whether a format says what the cell's unit or currency already says, so
  * the cell reads exactly as without it: percent in points without decimals
- * on a "percent" unit, its own currency without decimals, where reading it
- * without a format scales the amount as the format does (only plain
- * "currency_minor" is shifted there; "EUR_minor" and "EUR_minor/count" are
- * not, and an amount per amount is no money).
+ * on a "percent" unit, an amount's own currency without decimals (both
+ * paths scale amounts alike, #1006).
  */
 function impliedByCell(format: FieldFormat, cell: FormatCell): boolean {
   if (format.kind === "percent")
@@ -288,29 +425,48 @@ function impliedByCell(format: FieldFormat, cell: FormatCell): boolean {
       cell.unit === "percent" &&
       !cell.currency
     );
-  if (format.kind === "currency") {
-    const amount = unitAmount(cell.unit, cell.currency);
-    if (amount.perAmount || (amount.minor && cell.unit !== "currency_minor"))
-      return false;
-  }
-  if (format.kind === "currency")
-    return (
-      format.decimals === undefined &&
-      !!cell.currency &&
-      (format.currency === undefined || format.currency === cell.currency)
-    );
-  return false;
+  if (format.kind !== "currency" || format.decimals !== undefined) return false;
+  const reading = unitReading(cell.unit, cell.currency);
+  return (
+    reading.kind === "money" &&
+    reading.currency !== null &&
+    (format.currency === undefined || format.currency === reading.currency)
+  );
 }
 
-/** A cell without a format (#619, #835): as its unit or currency implies. */
+/**
+ * A cell without a format (#619, #835): as its unit or currency implies,
+ * amounts in major units with their code, a ratio of amounts as a plain
+ * number, a rate with its words (#1006).
+ */
 function unformattedCell(
   cell: FormatCell,
   locale: string,
   options: FormatCellOptions,
   single: boolean,
 ): CellParts {
-  const { type, unit, currency } = cell;
-  const value = majorAmount(cell.value, unit, currency);
+  const { type, unit } = cell;
+  // Money is read for numbers only: text that looks like digits ("00150"
+  // in "EUR_minor") keeps its value, with its cell's currency or its unit's
+  // words as before formats (review of #1019).
+  const numeric = NUMERIC_TYPES.has(type);
+  const reading: UnitReading = numeric
+    ? unitReading(unit, cell.currency)
+    : { kind: "plain" };
+  const currency = numeric
+    ? reading.kind === "money"
+      ? (reading.currency ?? undefined)
+      : undefined
+    : cell.currency || undefined;
+  // A number is read on its digits, as a format reads it, so both share one
+  // precision rule (1e-20 is no 0, 1.5 EUR reads "1.50 EUR").
+  const shifted = numeric
+    ? (shiftedValue(cell.value, reading) ??
+      (typeof cell.value === "number" && Number.isFinite(cell.value)
+        ? plainDecimalText(cell.value)
+        : null))
+    : null;
+  const value = shifted ?? cell.value;
   if (value === null || value === undefined) return { text: "—" };
   if (type === "boolean") return { text: value ? options.yes : options.no };
   // Days and timestamps as people read them; the viewer's time zone for times.
@@ -326,7 +482,7 @@ function unformattedCell(
   if (
     (typeof value === "string" ||
       (typeof value === "number" && Number.isSafeInteger(value))) &&
-    (type === "decimal" || currency) &&
+    (type === "decimal" || currency || shifted !== null) &&
     PLAIN_DECIMAL.test(String(value))
   ) {
     const raw =
@@ -342,32 +498,33 @@ function unformattedCell(
     text = new Intl.NumberFormat(locale, {
       maximumFractionDigits: fractionDigits ?? 18,
     }).format(value);
-  // Its currency, or its unit's word (#835): "%", "★", "downloads", "°C".
-  const suffix = currency ? ` ${currency}` : measureUnitSuffix(unit, locale);
+  // Its currency, or its unit's word (#835): "%", "★", "downloads", "°C",
+  // "clicks/EUR".
+  const suffix = currency
+    ? ` ${currency}`
+    : numeric
+      ? readingSuffix(reading, unit, locale)
+      : measureUnitSuffix(unit, locale);
   // Other text keeps them too, as before formats existed; it has no sign.
   if (text === undefined) return { text: String(value), suffix };
   return { number: text, suffix };
 }
 
 /**
- * A "currency_minor" amount in its currency's major unit (`displayMeasureAmount`),
- * on the digits: never rounded, trailing zeros dropped ("150" EUR → "1.5").
- * Other values as they are.
+ * A value in major units as its reading says (`readingDigits`), as plain
+ * decimal text; null where nothing shifts or it is no plain number.
  */
-function majorAmount(
-  value: unknown,
-  unit: string | undefined,
-  currency: string | undefined,
-): unknown {
-  if (unit !== "currency_minor" || !currency) return value;
+function shiftedValue(value: unknown, reading: UnitReading): string | null {
   const text =
     typeof value === "number"
-      ? plainDecimalText(value)
+      ? Number.isFinite(value)
+        ? plainDecimalText(value)
+        : null
       : typeof value === "string" && PLAIN_DECIMAL.test(value)
         ? value
         : null;
-  if (text === null) return value;
-  return trimDecimalText(shiftDecimalText(text, -currencyExponent(currency)));
+  if (text === null || !readingShifts(reading)) return null;
+  return readingDigits(text, reading);
 }
 
 /** Fixed decimals within 0…FIELD_FORMAT_MAX_DECIMALS; none stays none. */

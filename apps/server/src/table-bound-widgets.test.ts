@@ -155,7 +155,15 @@ describe("table-bound measure widgets (#947)", () => {
     expect(widget!.metadata).toEqual({
       modelId: tableModelId(f.datasetId),
       modelName: "Photos",
-      measures: [{ id: "v1", name: "Photos" }],
+      // A row count is a count (#959).
+      measures: [
+        {
+          id: "v1",
+          name: "Photos",
+          type: "integer",
+          format: { kind: "count" },
+        },
+      ],
       dimensions: [{ id: "team", name: "team", type: "string" }],
     });
     expect(widget!.metadata!.modelId).toMatch(UUID_V5);

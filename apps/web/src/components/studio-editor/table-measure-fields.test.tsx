@@ -460,16 +460,21 @@ describe("review of #1014", () => {
       widget({ table: { ref: PREPARED }, values: [{ op: "count" }] }),
     );
     expect(options(select(latest, "Field"))).toEqual(["Rows", "Team"]);
+    // Text offers a minimum and maximum too, not only a count (#1019 review).
+    expect(select(latest, "Field")).toContain(
+      '<optgroup label="Other fields">',
+    );
     const pinned = render(
       widget({
         table: { ref: PREPARED, version: 1 },
         values: [{ op: "sum", fieldId: "amount" }],
       }),
     );
+    // Numbers first (#959).
     expect(options(select(pinned, "Field"))).toEqual([
       "Rows",
-      "Team",
       "Amount",
+      "Team",
     ]);
     expect(select(pinned, "Field")).toContain(
       '<option value="amount" selected="">Amount</option>',

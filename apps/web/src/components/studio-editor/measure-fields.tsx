@@ -23,6 +23,7 @@ import {
 import { dataErrorKey } from "@/lib/data-editing";
 import { useT } from "@/lib/i18n/client";
 import type { StudioAction } from "@/lib/studio-document";
+import { MeasureFormatFields } from "./measure-format-fields";
 import { FilterExclusions } from "./shared-filters";
 import { MeasureSourcePicker } from "./table-measure-fields";
 import {
@@ -585,6 +586,14 @@ export function MeasureFields({
           </p>
         ) : null}
       </div>
+      <MeasureFormatFields
+        widgetId={widget.id}
+        options={widget.options}
+        measures={widget.binding.measureIds.flatMap(
+          (id) => model?.measures.filter((measure) => measure.id === id) ?? [],
+        )}
+        dispatch={dispatch}
+      />
       <FilterExclusions
         filters={filters}
         exclusions={widget.binding.exclusions}

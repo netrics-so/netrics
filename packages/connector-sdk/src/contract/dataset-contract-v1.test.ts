@@ -67,6 +67,10 @@ describe("dataset contract v1", () => {
       new Set(["upsert", "append", "replace_window", "snapshot"]),
     );
     expect(fields.some((f) => f.role === "image")).toBe(true);
+    // Every format kind (SDK 0.2.27, #959).
+    expect(
+      new Set(fields.flatMap((f) => (f.format ? [f.format.kind] : []))),
+    ).toEqual(new Set(["number", "count", "percent", "currency", "duration"]));
     expect(new Set(definitions.map((d) => d.retentionDays))).toEqual(
       new Set([null, 90, DATASET_LIMITS.retentionDays]),
     );
@@ -104,6 +108,7 @@ describe("dataset contract v1", () => {
     expect(Object.keys(datasetFieldSchema.shape).sort()).toEqual([
       "classification",
       "currencyField",
+      "format",
       "id",
       "name",
       "nullable",

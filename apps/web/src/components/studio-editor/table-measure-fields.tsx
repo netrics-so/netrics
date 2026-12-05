@@ -16,6 +16,8 @@ import {
   type TableMeasureOp,
   type TableMeasureValue,
   type TableMeasureWidgetBinding,
+  effectiveFormat,
+  fieldFits,
 } from "@netrics/domain";
 import { ConnectorIcon } from "@/components/sources/connector-icon";
 import {
@@ -54,6 +56,8 @@ import {
   bindingWithStartingGrains,
 } from "./measure-fields";
 import { FilterExclusions } from "./shared-filters";
+import { MeasureFormatFields } from "./measure-format-fields";
+import { formatChoice } from "@/components/data/format-editor";
 
 type CatalogModel = PublishedModelCatalog["models"][number];
 
@@ -444,7 +448,8 @@ function TableValueRow({
   onChange: (value: TableMeasureValue) => void;
   onRemove: () => void;
 }) {
-  const t = useT("data.dashboard");
+  const t = useT("data.dashboard"),
+    formats = useT("data");
   const field = table?.fields.find((entry) => entry.id === value.fieldId);
   const ops = tableValueOps(field?.type);
   const number = index + 1;
@@ -461,12 +466,20 @@ function TableValueRow({
             value={value.fieldId ?? ""}
             onChange={(event) => {
               const fieldId = event.target.value || undefined;
-              const type = table?.fields.find(
+              const chosen = table?.fields.find(
                 (entry) => entry.id === fieldId,
-              )?.type;
-              const op = tableValueOps(type).includes(value.op)
-                ? value.op
-                : defaultTableOp(type);
+              );
+              // A newly chosen field starts with its suggested aggregation
+              // (#959): the average of a percentage, the sum of money.
+              // By its effective format: its own, or a "percent" unit.
+              const formatted =
+                chosen !== undefined &&
+                effectiveFormat({ field: chosen.format, unit: chosen.unit }) !==
+                  null;
+              const op =
+                !formatted && tableValueOps(chosen?.type).includes(value.op)
+                  ? value.op
+                  : defaultTableOp(chosen);
               onChange(
                 fieldId === undefined
                   ? { op: "count" }
@@ -480,12 +493,37 @@ function TableValueRow({
                 {t("table.missingField", { name: value.fieldId })}
               </option>
             ) : null}
-            {/* JSON fields too: they offer a count only (`tableValueOps`). */}
-            {table?.fields.map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {entry.name}
-              </option>
-            ))}
+            {/* Numbers first (#959); other fields, JSON too, offer counts
+                only (`tableValueOps`). */}
+            {table ? (
+              <>
+                <optgroup label={t("table.numberFields")}>
+                  {table.fields
+                    .filter((entry) => fieldFits("value", entry))
+                    .map((entry) => (
+                      <option key={entry.id} value={entry.id}>
+                        {entry.format
+                          ? t("table.fieldWithFormat", {
+                              name: entry.name,
+                              format: formats(
+                                `fieldFormat.kinds.${formatChoice(entry.format) || "number"}`,
+                              ),
+                            })
+                          : entry.name}
+                      </option>
+                    ))}
+                </optgroup>
+                <optgroup label={t("table.otherFields")}>
+                  {table.fields
+                    .filter((entry) => !fieldFits("value", entry))
+                    .map((entry) => (
+                      <option key={entry.id} value={entry.id}>
+                        {entry.name}
+                      </option>
+                    ))}
+                </optgroup>
+              </>
+            ) : null}
           </select>
         </div>
         <div className="field">
@@ -1053,6 +1091,12 @@ export function TableMeasureFields({
               onChange={setFilters}
             />
           ) : null}
+          <MeasureFormatFields
+            widgetId={widget.id}
+            options={widget.options}
+            measures={model?.measures ?? []}
+            dispatch={dispatch}
+          />
           <FilterExclusions
             filters={filters}
             exclusions={binding.exclusions}

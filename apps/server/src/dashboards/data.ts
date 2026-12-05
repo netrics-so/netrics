@@ -37,6 +37,8 @@ import {
   measureTypeProbe,
   querySemanticModel,
   validateMeasureView,
+  modelMeasureFormat,
+  withCellFormat,
   DataProcessingError,
   DEFAULT_DATA_POLICY,
   type DataCell,
@@ -170,10 +172,16 @@ export async function publishedModel(
       type: field.type,
       // An image URL field (#810): what a latest-items widget shows.
       ...(field.role === "image" ? { role: "image" as const } : {}),
+      // How its values are shown (#959): the field's format.
+      ...(field.format ? { format: field.format } : {}),
+      ...(field.unit ? { unit: field.unit } : {}),
+      // The dimension that reads its currency column: a row grouped by it
+      // names the amount's currency (review of #1019).
+      ...currencyDimension(definition.dimensions, dimension.datasetId, field),
     };
   });
-  // One probe for every measure's unit (#835).
-  const units = measureUnits(definition, bindings);
+  // One probe for every measure's unit and type (#835, #959).
+  const cells = measureCells(definition, bindings);
   return {
     definition,
     dependencies: row.release.dependencies as {
@@ -191,10 +199,15 @@ export async function publishedModel(
           definition,
           [id],
         );
-        const unit = units.get(id);
+        const cell = cells.get(id);
+        const unit = measureCellUnit(cell);
+        // Its format before a widget's override (#959, ADR 0032 §8).
+        const format = modelMeasureFormat(definition, bindings, id);
         return {
           id,
           name,
+          ...(cell ? { type: cell.type } : {}),
+          ...(format ? { format } : {}),
           ...(requiredDimensions.length ? { requiredDimensions } : {}),
           ...(perDateDimensions.length ? { perDateDimensions } : {}),
           ...(fixedGrainDimensions.length ? { fixedGrainDimensions } : {}),
@@ -220,21 +233,40 @@ export function measureUnits(
   bindings: Record<string, DataField[]>,
   probe: typeof measureTypeProbe = measureTypeProbe,
 ): Map<string, string | undefined> {
+  return new Map(
+    [...measureCells(definition, bindings, probe)].map(([id, cell]) => [
+      id,
+      measureCellUnit(cell),
+    ]),
+  );
+}
+/** A probed measure cell's unit as `measureUnits` reads it. */
+function measureCellUnit(cell: DataCell | undefined): string | undefined {
+  return cell?.currency || cell?.unit === "currency" ? "currency" : cell?.unit;
+}
+/**
+ * Each measure's cell over no rows (its type, unit and currency) by the
+ * model's static type probe: one probe for every measure; only when it
+ * refuses one, each on its own. Undefined: a measure the probe refuses.
+ */
+export function measureCells(
+  definition: SemanticModelDefinition,
+  bindings: Record<string, DataField[]>,
+  probe: typeof measureTypeProbe = measureTypeProbe,
+): Map<string, DataCell | undefined> {
   const tables = new Map(
     Object.entries(bindings).map(([dataset, fields]) => [dataset, { fields }]),
   );
   const ids = definition.measures.map((measure) => measure.id);
-  const unitOf = (cell: DataCell | undefined) =>
-    cell?.currency || cell?.unit === "currency" ? "currency" : cell?.unit;
   try {
     const cells = probe(definition, tables, ids);
-    return new Map(ids.map((id) => [id, unitOf(cells.get(id))]));
+    return new Map(ids.map((id) => [id, cells.get(id)]));
   } catch (caught) {
     rethrowWorkspaceGone(caught);
     return new Map(
       ids.map((id) => {
         try {
-          return [id, unitOf(probe(definition, tables, [id]).get(id))];
+          return [id, probe(definition, tables, [id]).get(id)];
         } catch (caught) {
           rethrowWorkspaceGone(caught);
           return [id, undefined];
@@ -504,7 +536,7 @@ export async function validateDashboardMeasure(
         table,
         built,
         binding,
-        measureUnits(built.definition, { [table.id]: [...table.fields] }),
+        measureCells(built.definition, { [table.id]: [...table.fields] }),
       ),
       binding: { ...binding, fieldTypes },
     };
@@ -806,7 +838,7 @@ async function tableMeasureTarget(
           table,
           built,
           checked,
-          measureUnits(built.definition, { [table.id]: [...table.fields] }),
+          measureCells(built.definition, { [table.id]: [...table.fields] }),
         ),
         definition: built.definition,
         run: (query) =>
@@ -852,6 +884,11 @@ export async function queryDashboardMeasure(
     id: string;
     binding: MeasureWidgetBinding;
     options: MeasureWidgetOptions;
+    /**
+     * The cells as the query returns them, for calculations over them
+     * (compare widgets): no format and no legacy display fields (#959).
+     */
+    raw?: boolean;
   },
   filters: DashboardDataFilter[],
   values: Record<string, DashboardFilterValue>,
@@ -1070,6 +1107,30 @@ export async function queryDashboardMeasure(
               result,
             )
           : undefined;
+      // Each cell's format (#959, ADR 0032 §8): the widget's override, else
+      // the measure's or its field's; legacy fields for older screens.
+      // Presentation only: a calculation over the cells (a compare
+      // widget's ratio) reads them as the query returned them.
+      const formats = new Map(
+        input.raw
+          ? []
+          : metadata.measures.map((measure) => [
+              measure.id,
+              input.options.formats?.[measure.id] ?? measure.format,
+            ]),
+      );
+      const formatted = {
+        ...result,
+        rows: result.rows.map((row) => ({
+          ...row,
+          measures: Object.fromEntries(
+            Object.entries(row.measures).map(([id, cell]) => [
+              id,
+              withCellFormat(cell, formats.get(id)),
+            ]),
+          ),
+        })),
+      };
       const status = result.stale
         ? ("stale" as const)
         : result.rows.some((row) =>
@@ -1088,11 +1149,17 @@ export async function queryDashboardMeasure(
           ...metadata,
           dimensions: measureResultDimensions(metadata.dimensions, bound),
         },
-        result,
+        result: formatted,
         error: null,
         exclusions,
         ...(fresh.freshness ? { freshness: fresh.freshness } : {}),
-        ...(totals ? { totals } : {}),
+        ...(totals
+          ? {
+              totals: totals.map((cell) =>
+                withCellFormat(cell, formats.get(queried.measureIds[0]!)),
+              ),
+            }
+          : {}),
       };
     });
   } catch (error) {
@@ -2131,4 +2198,21 @@ function distinctValues(
     total: values.length,
     offset: input.offset,
   };
+}
+
+/**
+ * The model dimension that reads a money field's currency column
+ * (`currencyField`), as `{ currencyDimensionId }`; none without one.
+ */
+function currencyDimension(
+  dimensions: readonly { id: string; datasetId: string; fieldId: string }[],
+  datasetId: string,
+  field: Pick<DataField, "currencyField">,
+): { currencyDimensionId?: string } {
+  if (!field.currencyField) return {};
+  const found = dimensions.find(
+    (entry) =>
+      entry.datasetId === datasetId && entry.fieldId === field.currencyField,
+  );
+  return found ? { currencyDimensionId: found.id } : {};
 }

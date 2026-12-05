@@ -14,6 +14,7 @@ import {
   type SemanticModelDefinition,
 } from "@netrics/domain";
 
+import { fieldFormatSchema } from "./field-format.js";
 import { projectFilterQuerySchema } from "./project-filter.js";
 
 const id = z
@@ -51,6 +52,11 @@ export const dataFieldViewSchema = z.object({
     .optional()
     .describe(
       'Presentation role of a string field. "image": the value is an image URL (dataset contract v1, SDK 0.2.17).',
+    ),
+  format: fieldFormatSchema
+    .optional()
+    .describe(
+      "How a numeric field's values are shown (presentation only, SDK 0.2.27, ADR 0032 §8).",
     ),
 });
 const literal = z.strictObject({
@@ -177,6 +183,13 @@ export const preparationNodeSchema: z.ZodType<PreparationNode> =
       keys: z.array(id).max(10),
       aggregates: z.array(aggregate).min(1).max(50),
     }),
+    /** Presentation only (#959): sets a numeric field's format; null clears it. */
+    z.strictObject({
+      ...input,
+      type: z.literal("format"),
+      fieldId: id,
+      format: fieldFormatSchema.nullable(),
+    }),
   ]);
 export const preparationGraphSchema: z.ZodType<PreparationGraph> =
   z.strictObject({
@@ -237,6 +250,7 @@ export const semanticModelDefinitionSchema: z.ZodType<SemanticModelDefinition> =
             name: z.string().min(1).max(100),
             kind: z.literal("aggregate"),
             requiredDimensions: z.array(id).max(10).optional(),
+            format: fieldFormatSchema.optional(),
             datasetId: dataSourceIdSchema,
             aggregate,
           }),
@@ -245,6 +259,7 @@ export const semanticModelDefinitionSchema: z.ZodType<SemanticModelDefinition> =
             name: z.string().min(1).max(100),
             kind: z.literal("formula"),
             requiredDimensions: z.array(id).max(10).optional(),
+            format: fieldFormatSchema.optional(),
             expression: dataExpressionSchema,
           }),
           z.strictObject({
@@ -252,6 +267,7 @@ export const semanticModelDefinitionSchema: z.ZodType<SemanticModelDefinition> =
             name: z.string().min(1).max(100),
             kind: z.literal("rolling"),
             requiredDimensions: z.array(id).max(10).optional(),
+            format: fieldFormatSchema.optional(),
             baseMeasureId: id,
             timeDimensionId: id,
             window: modelWindowSchema,
@@ -261,6 +277,7 @@ export const semanticModelDefinitionSchema: z.ZodType<SemanticModelDefinition> =
             name: z.string().min(1).max(100),
             kind: z.literal("period_offset"),
             requiredDimensions: z.array(id).max(10).optional(),
+            format: fieldFormatSchema.optional(),
             baseMeasureId: id,
             timeDimensionId: id,
             offset: modelOffsetSchema,
@@ -454,6 +471,13 @@ export const modelMeasureCellSchema = z.object({
   unit: z.string().optional(),
   currency: z.string().optional(),
   status: z.enum(["ok", "missing", "partial"]),
+  /**
+   * How a widget shows the cell (#959, ADR 0032 §8): the widget's override,
+   * else the measure's or its field's format. Dashboard data and screens
+   * only; clients that do not know it read `unit` and `currency`, which the
+   * server fills where it can (a fixed currency, percent points, a count).
+   */
+  format: fieldFormatSchema.optional(),
   /** Period-offset measures: the inclusive civil-date interval that was compared. */
   comparedTo: z.object({ from: z.iso.date(), to: z.iso.date() }).optional(),
 });

@@ -422,8 +422,9 @@ Workspace editors can use the data API under `/v1/workspaces/:id/data`:
 - `formula` parses readable expressions such as `[Revenue] / [Downloads]`
   into stable field references. Arbitrary code and SQL are unavailable.
 - `preparations` stores graph drafts. Select, rename, cast, replace, filter,
-  calculate, deduplicate, append, validated inner/left joins and aggregation
-  are supported. `preview` evaluates without publishing; `publish` validates
+  calculate, deduplicate, append, validated inner/left joins, aggregation
+  and a presentation-only format step (a field's display format, #959) are
+  supported. `preview` evaluates without publishing; `publish` validates
   outputs and records an immutable version.
 - `models` stores shared dimensions, directed relationships, aggregate
   measures, formulas over measures, and rolling and period-offset measures.

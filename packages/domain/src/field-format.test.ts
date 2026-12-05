@@ -31,6 +31,18 @@ describe("effectiveFormat (#959)", () => {
       base: "points",
     });
     expect(effectiveFormat({ unit: "downloads" })).toBeNull();
+    expect(effectiveFormat({ unit: "EUR_minor/count" })).toEqual({
+      kind: "currency",
+    });
+  });
+  it("implies no currency for a ratio or rate of amounts (#1008)", () => {
+    for (const unit of [
+      "currency/currency_minor",
+      "clicks/currency",
+      "JPY_minor/EUR_minor",
+      "currency_minor/count/currency_minor",
+    ])
+      expect(effectiveFormat({ unit, currency: "EUR" })).toBeNull();
     expect(effectiveFormat({})).toBeNull();
     expect(effectiveFormat({ field, unit: "percent", currency: "EUR" })).toBe(
       field,
@@ -91,6 +103,29 @@ describe("formatMeasureCell with a format", () => {
       { value: 0.30000000000000004, type: "number", unit: "percent" },
       { value: "1.234", type: "decimal", currency: "EUR" },
       { value: 150, type: "integer", unit: "currency_minor", currency: "JPY" },
+      // #1008: an inferred format never scales differently from none.
+      {
+        value: 150,
+        type: "integer",
+        unit: "currency_minor/count",
+        currency: "EUR",
+      },
+      { value: 150, type: "integer", unit: "EUR_minor", currency: "EUR" },
+      { value: 150, type: "integer", unit: "EUR_minor" },
+      {
+        value: "0.01",
+        type: "decimal",
+        unit: "currency/currency_minor",
+        currency: "EUR",
+      },
+      { value: 3, type: "integer", unit: "clicks/currency", currency: "EUR" },
+      { value: 2, type: "integer", unit: "JPY_minor/EUR_minor" },
+      {
+        value: "0.5",
+        type: "decimal",
+        unit: "currency_minor/count/currency_minor",
+        currency: "EUR",
+      },
     ];
     for (const cell of cells)
       for (const single of [false, true])

@@ -49,7 +49,9 @@ import { satisfiesRange } from "./semver.js";
 // answers on or names as its own (#987).
 // 0.2.26: the optional manifest field logo, a static SVG the host shows in
 // place of the initials tile (#965).
-export const SDK_VERSION = "0.2.26";
+// 0.2.27: the optional dataset field member format, how widgets show a
+// numeric field (presentation only, ADR 0032 §8, #959).
+export const SDK_VERSION = "0.2.27";
 
 /**
  * Validates a manifest against the contract schema and verifies that its

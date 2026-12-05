@@ -48,6 +48,7 @@ has exactly these members:
 | `currencyField`  | optional; the id of the field holding the ISO 4217 code                                      |
 | `scale`          | optional 0–18; only on `decimal` and `integer` fields                                        |
 | `role`           | optional; `image` (SDK 0.2.17), see below                                                    |
+| `format`         | optional; how widgets show a number (SDK 0.2.27, ADR 0032 §8), see below                     |
 
 Value encodings, as `validValue` in `packages/connector-sdk/src/datasets.ts`
 checks them for every record:
@@ -90,6 +91,17 @@ domain carries it as `DataField.role`. Preparations (`executePreparation` in
 The SDK (`DATASET_FIELD_ROLES`), the domain (`DataFieldRole`) and the API
 contract each name the roles, because packages depend inward only;
 `packages/contracts/src/data-processing.test.ts` tests that they agree.
+
+**The `format` member** (SDK 0.2.27, ADR 0032 §8). `format` says how widgets
+show a numeric field: `number` (optional `decimals` 0–6), `count`, `percent`
+(`base` `ratio` or `points`, optional `decimals`), `currency` (optional ISO
+4217 `currency`, else the field's `currencyField`; optional `decimals`) or
+`duration` (`unit` `ms`, `s`, `min`, `h` or `d`). Only `integer`, `number`
+and `decimal` fields may carry one ("Formats require a numeric field"). Like
+`role` it is presentation only and version compatibility ignores it.
+Preparations keep it as they keep `role`, except that `group` keeps it on
+sum, average, minimum, maximum and last aggregates, makes counts `count`, and
+a presentation-only `format` step sets or clears it.
 
 ### 2. Keys
 

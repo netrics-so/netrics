@@ -15,6 +15,7 @@ import type { StudioEnv } from "@/lib/studio-widgets";
 import {
   liveInteraction,
   measureCellText,
+  totalText,
   MeasureWidgetView,
   type MeasureWidget,
 } from "./measure-widget";
@@ -913,6 +914,337 @@ describe("a total with its split, and freshness per source (#784)", () => {
     expect(html).toContain("|App Store| |412|");
     expect(html).toContain("|Google Play| |223|");
     expect(html).not.toContain("Showing");
+  });
+
+  it("names the currency in the line when a number format hides it (review of #1019)", () => {
+    const money = data({
+      metadata: {
+        modelId: "00000000-0000-4000-8000-000000000002",
+        modelName: "Revenue",
+        measures: [{ id: "downloads", name: "Revenue" }],
+        dimensions: [{ id: "currency", name: "Currency", type: "string" }],
+      },
+      result: {
+        releaseId: null,
+        rows: [
+          ["EUR", "12.5"],
+          ["USD", "3"],
+        ].map(([currency, value]) => ({
+          dimensions: { currency },
+          measures: {
+            downloads: { value, type: "decimal", currency, status: "ok" },
+          },
+        })),
+        totalRows: 2,
+        warnings: [],
+        operations: 1,
+        provenance: [],
+        appliedFilter: null,
+        groupBy: ["currency"],
+        stale: false,
+      },
+      totals: undefined,
+    } as Partial<DashboardWidgetData>);
+    const shown = (formats?: Record<string, FieldFormat>) =>
+      text(
+        renderI18n(
+          <MeasureWidgetView
+            widget={{
+              title: "Revenue",
+              options: {
+                view: "value",
+                limit: 2,
+                ...(formats ? { formats } : {}),
+              },
+              binding: { measureIds: ["downloads"], groupBy: ["currency"] },
+            }}
+            data={money}
+            placement={{ x: 0, y: 0, w: 4, h: 3 }}
+            showHeader
+          />,
+          "en",
+        ),
+      );
+    // The amount names its currency: no label for it.
+    expect(shown()).toContain("|12.50 EUR|");
+    expect(shown()).not.toContain("|EUR| |12.50 EUR|");
+    // A number format hides it: the line names it.
+    const number = shown({ downloads: { kind: "number", decimals: 2 } });
+    expect(number).toContain("|EUR| |12.50|");
+    expect(number).toContain("|USD| |3.00|");
+  });
+
+  it("shows a number it groups by in its dimension's format, the value kept for clicks (review of #1019)", () => {
+    const shares = data({
+      metadata: {
+        modelId: "00000000-0000-4000-8000-000000000002",
+        modelName: "Shares",
+        measures: [{ id: "downloads", name: "Downloads" }],
+        dimensions: [
+          {
+            id: "share",
+            name: "Share",
+            type: "number",
+            format: { kind: "percent", base: "ratio" },
+          },
+        ],
+      },
+      result: {
+        releaseId: null,
+        rows: [0.25, 0.5].map((share, index) => ({
+          dimensions: { share },
+          measures: {
+            downloads: { value: index + 1, type: "integer", status: "ok" },
+          },
+        })),
+        totalRows: 2,
+        warnings: [],
+        operations: 1,
+        provenance: [],
+        appliedFilter: null,
+        groupBy: ["share"],
+        stale: false,
+      },
+      totals: undefined,
+    } as Partial<DashboardWidgetData>);
+    for (const view of ["table", "bar"] as const) {
+      const html = text(
+        renderI18n(
+          <MeasureWidgetView
+            widget={{
+              title: "Shares",
+              options: { view, limit: 2 },
+              binding: { measureIds: ["downloads"], groupBy: ["share"] },
+            }}
+            data={shares}
+          />,
+          "de",
+        ),
+      );
+      expect(html).toContain("|25%|");
+      expect(html).toContain("|50%|");
+      expect(html).not.toContain("|0,25|");
+    }
+  });
+
+  it("reads a grouping value in minor units with its dimension's unit (review of #1019)", () => {
+    const prices = data({
+      metadata: {
+        modelId: "00000000-0000-4000-8000-000000000002",
+        modelName: "Prices",
+        measures: [{ id: "downloads", name: "Sales" }],
+        dimensions: [
+          {
+            id: "price",
+            name: "Price",
+            type: "integer",
+            unit: "EUR_minor",
+            format: { kind: "currency", currency: "EUR" },
+          },
+        ],
+      },
+      result: {
+        releaseId: null,
+        rows: [150, 2500].map((price, index) => ({
+          dimensions: { price },
+          measures: {
+            downloads: { value: index + 1, type: "integer", status: "ok" },
+          },
+        })),
+        totalRows: 2,
+        warnings: [],
+        operations: 1,
+        provenance: [],
+        appliedFilter: null,
+        groupBy: ["price"],
+        stale: false,
+      },
+      totals: undefined,
+    } as Partial<DashboardWidgetData>);
+    const html = text(
+      renderI18n(
+        <MeasureWidgetView
+          widget={{
+            title: "Prices",
+            options: { view: "table", limit: 2 },
+            binding: { measureIds: ["downloads"], groupBy: ["price"] },
+          }}
+          data={prices}
+        />,
+        "en",
+      ),
+    );
+    expect(html).toContain("|1.50 EUR|");
+    expect(html).toContain("|25.00 EUR|");
+    expect(html).not.toContain("150.00");
+  });
+
+  it("adds the currency a number format hides when no group names it (review of #1019)", () => {
+    const regions = data({
+      metadata: {
+        modelId: "00000000-0000-4000-8000-000000000002",
+        modelName: "Revenue",
+        measures: [{ id: "downloads", name: "Revenue" }],
+        dimensions: [{ id: "region", name: "Region", type: "string" }],
+      },
+      result: {
+        releaseId: null,
+        rows: [
+          ["north", "EUR", "12.5"],
+          ["north", "USD", "3"],
+        ].map(([region, currency, value]) => ({
+          dimensions: { region },
+          measures: {
+            downloads: { value, type: "decimal", currency, status: "ok" },
+          },
+        })),
+        totalRows: 2,
+        warnings: [],
+        operations: 1,
+        provenance: [],
+        appliedFilter: null,
+        groupBy: ["region"],
+        stale: false,
+      },
+      totals: undefined,
+    } as Partial<DashboardWidgetData>);
+    const html = text(
+      renderI18n(
+        <MeasureWidgetView
+          widget={{
+            title: "Revenue",
+            options: {
+              view: "value",
+              limit: 2,
+              formats: { downloads: { kind: "number", decimals: 2 } },
+            },
+            binding: { measureIds: ["downloads"], groupBy: ["region"] },
+          }}
+          data={regions}
+          placement={{ x: 0, y: 0, w: 4, h: 3 }}
+          showHeader
+        />,
+        "en",
+      ),
+    );
+    expect(html).toContain("|north · EUR| |12.50|");
+    expect(html).toContain("|north · USD| |3.00|");
+  });
+
+  it("reads a grouping value in currency_minor with its row's currency (review of #1019)", () => {
+    const prices = data({
+      metadata: {
+        modelId: "00000000-0000-4000-8000-000000000002",
+        modelName: "Prices",
+        measures: [{ id: "downloads", name: "Sales" }],
+        dimensions: [
+          {
+            id: "price",
+            name: "Price",
+            type: "integer",
+            unit: "currency_minor",
+            currencyDimensionId: "currency",
+            format: { kind: "currency" },
+          },
+          { id: "currency", name: "Currency", type: "string" },
+        ],
+      },
+      result: {
+        releaseId: null,
+        rows: [
+          [150, "EUR"],
+          [1500, "JPY"],
+        ].map(([price, currency], index) => ({
+          dimensions: { price, currency },
+          measures: {
+            downloads: { value: index + 1, type: "integer", status: "ok" },
+          },
+        })),
+        totalRows: 2,
+        warnings: [],
+        operations: 1,
+        provenance: [],
+        appliedFilter: null,
+        groupBy: ["price", "currency"],
+        stale: false,
+      },
+      totals: undefined,
+    } as Partial<DashboardWidgetData>);
+    const html = text(
+      renderI18n(
+        <MeasureWidgetView
+          widget={{
+            title: "Prices",
+            options: { view: "table", limit: 2 },
+            binding: {
+              measureIds: ["downloads"],
+              groupBy: ["price", "currency"],
+            },
+          }}
+          data={prices}
+        />,
+        "en",
+      ),
+    );
+    expect(html).toContain("|1.50 EUR|");
+    expect(html).toContain("|1,500 JPY|");
+  });
+
+  it("names each total's currency in a headline of several, under a number format (review of #1019)", () => {
+    const money = data({
+      metadata: {
+        modelId: "00000000-0000-4000-8000-000000000002",
+        modelName: "Revenue",
+        measures: [{ id: "downloads", name: "Revenue" }],
+        dimensions: [{ id: "region", name: "Region", type: "string" }],
+      },
+      result: {
+        releaseId: null,
+        rows: [
+          ["north", "EUR", "12.5"],
+          ["south", "USD", "3"],
+        ].map(([region, currency, value]) => ({
+          dimensions: { region },
+          measures: {
+            downloads: { value, type: "decimal", currency, status: "ok" },
+          },
+        })),
+        totalRows: 2,
+        warnings: [],
+        operations: 1,
+        provenance: [],
+        appliedFilter: null,
+        groupBy: ["region"],
+        stale: false,
+      },
+      totals: [
+        { value: "12.5", type: "decimal", currency: "EUR", status: "ok" },
+        { value: "3", type: "decimal", currency: "USD", status: "ok" },
+      ],
+    } as Partial<DashboardWidgetData>);
+    const html = text(
+      renderI18n(
+        <MeasureWidgetView
+          widget={{
+            title: "Revenue",
+            options: {
+              view: "value",
+              limit: 2,
+              formats: { downloads: { kind: "number", decimals: 2 } },
+            },
+            binding: { measureIds: ["downloads"], groupBy: ["region"] },
+          }}
+          data={money}
+          placement={{ x: 0, y: 0, w: 6, h: 4 }}
+          showHeader
+        />,
+        "en",
+      ),
+    );
+    // Amounts are kept whole with no-break spaces.
+    expect(html).toMatch(/12\.50\u00a0EUR · 3\.00\u00a0USD/);
+    expect(totalText("12.50", "EUR", 1)).toBe("12.50");
+    expect(totalText("12.50 EUR", "EUR", 2)).toBe("12.50 EUR");
   });
 
   it("shows the stores alone where a total makes no sense", () => {

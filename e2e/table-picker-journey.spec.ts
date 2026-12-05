@@ -296,11 +296,12 @@ test("widgets bind tables directly in the Studio", async ({
   await expect(valueField).toHaveValue("total");
   await expect(teams.locator("tbody tr")).toHaveCount(1);
   await expect(teams).not.toContainText("blue");
+  // Numbers first (#959).
   await expect(valueField.locator("option")).toHaveText([
     t.data.table.rows,
+    "Total",
     "ID",
     "Team",
-    "Total",
   ]);
   // Pinned to version 1: the fields version 1 has, an amount and no total,
   // which stays listed as missing until the widget counts rows instead.
@@ -308,16 +309,16 @@ test("widgets bind tables directly in the Studio", async ({
   await expect(valueField.locator("option")).toHaveText([
     t.data.table.rows,
     fill(t.data.table.missingField, { name: "total" }),
+    "Amount",
     "ID",
     "Team",
-    "Amount",
   ]);
   await valueField.selectOption("");
   await expect(valueField.locator("option")).toHaveText([
     t.data.table.rows,
+    "Amount",
     "ID",
     "Team",
-    "Amount",
   ]);
   // Every team (the widget fits two of them).
   await expect(teams).toContainText("blue");
@@ -460,9 +461,9 @@ test("widgets bind tables directly in the Studio", async ({
   // The output is listed nowhere now, but version 1 has it: its fields.
   await expect(valueField.locator("option")).toHaveText([
     t.data.table.rows,
+    "Amount",
     "ID",
     "Team",
-    "Amount",
   ]);
   await expect(valueField).toHaveValue("");
   // Only versions with the output; following the latest is no option.

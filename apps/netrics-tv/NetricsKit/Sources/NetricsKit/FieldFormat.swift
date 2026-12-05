@@ -47,22 +47,31 @@ public enum FieldFormat: Codable, Sendable, Equatable {
         }
     }
 
+    /// Decimals set in code, within 0…maxDecimals as the decoder and
+    /// `fieldFormatSchema` accept them (#1008).
+    static func clamped(_ decimals: Int?) -> Int? { decimals.map { min(maxDecimals, max(0, $0)) } }
+
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: Key.self)
         switch self {
         case .number(let decimals):
             try c.encode("number", forKey: .kind)
-            try c.encodeIfPresent(decimals, forKey: .decimals)
+            try c.encodeIfPresent(Self.clamped(decimals), forKey: .decimals)
         case .count:
             try c.encode("count", forKey: .kind)
         case .percent(let base, let decimals):
             try c.encode("percent", forKey: .kind)
             try c.encode(base, forKey: .base)
-            try c.encodeIfPresent(decimals, forKey: .decimals)
+            try c.encodeIfPresent(Self.clamped(decimals), forKey: .decimals)
         case .currency(let code, let decimals):
+            // A code that is no ISO 4217 code would not decode again.
+            if let code, code.wholeMatch(of: /[A-Z]{3}/) == nil {
+                throw EncodingError.invalidValue(
+                    code, EncodingError.Context(codingPath: c.codingPath, debugDescription: "No ISO 4217 code"))
+            }
             try c.encode("currency", forKey: .kind)
             try c.encodeIfPresent(code, forKey: .currency)
-            try c.encodeIfPresent(decimals, forKey: .decimals)
+            try c.encodeIfPresent(Self.clamped(decimals), forKey: .decimals)
         case .duration(let unit):
             try c.encode("duration", forKey: .kind)
             try c.encode(unit, forKey: .unit)
@@ -79,8 +88,10 @@ public enum FieldFormat: Codable, Sendable, Equatable {
         unit: String? = nil, currency: String? = nil
     ) -> FieldFormat? {
         if let explicit = override ?? measure ?? field { return explicit }
-        if let currency, !currency.isEmpty { return .currency() }
-        if unit == "percent" { return .percent(base: .points) }
+        // An implied format never scales differently from none (#1008): a
+        // rate or a ratio of amounts implies none.
+        if case .money(_?, _, _) = MeasureCell.unitReading(unit, currency: currency) { return .currency() }
+        if unit == "percent", (currency ?? "").isEmpty { return .percent(base: .points) }
         return nil
     }
 
@@ -90,12 +101,11 @@ public enum FieldFormat: Codable, Sendable, Equatable {
         switch self {
         case .percent(.points, nil): return cell.unit == "percent" && (cell.currency ?? "").isEmpty
         case .currency(let code, nil):
-            guard let currency = cell.currency, !currency.isEmpty else { return false }
-            // Only plain "currency_minor" is shifted without a format: not
-            // "EUR_minor" or "EUR_minor/count", and money per money is no money.
-            let amount = MeasureCell.unitAmount(cell.unit, currency: currency)
-            if amount.perAmount || (amount.minor != nil && cell.unit != "currency_minor") { return false }
-            return code == nil || code == currency
+            // An amount's own currency: both paths scale amounts alike (#1006).
+            guard case .money(let own?, _, _) = MeasureCell.unitReading(cell.unit, currency: cell.currency) else {
+                return false
+            }
+            return code == nil || code == own
         default: return false
         }
     }
@@ -106,25 +116,87 @@ extension MeasureCell {
     static let numericTypes: Set<String> = ["integer", "number", "decimal"]
 
     /**
-     * The money in a unit (unitAmount on the web): the currency whose minor
-     * units the value is in ("currency_minor": the cell's, "EUR_minor": EUR),
-     * also as the numerator of an amount per unit ("EUR_minor/count"). An
-     * amount per amount ("EUR_minor/EUR_minor") is a plain number.
+     * How a cell's unit and currency read (unitReading on the web, #1006,
+     * #1008); `shift` is the power of ten to major units ("EUR_minor": -2).
+     * - `money`: an amount, also per anything else ("EUR_minor/count"),
+     *   shown with its code; `currency` nil: not known, a minor amount stays
+     *   unscaled.
+     * - `ratio`: an amount per an amount of the same currency, a plain number.
+     * - `rate`: a unit per amount ("clicks/EUR_minor") or an amount per an
+     *   amount of another currency ("JPY_minor/EUR_minor"): `words`/`per`.
+     * - `plain`: anything else with its words; a unit of several operators
+     *   ("a/b/c", "a*b") is ambiguous, never scaled and names no currency.
      */
-    static func unitAmount(_ unit: String?, currency: String?) -> (minor: String?, perAmount: Bool, shift: Int) {
-        let parts = (unit ?? "").split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-        let base = parts.first ?? ""
-        let own = currency.flatMap { $0.isEmpty ? nil : $0 }
-        let isAmount = { (part: String) in part.hasPrefix("currency") || MetricFormat.currency(of: part) != nil }
-        if parts.count > 1, isAmount(parts[1]) {
-            // A unit per amount ("clicks/currency") is no money.
-            guard isAmount(base) else { return (nil, false, 0) }
-            // Major units ("currency") of the cell's currency are 10^exponent minor ones.
-            let scale = { (part: String) in part == "currency" ? own.map { MetricFormat.exponent(of: $0) } ?? 0 : 0 }
-            return (nil, true, scale(base) - scale(parts[1]))
+    enum UnitReading: Equatable {
+        case plain
+        case money(currency: String?, shift: Int, minor: Bool)
+        case ratio(shift: Int)
+        case rate(shift: Int, words: String, per: String)
+    }
+
+    static func unitReading(_ unit: String?, currency: String?) -> UnitReading {
+        let known = currency.flatMap { $0.wholeMatch(of: /[A-Z]{3}/) != nil ? $0 : nil }
+        typealias Money = (currency: String?, shift: Int?, minor: Bool)
+        func money(_ part: String) -> Money? {
+            if part == "currency" { return (known, 0, false) }
+            if part == "currency_minor" { return (known, known.map { -MetricFormat.exponent(of: $0) }, true) }
+            if let code = MetricFormat.currency(of: part) { return (code, -MetricFormat.exponent(of: code), true) }
+            return nil
         }
-        if base == "currency_minor" { return (own, false, 0) }
-        return (MetricFormat.currency(of: base), false, 0)
+        func amount(_ part: Money) -> UnitReading {
+            .money(currency: part.currency, shift: part.shift ?? 0, minor: part.minor && part.shift != nil)
+        }
+        // An amount whose currency comes from its field (`currencyField`).
+        let byCurrency: UnitReading = known.map { .money(currency: $0, shift: 0, minor: false) } ?? .plain
+        guard let unit, !unit.isEmpty else { return byCurrency }
+        let parts = unit.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        if unit.contains("*") || parts.count > 2 { return .plain }
+        let top = parts[0]
+        let above = money(top)
+        guard parts.count == 2, let below = money(parts[1]) else { return above.map(amount) ?? byCurrency }
+        guard let above else {
+            guard let shift = below.shift else { return .plain }
+            return .rate(shift: -shift, words: top, per: below.currency ?? parts[1])
+        }
+        guard let a = above.shift, let b = below.shift, let ca = above.currency, let cb = below.currency else {
+            return top == parts[1] ? .ratio(shift: 0) : .plain
+        }
+        if ca != cb { return .rate(shift: a - b, words: ca, per: cb) }
+        return .ratio(shift: a - b)
+    }
+
+    /// What follows a number for its unit, a currency code aside.
+    static func readingSuffix(_ reading: UnitReading, unit: String?, language: ScreenLanguage) -> String {
+        switch reading {
+        case .rate(_, let words, let per): return " \(DataFormat.unitWords(words, language: language))/\(per)"
+        case .plain:
+            // An ambiguous unit over amounts names no money it cannot scale.
+            let parts = (unit ?? "").split(whereSeparator: { $0 == "/" || $0 == "*" }).map(String.init)
+            if parts.contains(where: { $0.hasPrefix("currency") || MetricFormat.currency(of: $0) != nil }) {
+                return ""
+            }
+            return DataFormat.unitSuffix(unit, language: language)
+        default: return ""
+        }
+    }
+
+    /// Whether the reading shifts a value's digits.
+    static func shifts(_ reading: UnitReading) -> Bool {
+        switch reading {
+        case .plain, .money(_, 0, false): return false
+        default: return true
+        }
+    }
+
+    /// A plain decimal in major units, on its digits, trailing zeros dropped.
+    static func readingDigits(_ text: String, _ reading: UnitReading) -> String {
+        guard shifts(reading) else { return text }
+        let places: Int
+        switch reading {
+        case .money(_, let shift, _), .ratio(let shift), .rate(let shift, _, _): places = shift
+        case .plain: places = 0
+        }
+        return normalizedDecimal(places >= 0 ? shiftDecimal(text, places: places) : majorAmount(text, exponent: -places))
     }
 
     /// A change's sign, taken from the number as shown (signedNumber on the
@@ -162,33 +234,27 @@ extension MeasureCell {
             guard text.wholeMatch(of: /-?[0-9]+(\.[0-9]+)?/) != nil else { return (text, "", false) }
             raw = Self.shiftDecimal(text, places: 0)
         }
-        // The amount's currency: the cell's, a single-currency unit's
-        // ("EUR_minor"), else a fixed one.
+        // The amount's currency: a single-currency unit's ("EUR_minor"), the
+        // cell's, else a fixed one; a ratio or rate of amounts has none.
         var fixed: String? = nil
         if case .currency(let code, _) = format { fixed = code }
         let own = currency.flatMap { $0.isEmpty ? nil : $0 }
-        let amount = Self.unitAmount(unit, currency: own ?? fixed)
-        // An amount per amount has no currency.
-        let code = amount.perAmount ? nil : [own, amount.minor, fixed].compactMap { $0 }.first { !$0.isEmpty }
-        // Minor units in major ones, on the digits: only the display rounds.
-        // An amount per amount in the same scale above and below.
-        if let minor = amount.minor {
-            raw = Self.normalizedDecimal(Self.majorAmount(raw, exponent: MetricFormat.exponent(of: minor)))
-        } else if amount.shift > 0 {
-            raw = Self.normalizedDecimal(Self.shiftDecimal(raw, places: amount.shift))
-        } else if amount.shift < 0 {
-            raw = Self.normalizedDecimal(Self.majorAmount(raw, exponent: -amount.shift))
-        }
+        let reading = Self.unitReading(unit, currency: own ?? fixed)
+        var code: String? = nil
+        if case .money(let money, _, _) = reading { code = money ?? fixed }
+        // Minor units in major ones, and both sides of a ratio or rate in
+        // major units, on the digits: only the display rounds.
+        raw = Self.readingDigits(raw, reading)
         let loose = unit.flatMap { DataFormat.unitFractionDigits[$0] } ?? (single ? DataFormat.valueFractionDigits : nil)
         /// Within 0…maxDecimals, as the web clamps them.
-        func clamped(_ decimals: Int?) -> Int? { decimals.map { min(FieldFormat.maxDecimals, max(0, $0)) } }
+        func clamped(_ decimals: Int?) -> Int? { FieldFormat.clamped(decimals) }
         switch format {
         case .number(let decimals):
             // Money and money per money name no unit words ("EUR_minor/count");
-            // other units keep theirs ("clicks/currency").
+            // rates and other units keep theirs ("clicks/EUR").
             return (
                 Self.roundedText(raw, fixed: clamped(decimals), loose: loose, language: language),
-                amount.minor != nil || amount.perAmount ? "" : DataFormat.unitSuffix(unit, language: language), true
+                Self.readingSuffix(reading, unit: unit, language: language), true
             )
         case .count:
             return (Self.roundedText(raw, fixed: 0, loose: nil, language: language), "", true)
@@ -196,8 +262,11 @@ extension MeasureCell {
             let points = base == .ratio ? Self.shiftDecimal(raw, places: 2) : raw
             return (Self.roundedText(points, fixed: clamped(decimals), loose: loose, language: language), "%", true)
         case .currency(_, let decimals):
+            // A ratio is a bare number; a rate keeps its words.
             guard let code else {
-                return (Self.roundedText(raw, fixed: clamped(decimals), loose: loose, language: language), "", true)
+                var suffix = ""
+                if case .rate = reading { suffix = Self.readingSuffix(reading, unit: unit, language: language) }
+                return (Self.roundedText(raw, fixed: clamped(decimals), loose: loose, language: language), suffix, true)
             }
             // Money keeps its minor digits unless decimals are fixed.
             let text =

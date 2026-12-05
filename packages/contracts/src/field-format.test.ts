@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
 
+import { DATASET_FIELD_FORMAT_MAX_DECIMALS } from "@netrics/connector-sdk";
+import {
+  DURATION_UNITS,
+  FIELD_FORMAT_KINDS,
+  FIELD_FORMAT_MAX_DECIMALS,
+  PERCENT_BASES,
+} from "@netrics/domain";
+
 import { fieldFormatSchema } from "./field-format.js";
 
 describe("fieldFormatSchema (#959)", () => {
@@ -29,5 +37,23 @@ describe("fieldFormatSchema (#959)", () => {
     { kind: "date" },
   ])("refuses %j", (format) => {
     expect(fieldFormatSchema.safeParse(format).success).toBe(false);
+  });
+});
+
+describe("fieldFormatSchema and the domain (#959)", () => {
+  it("allows the domain's decimals, bases and units", () => {
+    expect(DATASET_FIELD_FORMAT_MAX_DECIMALS).toBe(FIELD_FORMAT_MAX_DECIMALS);
+    for (const base of PERCENT_BASES)
+      expect(
+        fieldFormatSchema.safeParse({ kind: "percent", base }).success,
+      ).toBe(true);
+    for (const unit of DURATION_UNITS)
+      expect(
+        fieldFormatSchema.safeParse({ kind: "duration", unit }).success,
+      ).toBe(true);
+    for (const kind of FIELD_FORMAT_KINDS)
+      expect(
+        fieldFormatSchema.options.map((o) => o.shape.kind.value),
+      ).toContain(kind);
   });
 });

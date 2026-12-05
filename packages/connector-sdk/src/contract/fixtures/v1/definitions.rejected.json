@@ -716,5 +716,157 @@
       "grain": "one v1-retention-default row",
       "mode": "upsert"
     }
+  },
+  {
+    "name": "format on a string field",
+    "value": {
+      "key": "v1-rejected",
+      "name": "v1-rejected",
+      "version": 1,
+      "fields": [
+        {
+          "id": "id",
+          "name": "Id",
+          "type": "string",
+          "nullable": false,
+          "classification": "internal"
+        },
+        {
+          "id": "label",
+          "name": "Label",
+          "type": "string",
+          "nullable": true,
+          "classification": "internal",
+          "format": {
+            "kind": "number"
+          }
+        }
+      ],
+      "keyFields": ["id"],
+      "grain": "one v1-rejected row",
+      "mode": "upsert"
+    }
+  },
+  {
+    "name": "format decimals above 6",
+    "value": {
+      "key": "v1-rejected",
+      "name": "v1-rejected",
+      "version": 1,
+      "fields": [
+        {
+          "id": "id",
+          "name": "Id",
+          "type": "string",
+          "nullable": false,
+          "classification": "internal"
+        },
+        {
+          "id": "value",
+          "name": "Value",
+          "type": "decimal",
+          "nullable": true,
+          "classification": "internal",
+          "format": {
+            "kind": "number",
+            "decimals": 7
+          }
+        }
+      ],
+      "keyFields": ["id"],
+      "grain": "one v1-rejected row",
+      "mode": "upsert"
+    }
+  },
+  {
+    "name": "format currency not ISO",
+    "value": {
+      "key": "v1-rejected",
+      "name": "v1-rejected",
+      "version": 1,
+      "fields": [
+        {
+          "id": "id",
+          "name": "Id",
+          "type": "string",
+          "nullable": false,
+          "classification": "internal"
+        },
+        {
+          "id": "value",
+          "name": "Value",
+          "type": "decimal",
+          "nullable": true,
+          "classification": "internal",
+          "format": {
+            "kind": "currency",
+            "currency": "eur"
+          }
+        }
+      ],
+      "keyFields": ["id"],
+      "grain": "one v1-rejected row",
+      "mode": "upsert"
+    }
+  },
+  {
+    "name": "unknown format kind",
+    "value": {
+      "key": "v1-rejected",
+      "name": "v1-rejected",
+      "version": 1,
+      "fields": [
+        {
+          "id": "id",
+          "name": "Id",
+          "type": "string",
+          "nullable": false,
+          "classification": "internal"
+        },
+        {
+          "id": "value",
+          "name": "Value",
+          "type": "decimal",
+          "nullable": true,
+          "classification": "internal",
+          "format": {
+            "kind": "bytes"
+          }
+        }
+      ],
+      "keyFields": ["id"],
+      "grain": "one v1-rejected row",
+      "mode": "upsert"
+    }
+  },
+  {
+    "name": "percent format without base",
+    "value": {
+      "key": "v1-rejected",
+      "name": "v1-rejected",
+      "version": 1,
+      "fields": [
+        {
+          "id": "id",
+          "name": "Id",
+          "type": "string",
+          "nullable": false,
+          "classification": "internal"
+        },
+        {
+          "id": "value",
+          "name": "Value",
+          "type": "decimal",
+          "nullable": true,
+          "classification": "internal",
+          "format": {
+            "kind": "percent"
+          }
+        }
+      ],
+      "keyFields": ["id"],
+      "grain": "one v1-rejected row",
+      "mode": "upsert"
+    }
   }
 ]

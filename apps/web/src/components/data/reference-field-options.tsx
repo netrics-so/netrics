@@ -1,7 +1,8 @@
 "use client";
 import { useId } from "react";
-import type { DataField } from "@netrics/domain";
+import { fieldFits, type DataField } from "@netrics/domain";
 import { useT } from "@/lib/i18n/client";
+import { FormatEditor } from "./format-editor";
 
 /** Unit metadata is authored alongside values; money never relies on its label. */
 export function ReferenceFieldOptions({
@@ -48,7 +49,8 @@ export function ReferenceFieldOptions({
               {fields
                 .filter(
                   (candidate) =>
-                    candidate.id !== field.id && candidate.type === "string",
+                    candidate.id !== field.id &&
+                    fieldFits("currency", candidate),
                 )
                 .map((candidate) => (
                   <option key={candidate.id} value={candidate.id}>
@@ -77,6 +79,14 @@ export function ReferenceFieldOptions({
             />
           </label>
         </>
+      ) : null}
+      {["integer", "number", "decimal"].includes(field.type) ? (
+        <FormatEditor
+          key={field.id}
+          value={field.format}
+          onChange={(format) => onChange({ format: format ?? undefined })}
+          hint={t("fieldFormat.formatHint")}
+        />
       ) : null}
       <label className="check">
         <input

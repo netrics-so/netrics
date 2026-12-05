@@ -46,6 +46,7 @@ import {
   ColumnSelect,
   WindowedMeasureFields,
 } from "./fields";
+import { FormatEditor } from "./format-editor";
 import {
   changeMeasureSiblings,
   isWindowedMeasure,
@@ -57,6 +58,7 @@ import {
   toWindowedMeasure,
   windowBaseCandidates,
   withMeasureScope,
+  measureIsNumeric,
 } from "@/lib/model-measures";
 import {
   ModelPreviewTable,
@@ -436,17 +438,22 @@ export function ModelEditor({
     sources.find((s) => s.id === id)?.fields ?? [];
   // The measures each calculated measure may use, typed by the checker.
   // One probe of the model per definition; each formula's fields derive from it.
-  const formulaFields = useMemo(() => {
+  // The same probe types each measure's result: only numbers take a
+  // format (review of #1019).
+  const { formulaFields, probed } = useMemo(() => {
     const sourceMap = new Map(sources.map((s) => [s.id, s]));
     const probed = probeModelMeasures(definition, sourceMap);
-    return new Map(
-      definition.measures
-        .filter((m) => m.kind === "formula")
-        .map((m) => [
-          m.id,
-          formulaMeasureFields(definition, sourceMap, m.id, probed),
-        ]),
-    );
+    return {
+      probed,
+      formulaFields: new Map(
+        definition.measures
+          .filter((m) => m.kind === "formula")
+          .map((m) => [
+            m.id,
+            formulaMeasureFields(definition, sourceMap, m.id, probed),
+          ]),
+      ),
+    };
   }, [definition, sources]);
   /** `editKey` coalesces consecutive edits of one text field into one undo step. */
   const change = (
@@ -1480,6 +1487,23 @@ export function ModelEditor({
                     </label>
                   ))}
                 </fieldset>
+              ) : null}
+              {/* A format is for numbers: the measure's probed result
+                  type (review of #1019); one stored stays removable. */}
+              {measureIsNumeric(probed, measure.id) || measure.format ? (
+                <FormatEditor
+                  key={measure.id}
+                  value={measure.format}
+                  noneLabel={t("fieldFormat.fromField")}
+                  hint={t("fieldFormat.formatHint")}
+                  onChange={(format) => {
+                    const { format: _format, ...rest } = measure;
+                    changeMeasure(
+                      measure.id,
+                      format ? { ...rest, format } : (rest as ModelMeasure),
+                    );
+                  }}
+                />
               ) : null}
               {measure.kind === "aggregate" ? (
                 <>

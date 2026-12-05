@@ -281,11 +281,18 @@ export function ReferenceEditor({
                         {t("type")}
                         <select
                           value={field.type}
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            const type = e.target.value as DataType;
                             changeField(field.id, {
-                              type: e.target.value as DataType,
-                            })
-                          }
+                              type,
+                              // A format is for numbers only (#959).
+                              ...(["integer", "number", "decimal"].includes(
+                                type,
+                              )
+                                ? {}
+                                : { format: undefined }),
+                            });
+                          }}
                         >
                           {DATA_TYPES.map((type) => (
                             <option

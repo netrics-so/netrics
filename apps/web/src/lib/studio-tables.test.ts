@@ -8,6 +8,7 @@ import { newWidget } from "./studio-new-widget";
 import {
   bindableTables,
   defaultTableValue,
+  defaultTableOp,
   optionsWithoutValue,
   proposeTableMappings,
   tableCatalogModel,
@@ -154,8 +155,14 @@ describe("tables a widget binds (#947)", () => {
       values: [{ op: "sum", fieldId: "amount" }, { op: "count" }],
     });
     expect(model.measures).toEqual([
-      { id: "v1", name: "Amount" },
-      { id: "v2", name: "Orders" },
+      { id: "v1", name: "Amount", type: "number" },
+      // A row count reads as a count (#959).
+      {
+        id: "v2",
+        name: "Orders",
+        type: "integer",
+        format: { kind: "count" },
+      },
     ]);
     expect(model.dimensions.map((dimension) => dimension.id)).toEqual([
       "id",
@@ -370,6 +377,42 @@ describe("re-authoring a table binding (ADR 0032 §3)", () => {
     expect(patch.binding.fieldTypes).toEqual({ amount: "number" });
     // The label of the field no longer shown goes with it.
     expect(patch.options.labels).toEqual({ v1: "Total" });
+  });
+
+  it("starts a percent column with its average, by its unit too (review of #1019)", () => {
+    expect(defaultTableOp({ type: "decimal", unit: "percent" })).toBe("avg");
+    expect(
+      defaultTableOp({
+        type: "number",
+        format: { kind: "percent", base: "ratio" },
+      }),
+    ).toBe("avg");
+    expect(defaultTableOp({ type: "decimal", unit: "EUR_minor" })).toBe("sum");
+  });
+
+  it("moves a value's own format along when a value is removed (#959)", () => {
+    expect(
+      optionsWithoutValue(
+        {
+          view: "table",
+          limit: 20,
+          formats: {
+            v1: { kind: "count" },
+            v2: { kind: "percent", base: "ratio" },
+            v3: { kind: "currency", currency: "EUR" },
+          },
+        },
+        1,
+        3,
+      ),
+    ).toEqual({
+      view: "table",
+      limit: 20,
+      formats: {
+        v1: { kind: "count" },
+        v2: { kind: "currency", currency: "EUR" },
+      },
+    });
   });
 
   it("moves labels and order along when a value is removed", () => {

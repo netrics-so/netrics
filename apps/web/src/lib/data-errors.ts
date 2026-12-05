@@ -10,6 +10,7 @@ export function dataErrorCodeKey(code: string) {
     /^model_group_grain_(invalid|not_grouped|not_temporal)$/.test(code)
   )
     return "grainInvalid";
+  if (code === "preparation_format_type_invalid") return "formatType";
   if (code === "dashboard_interaction_grain_unsupported")
     return "interactionGrain";
   if (/measure_scope_required|measure_grain_invalid/.test(code)) return "scope";

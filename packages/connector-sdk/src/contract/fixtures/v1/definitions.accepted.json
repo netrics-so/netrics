@@ -410,5 +410,99 @@
       "grain": "one v1-composite-key row",
       "mode": "upsert"
     }
+  },
+  {
+    "name": "field-formats",
+    "value": {
+      "key": "v1-field-formats",
+      "name": "v1-field-formats",
+      "version": 1,
+      "fields": [
+        {
+          "id": "id",
+          "name": "Id",
+          "type": "string",
+          "nullable": false,
+          "classification": "internal"
+        },
+        {
+          "id": "currency",
+          "name": "Currency",
+          "type": "string",
+          "nullable": false,
+          "classification": "internal"
+        },
+        {
+          "id": "price",
+          "name": "Price",
+          "type": "decimal",
+          "nullable": true,
+          "classification": "internal",
+          "currencyField": "currency",
+          "format": {
+            "kind": "currency",
+            "decimals": 2
+          }
+        },
+        {
+          "id": "share",
+          "name": "Share",
+          "type": "number",
+          "nullable": true,
+          "classification": "internal",
+          "format": {
+            "kind": "percent",
+            "base": "ratio",
+            "decimals": 1
+          }
+        },
+        {
+          "id": "orders",
+          "name": "Orders",
+          "type": "integer",
+          "nullable": true,
+          "classification": "internal",
+          "format": {
+            "kind": "count"
+          }
+        },
+        {
+          "id": "latency",
+          "name": "Latency",
+          "type": "integer",
+          "nullable": true,
+          "classification": "internal",
+          "format": {
+            "kind": "duration",
+            "unit": "ms"
+          }
+        },
+        {
+          "id": "rating",
+          "name": "Rating",
+          "type": "decimal",
+          "nullable": true,
+          "classification": "internal",
+          "format": {
+            "kind": "number",
+            "decimals": 2
+          }
+        },
+        {
+          "id": "fee",
+          "name": "Fee",
+          "type": "decimal",
+          "nullable": true,
+          "classification": "internal",
+          "format": {
+            "kind": "currency",
+            "currency": "EUR"
+          }
+        }
+      ],
+      "keyFields": ["id"],
+      "grain": "one v1-field-formats row",
+      "mode": "upsert"
+    }
   }
 ]
