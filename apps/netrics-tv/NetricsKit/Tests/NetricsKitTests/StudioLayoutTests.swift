@@ -27,9 +27,11 @@ enum StudioVectors {
         root[key] as! [[String: Any]]
     }
 
-    /** Cases a pending slice adds (the rows widget, #948 R2): none until the vectors carry them. */
-    static func pendingCases(_ key: String) -> [[String: Any]] {
-        (root[key] as? [[String: Any]]) ?? []
+    /** Cases that must be there and not empty: a missing key fails, never passes silently. */
+    static func requiredCases(_ key: String) -> [[String: Any]] {
+        let cases = root[key] as? [[String: Any]]
+        #expect(cases?.isEmpty == false, "studio-layout.json has no \(key) cases")
+        return cases ?? []
     }
 }
 
@@ -77,13 +79,9 @@ private func weight(_ any: Any?) -> StudioFontWeight {
 
     @Test func minimumWidgetSizes() {
         let sizes = StudioVectors.root["minimumWidgetSizes"] as! [String: [String: Any]]
-        // The rows widget (#948) joins the vectors with the domain's layout
-        // function (R2); until then its size is checked on its own.
-        let pending: Set<StudioWidgetType> = sizes["rows"] == nil ? [.rows] : []
-        #expect(sizes.count == StudioWidgetType.allCases.count - pending.count)
-        #expect(Set(sizes.keys) == Set(StudioWidgetType.allCases.filter { !pending.contains($0) }.map(\.rawValue)))
-        #expect(StudioLayout.minimumSize(.rows) == (4, 3))
-        for type in StudioWidgetType.allCases where !pending.contains(type) {
+        #expect(sizes.count == StudioWidgetType.allCases.count)
+        #expect(Set(sizes.keys) == Set(StudioWidgetType.allCases.map(\.rawValue)))
+        for type in StudioWidgetType.allCases {
             let expected = sizes[type.rawValue]!
             #expect(StudioLayout.minimumSize(type).w == int(expected["w"]))
             #expect(StudioLayout.minimumSize(type).h == int(expected["h"]))
@@ -350,10 +348,10 @@ private func weight(_ any: Any?) -> StudioFontWeight {
         }
     }
 
-    /// The rows widget's layout (#948): run once the vectors carry it (R2
-    /// adds `rowsLayouts` and the rest with `pnpm vectors:studio`).
+    /// The rows widget's layout (#948): every rows key of the vectors is
+    /// required and not empty.
     @Test func rowsLayouts() {
-        for c in StudioVectors.pendingCases("rowsLayouts") {
+        for c in StudioVectors.requiredCases("rowsLayouts") {
             let layout = StudioLayout.rowsWidgetLayout(
                 label: c["label"] as! String, width: double(c["width"]), height: double(c["height"]),
                 fontScale: double(c["fontScale"]), footer: (c["footer"] as! [Any]).map { $0 as? String })
@@ -363,17 +361,30 @@ private func weight(_ any: Any?) -> StudioFontWeight {
             #expect(close(layout.fixedHeight, double(expected["fixedHeight"])), "\(c)")
             #expect(layout.rowCapacity == int(expected["rowCapacity"]), "\(c)")
         }
-        for c in StudioVectors.pendingCases("rowsRowsShown") {
+        for c in StudioVectors.requiredCases("rowsRowsShown") {
             let fit = StudioLayout.rowsWidgetRowsShown(
                 label: c["label"] as! String, width: double(c["width"]), height: double(c["height"]),
                 fontScale: double(c["fontScale"]), rows: int(c["rows"]), total: int(c["total"]),
                 footer: (c["footer"] as! [Any]).map { $0 as? String }, pixel: double(c["pixel"]),
                 font: StudioLayout.MeasureFont(rawValue: c["font"] as! String)!,
-                rowsLine: { "Showing \($0) of \($1) rows." })
+                rowsLine: { "\($0) of \($1) rows" })
             #expect(fit.shown == int(c["shown"]), "\(c)")
             #expect(fit.rowsLine == c["rowsLine"] as? String, "\(c)")
         }
-        for c in StudioVectors.pendingCases("rowsColumnWidths") {
+        for c in StudioVectors.requiredCases("rowsDistinctShown") {
+            let fit = StudioLayout.rowsWidgetDistinctShown(
+                label: c["label"] as! String, width: double(c["width"]), height: double(c["height"]),
+                fontScale: double(c["fontScale"]), rows: int(c["rows"]), total: int(c["total"]),
+                // The generator's note (rowsVectors): each case's `note` is
+                // the result's flag, which overwrites the input's text.
+                footer: (c["footer"] as! [Any]).map { $0 as? String }, note: "Unterschiedliche Kombinationen",
+                pixel: double(c["pixel"]), font: StudioLayout.MeasureFont(rawValue: c["font"] as! String)!,
+                rowsLine: { "\($0) von \($1) Kombinationen" })
+            #expect(fit.shown == int(c["shown"]), "\(c)")
+            #expect(fit.rowsLine == c["rowsLine"] as? String, "\(c)")
+            #expect(fit.note == bool(c["note"]), "\(c)")
+        }
+        for c in StudioVectors.requiredCases("rowsColumnWidths") {
             let columns = (c["columns"] as! [[String: Any]]).map {
                 StudioLayout.RowsLayoutColumn(
                     head: $0["head"] as! String, numeric: bool($0["numeric"]), cells: $0["cells"] as? [String])
@@ -385,7 +396,7 @@ private func weight(_ any: Any?) -> StudioFontWeight {
             #expect(widths.count == expected.count, "\(c)")
             for (width, value) in zip(widths, expected) { #expect(close(width, value), "\(c)") }
         }
-        for c in StudioVectors.pendingCases("rowsNumeric") {
+        for c in StudioVectors.requiredCases("rowsNumeric") {
             #expect(StudioLayout.rowsColumnNumeric(c["type"] as! String) == bool(c["numeric"]), "\(c)")
         }
     }

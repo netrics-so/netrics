@@ -404,35 +404,28 @@ extension RowsWidgetData {
                 StudioLayout.RowsLayoutColumn(
                     head: column.name, numeric: numeric(column), cells: texts.map { $0[index] })
             }, fontScale: fontScale, pixel: pixel, font: .tv, points: points)
-        func shown(_ footer: [String?]) -> (shown: Int, rowsLine: String?) {
-            StudioLayout.rowsWidgetRowsShown(
+        // Distinct combinations always say so (rowsWidgetDistinctShown): the
+        // note while every row fits with it, else the count line, also
+        // where only the note's room cut a row; never both.
+        func shown(_ footer: [String?]) -> (shown: Int, rowsLine: String?, note: Bool) {
+            if distinct {
+                return StudioLayout.rowsWidgetDistinctShown(
+                    label: label, width: box.width, height: box.height, fontScale: fontScale, rows: rows.count,
+                    total: totalRows, footer: footer, note: note, pixel: pixel, font: .tv, points: points,
+                    rowsLine: line)
+            }
+            let fit = StudioLayout.rowsWidgetRowsShown(
                 label: label, width: box.width, height: box.height, fontScale: fontScale, rows: rows.count,
                 total: totalRows, footer: footer, pixel: pixel, font: .tv, points: points, rowsLine: line)
+            return (fit.shown, fit.rowsLine, false)
         }
-        var lines = footer(false)
-        var fit = shown(lines)
+        var fit = shown(footer(false))
         // Notices that leave no row: one line for them on the tile.
         let summarize = summary != nil && fit.shown == 0
-        if summarize {
-            lines = footer(true)
-            fit = shown(lines)
-        }
-        var distinctLine: String? = nil
-        if distinct && fit.rowsLine == nil {
-            let noted = shown([note] + lines)
-            if noted.rowsLine == nil {
-                fit = noted
-                distinctLine = note
-            } else {
-                // The note would push a row out: the count line alone says
-                // it, never both lines ("2 of 3 combinations").
-                let count = min(rows.count, layout(lines + [line(rows.count, totalRows)]).rowCapacity)
-                fit = (count, line(count, totalRows))
-            }
-        }
+        if summarize { fit = shown(footer(true)) }
         return StudioLayout.RowsTableFit(
-            shown: fit.shown, rowsLine: fit.rowsLine, columnWidths: widths, cells: texts, distinctLine: distinctLine,
-            sourceSummary: summarize ? summary : nil)
+            shown: fit.shown, rowsLine: fit.rowsLine, columnWidths: widths, cells: texts,
+            distinctLine: fit.note ? note : nil, sourceSummary: summarize ? summary : nil)
     }
 }
 
