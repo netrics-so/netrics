@@ -22,7 +22,6 @@ import {
   type StateWidgetBinding,
   type TableMeasureWidgetBinding,
 } from "@netrics/domain";
-import { fieldFormatSchema } from "./field-format.js";
 import { CUSTOM_API_IMAGE_NEWEST_MAX } from "./images.js";
 import { fieldFormatSchema } from "./field-format.js";
 import {

@@ -177,7 +177,7 @@ the filter bar has a table variant.
 - Storage: `dashboard_widgets_model_valid` allows a measure widget without
   `model_id` when its binding names a table.
 - Live screens (ADR 0031) are woken by the triggers that already exist on
-  data generations and preparations, and (migration 0105, #959) by a new
+  data generations and preparations, and (migration 0106, #959) by a new
   schema version of a dataset or a renamed one (`data_schema_versions`,
   `data_datasets`), so a changed field format reaches screens at once.
 
