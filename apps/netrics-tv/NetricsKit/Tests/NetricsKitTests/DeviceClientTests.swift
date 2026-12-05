@@ -271,7 +271,12 @@ import Testing
         }
         await h.start()
         await h.advance(0)
-        h.store.saveCredentials(credentialsFor("other", clock: h.clock))
+        // Another client of this pairing rotated it: a conditional write
+        // over the stored pair, so the line continues (#1025).
+        let rotated = h.store.replaceCredentials(
+            ifCurrent: "refresh-old", of: PairingIdentity(server: testServer.baseURL, deviceId: nil),
+            with: credentialsFor("other", clock: h.clock))
+        #expect(rotated)
 
         await h.advance(4 * 60)
         #expect(h.api.callsTo("POST /v1/device/token").isEmpty)

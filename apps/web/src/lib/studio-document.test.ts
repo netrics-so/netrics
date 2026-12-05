@@ -802,4 +802,292 @@ describe("rows widgets in the Studio (review of #1021)", () => {
     ]);
     expect(undone.draft.slides[0]!.widgets[0]!.type).toBe("metric");
   });
+
+  // Follow-ups of #1021 (#1022).
+  const team = (mappings: object[] = []) => ({
+    id: "team",
+    name: "Team",
+    type: "string" as const,
+    mode: "values" as const,
+    mappings: mappings as { table: string; fieldId: string }[],
+    defaultValue: null,
+  });
+  const withTeam = (widgets: DashboardWidget[] = [metric]) =>
+    initialStudioState(
+      dashboard({
+        settings: { ...dashboard().settings, dataFilters: [team()] },
+        slides: [{ ...dashboard().slides[0]!, widgets }],
+      }),
+      "en",
+    );
+  const proposed = [
+    { filterId: "team", mapping: { table: TABLE, fieldId: "team" } },
+  ];
+  const { id: _id, x: _x, y: _y, w: _w, h: _h, ...newRows } = rows();
+
+  it("adds a new widget's proposed mappings with it, in the same step", () => {
+    const added = run(withTeam(), {
+      type: "addWidget",
+      widget: newRows as never,
+      addMappings: proposed,
+    });
+    expect(added.draft.slides[0]!.widgets).toHaveLength(2);
+    expect(added.draft.settings.dataFilters).toEqual([
+      team([{ table: TABLE, fieldId: "team" }]),
+    ]);
+    const undone = run(added, { type: "undo" });
+    expect(undone.draft.settings.dataFilters).toEqual([team()]);
+    expect(undone.draft.slides[0]!.widgets).toHaveLength(1);
+    // Dropped at a free spot: the same.
+    const dropped = run(withTeam(), {
+      type: "addWidgetAt",
+      widget: newRows as never,
+      placement: { x: 4, y: 0, w: 6, h: 4 },
+      addMappings: proposed,
+    });
+    expect(dropped.draft.settings.dataFilters).toEqual([
+      team([{ table: TABLE, fieldId: "team" }]),
+    ]);
+  });
+
+  it("adds no proposed mappings when the new widget is refused", () => {
+    // The spot it was dropped on is taken by now.
+    const taken = run(withTeam(), {
+      type: "addWidgetAt",
+      widget: newRows as never,
+      placement: { x: 0, y: 0, w: 6, h: 4 },
+      addMappings: proposed,
+    });
+    expect(taken.draft.slides[0]!.widgets).toHaveLength(1);
+    expect(taken.draft.settings.dataFilters).toEqual([team()]);
+    // The slide is full by now.
+    const full = run(withTeam([{ ...metric, w: 12, h: 8 }]), {
+      type: "addWidget",
+      widget: newRows as never,
+      addMappings: proposed,
+    });
+    expect(full.draft.slides[0]!.widgets).toHaveLength(1);
+    expect(full.draft.settings.dataFilters).toEqual([team()]);
+  });
+
+  it("adds fields confirmed after a refused save to the binding as it is now", () => {
+    const state = initialStudioState(
+      dashboard({
+        slides: [
+          {
+            ...dashboard().slides[0]!,
+            widgets: [
+              {
+                ...rows(),
+                binding: {
+                  ...(rows() as Extract<DashboardWidget, { type: "rows" }>)
+                    .binding,
+                  columns: [{ id: "name" }, { id: "email" }],
+                  personalFields: ["name"],
+                },
+              } as DashboardWidget,
+            ],
+          },
+        ],
+      }),
+      "en",
+    );
+    const refused = {
+      source: { table: { ref: TABLE } },
+      columns: ["name", "email"],
+    };
+    const confirmed = run(state, {
+      type: "confirmPersonalFields",
+      widgetId: ID(82),
+      fields: ["email"],
+      refused,
+    });
+    expect(confirmed.draft.slides[0]!.widgets[0]).toMatchObject({
+      binding: {
+        columns: [{ id: "name" }, { id: "email" }],
+        personalFields: ["name", "email"],
+      },
+    });
+    // Not a rows widget (any more): nothing changes.
+    const other = run(withTeam(), {
+      type: "confirmPersonalFields",
+      widgetId: metric.id,
+      fields: ["email"],
+      refused,
+    });
+    expect(other.draft.slides[0]!.widgets[0]).toEqual(metric);
+    expect(other.past).toEqual([]);
+  });
+
+  it("drops a confirmation once the widget shows another source or columns", () => {
+    const OTHER = ID(84);
+    const onTable = (ref: string, columns: string[]) =>
+      ({
+        ...rows(),
+        binding: {
+          ...(rows() as Extract<DashboardWidget, { type: "rows" }>).binding,
+          source: { table: { ref } },
+          columns: columns.map((id) => ({ id })),
+        },
+      }) as DashboardWidget;
+    // The widget was on another table; the save sent it on TABLE with the
+    // email, and was refused for TABLE's email.
+    const before = initialStudioState(
+      dashboard({
+        slides: [
+          {
+            ...dashboard().slides[0]!,
+            widgets: [onTable(OTHER, ["name", "email"])],
+          },
+        ],
+      }),
+      "en",
+    );
+    const sent = run(before, {
+      type: "updateWidget",
+      widgetId: ID(82),
+      patch: {
+        binding: (
+          onTable(TABLE, ["name", "email"]) as never as {
+            binding: never;
+          }
+        ).binding,
+      },
+    });
+    const refused = {
+      source: { table: { ref: TABLE } },
+      columns: ["name", "email"],
+    };
+    // Undo during the request: back on the other table.
+    const undone = run(sent, { type: "undo" });
+    const confirmed = run(undone, {
+      type: "confirmPersonalFields",
+      widgetId: ID(82),
+      fields: ["email"],
+      refused,
+    });
+    expect(confirmed.draft).toBe(undone.draft);
+    expect(confirmed.draft.slides[0]!.widgets[0]).not.toHaveProperty(
+      "binding.personalFields",
+    );
+    // Another version of the same table, or other columns: the same.
+    for (const binding of [
+      { source: { table: { ref: TABLE, version: 2 } } },
+      { columns: [{ id: "email" }] },
+    ]) {
+      const moved = run(sent, {
+        type: "updateWidget",
+        widgetId: ID(82),
+        patch: {
+          binding: {
+            ...(
+              sent.draft.slides[0]!.widgets[0] as never as {
+                binding: object;
+              }
+            ).binding,
+            ...binding,
+          } as never,
+        },
+      });
+      expect(
+        run(moved, {
+          type: "confirmPersonalFields",
+          widgetId: ID(82),
+          fields: ["email"],
+          refused,
+        }).draft,
+      ).toBe(moved.draft);
+    }
+  });
+
+  it("ignores edits and undo while a save runs, then follows the server's copy", () => {
+    // A new rows widget and a rename; the save starts.
+    const added = run(
+      withTeam(),
+      { type: "addWidget", widget: newRows as never },
+      { type: "rename", name: "Teams" },
+    );
+    const temp = added.draft.slides[0]!.widgets[1]!.id;
+    const saving = run(added, { type: "freeze", frozen: true });
+    // During the PUT: an undo and a late edit change nothing.
+    const during = run(
+      saving,
+      { type: "undo" },
+      {
+        type: "updateWidget",
+        widgetId: temp,
+        patch: { title: "Late" },
+      },
+      { type: "rename", name: "Other" },
+    );
+    expect(during.draft).toBe(saving.draft);
+    expect(during.past).toBe(saving.past);
+    // The server gave the widget its id and recorded its field types.
+    const stored = {
+      ...(rows() as Extract<DashboardWidget, { type: "rows" }>),
+      ...saving.draft.slides[0]!.widgets[1]!,
+      id: ID(500),
+      binding: {
+        ...(
+          saving.draft.slides[0]!.widgets[1] as Extract<
+            DashboardWidget,
+            { type: "rows" }
+          >
+        ).binding,
+        fieldTypes: { name: "string" as const },
+      },
+    } as DashboardWidget;
+    const response = dashboard({
+      name: "Teams",
+      version: 4,
+      settings: saving.draft.settings,
+      slides: [{ ...dashboard().slides[0]!, widgets: [metric, stored] }],
+    });
+    const saved = run(
+      during,
+      { type: "saved", dashboard: response },
+      { type: "freeze", frozen: false },
+    );
+    expect(saved.version).toBe(4);
+    expect(saved.draft).toEqual(saved.saved);
+    expect(isDirty(saved)).toBe(false);
+    expect(saved.draft.slides[0]!.widgets[1]).toMatchObject({
+      id: ID(500),
+      binding: { fieldTypes: { name: "string" } },
+    });
+    expect(saved.selectedWidgetId).toBe(ID(500));
+    // Then edits go on.
+    expect(run(saved, { type: "rename", name: "Other" }).draft.name).toBe(
+      "Other",
+    );
+  });
+
+  it("keeps the draft as sent while a save makes another format primary", () => {
+    const state = run(withTeam(), { type: "rename", name: "Sales board" });
+    const frozen = run(state, { type: "freeze", frozen: true });
+    // Edits, undo and redo wait; selection does not.
+    const tried = run(
+      frozen,
+      { type: "rename", name: "Other" },
+      { type: "undo" },
+      { type: "deleteWidget", widgetId: metric.id },
+      { type: "selectWidget", widgetId: metric.id },
+    );
+    expect(tried.draft).toBe(frozen.draft);
+    expect(tried.selectedWidgetId).toBe(metric.id);
+    // The re-based copy replaces the draft; then edits go on.
+    const saved = run(
+      tried,
+      {
+        type: "saved",
+        dashboard: dashboard({ name: "Sales board", primaryFormat: "4x3" }),
+      },
+      { type: "freeze", frozen: false },
+    );
+    expect(saved.draft.primaryFormat).toBe("4x3");
+    expect(isDirty(saved)).toBe(false);
+    expect(run(saved, { type: "rename", name: "Other" }).draft.name).toBe(
+      "Other",
+    );
+  });
 });
