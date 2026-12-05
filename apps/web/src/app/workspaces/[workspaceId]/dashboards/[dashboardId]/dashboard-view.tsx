@@ -111,6 +111,8 @@ export function DashboardView({
   const env: StudioEnv = useMemo(
     () => ({
       workspaceId,
+      // Saved widgets are read by id, as saved (#1015).
+      dashboardId: dashboard.id,
       dataFilters: dashboard.settings.dataFilters ?? [],
       filterValues,
       onFilterValue: (filterId, value) =>
@@ -127,6 +129,7 @@ export function DashboardView({
     }),
     [
       workspaceId,
+      dashboard.id,
       timeZone,
       theme.tokens.fontScale,
       dashboard.settings.showHeader,

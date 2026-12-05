@@ -41,10 +41,15 @@ import type {
   ConnectorRegistry,
   ExecuteOptions,
 } from "@netrics/connector-runtime";
-import type { Database } from "@netrics/database";
+import { withWorkspace, type Database } from "@netrics/database";
 import { can, type DataPolicy } from "@netrics/domain";
 
 import type { AuthService } from "../auth/index.js";
+import {
+  findSavedWidget,
+  SAVED_WIDGET_INVALID,
+  savedReviewRequest,
+} from "../dashboards/saved-widget.js";
 import { createConnectionRetentionService } from "../connections/retention.js";
 import {
   createConnectionService,
@@ -82,6 +87,10 @@ export interface ConnectionRouteDeps {
 }
 
 const connectionParamsSchema = z.object({ connectionId: z.uuid() });
+const savedWidgetParamsSchema = z.object({
+  dashboardId: z.uuid(),
+  widgetId: z.uuid(),
+});
 const signedKeyProviderParamsSchema = z.object({
   provider: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
 });
@@ -971,10 +980,12 @@ export function registerConnectionRoutes(
         },
       );
 
-      // The latest-review widget's data for the Studio and the signed-in
-      // TV mode (ADR 0019 §12): one review, the newest matching and not
-      // hidden, with its id for "Hide this review". Like a metric query it
-      // needs connections:view; there is no list or export of reviews.
+      // The latest-review widget's data for the Studio's unsaved widgets
+      // (ADR 0019 §12): one review, the newest matching and not hidden,
+      // with its id for "Hide this review". Like a metric query it reads
+      // any app's reviews, so it needs data:explore (#1015); dashboards
+      // read saved widgets through dashboards/:id/widgets/:widgetId/review.
+      // There is no list or export of reviews.
       scope.post(
         "/workspaces/:workspaceId/connections/:connectionId/reviews/latest",
         {
@@ -991,7 +1002,7 @@ export function registerConnectionRoutes(
           if (!access) {
             return;
           }
-          if (!can(access.role, "connections:view")) {
+          if (!can(access.role, "data:explore")) {
             return sendError(reply, 403, "forbidden");
           }
           const params = connectionParamsSchema.safeParse(request.params);
@@ -1006,6 +1017,69 @@ export function registerConnectionRoutes(
             access,
             params.data.connectionId,
             body,
+          );
+          if (!result.ok) {
+            return sendError(reply, result.status, result.error);
+          }
+          return latestReviewResponseSchema.parse(result.value);
+        },
+      );
+
+      // A saved latest-review widget's review, as the dashboard shows it
+      // (#1015): its stored app and options on its slide's scope. Every
+      // role that reads dashboards (the page and the signed-in TV mode).
+      scope.get(
+        "/workspaces/:workspaceId/dashboards/:dashboardId/widgets/:widgetId/review",
+        {
+          schema: routeSchema({
+            summary:
+              "The newest review a saved latest-review widget shows, within the dashboard's scope",
+            tags: ["dashboards"],
+            response: latestReviewResponseSchema,
+            errors: [400, 403, 404],
+          }),
+        },
+        async (request, reply) => {
+          const access = await resolveAccess(deps.db, request, reply);
+          if (!access) {
+            return;
+          }
+          if (!can(access.role, "data:query")) {
+            return sendError(reply, 403, "forbidden");
+          }
+          const params = savedWidgetParamsSchema.safeParse(request.params);
+          if (!params.success) {
+            return sendError(reply, 404, "dashboard_widget_not_found");
+          }
+          reply.header("cache-control", "no-store");
+          const found = await withWorkspace(
+            deps.db,
+            { workspaceId: access.workspaceId, userId: access.callerId },
+            (tx) =>
+              findSavedWidget(
+                tx,
+                access.workspaceId,
+                params.data.dashboardId,
+                params.data.widgetId,
+                "review",
+                { policy: deps.dataPolicy },
+              ),
+          );
+          if (!found.ok) {
+            return sendError(reply, found.status, found.error);
+          }
+          const saved = savedReviewRequest(found.widget);
+          if (!found.widget.connectionId || !saved) {
+            return sendError(
+              reply,
+              SAVED_WIDGET_INVALID.status,
+              SAVED_WIDGET_INVALID.error,
+            );
+          }
+          const result = await connections.latestReview(
+            access,
+            found.widget.connectionId,
+            saved,
           );
           if (!result.ok) {
             return sendError(reply, result.status, result.error);
@@ -1066,7 +1140,9 @@ export function registerConnectionRoutes(
           if (!access) {
             return;
           }
-          if (!can(access.role, "connections:view")) {
+          // Any metric's raw values: outside a saved dashboard, so not for
+          // viewers (#1015, ADR 0022).
+          if (!can(access.role, "data:explore")) {
             return sendError(reply, 403, "forbidden");
           }
           const params = connectionParamsSchema.safeParse(request.params);

@@ -265,6 +265,14 @@ export interface StudioEnv {
   ) => void;
   workspaceId: string;
   /**
+   * The saved dashboard the widgets are on (the dashboard page and the
+   * signed-in TV mode, #1015): connection, compare and review widgets read
+   * their numbers through it by widget id, as saved and on their slide's
+   * scope, which is all a viewer may read. Absent in the Studio, whose
+   * unsaved widgets send their own queries (editors only).
+   */
+  dashboardId?: string;
+  /**
    * Who reads the widgets: "viewer" on wall screens (signed-in TV mode,
    * #681), where nobody can act on editor instructions, as on the kiosk
    * (#649). The dashboard and Studio default to "editor".

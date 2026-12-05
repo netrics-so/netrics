@@ -78,6 +78,8 @@ export function TvDashboard({
   const env: StudioEnv = useMemo(
     () => ({
       workspaceId,
+      // Saved widgets are read by id, as saved (#1015).
+      dashboardId: dashboard.id,
       audience: "viewer",
       dataFilters: dashboard.settings.dataFilters ?? [],
       timeZone,
@@ -94,6 +96,7 @@ export function TvDashboard({
     }),
     [
       workspaceId,
+      dashboard.id,
       timeZone,
       theme.tokens.fontScale,
       settings.showHeader,

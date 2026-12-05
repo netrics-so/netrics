@@ -394,7 +394,7 @@ describe("a project on preparations and models", () => {
       ).statusCode,
     ).toBe(200);
     const query = () =>
-      call("POST", `/data/models/${model.id}/query`, viewer, {
+      call("POST", `/data/models/${model.id}/query`, editor, {
         measureIds: ["total"],
         groupBy: [],
       });

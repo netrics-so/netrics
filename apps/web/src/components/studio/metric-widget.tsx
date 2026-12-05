@@ -409,7 +409,13 @@ export function useLiveMetric(
   widget: Extract<DataWidget, { type: "metric" }>,
   env: StudioEnv,
 ): MetricReadingProps {
-  const { data, error, loading } = useMetricData(env.workspaceId, widget);
+  const { data, error, loading } = useMetricData(
+    env.workspaceId,
+    widget,
+    undefined,
+    true,
+    env.dashboardId,
+  );
   const locale = useLocale();
   const metric = env.metrics.get(metricKeyOf(widget));
   const connection = env.connections[widget.connectionId];

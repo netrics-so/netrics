@@ -102,7 +102,25 @@ export const loadProductApps = (workspaceId: string, modelIds: string[]) =>
     { modelIds },
   );
 
-/** Compare widgets bound to published measures (#507), saved or not. */
+/**
+ * A saved compare widget bound to published measures (#1015): what the
+ * dashboard page and the signed-in TV mode read, for every role.
+ */
+export const readSavedCompareMeasure = (
+  workspaceId: string,
+  dashboardId: string,
+  widgetId: string,
+) =>
+  browserSend(
+    compareMeasureReadingsResponseSchema,
+    "GET",
+    `/v1/workspaces/${workspaceId}/dashboards/${dashboardId}/widgets/${widgetId}/compare`,
+  );
+
+/**
+ * Compare widgets bound to published measures (#507), saved or not: the
+ * Studio's (`data:preview`, #1015).
+ */
 export const readCompareMeasures = (
   workspaceId: string,
   widgets: Array<{

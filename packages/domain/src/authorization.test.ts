@@ -34,6 +34,7 @@ const ALL_ACTIONS: WorkspaceAction[] = [
   "data:edit",
   "data:publish",
   "data:query",
+  "data:explore",
   "data:delete",
 ];
 
@@ -65,6 +66,7 @@ const EXPECTED: Record<WorkspaceRole, Record<WorkspaceAction, boolean>> = {
     "data:edit": true,
     "data:publish": true,
     "data:query": true,
+    "data:explore": true,
     "data:delete": true,
   },
   admin: {
@@ -94,6 +96,7 @@ const EXPECTED: Record<WorkspaceRole, Record<WorkspaceAction, boolean>> = {
     "data:edit": true,
     "data:publish": true,
     "data:query": true,
+    "data:explore": true,
     "data:delete": true,
   },
   editor: {
@@ -123,6 +126,7 @@ const EXPECTED: Record<WorkspaceRole, Record<WorkspaceAction, boolean>> = {
     "data:edit": true,
     "data:publish": true,
     "data:query": true,
+    "data:explore": true,
     "data:delete": false,
   },
   viewer: {
@@ -152,6 +156,8 @@ const EXPECTED: Record<WorkspaceRole, Record<WorkspaceAction, boolean>> = {
     "data:edit": false,
     "data:publish": false,
     "data:query": true,
+    // Viewers read saved dashboards only (#1015).
+    "data:explore": false,
     "data:delete": false,
   },
 };

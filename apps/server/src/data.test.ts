@@ -27,7 +27,11 @@ import { addMemberViaInvitation } from "./test-helpers.js";
 
 let app: FastifyInstance, db: Database;
 let appConfig: ReturnType<typeof loadConfig>;
-let owner: string, editor: string, viewer: string, stranger: string;
+let owner: string,
+  editor: string,
+  analyst: string,
+  viewer: string,
+  stranger: string;
 let workspaceId: string, datasetId: string, modelId: string;
 const base = () => `/v1/workspaces/${workspaceId}/data`;
 const call = (
@@ -76,6 +80,7 @@ beforeAll(async () => {
   owner = await signup("data-owner@example.com");
   editor = await signup("data-editor@example.com");
   viewer = await signup("data-viewer@example.com");
+  analyst = await signup("data-analyst@example.com");
   stranger = await signup("data-stranger@example.com");
   const created = await app.inject({
     method: "POST",
@@ -87,6 +92,7 @@ beforeAll(async () => {
   for (const [email, role] of [
     ["data-editor@example.com", "editor"],
     ["data-viewer@example.com", "viewer"],
+    ["data-analyst@example.com", "editor"],
   ] as const)
     expect(
       (await addMemberViaInvitation(app, db, owner, workspaceId, email, role))
@@ -272,7 +278,7 @@ describe("data API authorization and contract", () => {
     modelId = modelResponseSchema.parse(model.json()).model.id;
     expect(
       (
-        await call("POST", `/models/${modelId}/query`, viewer, {
+        await call("POST", `/models/${modelId}/query`, analyst, {
           measureIds: ["total"],
           groupBy: [],
         })
@@ -529,8 +535,8 @@ describe("data API authorization and contract", () => {
       { error: "data_source_not_published", nodeId: "input" },
     ]);
   });
-  it("lets viewers query published results while keeping drafts, previews and formulas restricted", async () => {
-    const response = await call("POST", `/models/${modelId}/query`, viewer, {
+  it("lets editors query published results; viewers read saved dashboards only", async () => {
+    const response = await call("POST", `/models/${modelId}/query`, analyst, {
       measureIds: ["total"],
       groupBy: [],
     });
@@ -539,6 +545,12 @@ describe("data API authorization and contract", () => {
       modelQueryResponseSchema.parse(response.json()).rows[0]?.measures.total,
     ).toMatchObject({ value: "12.5", type: "decimal", status: "ok" });
     for (const [method, path, payload] of [
+      // Any published measure outside a saved dashboard (#1015).
+      [
+        "POST",
+        `/models/${modelId}/query`,
+        { measureIds: ["total"], groupBy: [] },
+      ],
       ["GET", "/models", undefined],
       ["GET", `/models/${modelId}`, undefined],
       [
@@ -955,7 +967,7 @@ describe("data API authorization and contract", () => {
       querySnapshotCount: 3,
       queryPageSessionsPerCaller: 1,
     });
-    const firstResponse = await call("POST", `/models/${id}/query`, viewer, {
+    const firstResponse = await call("POST", `/models/${id}/query`, analyst, {
       ...input,
       pinPages: true,
     });
@@ -966,7 +978,7 @@ describe("data API authorization and contract", () => {
       method: "POST",
       url: "/api/auth/sign-in/email",
       payload: {
-        email: "data-viewer@example.com",
+        email: "data-analyst@example.com",
         password: "password-12345",
       },
     });
@@ -1005,7 +1017,7 @@ describe("data API authorization and contract", () => {
       (
         await call("POST", `/models/${id}/query`, editor, {
           ...continuation,
-          callerId: "data-viewer@example.com",
+          callerId: "data-analyst@example.com",
         })
       ).statusCode,
     ).toBe(400);
@@ -1036,7 +1048,7 @@ describe("data API authorization and contract", () => {
     });
     expect(
       (
-        await call("POST", `/models/${id}/query`, viewer, {
+        await call("POST", `/models/${id}/query`, analyst, {
           ...continuation,
           filter: { kind: "literal", type: "boolean", value: true },
         })
@@ -1066,8 +1078,8 @@ describe("data API authorization and contract", () => {
             db,
             owner,
             workspaceId,
-            "data-viewer@example.com",
-            "viewer",
+            "data-analyst@example.com",
+            "editor",
           )
         ).statusCode,
       ).toBe(200);
@@ -1133,7 +1145,8 @@ describe("data API authorization and contract", () => {
       ).statusCode,
     ).toBe(200);
     const query = { measureIds: ["total"], groupBy: [] };
-    const read = () => call("POST", `/models/${model.id}/query`, viewer, query);
+    const read = () =>
+      call("POST", `/models/${model.id}/query`, analyst, query);
     const original = modelQueryResponseSchema.parse((await read()).json());
     expect(original.rows[0]!.measures.total!.value).toBe("5");
     const restored = await call("POST", `/models/${model.id}/restore`, editor, {
@@ -1338,7 +1351,7 @@ describe("data API authorization and contract", () => {
         ).statusCode,
       ).toBe(409);
     }
-    const live = await call("POST", `/models/${model.id}/query`, viewer, {
+    const live = await call("POST", `/models/${model.id}/query`, analyst, {
       measureIds: ["total"],
       groupBy: [],
     });
@@ -1360,7 +1373,7 @@ describe("data API authorization and contract", () => {
     let expression: unknown = { kind: "literal", type: "boolean", value: true };
     for (let depth = 0; depth < 30; depth++)
       expression = { kind: "call", fn: "not", args: [expression] };
-    const response = await call("POST", `/models/${modelId}/query`, viewer, {
+    const response = await call("POST", `/models/${modelId}/query`, analyst, {
       measureIds: ["total"],
       groupBy: [],
       filter: expression,
@@ -1439,7 +1452,7 @@ describe("published dashboard measure bindings", () => {
     expect(result.statusCode, result.body).toBe(200);
     return result.json().datasetId as string;
   }
-  it("publishes independently aggregated facts and exposes only published metadata to viewers", async () => {
+  it("publishes independently aggregated facts and exposes only published metadata to editors", async () => {
     const products = await source(
       "products",
       [
@@ -1513,7 +1526,12 @@ describe("published dashboard measure bindings", () => {
     });
     expect(created.statusCode, created.body).toBe(200);
     portfolioId = created.json().model.id as string;
-    const before = await dataCall("GET", "/published-models", viewer);
+    // The catalogue is the Studio's: viewers read saved dashboards only
+    // (#1015).
+    expect(
+      (await dataCall("GET", "/published-models", viewer)).statusCode,
+    ).toBe(403);
+    const before = await dataCall("GET", "/published-models", editor);
     expect(
       before
         .json()
@@ -1528,7 +1546,7 @@ describe("published dashboard measure bindings", () => {
         })
       ).statusCode,
     ).toBe(200);
-    const catalog = await dataCall("GET", "/published-models", viewer);
+    const catalog = await dataCall("GET", "/published-models", editor);
     expect(catalog.statusCode, catalog.body).toBe(200);
     expect(
       catalog
@@ -2487,7 +2505,7 @@ describe("rolling and period-offset model measures", () => {
         },
       ],
     });
-    const direct = await call("POST", `/models/${model.id}/query`, viewer, {
+    const direct = await call("POST", `/models/${model.id}/query`, analyst, {
       measureIds: ["units_7d", "units_week_change"],
       groupBy: ["day"],
       filter: range("2026-10-02", "2026-10-05"),

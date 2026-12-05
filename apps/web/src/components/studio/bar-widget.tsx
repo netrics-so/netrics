@@ -215,7 +215,12 @@ export function useLiveBar(
   widget: Extract<DataWidget, { type: "bar" }>,
   env: StudioEnv,
 ): BarReadingProps {
-  const { data, error, loading } = useBreakdownData(env.workspaceId, widget);
+  const { data, error, loading } = useBreakdownData(
+    env.workspaceId,
+    widget,
+    undefined,
+    env.dashboardId,
+  );
   const locale = useLocale();
   const metric = env.metrics.get(metricKeyOf(widget));
   const unit = displayUnit(

@@ -579,8 +579,10 @@ export function registerDataRoutes(
             contracts.modelQueryInputSchema,
           ),
         },
+        // Any published measure under any filter: outside a saved
+        // dashboard's scope, so not for viewers (ADR 0022, #1015).
         (request, reply) =>
-          execute(request, reply, "data:query", async (a) => {
+          execute(request, reply, "data:explore", async (a) => {
             const model = id(request, reply),
               body = parseBody(contracts.modelQueryInputSchema, request, reply);
             if (!model || !body) return;

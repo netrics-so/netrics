@@ -5,6 +5,7 @@ import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { type Locale } from "./support/labels.ts";
 import { startWorkspace } from "./support/session.ts";
+import { becomeViewer } from "./support/viewer.ts";
 
 // "Latest observations" on the connection page (#623): values of 0 (days
 // without signups, reviews or downloads) are not listed, and the card says so.
@@ -66,4 +67,34 @@ test("latest observations leave out values of 0", async ({
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("2026-01-05");
   await expect(rows.first()).toContainText("42");
+});
+
+// Raw observations are any metric's values (#1015, #1018 review): a viewer
+// sees the connection, but no observations and no request for them (the
+// page would fail on the API's 403).
+test("a viewer sees the connection without its observations", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = detail(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  const connectionId = await seedConnection(workspaceId);
+  await becomeViewer(workspaceId);
+
+  const raw = await page.request.get(
+    `/v1/workspaces/${workspaceId}/connections/${connectionId}/observations`,
+  );
+  expect(raw.status()).toBe(403);
+
+  await page.goto(`/workspaces/${workspaceId}/connections/${connectionId}`);
+  await expect(
+    page.getByRole("heading", { name: "Demo site", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: t.latestObservations }),
+  ).toHaveCount(0);
+  await expect(page.getByText(t.zeroObservationsHidden)).toHaveCount(0);
+  await expect(page.getByRole("cell", { name: "42", exact: true })).toHaveCount(
+    0,
+  );
 });

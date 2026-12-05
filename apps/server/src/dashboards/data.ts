@@ -241,13 +241,9 @@ export async function publishedModels(
   workspaceId: string,
   /** Narrows to a project (#572); absent: every published model. */
   filter: ProjectFilter = {},
-  /**
-   * With `sources`, each dimension's table and field (#947), for callers
-   * that may preview raw data (`data:preview`); viewers get the catalogue
-   * without them (#1015).
-   */
-  options: { sources?: boolean } = {},
 ) {
+  // The Studio's catalogue (`data:preview`): viewers never read it, they
+  // read saved dashboards only (#1015).
   const rows = await tx
     .select({ id: schema.dataModels.id })
     .from(schema.dataModels)
@@ -265,10 +261,6 @@ export async function publishedModels(
       workspaceId,
       row.id,
     );
-    if (!options.sources) {
-      models.push(metadata);
-      continue;
-    }
     // The table and field each dimension reads, for the Studio's shared
     // filter proposals on table-bound widgets (#947, ADR 0032 §4).
     const sources = new Map(

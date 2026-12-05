@@ -27,8 +27,15 @@ import {
   queryLatestReview,
   queryMetric,
   queryMetricBreakdown,
+  readSavedWidgetBreakdown,
+  readSavedWidgetMetric,
+  readSavedWidgetReview,
+  type SavedWidgetRef,
 } from "@/lib/api";
-import { readCompareMeasures } from "@/lib/dashboard-data-api";
+import {
+  readCompareMeasures,
+  readSavedCompareMeasure,
+} from "@/lib/dashboard-data-api";
 import type { RefreshCycle } from "@/lib/refresh-countdown";
 import type { DataWidget, ReviewWidget } from "@/lib/studio-widgets";
 import { useLocale } from "@/lib/i18n/client";
@@ -188,27 +195,56 @@ export function metricRequest(widget: DataWidget) {
 }
 
 /**
+ * Where a live widget's numbers come from (#1015): with a saved dashboard
+ * (`StudioEnv.dashboardId`, the dashboard page and the signed-in TV mode)
+ * the server reads the stored widget by its id, on its slide's scope, so
+ * viewers read only what the dashboard shows; without one (the Studio's
+ * unsaved widgets) the widget's own query, which needs `data:explore`.
+ */
+function savedRef(
+  dashboardId: string | undefined,
+  widgetId: string,
+): SavedWidgetRef | null {
+  return dashboardId ? { dashboardId, widgetId } : null;
+}
+
+/**
  * A metric or line widget's numbers (value, series, previous series).
  * Disabled (a compare widget bound to measures, #507): no query, no data.
+ * `side`: which of a compare widget's metrics, when read as saved.
  */
 export function useMetricData(
   workspaceId: string,
   widget: DataWidget,
   refreshMs = WIDGET_REFRESH_MS,
   enabled = true,
+  dashboardId?: string,
+  side: "numerator" | "denominator" = "numerator",
 ): WidgetData<MetricQueryResponse> {
   const key = JSON.stringify(metricRequest(widget));
+  const saved = savedRef(dashboardId, widget.id);
+  const savedKey = saved ? JSON.stringify({ ...saved, side }) : null;
   const load = useCallback(
     () =>
-      enabled
-        ? queryMetric(workspaceId, JSON.parse(key))
-        : Promise.resolve(null),
-    [workspaceId, key, enabled],
+      !enabled
+        ? Promise.resolve(null)
+        : savedKey !== null
+          ? readSavedWidgetMetric(
+              workspaceId,
+              JSON.parse(savedKey) as SavedWidgetRef,
+              side,
+            )
+          : queryMetric(workspaceId, JSON.parse(key)),
+    [workspaceId, key, enabled, savedKey, side],
   );
   return usePolled(
     load,
     refreshMs,
-    enabled ? `metric|${workspaceId}|${key}` : undefined,
+    enabled
+      ? savedKey !== null
+        ? `saved-metric|${workspaceId}|${savedKey}|${key}`
+        : `metric|${workspaceId}|${key}`
+      : undefined,
   ) as WidgetData<MetricQueryResponse>;
 }
 
@@ -225,6 +261,8 @@ export function useCompareMeasureData(
     options: { format: CompareFormat };
   },
   refreshMs = WIDGET_REFRESH_MS,
+  /** A saved dashboard's widget, read by its id (#1015). */
+  dashboardId?: string,
 ): WidgetData<CompareMeasureReading> {
   const key = widget.measure
     ? JSON.stringify({
@@ -238,15 +276,18 @@ export function useCompareMeasureData(
     () =>
       key === null
         ? Promise.resolve(null)
-        : readCompareMeasures(workspaceId, [{ id, ...JSON.parse(key) }]).then(
-            (response) => response.widgets[0] ?? null,
-          ),
-    [workspaceId, key, id],
+        : (dashboardId
+            ? readSavedCompareMeasure(workspaceId, dashboardId, id)
+            : readCompareMeasures(workspaceId, [{ id, ...JSON.parse(key) }])
+          ).then((response) => response.widgets[0] ?? null),
+    [workspaceId, key, id, dashboardId],
   );
   return usePolled(
     load,
     refreshMs,
-    key === null ? undefined : `compare-measure|${workspaceId}|${id}|${key}`,
+    key === null
+      ? undefined
+      : `${dashboardId ? `saved-compare|${dashboardId}` : "compare-measure"}|${workspaceId}|${id}|${key}`,
   ) as WidgetData<CompareMeasureReading>;
 }
 
@@ -258,6 +299,8 @@ export function useBreakdownData(
   workspaceId: string,
   widget: Extract<DataWidget, { type: "bar" | "table" }>,
   refreshMs = WIDGET_REFRESH_MS,
+  /** A saved dashboard's widget, read by its id (#1015). */
+  dashboardId?: string,
 ): WidgetData<MetricBreakdownResponse> {
   const key = JSON.stringify({
     ...metricRequest(widget),
@@ -270,11 +313,25 @@ export function useBreakdownData(
       ? { groups: widget.options.groupKeys }
       : {}),
   });
+  const saved = savedRef(dashboardId, widget.id);
+  const savedKey = saved ? JSON.stringify(saved) : null;
   const load = useCallback(
-    () => queryMetricBreakdown(workspaceId, JSON.parse(key)),
-    [workspaceId, key],
+    () =>
+      savedKey !== null
+        ? readSavedWidgetBreakdown(
+            workspaceId,
+            JSON.parse(savedKey) as SavedWidgetRef,
+          )
+        : queryMetricBreakdown(workspaceId, JSON.parse(key)),
+    [workspaceId, key, savedKey],
   );
-  return usePolled(load, refreshMs, `breakdown|${workspaceId}|${key}`);
+  return usePolled(
+    load,
+    refreshMs,
+    savedKey !== null
+      ? `saved-breakdown|${workspaceId}|${savedKey}|${key}`
+      : `breakdown|${workspaceId}|${key}`,
+  );
 }
 
 /**
@@ -337,6 +394,8 @@ export function useLatestReviewData(
   workspaceId: string,
   widget: ReviewWidget,
   refreshMs = WIDGET_REFRESH_MS,
+  /** A saved dashboard's widget, read by its id (#1015). */
+  dashboardId?: string,
 ): WidgetData<LatestReviewResponse> {
   const version = useSyncExternalStore(
     subscribeReviews,
@@ -347,13 +406,17 @@ export function useLatestReviewData(
     connectionId: widget.connectionId,
     request: latestReviewRequest(widget),
     version,
+    saved: savedRef(dashboardId, widget.id),
   });
   const load = useCallback(() => {
-    const { connectionId, request } = JSON.parse(key) as {
+    const { connectionId, request, saved } = JSON.parse(key) as {
       connectionId: string;
       request: LatestReviewRequest;
+      saved: SavedWidgetRef | null;
     };
-    return queryLatestReview(workspaceId, connectionId, request);
+    return saved
+      ? readSavedWidgetReview(workspaceId, saved)
+      : queryLatestReview(workspaceId, connectionId, request);
   }, [workspaceId, key]);
   return usePolled(load, refreshMs, `review|${workspaceId}|${key}`);
 }
