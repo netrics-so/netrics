@@ -126,6 +126,8 @@ export const apiErrorsEn = {
     dashboard_not_found: "This dashboard no longer exists.",
     dashboard_widget_not_found:
       "This widget is no longer on the dashboard. Reload the page.",
+    dashboard_widget_invalid:
+      "This widget's saved settings cannot be read. Ask an editor to remove the widget and add it again.",
     theme_not_found: "That theme no longer exists.",
     goal_not_found: "That goal no longer exists.",
     review_not_found: "That review no longer exists.",

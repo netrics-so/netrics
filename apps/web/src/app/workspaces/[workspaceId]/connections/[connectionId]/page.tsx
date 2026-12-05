@@ -107,6 +107,10 @@ export default async function ConnectionDetailPage({
   }
   const role = membership.role;
   const { connection, syncRuns, history } = detail;
+  // Raw observations are any metric's values (#1015): editors and up.
+  // Viewers see the connection itself, without its data.
+  const canReadData = can(role, "data:explore");
+  const noObservations = Promise.resolve({ observations: [] });
 
   const [
     { connectors },
@@ -117,13 +121,17 @@ export default async function ConnectionDetailPage({
     { projects },
   ] = await Promise.all([
     listConnectors(forwarded),
-    listObservations(forwarded, workspaceId, connectionId, { limit: 100 }),
+    canReadData
+      ? listObservations(forwarded, workspaceId, connectionId, { limit: 100 })
+      : noObservations,
     // The list leaves out values of 0 (#623): days without downloads or
     // reviews would otherwise bury the values that changed.
-    listObservations(forwarded, workspaceId, connectionId, {
-      limit: 100,
-      nonZero: true,
-    }),
+    canReadData
+      ? listObservations(forwarded, workspaceId, connectionId, {
+          limit: 100,
+          nonZero: true,
+        })
+      : noObservations,
     listWorkspaceMetrics(forwarded, workspaceId),
     getConnectionRetention(forwarded, workspaceId, connectionId),
     listProjects(forwarded, workspaceId),
@@ -147,13 +155,17 @@ export default async function ConnectionDetailPage({
       .map((metric) => metric.dimensionNames),
   );
   // Resource names for the freshness entries reported per app (ADR 0025).
-  const resourceNames: Record<string, string> = Object.fromEntries(
-    observations.flatMap((observation) =>
+  // The selection's names first, so viewers (no observations) get them too.
+  const resourceNames: Record<string, string> = Object.fromEntries([
+    ...(detail.resourceSelection ?? []).flatMap((resource) =>
+      resource.name ? [[resource.id, resource.name]] : [],
+    ),
+    ...observations.flatMap((observation) =>
       observation.resourceName && observation.dimensions.resource
         ? [[observation.dimensions.resource, observation.resourceName]]
         : [],
     ),
-  );
+  ]);
   // A custom API connection (#808): its pinned version's login method and
   // secret values for the login panel, and the offered update.
   const customApi = connection.customApi;
@@ -604,12 +616,16 @@ export default async function ConnectionDetailPage({
       {appStore ? (
         <div className="card">
           <h2>{t("appStoreAbout")}</h2>
-          <div className="row">
-            <span className="label">{t("latestReportingDay")}</span>
-            <span className="value">
-              {latestDay ? formatReportingDay(latestDay, locale) : t("noneYet")}
-            </span>
-          </div>
+          {canReadData ? (
+            <div className="row">
+              <span className="label">{t("latestReportingDay")}</span>
+              <span className="value">
+                {latestDay
+                  ? formatReportingDay(latestDay, locale)
+                  : t("noneYet")}
+              </span>
+            </div>
+          ) : null}
           <p className="muted">
             {t("appStoreTiming")}{" "}
             <a
@@ -820,7 +836,7 @@ export default async function ConnectionDetailPage({
           <Link href={`/workspaces/${workspaceId}/data`}>{t("openData")}</Link>
         </div>
       ) : null}
-      {connector?.metricsCount !== 0 && !customApi ? (
+      {connector?.metricsCount !== 0 && !customApi && canReadData ? (
         <div className="card">
           <h2>{t("latestObservations")}</h2>
           {observations.length === 0 ? (

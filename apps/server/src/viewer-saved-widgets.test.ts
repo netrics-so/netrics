@@ -37,7 +37,7 @@ import { addMemberViaInvitation } from "./test-helpers.js";
 
 type InjectResponse = Awaited<ReturnType<FastifyInstance["inject"]>>;
 
-let app: FastifyInstance, db: Database, admin: Sql;
+let app: FastifyInstance, db: Database, admin: Sql, adminUrl: string;
 let owner: string, editor: string, viewer: string, stranger: string;
 let workspaceId: string, otherWorkspaceId: string;
 let modelId: string, connectionId: string;
@@ -224,6 +224,7 @@ async function screenValues(dashboardId: string) {
 
 beforeAll(async () => {
   const test = await createTestDatabase();
+  adminUrl = test.adminUrl;
   const config = loadConfig({
     DATABASE_URL: test.appUrl,
     LOG_LEVEL: "silent",
@@ -268,6 +269,8 @@ beforeAll(async () => {
     insert into metric_definitions (connector_id, key, name, description,
       kind, unit, granularity, dimensions, aggregations)
     values ('snap', 'snap.downloads', 'Downloads', '', 'delta', 'count',
+      'day', '["resource"]', '["sum"]'),
+      ('snap', 'snap.visits', 'Visits', '', 'delta', 'count',
       'day', '["resource"]', '["sum"]')
     on conflict do nothing`;
   const [connection] = await admin`
@@ -281,9 +284,12 @@ beforeAll(async () => {
     const date = new Date(today.getTime() - day * 86_400_000)
       .toISOString()
       .slice(0, 10);
-    for (const [resource, value] of [
-      ["app-a", 10],
-      ["app-b", 1000],
+    // Visits: app A 1 a day, app B 100 a day.
+    for (const [metric, resource, value] of [
+      ["snap.downloads", "app-a", 10],
+      ["snap.downloads", "app-b", 1000],
+      ["snap.visits", "app-a", 1],
+      ["snap.visits", "app-b", 100],
     ] as const)
       await admin`
         insert into observations (workspace_id, connection_id,
@@ -291,7 +297,7 @@ beforeAll(async () => {
         select ${workspaceId}, ${connectionId}, m.id,
                ${admin.json({ resource })}, ${`${date}T00:00:00Z`}::timestamptz,
                ${value}
-        from metric_definitions m where m.key = 'snap.downloads'`;
+        from metric_definitions m where m.key = ${metric}`;
   }
 
   // A model whose rows name the apps, as the App Portfolio's does.
@@ -656,5 +662,157 @@ describe("a widget the dashboard's scope cannot apply", () => {
         ).json(),
       ).value,
     ).toBe(30);
+  });
+
+  it("is not read when the dashboard's filters or the slide's scope do not parse", async () => {
+    const scoped = await save([
+      { scope: only(APP_A()), widgets: [downloads()] },
+    ]);
+    const widgetId = scoped.slides[0]!.widgets[0]!;
+    expect((await saved(scoped.id, widgetId, "metric")).statusCode).toBe(200);
+    // A slide scope that fails validation is no "no scope" (all apps).
+    await admin`
+      update dashboard_slides
+      set scope = ${admin.json({ app: { kind: "bogus", values: [APP_A()] } })}
+      where id = ${scoped.slides[0]!.id}`;
+    expectError(
+      await saved(scoped.id, widgetId, "metric"),
+      400,
+      "dashboard_filter_not_applicable",
+    );
+    // Nor is a malformed filter list "no filters".
+    const filtered = await save([{ widgets: [downloads(allApps)] }]);
+    await admin`
+      update dashboards
+      set data_filters = ${admin.json([{ id: "app", fixedValue: 7 }])}
+      where id = ${filtered.id}`;
+    expectError(
+      await saved(filtered.id, filtered.slides[0]!.widgets[0]!, "metric"),
+      400,
+      "dashboard_filter_not_applicable",
+    );
+  });
+});
+
+describe("a saved widget read while a save changes it (#1018 review)", () => {
+  it("reads the widget and its slide's scope from one snapshot", async () => {
+    // Before: app A's downloads (30). After: app B's visits (300). A mix
+    // would be app A's visits (3) or app B's downloads (3000).
+    const dashboard = await save([
+      { scope: only(APP_A()), widgets: [downloads()] },
+    ]);
+    const slideId = dashboard.slides[0]!.id;
+    const widgetId = dashboard.slides[0]!.widgets[0]!;
+    const locker = createRawSqlClient(adminUrl, {
+      max: 1,
+      onnotice: () => undefined,
+    });
+    try {
+      let locked!: () => void;
+      const isLocked = new Promise<void>((resolve) => (locked = resolve));
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      // A save that holds the widgets table while the read starts, then
+      // changes the widget's metric and its slide's scope together.
+      const saving = locker.begin(async (sql) => {
+        await sql`lock table dashboard_widgets in access exclusive mode`;
+        locked();
+        await released;
+        await sql`
+          update dashboard_slides set scope = ${sql.json(only(APP_B()))}
+          where id = ${slideId}`;
+        await sql`
+          update dashboard_widgets set metric_key = 'snap.visits'
+          where id = ${widgetId}`;
+      });
+      await isLocked;
+      const reading = saved(dashboard.id, widgetId, "metric");
+      // Until the read waits on the widgets table.
+      for (let tries = 0; ; tries += 1) {
+        const [waiting] = await admin`
+          select count(*)::int as n from pg_locks l
+          join pg_class c on c.oid = l.relation
+          where c.relname = 'dashboard_widgets' and not l.granted`;
+        if (waiting!.n > 0) break;
+        if (tries > 200) throw new Error("the read never waited");
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      release();
+      await saving;
+      const response = await reading;
+      expect(response.statusCode, response.body).toBe(200);
+      expect([30, 300]).toContain(
+        metricQueryResponseSchema.parse(response.json()).value,
+      );
+    } finally {
+      await locker.end({ timeout: 5 });
+    }
+  });
+});
+
+describe("routes viewers no longer reach (#1018 review)", () => {
+  it("lists a connection's raw observations to editors only", async () => {
+    const url = `/connections/${connectionId}/observations?limit=5`;
+    expectError(await call("GET", url, viewer), 403, "forbidden");
+    const asEditor = await call("GET", url, editor);
+    expect(asEditor.statusCode, asEditor.body).toBe(200);
+    expect(asEditor.json().observations.length).toBeGreaterThan(0);
+    // The connection itself stays readable for viewers.
+    expect(
+      (await call("GET", `/connections/${connectionId}`, viewer)).statusCode,
+    ).toBe(200);
+  });
+
+  it("resolves any models' products for the Studio only", async () => {
+    const body = { modelIds: [modelId] };
+    expectError(
+      await call("POST", "/dashboards/product-apps", viewer, body),
+      403,
+      "forbidden",
+    );
+    const asEditor = await call(
+      "POST",
+      "/dashboards/product-apps",
+      editor,
+      body,
+    );
+    expect(asEditor.statusCode, asEditor.body).toBe(200);
+  });
+});
+
+describe("a saved widget whose options do not parse (#1018 review)", () => {
+  it("is refused, never read with defaults in their place", async () => {
+    const dashboard = await save([
+      {
+        widgets: [
+          downloads(allApps),
+          share({ ...allApps, x: 4 }),
+          byApp({ ...allApps, x: 8 }),
+        ],
+      },
+    ]);
+    const [metric, compare, bar] = dashboard.slides[0]!.widgets;
+    for (const id of [metric!, compare!])
+      expect((await saved(dashboard.id, id, "metric")).statusCode).toBe(200);
+    await admin`
+      update dashboard_widgets set options = ${admin.json({ showSparkline: "yes" })}
+      where id = ${metric!}`;
+    await admin`
+      update dashboard_widgets set options = ${admin.json({ format: "bogus" })}
+      where id = ${compare!}`;
+    await admin`
+      update dashboard_widgets set options = ${admin.json({ groupBy: 7 })}
+      where id = ${bar!}`;
+    for (const [id, read, query] of [
+      [metric!, "metric", ""],
+      [compare!, "metric", ""],
+      [compare!, "metric", "?side=denominator"],
+      [bar!, "breakdown", ""],
+    ] as const)
+      expectError(
+        await saved(dashboard.id, id, read, viewer, query),
+        400,
+        "dashboard_widget_invalid",
+      );
   });
 });

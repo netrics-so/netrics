@@ -45,6 +45,7 @@ import {
 } from "../dashboards/freshness.js";
 import {
   findSavedWidget,
+  SAVED_WIDGET_INVALID,
   savedBreakdownRequest,
   savedMetricRequest,
 } from "../dashboards/saved-widget.js";
@@ -298,17 +299,18 @@ export function registerMetricRoutes(
                 { now, policy: deps.policy },
               );
               if (!found.ok) return found;
-              const body =
-                found.widget.type === "compare" ||
-                query.data.side === "numerator"
-                  ? savedMetricRequest(found.widget, query.data.side)
-                  : null;
-              if (!body)
+              // Only a compare widget has a denominator.
+              if (
+                found.widget.type !== "compare" &&
+                query.data.side !== "numerator"
+              )
                 return {
                   ok: false as const,
                   status: 404 as const,
                   error: "dashboard_widget_not_found",
                 };
+              const body = savedMetricRequest(found.widget, query.data.side);
+              if (!body) return SAVED_WIDGET_INVALID;
               return readMetric(tx, access, body);
             },
           );
@@ -353,12 +355,7 @@ export function registerMetricRoutes(
               );
               if (!found.ok) return found;
               const body = savedBreakdownRequest(found.widget);
-              if (!body)
-                return {
-                  ok: false as const,
-                  status: 404 as const,
-                  error: "dashboard_widget_not_found",
-                };
+              if (!body) return SAVED_WIDGET_INVALID;
               return readBreakdown(tx, access, body);
             },
           );

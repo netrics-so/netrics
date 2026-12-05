@@ -3,15 +3,20 @@ import {
   compareWidgetOptionsSchema,
   dashboardDataFiltersSchema,
   dashboardFilterExclusionSchema,
+  lineWidgetOptionsSchema,
+  metricWidgetOptionsSchema,
   reviewWidgetOptionsSchema,
+  slideFilterScopeSchema,
   tableWidgetOptionsSchema,
   type LatestReviewRequestParsed,
   type MetricBreakdownRequest,
   type MetricPeriod,
   type MetricQueryRequest,
 } from "@netrics/contracts";
+import { and, eq } from "drizzle-orm";
 import {
-  findDashboard,
+  findDashboardVersion,
+  schema,
   type DashboardWidgetRow,
   type Transaction,
 } from "@netrics/database";
@@ -28,7 +33,6 @@ import {
   dashboardProductApps,
   mappedModelIds,
   slideScopedWidgets,
-  slideScopeOf,
 } from "./data.js";
 
 /**
@@ -56,6 +60,16 @@ const READS: Record<SavedWidgetRead, readonly string[]> = {
   review: ["review"],
 };
 
+/**
+ * A saved widget whose stored query or options do not parse: refused,
+ * never read with defaults in their place (#1018 review).
+ */
+export const SAVED_WIDGET_INVALID = {
+  ok: false,
+  status: 400,
+  error: "dashboard_widget_invalid",
+} as const;
+
 export type SavedWidgetResult =
   | { ok: true; widget: DashboardWidgetRow }
   | { ok: false; status: 400 | 404; error: string };
@@ -68,31 +82,74 @@ export async function findSavedWidget(
   read: SavedWidgetRead,
   inputs: { now?: () => Date; policy?: DataPolicy | undefined } = {},
 ): Promise<SavedWidgetResult> {
-  const dashboard = await findDashboard(tx, workspaceId, dashboardId);
-  if (!dashboard)
-    return { ok: false, status: 404, error: "dashboard_not_found" };
-  const slide = dashboard.slides.find((candidate) =>
-    candidate.widgets.some((widget) => widget.id === widgetId),
-  );
-  const stored = slide?.widgets.find((widget) => widget.id === widgetId);
+  // The widget, its slide's scope and the dashboard's filters in one
+  // statement, so one snapshot: a save committed meanwhile gives the old
+  // or the new widget with its own slide, never a mix (#1018 review). Only
+  // this widget is loaded, on every poll.
+  const [row] = await tx
+    .select({
+      widget: schema.dashboardWidgets,
+      scope: schema.dashboardSlides.scope,
+      dataFilters: schema.dashboards.dataFilters,
+    })
+    .from(schema.dashboardWidgets)
+    .innerJoin(
+      schema.dashboardSlides,
+      and(
+        eq(schema.dashboardSlides.id, schema.dashboardWidgets.slideId),
+        eq(schema.dashboardSlides.workspaceId, workspaceId),
+      ),
+    )
+    .innerJoin(
+      schema.dashboards,
+      and(
+        eq(schema.dashboards.id, schema.dashboardWidgets.dashboardId),
+        eq(schema.dashboards.workspaceId, workspaceId),
+      ),
+    )
+    .where(
+      and(
+        eq(schema.dashboardWidgets.workspaceId, workspaceId),
+        eq(schema.dashboardWidgets.dashboardId, dashboardId),
+        eq(schema.dashboardWidgets.id, widgetId),
+      ),
+    )
+    .limit(1);
+  if (!row)
+    return (await findDashboardVersion(tx, workspaceId, dashboardId)) === null
+      ? { ok: false, status: 404, error: "dashboard_not_found" }
+      : { ok: false, status: 404, error: "dashboard_widget_not_found" };
+  const stored = row.widget;
   // A compare widget is read as measures when it is bound to them (#507),
   // else as its two metrics; never the other way.
-  const bound = stored?.type === "compare" && stored.modelBinding !== null;
+  const bound = stored.type === "compare" && stored.modelBinding !== null;
   if (
-    !slide ||
-    !stored ||
     !READS[read].includes(stored.type) ||
     (stored.type === "compare" && bound !== (read === "compare"))
   )
     return { ok: false, status: 404, error: "dashboard_widget_not_found" };
 
-  const filters =
-    dashboardDataFiltersSchema.safeParse(dashboard.dataFilters ?? []).data ??
-    [];
-  const scope = slideScopeOf(slide);
-  const exclusions =
-    dashboardFilterExclusionSchema.array().safeParse(stored.filterExclusions)
-      .data ?? [];
+  // A restriction that does not parse refuses the read: it is never taken
+  // for no restriction (#1018 review). Absent ones are stored as empty.
+  const notApplicable = {
+    ok: false,
+    status: 400,
+    error: "dashboard_filter_not_applicable",
+  } as const;
+  const parsedFilters = dashboardDataFiltersSchema.safeParse(row.dataFilters);
+  const parsedScope = slideFilterScopeSchema.safeParse(row.scope);
+  const parsedExclusions = dashboardFilterExclusionSchema
+    .array()
+    .safeParse(stored.filterExclusions);
+  if (
+    !parsedFilters.success ||
+    !parsedScope.success ||
+    !parsedExclusions.success
+  )
+    return notApplicable;
+  const filters = parsedFilters.data;
+  const scope = parsedScope.data;
+  const exclusions = parsedExclusions.data;
   const products = scopeProducts([scope]);
   const apps =
     products.size > 0
@@ -122,12 +179,7 @@ export async function findSavedWidget(
         !follows.follows.includes(filterId) &&
         !exclusions.some((exclusion) => exclusion.filterId === filterId),
     );
-  if (refused)
-    return {
-      ok: false,
-      status: 400,
-      error: "dashboard_filter_not_applicable",
-    };
+  if (refused) return notApplicable;
   const [widget] = slideScopedWidgets({ scope, widgets: [stored] }, apps);
   return { ok: true, widget: widget! };
 }
@@ -148,6 +200,11 @@ export function savedMetricRequest(
     ? widget.denominatorAggregation
     : widget.aggregation;
   if (!connectionId || !metricKey || !widget.period) return null;
+  // The widget's own options must parse too, as screens and the page read
+  // them: a widget whose options do not is refused (#1018 review).
+  const optionsSchema = OPTIONS_OF_METRIC_WIDGETS[widget.type];
+  if (optionsSchema && !optionsSchema.safeParse(widget.options).success)
+    return null;
   const dimensions = (
     denominator ? widget.denominatorDimensions : widget.dimensions
   ) as Record<string, string>;
@@ -164,6 +221,15 @@ export function savedMetricRequest(
       : {}),
   } as MetricQueryRequest;
 }
+
+/** The options of the widgets read as one metric (bar and table: below). */
+const OPTIONS_OF_METRIC_WIDGETS: Readonly<
+  Record<string, { safeParse(value: unknown): { success: boolean } }>
+> = {
+  metric: metricWidgetOptionsSchema,
+  line: lineWidgetOptionsSchema,
+  compare: compareWidgetOptionsSchema,
+};
 
 /** A bar or table widget's breakdown, as its options ask for it. */
 export function savedBreakdownRequest(
@@ -200,21 +266,25 @@ export function savedCompareRequest(widget: DashboardWidgetRow): {
 } | null {
   if (!widget.period) return null;
   const options = compareWidgetOptionsSchema.safeParse(widget.options).data;
+  if (!options) return null;
   return {
     id: widget.id,
     period: widget.period as MetricPeriod,
     measure: widget.modelBinding,
-    format: options?.format ?? "percent",
+    format: options.format,
   };
 }
 
-/** A latest-review widget's request: its app, on a scoped slide the slide's. */
+/**
+ * A latest-review widget's request: its app, on a scoped slide the slide's.
+ * Null when its stored options do not parse: the rating filter and "Show
+ * author" are never reset to their defaults (#1018 review).
+ */
 export function savedReviewRequest(
   widget: DashboardWidgetRow,
-): LatestReviewRequestParsed {
-  const options =
-    reviewWidgetOptionsSchema.safeParse(widget.options).data ??
-    reviewWidgetOptionsSchema.parse({});
+): LatestReviewRequestParsed | null {
+  const options = reviewWidgetOptionsSchema.safeParse(widget.options).data;
+  if (!options) return null;
   const resource = (widget.dimensions as Record<string, string>)[
     RESOURCE_DIMENSION
   ];

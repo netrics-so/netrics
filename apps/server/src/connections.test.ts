@@ -546,6 +546,8 @@ describe("connection lifecycle", () => {
   });
 });
 
+// Raw observations are read by editors and up (#1015); viewers get 403
+// (viewer-saved-widgets.test.ts).
 describe("engine run and observations", () => {
   it("serves observations after the backfill ran", async () => {
     await runEngine(world, "connection.backfill", w1Id, connectionId);
@@ -553,7 +555,7 @@ describe("engine run and observations", () => {
     const response = await call(world.app, {
       method: "GET",
       url: `/v1/workspaces/${w1Id}/connections/${connectionId}/observations`,
-      cookie: cookies.viewer,
+      cookie: cookies.editor,
     });
     expect(response.statusCode).toBe(200);
     const { observations } = observationListResponseSchema.parse(
@@ -579,7 +581,7 @@ describe("engine run and observations", () => {
         await call(world.app, {
           method: "GET",
           url: `/v1/workspaces/${w1Id}/connections/${connectionId}/observations?metricKey=demo.signups&limit=5`,
-          cookie: cookies.viewer,
+          cookie: cookies.editor,
         })
       ).json(),
     );
@@ -593,7 +595,7 @@ describe("engine run and observations", () => {
         await call(world.app, {
           method: "GET",
           url: `/v1/workspaces/${w1Id}/connections/${connectionId}/observations?from=2020-01-01T00:00:00Z&to=2020-01-02T00:00:00Z`,
-          cookie: cookies.viewer,
+          cookie: cookies.editor,
         })
       ).json(),
     );
@@ -603,7 +605,7 @@ describe("engine run and observations", () => {
       await call(world.app, {
         method: "GET",
         url: `/v1/workspaces/${w1Id}/connections/${connectionId}/observations?limit=1001`,
-        cookie: cookies.viewer,
+        cookie: cookies.editor,
       }),
       400,
       "invalid_request",
@@ -639,7 +641,7 @@ describe("engine run and observations", () => {
     const url = `/v1/workspaces/${w1Id}/connections/${connectionId}/observations?metricKey=demo.signups&limit=10`;
     const before = observationListResponseSchema.parse(
       (
-        await call(world.app, { method: "GET", url, cookie: cookies.viewer })
+        await call(world.app, { method: "GET", url, cookie: cookies.editor })
       ).json(),
     ).observations;
     expect(before).toHaveLength(10);
@@ -657,7 +659,7 @@ describe("engine run and observations", () => {
           await call(world.app, {
             method: "GET",
             url: url + query,
-            cookie: cookies.viewer,
+            cookie: cookies.editor,
           })
         ).json(),
       ).observations;
@@ -674,7 +676,7 @@ describe("engine run and observations", () => {
       await call(world.app, {
         method: "GET",
         url: url + "&nonZero=yes",
-        cookie: cookies.viewer,
+        cookie: cookies.editor,
       }),
       400,
       "invalid_request",
@@ -702,7 +704,7 @@ describe("engine run and observations", () => {
           await call(world.app, {
             method: "GET",
             url: `/v1/workspaces/${w1Id}/connections/${connectionId}/observations`,
-            cookie: cookies.viewer,
+            cookie: cookies.editor,
           })
         ).json(),
       );

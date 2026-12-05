@@ -718,4 +718,30 @@ describe("viewers read saved review widgets only (#1015)", () => {
     ).toBe(404);
     expect((await call("GET", url, stranger)).statusCode).toBe(404);
   });
+
+  it("refuses a saved widget whose options do not parse, never reading defaults (#1018 review)", async () => {
+    const dashboard = parsed(
+      await create([
+        reviewWidget(
+          reviewsConnection,
+          { minRating: 5, showAuthor: false },
+          { dimensions: { resource: APP } },
+        ),
+      ]),
+    );
+    const widgetId = dashboard.slides[0]!.widgets[0]!.id;
+    const url = `/v1/workspaces/${workspaceId}/dashboards/${dashboard.id}/widgets/${widgetId}/review`;
+    // Stored options that no longer parse: the defaults would show every
+    // rating and the author.
+    await admin`
+      update dashboard_widgets
+      set options = ${admin.json({ minRating: "five", showAuthor: "no" })}
+      where id = ${widgetId}`;
+    const response = await call("GET", url, viewer);
+    expect(response.statusCode, response.body).toBe(400);
+    expect(errorResponseSchema.parse(response.json()).error).toBe(
+      "dashboard_widget_invalid",
+    );
+    expect(response.body).not.toContain("newest-two-stars");
+  });
 });

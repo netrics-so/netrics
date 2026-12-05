@@ -134,6 +134,8 @@ export const apiErrorsDe: Catalog<typeof apiErrorsEn> = {
     dashboard_not_found: "Dieses Dashboard existiert nicht mehr.",
     dashboard_widget_not_found:
       "Dieses Widget ist nicht mehr auf dem Dashboard. Lade die Seite neu.",
+    dashboard_widget_invalid:
+      "Die gespeicherten Einstellungen dieses Widgets sind nicht lesbar. Bitte eine Person mit Bearbeitungsrechten, das Widget zu entfernen und neu hinzuzufügen.",
     theme_not_found: "Dieses Design existiert nicht mehr.",
     review_not_found: "Diese Bewertung gibt es nicht mehr.",
     connection_not_found: "Diese Verbindung gibt es nicht mehr.",

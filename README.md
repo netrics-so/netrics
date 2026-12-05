@@ -310,7 +310,8 @@ Session-protected API routes live under `/v1`:
 - `POST /v1/workspaces/:id/connections/:connectionId/sync` — enqueue a manual
   sync.
 - `GET /v1/workspaces/:id/connections/:connectionId/observations` — collected
-  observations (any member; filterable by metric and time range).
+  observations (editors and above, `data:explore`; filterable by metric and
+  time range). Viewers read data only through saved dashboards (#1015).
 
 Non-members always get 404 for workspace routes (existence is never leaked),
 and every mutation writes an audit event in the same transaction. Sign-ins

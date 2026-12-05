@@ -47,6 +47,7 @@ import { can, type DataPolicy } from "@netrics/domain";
 import type { AuthService } from "../auth/index.js";
 import {
   findSavedWidget,
+  SAVED_WIDGET_INVALID,
   savedReviewRequest,
 } from "../dashboards/saved-widget.js";
 import { createConnectionRetentionService } from "../connections/retention.js";
@@ -1067,13 +1068,18 @@ export function registerConnectionRoutes(
           if (!found.ok) {
             return sendError(reply, found.status, found.error);
           }
-          if (!found.widget.connectionId) {
-            return sendError(reply, 404, "dashboard_widget_not_found");
+          const saved = savedReviewRequest(found.widget);
+          if (!found.widget.connectionId || !saved) {
+            return sendError(
+              reply,
+              SAVED_WIDGET_INVALID.status,
+              SAVED_WIDGET_INVALID.error,
+            );
           }
           const result = await connections.latestReview(
             access,
             found.widget.connectionId,
-            savedReviewRequest(found.widget),
+            saved,
           );
           if (!result.ok) {
             return sendError(reply, result.status, result.error);
@@ -1134,7 +1140,9 @@ export function registerConnectionRoutes(
           if (!access) {
             return;
           }
-          if (!can(access.role, "connections:view")) {
+          // Any metric's raw values: outside a saved dashboard, so not for
+          // viewers (#1015, ADR 0022).
+          if (!can(access.role, "data:explore")) {
             return sendError(reply, 403, "forbidden");
           }
           const params = connectionParamsSchema.safeParse(request.params);

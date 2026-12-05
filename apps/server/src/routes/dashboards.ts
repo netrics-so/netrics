@@ -39,6 +39,7 @@ import {
 } from "../dashboards/data.js";
 import {
   findSavedWidget,
+  SAVED_WIDGET_INVALID,
   savedCompareRequest,
 } from "../dashboards/saved-widget.js";
 import { queryDashboardItems } from "../dashboards/items.js";
@@ -372,7 +373,9 @@ export function registerDashboardRoutes(
           }),
         },
         async (request, reply) => {
-          const access = await authorize(request, reply, "data:query");
+          // The Studio's, for any models (#1015): viewers read a saved
+          // dashboard's products in its own response (`productApps`).
+          const access = await authorize(request, reply, "data:preview");
           if (!access) return;
           const body = parseBody(
             dashboardProductAppsRequestSchema,
@@ -578,12 +581,7 @@ export function registerDashboardRoutes(
               );
               if (!found.ok) return found;
               const widget = savedCompareRequest(found.widget);
-              if (!widget)
-                return {
-                  ok: false as const,
-                  status: 404 as const,
-                  error: "dashboard_widget_not_found",
-                };
+              if (!widget) return SAVED_WIDGET_INVALID;
               const freshness = deps.registry
                 ? createFreshnessReader(
                     access.workspaceId,

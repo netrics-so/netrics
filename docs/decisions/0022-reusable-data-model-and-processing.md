@@ -355,8 +355,10 @@ permissions read data (`packages/domain/src/authorization.ts`):
 | `POST data/models/:id/query`                                                          | `data:query`                           | `data:explore`                 |
 | `POST metrics/query`, `metrics/breakdown`, `metrics/currencies`, `metrics/resources`  | `connections:view`                     | `data:explore`                 |
 | `POST connections/:id/reviews/latest`                                                 | `connections:view`                     | `data:explore`                 |
+| `GET connections/:id/observations`                                                    | `connections:view`                     | `data:explore`                 |
 | `POST dashboards/data/compare`                                                        | `data:query`                           | `data:preview`                 |
 | `GET dashboards/published-models`                                                     | `data:query` (sources: `data:preview`) | `data:preview`                 |
+| `POST dashboards/product-apps`                                                        | `data:query`                           | `data:preview`                 |
 | `POST dashboards/data/preview`, dimension and table values                            | `data:preview`                         | `data:preview` (unchanged)     |
 | `GET metrics`, `GET currency-conversion`                                              | `connections:view`                     | `connections:view` (unchanged) |
 | `GET goals`, `GET goals/:id`                                                          | `dashboards:view`                      | unchanged, workspace-wide      |
@@ -366,11 +368,19 @@ permissions read data (`packages/domain/src/authorization.ts`):
   widget's id (`dashboards/:id/widgets/:widgetId/<read>`): the server loads
   the stored widget and runs its stored query on its slide as screens read
   it (a widget that follows its slide's scope reads the app the scope
-  names, #707). A widget that cannot apply the dashboard's fixed value, or
-  a slide scope it neither follows nor was saved to exclude, is not read
-  (`dashboard_filter_not_applicable`), as a save already refuses it. The
-  dashboard page and the signed-in TV mode read every widget this way, for
-  every role; the Studio's unsaved widgets use the raw routes.
+  names, #707). The widget, its slide's scope and the dashboard's filters
+  are read in one statement, so a concurrent save gives the old or the new
+  pair, never a mix. A widget that cannot apply the dashboard's fixed
+  value, or a slide scope it neither follows nor was saved to exclude, is
+  not read (`dashboard_filter_not_applicable`), as a save already refuses
+  it; neither is one whose filters, scope or exclusions do not parse (an
+  invalid restriction is never taken for none). Stored options that do not
+  parse refuse the read (`dashboard_widget_invalid`) rather than fall back
+  to defaults. The dashboard page and the signed-in TV mode read every
+  widget this way, for every role; the Studio's unsaved widgets use the raw
+  routes.
+- **Connections** stay visible to viewers (name, health, freshness), but
+  not their raw observations, which are any metric's values.
 - **Measure, items and state widgets** read through `dashboards/:id/data`
   (#947 review, #1007), and a saved filter's choices through
   `dashboards/:id/filters/:filterId/values`.
