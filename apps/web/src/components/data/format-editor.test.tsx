@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { renderI18n } from "@/lib/i18n/test-render";
 import {
   currencyDraft,
+  currencyDraftInvalid,
   FormatEditor,
   syncCurrencyDraft,
   typeCurrencyDraft,
@@ -44,6 +45,17 @@ describe("the currency box of a format", () => {
       text: "JPY",
       given: "JPY",
     });
+  });
+
+  it("calls a partial code invalid, an empty box or a whole code not (review of #1019)", () => {
+    expect(currencyDraftInvalid(typeCurrencyDraft("EU"))).toBe(true);
+    expect(currencyDraftInvalid(typeCurrencyDraft(""))).toBe(false);
+    expect(currencyDraftInvalid(typeCurrencyDraft("eur"))).toBe(false);
+    const html = renderI18n(
+      <FormatEditor value={{ kind: "currency" }} onChange={() => {}} />,
+      "de",
+    );
+    expect(html).not.toContain("aria-invalid");
   });
 
   it("shows the code of the format it is given", () => {

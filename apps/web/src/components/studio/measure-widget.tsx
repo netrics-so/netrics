@@ -94,6 +94,21 @@ export function measureCellText(
   );
 }
 
+/**
+ * A total of a split headline (review of #1019): with totals in several
+ * currencies, each names its currency, also where a format hides it. As
+ * NetricsKit's `MeasureWidgetData.splitTotal`.
+ */
+export function totalText(
+  text: string,
+  currency: string | undefined,
+  totals: number,
+): string {
+  return totals > 1 && currency && !text.includes(currency)
+    ? `${text} ${currency}`
+    : text;
+}
+
 /** Source states that are the measure widget's warnings (precedence 1). */
 const FAILING_SOURCES = new Set([
   "auth_failed",
@@ -357,13 +372,23 @@ export function MeasureWidgetView({
    * (its field's); the value itself stays the group's, for grouping and
    * clicks.
    */
-  const format = (value: unknown, type: string, dimensionId?: string) => {
+  const format = (
+    value: unknown,
+    type: string,
+    dimensionId?: string,
+    /** The row's dimension values: its currency column's, when grouped. */
+    rowDimensions?: Record<string, unknown>,
+  ) => {
     const dimension =
       dimensionId === undefined
         ? undefined
         : data?.metadata?.dimensions.find((entry) => entry.id === dimensionId);
-    // With a format, the unit it reads ("EUR_minor" is cents); without one
-    // the value reads as before.
+    // With a format, the unit it reads ("EUR_minor" is cents) and the row's
+    // currency ("currency_minor"); without one the value reads as before.
+    const currency =
+      dimension?.format && dimension.currencyDimensionId
+        ? rowDimensions?.[dimension.currencyDimensionId]
+        : undefined;
     return formatMeasureCell(
       {
         value,
@@ -371,6 +396,7 @@ export function MeasureWidgetView({
         ...(dimension?.format && dimension.unit
           ? { unit: dimension.unit }
           : {}),
+        ...(typeof currency === "string" ? { currency } : {}),
       },
       {
         locale,
@@ -514,6 +540,7 @@ export function MeasureWidgetView({
   }));
   const groupType = widget.binding.groupBy.length ? fields[0]!.type : "string";
   const chartRows = rows.map((row) => ({
+    dimensions: row.dimensions,
     dimension: row.dimensions[widget.binding.groupBy[0]!],
     label: row.dimensionLabels?.[widget.binding.groupBy[0]!],
     cell: row.measures[widget.binding.measureIds[0]!],
@@ -610,7 +637,12 @@ export function MeasureWidgetView({
         : // A label is shown as it is; a value in its dimension's format.
           rows[index]!.dimensionLabels?.[field.id] !== undefined
           ? String(row[field.id])
-          : format(row[field.id], field.type, field.id),
+          : format(
+              row[field.id],
+              field.type,
+              field.id,
+              rows[index]!.dimensions,
+            ),
     ),
   );
   // The footer lines the widget shows, in the order it renders them.
@@ -633,8 +665,12 @@ export function MeasureWidgetView({
   // Amounts kept whole; a total in several currencies wraps between them.
   const splitTotal = data?.totals?.length
     ? measureSplitTotalText(
-        data.totals.map((cell) =>
-          cellText(widget.binding.measureIds[0]!, cell, true),
+        data.totals.map((cell, _, all) =>
+          totalText(
+            cellText(widget.binding.measureIds[0]!, cell, true),
+            cell.currency,
+            all.length,
+          ),
         ),
       )
     : null;
@@ -655,6 +691,7 @@ export function MeasureWidgetView({
                 row.dimensions[id],
                 fields.find((field) => field.id === id)?.type ?? "string",
                 id,
+                row.dimensions,
               ),
           );
         // Neither the amount nor a group names it (grouped by region, each
@@ -819,14 +856,19 @@ export function MeasureWidgetView({
         </div>
       ) : widget.options.view === "bar" ? (
         <div className="sw-measure-bars">
-          {chartRows.map(({ dimension, label, cell }, index) => (
+          {chartRows.map(({ dimension, dimensions, label, cell }, index) => (
             <div className="sw-measure-bar" key={index}>
               <span>
                 {choice(
                   widget.binding.groupBy[0]!,
                   dimension ?? null,
                   label ??
-                    format(dimension, groupType, widget.binding.groupBy[0]!),
+                    format(
+                      dimension,
+                      groupType,
+                      widget.binding.groupBy[0]!,
+                      dimensions,
+                    ),
                 )}
               </span>
               <div className="sw-measure-track">
@@ -867,13 +909,18 @@ export function MeasureWidgetView({
               placement && !interaction ? "visually-hidden" : undefined
             }
           >
-            {chartRows.map(({ dimension, cell }, index) => (
+            {chartRows.map(({ dimension, dimensions, cell }, index) => (
               <li key={index}>
                 <span>
                   {choice(
                     widget.binding.groupBy[0]!,
                     dimension ?? null,
-                    format(dimension, groupType, widget.binding.groupBy[0]!),
+                    format(
+                      dimension,
+                      groupType,
+                      widget.binding.groupBy[0]!,
+                      dimensions,
+                    ),
                   )}
                 </span>
                 <span>{cellText(widget.binding.measureIds[0]!, cell)}</span>

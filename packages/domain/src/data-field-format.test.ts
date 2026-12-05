@@ -339,6 +339,17 @@ describe("pickers by type and format (#959)", () => {
     ).toBe("sum");
     expect(suggestedAggregation({ type: "integer" })).toBe("sum");
     expect(suggestedAggregation({ type: "string" })).toBe("count");
+    // A percent unit implies the format (review of #1019): an average too.
+    expect(suggestedAggregation({ type: "decimal", unit: "percent" })).toBe(
+      "avg",
+    );
+    expect(
+      suggestedAggregation({
+        type: "decimal",
+        unit: "percent",
+        format: { kind: "number" },
+      }),
+    ).toBe("sum");
   });
 });
 
@@ -391,6 +402,9 @@ describe("withCellFormat: legacy fields for older screens (#959)", () => {
     const options = { locale: "en", yes: "True", no: "False", timeZone: "UTC" };
     const cells = [
       { value: 1.5, type: "number" },
+      // Tiny values: one precision rule with and without legacy fields.
+      { value: 1e-20, type: "number" },
+      { value: 1.5e-7, type: "number" },
       { value: "1.5", type: "decimal" },
       { value: 1284, type: "integer" },
       { value: 12.5, type: "number" },

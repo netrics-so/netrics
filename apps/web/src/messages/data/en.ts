@@ -486,6 +486,8 @@ export const dataEn = {
       decimalsAuto: "Automatic",
       currency: "Currency",
       currencyFromField: "From its currency column",
+      currencyInvalid:
+        "Enter a three-letter currency code such as EUR, or leave it empty to use the currency column.",
       durationUnit: "Values are in",
       units: {
         ms: "Milliseconds",

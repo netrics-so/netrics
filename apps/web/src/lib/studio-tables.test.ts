@@ -8,6 +8,7 @@ import { newWidget } from "./studio-new-widget";
 import {
   bindableTables,
   defaultTableValue,
+  defaultTableOp,
   optionsWithoutValue,
   proposeTableMappings,
   tableCatalogModel,
@@ -376,6 +377,17 @@ describe("re-authoring a table binding (ADR 0032 §3)", () => {
     expect(patch.binding.fieldTypes).toEqual({ amount: "number" });
     // The label of the field no longer shown goes with it.
     expect(patch.options.labels).toEqual({ v1: "Total" });
+  });
+
+  it("starts a percent column with its average, by its unit too (review of #1019)", () => {
+    expect(defaultTableOp({ type: "decimal", unit: "percent" })).toBe("avg");
+    expect(
+      defaultTableOp({
+        type: "number",
+        format: { kind: "percent", base: "ratio" },
+      }),
+    ).toBe("avg");
+    expect(defaultTableOp({ type: "decimal", unit: "EUR_minor" })).toBe("sum");
   });
 
   it("moves a value's own format along when a value is removed (#959)", () => {

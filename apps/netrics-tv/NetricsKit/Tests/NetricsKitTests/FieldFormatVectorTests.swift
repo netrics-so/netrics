@@ -196,6 +196,40 @@ import Testing
         #expect(data.dimensionText(labelled, dimension: "share", language: .en) == "A quarter")
     }
 
+    /// Totals in several currencies each name theirs, also under a number
+    /// format (review of #1019), as on the web.
+    @Test func splitTotalsNameTheirCurrencies() {
+        let cell = { (value: String, currency: String) in
+            MeasureCell(
+                value: .text(value), type: "decimal", currency: currency, status: "ok",
+                format: .number(decimals: 2))
+        }
+        var data = MeasureWidgetData(scope: nil, metadata: nil, result: nil, error: nil, exclusions: [])
+        data.totals = [cell("12.5", "EUR"), cell("3", "USD")]
+        let total = data.splitTotal(measureIds: ["v1"], language: .en) ?? ""
+        #expect(total == "12.50\u{00A0}EUR · 3.00\u{00A0}USD")
+        data.totals = [cell("12.5", "EUR")]
+        #expect(data.splitTotal(measureIds: ["v1"], language: .en) == "12.50")
+    }
+
+    /// A grouping value in "currency_minor" reads with its row's currency
+    /// column (review of #1019), as on the web.
+    @Test func groupingValuesReadTheirRowsCurrency() {
+        let metadata = MeasureMetadata(
+            modelId: "m", modelName: "Prices", measures: [MeasureNamedField(id: "v1", name: "Sales")],
+            dimensions: [
+                MeasureNamedField(
+                    id: "price", name: "Price", type: "integer", format: .currency(), unit: "currency_minor",
+                    currencyDimensionId: "currency"),
+                MeasureNamedField(id: "currency", name: "Currency", type: "string"),
+            ])
+        let data = MeasureWidgetData(scope: nil, metadata: metadata, result: nil, error: nil, exclusions: [])
+        let eur = MeasureResultRow(dimensions: ["price": .number(150), "currency": .text("EUR")], measures: [:])
+        let jpy = MeasureResultRow(dimensions: ["price": .number(1500), "currency": .text("JPY")], measures: [:])
+        #expect(data.dimensionText(eur, dimension: "price", language: .en) == "1.50 EUR")
+        #expect(data.dimensionText(jpy, dimension: "price", language: .de) == "1.500 JPY")
+    }
+
     /// A currency no group names is added to the line when a number format
     /// hides it (review of #1019), as on the web.
     @Test func splitLinesAddACurrencyNoGroupNames() {

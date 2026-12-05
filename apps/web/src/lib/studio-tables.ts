@@ -140,7 +140,7 @@ export function tableValueType(
  * percentage, the sum of other numbers (money, counts), else a count.
  */
 export function defaultTableOp(
-  field: Pick<DataField, "type" | "format"> | undefined,
+  field: Pick<DataField, "type" | "format" | "unit"> | undefined,
 ): TableMeasureOp {
   if (field === undefined) return "count";
   return suggestedAggregation(field);

@@ -4,6 +4,7 @@
  * format.
  */
 import type { DataField } from "./data-expression.js";
+import { effectiveFormat } from "./field-format.js";
 
 /**
  * A slot a field is picked for: a value to aggregate (a number), a time
@@ -28,12 +29,14 @@ export function fieldFits(
 
 /**
  * The aggregation a value of `field` starts with: the average of a
- * percentage (shares do not add up), the sum of money, counts and other
+ * percentage (shares do not add up), by its effective format (its own, else
+ * the unit "percent", review of #1019), the sum of money, counts and other
  * numbers, and a count of the values of anything else.
  */
 export function suggestedAggregation(
-  field: Pick<DataField, "type" | "format">,
+  field: Pick<DataField, "type" | "format" | "unit">,
 ): "sum" | "avg" | "count" {
   if (!fieldFits("value", field)) return "count";
-  return field.format?.kind === "percent" ? "avg" : "sum";
+  const format = effectiveFormat({ field: field.format, unit: field.unit });
+  return format?.kind === "percent" ? "avg" : "sum";
 }

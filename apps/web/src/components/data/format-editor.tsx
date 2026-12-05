@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   DURATION_UNITS,
   FIELD_FORMAT_MAX_DECIMALS,
@@ -88,6 +88,26 @@ export function syncCurrencyDraft(
   return code === draft.given ? draft : currencyDraft(code);
 }
 
+/** Whether the box holds a partial code: text that is no whole ISO code. */
+export function currencyDraftInvalid(draft: CurrencyDraft): boolean {
+  return draft.text !== "" && draft.given === undefined;
+}
+
+/**
+ * Reports the first format box in `root` that holds a partial code (its
+ * message shown by the browser) and says whether there was one: Done and
+ * Save stop on it.
+ */
+export function reportInvalidFormat(root: ParentNode | null): boolean {
+  const invalid = root?.querySelector<HTMLInputElement>(
+    ".data-format-editor input:invalid",
+  );
+  if (!invalid) return false;
+  invalid.reportValidity();
+  invalid.focus();
+  return true;
+}
+
 /** The draft after typing `input`: three letters give a code, else none. */
 export function typeCurrencyDraft(input: string): CurrencyDraft {
   const text = input.toUpperCase().slice(0, 3);
@@ -101,28 +121,49 @@ function CurrencyCode({
   value: Extract<FieldFormat, { kind: "currency" }>;
   onChange: (format: FieldFormat) => void;
 }) {
-  const t = useT("data");
+  const t = useT("data"),
+    errorId = useId(),
+    input = useRef<HTMLInputElement>(null);
   const [stored, setDraft] = useState(() => currencyDraft(value.currency));
   // A code changed from outside resets the box (derived state).
   const draft = syncCurrencyDraft(stored, value.currency);
   if (draft !== stored) setDraft(draft);
+  // A partial code is no code (review of #1019): the box is invalid until
+  // it is a whole ISO code or empty, so Done and Save stop and say why.
+  const message = currencyDraftInvalid(draft)
+    ? t("fieldFormat.currencyInvalid")
+    : "";
+  useEffect(() => {
+    input.current?.setCustomValidity(message);
+  }, [message]);
+  // The message stays outside the label: the box keeps its name.
   return (
-    <label className="field">
-      {t("fieldFormat.currency")}
-      <input
-        value={draft.text}
-        maxLength={3}
-        pattern="[A-Za-z]{3}"
-        autoCapitalize="characters"
-        placeholder={t("fieldFormat.currencyFromField")}
-        onChange={(event) => {
-          const next = typeCurrencyDraft(event.target.value);
-          setDraft(next);
-          const { currency: _currency, ...rest } = value;
-          onChange(next.given ? { ...rest, currency: next.given } : rest);
-        }}
-      />
-    </label>
+    <div className="field">
+      <label>
+        {t("fieldFormat.currency")}
+        <input
+          ref={input}
+          aria-invalid={message ? true : undefined}
+          aria-describedby={message ? errorId : undefined}
+          value={draft.text}
+          maxLength={3}
+          pattern="[A-Za-z]{3}"
+          autoCapitalize="characters"
+          placeholder={t("fieldFormat.currencyFromField")}
+          onChange={(event) => {
+            const next = typeCurrencyDraft(event.target.value);
+            setDraft(next);
+            const { currency: _currency, ...rest } = value;
+            onChange(next.given ? { ...rest, currency: next.given } : rest);
+          }}
+        />
+      </label>
+      {message ? (
+        <span className="error" id={errorId}>
+          {message}
+        </span>
+      ) : null}
+    </div>
   );
 }
 

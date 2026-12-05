@@ -149,15 +149,29 @@ public struct MeasureCell: Codable, Sendable, Equatable {
         }
         // Amounts in major units with their code, a ratio of amounts as a
         // plain number, a rate with its words (#1006).
-        let reading = Self.unitReading(unit, currency: currency)
-        var code: String? = nil
+        // Money is read for numbers only: text that looks like digits keeps
+        // its value, with its cell's currency or its unit's words (review of
+        // #1019), as on the web.
+        let numeric = Self.numericTypes.contains(type)
+        let reading: UnitReading = numeric ? Self.unitReading(unit, currency: currency) : .plain
+        var code: String? = numeric ? nil : currency.flatMap { $0.isEmpty ? nil : $0 }
         if case .money(let money, _, _) = reading { code = money }
-        let suffix = code.map { " \($0)" } ?? Self.readingSuffix(reading, unit: unit, language: language)
+        let suffix =
+            code.map { " \($0)" }
+            ?? (numeric
+                ? Self.readingSuffix(reading, unit: unit, language: language)
+                : DataFormat.unitSuffix(unit, language: language))
+        // A number of a numeric type is read on its digits, as a format reads
+        // it: one precision rule for both (1e-20 is no 0).
+        var isNumber = false
+        if case .number = value { isNumber = true }
         let fractionDigits =
             unit.flatMap { DataFormat.unitFractionDigits[$0] }
             ?? (single && code == nil ? DataFormat.valueFractionDigits : nil)
         let text: String
-        if type == "decimal" || code != nil || Self.shifts(reading), let raw = decimalText(reading, money: code != nil && Self.numericTypes.contains(type)) {
+        if type == "decimal" || code != nil || (numeric && (Self.shifts(reading) || isNumber)),
+            let raw = decimalText(reading, exact: numeric)
+        {
             // Decimal strings never pass through Double, beyond IEEE-754 precision too.
             text = Self.exactNumber(
                 fractionDigits.map { DataFormat.roundDecimalText(raw, digits: $0) } ?? raw,
@@ -176,13 +190,14 @@ public struct MeasureCell: Codable, Sendable, Equatable {
     /// reading says; nil when it is none (text, or a number beyond exact
     /// integers that nothing shifts). As on the web, a shifted number is
     /// shifted from its shortest text (12.5 cents → "0.125"), whatever its size.
-    /// An amount (`money`) is read on its digits too: 1.5 EUR reads "1.50 EUR".
-    private func decimalText(_ reading: UnitReading, money: Bool) -> String? {
+    /// A number of a numeric type (`exact`) is read on its digits too: 1.5
+    /// EUR reads "1.50 EUR", 1e-20 is no 0.
+    private func decimalText(_ reading: UnitReading, exact: Bool) -> String? {
         let shifts = Self.shifts(reading)
         var raw: String
         switch value {
         case .text(let text): raw = text
-        case .number(let number) where shifts || money || (number.rounded() == number && abs(number) <= 9_007_199_254_740_991):
+        case .number(let number) where shifts || exact || (number.rounded() == number && abs(number) <= 9_007_199_254_740_991):
             guard let text = Self.plainDecimal(number) else { return nil }
             raw = text
         default: return nil
@@ -265,12 +280,16 @@ public struct MeasureNamedField: Codable, Sendable, Equatable {
     public var format: FieldFormat? = nil
     /// A dimension's unit, which its format reads ("EUR_minor" is cents).
     public var unit: String? = nil
+    /// The dimension holding its currency (a money field's currency
+    /// column): a row grouped by both names the amount's currency.
+    public var currencyDimensionId: String? = nil
 
     public init(
         id: String, name: String, percentChange: Bool? = nil, type: String? = nil, format: FieldFormat? = nil,
-        unit: String? = nil
+        unit: String? = nil, currencyDimensionId: String? = nil
     ) {
         self.unit = unit
+        self.currencyDimensionId = currencyDimensionId
         self.id = id
         self.name = name
         self.percentChange = percentChange
@@ -278,7 +297,7 @@ public struct MeasureNamedField: Codable, Sendable, Equatable {
         self.format = format
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, percentChange, type, format, unit }
+    private enum CodingKeys: String, CodingKey { case id, name, percentChange, type, format, unit, currencyDimensionId }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -287,6 +306,7 @@ public struct MeasureNamedField: Codable, Sendable, Equatable {
         type = try c.decodeIfPresent(String.self, forKey: .type)
         format = c.lenient(FieldFormat.self, .format)
         unit = try c.decodeIfPresent(String.self, forKey: .unit)
+        currencyDimensionId = try c.decodeIfPresent(String.self, forKey: .currencyDimensionId)
     }
 }
 public struct MeasureMetadata: Codable, Sendable, Equatable {
@@ -548,7 +568,14 @@ extension MeasureWidgetData {
         // A number in its dimension's format (#959); the value stays the group's.
         // With a format, the unit it reads ("EUR_minor"); without one as before.
         let unit = dimension?.format != nil ? dimension?.unit : nil
-        return MeasureCell(value: value, type: dimension?.type ?? "string", unit: unit, currency: nil, status: "ok")
+        // And the row's currency, when it is grouped by its currency column.
+        var currency: String? = nil
+        if dimension?.format != nil, let id = dimension?.currencyDimensionId,
+            case .text(let code) = row.dimensions[id]
+        {
+            currency = code
+        }
+        return MeasureCell(value: value, type: dimension?.type ?? "string", unit: unit, currency: currency, status: "ok")
             .text(language: language, timeZone: timeZone, format: dimension?.format)
     }
     public var expirationDate: Date? {
@@ -833,8 +860,16 @@ extension MeasureWidgetData {
     /// nil without one.
     public func splitTotal(measureIds: [String], language: ScreenLanguage = .en) -> String? {
         guard let totals, !totals.isEmpty, let id = measureIds.first else { return nil }
+        // With several currencies, each total names its own, also where a
+        // format hides it (review of #1019), as on the web.
         return StudioLayout.measureSplitTotalText(
-            totals.map { text($0, measure: id, language: language, single: true) })
+            totals.map { cell in
+                let shown = text(cell, measure: id, language: language, single: true)
+                guard totals.count > 1, let code = cell.currency, !code.isEmpty, !shown.contains(code) else {
+                    return shown
+                }
+                return "\(shown) \(code)"
+            })
     }
 
     /// How a total with its split fits its tile (StudioLayout.measureSplitLayout,

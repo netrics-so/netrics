@@ -89,6 +89,13 @@ const RECORDS = [
   },
 ].map((values) => ({ values }));
 
+/**
+ * The sales table with its formats (version 2), saved once: every test that
+ * needs formatted data asks for it, so each also runs alone (`-t`).
+ */
+let formatted: Promise<void> | undefined;
+const withFormats = () => (formatted ??= saveSales(2, true));
+
 async function saveSales(version: number, formats: boolean) {
   const saved = await f.call(
     salesId ? "PUT" : "POST",
@@ -167,7 +174,7 @@ describe("field formats (#959)", () => {
   });
 
   it("stores a manual table's field formats and lists them", async () => {
-    await saveSales(2, true);
+    await withFormats();
     const listed = dataSourcesResponseSchema
       .parse((await f.call("GET", "/data/sources")).json())
       .sources.find((source) => source.id === salesId)!;
@@ -199,6 +206,7 @@ describe("field formats (#959)", () => {
   });
 
   it("gives the catalogue type and format, and each cell its format with legacy fields", async () => {
+    await withFormats();
     const data = await dashboardData();
     expect(
       data.metadata!.measures.map(({ id, type, format }) => ({
@@ -249,6 +257,7 @@ describe("field formats (#959)", () => {
   });
 
   it("puts a widget's override over the field's format, on the web and on screens", async () => {
+    await withFormats();
     const dashboard = dashboardResponseSchema.parse(
       (await f.call("GET", `/dashboards/${dashboardId}`)).json(),
     ).dashboard;
@@ -316,6 +325,7 @@ describe("field formats (#959)", () => {
   });
 
   it("gives a published model's measures and dimensions their formats", async () => {
+    await withFormats();
     const model = await f.call("POST", "/data/models", {
       name: "Sales model",
       definition: {
@@ -330,6 +340,18 @@ describe("field formats (#959)", () => {
             fieldId: "region",
           },
           { id: "share", name: "Share", datasetId: salesId, fieldId: "share" },
+          {
+            id: "amount",
+            name: "Amount",
+            datasetId: salesId,
+            fieldId: "amount",
+          },
+          {
+            id: "currency",
+            name: "Currency",
+            datasetId: salesId,
+            fieldId: "currency",
+          },
         ],
         measures: [
           {
@@ -378,9 +400,15 @@ describe("field formats (#959)", () => {
       kind: "percent",
       base: "points",
     });
+    // A money dimension names the dimension of its currency column.
+    expect(entry.dimensions.find((d) => d.id === "amount")).toMatchObject({
+      format: { kind: "currency", decimals: 0 },
+      currencyDimensionId: "currency",
+    });
   });
 
   it("sets a field's format in a preparation step and keeps it through a sum", async () => {
+    await withFormats();
     const preview = await f.call("POST", "/data/preparations/preview", {
       graph: {
         version: 1,
@@ -431,6 +459,7 @@ describe("field formats (#959)", () => {
   });
 
   it("wakes waiting screens when a table's schema or name changes", async () => {
+    await withFormats();
     const notified: string[] = [];
     const listener = await f.admin.listen("netrics_screens", (payload) => {
       notified.push(payload);

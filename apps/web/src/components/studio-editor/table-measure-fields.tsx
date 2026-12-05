@@ -16,6 +16,7 @@ import {
   type TableMeasureOp,
   type TableMeasureValue,
   type TableMeasureWidgetBinding,
+  effectiveFormat,
   fieldFits,
 } from "@netrics/domain";
 import { ConnectorIcon } from "@/components/sources/connector-icon";
@@ -470,9 +471,13 @@ function TableValueRow({
               );
               // A newly chosen field starts with its suggested aggregation
               // (#959): the average of a percentage, the sum of money.
+              // By its effective format: its own, or a "percent" unit.
+              const formatted =
+                chosen !== undefined &&
+                effectiveFormat({ field: chosen.format, unit: chosen.unit }) !==
+                  null;
               const op =
-                chosen?.format === undefined &&
-                tableValueOps(chosen?.type).includes(value.op)
+                !formatted && tableValueOps(chosen?.type).includes(value.op)
                   ? value.op
                   : defaultTableOp(chosen);
               onChange(

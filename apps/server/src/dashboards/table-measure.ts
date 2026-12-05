@@ -250,6 +250,10 @@ export function tableDimensions(table: BindableTable) {
       ...(field.role === "image" ? { role: "image" as const } : {}),
       ...(field.format ? { format: field.format } : {}),
       ...(field.unit ? { unit: field.unit } : {}),
+      // Dimension ids are field ids: its currency column's (review of #1019).
+      ...(field.currencyField
+        ? { currencyDimensionId: field.currencyField }
+        : {}),
     }));
 }
 

@@ -39,6 +39,7 @@ import { Spans } from "@/components/studio/text-widget";
 import { metricPickerLabel } from "@/lib/format-metric";
 import { goalMetrics } from "@/lib/goals";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
+import { reportInvalidFormat } from "@/components/data/format-editor";
 import { useLocale, useT } from "@/lib/i18n/client";
 import {
   widgetTypeName,
@@ -378,7 +379,12 @@ export function WidgetPanel(props: WidgetPanelProps) {
       <div className="actions inspector-actions">
         <button
           type="button"
-          onClick={() => dispatch({ type: "selectWidget", widgetId: null })}
+          onClick={(event) => {
+            // A partial currency code is no format yet (review of #1019).
+            if (reportInvalidFormat(event.currentTarget.closest("section")))
+              return;
+            dispatch({ type: "selectWidget", widgetId: null });
+          }}
         >
           {common("done")}
         </button>

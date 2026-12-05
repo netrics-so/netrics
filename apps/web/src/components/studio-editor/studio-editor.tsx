@@ -133,6 +133,7 @@ import {
   type FormatPlacement,
   type StudioCurrency,
 } from "./widget-panel";
+import { reportInvalidFormat } from "@/components/data/format-editor";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { builtinThemeName } from "@/lib/theme-name";
 import { randomUuid } from "@/lib/uuid";
@@ -624,6 +625,8 @@ export function StudioEditor({
   const save = useCallback(
     async (rebaseTo?: ScreenFormat) => {
       if (saving) return;
+      // A partial currency code is no format yet (review of #1019).
+      if (reportInvalidFormat(document)) return;
       if (
         Object.keys(formulaDrafts).some((id) =>
           state.draft.slides.some((slide) =>

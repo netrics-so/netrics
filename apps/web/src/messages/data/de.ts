@@ -491,6 +491,8 @@ export const dataDe: Catalog<typeof dataEn> = {
       decimalsAuto: "Automatisch",
       currency: "Währung",
       currencyFromField: "Aus ihrer Währungsspalte",
+      currencyInvalid:
+        "Gib einen dreistelligen Währungscode wie EUR ein oder lass das Feld leer, um die Währungsspalte zu verwenden.",
       durationUnit: "Werte sind in",
       units: {
         ms: "Millisekunden",

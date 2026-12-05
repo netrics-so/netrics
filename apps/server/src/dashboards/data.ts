@@ -175,6 +175,9 @@ export async function publishedModel(
       // How its values are shown (#959): the field's format.
       ...(field.format ? { format: field.format } : {}),
       ...(field.unit ? { unit: field.unit } : {}),
+      // The dimension that reads its currency column: a row grouped by it
+      // names the amount's currency (review of #1019).
+      ...currencyDimension(definition.dimensions, dimension.datasetId, field),
     };
   });
   // One probe for every measure's unit and type (#835, #959).
@@ -2195,4 +2198,21 @@ function distinctValues(
     total: values.length,
     offset: input.offset,
   };
+}
+
+/**
+ * The model dimension that reads a money field's currency column
+ * (`currencyField`), as `{ currencyDimensionId }`; none without one.
+ */
+function currencyDimension(
+  dimensions: readonly { id: string; datasetId: string; fieldId: string }[],
+  datasetId: string,
+  field: Pick<DataField, "currencyField">,
+): { currencyDimensionId?: string } {
+  if (!field.currencyField) return {};
+  const found = dimensions.find(
+    (entry) =>
+      entry.datasetId === datasetId && entry.fieldId === field.currencyField,
+  );
+  return found ? { currencyDimensionId: found.id } : {};
 }

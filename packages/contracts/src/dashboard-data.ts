@@ -379,6 +379,11 @@ export const dashboardMeasureMetadataSchema = z.object({
       format: fieldFormatSchema.optional(),
       /** The field's unit, which a format reads ("EUR_minor" is cents). */
       unit: z.string().optional(),
+      /**
+       * The dimension holding its currency (a money field's
+       * `currencyField`): a row grouped by both names the amount's currency.
+       */
+      currencyDimensionId: id.optional(),
     }),
   ),
 });

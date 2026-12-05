@@ -127,6 +127,33 @@ test("fields and widgets show numbers in their formats", async ({
   await shareKind.selectOption({ label: t.fieldFormat.none });
   await code.fill("EUR");
   await expect(code).toHaveValue("EUR");
+  // A partial code is no format: Save stops and says why (review of #1019).
+  await code.fill("EU");
+  await expect(
+    amountColumn.getByText(t.fieldFormat.currencyInvalid, { exact: true }),
+  ).toBeVisible();
+  let writes = 0;
+  const countWrites = (request: {
+    url: () => string;
+    method: () => string;
+  }) => {
+    if (request.url().includes("/data/manual") && request.method() !== "GET")
+      writes++;
+  };
+  page.on("request", countWrites);
+  await page.getByRole("button", { name: t.saveReference }).click();
+  expect(
+    await code.evaluate(
+      (input) => (input as HTMLInputElement).validationMessage,
+    ),
+  ).toBe(t.fieldFormat.currencyInvalid);
+  await expect(code).toBeFocused();
+  expect(writes).toBe(0);
+  page.off("request", countWrites);
+  await code.fill("EUR");
+  await expect(
+    amountColumn.getByText(t.fieldFormat.currencyInvalid, { exact: true }),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: t.saveReference }).click();
   await expect(
     page.getByRole("button", { name: t.editReference }),

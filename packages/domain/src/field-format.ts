@@ -446,20 +446,26 @@ function unformattedCell(
   single: boolean,
 ): CellParts {
   const { type, unit } = cell;
-  const reading = unitReading(unit, cell.currency);
-  const currency =
-    reading.kind === "money" ? (reading.currency ?? undefined) : undefined;
-  // An amount is read on its digits, a number value too (#1019 review):
-  // 1.5 EUR reads "1.50 EUR" with its currency's digits, as a currency
-  // format shows it.
-  const shifted =
-    shiftedValue(cell.value, reading) ??
-    (currency &&
-    typeof cell.value === "number" &&
-    Number.isFinite(cell.value) &&
-    NUMERIC_TYPES.has(cell.type)
-      ? plainDecimalText(cell.value)
-      : null);
+  // Money is read for numbers only: text that looks like digits ("00150"
+  // in "EUR_minor") keeps its value, with its cell's currency or its unit's
+  // words as before formats (review of #1019).
+  const numeric = NUMERIC_TYPES.has(type);
+  const reading: UnitReading = numeric
+    ? unitReading(unit, cell.currency)
+    : { kind: "plain" };
+  const currency = numeric
+    ? reading.kind === "money"
+      ? (reading.currency ?? undefined)
+      : undefined
+    : cell.currency || undefined;
+  // A number is read on its digits, as a format reads it, so both share one
+  // precision rule (1e-20 is no 0, 1.5 EUR reads "1.50 EUR").
+  const shifted = numeric
+    ? (shiftedValue(cell.value, reading) ??
+      (typeof cell.value === "number" && Number.isFinite(cell.value)
+        ? plainDecimalText(cell.value)
+        : null))
+    : null;
   const value = shifted ?? cell.value;
   if (value === null || value === undefined) return { text: "—" };
   if (type === "boolean") return { text: value ? options.yes : options.no };
@@ -496,7 +502,9 @@ function unformattedCell(
   // "clicks/EUR".
   const suffix = currency
     ? ` ${currency}`
-    : readingSuffix(reading, unit, locale);
+    : numeric
+      ? readingSuffix(reading, unit, locale)
+      : measureUnitSuffix(unit, locale);
   // Other text keeps them too, as before formats existed; it has no sign.
   if (text === undefined) return { text: String(value), suffix };
   return { number: text, suffix };

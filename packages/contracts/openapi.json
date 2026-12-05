@@ -16380,6 +16380,10 @@
                                 "unit": {
                                   "type": "string"
                                 },
+                                "currencyDimensionId": {
+                                  "type": "string",
+                                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
+                                },
                                 "datasetId": {
                                   "type": "string",
                                   "minLength": 1,
@@ -18623,6 +18627,10 @@
                                         },
                                         "unit": {
                                           "type": "string"
+                                        },
+                                        "currencyDimensionId": {
+                                          "type": "string",
+                                          "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
                                         }
                                       },
                                       "required": [
@@ -21766,6 +21774,10 @@
                                         },
                                         "unit": {
                                           "type": "string"
+                                        },
+                                        "currencyDimensionId": {
+                                          "type": "string",
+                                          "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
                                         }
                                       },
                                       "required": [
@@ -103791,6 +103803,10 @@
                                                           },
                                                           "unit": {
                                                             "type": "string"
+                                                          },
+                                                          "currencyDimensionId": {
+                                                            "type": "string",
+                                                            "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
                                                           }
                                                         },
                                                         "required": [
@@ -109932,6 +109948,10 @@
                                                           },
                                                           "unit": {
                                                             "type": "string"
+                                                          },
+                                                          "currencyDimensionId": {
+                                                            "type": "string",
+                                                            "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,99}$"
                                                           }
                                                         },
                                                         "required": [
