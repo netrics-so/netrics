@@ -479,6 +479,25 @@ and divide-by-zero produces null with a warning. Missing values remain distinct
 from zero. Prepared generations are identified by preparation version and input
 provenance; late corrections invalidate them automatically on the next read.
 
+Amounts from two currency columns are checked per row, in calculated columns,
+filters (preparation, model and table binding) and formula measures alike
+(#1011). Adding, subtracting or comparing them works where a row holds one
+currency and keeps it; a row of two currencies fails with
+`expression_units_incompatible`. IF and COALESCE take one operand's value with
+that operand's currency, so the result's currency is decided per row too (a
+calculated column stores it in its `.currency` companion). A plain number next
+to such a result has no single currency to take and fails with
+`expression_currency_context_ambiguous`, wherever it stands among COALESCE's
+operands. A plain number IF or COALESCE takes in place of one column's amount
+is an amount in that column's currency, so a later sum still checks it. A sum
+whose other operand fixes the currency (a currency literal or one currency
+column) is in that currency; otherwise it stays per row, with or without a
+unit string. In formula measures a measure without a value is still an amount
+of its currency, whatever its unit. Minor units (`currency_minor`,
+`<ISO>_minor`) are a different unit from major units and never mix with them.
+These rules are engine version 6 (`DATA_EXECUTION_VERSION`): prepared
+generations and query snapshots cached by an earlier engine are recomputed.
+
 Published models pin preparation definition versions while reading newer
 compatible source generations. Editing drafts cannot change live queries.
 Republishing a model adopts newer preparation definitions it reads directly.
