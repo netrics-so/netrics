@@ -36,30 +36,50 @@ export function typedNameMatches(typed: string, expected: string): boolean {
  * cancel (or Escape). Render `dialog` where the component renders.
  */
 export function useConfirmation() {
-  const [state, setState] = useState<{
-    question: Question;
-    resolve: (confirmed: boolean) => void;
-  } | null>(null);
-  const ask = (question: Question) =>
+  const [slot] = useState(answerSlot);
+  const [question, setQuestion] = useState<Question | null>(null);
+  // Gone with a question open (another slide, another widget): it is
+  // answered "no", so whoever waits for it goes on (#1022).
+  useEffect(() => () => slot.cancel(), [slot]);
+  const ask = (next: Question) =>
     new Promise<boolean>((resolve) => {
-      setState((current) => {
-        // A second question answers the first one with "no".
-        current?.resolve(false);
-        return { question, resolve };
-      });
+      slot.open(resolve);
+      setQuestion(next);
     });
   const answer = (confirmed: boolean) => {
-    state?.resolve(confirmed);
-    setState(null);
+    slot.answer(confirmed);
+    setQuestion(null);
   };
-  const dialog = state ? (
+  const dialog = question ? (
     <ConfirmDialog
-      question={state.question}
+      question={question}
       onConfirm={() => answer(true)}
       onCancel={() => answer(false)}
     />
   ) : null;
   return { ask, dialog };
+}
+
+/**
+ * The answer a confirmation owes: one question at a time. A second
+ * question answers the first one with "no", and so does `cancel` (the
+ * dialog's owner gone), so a question never stays unanswered.
+ */
+export function answerSlot() {
+  let waiting: ((confirmed: boolean) => void) | null = null;
+  const answer = (confirmed: boolean) => {
+    const resolve = waiting;
+    waiting = null;
+    resolve?.(confirmed);
+  };
+  return {
+    open(resolve: (confirmed: boolean) => void) {
+      answer(false);
+      waiting = resolve;
+    },
+    answer,
+    cancel: () => answer(false),
+  };
 }
 
 /**

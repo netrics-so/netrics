@@ -118,7 +118,52 @@ export interface StudioState {
   announcement: { id: number; text: string } | null;
   /** The editor's language: announcements and problems use it. */
   locale: Locale;
+  /**
+   * A save that re-bases the primary format is running: actions that
+   * change the draft (undo and redo too) are ignored (#1022).
+   */
+  frozen?: boolean;
 }
+
+/** What a refused save named of a rows widget: its source and columns. */
+export interface RefusedRows {
+  source: unknown;
+  columns: string[];
+}
+
+/**
+ * Whether a confirmation for a refused rows widget still applies to it as
+ * the draft has it now (#1022): the same widget, still rows, on the same
+ * source and version, showing the same columns. Field ids are not
+ * qualified by their table, so a confirmation never carries over to
+ * another source.
+ */
+export function personalConfirmationApplies(
+  document: StudioDocument,
+  widgetId: string,
+  refused: RefusedRows,
+): boolean {
+  const widget = document.slides
+    .flatMap((slide) => slide.widgets)
+    .find((entry) => entry.id === widgetId);
+  if (widget?.type !== "rows") return false;
+  return (
+    stableStringify(widget.binding.source) ===
+      stableStringify(refused.source) &&
+    widget.binding.columns.map((column) => column.id).join("\u0000") ===
+      refused.columns.join("\u0000")
+  );
+}
+
+/** What the draft may still do while a re-basing save runs. */
+const WHILE_FROZEN = new Set<StudioAction["type"]>([
+  "selectSlide",
+  "selectWidget",
+  "announce",
+  "saved",
+  "reload",
+  "freeze",
+]);
 
 /** A widget as the add menu creates it: no id or placement yet. */
 export type NewWidget = DistributiveOmit<
@@ -271,9 +316,22 @@ export type StudioAction =
   | { type: "saved"; dashboard: Dashboard; sent?: StudioDocument }
   /**
    * Personal fields of a rows widget confirmed after a save was refused
-   * (#948 review): added to its binding as it is now (#1022).
+   * (#948 review): the fields newly confirmed, added to its binding as it
+   * is now, and only while it still shows what was refused (`refused`:
+   * its source, version and columns then); otherwise nothing (#1022).
    */
-  | { type: "confirmPersonalFields"; widgetId: string; fields: string[] }
+  | {
+      type: "confirmPersonalFields";
+      widgetId: string;
+      fields: string[];
+      refused: RefusedRows;
+    }
+  /**
+   * A save that makes another format the primary is running (#1022): the
+   * draft stays as sent until it answers, so the server's re-based copy
+   * replaces no newer edit made on the old grid.
+   */
+  | { type: "freeze"; frozen: boolean }
   /** The server's copy replaces the draft (after a conflict). */
   | { type: "reload"; dashboard: Dashboard }
   | { type: "announce"; text: string };
@@ -1120,7 +1178,12 @@ export function createStudioReducer(newId: () => string) {
   ): StudioState {
     const { draft, locale } = state;
     const t = messages(locale);
+    if (state.frozen && !WHILE_FROZEN.has(action.type)) return state;
     switch (action.type) {
+      case "freeze":
+        return action.frozen === (state.frozen ?? false)
+          ? state
+          : { ...state, frozen: action.frozen };
       case "selectSlide":
         if (!draft.slides.some((slide) => slide.id === action.slideId)) {
           return state;
@@ -1660,7 +1723,12 @@ export function createStudioReducer(newId: () => string) {
           s.widgets.some((widget) => widget.id === action.widgetId),
         );
         const widget = slide?.widgets.find((w) => w.id === action.widgetId);
-        if (!slide || widget?.type !== "rows") return state;
+        if (
+          !slide ||
+          widget?.type !== "rows" ||
+          !personalConfirmationApplies(draft, widget.id, action.refused)
+        )
+          return state;
         const personalFields = [
           ...new Set([
             ...(widget.binding.personalFields ?? []),

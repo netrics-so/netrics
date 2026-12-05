@@ -14,6 +14,7 @@ import {
   type StudioCurrency,
 } from "@/components/studio-editor/widget-panel";
 import { ApiError, apiErrorMessage, createGoal, updateGoal } from "@/lib/api";
+import { useTrackEdit } from "@/lib/studio-pending";
 import {
   goalMetrics,
   targetFromDisplay,
@@ -117,6 +118,9 @@ export function GoalForm({
   const [targetTouched, setTargetTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // In the Studio (a goal made from a goal widget), the widget is bound to
+  // it once saved: a pending edit until then (#1022). Elsewhere a no-op.
+  const track = useTrackEdit();
 
   if (!binding) {
     return <p className="muted">{page("noMetrics")}</p>;
@@ -156,12 +160,14 @@ export function GoalForm({
       target,
     };
     try {
-      const saved = goal
-        ? await updateGoal(workspaceId, goal.id, {
-            ...body,
-            version: goal.version,
-          })
-        : await createGoal(workspaceId, body);
+      const saved = await track(
+        goal
+          ? updateGoal(workspaceId, goal.id, {
+              ...body,
+              version: goal.version,
+            })
+          : createGoal(workspaceId, body),
+      );
       onSaved(saved.goal);
     } catch (cause) {
       setError(

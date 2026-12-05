@@ -1,8 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { pendingEdits } from "@/lib/studio-pending";
+
 import {
   ConfirmDialog,
+  answerSlot,
   typedNameMatches,
   type Question,
 } from "./confirm-dialog";
@@ -85,5 +88,33 @@ describe("typedNameMatches", () => {
     [" ", " ", false],
   ])("%j for %j is %s", (typed, expected, matches) => {
     expect(typedNameMatches(typed, expected)).toBe(matches);
+  });
+});
+
+describe("the answer a question owes (#1022)", () => {
+  const asked = (slot: ReturnType<typeof answerSlot>) =>
+    new Promise<boolean>((resolve) => slot.open(resolve));
+
+  it("answers an open question with no when its owner goes", async () => {
+    const slot = answerSlot();
+    const pending = pendingEdits();
+    // A rows check waiting for the question counts as a pending edit…
+    const question = pending.track(asked(slot));
+    expect(pending.count).toBe(1);
+    // …until the dialog's owner unmounts: then it is a "no", not forever.
+    slot.cancel();
+    expect(await question).toBe(false);
+    expect(pending.count).toBe(0);
+  });
+
+  it("answers the first of two questions with no, the second as answered", async () => {
+    const slot = answerSlot();
+    const first = asked(slot);
+    const second = asked(slot);
+    expect(await first).toBe(false);
+    slot.answer(true);
+    expect(await second).toBe(true);
+    // Answered once: a later cancel changes nothing.
+    slot.cancel();
   });
 });

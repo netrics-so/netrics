@@ -62,6 +62,7 @@ import {
   documentProblems,
   formulaDraftKey,
   pendingFormulaDrafts,
+  personalConfirmationApplies,
   initialStudioState,
   isDirty,
   primaryOf,
@@ -322,6 +323,11 @@ export function StudioEditor({
   // Checks and questions whose answer changes the draft (#1022): saving,
   // saving a copy, discarding and loading the saved version wait for them.
   const [pending] = useState(pendingEdits);
+  // The draft as it is now, for answers that come after a request.
+  const latestDraft = useRef(state.draft);
+  useEffect(() => {
+    latestDraft.current = state.draft;
+  });
   const editsPending = useCallback(() => {
     if (pending.count === 0) return false;
     setError(t("editsPending"));
@@ -663,9 +669,17 @@ export function StudioEditor({
         catalog.models,
         server,
       );
+      // What the server refused: field ids are not qualified by their
+      // table, so the answer counts only while the widget still shows
+      // this source and these columns (#1022).
+      const refusal = {
+        source: widget.binding.source,
+        columns: widget.binding.columns.map((column) => column.id),
+      };
       if (
         !consent.confirm ||
-        !(await confirmation.ask(personalQuestion(consent.confirm, locale)))
+        !(await confirmation.ask(personalQuestion(consent.confirm, locale))) ||
+        !personalConfirmationApplies(latestDraft.current, widget.id, refusal)
       )
         return false;
       rememberRowsAttribution(
@@ -674,10 +688,13 @@ export function StudioEditor({
         consent.fields,
         server,
       );
+      // Only what this question confirmed.
+      const before = new Set(widget.binding.personalFields ?? []);
       dispatch({
         type: "confirmPersonalFields",
         widgetId: widget.id,
-        fields: consent.personalFields,
+        fields: consent.personalFields.filter((id) => !before.has(id)),
+        refused: refusal,
       });
       setError(rowsText("personalSaveAgain"));
       return true;
@@ -713,6 +730,9 @@ export function StudioEditor({
       setError(null);
       setConflict(false);
       const sent = state.draft;
+      // A new primary re-bases every slide on the server: the draft waits
+      // for it, so no edit made on the old grid is kept or lost (#1022).
+      if (rebaseTo) dispatch({ type: "freeze", frozen: true });
       try {
         const { dashboard: saved } = await saveDashboard(
           workspaceId,
@@ -729,12 +749,16 @@ export function StudioEditor({
           });
         }
       } catch (cause) {
+        // Refused: nothing was re-based, and the answer to a question may
+        // change the draft again.
+        if (rebaseTo) dispatch({ type: "freeze", frozen: false });
         if (cause instanceof ApiError && cause.code === "version_conflict") {
           setConflict(true);
         } else if (!(await onPersonalRefusal(cause, sent))) {
           setError(apiErrorMessage(cause, locale));
         }
       } finally {
+        if (rebaseTo) dispatch({ type: "freeze", frozen: false });
         setSaving(false);
       }
     },

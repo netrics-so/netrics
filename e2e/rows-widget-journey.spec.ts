@@ -874,12 +874,29 @@ test("a save waits for a pending column check, and another slide drops a pending
 
   // Slide 2: the text widget made a rows widget while the check is held,
   // then slide 1 shown. The late answer changes nothing.
+  // The type change's check: a rows binding on the table, as the probe
+  // sends it (without saved field types, which the canvas's read of the
+  // saved widget on slide 1 has). Only it is held.
+  const isTypeProbe = (request: import("@playwright/test").Request) => {
+    const body = request.postDataJSON() as {
+      rows?: Array<{ binding?: { source?: unknown; fieldTypes?: unknown } }>;
+    } | null;
+    const binding = body?.rows?.[0]?.binding;
+    return (
+      binding !== undefined &&
+      JSON.stringify(binding.source) ===
+        JSON.stringify({ table: { ref: datasetId } }) &&
+      binding.fieldTypes === undefined
+    );
+  };
   let releaseType!: () => void;
   const typeGate = new Promise<void>((resolve) => (releaseType = resolve));
-  let typeHeld = 0;
+  let typeProbe: import("@playwright/test").Request | undefined;
   const holdType = async (route: import("@playwright/test").Route) => {
-    typeHeld += 1;
-    await typeGate;
+    if (!typeProbe && isTypeProbe(route.request())) {
+      typeProbe = route.request();
+      await typeGate;
+    }
     await route.continue().catch(() => {});
   };
   await page.locator(".studio-rail .rail-select").nth(1).click();
@@ -892,17 +909,20 @@ test("a save waits for a pending column check, and another slide drops a pending
   await expect(type).toHaveValue("text");
   await page.route(preview, holdType);
   await type.selectOption("rows");
-  await expect.poll(() => typeHeld).toBeGreaterThan(0);
+  await expect.poll(() => typeProbe !== undefined).toBe(true);
   await page.locator(".studio-rail .rail-select").nth(0).click();
   await expect(type).toBeHidden();
-  const answered = page.waitForResponse((response) =>
-    response.url().includes("/dashboards/data/preview"),
-  );
   releaseType();
+  await (await typeProbe!.response())?.finished();
   await page.unroute(preview, holdType);
-  // The answer has come back before looking.
-  await answered;
-  await page.waitForTimeout(500);
+  // Handled: the Studio has no pending edit left, so a save goes out.
+  const before = puts.length;
+  await expect
+    .poll(async () => {
+      await page.keyboard.press("ControlOrMeta+s");
+      return puts.length;
+    })
+    .toBeGreaterThan(before);
   await page.locator(".studio-rail .rail-select").nth(1).click();
   await page
     .locator(
