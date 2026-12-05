@@ -44,6 +44,7 @@ export * from "./dashboard-data.js";
 export * from "./field-fit.js";
 export * from "./field-format.js";
 export * from "./table-binding.js";
+export * from "./type-inference.js";
 export * from "./rows-widget.js";
 export * from "./freshness.js";
 export * from "./sync-interval.js";

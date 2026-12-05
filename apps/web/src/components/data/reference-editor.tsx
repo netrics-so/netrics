@@ -1,11 +1,13 @@
 "use client";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   canonicalJson,
   DATA_TYPES,
   DataProcessingError,
+  type ColumnInference,
   type DataField,
   type DataType,
+  type TextReading,
 } from "@netrics/domain";
 import {
   sourceDatasetSchema,
@@ -20,8 +22,13 @@ import {
   referenceCellValue,
   newDataId,
   parseEnteredTable,
+  importedColumnCells,
+  inferEnteredTable,
+  cellProblem,
+  retypePastedColumn,
 } from "@/lib/data-editing";
-import { useT } from "@/lib/i18n/client";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { InferenceHint } from "./inference-hint";
 import { ReferenceFieldOptions } from "./reference-field-options";
 import {
   setReferenceCurrency,
@@ -43,6 +50,7 @@ export function ReferenceEditor({
   onDirty: (dirty: boolean) => void;
 }) {
   const t = useT("data"),
+    locale = useLocale(),
     nameId = useId(),
     pasteId = useId();
   const [name, setName] = useState(initial?.definition.name ?? "");
@@ -77,6 +85,38 @@ export function ReferenceEditor({
   const [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(0);
+  /**
+   * The last pasted table (#958): each column's inferred type, how its
+   * chosen type reads, and each cell's pasted text, null once the cell is
+   * edited (rows added since have none), so a changed type reads exactly
+   * the pasted text again.
+   */
+  const [pasted, setPasted] = useState<{
+    inferences: Record<string, ColumnInference>;
+    readings: Record<string, { reading?: TextReading; assumed?: boolean }>;
+    cells: (string | null)[][];
+  } | null>(null);
+  // The first cell of each typed pasted column that will not save, from the
+  // cells as they are now: an edit or a removed row updates it.
+  const problems = useMemo(
+    () =>
+      Object.fromEntries(
+        fields.flatMap((field, column) =>
+          pasted?.inferences[field.id]
+            ? [
+                [
+                  field.id,
+                  cellProblem(
+                    field.type,
+                    rows.map((row) => row[column] ?? ""),
+                  ),
+                ],
+              ]
+            : [],
+        ),
+      ),
+    [fields, rows, pasted],
+  );
   const activePage = Math.min(
     page,
     Math.max(0, Math.ceil(rows.length / 50) - 1),
@@ -104,6 +144,18 @@ export function ReferenceEditor({
     setFields((list) =>
       list.map((f) => (f.id === id ? { ...f, ...patch } : f)),
     );
+  /** A pasted column's type changed: its untouched cells read the pasted text again. */
+  function changePastedType(id: string, to: DataType) {
+    const column = fields.findIndex((field) => field.id === id);
+    if (!pasted?.inferences[id] || column < 0) return;
+    const next = retypePastedColumn(rows, pasted.cells, column, to, locale);
+    setRows(next.rows);
+    const { rows: _rows, ...reading } = next;
+    setPasted({
+      ...pasted,
+      readings: { ...pasted.readings, [id]: reading },
+    });
+  }
   async function save(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
@@ -226,22 +278,49 @@ export function ReferenceEditor({
               onClick={() => {
                 try {
                   const imported = parseEnteredTable(paste);
-                  const fields = imported.fields.map(
+                  // Types are inferred from the pasted values (#958); a
+                  // column of the table being edited keeps its type.
+                  const inferred = inferEnteredTable(imported, locale);
+                  const fields = inferred.fields.map(
                     (field) =>
                       initial?.definition.fields.find(
                         (old) => old.name === field.name,
                       ) ?? field,
                   );
-                  setFields(fields);
-                  setRows(
-                    imported.rows.map((row) =>
-                      row.map((cell, index) =>
-                        fields[index]?.type === "string" && cell.startsWith('"')
-                          ? JSON.stringify(cell)
-                          : cell,
-                      ),
+                  const columns = fields.map((field, index) =>
+                    importedColumnCells(
+                      imported.rows.map((row) => row[index] ?? ""),
+                      field.type,
+                      locale,
                     ),
                   );
+                  setFields(fields);
+                  setRows(
+                    imported.rows.map((_, row) =>
+                      columns.map((column) => column.cells[row] ?? ""),
+                    ),
+                  );
+                  setPasted({
+                    inferences: Object.fromEntries(
+                      fields.map((field, index) => [
+                        field.id,
+                        inferred.inferences[index]!,
+                      ]),
+                    ),
+                    readings: Object.fromEntries(
+                      fields.map((field, index) => {
+                        const { reading, assumed } = columns[index]!;
+                        return [
+                          field.id,
+                          {
+                            ...(reading ? { reading } : {}),
+                            ...(assumed !== undefined ? { assumed } : {}),
+                          },
+                        ];
+                      }),
+                    ),
+                    cells: imported.rows.map((row) => [...row]),
+                  });
                   setPage(0);
                   setKeyFields(
                     keyFields.every((key) =>
@@ -283,6 +362,7 @@ export function ReferenceEditor({
                           value={field.type}
                           onChange={(e) => {
                             const type = e.target.value as DataType;
+                            changePastedType(field.id, type);
                             changeField(field.id, {
                               type,
                               // A format is for numbers only (#959).
@@ -307,6 +387,15 @@ export function ReferenceEditor({
                           ))}
                         </select>
                       </label>
+                      {pasted?.inferences[field.id] ? (
+                        <InferenceHint
+                          inference={pasted.inferences[field.id]!}
+                          type={field.type}
+                          reading={pasted.readings[field.id]?.reading}
+                          assumed={pasted.readings[field.id]?.assumed}
+                          failure={problems[field.id]}
+                        />
+                      ) : null}
                       {referenceTypeConstraint(field, fields) ? (
                         <p className="help">
                           {t(
@@ -354,7 +443,7 @@ export function ReferenceEditor({
                             <input
                               aria-label={field.name + " · " + (index + 1)}
                               value={row[column] ?? ""}
-                              onChange={(e) =>
+                              onChange={(e) => {
                                 setRows((list) =>
                                   list.map((r, i) =>
                                     i === index
@@ -363,8 +452,22 @@ export function ReferenceEditor({
                                         )
                                       : r,
                                   ),
-                                )
-                              }
+                                );
+                                // An edited cell is no longer the pasted text.
+                                setPasted(
+                                  (current) =>
+                                    current && {
+                                      ...current,
+                                      cells: current.cells.map((cells, i) =>
+                                        i === index
+                                          ? cells.map((cell, j) =>
+                                              j === column ? null : cell,
+                                            )
+                                          : cells,
+                                      ),
+                                    },
+                                );
+                              }}
                             />
                           </td>
                         ))}
@@ -372,11 +475,20 @@ export function ReferenceEditor({
                           <button
                             type="button"
                             aria-label={t("remove") + " " + (index + 1)}
-                            onClick={() =>
+                            onClick={() => {
                               setRows((list) =>
                                 list.filter((_, i) => i !== index),
-                              )
-                            }
+                              );
+                              setPasted(
+                                (current) =>
+                                  current && {
+                                    ...current,
+                                    cells: current.cells.filter(
+                                      (_, i) => i !== index,
+                                    ),
+                                  },
+                              );
+                            }}
                           >
                             {t("remove")}
                           </button>

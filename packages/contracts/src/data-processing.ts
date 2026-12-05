@@ -149,6 +149,13 @@ export const preparationNodeSchema: z.ZodType<PreparationNode> =
       fieldId: id,
       to: z.enum(DATA_TYPES),
       onError: z.enum(["reject", "null"]),
+      /** Read text as people write it (#958): separators, words, local dates. */
+      read: z
+        .strictObject({
+          decimalSeparator: z.enum([".", ","]).optional(),
+          dateOrder: z.enum(["dmy", "mdy"]).optional(),
+        })
+        .optional(),
     }),
     z.strictObject({
       ...input,
