@@ -118,6 +118,14 @@ struct WidgetView: View {
                     env: env, now: context.date)
             }
             .surface(env, state: SurfaceState(data.status))
+        case .rows(_, let data):
+            // The freshness line is worded anew every minute.
+            TimelineView(.everyMinute) { context in
+                RowsWidgetView(
+                    label: rowsWidgetLabel(widget.label, env.language), data: data, env: env, placement: placement,
+                    now: context.date)
+            }
+            .surface(env, state: SurfaceState(data.status))
         case .unsupported:
             // A type this build does not know (a newer server), or one it
             // cannot read: its cell stays, empty and themed.

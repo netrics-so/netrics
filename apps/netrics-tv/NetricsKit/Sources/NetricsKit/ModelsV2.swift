@@ -1202,6 +1202,8 @@ public enum WidgetContent: Sendable, Equatable {
     case items(ItemsWidgetOptions, ItemsWidgetData)
     /** The states of a model's items (#875), not healthy first. */
     case state(StateWidgetOptions, StateWidgetData)
+    /** The rows of a table or a model's distinct combinations (#948), as the server sorted and cut them. */
+    case rows(RowsWidgetOptions, RowsWidgetData)
     /** A type this build does not know, or fields it cannot read. */
     case unsupported
 }
@@ -1322,6 +1324,9 @@ public struct DeviceWidget: Codable, Sendable, Equatable, Identifiable {
         case "state":
             guard let data = c.lenient(StateWidgetData.self, .data) else { return .unsupported }
             return .state(c.lenient(StateWidgetOptions.self, .options) ?? .init(), data)
+        case "rows":
+            guard let data = c.lenient(RowsWidgetData.self, .data) else { return .unsupported }
+            return .rows(c.lenient(RowsWidgetOptions.self, .options) ?? .init(), data)
         default:
             return .unsupported
         }
@@ -1368,6 +1373,9 @@ public struct DeviceWidget: Codable, Sendable, Equatable, Identifiable {
             try c.encode(options, forKey: .options)
             try c.encode(data, forKey: .data)
         case .state(let options, let data):
+            try c.encode(options, forKey: .options)
+            try c.encode(data, forKey: .data)
+        case .rows(let options, let data):
             try c.encode(options, forKey: .options)
             try c.encode(data, forKey: .data)
         case .review(let imageId, let options, let data):

@@ -1093,10 +1093,11 @@ public actor DeviceClient {
 
     /**
      * Payload features this build draws: a measure value view's total with
-     * its split (#784), the latest-items widget (#811) and the state widget
-     * (#875).
+     * its split (#784), the latest-items widget (#811), the state widget
+     * (#875) and the rows widget (#948). A server without one of them sends
+     * its "Update netrics TV" text widget in its place.
      */
-    static let dashboardFeatures = "measure_split,items,state"
+    static let dashboardFeatures = "measure_split,items,state,rows"
 
     private func refreshAfter(_ payload: DashboardPayload) -> Duration {
         .seconds(payload.refreshAfterSec > 0 ? payload.refreshAfterSec : Self.defaultRefreshAfterSeconds)
