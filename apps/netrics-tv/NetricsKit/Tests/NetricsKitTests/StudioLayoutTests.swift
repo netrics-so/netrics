@@ -375,14 +375,12 @@ private func weight(_ any: Any?) -> StudioFontWeight {
             let fit = StudioLayout.rowsWidgetDistinctShown(
                 label: c["label"] as! String, width: double(c["width"]), height: double(c["height"]),
                 fontScale: double(c["fontScale"]), rows: int(c["rows"]), total: int(c["total"]),
-                // The generator's note (rowsVectors): each case's `note` is
-                // the result's flag, which overwrites the input's text.
-                footer: (c["footer"] as! [Any]).map { $0 as? String }, note: "Unterschiedliche Kombinationen",
+                footer: (c["footer"] as! [Any]).map { $0 as? String }, note: c["noteText"] as! String,
                 pixel: double(c["pixel"]), font: StudioLayout.MeasureFont(rawValue: c["font"] as! String)!,
                 rowsLine: { "\($0) von \($1) Kombinationen" })
             #expect(fit.shown == int(c["shown"]), "\(c)")
             #expect(fit.rowsLine == c["rowsLine"] as? String, "\(c)")
-            #expect(fit.note == bool(c["note"]), "\(c)")
+            #expect(fit.note == bool(c["noteShown"]), "\(c)")
         }
         for c in StudioVectors.requiredCases("rowsColumnWidths") {
             let columns = (c["columns"] as! [[String: Any]]).map {
