@@ -275,9 +275,27 @@ The details are in "How it works" below; the wall and desk setup of an iPad
   it rotated (an atomic compare-and-set on the Keychain item, which never
   re-adds a deleted one), whenever the rotation completes, so an unpair or a
   forgotten server is never undone. Rotations under way are kept per store
-  by refresh token: a later step, or a client that replaced the one that
-  started it, joins it instead of presenting the same token again. Only the
-  loops are tied to the lifecycle.
+  by server and refresh token: a later step, or a client that replaced the
+  one that started it, joins it instead of presenting the same token again.
+  Only the loops are tied to the lifecycle.
+  Every write a client makes is bound to its pairing (#1025): the server's
+  URL and the device. The app reuses the store when it switches servers, so
+  a client takes over another pair from it only when it is the same
+  pairing's; when the store holds another server or pairing, or nothing
+  after "Forget server", the client stops without sending or storing
+  anything. A write the Keychain refuses stays pending in the store (one at
+  most) and is retried against the pair the Keychain still holds, never
+  over a cleared store or a new pairing. A refused deletion stays pending
+  the same way, and the store reads as without the item meanwhile. A
+  refused read is never taken for a missing item: the store stands in with
+  what it last held, and before it ever read everything (a cold launch) the
+  app stays on its launch screen and reads again, choosing no server. A
+  Keychain this build can never use (an unsigned build: missing
+  entitlement) is not waited for: the launch keeps everything in memory.
+  The credential item records the server that issued it, and credentials
+  count only beside that server, so a switch whose deletion a restart
+  forgot never hands them to the new one. An older build's credentials
+  (without an issuer) count only beside its own server item.
   A 401 on refresh means the TV was revoked: it forgets its credentials and
   shows a new code.
 - **Dashboard.** Polled with `If-None-Match` every `refreshAfterSec`. The
