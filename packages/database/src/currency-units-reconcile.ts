@@ -26,7 +26,7 @@ import type { Database } from "./index.js";
 // has `currency*hour`, and a quotient whose units cancel lost the currency
 // engine 6 gave it. Preparation versions and model releases pin the output
 // schemas computed when they were published, so a published model would
-// read its own unchanged graph as a changed schema. Migration 0108 asks for
+// read its own unchanged graph as a changed schema. Migration 0109 asks for
 // this reconciliation (`schema_info` key `reconcile_currency_units`); the
 // migrate command runs it once, after the migrations, as the owner.
 //
@@ -419,7 +419,7 @@ export type VirtualSourceFields = (
 ) => Promise<Fields | undefined>;
 
 /**
- * Runs the reconciliation migration 0108 asked for, once: every
+ * Runs the reconciliation migration 0109 asked for, once: every
  * workspace's preparation versions and model releases. Returns how many
  * rows changed, or null when nothing was asked for.
  */

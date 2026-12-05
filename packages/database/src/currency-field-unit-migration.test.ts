@@ -11,13 +11,13 @@ import {
   type TestDatabase,
 } from "./test-db.js";
 
-// Migration 0108 (#1024) on field schemas in the previous shape: no stored
+// Migration 0109 (#1024) on field schemas in the previous shape: no stored
 // copy is rewritten (readers fill the unit in, and the stored shapes are
 // the reconciliation's evidence); the migration asks for the
 // reconciliation of pinned derived schemas, once.
 
-const LAST_BEFORE = "0107_connection_disabled_datasets";
-const MIGRATION = "0108_currency_field_unit";
+const LAST_BEFORE = "0108_remove_dataset_data";
+const MIGRATION = "0109_currency_field_unit";
 
 let testDb: TestDatabase;
 
@@ -68,7 +68,7 @@ const NEW_FIELDS = OLD_FIELDS.map((field) =>
 );
 const SHA = "0".repeat(64);
 
-describe("migration 0108 on stored field schemas", () => {
+describe("migration 0109 on stored field schemas", () => {
   it("gives amounts with a currency field a unit, keeps the rest, and is idempotent", async () => {
     const owner = postgres(testDb.adminUrl, {
       max: 1,
@@ -205,7 +205,7 @@ describe("migration 0108 on stored field schemas", () => {
       expect(marker?.value).toBe("pending");
       // The helper functions are gone.
       expect(
-        await owner`select proname from pg_proc where proname like 'netrics_0108_%'`,
+        await owner`select proname from pg_proc where proname like 'netrics_0109_%'`,
       ).toHaveLength(0);
 
       // A second run changes nothing.

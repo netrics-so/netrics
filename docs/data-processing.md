@@ -525,7 +525,7 @@ A reference to the `.currency` companion of a field that no longer has one
 (engine 6 gave a quotient whose units cancel a currency) is dropped; any
 other missing field still fails.
 
-Migration 0108 asks for `reconcileCurrencyUnits`, which the migrate command
+Migration 0109 asks for `reconcileCurrencyUnits`, which the migrate command
 runs once. It reconciles the pinned output schemas of preparation versions
 and the schema bindings of model releases with what the engine computes
 now from their stored graphs. One rule decides: a pinned field changes only

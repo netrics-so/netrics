@@ -865,9 +865,9 @@ describe("amounts of two currency columns, review of #1011", () => {
   });
 });
 
-// #1024: an amount with a currency field always has a unit (migration 0108
-// gave stored ones "currency"), so arithmetic keeps its currency; an
-// amount without one is refused wherever a schema enters.
+// #1024: an amount with a currency field always has a unit (older schemas
+// get "currency" filled in when read), so arithmetic keeps its currency;
+// one authored without it is refused.
 describe("a currency field requires a unit (#1024)", () => {
   const amounts = (unit?: string): DataField[] => [
     {

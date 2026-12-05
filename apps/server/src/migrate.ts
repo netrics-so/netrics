@@ -53,7 +53,7 @@ try {
       customApiMinRefreshMinutes: config.customApiMinRefreshMinutes,
     });
     // Pinned prepared schemas computed before amounts with a currency
-    // field required a unit (#1024): once, as migration 0108 asked.
+    // field required a unit (#1024): once, as migration 0109 asked.
     const reconciled = await reconcileCurrencyUnits(ownerDb, {
       virtualFields: virtualSourceFields,
     });
