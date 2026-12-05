@@ -4,6 +4,7 @@ import {
   amountCurrency,
   isPerCurrencyUnit,
   type Locale,
+  type RowsWidgetBinding,
   type WidgetType,
 } from "@netrics/domain";
 
@@ -11,6 +12,12 @@ import type { NewWidget } from "./studio-document";
 import { pickableMetrics } from "./format-metric";
 import { webTranslator } from "./i18n/catalogs";
 import { itemsBindingFor, itemsModels } from "./studio-items";
+import {
+  rowsBindingForModel,
+  rowsBindingForTable,
+  rowsNeedsConsent,
+  startingRowsLimit,
+} from "./studio-rows";
 import { stateBindingFor, stateModels } from "./studio-state";
 import { tableBindingFor, type BindableTable } from "./studio-tables";
 import { needsCurrency } from "./tile-currency";
@@ -127,10 +134,60 @@ export function newWidget(
         },
       };
     }
-    case "rows":
-      // The rows widget's Studio editor follows (#948, slice R2); the add
-      // menu does not offer it yet.
-      return { reason: t("noModels") };
+    case "rows": {
+      // The rows of a table (#948), with the filter mappings an exact match
+      // proposes; else the distinct combinations of a model's dimensions.
+      // The first usable source that needs no confirmation wins (#948
+      // review): nothing after it is read. Where every usable source starts
+      // on a column that needs one, the first of them.
+      const limit = startingRowsLimit(input.locale);
+      const tables = input.tables ?? [],
+        models = input.models ?? [];
+      const plain = (made: RowsWidgetBinding) =>
+        !rowsNeedsConsent(made, tables, models);
+      type Made = {
+        binding: RowsWidgetBinding;
+        filters?: import("@netrics/domain").DashboardDataFilter[];
+      };
+      let chosen = null as Made | null;
+      let fallback = null as Made | null;
+      for (const table of tables) {
+        if (table.rowLimitExceeded) continue;
+        const made = rowsBindingForTable(
+          table,
+          input.filters ?? [],
+          models,
+          limit,
+        );
+        if (!made) continue;
+        if (plain(made.binding)) {
+          chosen = made;
+          break;
+        }
+        fallback ??= made;
+      }
+      for (const model of chosen ? [] : models) {
+        const made = rowsBindingForModel(model, tables, models, limit);
+        if (!made) continue;
+        if (plain(made)) {
+          chosen = { binding: made };
+          break;
+        }
+        fallback ??= { binding: made };
+      }
+      // The Studio asks for the confirmation before it adds the widget
+      // (`useRowsWidgetConsent`), after the server's check of it.
+      const picked = chosen ?? fallback;
+      if (!picked) return { reason: t("noModels") };
+      return {
+        widget: { type, title: null, binding: picked.binding, options: {} },
+        ...(picked.filters?.some(
+          (filter, index) => filter !== input.filters?.[index],
+        )
+          ? { filters: picked.filters }
+          : {}),
+      };
+    }
     case "state": {
       const binding = stateModels(input.models ?? [])
         .map((model) => stateBindingFor(model, input.filters))

@@ -28,7 +28,7 @@ import {
   displayModeSchema,
   itemsWidgetBindingSchema,
   stateWidgetBindingSchema,
-  rowsWidgetBindingSchema,
+  storedRowsWidgetBindingSchema,
   measureWidgetBindingSchema,
 } from "@netrics/contracts";
 import {
@@ -236,7 +236,9 @@ export function validateScope(
         );
       } else if (widget.type === "rows") {
         // Follows shared filters through its source's mappings (#948).
-        const binding = rowsWidgetBindingSchema.parse(widget.modelBinding);
+        const binding = storedRowsWidgetBindingSchema.parse(
+          widget.modelBinding,
+        );
         dashboardModelQuery(
           filters.data,
           {},

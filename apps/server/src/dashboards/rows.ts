@@ -139,17 +139,76 @@ function displayedFieldIds(
 }
 
 /**
+ * A rows widget shows personal fields without the Studio's confirmation
+ * (#948): `columns` are the ids of the columns that show one, so the
+ * Studio can name them (a preparation's input classified personal after
+ * the widget was saved).
+ */
+export class RowsPersonalFieldError extends DataServiceError {
+  constructor(
+    /** Per column id, the personal displayed fields not confirmed. */
+    public readonly byColumn: Record<string, string[]>,
+  ) {
+    super("rows_personal_field_unconfirmed");
+  }
+  get columns(): string[] {
+    return Object.keys(this.byColumn);
+  }
+  get fields(): string[] {
+    return [...new Set(Object.values(this.byColumn).flat())];
+  }
+  /** What a refusal answers, for a read and for a save. */
+  details() {
+    return {
+      personalColumns: this.columns,
+      personalFieldIds: this.fields,
+      personalColumnFields: this.byColumn,
+    };
+  }
+}
+
+/**
+ * A column and the fields it shows, in each schema given; `datasetId` for
+ * a model source, whose confirmed fields are named `<datasetId>:<fieldId>`
+ * (a table source has one dataset: its field ids).
+ */
+interface DisplayedColumn {
+  id: string;
+  datasetId?: string;
+  displayed: ReadonlyArray<DataField | undefined>;
+}
+
+/** A displayed field as `personalFields` names it (#948 review). */
+export function rowsPersonalFieldKey(
+  fieldId: string,
+  datasetId?: string,
+): string {
+  return datasetId === undefined ? fieldId : `${datasetId}:${fieldId}`;
+}
+
+/**
  * Columns may show personal fields on screens only with the Studio's
- * explicit confirmation (ADR 0032 §7, owner decision): every displayed
- * field of every column, in each schema given (the one the query reads,
- * and a model's published one).
+ * explicit confirmation of each (ADR 0032 §7, owner decision; per field,
+ * #948 review): every displayed field of every column classified personal
+ * in a schema given (the one the query reads, and a model's published
+ * one) must be in `personalFields`, qualified by its dataset for a model
+ * source; otherwise the columns and their fields missing are refused.
  */
 function checkPersonal(
   binding: RowsWidgetBinding,
-  displayed: ReadonlyArray<DataField | undefined>,
+  columns: ReadonlyArray<DisplayedColumn>,
 ): void {
-  if (binding.allowPersonal !== true && displayed.some(isPersonal))
-    throw new DataServiceError("rows_personal_field_unconfirmed");
+  const confirmed = new Set(binding.personalFields ?? []);
+  const missing: Record<string, string[]> = {};
+  for (const column of columns)
+    for (const field of column.displayed) {
+      if (!field || !isPersonal(field)) continue;
+      const key = rowsPersonalFieldKey(field.id, column.datasetId);
+      if (confirmed.has(key)) continue;
+      const list = (missing[column.id] ??= []);
+      if (!list.includes(key)) list.push(key);
+    }
+  if (Object.keys(missing).length) throw new RowsPersonalFieldError(missing);
 }
 
 /**
@@ -231,7 +290,10 @@ async function prepareTableRows(
   // The fields of the generation (or version) the query reads.
   checkPersonal(
     input,
-    fields.flatMap((field) => displayedFieldIds(field).map(current)),
+    fields.map((field) => ({
+      id: field.id,
+      displayed: displayedFieldIds(field).map(current),
+    })),
   );
   const { groupBy, distinct } = rowsGroupBy(input, {
     keys: await tableKeyFields(tx, workspaceId, loader, ref),
@@ -291,7 +353,11 @@ async function prepareTableRows(
       // its input generation's classifications).
       checkPersonal(
         input,
-        loadedDisplayed(loader, [{ datasetId: ref, fields: fields }]),
+        loadedDisplayed(
+          loader,
+          fields.map((field) => ({ id: field.id, datasetId: ref, field })),
+          false,
+        ),
       );
       return result;
     },
@@ -305,18 +371,24 @@ async function prepareTableRows(
 function loadedDisplayed(
   loader: Pick<DataLoader, "tables">,
   columns: ReadonlyArray<{
+    /** The column's id. */
+    id: string;
     datasetId: string;
-    fields: ReadonlyArray<Pick<DataField, "id" | "currencyField">>;
+    field: Pick<DataField, "id" | "currencyField">;
     labelFieldId?: string | undefined;
   }>,
-): Array<DataField | undefined> {
-  return columns.flatMap(({ datasetId, fields, labelFieldId }) => {
+  /** A model source: confirmed fields are qualified by their dataset. */
+  qualified: boolean,
+): DisplayedColumn[] {
+  return columns.map(({ id, datasetId, field, labelFieldId }) => {
     const loaded = loader.tables.get(datasetId)?.fields ?? [];
-    return fields.flatMap((field) =>
-      displayedFieldIds(field, labelFieldId).map((id) =>
-        loaded.find((candidate) => candidate.id === id),
+    return {
+      id,
+      ...(qualified ? { datasetId } : {}),
+      displayed: displayedFieldIds(field, labelFieldId).map((fieldId) =>
+        loaded.find((candidate) => candidate.id === fieldId),
       ),
-    );
+    };
   });
 }
 
@@ -364,6 +436,13 @@ async function prepareModelRows(
   slideScope: SlideFilterScope,
   now: Date,
   policy: DataPolicy,
+  /**
+   * A save (true): the fields as they evaluate now must be known. A read
+   * (false): when that evaluation fails, the read's own loader (the last
+   * valid snapshot included) and the published fields are checked
+   * instead, so the fallback still answers (#948 review).
+   */
+  strict = true,
 ): Promise<PreparedRows & { release: ModelRelease }> {
   const modelId = input.source.modelId;
   const model = await publishedModel(tx, workspaceId, modelId);
@@ -387,31 +466,49 @@ async function prepareModelRows(
   // Every field a column shows (its own, its label, its currency), as
   // published and as the query reads it now: a field classified personal
   // in either needs the confirmation.
-  if (input.allowPersonal !== true) {
-    const current = new Map<string, DataField[]>();
-    for (const { dimension } of columns)
-      if (!current.has(dimension.datasetId))
-        current.set(
-          dimension.datasetId,
-          await currentModelFields(
-            tx,
-            workspaceId,
-            dimension.datasetId,
-            model,
-            now,
-            policy,
-          ),
-        );
-    checkPersonal(
-      input,
-      columns.flatMap(({ dimension, field }) =>
-        displayedFieldIds(field, dimension.labelFieldId).flatMap((id) => [
+  const current = new Map<string, DataField[]>();
+  for (const { dimension } of columns)
+    if (!current.has(dimension.datasetId))
+      current.set(
+        dimension.datasetId,
+        strict
+          ? await currentModelFields(
+              tx,
+              workspaceId,
+              dimension.datasetId,
+              model,
+              now,
+              policy,
+            )
+          : await tx
+              .transaction((savepoint) =>
+                currentModelFields(
+                  savepoint,
+                  workspaceId,
+                  dimension.datasetId,
+                  model,
+                  now,
+                  policy,
+                ),
+              )
+              .catch((error: unknown) => {
+                rethrowWorkspaceGone(error);
+                return [] as DataField[];
+              }),
+      );
+  checkPersonal(
+    input,
+    columns.map(({ column, dimension, field }) => ({
+      id: column.id,
+      datasetId: dimension.datasetId,
+      displayed: displayedFieldIds(field, dimension.labelFieldId).flatMap(
+        (id) => [
           fieldOf(dimension.datasetId, id),
           current.get(dimension.datasetId)!.find((field) => field.id === id),
-        ]),
+        ],
       ),
-    );
-  }
+    })),
+  );
   checkFilterMappings(filters, input.source, model.metadata.dimensions);
   const { groupBy, distinct } = rowsGroupBy(input);
   const schemas = new Map(
@@ -530,11 +627,13 @@ async function prepareModelRows(
           input,
           loadedDisplayed(
             used,
-            columns.map(({ dimension, field }) => ({
+            columns.map(({ column, dimension, field }) => ({
+              id: column.id,
               datasetId: dimension.datasetId,
-              fields: [field],
+              field,
               labelFieldId: dimension.labelFieldId,
             })),
+            true,
           ),
         );
       return result;
@@ -551,6 +650,8 @@ async function prepareRows(
   slideScope: SlideFilterScope,
   now: Date,
   policy: DataPolicy,
+  /** A save (true) or a read (false), as `prepareModelRows`. */
+  strict = true,
 ): Promise<PreparedRows> {
   const prepared = isTableRowsSource(input.source)
     ? await prepareTableRows(
@@ -569,6 +670,7 @@ async function prepareRows(
         slideScope,
         now,
         policy,
+        strict,
       );
   // The shape and filter paths over the source's fields, without rows.
   querySemanticModel(
@@ -749,6 +851,7 @@ export async function queryDashboardRows(
             slideScope,
             now,
             policy,
+            false,
           );
           const result = await prepared.run(
             rowsModelQuery(
@@ -798,6 +901,9 @@ export async function queryDashboardRows(
         totalRows: result.totalRows,
         distinct: prepared.distinct,
         error: null,
+        // The earliest retention deadline of what the rows were read from
+        // (ADR 0022: derived copies follow personal-data retention).
+        ...(result.expiresAt ? { expiresAt: result.expiresAt } : {}),
         exclusions,
         ...(fresh.freshness ? { freshness: fresh.freshness } : {}),
       };
@@ -813,6 +919,8 @@ export async function queryDashboardRows(
       totalRows: 0,
       distinct: !isTableRowsSource(binding.source),
       error: safeDataError(error),
+      // The columns to confirm, so the Studio can name them (#948 review).
+      ...(error instanceof RowsPersonalFieldError ? error.details() : {}),
       exclusions,
       ...(fresh.freshness ? { freshness: fresh.freshness } : {}),
     };

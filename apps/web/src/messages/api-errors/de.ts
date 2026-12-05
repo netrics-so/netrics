@@ -15,6 +15,16 @@ export const apiErrorsDe: Catalog<typeof apiErrorsEn> = {
     state_changed_dimension_invalid: "Wähle ein Datums- oder Zeitfeld.",
     state_rolled_back_dimension_invalid: "Wähle ein Ja/Nein-Feld.",
     state_dimensions_not_distinct: "Wähle für jeden Teil ein anderes Feld.",
+    // A rows widget's binding (#948).
+    rows_personal_field_unconfirmed:
+      "Dieses Widget zeigt personenbezogene Felder. Bestätige sie in seinen Einstellungen (Personenbezogene Felder), um sie auf Bildschirmen zu zeigen.",
+    rows_columns_invalid: "Wähle 1 bis 8 verschiedene Spalten.",
+    rows_sort_invalid: "Sortiere nach einer Spalte des Widgets.",
+    rows_limit_invalid: "Zeige zwischen 1 und 50 Zeilen.",
+    rows_count_dataset_ambiguous:
+      "Diese Spalten stammen aus mehreren Tabellen des Modells, die nicht eindeutig verbunden sind. Wähle Spalten einer Tabelle und der Tabellen, mit denen sie verbunden ist.",
+    rows_column_invalid:
+      "Ein JSON-Feld kann keine Spalte sein. Wähle ein anderes Feld.",
     store_mapping_duplicate:
       "Jede App darf nur zu einem verknüpften Produkt gehören.",
     store_links_stale:

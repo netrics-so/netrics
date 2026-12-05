@@ -307,7 +307,16 @@ public actor DeviceClient {
             enterPairing()
             return
         }
-        let cached = cache.load()
+        var cached = cache.load()
+        // Rows past their retention deadline leave the stored copy too (ADR
+        // 0022, #948), and the next poll fetches the payload in full.
+        if let entry = cached {
+            let kept = entry.payload.droppingExpiredRows(at: now())
+            if kept != entry.payload {
+                cached = CachedDashboard(etag: nil, payload: kept, updatedAt: entry.updatedAt)
+                cache.save(cached!)
+            }
+        }
         etag = cached?.etag
         failures = 0
         var next = state
@@ -1145,10 +1154,11 @@ public actor DeviceClient {
 
     /**
      * Payload features this build draws: a measure value view's total with
-     * its split (#784), the latest-items widget (#811) and the state widget
-     * (#875).
+     * its split (#784), the latest-items widget (#811), the state widget
+     * (#875) and the rows widget (#948). A server without one of them sends
+     * its "Update netrics TV" text widget in its place.
      */
-    static let dashboardFeatures = "measure_split,items,state"
+    static let dashboardFeatures = "measure_split,items,state,rows"
 
     private func refreshAfter(_ payload: DashboardPayload) -> Duration {
         .seconds(payload.refreshAfterSec > 0 ? payload.refreshAfterSec : Self.defaultRefreshAfterSeconds)

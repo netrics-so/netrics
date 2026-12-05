@@ -526,10 +526,12 @@ export type StateWidgetData = z.infer<typeof stateWidgetDataSchema>;
  * distinct combinations of a published model's dimensions, as 1–8
  * columns (a table's field ids or a model's dimension ids), sorted by one
  * of them before the limit. Shared filters apply as on a measure widget,
- * by the source's mappings. A field classified `personal` may be a column
- * only with `allowPersonal` (the Studio's explicit confirmation; without
- * it, `rows_personal_field_unconfirmed`).
+ * by the source's mappings. A field classified `personal` may be shown
+ * only when it is in `personalFields` (the Studio's explicit confirmation
+ * of that field; without it, `rows_personal_field_unconfirmed`).
  */
+/** A confirmed field: `fieldId`, or `<datasetId>:<fieldId>` (#948). */
+const rowsPersonalFieldIdSchema = z.string().min(1).max(300);
 export const rowsWidgetBindingSchema: z.ZodType<RowsWidgetBinding> =
   z.strictObject({
     source: z.union([
@@ -568,10 +570,14 @@ export const rowsWidgetBindingSchema: z.ZodType<RowsWidgetBinding> =
     filter: dataExpressionSchema.optional(),
     exclusions: z.array(dashboardFilterExclusionSchema).max(30).default([]),
     /**
-     * The Studio's explicit confirmation that personal fields (ADR 0026
-     * §1) are shown on screens (ADR 0032 §7).
+     * The fields classified personal (ADR 0026 §1) the Studio explicitly
+     * confirmed to show on screens (ADR 0032 §7): displayed fields (a
+     * column's own, a dimension's label, an amount's currency), by field
+     * id for a table source and by `<datasetId>:<fieldId>` for a model
+     * source, so one dataset's field never confirms another's. Every
+     * personal field a column shows must be here.
      */
-    allowPersonal: z.boolean().optional(),
+    personalFields: z.array(rowsPersonalFieldIdSchema).max(30).optional(),
     /**
      * A table source: the types of the fields the binding reads, as saved
      * (set by the server), as a table-bound measure widget's
@@ -586,6 +592,22 @@ export const rowsWidgetBindingSchema: z.ZodType<RowsWidgetBinding> =
       .meta({ maxProperties: TABLE_BINDING_FIELDS_MAX })
       .optional(),
   });
+/**
+ * A rows binding as stored (#948): R1's `allowPersonal`, which the contract
+ * no longer accepts, is ignored, so such a widget is refused until someone
+ * confirms its personal fields; the next save drops it. For stored values
+ * only, never for requests.
+ */
+export const storedRowsWidgetBindingSchema = z.preprocess((value) => {
+  if (value && typeof value === "object" && "allowPersonal" in value) {
+    const { allowPersonal: _legacy, ...rest } = value as Record<
+      string,
+      unknown
+    >;
+    return rest;
+  }
+  return value;
+}, rowsWidgetBindingSchema);
 /** Nothing yet: the binding says what a rows widget shows (#948). */
 export const rowsWidgetOptionsSchema = z.object({});
 export type RowsWidgetOptions = z.infer<typeof rowsWidgetOptionsSchema>;
@@ -628,9 +650,31 @@ export const rowsWidgetDataSchema = z.object({
    */
   distinct: z.boolean(),
   error: z.string().nullable(),
+  /**
+   * With `rows_personal_field_unconfirmed`: the columns that show a field
+   * classified personal, so the Studio can name them (#948 review).
+   * Dashboard data only; device payloads never carry it.
+   */
+  personalColumns: z.array(id).max(ROWS_COLUMNS_MAX).optional(),
+  /**
+   * With `rows_personal_field_unconfirmed`: the personal displayed fields
+   * not in `personalFields`, which a confirmation adds (#948 review), as
+   * `personalFields` names them.
+   */
+  personalFieldIds: z.array(rowsPersonalFieldIdSchema).max(30).optional(),
+  /** The same fields per column (column id: field ids). */
+  personalColumnFields: z
+    .record(id, z.array(rowsPersonalFieldIdSchema).max(3))
+    .optional(),
   exclusions: z.array(dashboardFilterExclusionSchema),
   /** ADR 0025: through the source's datasets; absent without freshness. */
   freshness: widgetFreshnessSchema.optional(),
+  /**
+   * When the rows must no longer be shown (#539, ADR 0022): the earliest
+   * retention deadline of the data they were read from, as a measure
+   * result's `expiresAt`. Absent: none.
+   */
+  expiresAt: z.iso.datetime().optional(),
 });
 export type RowsWidgetData = z.infer<typeof rowsWidgetDataSchema>;
 export const dashboardDataResponseSchema = z.object({
@@ -656,6 +700,20 @@ export const publishedModelCatalogSchema = z.object({
            */
           datasetId: dataSourceIdSchema.optional(),
           fieldId: id.optional(),
+          /**
+           * The fields of `datasetId` a rows widget's column shows for the
+           * dimension (#948 review): its own, its label and an amount's
+           * currency; the Studio checks their current classification.
+           */
+          displayedFieldIds: z.array(id).max(3).optional(),
+          /**
+           * Whether any of them is classified personal in the published
+           * schema (ADR 0026 §1): a rows widget then asks before showing
+           * the dimension on screens (ADR 0032 §7).
+           */
+          personal: z.boolean().optional(),
+          /** Which of `displayedFieldIds` are personal as published. */
+          personalFieldIds: z.array(id).max(3).optional(),
         }),
       ),
     }),

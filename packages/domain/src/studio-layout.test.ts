@@ -37,6 +37,13 @@ import {
   tableLayout,
   reviewLayout,
   reviewStarsFilled,
+  rowsColumnNumeric,
+  rowsWidgetColumnWidths,
+  rowsWidgetDistinctShown,
+  rowsWidgetLayout,
+  rowsWidgetRowsShown,
+  STUDIO_REFERENCE_CANVAS,
+  STUDIO_SPACING,
   tableRowLabel,
   tableRowsShown,
   textWidgetSizes,
@@ -1337,5 +1344,199 @@ describe("measureSplitLayout (#784)", () => {
 
   it("fits the groups alone without a total", () => {
     expect(measureSplitLayout({ ...split, total: null }).fits).toBe(true);
+  });
+});
+
+describe("the rows widget's layout (#948)", () => {
+  /** A widget's content box at 16:9 with the header, in units. */
+  const box = (w: number, h: number) => {
+    const rect = widgetRect(
+      { x: 0, y: 0, w, h },
+      STUDIO_REFERENCE_CANVAS,
+      true,
+    );
+    return {
+      width: rect.width - 2 * STUDIO_SPACING.widgetPadding,
+      height: rect.height - 2 * STUDIO_SPACING.widgetPadding,
+    };
+  };
+  const rowsLine = (shown: number, total: number) =>
+    `${shown} of ${total} rows`;
+
+  it("joins the vectors' types with a 4 × 3 minimum", () => {
+    expect(STUDIO_WIDGET_TYPES).toContain("rows");
+    expect(STUDIO_MIN_WIDGET_SIZE.rows).toEqual({ w: 4, h: 3 });
+  });
+
+  it("fits rows of one line each under the heads, at every font scale", () => {
+    // The minimum shows rows at the largest font scale too.
+    const minimum = rowsWidgetLayout({ label: "Customers", ...box(4, 3) });
+    expect(minimum.rowCapacity).toBe(2);
+    expect(
+      rowsWidgetLayout({ label: "Customers", ...box(4, 3), fontScale: 1.3 })
+        .rowCapacity,
+    ).toBe(1);
+    // The default size (6 × 4) shows four; a full slide thirteen.
+    expect(
+      rowsWidgetLayout({ label: "Customers", ...box(6, 4) }).rowCapacity,
+    ).toBe(4);
+    expect(
+      rowsWidgetLayout({ label: "Customers", ...box(12, 8) }).rowCapacity,
+    ).toBe(13);
+    // Every row is as tall as the heads: one line and its padding.
+    expect(minimum.rowPitch).toBeCloseTo(28 * 1.15 + 1 + 20, 9);
+    // A longer footer leaves fewer rows; never a negative count.
+    expect(
+      rowsWidgetLayout({
+        label: "Customers",
+        ...box(4, 3),
+        footer: ["Distinct combinations", null],
+      }).rowCapacity,
+    ).toBe(1);
+    expect(
+      rowsWidgetLayout({ label: "Customers", width: 200, height: 40 })
+        .rowCapacity,
+    ).toBe(0);
+  });
+
+  it("shows the rows that fit and says N of M otherwise", () => {
+    const input = {
+      label: "Customers",
+      ...box(6, 4),
+      footer: [null],
+      rowsLine,
+    };
+    expect(rowsWidgetRowsShown({ ...input, rows: 3, total: 3 })).toEqual({
+      shown: 3,
+      rowsLine: null,
+    });
+    // Ten received, four fit, and the line fits beside them.
+    expect(rowsWidgetRowsShown({ ...input, rows: 10, total: 10 })).toEqual({
+      shown: 4,
+      rowsLine: "4 of 10 rows",
+    });
+    // At the minimum the line takes a row's room.
+    expect(
+      rowsWidgetRowsShown({ ...input, ...box(4, 3), rows: 10, total: 10 }),
+    ).toEqual({ shown: 1, rowsLine: "1 of 10 rows" });
+    // Fewer received than match (the limit): all received fit, said.
+    expect(rowsWidgetRowsShown({ ...input, rows: 2, total: 40 })).toEqual({
+      shown: 2,
+      rowsLine: "2 of 40 rows",
+    });
+    expect(rowsWidgetRowsShown({ ...input, rows: 0, total: 0 })).toEqual({
+      shown: 0,
+      rowsLine: null,
+    });
+  });
+
+  it("gives numbers their width and text the rest, cut where it must", () => {
+    const sum = (widths: number[]) => widths.reduce((a, b) => a + b, 0);
+    const columns = [
+      { head: "Name", numeric: false, cells: ["Ada", "Grace Hopper"] },
+      { head: "Amount", numeric: true, cells: ["€12.50", "$7.00"] },
+    ];
+    const [name, amount] = rowsWidgetColumnWidths({
+      width: 560,
+      columns,
+      font: "web",
+    });
+    expect(name! + amount!).toBeCloseTo(560, 9);
+    // The amount as wide as its head needs; the name takes what is left.
+    expect(amount).toBeCloseTo(
+      measureTextWidth("Amount", 28, "semibold", "web") + 21,
+      9,
+    );
+    // Too narrow for every column: the wide ones share evenly.
+    const narrow = rowsWidgetColumnWidths({
+      width: 200,
+      columns: [
+        {
+          head: "Customer",
+          numeric: false,
+          cells: ["Focus Timer: Pomodoro & Deep Work"],
+        },
+        { head: "E-Mail", numeric: false, cells: ["ada@example.com"] },
+      ],
+    });
+    expect(narrow).toEqual([100, 100]);
+    // Only numbers: the room left goes to all of them.
+    const numbers = rowsWidgetColumnWidths({
+      width: 872,
+      columns: [
+        { head: "Units", numeric: true, cells: ["5"] },
+        { head: "Revenue", numeric: true, cells: ["€1,200.00"] },
+      ],
+    });
+    expect(sum(numbers)).toBeCloseTo(872, 9);
+    expect(numbers[1]! - numbers[0]!).toBeGreaterThan(0);
+    expect(rowsWidgetColumnWidths({ width: 500, columns: [] })).toEqual([]);
+  });
+
+  it("aligns numbers to the end, and nothing else", () => {
+    expect(
+      ["integer", "number", "decimal"].every((type) => rowsColumnNumeric(type)),
+    ).toBe(true);
+    expect(
+      ["string", "boolean", "date", "timestamp", "json"].some((type) =>
+        rowsColumnNumeric(type),
+      ),
+    ).toBe(false);
+  });
+
+  it("reserves the numbers' width before the text shares the rest (#948 review)", () => {
+    const columns = [
+      {
+        head: "Note",
+        numeric: false,
+        cells: ["A note far longer than any column of a small widget can hold"],
+      },
+      { head: "Revenue", numeric: true, cells: ["€1,200,000.00"] },
+    ];
+    const need = measureTextWidth("€1,200,000.00", 28, "regular", "web") + 21;
+    const [note, revenue] = rowsWidgetColumnWidths({
+      width: 300,
+      columns,
+      font: "web",
+    });
+    // An even share would cut the amount; the text gives way instead.
+    expect(revenue).toBeCloseTo(need, 9);
+    expect(note! + revenue!).toBeCloseTo(300, 9);
+    // Numbers that do not fit even alone share with the text, as before.
+    expect(
+      rowsWidgetColumnWidths({ width: 120, columns, font: "web" }),
+    ).toEqual([60, 60]);
+  });
+
+  it("always says distinct rows are combinations (#948 review)", () => {
+    const input = {
+      label: "Customers",
+      ...box(4, 3),
+      footer: [null],
+      note: "Distinct combinations",
+      rowsLine: (shown: number, total: number) =>
+        `${shown} of ${total} combinations`,
+    };
+    // Every row fits with the note.
+    expect(rowsWidgetDistinctShown({ ...input, rows: 1, total: 1 })).toEqual({
+      shown: 1,
+      rowsLine: null,
+      note: true,
+    });
+    // Two rows fit, but not with the note: the count line says it instead,
+    // though it costs the row the note would have.
+    const two = rowsWidgetRowsShown({ ...input, rows: 2, total: 2 });
+    expect(two).toEqual({ shown: 2, rowsLine: null });
+    expect(rowsWidgetDistinctShown({ ...input, rows: 2, total: 2 })).toEqual({
+      shown: 1,
+      rowsLine: "1 of 2 combinations",
+      note: false,
+    });
+    // Rows left out by the limit: the count line.
+    expect(rowsWidgetDistinctShown({ ...input, rows: 1, total: 40 })).toEqual({
+      shown: 1,
+      rowsLine: "1 of 40 combinations",
+      note: false,
+    });
   });
 });

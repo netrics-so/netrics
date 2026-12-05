@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   dashboardDataResponseSchema,
@@ -290,13 +291,19 @@ describe("rows widget (#948)", () => {
     expect(unconfirmed.status).toBe("outage");
     expect(unconfirmed.error).toBe("rows_personal_field_unconfirmed");
     expect(unconfirmed.rows).toEqual([]);
+    // The columns to confirm, for the Studio to name (#948 review).
+    expect(unconfirmed.personalColumns).toEqual(["email"]);
+    // Another field confirmed is not this one.
     expect(
-      await refusal(await save({ ...binding, allowPersonal: false })),
+      await refusal(await save({ ...binding, personalFields: ["name"] })),
     ).toBe("rows_personal_field_unconfirmed");
-    const confirmed = await save({ ...binding, allowPersonal: true });
+    const confirmed = await save({ ...binding, personalFields: ["email"] });
     expect(confirmed.statusCode, confirmed.body).toBe(200);
     expect(
-      column(await previewRows({ ...binding, allowPersonal: true }), "email"),
+      column(
+        await previewRows({ ...binding, personalFields: ["email"] }),
+        "email",
+      ),
     ).toEqual(["ada2@example.com", "ada@example.com", "bob@example.com"]);
   });
 
@@ -330,6 +337,32 @@ describe("rows widget (#948)", () => {
       (await f.call("POST", `/data/models/${modelId}/publish`, { version }))
         .statusCode,
     ).toBe(200);
+    // The catalogue says which fields a column shows and whether one is
+    // personal as published, for the Studio's confirmation (#948 review).
+    const catalogue = await f.call("GET", "/dashboards/published-models");
+    expect(catalogue.statusCode, catalogue.body).toBe(200);
+    const dimensions = (
+      catalogue.json() as {
+        models: Array<{
+          modelId: string;
+          dimensions: Array<{
+            id: string;
+            displayedFieldIds?: string[];
+            personal?: boolean;
+          }>;
+        }>;
+      }
+    ).models.find((entry) => entry.modelId === modelId)!.dimensions;
+    expect(
+      dimensions.map(({ id, displayedFieldIds, personal }) => ({
+        id,
+        displayedFieldIds,
+        personal,
+      })),
+    ).toEqual([
+      { id: "name", displayedFieldIds: ["name"], personal: false },
+      { id: "email", displayedFieldIds: ["email"], personal: true },
+    ]);
     const prep = await f.call("POST", "/data/preparations", {
       name: "Emails",
       graph: {
@@ -368,7 +401,11 @@ describe("rows widget (#948)", () => {
       expect(await refusal(await save(binding))).toBe(
         "rows_personal_field_unconfirmed",
       );
-      const confirmed = await previewRows({ ...binding, allowPersonal: true });
+      expect((await previewRows(binding)).personalColumns).toEqual(["email"]);
+      const confirmed = await previewRows({
+        ...binding,
+        personalFields: (await previewRows(binding)).personalFieldIds,
+      });
       expect(confirmed.error).toBeNull();
       expect(column(confirmed, "email")).toEqual([
         "ada2@example.com",
@@ -663,6 +700,109 @@ describe("rows widget (#948)", () => {
     ).slides[0]!.widgets[0]!;
     expect(column(widget.data, "team")).toEqual(["blue", "blue", "blue"]);
     expect(widget.data.totalRows).toBe(3);
+  });
+
+  it("serves the payload the netrics TV fixture records", async () => {
+    // NetricsKit decodes and draws this widget (RowsWidgetTests, #948 R3);
+    // `pnpm fixtures:tv` rewrites the file when the payload changes on
+    // purpose. The query is the one netrics TV sends.
+    const saved = await f.call("POST", "/dashboards", {
+      name: "Rows on TV",
+      slides: [
+        {
+          widgets: [
+            {
+              type: "rows",
+              x: 0,
+              y: 0,
+              w: 6,
+              h: 4,
+              title: "People",
+              binding: {
+                source: { table: { ref: peopleId } },
+                columns: [
+                  { id: "name", label: "Name" },
+                  { id: "amount", format: { kind: "currency" } },
+                  { id: "note" },
+                ],
+                sort: { columnId: "amount", direction: "desc" },
+                limit: 2,
+              },
+            },
+          ],
+        },
+      ],
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const id = dashboardResponseSchema.parse(saved.json()).dashboard.id;
+    const tv = await f.pairScreen(id);
+    const response = await f.app.inject({
+      method: "GET",
+      url: "/v1/device/dashboard?schema=3&features=measure_split,items,state,rows",
+      headers: { authorization: `Bearer ${tv.token}` },
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    const body = deviceDashboardV3ResponseSchema.parse(response.json());
+    // Ids and times change on every run: the widget alone, with a fixed id
+    // and without its freshness (decoded by its own tests); the retention
+    // deadline (the personal e-mail's 90 days, ADR 0022) moved to a fixed
+    // instant far ahead.
+    const { freshness: _freshness, ...data } = (
+      body.slides[0]!.widgets[0] as { data: Record<string, unknown> }
+    ).data;
+    expect(data.expiresAt).toEqual(expect.any(String));
+    const widget = {
+      ...body.slides[0]!.widgets[0]!,
+      id: "00000000-0000-4000-8000-000000000948",
+      data: { ...data, expiresAt: "2099-01-01T00:00:00.000Z" },
+    };
+    const file = new URL(
+      "../../netrics-tv/fixtures/rows-widget-device.json",
+      import.meta.url,
+    );
+    const text = `${JSON.stringify(widget, null, 2)}\n`;
+    if (process.env.UPDATE_TV_FIXTURES) writeFileSync(file, text);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(widget);
+  });
+
+  it("carries its source's retention deadline to screens and the data read", async () => {
+    // ADR 0022: rows are a derived copy, so a screen playing a cached
+    // payload offline drops them at the source's deadline (#539).
+    const listed = await f.call("GET", "/data/sources");
+    expect(listed.statusCode, listed.body).toBe(200);
+    const sources = (
+      listed.json() as {
+        sources: Array<{ id: string; expiresAt: string | null }>;
+      }
+    ).sources;
+    const deadline = sources.find((s) => s.id === peopleId)?.expiresAt;
+    expect(deadline).toEqual(expect.any(String));
+    const binding = {
+      source: { table: { ref: peopleId } },
+      columns: [{ id: "name" }],
+      sort: { columnId: "name", direction: "asc" },
+    };
+    expect((await previewRows(binding)).expiresAt).toBe(deadline);
+    const saved = await save(binding);
+    expect(saved.statusCode, saved.body).toBe(200);
+    const tv = await f.pairScreen(
+      dashboardResponseSchema.parse(saved.json()).dashboard.id,
+    );
+    const response = await f.app.inject({
+      method: "GET",
+      url: "/v1/device/dashboard?schema=3&features=rows",
+      headers: { authorization: `Bearer ${tv.token}` },
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    const body = deviceDashboardV3ResponseSchema.parse(response.json());
+    const widget = body.slides[0]!.widgets[0] as unknown as {
+      data: RowsWidgetData;
+    };
+    expect(widget.data.expiresAt).toBe(deadline);
+    // A source without a deadline sends none.
+    const photos = sources.find((s) => s.id === f.datasetId)?.expiresAt;
+    if (photos === null)
+      expect(await previewRows(photoRows())).not.toHaveProperty("expiresAt");
   });
 
   it("shows a failed refresh as its error state", async () => {
