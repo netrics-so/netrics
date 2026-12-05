@@ -1576,7 +1576,7 @@ const ROWS_BOXES = [
 const ROWS_FOOTERS: readonly (readonly (string | null)[])[] = [
   [],
   [null],
-  ["Unterschiedliche Kombinationen, nicht einzelne Zeilen.", null],
+  ["Unterschiedliche Kombinationen", null],
 ];
 const ROWS_COLUMNS: ReadonlyArray<
   ReadonlyArray<{ head: string; numeric: boolean; cells?: string[] }>
@@ -1646,7 +1646,7 @@ function rowsVectors() {
                 ...input,
                 ...rowsWidgetRowsShown({
                   ...input,
-                  rowsLine: (shown, all) => `Showing ${shown} of ${all} rows.`,
+                  rowsLine: (shown, all) => `${shown} of ${all} rows`,
                 }),
               };
             }),

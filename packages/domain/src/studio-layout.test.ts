@@ -1360,7 +1360,7 @@ describe("the rows widget's layout (#948)", () => {
     };
   };
   const rowsLine = (shown: number, total: number) =>
-    `Showing ${shown} of ${total} rows.`;
+    `${shown} of ${total} rows`;
 
   it("joins the vectors' types with a 4 × 3 minimum", () => {
     expect(STUDIO_WIDGET_TYPES).toContain("rows");
@@ -1389,7 +1389,7 @@ describe("the rows widget's layout (#948)", () => {
       rowsWidgetLayout({
         label: "Customers",
         ...box(4, 3),
-        footer: ["Distinct combinations of these columns, not rows.", null],
+        footer: ["Distinct combinations", null],
       }).rowCapacity,
     ).toBe(1);
     expect(
@@ -1412,16 +1412,16 @@ describe("the rows widget's layout (#948)", () => {
     // Ten received, four fit, and the line fits beside them.
     expect(rowsWidgetRowsShown({ ...input, rows: 10, total: 10 })).toEqual({
       shown: 4,
-      rowsLine: "Showing 4 of 10 rows.",
+      rowsLine: "4 of 10 rows",
     });
     // At the minimum the line takes a row's room.
     expect(
       rowsWidgetRowsShown({ ...input, ...box(4, 3), rows: 10, total: 10 }),
-    ).toEqual({ shown: 1, rowsLine: "Showing 1 of 10 rows." });
+    ).toEqual({ shown: 1, rowsLine: "1 of 10 rows" });
     // Fewer received than match (the limit): all received fit, said.
     expect(rowsWidgetRowsShown({ ...input, rows: 2, total: 40 })).toEqual({
       shown: 2,
-      rowsLine: "Showing 2 of 40 rows.",
+      rowsLine: "2 of 40 rows",
     });
     expect(rowsWidgetRowsShown({ ...input, rows: 0, total: 0 })).toEqual({
       shown: 0,
