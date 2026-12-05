@@ -12,6 +12,8 @@ export const studioEn = {
       imageDeleted: "Image deleted.",
       fixProblems:
         "Fix the problems marked on the slides before saving. Nothing was saved.",
+      editsPending:
+        "A change is still being checked. Wait until it is done, then try again.",
       breadcrumb: "Breadcrumb",
       dashboards: "Dashboards",
       history: "Undo and redo",

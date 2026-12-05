@@ -28,6 +28,7 @@ import {
   useReducer,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 
 import type {
@@ -62,6 +63,7 @@ import {
   documentProblems,
   formulaDraftKey,
   pendingFormulaDrafts,
+  personalConfirmationApplies,
   initialStudioState,
   isDirty,
   primaryOf,
@@ -73,10 +75,9 @@ import {
 import {
   refusedRowsWidget,
   rememberRowsAttribution,
-  rowsConsent,
-  rowsSourceFields,
-  withPersonalFields,
+  rowsRefusalConsent,
 } from "@/lib/studio-rows";
+import { PendingEditsContext, pendingEdits } from "@/lib/studio-pending";
 import { personalQuestion } from "./rows-fields";
 import { dataWidgetLabel } from "@/components/studio/metric-widget";
 import { gaugeLabel } from "@/lib/studio-gauge";
@@ -320,6 +321,31 @@ export function StudioEditor({
   const leaveDialog = useLeaveGuard(dirty);
   const heading = useRef<HTMLHeadingElement>(null);
   const confirmation = useConfirmation();
+  // Checks and questions whose answer changes the draft (#1022): saving,
+  // saving a copy, discarding and loading the saved version wait for them.
+  const [pending] = useState(pendingEdits);
+  // The draft as it is now, for answers that come after a request.
+  const latestDraft = useRef(state.draft);
+  useEffect(() => {
+    latestDraft.current = state.draft;
+  });
+  // The "still being checked" note, shown while something is pending and
+  // gone when nothing is left, beside any other error (#1022).
+  const [pendingNote, setPendingNote] = useState(false);
+  const pendingCount = useSyncExternalStore(
+    pending.subscribe,
+    () => pending.count,
+    () => 0,
+  );
+  const showPendingNote = pendingNote && pendingCount > 0;
+  useEffect(() => {
+    if (pendingNote && pendingCount === 0) setPendingNote(false);
+  }, [pendingNote, pendingCount]);
+  const editsPending = useCallback(() => {
+    if (pending.count === 0) return false;
+    setPendingNote(true);
+    return true;
+  }, [pending]);
 
   const { draft } = state;
   const slide = selectedSlide(state);
@@ -628,6 +654,68 @@ export function StudioEditor({
   );
 
   /**
+   * A save or a copy refused for a rows widget's personal fields (#948
+   * review), for either request (#1022): the widget the server refused is
+   * shown and what to confirm asked; confirmed, the fields join its
+   * binding as it is now, and the next save goes through. False when the
+   * refusal is another one, or names no widget of `sent`, the draft the
+   * request was made from.
+   */
+  const onPersonalRefusal = useCallback(
+    async (cause: unknown, sent: typeof state.draft): Promise<boolean> => {
+      if (
+        !(cause instanceof ApiError) ||
+        cause.code !== "rows_personal_field_unconfirmed"
+      )
+        return false;
+      const refused = refusedRowsWidget(sent.slides, cause.details);
+      if (!refused) return false;
+      const { widget, server, slideId } = refused;
+      // Its slide first, then the widget, then the question.
+      if (slideId) dispatch({ type: "selectSlide", slideId });
+      dispatch({ type: "selectWidget", widgetId: widget.id });
+      // A pinned version is told by the refusal, not by the latest
+      // output's classification (#1022).
+      const consent = rowsRefusalConsent(
+        widget,
+        tableCatalog.tables,
+        catalog.models,
+        server,
+      );
+      // What the server refused: field ids are not qualified by their
+      // table, so the answer counts only while the widget still shows
+      // this source and these columns (#1022).
+      const refusal = {
+        source: widget.binding.source,
+        columns: widget.binding.columns.map((column) => column.id),
+      };
+      if (
+        !consent.confirm ||
+        !(await confirmation.ask(personalQuestion(consent.confirm, locale))) ||
+        !personalConfirmationApplies(latestDraft.current, widget.id, refusal)
+      )
+        return false;
+      rememberRowsAttribution(
+        widget.id,
+        widget.binding.columns,
+        consent.fields,
+        server,
+      );
+      // Only what this question confirmed.
+      const before = new Set(widget.binding.personalFields ?? []);
+      dispatch({
+        type: "confirmPersonalFields",
+        widgetId: widget.id,
+        fields: consent.personalFields.filter((id) => !before.has(id)),
+        refused: refusal,
+      });
+      setError(rowsText("personalSaveAgain"));
+      return true;
+    },
+    [tableCatalog.tables, catalog.models, confirmation, locale, rowsText],
+  );
+
+  /**
    * Saves the draft; with `rebaseTo`, also makes that format the primary
    * (ADR 0017 section 4), which the server refuses with 409
    * format_has_overflow or format_has_hidden_widgets.
@@ -635,6 +723,9 @@ export function StudioEditor({
   const save = useCallback(
     async (rebaseTo?: ScreenFormat) => {
       if (saving) return;
+      // A check of a rows widget's columns still running: its answer would
+      // land on the draft the save replaces (#1022).
+      if (editsPending()) return;
       // A partial currency code is no format yet (review of #1019).
       if (reportInvalidFormat(document)) return;
       if (
@@ -651,6 +742,11 @@ export function StudioEditor({
       setSaving(true);
       setError(null);
       setConflict(false);
+      const sent = state.draft;
+      // The draft waits for the answer: the server's copy (its ids, the
+      // field types it recorded, a re-based primary) replaces it, and no
+      // edit made meanwhile is lost to it (#1022).
+      dispatch({ type: "freeze", frozen: true });
       try {
         const { dashboard: saved } = await saveDashboard(
           workspaceId,
@@ -667,63 +763,16 @@ export function StudioEditor({
           });
         }
       } catch (cause) {
+        // Refused: the draft is the user's again, and the answer to a
+        // question may change it.
+        dispatch({ type: "freeze", frozen: false });
         if (cause instanceof ApiError && cause.code === "version_conflict") {
           setConflict(true);
-        } else if (
-          cause instanceof ApiError &&
-          cause.code === "rows_personal_field_unconfirmed"
-        ) {
-          // The widget the server refused, and what to confirm (#948
-          // review): asked here; confirmed, the next save goes through.
-          const refused = refusedRowsWidget(state.draft.slides, cause.details);
-          if (!refused) {
-            setError(apiErrorMessage(cause, locale));
-            return;
-          }
-          const { widget, server, slideId } = refused;
-          // Its slide first, then the widget, then the question.
-          if (slideId) dispatch({ type: "selectSlide", slideId });
-          dispatch({ type: "selectWidget", widgetId: widget.id });
-          const consent = rowsConsent(
-            widget.binding,
-            widget.binding.columns,
-            rowsSourceFields(
-              widget.binding.source,
-              tableCatalog.tables,
-              catalog.models,
-            ),
-            server,
-          );
-          if (
-            consent.confirm &&
-            (await confirmation.ask(personalQuestion(consent.confirm, locale)))
-          ) {
-            rememberRowsAttribution(
-              widget.id,
-              widget.binding.columns,
-              rowsSourceFields(
-                widget.binding.source,
-                tableCatalog.tables,
-                catalog.models,
-              ),
-              server,
-            );
-            dispatch({
-              type: "updateWidget",
-              widgetId: widget.id,
-              patch: {
-                binding: withPersonalFields(
-                  widget.binding,
-                  consent.personalFields,
-                ),
-              },
-            });
-            setError(rowsText("personalSaveAgain"));
-          } else setError(apiErrorMessage(cause, locale));
-        } else {
+        } else if (!(await onPersonalRefusal(cause, sent))) {
           setError(apiErrorMessage(cause, locale));
         }
       } finally {
+        dispatch({ type: "freeze", frozen: false });
         setSaving(false);
       }
     },
@@ -731,20 +780,19 @@ export function StudioEditor({
       formulaDrafts,
       dataText,
       saving,
+      editsPending,
       problems,
       workspaceId,
       state,
       locale,
       t,
       formatsT,
-      catalog.models,
-      tableCatalog.tables,
-      confirmation,
-      rowsText,
+      onPersonalRefusal,
     ],
   );
 
   async function reloadSaved() {
+    if (editsPending()) return;
     setSaving(true);
     try {
       const { dashboard: current } = await loadDashboard(
@@ -764,19 +812,28 @@ export function StudioEditor({
   }
 
   async function saveAsCopy() {
+    if (saving || editsPending()) return;
     if (pendingFormulaIds.length) {
       setError(dataText("applyBeforeSave"));
       return;
     }
     setSaving(true);
+    setError(null);
+    const sent = draft;
+    // As for a save: the copy is made of the draft as sent (#1022).
+    dispatch({ type: "freeze", frozen: true });
     try {
       const { dashboard: copy } = await createDashboard(
         workspaceId,
-        toCopyRequest(draft, copyName(draft.name, locale)),
+        toCopyRequest(sent, copyName(sent.name, locale)),
       );
       router.push(`/workspaces/${workspaceId}/dashboards/${copy.id}/studio`);
     } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
+      dispatch({ type: "freeze", frozen: false });
+      // The copy is checked like a save: a rows widget's personal fields
+      // are asked for here too (#1022).
+      if (!(await onPersonalRefusal(cause, sent)))
+        setError(apiErrorMessage(cause, locale));
       setSaving(false);
     }
   }
@@ -884,7 +941,8 @@ export function StudioEditor({
     dispatch({ type: "selectWidget", widgetId });
   }
 
-  return (
+  // Checks whose answer changes the draft count as pending edits (#1022).
+  const editor = (
     <DashboardDataProvider
       workspaceId={workspaceId}
       slides={draft.slides}
@@ -922,7 +980,7 @@ export function StudioEditor({
                 type="button"
                 className="icon-button"
                 onClick={() => dispatch({ type: "undo" })}
-                disabled={state.past.length === 0}
+                disabled={state.past.length === 0 || saving}
                 aria-keyshortcuts="Control+Z Meta+Z"
                 aria-label={t("undo")}
                 title={t("undo")}
@@ -933,7 +991,7 @@ export function StudioEditor({
                 type="button"
                 className="icon-button"
                 onClick={() => dispatch({ type: "redo" })}
-                disabled={state.future.length === 0}
+                disabled={state.future.length === 0 || saving}
                 aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z"
                 aria-label={t("redo")}
                 title={t("redo")}
@@ -944,6 +1002,7 @@ export function StudioEditor({
                 type="button"
                 className="studio-discard"
                 onClick={async () => {
+                  if (editsPending()) return;
                   const confirmed = await confirmation.ask({
                     title: t("discardConfirm"),
                     confirm: t("discard"),
@@ -1022,6 +1081,11 @@ export function StudioEditor({
                 {t("saveCopy")}
               </button>
             </div>
+          </div>
+        ) : null}
+        {showPendingNote ? (
+          <div className="error studio-banner" role="alert">
+            <p>{t("editsPending")}</p>
           </div>
         ) : null}
         {error ? (
@@ -1393,5 +1457,10 @@ export function StudioEditor({
         {confirmation.dialog}
       </div>
     </DashboardDataProvider>
+  );
+  return (
+    <PendingEditsContext.Provider value={pending}>
+      {editor}
+    </PendingEditsContext.Provider>
   );
 }

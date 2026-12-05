@@ -1,7 +1,7 @@
 "use client";
 
 import { useRowsWidgetConsent } from "./rows-fields";
-import { addedMappings, withAddedMappings } from "@/lib/studio-tables";
+import { addedMappings, type AddedMapping } from "@/lib/studio-tables";
 import { useEffect, useRef, type PointerEvent } from "react";
 
 import type { Goal, WorkspaceMetric } from "@netrics/contracts";
@@ -36,10 +36,11 @@ const DRAG_THRESHOLD = 4;
 interface MenuDrag {
   type: WidgetType;
   widget: NewWidget;
-  /** Shared filters with mappings proposed for the widget (#947). */
-  filters?: DashboardDataFilter[];
-  /** Adds its proposed mappings to the filters as they are then. */
-  addFilters?: () => void;
+  /**
+   * The mappings proposed for the widget's table (#947): added with it,
+   * in the same step, only when it is placed (#1022).
+   */
+  addMappings?: AddedMapping[];
   pointerId: number;
   startX: number;
   startY: number;
@@ -124,25 +125,22 @@ export function AddWidgetMenu({
   useEffect(() => {
     shownSlide.current = slide.id;
   });
+  // Gone (another inspector, play mode): nothing pending is added (#1022).
+  useEffect(
+    () => () => {
+      shownSlide.current = "";
+    },
+    [],
+  );
   const sameSlide = (target: string) => shownSlide.current === target;
-  // The filters as they are when the widget is added: the proposed
-  // mappings join them, never a list captured before (#948 review).
-  const shownFilters = useRef(document.settings.dataFilters ?? []);
-  useEffect(() => {
-    shownFilters.current = document.settings.dataFilters ?? [];
-  });
-  const addProposed = (proposed: DashboardDataFilter[] | undefined) => {
-    if (!proposed) return;
-    const added = addedMappings(document.settings.dataFilters ?? [], proposed);
-    return () => {
-      if (added.length)
-        dispatch({
-          type: "updateSettings",
-          patch: {
-            dataFilters: withAddedMappings(shownFilters.current, added),
-          },
-        });
-    };
+  // The mappings proposed for a new widget's table (#947): the reducer
+  // adds them to the filters as they are when the widget is placed, and
+  // not at all when it is refused (#948 review, #1022).
+  const proposedMappings = (proposed: DashboardDataFilter[] | undefined) => {
+    const added = proposed
+      ? addedMappings(document.settings.dataFilters ?? [], proposed)
+      : [];
+    return added.length ? { addMappings: added } : {};
   };
 
   function onPointerDown(
@@ -159,7 +157,7 @@ export function AddWidgetMenu({
     drag.current = {
       type,
       widget,
-      ...(filters ? { filters, addFilters: addProposed(filters) } : {}),
+      ...proposedMappings(filters),
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
@@ -244,8 +242,12 @@ export function AddWidgetMenu({
     void (async () => {
       const widget = await prepare(current.widget, () => sameSlide(target));
       if (!widget || !sameSlide(target)) return;
-      dispatch({ type: "addWidgetAt", widget, placement });
-      current.addFilters?.();
+      dispatch({
+        type: "addWidgetAt",
+        widget,
+        placement,
+        ...(current.addMappings ? { addMappings: current.addMappings } : {}),
+      });
     })();
   }
 
@@ -292,15 +294,14 @@ export function AddWidgetMenu({
               }
               if ("widget" in made) {
                 const target = slide.id;
-                const addFilters = addProposed(made.filters);
+                // The table mappings proposed for it (#947, ADR 0032 §4).
+                const mappings = proposedMappings(made.filters);
                 void (async () => {
                   const widget = await prepare(made.widget, () =>
                     sameSlide(target),
                   );
                   if (!widget || !sameSlide(target)) return;
-                  dispatch({ type: "addWidget", widget });
-                  // The table mappings proposed for it (#947, ADR 0032 §4).
-                  addFilters?.();
+                  dispatch({ type: "addWidget", widget, ...mappings });
                 })();
               }
             }}
