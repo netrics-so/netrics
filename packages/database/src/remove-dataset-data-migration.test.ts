@@ -14,6 +14,7 @@ import { migrationsFolder } from "./index.js";
 import * as schema from "./schema.js";
 import {
   createTestDatabase,
+  provisionTestRoles,
   type TestDatabase,
   TEST_DATABASE_SETUP_TIMEOUT_MS,
 } from "./test-db.js";
@@ -64,6 +65,8 @@ const connections: string[] = [];
 
 beforeAll(async () => {
   test = await createTestDatabase({ upTo: lastBefore() });
+  // The seed writes as the app role: it can log in on a fresh cluster too.
+  await provisionTestRoles();
   owner = postgres(test.adminUrl, { max: 1, onnotice: () => undefined });
   app = postgres(test.appUrl, { max: 2, onnotice: () => undefined });
   db = drizzle(app, { schema: { ...schema, ...auth } });

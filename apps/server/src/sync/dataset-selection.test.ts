@@ -68,6 +68,11 @@ const requests: SyncRequest[] = [];
 let duringSync: ((request: SyncRequest) => Promise<void>) | null = null;
 /** The run takes two pages: the first is checkpointed on its own. */
 let twoPages = false;
+/**
+ * With twoPages: costs comes as one refresh over both calls (p0, then p1
+ * after it), as a paginated stream does.
+ */
+let pagedCosts = false;
 /** The provider has no costs rows (an empty dataset). */
 let withholdCosts = false;
 /**
@@ -127,17 +132,30 @@ function selectableConnector(): Connector {
       return {
         observations: [],
         datasetPages: (withholdCosts ? ["orders"] : ["orders", "costs"]).map(
-          (key) => ({
-            datasetKey: key,
-            schemaVersion: 1,
-            refreshKey: `${request.mode}-${randomUUID()}`,
-            pageKey: "p1",
-            previousPageKey: null,
-            complete: true,
-            records: [
-              { values: { id: `${request.mode}-${day}-${randomUUID()}` } },
-            ],
-          }),
+          (key) =>
+            pagedCosts && key === "costs"
+              ? {
+                  datasetKey: key,
+                  schemaVersion: 1,
+                  refreshKey: `paged-${request.from}`,
+                  pageKey: first ? "p0" : "p1",
+                  previousPageKey: first ? null : "p0",
+                  complete: !first,
+                  records: [{ values: { id: first ? "c0" : "c1" } }],
+                }
+              : {
+                  datasetKey: key,
+                  schemaVersion: 1,
+                  refreshKey: `${request.mode}-${randomUUID()}`,
+                  pageKey: "p1",
+                  previousPageKey: null,
+                  complete: true,
+                  records: [
+                    {
+                      values: { id: `${request.mode}-${day}-${randomUUID()}` },
+                    },
+                  ],
+                },
         ),
         ...(first
           ? { nextCursor: "page-2", done: false }
@@ -487,6 +505,37 @@ describe("datasets turned off on a connection (#964)", () => {
       orders: 1,
     });
     expect(await catchUp(connectionId)).toEqual(["costs"]);
+  });
+
+  it("skips the rest of a refresh whose first page came while the dataset was off, and the run succeeds (#1023)", async () => {
+    const connectionId = await seed("Paged refresh");
+    twoPages = true;
+    pagedCosts = true;
+    // Off while p0 comes, on again when p1 (after p0) comes.
+    duringSync = (request) =>
+      setDisabled(connectionId, request.cursor === undefined ? ["costs"] : []);
+    try {
+      await run("connection.sync", connectionId);
+    } finally {
+      duringSync = null;
+    }
+    try {
+      // Orders is stored; costs' broken refresh is not, and it waits for
+      // its catch-up.
+      expect(await rowCount(connectionId, "orders")).toBe(2);
+      expect(await rowCount(connectionId, "costs")).toBe(0);
+      expect(await catchUp(connectionId)).toEqual(["costs"]);
+      const [run1] = await owner<{ status: string }[]>`
+        select status from sync_runs where connection_id = ${connectionId}
+        order by started_at desc limit 1`;
+      expect(run1?.status).toBe("succeeded");
+      // The next run reads it afresh.
+      await run("connection.sync", connectionId);
+      expect(await rowCount(connectionId, "costs")).toBe(2);
+    } finally {
+      twoPages = false;
+      pagedCosts = false;
+    }
   });
 
   it("checks credentials again when the choice changes on a connection whose check failed (#1023)", async () => {

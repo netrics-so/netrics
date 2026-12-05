@@ -4312,7 +4312,12 @@ export async function queryDataModel(
       policy.querySnapshotCount !== 0 &&
       policy.querySnapshotSeconds !== 0 &&
       (!exceedsDataPolicy(snapshotCount + 1, policy.querySnapshotCount) ||
-        existing.some((s) => s.queryKey === queryKey))
+        existing.some((s) => s.queryKey === queryKey)) &&
+      // As for pinned pages (#1023): a source turned off and empty has no
+      // generation to pin, and a fallback would read whatever it holds then.
+      [...execution.loader.notSynced].every(
+        (id) => execution.loader.generations[id] !== undefined,
+      )
     ) {
       const expiresAt = [...execution.loader.tables.values()].reduce(
         (expiry, table) =>

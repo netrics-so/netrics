@@ -1400,6 +1400,68 @@ async function runSync(
         { workspaceId, connectionId, policyDefaults: deps.dataPolicy },
         manifest,
       );
+    /**
+     * A later page of a refresh whose earlier page was never stored, or is
+     * gone (#1023): the dataset was off when that page came (this attempt
+     * or an earlier one, then caught up since), or its data was removed.
+     * The refresh cannot continue: its remaining pages are skipped, never
+     * failing the run, and the next refresh of the dataset starts afresh.
+     * Only for a dataset this attempt skipped or one waiting for its
+     * catch-up: any other gap is the connector's contract violation.
+     */
+    let catchUpKeys: Promise<ReadonlySet<string>> | undefined;
+    const refreshInvalidated = async (
+      tx: Transaction,
+      page: NonNullable<SyncResult["datasetPages"]>[number],
+    ): Promise<boolean> => {
+      if (page.previousPageKey === null) return false;
+      if (!skippedDatasets.has(page.datasetKey)) {
+        catchUpKeys ??= tx
+          .select({ keys: schema.connectionState.datasetCatchUp })
+          .from(schema.connectionState)
+          .where(
+            and(
+              eq(schema.connectionState.workspaceId, workspaceId),
+              eq(schema.connectionState.connectionId, connectionId),
+            ),
+          )
+          .then(([row]) => new Set(row?.keys ?? []));
+        if (!(await catchUpKeys).has(page.datasetKey)) return false;
+      }
+      const [refresh] = await tx
+        .select({
+          id: schema.dataRefreshes.id,
+          lastPageKey: schema.dataRefreshes.lastPageKey,
+        })
+        .from(schema.dataRefreshes)
+        .innerJoin(
+          schema.dataDatasets,
+          eq(schema.dataDatasets.id, schema.dataRefreshes.datasetId),
+        )
+        .where(
+          and(
+            eq(schema.dataRefreshes.workspaceId, workspaceId),
+            eq(schema.dataDatasets.workspaceId, workspaceId),
+            eq(schema.dataDatasets.connectionId, connectionId),
+            eq(schema.dataDatasets.key, page.datasetKey),
+            eq(schema.dataRefreshes.refreshKey, page.refreshKey),
+          ),
+        );
+      if (!refresh) return true;
+      if (refresh.lastPageKey === page.previousPageKey) return false;
+      // A page stored before (a replay) is not a gap.
+      const [stored] = await tx
+        .select({ id: schema.dataPages.id })
+        .from(schema.dataPages)
+        .where(
+          and(
+            eq(schema.dataPages.workspaceId, workspaceId),
+            eq(schema.dataPages.refreshId, refresh.id),
+            eq(schema.dataPages.pageKey, page.pageKey),
+          ),
+        );
+      return stored === undefined;
+    };
     const ingestDatasets = async (
       tx: Transaction,
       result: Pick<SyncResult, "datasetPages">,
@@ -1408,9 +1470,19 @@ async function runSync(
       // A dataset turned off since the run started is not stored (#1023):
       // its data may have been removed meanwhile.
       const off = pages.length ? await turnedOffNow(tx) : new Set<string>();
+      // Read again in this transaction, under the lock just taken.
+      catchUpKeys = undefined;
       for (const page of pages) {
         if (off.has(page.datasetKey)) {
           skippedDatasets.add(page.datasetKey);
+          continue;
+        }
+        if (await refreshInvalidated(tx, page)) {
+          skippedDatasets.add(page.datasetKey);
+          log.info(
+            { dataset: page.datasetKey },
+            "dataset refresh skipped: an earlier page was not stored",
+          );
           continue;
         }
         const definition = manifest.datasets?.find(

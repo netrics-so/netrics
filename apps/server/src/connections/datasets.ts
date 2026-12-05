@@ -225,6 +225,10 @@ export function createConnectionDatasetsService(
       enabled: boolean,
     ): Promise<DatasetsResult> {
       return this.change(actor, connectionId, (current, manifest) => {
+        // The key is one the locked manifest declares, either way (#1023):
+        // a stale tab cannot turn on a stream a version change removed.
+        if (!(manifest.datasets ?? []).some((dataset) => dataset.key === key))
+          return { problem: "connection_dataset_unknown" };
         const off = datasetSelection(manifest, current).off.filter(
           (other) => other !== key,
         );
@@ -239,7 +243,7 @@ export function createConnectionDatasetsService(
       choose: (
         current: readonly string[],
         manifest: Manifest,
-      ) => readonly string[],
+      ) => readonly string[] | { problem: string },
     ): Promise<DatasetsResult> {
       return withWorkspace(
         deps.db,
@@ -272,7 +276,10 @@ export function createConnectionDatasetsService(
               status: 400,
               error: "connection_dataset_unknown",
             };
-          const disabled = choose(connection.row.disabledDatasets, manifest);
+          const chosen = choose(connection.row.disabledDatasets, manifest);
+          if ("problem" in chosen)
+            return { ok: false, status: 400, error: chosen.problem };
+          const disabled = chosen;
           const problem = datasetChoiceProblem(manifest, disabled);
           if (problem) return { ok: false, status: 400, error: problem };
           const saved = await setConnectionDisabledDatasets(tx, {
@@ -328,6 +335,9 @@ export function createConnectionDatasetsService(
           // As connection retention: the workspace's ingestion lock, then
           // the connection row, so no page of the dataset is ingested
           // while its data goes, and the switch cannot turn on meanwhile.
+          // NO KEY UPDATE (#1023): a sync page's observations hold the row's
+          // KEY SHARE (their foreign key) before it takes the ingestion
+          // lock; FOR UPDATE would wait for them while they wait for us.
           await lockWorkspaceIngestion(tx, actor.workspaceId);
           await tx
             .select({ id: schema.connections.id })
@@ -338,7 +348,7 @@ export function createConnectionDatasetsService(
                 eq(schema.connections.id, connectionId),
               ),
             )
-            .for("update");
+            .for("no key update");
           const connection = await findConnection(
             tx,
             actor.workspaceId,

@@ -924,6 +924,42 @@ describe("reads of datasets turned off (#964 review)", () => {
     expect((await cached()).map((row) => row.id)).toEqual([entry!.id]);
   });
 
+  it("removes data while a sync page holds the connection's key share, without a deadlock (#1023)", async () => {
+    const { connectionId } = await setup("Key share", ["a"]);
+    await admin`update connections set disabled_datasets = '{costs}'
+      where id = ${connectionId}`;
+    // A sync page: its observations' foreign key holds the connection's
+    // KEY SHARE, then it waits for the ingestion lock removal holds.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let locked!: () => void;
+    const lockedRow = new Promise<void>((resolve) => (locked = resolve));
+    const page = admin.begin(async (sql) => {
+      await sql`select id from connections where id = ${connectionId}
+        for key share`;
+      locked();
+      await held;
+      await sql`select pg_advisory_xact_lock(hashtextextended(${workspaceId}::uuid::text, 440))`;
+    });
+    await lockedRow;
+    const removal = call(
+      "POST",
+      `/connections/${connectionId}/datasets/remove-data`,
+      owner,
+      { key: "costs" },
+    );
+    // The removal does not wait for the page's key share.
+    const outcome = await Promise.race([
+      removal.then((response) => response.statusCode),
+      new Promise<string>((resolve) =>
+        setTimeout(() => resolve("waiting"), 2000),
+      ),
+    ]);
+    release();
+    await page;
+    expect(outcome).toBe(200);
+  });
+
   it("applies two single-dataset changes made at once, neither undoing the other (#1023)", async () => {
     const created = await call("POST", "/connections", owner, {
       connectorId: CONNECTOR,
@@ -952,6 +988,12 @@ describe("reads of datasets turned off (#964 review)", () => {
     // On again at once: both on.
     await Promise.all([toggle("costs", true), toggle("refunds", true)]);
     expect(await off()).toEqual([]);
+    // A key the connector does not declare, either way.
+    for (const enabled of [true, false]) {
+      const unknown = await toggle("nope", enabled);
+      expect(unknown.statusCode, unknown.body).toBe(400);
+      expect(unknown.json()).toEqual({ error: "connection_dataset_unknown" });
+    }
     // A required dataset stays required.
     const required = await toggle("orders", false);
     expect(required.statusCode).toBe(400);
@@ -1051,6 +1093,17 @@ describe("reads of datasets turned off (#964 review)", () => {
     // dataset gets once it is turned on again.
     expect(first.nextPageToken).toBeUndefined();
     expect(first.warnings).toContain("immutable_pagination_unavailable");
+    // Nor is a last valid result stored without it (#1023).
+    const plain = await call("POST", `/data/models/${modelId}/query`, owner, {
+      measureIds: ["amount"],
+      groupBy: ["id", "cost"],
+    });
+    expect(plain.statusCode, plain.body).toBe(200);
+    const [snapshots] = await admin<{ count: number }[]>`
+      select count(*)::int as count from data_model_query_snapshots s
+      join data_model_releases r on r.id = s.release_id
+      where r.model_id = ${modelId}`;
+    expect(snapshots!.count).toBe(0);
   });
 
   it("keeps a query's pages on the state they were pinned with", async () => {
