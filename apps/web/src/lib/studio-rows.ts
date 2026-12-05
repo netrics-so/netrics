@@ -10,6 +10,7 @@ import {
   type DashboardDataFilter,
   type DataExpression,
   type DataType,
+  type FieldFormat,
   type RowsWidgetBinding,
   type RowsWidgetColumn,
 } from "@netrics/domain";
@@ -36,6 +37,8 @@ export interface RowsField {
   personal: boolean;
   /** An amount's currency field, which a screen shows with it. */
   currencyField?: string;
+  /** The field's own format (#959), which a column's format overrides. */
+  format?: FieldFormat;
 }
 
 /** Whether a table's field is classified personal. */
@@ -77,6 +80,7 @@ export function rowsSourceFields(
         ...(field.currencyField !== undefined
           ? { currencyField: field.currencyField }
           : {}),
+        ...(field.format ? { format: field.format } : {}),
       }));
   }
   const model = models.find((entry) => entry.modelId === source.modelId);
@@ -92,6 +96,7 @@ export function rowsSourceFields(
       name: dimension.name,
       type: dimension.type,
       personal: isPersonal(read),
+      ...(dimension.format ? { format: dimension.format } : {}),
     };
   });
 }

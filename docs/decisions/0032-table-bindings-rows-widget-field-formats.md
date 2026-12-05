@@ -217,7 +217,18 @@ Source rows as such, formulas and credentials still never reach devices.
 asks to update the app (`withoutWidgetType`), instead of the empty cell an
 unknown type gets. Its content layout is a domain function with
 `studio-layout.json` vectors and a Swift port, like every type since
-ADR 0019.
+ADR 0019: `rowsWidgetLayout` (the title, then the column heads and each
+row on one line at the cell size, text that does not fit ending in "…"),
+`rowsWidgetRowsShown` (the rows that fit above the footer; when rows are
+left out, "12 of 87 rows", or "12 of 87 combinations" for distinct
+combinations, which otherwise say "Distinct combinations" in their own
+line) and `rowsWidgetColumnWidths` (numeric columns keep the width their
+head and cells need, text columns share the rest). Minimum 4 × 3; in the
+scroll view a rows widget at least 6 columns wide spans the row, as a
+table does. The Studio asks before a personal column is shown: the
+question names the columns and says every TV and kiosk showing the
+dashboard shows them (`allowPersonal`); `GET data/sources` carries each
+field's `classification` for that.
 
 ### 8. Field formats (#959)
 

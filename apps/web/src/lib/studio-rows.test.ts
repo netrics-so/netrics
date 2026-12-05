@@ -71,7 +71,9 @@ const models: PublishedModelCatalog["models"] = [
   },
 ];
 const fields = rowsSourceFields({ table: { ref: TABLE } }, [customers], models);
-const binding = (patch: Partial<RowsWidgetBinding> = {}): RowsWidgetBinding => ({
+const binding = (
+  patch: Partial<RowsWidgetBinding> = {},
+): RowsWidgetBinding => ({
   source: { table: { ref: TABLE } },
   columns: [{ id: "id" }, { id: "name" }],
   sort: { columnId: "id", direction: "asc" },
@@ -95,7 +97,11 @@ describe("the columns a rows widget's source offers", () => {
   });
 
   it("marks a model's dimension personal by the field it reads", () => {
-    const dimensions = rowsSourceFields({ modelId: MODEL }, [customers], models);
+    const dimensions = rowsSourceFields(
+      { modelId: MODEL },
+      [customers],
+      models,
+    );
     expect(dimensions).toEqual([
       { id: "buyer", name: "Buyer email", type: "string", personal: true },
       { id: "country", name: "Country", type: "string", personal: false },
@@ -215,10 +221,11 @@ describe("the personal confirmation (owner decision on #948)", () => {
     ).toBeNull();
     const extended = { ...fields[0]!, id: "id", personal: true };
     expect(
-      rowsColumnsEdit(confirmed, [{ id: "email" }, { id: "id" }], [
-        extended,
-        ...fields.slice(1),
-      ]).confirm,
+      rowsColumnsEdit(
+        confirmed,
+        [{ id: "email" }, { id: "id" }],
+        [extended, ...fields.slice(1)],
+      ).confirm,
     ).toEqual(["Email", "ID"]);
     const without = rowsColumnsEdit(confirmed, [{ id: "name" }], fields);
     expect(without.confirm).toBeNull();
@@ -247,7 +254,11 @@ describe("a rows binding after an edit", () => {
 
   it("moves columns within bounds", () => {
     const columns = [{ id: "a" }, { id: "b" }, { id: "c" }];
-    expect(moveColumn(columns, 1, -1).map((c) => c.id)).toEqual(["b", "a", "c"]);
+    expect(moveColumn(columns, 1, -1).map((c) => c.id)).toEqual([
+      "b",
+      "a",
+      "c",
+    ]);
     expect(moveColumn(columns, 2, 1)).toEqual(columns);
   });
 });

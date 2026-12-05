@@ -4,6 +4,8 @@ import Link from "next/link";
 import type { PublishedModelCatalog } from "@netrics/contracts";
 import {
   ROWS_LIMIT_MAX,
+  fieldFits,
+  type FieldFormat,
   type Locale,
   type DashboardDataFilter,
   type DataField,
@@ -13,6 +15,7 @@ import {
 import { useConfirmation, type Question } from "@/components/confirm-dialog";
 import { webTranslator } from "@/lib/i18n/catalogs";
 import { ExpressionEditor } from "@/components/data/expression-editor";
+import { FormatEditor, formatChoice } from "@/components/data/format-editor";
 import { dataErrorKey } from "@/lib/data-editing";
 import {
   resolveExpressionDraft,
@@ -476,6 +479,19 @@ export function RowsFields({
               {t("limitHelp", { max: ROWS_LIMIT_MAX })}
             </p>
           </div>
+          <RowsFormatFields
+            columns={binding.columns}
+            fields={fields}
+            onChange={(index, format) =>
+              update({
+                columns: binding.columns.map((column, at) => {
+                  if (at !== index) return column;
+                  const { format: _format, ...rest } = column;
+                  return format ? { ...rest, format } : rest;
+                }),
+              })
+            }
+          />
           {binding.filter !== undefined || draft !== undefined || showFilter ? (
             <div className="field rows-filter">
               <ExpressionEditor
@@ -712,5 +728,58 @@ function RowsColumnRow({
         </button>
       </div>
     </fieldset>
+  );
+}
+
+/**
+ * A rows widget's own number formats (#959, ADR 0032 §8): per numeric
+ * column, a format over the one its field has (the choice "as its measure
+ * or column"), as a measure widget's formats.
+ */
+function RowsFormatFields({
+  columns,
+  fields,
+  onChange,
+}: {
+  columns: readonly RowsWidgetColumn[];
+  fields: readonly RowsField[];
+  onChange: (index: number, format: FieldFormat | null) => void;
+}) {
+  const t = useT("data.dashboard"),
+    data = useT("data");
+  // Numbers only, and a column that has a format to remove.
+  const numeric = columns.flatMap((column, index) => {
+    const field = fields.find((entry) => entry.id === column.id);
+    return (field && fieldFits("value", { type: field.type })) ||
+      column.format !== undefined
+      ? [{ column, index, field }]
+      : [];
+  });
+  if (!numeric.length) return null;
+  return (
+    <details
+      className="measure-formats"
+      open={columns.some((column) => column.format !== undefined)}
+    >
+      <summary>{t("numberFormats")}</summary>
+      <p className="help">{t("numberFormatsHelp")}</p>
+      {numeric.map(({ column, index, field }) => (
+        <FormatEditor
+          key={`${index}:${column.id}`}
+          label={column.label ?? field?.name ?? column.id}
+          value={column.format ?? null}
+          noneLabel={
+            field?.format
+              ? t("inheritedFormat", {
+                  format: data(
+                    `fieldFormat.kinds.${formatChoice(field.format) || "number"}`,
+                  ),
+                })
+              : t("defaultFormat")
+          }
+          onChange={(format) => onChange(index, format)}
+        />
+      ))}
+    </details>
   );
 }

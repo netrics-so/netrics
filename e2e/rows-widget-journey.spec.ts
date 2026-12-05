@@ -25,6 +25,8 @@ const catalogs = (locale: Locale) => {
   return {
     addType: studio.addMenu.addType,
     rows: data.dashboard.rows,
+    numberFormats: data.dashboard.numberFormats,
+    fieldFormat: data.fieldFormat,
     save: ((de ? commonDe : commonEn).common as (typeof commonEn)["common"])
       .save,
     kiosk: ((de ? screenDe : screenEn).screen as (typeof screenEn)["screen"])
@@ -205,6 +207,18 @@ test("a rows widget is added, configured, saved and shown everywhere", async ({
   await expect(canvas).toContainText(
     fill(t.rows.shownRows, { shown: 2, total: 3 }),
   );
+  // The amount's own format (#959): a whole number.
+  const formats = fields.locator(".measure-formats");
+  await formats.getByText(t.numberFormats, { exact: true }).click();
+  await formats
+    .getByRole("combobox", { name: "Amount", exact: true })
+    .selectOption({ label: t.fieldFormat.kinds.number });
+  await formats
+    .getByRole("combobox", { name: t.fieldFormat.decimals, exact: true })
+    .selectOption("0");
+  await expect(
+    canvas.locator("tbody tr").first().locator("td").nth(2),
+  ).toHaveText("30");
   const saved = page.waitForResponse(
     (response) =>
       response.url().includes(`/dashboards/${dashboardId}`) &&
@@ -227,7 +241,7 @@ test("a rows widget is added, configured, saved and shown everywhere", async ({
     columns: [
       { id: "name", label: "Customer" },
       { id: "email" },
-      { id: "amount" },
+      { id: "amount", format: { kind: "number", decimals: 0 } },
     ],
     sort: { columnId: "amount", direction: "desc" },
     limit: 2,

@@ -99,8 +99,9 @@ const render = (
   );
 /** A select's chosen option's text. */
 const selected = (html: string, id: string) =>
-  new RegExp(`id="[^"]*-${id}"[^>]*>.*?<option[^>]*selected=""[^>]*>([^<]*)<`)
-    .exec(html)?.[1];
+  new RegExp(
+    `id="[^"]*-${id}"[^>]*>.*?<option[^>]*selected=""[^>]*>([^<]*)<`,
+  ).exec(html)?.[1];
 
 describe("the rows widget's fields (#948)", () => {
   it("edits columns in order, with headings, the sort and the rows", () => {
@@ -116,6 +117,17 @@ describe("the rows widget's fields (#948)", () => {
     expect(selected(html, "direction")).toBe("Descending");
     expect(html).toMatch(/type="number" min="1" max="50"[^>]*value="10"/);
     expect(html).toContain("Add row filter");
+    // A number format per numeric column (#959), over its field's.
+    expect(html).toContain("Number format");
+    expect(html).toMatch(/<details class="measure-formats"[^>]*>/);
+    expect(
+      render(
+        widget({
+          columns: [{ id: "id" }],
+          sort: { columnId: "id", direction: "asc" },
+        }),
+      ),
+    ).not.toContain("Number format");
     expect(html).toContain("Shows the table&#x27;s rows.");
     // Nothing personal shown: no confirmation section.
     expect(html).not.toContain("Personal fields");
@@ -183,7 +195,12 @@ describe("the rows widget's fields (#948)", () => {
 
   it("keeps a column whose field is gone, to be changed", () => {
     expect(
-      render(widget({ columns: [{ id: "gone" }], sort: { columnId: "gone", direction: "asc" } })),
+      render(
+        widget({
+          columns: [{ id: "gone" }],
+          sort: { columnId: "gone", direction: "asc" },
+        }),
+      ),
     ).toContain("gone (not in the source)");
   });
 
@@ -191,11 +208,13 @@ describe("the rows widget's fields (#948)", () => {
     const html = render(
       widget({
         filter: {
-          kind: "binary",
-          op: "gt",
-          left: { kind: "field", fieldId: "amount" },
-          right: { kind: "literal", type: "decimal", value: "5" },
-        } as RowsWidgetBinding["filter"],
+          kind: "call",
+          fn: "gt",
+          args: [
+            { kind: "field", fieldId: "amount" },
+            { kind: "literal", type: "decimal", value: "5" },
+          ],
+        },
       }),
     );
     expect(html).toContain("Row filter");

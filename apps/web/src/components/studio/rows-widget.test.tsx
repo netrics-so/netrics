@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { DeviceWidget, RowsWidgetData } from "@netrics/contracts";
+import type { DataType } from "@netrics/domain";
 
 import { renderI18n } from "@/lib/i18n/test-render";
 
@@ -12,7 +13,7 @@ import { RowsWidgetView, type RowsViewData } from "./rows-widget";
 // page, the kiosk and the scroll view draw the same view.
 
 const ID = "00000000-0000-4000-8000-000000000001";
-const cell = (value: unknown, type: string, extra: object = {}) => ({
+const cell = (value: unknown, type: DataType, extra: object = {}) => ({
   value,
   type,
   status: value === null ? ("missing" as const) : ("ok" as const),
