@@ -37,48 +37,66 @@ export function typedNameMatches(typed: string, expected: string): boolean {
  */
 export function useConfirmation() {
   const [slot] = useState(answerSlot);
-  const [question, setQuestion] = useState<Question | null>(null);
+  const [shown, setShown] = useState<{
+    question: Question;
+    token: number;
+  } | null>(null);
   // Gone with a question open (another slide, another widget): it is
   // answered "no", so whoever waits for it goes on (#1022).
   useEffect(() => () => slot.cancel(), [slot]);
-  const ask = (next: Question) =>
+  const ask = (question: Question) =>
     new Promise<boolean>((resolve) => {
-      slot.open(resolve);
-      setQuestion(next);
+      const token = slot.open(resolve);
+      setShown({ question, token });
     });
-  const answer = (confirmed: boolean) => {
-    slot.answer(confirmed);
-    setQuestion(null);
+  // A dialog answers only its own question: a click on one still shown
+  // after another was asked neither answers nor closes the newer (#1022).
+  const answer = (token: number, confirmed: boolean) => {
+    if (!slot.answer(token, confirmed)) return;
+    setShown((current) => (current?.token === token ? null : current));
   };
-  const dialog = question ? (
+  const dialog = shown ? (
     <ConfirmDialog
-      question={question}
-      onConfirm={() => answer(true)}
-      onCancel={() => answer(false)}
+      key={shown.token}
+      question={shown.question}
+      onConfirm={() => answer(shown.token, true)}
+      onCancel={() => answer(shown.token, false)}
     />
   ) : null;
   return { ask, dialog };
 }
 
 /**
- * The answer a confirmation owes: one question at a time. A second
- * question answers the first one with "no", and so does `cancel` (the
- * dialog's owner gone), so a question never stays unanswered.
+ * The answer a confirmation owes: one question at a time, each with its
+ * token. A second question answers the first one with "no", and so does
+ * `cancel` (the dialog's owner gone), so a question never stays
+ * unanswered. An answer counts only for the question it was given for
+ * (its token): a stale one changes nothing (#1022).
  */
 export function answerSlot() {
-  let waiting: ((confirmed: boolean) => void) | null = null;
-  const answer = (confirmed: boolean) => {
-    const resolve = waiting;
+  let waiting: { token: number; resolve: (confirmed: boolean) => void } | null =
+    null;
+  let tokens = 0;
+  const settle = (confirmed: boolean) => {
+    const open = waiting;
     waiting = null;
-    resolve?.(confirmed);
+    open?.resolve(confirmed);
   };
   return {
-    open(resolve: (confirmed: boolean) => void) {
-      answer(false);
-      waiting = resolve;
+    /** Opens a question; its token. */
+    open(resolve: (confirmed: boolean) => void): number {
+      settle(false);
+      tokens += 1;
+      waiting = { token: tokens, resolve };
+      return tokens;
     },
-    answer,
-    cancel: () => answer(false),
+    /** Answers question `token`; false when it is not the open one. */
+    answer(token: number, confirmed: boolean): boolean {
+      if (waiting?.token !== token) return false;
+      settle(confirmed);
+      return true;
+    },
+    cancel: () => settle(false),
   };
 }
 

@@ -109,12 +109,34 @@ describe("the answer a question owes (#1022)", () => {
 
   it("answers the first of two questions with no, the second as answered", async () => {
     const slot = answerSlot();
+    let token = 0;
     const first = asked(slot);
-    const second = asked(slot);
+    const second = new Promise<boolean>(
+      (resolve) => (token = slot.open(resolve)),
+    );
     expect(await first).toBe(false);
-    slot.answer(true);
+    expect(slot.answer(token, true)).toBe(true);
     expect(await second).toBe(true);
-    // Answered once: a later cancel changes nothing.
+    // Answered once: a later cancel or answer changes nothing.
     slot.cancel();
+    expect(slot.answer(token, false)).toBe(false);
+  });
+
+  it("lets a stale dialog neither answer nor close the newer question", async () => {
+    const slot = answerSlot();
+    let a = 0;
+    let b = 0;
+    let bAnswer: boolean | undefined;
+    const first = new Promise<boolean>((resolve) => (a = slot.open(resolve)));
+    const second = new Promise<boolean>((resolve) => (b = slot.open(resolve)));
+    void second.then((confirmed) => (bAnswer = confirmed));
+    // A's confirm, clicked while A is still on screen: no answer for B.
+    expect(slot.answer(a, true)).toBe(false);
+    expect(await first).toBe(false);
+    await Promise.resolve();
+    expect(bAnswer).toBeUndefined();
+    // B is still open: its own dialog answers it.
+    expect(slot.answer(b, true)).toBe(true);
+    expect(await second).toBe(true);
   });
 });
