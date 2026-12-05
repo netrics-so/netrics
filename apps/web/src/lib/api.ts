@@ -152,6 +152,7 @@ import {
   type ConnectionDatasetsResponse,
   updateConnectionDatasetsRequestSchema,
   removeConnectionDatasetDataRequestSchema,
+  toggleConnectionDatasetRequestSchema,
   connectorListResponseSchema,
   connectionsResponseSchema,
   createConnectionRequestSchema,
@@ -1141,6 +1142,21 @@ export function getConnectionDatasetsInBrowser(
     connectionDatasetsResponseSchema,
     "GET",
     `/v1/workspaces/${workspaceId}/connections/${connectionId}/datasets`,
+  );
+}
+
+/** Turns one dataset on or off against the server's choice (#1023). */
+export function toggleConnectionDataset(
+  workspaceId: string,
+  connectionId: string,
+  key: string,
+  enabled: boolean,
+): Promise<ConnectionDatasetsResponse> {
+  return browserSend(
+    connectionDatasetsResponseSchema,
+    "PATCH",
+    `/v1/workspaces/${workspaceId}/connections/${connectionId}/datasets`,
+    toggleConnectionDatasetRequestSchema.parse({ key, enabled }),
   );
 }
 

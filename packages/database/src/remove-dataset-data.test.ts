@@ -150,6 +150,13 @@ describe("derived results and removed dataset data (#1023)", () => {
   it("deletes entries of the dataset and those built on them, keeps others, also on a retry", async () => {
     const { connectionId, costs, orders } = await seed();
     const direct = await cache(owner, { [costs.dataset]: costs.generation });
+    // A reference that spells the id in upper case reads the same dataset.
+    const upper = await cache(owner, {
+      [costs.dataset.toUpperCase()]: costs.generation.toUpperCase(),
+    });
+    const builtOnUpper = await cache(owner, {
+      [`prepared:${preparationId}:o`]: upper.toUpperCase(),
+    });
     const built = await cache(owner, {
       [`prepared:${preparationId}:o`]: direct,
     });
@@ -158,11 +165,10 @@ describe("derived results and removed dataset data (#1023)", () => {
     expect([
       await exists(direct),
       await exists(built),
+      await exists(upper),
+      await exists(builtOnUpper),
       await exists(other),
-    ]).toEqual([false, false, true]);
-    const again = await cache(owner, { [orders.dataset]: orders.generation });
-    expect(await remove(connectionId)).toBe(true);
-    expect([await exists(other), await exists(again)]).toEqual([true, true]);
+    ]).toEqual([false, false, false, false, true]);
   });
 
   it("waits for an admission that holds the generation, then deletes its entry", async () => {

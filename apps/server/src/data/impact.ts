@@ -38,6 +38,11 @@ export interface ImpactGraph {
      * the published version reads directly, by id in lower case (#964).
      */
     sourceReads?: string[];
+    /**
+     * Stored datasets the published version reads directly, lower case
+     * (#1023): what an unpinned table widget reads. Absent: sourceReads.
+     */
+    publishedSourceReads?: string[];
     /** The published version's pins, by preparation id: version (#964). */
     publishedPins?: Record<string, number>;
   }>;
@@ -528,6 +533,15 @@ export function collectSourceDatasetImpact(
       )
       .map((model) => model.id),
   );
+  const publishedReach = new Set(
+    graph.preparations
+      .filter(
+        (prep) =>
+          reads(prep.publishedSourceReads ?? prep.sourceReads) ||
+          readsPinned(prep.publishedPins),
+      )
+      .map((prep) => prep.id.toLowerCase()),
+  );
   const readsTable = (read: {
     table: string;
     pinned?: true;
@@ -535,8 +549,10 @@ export function collectSourceDatasetImpact(
   }) => {
     if (ids.has(read.table.toLowerCase())) return true;
     if (read.pinned) return readsPinned(read.pinnedVersions);
+    // Unpinned, it reads the latest published version and its pins
+    // (#1023), not a draft.
     const preparation = tablePreparation(read.table);
-    return preparation !== undefined && reach.has(preparation);
+    return preparation !== undefined && publishedReach.has(preparation);
   };
   const dashboards = new Map<string, Collected["dashboards"][number]>();
   const show = (
@@ -967,6 +983,18 @@ export async function loadImpactGraph(
       return {
         id: row.id,
         name: row.name,
+        publishedSourceReads: published?.success
+          ? [
+              ...new Set(
+                published.data.nodes.flatMap((node) =>
+                  node.type === "source" &&
+                  tableBindingRefKind(node.datasetId) === "dataset"
+                    ? [node.datasetId.toLowerCase()]
+                    : [],
+                ),
+              ),
+            ]
+          : [],
         sourceReads: [
           ...new Set(
             [graph, published].flatMap((parsed) =>

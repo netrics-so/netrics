@@ -577,6 +577,36 @@ async function runSync(
     mode === "backfill"
       ? { backfillJobId: job.id, backfillJobDatasets: backfillDatasets }
       : {};
+  /**
+   * The marker as a checkpoint writes it over the state row (#1023): for
+   * this job's own record, only the datasets it still holds. Turning a
+   * dataset off drops it from the job's record (setConnectionDisabledDatasets),
+   * so a backfill that skipped its pages meanwhile never records it, even
+   * when it is on again by the time the run commits.
+   */
+  /** Datasets whose pages this attempt did not store: off when they came. */
+  const skippedDatasets = new Set<string>();
+  const backfillHeld = () =>
+    JSON.stringify(
+      Object.fromEntries(
+        Object.entries(backfillDatasets ?? {}).filter(
+          ([key]) => !skippedDatasets.has(key),
+        ),
+      ),
+    );
+  const backfillMarkerSet = () =>
+    mode === "backfill"
+      ? {
+          backfillJobId: job.id,
+          backfillJobDatasets: sql`case
+            when ${schema.connectionState.backfillJobId} = ${job.id}::uuid
+              and ${schema.connectionState.backfillJobDatasets} is not null
+            then (select coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb)
+              from jsonb_each(${schema.connectionState.backfillJobDatasets}) e
+              where ${backfillHeld()}::jsonb ? e.key)
+            else ${backfillHeld()}::jsonb end`,
+        }
+      : {};
 
   let window = computeWindow(
     mode,
@@ -617,11 +647,18 @@ async function runSync(
    * so turning it on again still backfills it; one it recorded leaves the
    * catch-up requests.
    */
-  const backfillRecord = (turnedOff: readonly string[]) => {
+  const backfillRecord = (
+    turnedOff: readonly string[],
+    /** The job's record as stored now, when it is this job's (#1023). */
+    held: Readonly<Record<string, number>> | null,
+  ) => {
     if (backfillDatasets === null) return { insert: {}, set: {} };
     const read = Object.fromEntries(
       Object.entries(backfillDatasets).filter(
-        ([key]) => !turnedOff.includes(key),
+        ([key]) =>
+          !turnedOff.includes(key) &&
+          !skippedDatasets.has(key) &&
+          (held === null || key in held),
       ),
     );
     const keys = JSON.stringify(Object.keys(read));
@@ -660,6 +697,13 @@ async function runSync(
     error: unknown,
     authReason?: OAuthAuthReason,
     envelopeDigest?: string | null,
+    /**
+     * A credential check's failure (#1023): the datasets it asked for
+     * depend on the choice the run started with. One changed since makes
+     * the failure obsolete: no auth_failed, the next sync is due now and
+     * checks the new choice.
+     */
+    checkedChoice?: readonly string[],
   ): Promise<void> => {
     const message = safeMessage(error);
     const errorCode = errorCodeOf(error);
@@ -671,6 +715,24 @@ async function runSync(
         // error instead of waiting as long as that lock is held.
         await setIngestTimeout(tx, loaded.policy, { keepStricter: true });
         let replaced = false;
+        let obsolete = false;
+        if (checkedChoice) {
+          // The connection row lock a change of the choice writes under.
+          const [row] = await tx
+            .select({ disabled: schema.connections.disabledDatasets })
+            .from(schema.connections)
+            .where(
+              and(
+                eq(schema.connections.workspaceId, workspaceId),
+                eq(schema.connections.id, connectionId),
+              ),
+            )
+            .for("update");
+          const sorted = (keys: readonly string[]) =>
+            JSON.stringify([...new Set(keys)].sort());
+          obsolete =
+            row !== undefined && sorted(row.disabled) !== sorted(checkedChoice);
+        }
         if (envelopeDigest) {
           // The connection row lock the client change writes under.
           const [row] = await tx
@@ -707,15 +769,17 @@ async function runSync(
           observationsWritten: progress.observationsWritten,
         });
         const statePatch = {
-          ...(replaced
-            ? {}
-            : authReason
-              ? { authState: "needs_reauthorization", authReason }
-              : errorClass === "auth"
-                ? { authState: "auth_failed", authReason: null }
-                : errorClass === "transient"
-                  ? { authState: "outage", authReason: null }
-                  : {}),
+          ...(obsolete
+            ? { nextDueAt: new Date() }
+            : replaced
+              ? {}
+              : authReason
+                ? { authState: "needs_reauthorization", authReason }
+                : errorClass === "auth"
+                  ? { authState: "auth_failed", authReason: null }
+                  : errorClass === "transient"
+                    ? { authState: "outage", authReason: null }
+                    : {}),
           // A backfill that failed read part of its window at most: no
           // history start is claimed until one succeeds (#378), and the
           // history counts as incomplete once no attempt is left (#787).
@@ -726,11 +790,12 @@ async function runSync(
         // A refusal of a replaced client is no failure of the connection
         // as it is now: its failure count stays as the change left it, so
         // the source does not read as an outage (#829).
-        const failures = replaced
-          ? {}
-          : {
-              consecutiveFailures: sql`${schema.connectionState.consecutiveFailures} + 1`,
-            };
+        const failures =
+          replaced || obsolete
+            ? {}
+            : {
+                consecutiveFailures: sql`${schema.connectionState.consecutiveFailures} + 1`,
+              };
         if (Object.keys(statePatch).length + Object.keys(failures).length > 0)
           await tx
             .insert(schema.connectionState)
@@ -738,7 +803,7 @@ async function runSync(
               connectionId,
               workspaceId,
               pollIntervalSeconds,
-              consecutiveFailures: replaced ? 0 : 1,
+              consecutiveFailures: replaced || obsolete ? 0 : 1,
               ...statePatch,
             })
             .onConflictDoUpdate({
@@ -1203,7 +1268,13 @@ async function runSync(
     const error = isErrorCode(check.code)
       ? new ConnectorError(message, check.code)
       : new Error(message);
-    await recordFailure("auth", error);
+    await recordFailure(
+      "auth",
+      error,
+      undefined,
+      undefined,
+      connection.disabledDatasets,
+    );
     throw new TerminalJobError(safeMessage(error));
   }
 
@@ -1338,7 +1409,10 @@ async function runSync(
       // its data may have been removed meanwhile.
       const off = pages.length ? await turnedOffNow(tx) : new Set<string>();
       for (const page of pages) {
-        if (off.has(page.datasetKey)) continue;
+        if (off.has(page.datasetKey)) {
+          skippedDatasets.add(page.datasetKey);
+          continue;
+        }
         const definition = manifest.datasets?.find(
           (item) => item.key === page.datasetKey,
         );
@@ -1424,7 +1498,10 @@ async function runSync(
       const keys = new Set(result.receivedDatasets ?? []);
       const off = keys.size ? await turnedOffNow(tx) : new Set<string>();
       for (const key of keys) {
-        if (off.has(key)) continue;
+        if (off.has(key)) {
+          skippedDatasets.add(key);
+          continue;
+        }
         const definition = manifest.datasets?.find((item) => item.key === key);
         if (!definition)
           throw new ContractViolationError("Undeclared source dataset");
@@ -1596,7 +1673,7 @@ async function runSync(
               set: {
                 cursor: nextCursor,
                 cursorMidRun: true,
-                ...backfillMarker,
+                ...backfillMarkerSet(),
               },
             });
           await saveRecordSkips(tx);
@@ -1699,6 +1776,8 @@ async function runSync(
       const [locked] = await tx
         .select({
           pollIntervalSeconds: schema.connectionState.pollIntervalSeconds,
+          backfillJobId: schema.connectionState.backfillJobId,
+          backfillJobDatasets: schema.connectionState.backfillJobDatasets,
         })
         .from(schema.connectionState)
         .where(
@@ -1711,8 +1790,13 @@ async function runSync(
       const stateInterval = locked?.pollIntervalSeconds ?? pollIntervalSeconds;
       // What is turned off as this run commits (#964), under the row lock.
       const disabledNow = own?.disabledDatasets ?? [];
+      // A dataset turned off at any time during the run left this job's
+      // record (#1023): it is not recorded even if it is on again now.
       const record = backfillRecord(
         datasetSelection(manifest, disabledNow).off,
+        locked?.backfillJobId === job.id
+          ? (locked.backfillJobDatasets ?? {})
+          : null,
       );
       const bounds = connectionSyncIntervalBounds(
         resolved,
@@ -1781,7 +1865,7 @@ async function runSync(
             cursor: finalCursor,
             cursorMidRun: false,
             nextFrom: finalNextFrom,
-            ...backfillMarker,
+            ...backfillMarkerSet(),
             ...record.set,
             ...historyRecord,
             authState: "ok",

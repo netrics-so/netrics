@@ -20,6 +20,8 @@ import {
   serviceStateTone,
   stateWidgetLabel,
   statusLayout,
+  statusNoticeHeight,
+  STATUS_SPACING,
   statusRowLabel,
   type ServiceState,
   type ServiceStateCounts,
@@ -148,6 +150,8 @@ export function scrollStatePlacement(
   rows: number,
   fontScale: number,
   label: string,
+  /** Notice lines above the footer (#1023: "Not synced"). */
+  noticeLines = 0,
 ): {
   placement: ScreenPlacement & { unitBox: { width: number; height: number } };
   rowCapacity: number;
@@ -163,6 +167,7 @@ export function scrollStatePlacement(
   const height =
     probe.headHeight +
     probe.footerHeight +
+    noticeLines * statusNoticeHeight(fontScale) +
     Math.max(1, rows) * probe.rowPitch +
     2 * STUDIO_SPACING.widgetPadding +
     1;
@@ -178,6 +183,7 @@ export function scrollStatePlacement(
       width: box.width,
       height: box.height,
       fontScale,
+      noticeLines,
     }).rowCapacity,
   };
 }
@@ -204,8 +210,18 @@ export function StateWidgetView(input: StateWidgetViewProps) {
       ? 1
       : Math.min(input.total, input.options.limit) +
         (input.total > input.options.limit ? 1 : 0);
+  // A source turned off on its connection (#1023): one line, also on
+  // stale states (another source may be overdue), reserved in the layout.
+  const notSyncedShown =
+    !input.error &&
+    input.warnings?.includes(SOURCE_NOT_SYNCED_WARNING) === true;
   const grown = input.grow
-    ? scrollStatePlacement(listRows, input.fontScale, input.label).placement
+    ? scrollStatePlacement(
+        listRows,
+        input.fontScale,
+        input.label,
+        notSyncedShown ? 1 : 0,
+      ).placement
     : null;
   const props = grown ? { ...input, placement: grown } : input;
   const stale = props.status === "stale";
@@ -223,6 +239,7 @@ export function StateWidgetView(input: StateWidgetViewProps) {
     height: box.height,
     fontScale: props.fontScale,
     showAge: props.options.showChanged,
+    noticeLines: notSyncedShown ? 1 : 0,
   });
   const footer = useFooterCandidates(
     null,
@@ -238,18 +255,23 @@ export function StateWidgetView(input: StateWidgetViewProps) {
   ) : props.error && props.audience !== "viewer" ? (
     <WidgetNotice size={layout.sizes.cell}>{t("unavailable")}</WidgetNotice>
   ) : null;
-  // A source turned off on its connection (#1023): its own line, also on
-  // stale states (another source may be overdue).
-  const notSynced =
-    !props.error && props.warnings?.includes(SOURCE_NOT_SYNCED_WARNING) ? (
-      <WidgetNotice size={layout.sizes.cell}>
-        {dataText(
-          props.audience === "viewer"
-            ? "dashboard.viewer.notSynced"
-            : "dashboard.notSynced",
-        )}
-      </WidgetNotice>
-    ) : null;
+  const notSynced = notSyncedShown ? (
+    <p
+      className="sw-notice sw-notice-line"
+      style={{
+        fontSize: u(layout.sizes.cell),
+        lineHeight: 1.15,
+        marginTop: u(STATUS_SPACING.stack),
+      }}
+    >
+      <span aria-hidden="true">⚠</span>{" "}
+      {dataText(
+        props.audience === "viewer"
+          ? "dashboard.viewer.notSynced"
+          : "dashboard.notSynced",
+      )}
+    </p>
+  ) : null;
   const notice =
     stateNotice || notSynced ? (
       <>

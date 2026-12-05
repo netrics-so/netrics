@@ -561,6 +561,9 @@ export async function setConnectionDisabledDatasets(
           ? {
               backfilledDatasets: sql`${schema.connectionState.backfilledDatasets} - ${off}`,
               backfillRequestedDatasets: sql`${schema.connectionState.backfillRequestedDatasets} - ${off}`,
+              // A backfill running now skips them from here on: it must
+              // not record them (#1023).
+              backfillJobDatasets: sql`${schema.connectionState.backfillJobDatasets} - ${off}`,
             }
           : {}),
         datasetCatchUp: sql`array(

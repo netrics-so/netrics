@@ -15,7 +15,7 @@ import {
   connectionDatasetImpact,
   getConnectionDatasetsInBrowser,
   removeConnectionDatasetData,
-  updateConnectionDatasets,
+  toggleConnectionDataset,
 } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 
@@ -76,33 +76,30 @@ export function DatasetSettings({
     action: "off" | "remove";
   } | null>(null);
 
-  const disabledKeys = (list: ConnectionDataset[]) =>
-    list.filter((d) => !d.enabled).map((d) => d.key);
-
   async function save(dataset: ConnectionDataset, enabled: boolean) {
     setError(null);
     setNotice(null);
     setPending(true);
-    // The choice is a whole list: built from what the server has now, so
-    // a change made in another tab since this page loaded is kept (#1023).
-    let current = datasets;
+    // Only this dataset changes, against the server's choice as it
+    // applies it (#1023): a change in another tab, even one made at the
+    // same moment, is kept.
     try {
-      current = (
-        await getConnectionDatasetsInBrowser(workspaceId, connectionId)
-      ).datasets;
-      const next = disabledKeys(current).filter((key) => key !== dataset.key);
-      const saved = await updateConnectionDatasets(
+      const saved = await toggleConnectionDataset(
         workspaceId,
         connectionId,
-        enabled ? next : [...next, dataset.key],
+        dataset.key,
+        enabled,
       );
       setDatasets(saved.datasets);
       setNotice(t(enabled ? "turnedOn" : "turnedOff", { name: dataset.name }));
       router.refresh();
     } catch (cause) {
-      // Show the server's choice the save was refused against.
-      setDatasets(current);
       setError(apiErrorMessage(cause, locale));
+      // Show the choice the change was refused against.
+      await getConnectionDatasetsInBrowser(workspaceId, connectionId).then(
+        (current) => setDatasets(current.datasets),
+        () => undefined,
+      );
     } finally {
       setPending(false);
     }

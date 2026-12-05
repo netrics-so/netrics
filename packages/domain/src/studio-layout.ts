@@ -1967,6 +1967,21 @@ export interface StatusLayoutInput {
   fontScale?: number;
   /** The age column (`showAge`); default true. */
   showAge?: boolean;
+  /**
+   * Notice lines above the footer (#1023: "Not synced"), each a cell line
+   * after the stack gap (`statusNoticeHeight`); default 0.
+   */
+  noticeLines?: number;
+}
+
+/** The height of one notice line above a status board's footer (#1023). */
+export function statusNoticeHeight(fontScale?: number): number {
+  return (
+    STATUS_SPACING.stack +
+    STUDIO_TEXT_MINIMUMS.cell *
+      effectiveFontScale(fontScale) *
+      TABLE_LINE_HEIGHT
+  );
 }
 
 export interface StatusLayout {
@@ -2033,9 +2048,13 @@ export function statusLayout(input: StatusLayoutInput): StatusLayout {
     resourceLines * sizes.resource * TABLE_LINE_HEIGHT;
   const footerHeight = STATUS_SPACING.stack + sizes.footer * TABLE_LINE_HEIGHT;
   const rowPitch = sizes.cell * TABLE_LINE_HEIGHT + STATUS_SPACING.rowGap;
+  const noticeHeight =
+    Math.max(0, input.noticeLines ?? 0) * statusNoticeHeight(input.fontScale);
   const rowCapacity = Math.max(
     0,
-    Math.floor((input.height - headHeight - footerHeight) / rowPitch),
+    Math.floor(
+      (input.height - headHeight - footerHeight - noticeHeight) / rowPitch,
+    ),
   );
   const gap = STATUS_SPACING.columnGap;
   const dot = STATUS_SPACING.dot * scale;

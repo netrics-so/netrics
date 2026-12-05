@@ -61,6 +61,18 @@ export type UpdateConnectionDatasetsRequest = z.infer<
 >;
 
 /**
+ * Turns one dataset on or off (#1023), against the choice the server has
+ * as it applies it: changes made at once (two tabs) never undo each other.
+ */
+export const toggleConnectionDatasetRequestSchema = z.strictObject({
+  key: datasetKeySchema,
+  enabled: z.boolean(),
+});
+export type ToggleConnectionDatasetRequest = z.infer<
+  typeof toggleConnectionDatasetRequestSchema
+>;
+
+/**
  * Removes the stored data of a dataset turned off (#1023), instead of
  * waiting for retention: its rows, and results derived from them. The
  * dataset stays, so what reads it keeps its binding; turned on again, it

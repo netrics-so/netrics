@@ -821,3 +821,36 @@ describe("collectSourceDatasetImpact shows live dashboards by the release (#1023
     expect(live.dashboards.map((d) => d.id).sort()).toEqual([D1, D2].sort());
   });
 });
+
+describe("collectSourceDatasetImpact reads unpinned table widgets from the published version (#1023)", () => {
+  const S = "00000000-0000-4000-8000-0000000000e1";
+  const W8 = "00000000-0000-4000-8000-000000000038";
+  const tableGraph = (published: string[]): ImpactGraph => ({
+    ...graph,
+    widgets: [],
+    filterModels: [],
+    preparations: graph.preparations.map((prep) =>
+      prep.id === R
+        ? { ...prep, sourceReads: [S], publishedSourceReads: published }
+        : prep,
+    ),
+    tableWidgets: [
+      {
+        id: W8,
+        dashboardId: D3,
+        type: "rows",
+        title: "Unpinned",
+        table: `prepared:${R}:out`,
+      },
+    ],
+  });
+  it("lists the preparation for its draft, but not the widget of the published version that does not read it", () => {
+    const draftOnly = collectSourceDatasetImpact(tableGraph([]), [S]);
+    expect(draftOnly.preparations.map((p) => p.id)).toEqual([R]);
+    expect(draftOnly.dashboards).toEqual([]);
+    const live = collectSourceDatasetImpact(tableGraph([S]), [S]);
+    expect(
+      live.dashboards.map((d) => [d.id, d.widgets.map((w) => w.id)]),
+    ).toEqual([[D3, [W8]]]);
+  });
+});

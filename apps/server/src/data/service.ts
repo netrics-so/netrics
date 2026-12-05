@@ -1265,6 +1265,12 @@ export function createDataLoader(
       for (const node of graph.nodes)
         if (node.type === "source")
           inputs.set(node.datasetId, await load(node.datasetId));
+      // The generations this preparation itself read (#1023): its inputs'
+      // provenance, not everything the loader has loaded for others.
+      const ownGenerations: Record<string, string> = {};
+      for (const table of inputs.values())
+        for (const source of table.provenance ?? [])
+          ownGenerations[source.datasetId] = source.generationId;
       const inputKey = preparedInputKey(
         DATA_EXECUTION_VERSION,
         [...inputs.entries()].map(([source, table]) => ({
@@ -1349,7 +1355,7 @@ export function createDataLoader(
               );
             // Only while every input generation still exists (#1023): a
             // dataset's data removed meanwhile leaves no derived copy.
-            if (!(await dataCacheAdmissible(tx, workspaceId, generations)))
+            if (!(await dataCacheAdmissible(tx, workspaceId, ownGenerations)))
               return undefined;
             const usage =
               policy.maxPreparedBytes === null
@@ -1380,7 +1386,7 @@ export function createDataLoader(
                   preparationId,
                   version,
                   inputKey,
-                  generations: { ...generations },
+                  generations: ownGenerations,
                   outputs: {
                     tables: execution.outputs,
                     warnings: execution.warnings,

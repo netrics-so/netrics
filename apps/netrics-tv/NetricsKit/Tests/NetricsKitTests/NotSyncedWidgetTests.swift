@@ -66,4 +66,14 @@ private let rowsJSON =
         let none = String(decoding: try JSONEncoder().encode(plain), as: UTF8.self)
         #expect(!none.contains("warnings"))
     }
+
+    @Test func stateListGivesUpARowForTheLine() {
+        // A full list: the line takes one row's room, as statusLayout does
+        // in the TypeScript (#1023).
+        let plain = StudioLayout.statusLayout(label: "Services", width: 600, height: 400)
+        let noted = StudioLayout.statusLayout(label: "Services", width: 600, height: 400, noticeLines: 1)
+        #expect(StudioLayout.statusNoticeHeight() == 8 + 28 * 1.15)
+        let exact = Int(((400 - plain.headHeight - plain.footerHeight - StudioLayout.statusNoticeHeight()) / plain.rowPitch).rounded(.down))
+        #expect(noted.rowCapacity == exact)
+    }
 }

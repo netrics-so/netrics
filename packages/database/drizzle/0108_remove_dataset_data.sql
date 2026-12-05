@@ -58,11 +58,17 @@ BEGIN
   UPDATE data_datasets SET has_published_data = false
     WHERE workspace_id = p_workspace AND id = v_dataset AND has_published_data;
   -- Derived results that read it: prepared generations that name the
-  -- dataset, then those that read one of them, until none is left.
+  -- dataset, then those that read one of them, until none is left. A
+  -- reference may spell the dataset's id in upper case (keys keep the
+  -- spelling a graph or definition used, which pinned reads look up by):
+  -- keys and ids compare in lower case.
   WITH gone AS (
-    DELETE FROM data_prepared_generations
-      WHERE workspace_id = p_workspace AND generations ? v_dataset::text
-      RETURNING id::text)
+    DELETE FROM data_prepared_generations p
+      WHERE p.workspace_id = p_workspace
+        AND jsonb_typeof(p.generations) = 'object'
+        AND EXISTS (SELECT 1 FROM jsonb_object_keys(p.generations) k
+          WHERE lower(k) = v_dataset::text)
+      RETURNING p.id::text)
   SELECT coalesce(array_agg(id), '{}') INTO more FROM gone;
   removed := more;
   WHILE cardinality(more) > 0 LOOP
@@ -71,7 +77,7 @@ BEGIN
         WHERE p.workspace_id = p_workspace
           AND jsonb_typeof(p.generations) = 'object'
           AND EXISTS (SELECT 1 FROM jsonb_each_text(p.generations) e
-            WHERE e.value = ANY(more))
+            WHERE lower(e.value) = ANY(more))
         RETURNING p.id::text)
     SELECT coalesce(array_agg(id), '{}') INTO more FROM gone;
     removed := removed || more;
@@ -79,9 +85,9 @@ BEGIN
   DELETE FROM data_model_query_snapshots s
     WHERE s.workspace_id = p_workspace
       AND jsonb_typeof(s.generations) = 'object'
-      AND (s.generations ? v_dataset::text
-        OR EXISTS (SELECT 1 FROM jsonb_each_text(s.generations) e
-          WHERE e.value = ANY(removed)));
+      AND EXISTS (SELECT 1 FROM jsonb_each_text(s.generations) e
+        WHERE lower(e.key) = v_dataset::text
+          OR lower(e.value) = ANY(removed));
   RETURN true;
 END; $$;
 --> statement-breakpoint

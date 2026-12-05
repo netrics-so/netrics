@@ -210,6 +210,37 @@ export function createConnectionDatasetsService(
       connectionId: string,
       disabled: readonly string[],
     ): Promise<DatasetsResult> {
+      return this.change(actor, connectionId, () => disabled);
+    },
+
+    /**
+     * Turns one dataset on or off (#1023), against the choice as it is
+     * under the connection row's lock: two changes at once (two tabs)
+     * both apply, neither undoes the other.
+     */
+    toggle(
+      actor: Actor,
+      connectionId: string,
+      key: string,
+      enabled: boolean,
+    ): Promise<DatasetsResult> {
+      return this.change(actor, connectionId, (current, manifest) => {
+        const off = datasetSelection(manifest, current).off.filter(
+          (other) => other !== key,
+        );
+        return enabled ? off : [...off, key];
+      });
+    },
+
+    /** Replaces the choice with `next(current)`, under the row lock. */
+    change(
+      actor: Actor,
+      connectionId: string,
+      choose: (
+        current: readonly string[],
+        manifest: Manifest,
+      ) => readonly string[],
+    ): Promise<DatasetsResult> {
       return withWorkspace(
         deps.db,
         { workspaceId: actor.workspaceId, userId: actor.callerId },
@@ -241,6 +272,7 @@ export function createConnectionDatasetsService(
               status: 400,
               error: "connection_dataset_unknown",
             };
+          const disabled = choose(connection.row.disabledDatasets, manifest);
           const problem = datasetChoiceProblem(manifest, disabled);
           if (problem) return { ok: false, status: 400, error: problem };
           const saved = await setConnectionDisabledDatasets(tx, {

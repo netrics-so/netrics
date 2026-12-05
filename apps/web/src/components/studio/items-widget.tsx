@@ -360,7 +360,7 @@ export function ItemsWidgetView(props: {
       ) : notSynced !== null ? (
         // One line of the height the grid left for it.
         <p
-          className="sw-notice sw-items-notice"
+          className="sw-notice sw-notice-line"
           style={{
             fontSize: u(sizes.cell),
             lineHeight: LINE_HEIGHT,
