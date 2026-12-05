@@ -696,6 +696,13 @@ export const connectionState = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
+    // Refreshes a sync must not continue (#1023), by dataset key: an
+    // earlier page came while the dataset was off, or was removed. Their
+    // later pages are skipped; a gap in any other refresh fails as ever.
+    interruptedRefreshes: jsonb("interrupted_refreshes")
+      .$type<Record<string, string[]>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
     // Where the connection's read history starts (#378): the start of the
     // window the last backfill read completely, set when a backfill
     // succeeds and cleared when one fails. Null: no complete history is

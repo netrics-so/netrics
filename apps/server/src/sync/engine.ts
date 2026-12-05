@@ -1401,33 +1401,56 @@ async function runSync(
         manifest,
       );
     /**
-     * A later page of a refresh whose earlier page was never stored, or is
-     * gone (#1023): the dataset was off when that page came (this attempt
-     * or an earlier one, then caught up since), or its data was removed.
-     * The refresh cannot continue: its remaining pages are skipped, never
-     * failing the run, and the next refresh of the dataset starts afresh.
-     * Only for a dataset this attempt skipped or one waiting for its
-     * catch-up: any other gap is the connector's contract violation.
+     * A later page of a refresh that was interrupted (#1023): an earlier
+     * page came while the dataset was off (this attempt or an earlier one),
+     * or removal deleted the refresh. Recorded per dataset on the state row
+     * (`interrupted_refreshes`), so continuations know it too. Its pages
+     * that do not follow a stored one are skipped, never failing the run;
+     * the dataset's next refresh starts afresh. A gap in any other refresh
+     * stays the connector's contract violation (dataset_page_out_of_order).
      */
-    let catchUpKeys: Promise<ReadonlySet<string>> | undefined;
+    let interrupted: Record<string, string[]> = {};
+    let interruptedChanged = false;
+    const loadInterrupted = async (tx: Transaction) => {
+      const [row] = await tx
+        .select({ refreshes: schema.connectionState.interruptedRefreshes })
+        .from(schema.connectionState)
+        .where(
+          and(
+            eq(schema.connectionState.workspaceId, workspaceId),
+            eq(schema.connectionState.connectionId, connectionId),
+          ),
+        );
+      interrupted = { ...(row?.refreshes ?? {}) };
+      interruptedChanged = false;
+    };
+    const interrupt = (page: { datasetKey: string; refreshKey: string }) => {
+      const keys = interrupted[page.datasetKey] ?? [];
+      if (keys.includes(page.refreshKey)) return;
+      // The latest few per dataset: an older refresh never continues.
+      interrupted[page.datasetKey] = [...keys, page.refreshKey].slice(-20);
+      interruptedChanged = true;
+    };
+    const saveInterrupted = async (tx: Transaction) => {
+      if (!interruptedChanged) return;
+      await tx
+        .update(schema.connectionState)
+        .set({ interruptedRefreshes: interrupted })
+        .where(
+          and(
+            eq(schema.connectionState.workspaceId, workspaceId),
+            eq(schema.connectionState.connectionId, connectionId),
+          ),
+        );
+      interruptedChanged = false;
+    };
     const refreshInvalidated = async (
       tx: Transaction,
       page: NonNullable<SyncResult["datasetPages"]>[number],
     ): Promise<boolean> => {
       if (page.previousPageKey === null) return false;
-      if (!skippedDatasets.has(page.datasetKey)) {
-        catchUpKeys ??= tx
-          .select({ keys: schema.connectionState.datasetCatchUp })
-          .from(schema.connectionState)
-          .where(
-            and(
-              eq(schema.connectionState.workspaceId, workspaceId),
-              eq(schema.connectionState.connectionId, connectionId),
-            ),
-          )
-          .then(([row]) => new Set(row?.keys ?? []));
-        if (!(await catchUpKeys).has(page.datasetKey)) return false;
-      }
+      if (!(interrupted[page.datasetKey] ?? []).includes(page.refreshKey))
+        return false;
       const [refresh] = await tx
         .select({
           id: schema.dataRefreshes.id,
@@ -1471,14 +1494,16 @@ async function runSync(
       // its data may have been removed meanwhile.
       const off = pages.length ? await turnedOffNow(tx) : new Set<string>();
       // Read again in this transaction, under the lock just taken.
-      catchUpKeys = undefined;
+      if (pages.length) await loadInterrupted(tx);
       for (const page of pages) {
         if (off.has(page.datasetKey)) {
           skippedDatasets.add(page.datasetKey);
+          interrupt(page);
           continue;
         }
         if (await refreshInvalidated(tx, page)) {
           skippedDatasets.add(page.datasetKey);
+          interrupt(page);
           log.info(
             { dataset: page.datasetKey },
             "dataset refresh skipped: an earlier page was not stored",
@@ -1537,6 +1562,9 @@ async function runSync(
           throw error;
         }
       }
+      // With this checkpoint: a continuation knows the refreshes it must
+      // not continue.
+      await saveInterrupted(tx);
     };
     /**
      * One ingestion transaction (a page's checkpoint or the final commit),
@@ -1570,7 +1598,9 @@ async function runSync(
       const keys = new Set(result.receivedDatasets ?? []);
       const off = keys.size ? await turnedOffNow(tx) : new Set<string>();
       for (const key of keys) {
-        if (off.has(key)) {
+        // Off now, or its pages were skipped (#1023): the provider had rows
+        // the run did not store, so no empty import is published.
+        if (off.has(key) || skippedDatasets.has(key)) {
           skippedDatasets.add(key);
           continue;
         }

@@ -901,6 +901,13 @@
           "notNull": true,
           "default": "'{}'::text[]"
         },
+        "interrupted_refreshes": {
+          "name": "interrupted_refreshes",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
         "history_from": {
           "name": "history_from",
           "type": "timestamp with time zone",

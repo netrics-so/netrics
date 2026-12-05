@@ -19,6 +19,16 @@
 -- Callers hold the workspace ingestion lock (440), which a sync takes
 -- before it stores a page, a receipt or a stage of a dataset and rechecks
 -- that the dataset is on: no run that started before stores it again.
+-- Refreshes a sync must not continue (#1023), by dataset key: their
+-- earlier page came while the dataset was off, or removal deleted it. A
+-- later page of one is skipped instead of failing the run as out of order;
+-- a gap in any other refresh stays a contract violation. Empty for every
+-- existing connection: a constant default adds the column without a
+-- rewrite, under a bounded lock wait (connection_state is read by every
+-- sync and request path).
+SET LOCAL lock_timeout = '5s';--> statement-breakpoint
+ALTER TABLE "connection_state" ADD COLUMN "interrupted_refreshes" jsonb DEFAULT '{}'::jsonb NOT NULL;--> statement-breakpoint
+SET LOCAL lock_timeout TO DEFAULT;--> statement-breakpoint
 CREATE FUNCTION remove_connection_dataset_data(p_workspace uuid, p_connection uuid, p_key text)
 RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY DEFINER
 SET search_path = public, pg_temp AS $$
@@ -52,6 +62,15 @@ BEGIN
   -- (data_cache_admissible): its entry is committed, and found below.
   DELETE FROM data_generations
     WHERE workspace_id = p_workspace AND dataset_id = v_dataset;
+  -- A refresh still in progress cannot continue: its later pages are
+  -- skipped by the sync, not taken as out of order.
+  UPDATE connection_state SET interrupted_refreshes = jsonb_set(
+      interrupted_refreshes, ARRAY[p_key],
+      coalesce(interrupted_refreshes -> p_key, '[]'::jsonb) || coalesce((
+        SELECT jsonb_agg(f.refresh_key) FROM data_refreshes f
+        WHERE f.workspace_id = p_workspace AND f.dataset_id = v_dataset
+          AND NOT f.complete), '[]'::jsonb))
+    WHERE workspace_id = p_workspace AND connection_id = p_connection;
   -- Pages cascade with their refresh.
   DELETE FROM data_refreshes
     WHERE workspace_id = p_workspace AND dataset_id = v_dataset;
@@ -126,4 +145,49 @@ BEGIN
 END; $$;
 --> statement-breakpoint
 REVOKE ALL ON FUNCTION data_cache_admissible(uuid, uuid[]) FROM PUBLIC;--> statement-breakpoint
-GRANT EXECUTE ON FUNCTION data_cache_admissible(uuid, uuid[]) TO netrics_app;
+GRANT EXECUTE ON FUNCTION data_cache_admissible(uuid, uuid[]) TO netrics_app;--> statement-breakpoint
+-- The write boundary (#1023): no refresh, generation or staged report of
+-- a dataset turned off on its connection is stored, whatever process
+-- writes it. Workers deploy after the API: one that predates the check at
+-- the write (datasetsTurnedOffNow) could otherwise store a page it fetched
+-- before the dataset was turned off, after its data was removed. Its
+-- write fails here (a transient storage error), and a current worker
+-- retries the run without the dataset. Off is what the worker takes as
+-- off: a stored key the connector declares optional (every stream of a
+-- custom API). Primary-key lookups only.
+CREATE FUNCTION refuse_turned_off_dataset_write() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = public, pg_temp AS $$
+DECLARE
+  v_connection uuid;
+  v_key text;
+  v_off boolean;
+BEGIN
+  IF TG_TABLE_NAME = 'data_connector_stages' THEN
+    v_connection := NEW.connection_id;
+    v_key := NEW.dataset_key;
+  ELSE
+    SELECT d.connection_id, d.key INTO v_connection, v_key FROM data_datasets d
+      WHERE d.id = NEW.dataset_id AND d.workspace_id = NEW.workspace_id
+        AND d.kind = 'source';
+  END IF;
+  IF v_connection IS NULL THEN RETURN NEW; END IF;
+  SELECT v_key = ANY(c.disabled_datasets)
+      AND (c.connector_id = 'custom-api'
+        OR coalesce(k.manifest -> 'optionalDatasets', '[]'::jsonb) ? v_key)
+    INTO v_off
+    FROM connections c LEFT JOIN connectors k ON k.id = c.connector_id
+    WHERE c.id = v_connection AND c.workspace_id = NEW.workspace_id;
+  IF v_off THEN
+    RAISE EXCEPTION 'dataset turned off on its connection' USING ERRCODE = 'DS001';
+  END IF;
+  RETURN NEW;
+END; $$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION refuse_turned_off_dataset_write() FROM PUBLIC;--> statement-breakpoint
+CREATE TRIGGER "data_refreshes_turned_off" BEFORE INSERT ON "data_refreshes"
+  FOR EACH ROW EXECUTE FUNCTION refuse_turned_off_dataset_write();--> statement-breakpoint
+CREATE TRIGGER "data_generations_turned_off" BEFORE INSERT ON "data_generations"
+  FOR EACH ROW EXECUTE FUNCTION refuse_turned_off_dataset_write();--> statement-breakpoint
+CREATE TRIGGER "data_connector_stages_turned_off" BEFORE INSERT ON "data_connector_stages"
+  FOR EACH ROW EXECUTE FUNCTION refuse_turned_off_dataset_write();

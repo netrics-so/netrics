@@ -220,3 +220,73 @@ describe("derived results and removed dataset data (#1023)", () => {
     ).rejects.toMatchObject({ code: "40001" });
   });
 });
+
+describe("the write boundary for datasets turned off (#1023)", () => {
+  it("refuses a refresh, a generation or a stage of an optional dataset turned off, from any writer", async () => {
+    await owner`insert into connectors(id,version,manifest)
+      values ('remove-optional','1.0.0','{"optionalDatasets":["costs"]}')`;
+    const [connection] = await owner`
+      insert into connections (workspace_id, connector_id, name)
+      values (${workspaceId}, 'remove-optional', 'Optional') returning id`;
+    const connectionId = connection!.id as string;
+    const ingest = (key: string, refreshKey: string) =>
+      withWorkspace(db, { workspaceId }, (tx) =>
+        ingestDatasetPage(tx, {
+          workspaceId,
+          connectionId,
+          definition: definition(key),
+          page: {
+            datasetKey: key,
+            schemaVersion: 1,
+            refreshKey,
+            pageKey: "p1",
+            previousPageKey: null,
+            complete: true,
+            records: [{ values: { id: "a" } }],
+          },
+          now: new Date(),
+        }),
+      );
+    // On: a sync stores it.
+    await ingest("costs", "r1");
+    await ingest("orders", "r1");
+    const [costs] = await owner`select id from data_datasets
+      where connection_id = ${connectionId} and key = 'costs'`;
+    await owner`update connections set disabled_datasets = '{costs,orders}'
+      where id = ${connectionId}`;
+    // Off: a worker that does not check the choice (an older one) cannot
+    // store a page of it; a required dataset named off still stores.
+    await expect(ingest("costs", "r2")).rejects.toMatchObject({
+      code: "dataset_storage_failed",
+    });
+    await expect(ingest("orders", "r2")).resolves.toBeTruthy();
+    // Direct writes as the app role are refused too.
+    const direct = (statement: (sql: postgres.Sql) => Promise<unknown>) =>
+      app.begin(async (sql) => {
+        await sql`select set_config('app.workspace_id', ${workspaceId}, true)`;
+        await statement(sql as unknown as postgres.Sql);
+      });
+    await expect(
+      direct(
+        (sql) => sql`insert into data_generations (dataset_id, workspace_id,
+          schema_version, refresh_key, source_started_at, sequence, row_count,
+          expires_at)
+        values (${costs!.id as string}, ${workspaceId}, 1, 'direct', now(), 99, 0,
+          now() + interval '1 day')`,
+      ),
+    ).rejects.toMatchObject({ code: "DS001" });
+    await expect(
+      direct(
+        (sql) => sql`insert into data_connector_stages (workspace_id,
+          connection_id, connector_id, key, dataset_key, schema_version,
+          metadata, digest, byte_size, source_collected_at, expires_at)
+        values (${workspaceId}, ${connectionId}, 'remove-optional', 'k',
+          'costs', 1, '{}', '', 0, now(), now() + interval '1 hour')`,
+      ),
+    ).rejects.toMatchObject({ code: "DS001" });
+    // On again: stored as ever.
+    await owner`update connections set disabled_datasets = '{}'
+      where id = ${connectionId}`;
+    await expect(ingest("costs", "r3")).resolves.toBeTruthy();
+  });
+});
