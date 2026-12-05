@@ -1677,6 +1677,8 @@ async function buildSlides(
               totalRows: data.totalRows,
               distinct: data.distinct,
               ...(data.freshness ? { freshness: data.freshness } : {}),
+              // A screen playing this payload offline drops the rows then.
+              ...(data.expiresAt ? { expiresAt: data.expiresAt } : {}),
             },
           });
         }

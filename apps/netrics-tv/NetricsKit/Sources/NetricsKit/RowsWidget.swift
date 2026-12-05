@@ -107,10 +107,16 @@ public struct RowsWidgetData: Codable, Sendable, Equatable {
     public var distinct: Bool
     /** ADR 0025; nil without freshness. */
     public var freshness: WidgetFreshness?
+    /**
+     * When the rows must no longer be shown (#539, ADR 0022): the retention
+     * deadline of the data they were read from (ISO 8601); nil without one.
+     */
+    public var expiresAt: String?
 
     public init(
         status: DeviceTileStatus = .ok, sourceHealth: [MeasureSourceHealth]? = nil, columns: [RowsWidgetColumn],
-        rows: [RowsWidgetRow], totalRows: Int? = nil, distinct: Bool = false, freshness: WidgetFreshness? = nil
+        rows: [RowsWidgetRow], totalRows: Int? = nil, distinct: Bool = false, freshness: WidgetFreshness? = nil,
+        expiresAt: String? = nil
     ) {
         self.status = status
         self.sourceHealth = sourceHealth
@@ -121,10 +127,36 @@ public struct RowsWidgetData: Codable, Sendable, Equatable {
         self.totalRows = max(totalRows ?? rows.count, self.rows.count)
         self.distinct = distinct
         self.freshness = freshness
+        self.expiresAt = expiresAt
     }
 
     private enum CodingKeys: String, CodingKey {
-        case status, sourceHealth, columns, rows, totalRows, distinct, freshness
+        case status, sourceHealth, columns, rows, totalRows, distinct, freshness, expiresAt
+    }
+
+    /** The retention deadline as a date; nil without one or when it is unreadable. */
+    public var expirationDate: Date? { expiresAt.flatMap(ISODate.parse) }
+
+    /** Whether the rows are past their retention deadline; an unreadable deadline counts as passed. */
+    public func expired(at now: Date) -> Bool {
+        guard let expiresAt else { return false }
+        return ISODate.parse(expiresAt).map { $0 <= now } ?? true
+    }
+
+    /**
+     * The data as a screen may show it at `now` (#539, ADR 0022): once
+     * expired, no rows and no count are left, and the widget reads "Data
+     * not available", as an expired measure widget does. The columns'
+     * names stay: they are the widget's, not the data's.
+     */
+    public func shown(at now: Date) -> RowsWidgetData {
+        guard expired(at: now) else { return self }
+        var shown = self
+        shown.rows = []
+        shown.totalRows = 0
+        shown.distinct = false
+        shown.status = .outage
+        return shown
     }
 
     public init(from decoder: Decoder) throws {
@@ -136,7 +168,8 @@ public struct RowsWidgetData: Codable, Sendable, Equatable {
         self.init(
             status: c.lenient(DeviceTileStatus.self, .status) ?? .ok, sourceHealth: health.isEmpty ? nil : health,
             columns: columns, rows: rows, totalRows: c.lenient(Int.self, .totalRows).map { max(0, $0) },
-            distinct: c.lenient(Bool.self, .distinct) ?? false, freshness: c.lenient(WidgetFreshness.self, .freshness))
+            distinct: c.lenient(Bool.self, .distinct) ?? false, freshness: c.lenient(WidgetFreshness.self, .freshness),
+            expiresAt: c.lenient(String.self, .expiresAt))
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -148,6 +181,33 @@ public struct RowsWidgetData: Codable, Sendable, Equatable {
         try c.encode(totalRows, forKey: .totalRows)
         try c.encode(distinct, forKey: .distinct)
         try c.encodeIfPresent(freshness, forKey: .freshness)
+        try c.encodeIfPresent(expiresAt, forKey: .expiresAt)
+    }
+}
+
+extension DashboardPayload {
+    /**
+     * The payload without rows past their retention deadline (#539, ADR
+     * 0022): what a restored cache may still hold. Unchanged when nothing
+     * expired.
+     */
+    public func droppingExpiredRows(at now: Date) -> DashboardPayload {
+        guard case .v2(var payload) = self else { return self }
+        var changed = false
+        payload.slides = payload.slides.map { slide in
+            var slide = slide
+            slide.widgets = slide.widgets.map { widget in
+                guard case .rows(let options, let data) = widget.content else { return widget }
+                let shown = data.shown(at: now)
+                guard shown != data else { return widget }
+                var widget = widget
+                widget.content = .rows(options, shown)
+                changed = true
+                return widget
+            }
+            return slide
+        }
+        return changed ? .v2(payload) : self
     }
 }
 
@@ -231,14 +291,23 @@ extension RowsWidgetData {
             && viewerSourceNotices(language: language).isEmpty
     }
 
+    /// "2 sources have problems": the source notices in one line, for a tile
+    /// they do not fit (the scroll card and the detail sheet list them all).
+    public func sourceSummary(language: ScreenLanguage) -> String? {
+        let count = viewerSourceNotices(language: language).count
+        return count >= 2 ? KitStrings.text(.rowsSourceProblems, language, count) : nil
+    }
+
     /**
      * The lines under the table besides "N of M rows" and the distinct
      * note, in the order RowsWidgetView draws them; nil is a line of the
-     * freshness line. They decide how many rows fit.
+     * freshness line. They decide how many rows fit. `summarizeSources`:
+     * the source notices as one line (`sourceSummary`).
      */
-    public func footerLines(now: Date = Date(), language: ScreenLanguage = .en, freshnessLineCount: Int = 1)
-        -> [String?]
-    {
+    public func footerLines(
+        now: Date = Date(), language: ScreenLanguage = .en, freshnessLineCount: Int = 1,
+        summarizeSources: Bool = false
+    ) -> [String?] {
         var lines: [String?] = []
         if showsStaleLine(now: now, language: language) { lines.append(KitStrings.text(.measureStale, language)) }
         if showsFreshnessLine(now: now, language: language) {
@@ -248,17 +317,25 @@ extension RowsWidgetData {
                 lines += Array(repeating: nil, count: max(1, freshnessLineCount))
             }
         }
-        lines += viewerSourceNotices(language: language).map { $0.text }
+        if summarizeSources, let summary = sourceSummary(language: language) {
+            lines.append(summary)
+        } else {
+            lines += viewerSourceNotices(language: language).map { $0.text }
+        }
         return lines
     }
 
     /// The footer lines of a fitted tile, with as many freshness lines as
     /// the form over several sources that fits `width` takes (#784).
-    func footer(width: Double, fontScale: Double, points: Double?, now: Date, language: ScreenLanguage) -> [String?] {
+    func footer(
+        width: Double, fontScale: Double, points: Double?, now: Date, language: ScreenLanguage,
+        summarizeSources: Bool = false
+    ) -> [String?] {
         let count =
             health.freshnessSourceLines(width: width, fontScale: fontScale, points: points, now: now, language: language)?
             .count ?? 1
-        return footerLines(now: now, language: language, freshnessLineCount: count)
+        return footerLines(
+            now: now, language: language, freshnessLineCount: count, summarizeSources: summarizeSources)
     }
 
     /** "12 of 240 rows"; "12 of 240 combinations" when the rows are distinct combinations. */
@@ -279,9 +356,11 @@ extension RowsWidgetData {
      * and the column widths in units, from the heads and the cells as
      * shown (text that does not fit its column ends in "…" when drawn).
      * Distinct combinations say so in the "N of M" line ("3 of 20
-     * combinations"), or, when every row is shown, in a note of their own,
-     * which may then cost a row that the "N of M" line counts. Without a
-     * box (scroll cards, which grow with their content), every row.
+     * combinations"), or, when every row fits with it, in a note of their
+     * own; never both. Source notices that leave no room for a row (or do
+     * not fit at all) become one line, "2 sources have problems". Without
+     * a box (scroll cards, which grow with their content), every row and
+     * every notice.
      */
     public func fit(
         label: String, box: (width: Double, height: Double)?, fontScale: Double, pixel: Double? = nil,
@@ -289,15 +368,35 @@ extension RowsWidgetData {
     ) -> StudioLayout.RowsTableFit {
         let texts = texts(language: language, timeZone: timeZone)
         let note = KitStrings.text(.rowsDistinct, language)
-        let empty = viewerEmpty(language: language) != nil
+        let emptyLine = viewerEmpty(language: language)
+        let empty = emptyLine != nil
         let line = { [distinct] (shown: Int, total: Int) in
             Self.rowsLine(shown, total, distinct: distinct, language: language)
         }
-        guard let box, !empty else {
+        guard let box else {
             let rowsLine = totalRows > rows.count && !empty ? line(rows.count, totalRows) : nil
             return StudioLayout.RowsTableFit(
                 shown: empty ? 0 : rows.count, rowsLine: rowsLine, columnWidths: nil, cells: texts,
                 distinctLine: distinct && rowsLine == nil && !empty ? note : nil)
+        }
+        func layout(_ footer: [String?]) -> StudioLayout.RowsLayout {
+            StudioLayout.rowsWidgetLayout(
+                label: label, width: box.width, height: box.height, fontScale: fontScale, footer: footer,
+                pixel: pixel, font: .tv, points: points)
+        }
+        let footer = { (summarize: Bool) in
+            self.footer(
+                width: box.width, fontScale: fontScale, points: points, now: now, language: language,
+                summarizeSources: summarize)
+        }
+        let summary = sourceSummary(language: language)
+        if let emptyLine {
+            // No table: the empty line and the footer; the notices as one
+            // line when they do not all fit.
+            let summarize = summary != nil && layout([emptyLine] + footer(false)).fixedHeight > box.height + 1e-9
+            return StudioLayout.RowsTableFit(
+                shown: 0, rowsLine: nil, columnWidths: nil, cells: texts,
+                sourceSummary: summarize ? summary : nil)
         }
         let widths = StudioLayout.rowsWidgetColumnWidths(
             width: box.width,
@@ -310,15 +409,30 @@ extension RowsWidgetData {
                 label: label, width: box.width, height: box.height, fontScale: fontScale, rows: rows.count,
                 total: totalRows, footer: footer, pixel: pixel, font: .tv, points: points, rowsLine: line)
         }
-        let footer = footer(width: box.width, fontScale: fontScale, points: points, now: now, language: language)
-        var fit = shown(footer)
+        var lines = footer(false)
+        var fit = shown(lines)
+        // Notices that leave no row: one line for them on the tile.
+        let summarize = summary != nil && fit.shown == 0
+        if summarize {
+            lines = footer(true)
+            fit = shown(lines)
+        }
         var distinctLine: String? = nil
         if distinct && fit.rowsLine == nil {
-            fit = shown([note] + footer)
-            distinctLine = note
+            let noted = shown([note] + lines)
+            if noted.rowsLine == nil {
+                fit = noted
+                distinctLine = note
+            } else {
+                // The note would push a row out: the count line alone says
+                // it, never both lines ("2 of 3 combinations").
+                let count = min(rows.count, layout(lines + [line(rows.count, totalRows)]).rowCapacity)
+                fit = (count, line(count, totalRows))
+            }
         }
         return StudioLayout.RowsTableFit(
-            shown: fit.shown, rowsLine: fit.rowsLine, columnWidths: widths, cells: texts, distinctLine: distinctLine)
+            shown: fit.shown, rowsLine: fit.rowsLine, columnWidths: widths, cells: texts, distinctLine: distinctLine,
+            sourceSummary: summarize ? summary : nil)
     }
 }
 
@@ -334,5 +448,7 @@ extension StudioLayout {
         public var cells: [[String]]
         /** "Distinct combinations" where the "N of M" line does not say so. */
         public var distinctLine: String? = nil
+        /** "2 sources have problems" in place of the source notices that do not fit the tile. */
+        public var sourceSummary: String? = nil
     }
 }

@@ -637,6 +637,12 @@ export const rowsWidgetDataSchema = z.object({
   exclusions: z.array(dashboardFilterExclusionSchema),
   /** ADR 0025: through the source's datasets; absent without freshness. */
   freshness: widgetFreshnessSchema.optional(),
+  /**
+   * When the rows must no longer be shown (#539, ADR 0022): the earliest
+   * retention deadline of the data they were read from, as a measure
+   * result's `expiresAt`. Absent: none.
+   */
+  expiresAt: z.iso.datetime().optional(),
 });
 export type RowsWidgetData = z.infer<typeof rowsWidgetDataSchema>;
 export const dashboardDataResponseSchema = z.object({

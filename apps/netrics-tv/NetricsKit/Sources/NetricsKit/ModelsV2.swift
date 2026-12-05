@@ -1217,6 +1217,7 @@ extension DeviceWidget {
         switch content {
         case .measure(_, _, _, let data): return data.expirationDate
         case .compare(_, let data): return data.expirationDate
+        case .rows(_, let data): return data.expirationDate
         default: return nil
         }
     }

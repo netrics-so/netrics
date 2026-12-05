@@ -298,7 +298,16 @@ public actor DeviceClient {
             enterPairing()
             return
         }
-        let cached = cache.load()
+        var cached = cache.load()
+        // Rows past their retention deadline leave the stored copy too (ADR
+        // 0022, #948), and the next poll fetches the payload in full.
+        if let entry = cached {
+            let kept = entry.payload.droppingExpiredRows(at: now())
+            if kept != entry.payload {
+                cached = CachedDashboard(etag: nil, payload: kept, updatedAt: entry.updatedAt)
+                cache.save(cached!)
+            }
+        }
         etag = cached?.etag
         failures = 0
         var next = state

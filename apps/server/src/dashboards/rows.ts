@@ -835,6 +835,9 @@ export async function queryDashboardRows(
         totalRows: result.totalRows,
         distinct: prepared.distinct,
         error: null,
+        // The earliest retention deadline of what the rows were read from
+        // (ADR 0022: derived copies follow personal-data retention).
+        ...(result.expiresAt ? { expiresAt: result.expiresAt } : {}),
         exclusions,
         ...(fresh.freshness ? { freshness: fresh.freshness } : {}),
       };

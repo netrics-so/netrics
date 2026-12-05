@@ -70,7 +70,8 @@ struct ScrollCardView: View {
             .scrollCard(env)
         case .rows(_, let data):
             RowsWidgetView(
-                label: rowsWidgetLabel(widget.label, env.language), data: data, env: env, scroll: true, now: now
+                label: rowsWidgetLabel(widget.label, env.language), data: data.shown(at: now), env: env, scroll: true,
+                now: now
             )
             .scrollCard(env)
         case .compare(let options, let data):

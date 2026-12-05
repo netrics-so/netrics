@@ -279,9 +279,12 @@ enum RowsServerFixture {
                 timeZone: TimeZone(identifier: "UTC")!))
         #expect(detail.title == "People")
         #expect(detail.text(.value) == "2 of 12 rows")
-        #expect(detail.items.map(\.label) == ["Ada", "Bob"])
-        #expect(detail.items.map(\.value) == ["1,234.50 EUR", "7.00 USD"])
-        #expect(detail.items[0].lines.map(\.text) == ["Day: Nov 24, 2026", "Share: 12.5%"])
+        // Every cell keeps its column's name, the first two too.
+        #expect(detail.items.map(\.label) == ["Name: Ada", "Name: Bob"])
+        #expect(detail.items.map(\.value) == ["", ""])
+        #expect(
+            detail.items[0].lines.map(\.text) == ["Amount: 1,234.50 EUR", "Day: Nov 24, 2026", "Share: 12.5%"])
+        #expect(detail.items[1].lines.map(\.text) == ["Amount: 7.00 USD", "Day: —", "Share: 50.0%"])
         #expect(detail.text(.updated) != nil)
         #expect(detail.text == nil)
     }
@@ -376,10 +379,141 @@ enum RowsServerFixture {
                 var data = Self.data(rows: rows, total: rows)
                 data.distinct = true
                 let fit = data.fit(label: "People", box: tight, fontScale: fontScale, language: .en)
+                // Never both lines: the note with every row, else the count.
                 #expect(
-                    fit.distinctLine != nil || fit.rowsLine == "\(fit.shown) of \(rows) combinations",
+                    (fit.distinctLine != nil && fit.rowsLine == nil && fit.shown == rows)
+                        || (fit.distinctLine == nil && fit.rowsLine == "\(fit.shown) of \(rows) combinations"),
                     "\(rows) ×\(fontScale)")
             }
         }
+        // The boundary: every row fits, but not with the note too.
+        var boundary = Self.data(rows: 1, total: 1)
+        boundary.distinct = true
+        let label = "People"
+        let footer = boundary.footerLines(language: .en)
+        for height in stride(from: 150.0, through: 420, by: 1) {
+            let box = (width: tight.width, height: height)
+            let without = StudioLayout.rowsWidgetLayout(label: label, width: box.width, height: height, footer: footer, font: .tv)
+            let with = StudioLayout.rowsWidgetLayout(
+                label: label, width: box.width, height: height, footer: footer + ["Distinct combinations"], font: .tv)
+            guard without.rowCapacity >= 1, with.rowCapacity == 0 else { continue }
+            let fit = boundary.fit(label: label, box: box, fontScale: 1, language: .en)
+            #expect(fit.distinctLine == nil, "\(height)")
+            #expect(fit.rowsLine == "0 of 1 combinations", "\(height)")
+            return
+        }
+        Issue.record("no boundary height found")
+    }
+
+    @Test func sourceNoticesThatDoNotFitBecomeOneLine() {
+        var data = Self.data(rows: 3, total: 3)
+        data.sourceHealth = (1...6).map {
+            MeasureSourceHealth(
+                connectionId: "c\($0)", name: "Connection with a long name \($0)", status: "outage", lastSuccessAt: nil)
+        }
+        let tight = StudioRender.contentBox(StudioPlacement(x: 0, y: 0, w: 4, h: 3), showHeader: true)
+        let fit = data.fit(label: "People", box: tight, fontScale: 1, language: .en)
+        #expect(fit.sourceSummary == "6 sources have problems")
+        #expect(fit.shown >= 1)
+        #expect(data.sourceSummary(language: .de) == "6 Quellen haben Probleme")
+        // A large tile lists them all; so does a scroll card.
+        let roomy = StudioRender.contentBox(StudioPlacement(x: 0, y: 0, w: 12, h: 8), showHeader: true)
+        #expect(data.fit(label: "People", box: roomy, fontScale: 1, language: .en).sourceSummary == nil)
+        #expect(data.fit(label: "People", box: nil, fontScale: 1, language: .en).sourceSummary == nil)
+        // A failed query's notices alike.
+        var outage = data
+        outage.status = .outage
+        outage.rows = []
+        #expect(outage.fit(label: "People", box: tight, fontScale: 1, language: .en).sourceSummary != nil)
+        // One notice stays itself.
+        data.sourceHealth = Array(data.sourceHealth!.prefix(1))
+        #expect(data.sourceSummary(language: .en) == nil)
+    }
+}
+
+@Suite struct RowsWidgetRetentionTests {
+    private static func data(expiresAt: String?) -> RowsWidgetData {
+        RowsWidgetData(
+            columns: [RowsWidgetColumn(id: "email", name: "E-mail")],
+            rows: [
+                RowsWidgetRow(cells: [
+                    "email": MeasureCell(
+                        value: .text("ada@example.com"), type: "string", unit: nil, currency: nil, status: "ok")
+                ])
+            ], totalRows: 4, distinct: true, expiresAt: expiresAt)
+    }
+
+    @Test func decodesTheDeadlineAndDropsTheRowsAfterIt() throws {
+        let payload = v3Payload(slides: rowsSlides(RowsServerFixture.json))
+        let widget = try #require(payload.slides.first?.widgets.first)
+        #expect(widget.expirationDate == ISODate.parse("2099-01-01T00:00:00.000Z"))
+        let data = Self.data(expiresAt: "2026-12-05T10:00:00.000Z")
+        let before = ISODate.parse("2026-12-05T09:59:00.000Z")!
+        let after = ISODate.parse("2026-12-05T10:00:00.000Z")!
+        #expect(data.shown(at: before) == data)
+        let expired = data.shown(at: after)
+        #expect(expired.rows.isEmpty && expired.totalRows == 0)
+        #expect(expired.viewerEmpty(language: .en) == "Data not available")
+        #expect(expired.fit(label: "People", box: nil, fontScale: 1, language: .en).shown == 0)
+        // An unreadable deadline counts as passed; none never expires.
+        #expect(Self.data(expiresAt: "soon").expired(at: before))
+        #expect(!Self.data(expiresAt: nil).expired(at: after))
+    }
+
+    @Test func theDetailSheetShowsNoExpiredRows() throws {
+        let data = Self.data(expiresAt: "2026-12-05T10:00:00.000Z")
+        let widget = DeviceWidget(
+            id: "w", type: "rows", placement: StudioPlacement(x: 0, y: 0, w: 6, h: 4), label: "People",
+            content: .rows(.init(), data))
+        let fresh = try #require(WidgetDetail.make(widget, now: ISODate.parse("2026-12-05T09:00:00.000Z")!))
+        #expect(fresh.items.count == 1)
+        let late = try #require(WidgetDetail.make(widget, now: ISODate.parse("2026-12-05T11:00:00.000Z")!))
+        #expect(late.items.isEmpty)
+        #expect(late.text(.value) == "Data not available")
+    }
+
+    @Test func aRestoredCacheLosesExpiredRows() async throws {
+        let slides = rowsSlides(
+            rowsWidgetJSON(),
+            """
+            {"id": "w-old", "type": "rows", "x": 6, "y": 0, "w": 6, "h": 4, "label": "Old", "options": {},
+             "data": {"status": "ok", "columns": [{"id": "n", "name": "N", "type": "string", "format": null}],
+                      "rows": [{"cells": {"n": {"value": "ada@example.com", "type": "string", "status": "ok"}}}],
+                      "totalRows": 1, "distinct": false, "expiresAt": "2026-09-29T09:00:00.000Z"}}
+            """)
+        let payload = DashboardPayload.v2(v2Payload(slides: slides))
+        let h = Harness(
+            credentials: { credentialsFor("a", clock: $0) },
+            cached: CachedDashboard(etag: "\"v1\"", payload: payload, updatedAt: T0.addingTimeInterval(-60))
+        ) { _ in [:] }
+        await h.start()
+        let state = await h.state
+        guard case .v2(let restored) = try #require(state.payload) else {
+            Issue.record("expected a schema 2/3 payload")
+            return
+        }
+        let widgets = try #require(restored.slides.first?.widgets)
+        try #require(widgets.count == 2)
+        // The payload's other rows widget has no deadline and stays.
+        guard case .rows(_, let kept) = widgets[0].content, case .rows(_, let dropped) = widgets[1].content else {
+            Issue.record("expected rows widgets")
+            return
+        }
+        #expect(kept.rows.count == 2)
+        #expect(dropped.rows.isEmpty && dropped.status == .outage)
+        // The stored copy loses them too, and the next poll fetches in full.
+        let stored = try #require(h.cache.load())
+        #expect(stored.payload == .v2(restored))
+        #expect(stored.etag == nil)
+        #expect(!String(decoding: try JSONEncoder().encode(stored), as: UTF8.self).contains("ada@example.com"))
+    }
+
+    @Test func aCacheWithoutExpiredRowsStaysAsItIs() async throws {
+        let payload = DashboardPayload.v2(v3Payload(slides: rowsSlides(RowsServerFixture.json)))
+        #expect(payload.droppingExpiredRows(at: T0) == payload)
+        let entry = CachedDashboard(etag: "\"v1\"", payload: payload, updatedAt: T0)
+        let h = Harness(credentials: { credentialsFor("a", clock: $0) }, cached: entry) { _ in [:] }
+        await h.start()
+        #expect(h.cache.load() == entry)
     }
 }
