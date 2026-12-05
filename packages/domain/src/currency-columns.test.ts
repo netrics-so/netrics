@@ -1193,5 +1193,97 @@ describe("a currency field requires a unit (#1024)", () => {
     ).outputs.calc!;
     expect(output.fields.some((f) => f.id === "calc.currency")).toBe(false);
     expect(output.rows[0]!.calc).toBe("5");
+
+    // An engine-6 graph named the companion the quotient had then, in a
+    // select, a group and an append mapping (round 3 of #1033): the
+    // reference goes; any other missing field still fails.
+    const named = (nodes: object[], out: string) =>
+      executePreparation(
+        {
+          version: 1,
+          nodes: [
+            { id: "source", type: "source", datasetId: SALES },
+            {
+              id: "calc",
+              type: "calculate",
+              input: "source",
+              fieldId: "calc",
+              name: "Calc",
+              expression: quotient,
+            },
+            ...nodes,
+          ] as never,
+          outputs: [out],
+        },
+        new Map([[SALES, { fields, rows: [EUR_USD] }]]),
+      ).outputs[out]!;
+    expect(
+      named(
+        [
+          {
+            id: "pick",
+            type: "select",
+            input: "calc",
+            fields: ["calc", "calc.currency"],
+          },
+        ],
+        "pick",
+      ).fields.map((f) => f.id),
+    ).toEqual(["calc"]);
+    expect(
+      named(
+        [
+          {
+            id: "by",
+            type: "group",
+            input: "calc",
+            keys: ["calc", "calc.currency"],
+            aggregates: [{ id: "n", name: "Rows", op: "count" }],
+          },
+        ],
+        "by",
+      ).rows,
+    ).toEqual([{ calc: "5", n: 1 }]);
+    expect(
+      named(
+        [
+          {
+            id: "a",
+            type: "select",
+            input: "calc",
+            fields: ["calc", "calc.currency"],
+          },
+          {
+            id: "b",
+            type: "select",
+            input: "calc",
+            fields: ["calc", "calc.currency"],
+          },
+          {
+            id: "both",
+            type: "append",
+            inputs: ["a", "b"],
+            columnMappings: {
+              a: { calc: "q", "calc.currency": "q.currency" },
+              b: { calc: "q" },
+            },
+          },
+        ],
+        "both",
+      ).fields.map((f) => f.id),
+    ).toEqual(["q"]);
+    expect(() =>
+      named(
+        [
+          {
+            id: "pick",
+            type: "select",
+            input: "calc",
+            fields: ["calc", "other.currency"],
+          },
+        ],
+        "pick",
+      ),
+    ).toThrow("data_field_not_found");
   });
 });

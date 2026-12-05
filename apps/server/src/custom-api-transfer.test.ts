@@ -2,10 +2,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
   CUSTOM_API_EXPORT_FORMAT,
+  CUSTOM_API_LIMITS,
   connectionResponseSchema,
   customApiDefinitionResponseSchema,
   customApiErrorResponseSchema,
   customApiExportSchema,
+  upgradeCustomApiDefinition,
 } from "@netrics/contracts";
 import type { CustomApiDefinition } from "@netrics/connector-sdk/custom-api";
 import {
@@ -240,6 +242,38 @@ describe("custom API import", () => {
     expect(
       imported.document.streams[0]!.fields.find((f) => f.id === "revenue"),
     ).toMatchObject({ unit: "currency", currencyField: "currency" });
+  });
+
+  it("refuses an import that its upgrade and unique name grow past the size limit (#1024)", async () => {
+    const limit = CUSTOM_API_LIMITS.documentBytes;
+    const bytes = (value: unknown) =>
+      Buffer.byteLength(JSON.stringify(value), "utf8");
+    const document = customApiFixture("v1-boundary") as {
+      name: string;
+      streams: { request: { headers: Record<string, string> } }[];
+    };
+    document.name = `Boundary ${workspaceId.slice(0, 8)}`;
+    // Sized so the upgraded document (units filled in) is 2 bytes under
+    // the limit: the first import fits, " (2)" does not.
+    const headers = document.streams.at(-1)!.request.headers;
+    const pad = Object.keys(headers).at(-1)!;
+    headers[pad] = headers[pad]!.slice(0, -1000);
+    const upgraded = bytes(upgradeCustomApiDefinition(document));
+    headers[pad] += "x".repeat(limit - 2 - upgraded);
+    expect(bytes(upgradeCustomApiDefinition(document))).toBe(limit - 2);
+    const file = {
+      format: CUSTOM_API_EXPORT_FORMAT,
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      definition: document,
+    };
+    const first = await importFile(file);
+    expect(first.statusCode, first.body).toBe(201);
+    const second = await importFile(file);
+    expect(second.statusCode).toBe(400);
+    expect(customApiErrorResponseSchema.parse(second.json())).toMatchObject({
+      issues: [expect.objectContaining({ code: "document_too_large" })],
+    });
   });
 
   it("imports a version 2 file whose amount has no unit, filling it in (#1024)", async () => {

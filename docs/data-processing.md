@@ -521,26 +521,33 @@ registration compares the stored definition as read), and the stored shapes
 remain the evidence of which fields were filled in. A select, a group or an
 append mapping written before carries a calculation's new `<id>.currency`
 companion with its amount: equal amounts in two currencies are two groups.
+A reference to the `.currency` companion of a field that no longer has one
+(engine 6 gave a quotient whose units cancel a currency) is dropped; any
+other missing field still fails.
 
 Migration 0108 asks for `reconcileCurrencyUnits`, which the migrate command
 runs once. It reconciles the pinned output schemas of preparation versions
 and the schema bindings of model releases with what the engine computes
 now from their stored graphs. One rule decides: a pinned field changes only
-where the upgrade demonstrably caused the change. That is the case when it
-depends on an input field that had a currency field and no unit (a release
-judges by the inputs it pinned at publication, a preparation version by
-the stored dataset schema), or when it has a currency field and no unit
-itself (the currency engine 6 gave a quotient whose units cancel). Such a
-field takes the computed unit and currency field, but only when they differ
-by the currency alone:
+where the upgrade demonstrably caused the change. That is the case when a
+field in its lineage within the graph changed: an input field that had a
+currency field and no unit (a release judges by the inputs it pinned at
+publication, a preparation version by the schema of its source's current
+generation), a quotient whose typing changed (engine 6 gave it a currency),
+or the field itself has a currency field and no unit. Such a field takes
+the computed unit and currency field, but only when they differ by the
+currency alone, compared as factors with cancellation
+(`currency*hour/hour` is `currency` and none):
 
-| Pinned                                         | Computed now                  | Reconciled                           |
-| ---------------------------------------------- | ----------------------------- | ------------------------------------ |
-| `cost * 2`: no unit, no currency               | `currency`, `scaled.currency` | `currency`, companion added          |
-| `cost * hours`: `hour`                         | `currency*hour`               | `currency*hour`                      |
-| quotient: currency field, no unit              | no unit, no currency          | currency field and companion removed |
-| any field the upgrade does not reach           | anything                      | as published                         |
-| `currency` amount, source now `currency_minor` | `currency_minor`              | as published                         |
+| Pinned                                                  | Computed now                  | Reconciled                           |
+| ------------------------------------------------------- | ----------------------------- | ------------------------------------ |
+| `cost * 2`: no unit, no currency                        | `currency`, `scaled.currency` | `currency`, companion added          |
+| `cost * hours`: `hour`                                  | `currency*hour`               | `currency*hour`                      |
+| quotient: currency field, no unit                       | no unit, no currency          | currency field and companion removed |
+| `q * hours` after such a quotient: `hour` with currency | `hour`                        | currency field and companion removed |
+| `(cost * hours) / hours`: none                          | `currency*hour/hour`          | adopted, companion added             |
+| any field the upgrade does not reach                    | anything                      | as published                         |
+| `currency` amount, source now `currency_minor`          | `currency_minor`              | as published                         |
 
 Virtual inputs (a connection's resource list or observations) are resolved
 to their fields for this too. Published models then read their unchanged

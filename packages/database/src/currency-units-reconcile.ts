@@ -5,11 +5,14 @@ import {
   sourceDatasetSchema,
 } from "@netrics/contracts";
 import {
+  compileRowExpression,
+  effectiveColumnMapping,
   executePreparation,
-  preparationFieldReferences,
+  type DataExpression,
   type DataField,
   type DataTable,
   type PreparationGraph,
+  type PreparationNode,
 } from "@netrics/domain";
 
 import type { Transaction } from "./context.js";
@@ -41,19 +44,30 @@ export const RECONCILE_CURRENCY_UNITS_KEY = "reconcile_currency_units";
 
 type Fields = DataField[];
 
-/** A unit's factors without `currency` (`currency*hour` → `hour`, `currency` → none). */
+/**
+ * A unit as factors with exponents, `currency` left out and equal factors
+ * cancelled, in one canonical spelling: `currency*hour` → `hour`,
+ * `currency*hour/hour` → none, `currency/hour` → `1/hour`. Two units that
+ * spell the same this way differ by the currency alone.
+ */
 export function unitWithoutCurrency(
   unit: string | undefined,
 ): string | undefined {
   if (unit === undefined) return undefined;
+  const exponents = new Map<string, number>();
   const parts = unit.split(/([*/])/);
+  parts.forEach((part, index) => {
+    if (index % 2 === 1 || part === "currency" || part === "1" || !part) return;
+    const sign = index > 0 && parts[index - 1] === "/" ? -1 : 1;
+    exponents.set(part, (exponents.get(part) ?? 0) + sign);
+  });
   const over: string[] = [],
     under: string[] = [];
-  parts.forEach((part, index) => {
-    if (index % 2 === 1 || part === "currency") return;
-    if (index === 0 && part === "1") return;
-    (index > 0 && parts[index - 1] === "/" ? under : over).push(part);
-  });
+  for (const [factor, exponent] of [...exponents].sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  ))
+    for (let n = 0; n < Math.abs(exponent); n++)
+      (exponent > 0 ? over : under).push(factor);
   if (!over.length && !under.length) return undefined;
   return (
     (over.length ? over.join("*") : "1") + under.map((u) => "/" + u).join("")
@@ -138,6 +152,116 @@ export function reconcilePinnedFields(
       }
     }
   }
+  return result;
+}
+
+/** The field ids an expression reads. */
+function expressionFieldIds(expression: unknown, into = new Set<string>()) {
+  if (expression && typeof expression === "object") {
+    const e = expression as {
+      kind?: string;
+      fieldId?: unknown;
+      args?: unknown;
+    };
+    if (e.kind === "field" && typeof e.fieldId === "string")
+      into.add(e.fieldId);
+    if (Array.isArray(e.args))
+      for (const arg of e.args) expressionFieldIds(arg, into);
+  }
+  return into;
+}
+
+/**
+ * Whether an expression holds a quotient whose typing changed: an amount
+ * whose currency is decided per row divided by an amount of the same unit
+ * without a currency of its own. Engine 6 gave it a per-row currency;
+ * engine 7 cancels the units and gives it none.
+ */
+export function legacyCurrencyQuotient(
+  expression: unknown,
+  fields: readonly DataField[],
+): boolean {
+  if (!expression || typeof expression !== "object") return false;
+  const e = expression as { kind?: string; fn?: string; args?: unknown[] };
+  if (e.kind !== "call" || !Array.isArray(e.args)) return false;
+  if (e.fn === "divide" && e.args.length === 2) {
+    try {
+      const a = compileRowExpression(
+        e.args[0] as DataExpression,
+        fields,
+      ).result;
+      const b = compileRowExpression(
+        e.args[1] as DataExpression,
+        fields,
+      ).result;
+      if (
+        a.currencyPerRow &&
+        a.unit !== undefined &&
+        a.unit === b.unit &&
+        !(b.currencyField || b.currency || b.currencyPerRow)
+      )
+        return true;
+    } catch {
+      // Not compilable: not this case.
+    }
+  }
+  return e.args.some((arg) => legacyCurrencyQuotient(arg, fields));
+}
+
+/** A node's output fields the upgrade reaches, from its inputs'. */
+function reachedBy(
+  node: PreparationNode,
+  table: DataTable,
+  reached: ReadonlyMap<string, ReadonlySet<string>>,
+  tables: ReadonlyMap<string, DataTable>,
+  evidence: ReadonlyMap<string, ReadonlySet<string>>,
+): Set<string> {
+  const result = new Set<string>();
+  const has = (id: string) => table.fields.some((f) => f.id === id);
+  const carry = (input: string, map: (id: string) => string = (id) => id) => {
+    for (const id of reached.get(input) ?? [])
+      if (has(map(id))) result.add(map(id));
+  };
+  if (node.type === "source")
+    for (const id of evidence.get(node.datasetId) ?? []) result.add(id);
+  else if (node.type === "join") {
+    carry(node.left);
+    carry(node.right, (id) => node.rightPrefix + id);
+  } else if (node.type === "append")
+    for (const input of node.inputs) {
+      const source = tables.get(input);
+      const mapping =
+        source &&
+        node.columnMappings &&
+        Object.hasOwn(node.columnMappings, input)
+          ? effectiveColumnMapping(source, node.columnMappings[input]!)
+          : undefined;
+      carry(input, (id) => (mapping ? (mapping[id] ?? "") : id));
+    }
+  else {
+    carry(node.input);
+    const before = reached.get(node.input) ?? new Set<string>();
+    const input = tables.get(node.input);
+    if (node.type === "calculate") {
+      const reads = [...expressionFieldIds(node.expression)];
+      if (
+        reads.some((id) => before.has(id)) ||
+        (input && legacyCurrencyQuotient(node.expression, input.fields))
+      ) {
+        result.add(node.fieldId);
+        result.add(node.fieldId.slice(0, 90) + ".currency");
+      }
+    } else if (node.type === "group")
+      for (const aggregate of node.aggregates)
+        if (aggregate.fieldId !== undefined && before.has(aggregate.fieldId)) {
+          result.add(aggregate.id);
+          result.add(aggregate.id + ".currency");
+        }
+  }
+  // A reached amount's companion goes with it.
+  for (const field of table.fields)
+    if (result.has(field.id) && field.currencyField)
+      result.add(field.currencyField);
   return result;
 }
 
@@ -240,7 +364,25 @@ function computeVersion(
       tables.set(node.datasetId, { fields: input.fields, rows: [] });
       evidence.set(node.datasetId, input.filled);
     }
-    const outputs = executePreparation(graph, tables).outputs;
+    // Lineage once per graph (round 3 of #1033): which fields the upgrade
+    // reaches, node by node. A source's fields whose unit is filled in; a
+    // calculation over a reached field, or one whose typing changed (a
+    // quotient engine 6 gave a currency); every field carried from one.
+    const reached = new Map<string, Set<string>>();
+    const tablesOf = new Map<string, DataTable>();
+    const any = [...evidence.values()].some((ids) => ids.size > 0);
+    const outputs = executePreparation(
+      graph,
+      tables,
+      undefined,
+      (node, table) => {
+        tablesOf.set(node.id, table);
+        reached.set(
+          node.id,
+          reachedBy(node, table, reached, tablesOf, evidence),
+        );
+      },
+    ).outputs;
     const stored = (row.outputSchemas ?? {}) as Record<
       string,
       { fields?: Fields }
@@ -249,28 +391,14 @@ function computeVersion(
     const upgraded: Record<string, Set<string>> = {};
     for (const [output, table] of Object.entries(outputs)) {
       fields[output] = table.fields;
-      const reached = new Set<string>();
-      for (const field of table.fields) {
-        let references: Map<string, Set<string>>;
-        try {
-          references = preparationFieldReferences(
-            graph,
-            tables,
-            output,
-            new Set([field.id]),
-          );
-        } catch {
-          continue;
-        }
-        for (const [source, ids] of references)
-          if ([...ids].some((id) => evidence.get(source)?.has(id)))
-            reached.add(field.id);
-      }
+      const ids = new Set(
+        any || reached.get(output)?.size ? reached.get(output) : [],
+      );
       // Stored in a shape engine 7 never makes (a quotient's currency).
       for (const field of stored[output]?.fields ?? [])
         if (field.currencyField !== undefined && field.unit === undefined)
-          reached.add(field.id);
-      upgraded[output] = reached;
+          ids.add(field.id);
+      upgraded[output] = ids;
     }
     result = { fields, upgraded };
   } catch {
@@ -317,15 +445,23 @@ export async function reconcileCurrencyUnits(
       // Every workspace, as the owner: row security off fails a role that
       // would silently see no rows.
       await tx.execute(sql`set local row_security = off`);
-      // The latest schema of each dataset as stored, the evidence of which
+      // Each dataset's schema as the loader reads it (its current
+      // generation's, else the latest), as stored: the evidence of which
       // fields get their unit filled in (stored rows are never rewritten).
       const latest = new Map<string, Input>();
       for (const row of await tx.execute<{
         dataset_id: string;
         definition: unknown;
-      }>(sql`select distinct on (dataset_id) dataset_id, definition
-             from data_schema_versions where workspace_id = ${workspaceId}
-             order by dataset_id, version desc`)) {
+      }>(sql`select v.dataset_id, v.definition from data_schema_versions v
+             where v.workspace_id = ${workspaceId}
+               and v.version = coalesce(
+                 (select g.schema_version from data_generations g
+                  where g.workspace_id = v.workspace_id
+                    and g.dataset_id = v.dataset_id
+                  order by g.sequence desc limit 1),
+                 (select max(w.version) from data_schema_versions w
+                  where w.workspace_id = v.workspace_id
+                    and w.dataset_id = v.dataset_id))`)) {
         if (!sourceDatasetSchema.safeParse(row.definition).success) continue;
         const input = readInput(
           (row.definition as { fields?: unknown } | null)?.fields,

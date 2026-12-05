@@ -896,6 +896,8 @@ describe("pins computed before amounts required a unit (#1024)", () => {
     preparationId: string,
     output: string,
     legacy: (fields: Field[]) => Field[],
+    // Whether the raw inputs had amounts without a unit at publication.
+    legacyRaw = true,
   ) {
     const prepared = `prepared:${preparationId}:${output}`;
     const [release] = await admin`
@@ -909,11 +911,13 @@ describe("pins computed before amounts required a unit (#1024)", () => {
             source,
             source === prepared
               ? legacy(fields)
-              : fields.map(({ unit, ...rest }) =>
-                  rest.currencyField !== undefined && unit === "currency"
-                    ? rest
-                    : { ...rest, ...(unit === undefined ? {} : { unit }) },
-                ),
+              : !legacyRaw
+                ? fields
+                : fields.map(({ unit, ...rest }) =>
+                    rest.currencyField !== undefined && unit === "currency"
+                      ? rest
+                      : { ...rest, ...(unit === undefined ? {} : { unit }) },
+                  ),
           ]),
         ) as never,
       )}
@@ -1049,6 +1053,176 @@ describe("pins computed before amounts required a unit (#1024)", () => {
     expect(await catalogue(f, prepared)).toMatchObject(expected);
   });
 
+  it("follows a quotient's lost currency downstream, and drops the companions a select named", async () => {
+    const f = await fixture();
+    const raw = await enter(
+      f,
+      "sales",
+      [
+        field("price", "decimal", {
+          unit: "currency",
+          currencyField: "price_currency",
+        }),
+        field("fee", "decimal", {
+          unit: "currency",
+          currencyField: "fee_currency",
+        }),
+        field("hours", "decimal", { unit: "hour" }),
+        field("price_currency", "string"),
+        field("fee_currency", "string"),
+      ],
+      [
+        {
+          id: "a",
+          price: "10",
+          fee: "4",
+          hours: "3",
+          price_currency: "EUR",
+          fee_currency: "USD",
+        },
+      ],
+    );
+    // Valid under engine 6, which gave `q` and `weighted` a currency per
+    // row: the select names both companions.
+    const preparation = await prep(f, {
+      version: 1,
+      nodes: [
+        { id: "source", type: "source", datasetId: raw.id },
+        {
+          id: "q",
+          type: "calculate",
+          input: "source",
+          fieldId: "q",
+          name: "Quotient",
+          expression: {
+            kind: "call",
+            fn: "divide",
+            args: [
+              {
+                kind: "call",
+                fn: "coalesce",
+                args: [ref("price"), ref("fee")],
+              },
+              {
+                kind: "literal",
+                type: "decimal",
+                value: "2",
+                unit: "currency",
+              },
+            ],
+          },
+        },
+        {
+          id: "weighted",
+          type: "calculate",
+          input: "q",
+          fieldId: "weighted",
+          name: "Weighted",
+          expression: multiply(ref("q"), ref("hours")),
+        },
+        {
+          id: "pick",
+          type: "select",
+          input: "weighted",
+          fields: ["id", "q", "q.currency", "weighted", "weighted.currency"],
+        },
+      ],
+      outputs: ["pick"],
+    });
+    const prepared = `prepared:${preparation.id}:pick`;
+    const model = await publishModel(f, semantic(prepared, "weighted"));
+    const companionOf = (id: string) => ({
+      id: `${id}.currency`,
+      name: `${id} currency`,
+      type: "string",
+      nullable: true,
+    });
+    await pin(
+      model.id,
+      preparation.id,
+      "pick",
+      (fields) =>
+        fields.flatMap((entry) =>
+          entry.id === "q"
+            ? [{ ...entry, currencyField: "q.currency" }, companionOf("q")]
+            : entry.id === "weighted"
+              ? [
+                  {
+                    ...entry,
+                    unit: "hour",
+                    currencyField: "weighted.currency",
+                  },
+                  companionOf("weighted"),
+                ]
+              : [entry],
+        ),
+      false,
+    );
+    await expect(f.service.query(f.actor, model.id, query)).rejects.toThrow(
+      "data_model_schema_changed",
+    );
+    await reconcile();
+    expect(
+      (await f.service.query(f.actor, model.id, query)).rows[0]!.measures.total!
+        .value,
+    ).toBe("15");
+    const reconciled = await bindingsOf(model.id, prepared);
+    expect(reconciled).toMatchObject({
+      q: [null, null],
+      weighted: ["hour", null],
+    });
+    expect(reconciled).not.toHaveProperty("q.currency");
+    expect(reconciled).not.toHaveProperty("weighted.currency");
+  });
+
+  it("adopts a unit whose factors cancel apart from the currency", async () => {
+    const f = await fixture();
+    const raw = await costs(f);
+    const preparation = await prep(f, {
+      version: 1,
+      nodes: [
+        { id: "source", type: "source", datasetId: raw.id },
+        {
+          id: "per",
+          type: "calculate",
+          input: "source",
+          fieldId: "per",
+          name: "Per",
+          expression: {
+            kind: "call",
+            fn: "divide",
+            args: [multiply(ref("amount"), ref("hours")), ref("hours")],
+          },
+        },
+      ],
+      outputs: ["per"],
+    });
+    const prepared = `prepared:${preparation.id}:per`;
+    const model = await publishModel(f, semantic(prepared, "per"));
+    await legacySource(raw.id);
+    // Engine 6: hour/hour cancelled, and the amount had no unit.
+    await pin(model.id, preparation.id, "per", (fields) =>
+      fields
+        .filter((entry) => entry.id !== "per.currency")
+        .map(({ unit: _unit, currencyField: _currency, ...rest }) =>
+          rest.id === "per"
+            ? rest
+            : fields.find((entry) => entry.id === rest.id)!,
+        ),
+    );
+    await expect(f.service.query(f.actor, model.id, query)).rejects.toThrow(
+      "data_model_schema_changed",
+    );
+    await reconcile();
+    expect(
+      (await f.service.query(f.actor, model.id, query)).rows[0]!.measures.total,
+    ).toMatchObject({ value: "5", currency: "EUR" });
+    expect(await bindingsOf(model.id, prepared)).toMatchObject({
+      per: ["currency*hour/hour", "per.currency"],
+      "per.currency": [null, null],
+    });
+  });
+
   it("drops the currency a quotient whose units cancel had", async () => {
     const f = await fixture();
     const raw = await costs(f);
@@ -1082,20 +1256,25 @@ describe("pins computed before amounts required a unit (#1024)", () => {
     const prepared = `prepared:${preparation.id}:q`;
     const model = await publishModel(f, semantic(prepared, "q"));
     // Engine 6 gave the quotient a currency it computed per row.
-    await pin(model.id, preparation.id, "q", (fields) =>
-      fields.flatMap((entry) =>
-        entry.id === "q"
-          ? [
-              { ...entry, currencyField: "q.currency" },
-              {
-                id: "q.currency",
-                name: "q currency",
-                type: "string",
-                nullable: true,
-              },
-            ]
-          : [entry],
-      ),
+    await pin(
+      model.id,
+      preparation.id,
+      "q",
+      (fields) =>
+        fields.flatMap((entry) =>
+          entry.id === "q"
+            ? [
+                { ...entry, currencyField: "q.currency" },
+                {
+                  id: "q.currency",
+                  name: "q currency",
+                  type: "string",
+                  nullable: true,
+                },
+              ]
+            : [entry],
+        ),
+      false,
     );
     await expect(f.service.query(f.actor, model.id, query)).rejects.toThrow(
       "data_model_schema_changed",

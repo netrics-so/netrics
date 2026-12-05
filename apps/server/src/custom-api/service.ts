@@ -246,6 +246,14 @@ export function createCustomApiService(deps: {
             ...document,
             name: uniqueDefinitionName(options.importName, taken),
           };
+          // The unique name may add a few bytes: what is saved fits.
+          try {
+            assertCustomApiDocumentFits(document);
+          } catch (error) {
+            if (error instanceof CustomApiDefinitionError)
+              return fail(400, "custom_api_definition_invalid", error.issues);
+            throw error;
+          }
         }
         const created = await insertCustomApiDefinition(tx, actor.workspaceId, {
           id: randomUUID(),

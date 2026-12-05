@@ -186,14 +186,33 @@ function madeCompanion(field: DataField): string | undefined {
 }
 
 /**
- * `ids` (a select's fields, a group's keys) with the made companion of each
- * amount among them right after it, unless already named (#1024): the
- * effective fields a stored node reads.
+ * Whether `id` names the made companion of a field of `table` that no
+ * longer has one: engine 6 gave a quotient whose units cancel a currency
+ * (`q.currency`), engine 7 gives it none (#1024). Only that exact pattern;
+ * any other missing field still fails.
+ */
+function removedCompanion(table: Pick<DataTable, "fields">, id: string) {
+  return (
+    id.endsWith(".currency") &&
+    !table.fields.some((f) => f.id === id) &&
+    table.fields.some(
+      (f) =>
+        (f.id + ".currency" === id || f.id.slice(0, 90) + ".currency" === id) &&
+        f.currencyField !== id,
+    )
+  );
+}
+
+/**
+ * `ids` (a select's fields, a group's keys) as a stored node reads them
+ * since #1024: the made companion of each amount among them right after
+ * it, unless already named, and without a companion the upgrade removed.
  */
 export function withMadeCompanions(
   table: Pick<DataTable, "fields">,
-  ids: readonly string[],
+  stored: readonly string[],
 ): string[] {
+  const ids = stored.filter((id) => !removedCompanion(table, id));
   return ids.flatMap((id) => {
     const field = table.fields.find((f) => f.id === id);
     const companion = field && madeCompanion(field);
@@ -212,8 +231,12 @@ export function withMadeCompanions(
  */
 export function effectiveColumnMapping(
   table: Pick<DataTable, "fields">,
-  mapping: Readonly<Record<string, string>>,
+  stored: Readonly<Record<string, string>>,
 ): Record<string, string> {
+  // A companion the upgrade removed maps to nothing.
+  const mapping = Object.fromEntries(
+    Object.entries(stored).filter(([id]) => !removedCompanion(table, id)),
+  );
   const effective = { ...mapping };
   for (const [sourceId, targetId] of Object.entries(mapping)) {
     const field = table.fields.find((f) => f.id === sourceId);
@@ -811,9 +834,9 @@ export function executePreparation(
         rows: input.rows.map((row) => ({ ...row })),
       };
       if (node.type === "select") {
-        keysValid(input, node.fields);
         // A made companion follows its amount (#1024), next to it.
         const selected = withMadeCompanions(input, node.fields);
+        keysValid(input, selected);
         output.fields = selected.map((id) => ({ ...fieldOf(input, id) }));
         for (const f of output.fields)
           if (f.currencyField && !selected.includes(f.currencyField))
@@ -968,10 +991,10 @@ export function executePreparation(
         rejectedRows += input.rows.length - unique.size;
         output.rows = [...unique.values()];
       } else if (node.type === "group") {
-        if (node.keys.length) keysValid(input, node.keys);
         // A key amount groups with its made companion (#1024): equal
         // amounts in two currencies are two groups.
         const keys = withMadeCompanions(input, node.keys);
+        if (keys.length) keysValid(input, keys);
         if (!node.aggregates.length || node.aggregates.length > 50)
           dataFail("preparation_aggregate_limit");
         // Grouping reads its input; only its own averages are deferred.

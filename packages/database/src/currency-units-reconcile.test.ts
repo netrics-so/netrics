@@ -74,6 +74,35 @@ const cases: Case[] = [
     ],
   },
   {
+    name: "units that cancel: none → currency*hour/hour",
+    pinned: [f("perHour")],
+    computed: [
+      f("perHour", {
+        unit: "currency*hour/hour",
+        currencyField: "perHour.currency",
+      }),
+      companion("perHour"),
+    ],
+    upgraded: ["perHour"],
+    result: [
+      f("perHour", {
+        unit: "currency*hour/hour",
+        currencyField: "perHour.currency",
+      }),
+      companion("perHour"),
+    ],
+  },
+  {
+    name: "downstream of a quotient: hour with currency → hour without",
+    pinned: [
+      f("weighted", { unit: "hour", currencyField: "weighted.currency" }),
+      companion("weighted"),
+    ],
+    computed: [f("weighted", { unit: "hour" })],
+    upgraded: ["weighted"],
+    result: [f("weighted", { unit: "hour" })],
+  },
+  {
     name: "a quotient that loses its currency and companion",
     pinned: [f("q", { currencyField: "q.currency" }), companion("q")],
     computed: [f("q")],
@@ -160,6 +189,11 @@ describe("unitWithoutCurrency", () => {
     ["hour/currency", "hour"],
     ["currency*hour/kg", "hour/kg"],
     ["currency_minor", "currency_minor"],
+    ["currency*hour/hour", undefined],
+    ["hour/hour", undefined],
+    ["hour*kg", "hour*kg"],
+    ["kg*hour", "hour*kg"],
+    ["currency/currency", undefined],
   ])("%s → %s", (unit, expected) => {
     expect(unitWithoutCurrency(unit)).toBe(expected);
   });
