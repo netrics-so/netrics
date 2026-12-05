@@ -14,6 +14,8 @@ import {
   createDatabase,
   createRawSqlClient,
   createWorkspace,
+  lockWorkspaceIngestion,
+  removeConnectionDatasetData,
   schema,
   setConnectionDisabledDatasets,
   withWorkspace,
@@ -66,6 +68,11 @@ const requests: SyncRequest[] = [];
 let duringSync: (() => Promise<void>) | null = null;
 /** The provider has no costs rows (an empty dataset). */
 let withholdCosts = false;
+/**
+ * The account can read costs only (as a Google Play account with
+ * earnings access but no install reports): a check without costs fails.
+ */
+let onlyCosts = false;
 
 /**
  * Returns pages of both datasets whatever the request names: the host
@@ -99,7 +106,9 @@ function selectableConnector(): Connector {
   };
   return {
     manifest,
-    async check() {
+    async check(_context, runtime) {
+      if (onlyCosts && runtime.datasets && !runtime.datasets.includes("costs"))
+        return { ok: false, message: "cannot read orders alone" };
       return { ok: true };
     },
     async discover() {
@@ -356,8 +365,48 @@ describe("datasets turned off on a connection (#964)", () => {
     } finally {
       duringSync = null;
     }
-    expect(await rowCount(connectionId, "costs")).toBe(1);
+    // The run's costs page is not stored either (#1023).
+    expect(await rowCount(connectionId, "costs")).toBe(0);
     expect(await pendingBackfills(connectionId)).toEqual([]);
+  });
+
+  it("stores nothing of a dataset turned off and emptied while the run went on (#1023)", async () => {
+    const connectionId = await seed("Removed mid-run");
+    await run("connection.sync", connectionId);
+    expect(await rowCount(connectionId, "costs")).toBe(1);
+    // The run started with costs on; it is turned off and its data removed
+    // before the run stores its pages and receipts.
+    duringSync = async () => {
+      await setDisabled(connectionId, ["costs"]);
+      await withWorkspace(appDb, { workspaceId }, async (tx) => {
+        await lockWorkspaceIngestion(tx, workspaceId);
+        expect(
+          await removeConnectionDatasetData(tx, {
+            workspaceId,
+            connectionId,
+            key: "costs",
+          }),
+        ).toBe(true);
+      });
+    };
+    try {
+      await run("connection.sync", connectionId);
+    } finally {
+      duringSync = null;
+    }
+    expect(await rowCount(connectionId, "orders")).toBe(2);
+    expect(await rowCount(connectionId, "costs")).toBe(0);
+    const [stored] = await owner<
+      { generations: number; refreshes: number; published: boolean }[]
+    >`
+      select (select count(*)::int from data_generations g
+          where g.dataset_id = d.id) as generations,
+        (select count(*)::int from data_refreshes f
+          where f.dataset_id = d.id) as refreshes,
+        d.has_published_data as published
+      from data_datasets d
+      where d.connection_id = ${connectionId} and d.key = 'costs'`;
+    expect(stored).toEqual({ generations: 0, refreshes: 0, published: false });
   });
 
   it("backfills a dataset turned on again on a connection whose record is inferred (#964 review)", async () => {
@@ -406,6 +455,45 @@ describe("datasets turned off on a connection (#964)", () => {
       });
     } finally {
       withholdCosts = false;
+    }
+  });
+
+  it("checks credentials again when the choice changes on a connection whose check failed (#1023)", async () => {
+    const connectionId = await seed("Check again");
+    const auth = async () =>
+      (
+        await owner<{ auth_state: string; next_due_at: Date | null }[]>`
+          select auth_state, next_due_at from connection_state
+          where connection_id = ${connectionId}`
+      )[0]!;
+    onlyCosts = true;
+    try {
+      // Costs off: the check without it fails, and the scheduler skips it.
+      await setDisabled(connectionId, ["costs"]);
+      await expect(run("connection.sync", connectionId)).rejects.toThrow();
+      expect((await auth()).auth_state).toBe("auth_failed");
+      // Costs on again: due now with its check to run again, which passes.
+      const before = Date.now();
+      await setDisabled(connectionId, []);
+      const reset = await auth();
+      expect(reset.auth_state).toBe("ok");
+      expect(reset.next_due_at!.getTime()).toBeLessThanOrEqual(Date.now());
+      expect(reset.next_due_at!.getTime()).toBeGreaterThanOrEqual(
+        before - 1000,
+      );
+      await run("connection.sync", connectionId);
+      expect((await auth()).auth_state).toBe("ok");
+      expect(await rowCount(connectionId, "costs")).toBe(1);
+      // A connection whose check is fine keeps its schedule.
+      await owner`update connection_state
+        set next_due_at = now() + interval '1 hour'
+        where connection_id = ${connectionId}`;
+      await setDisabled(connectionId, ["orders", "costs"].slice(1));
+      expect((await auth()).next_due_at!.getTime()).toBeGreaterThan(
+        Date.now() + 30 * 60_000,
+      );
+    } finally {
+      onlyCosts = false;
     }
   });
 

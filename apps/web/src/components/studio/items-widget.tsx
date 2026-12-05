@@ -287,9 +287,17 @@ export function ItemsWidgetView(props: {
   };
   const label = labelLayout(props.label, box.width, scale);
   const textHeight = itemsTextHeight(props.items, props.options, sizes);
+  // A source turned off on its connection (#1023): one line under the
+  // items, which the grid leaves room for (as netrics TV's plan does).
+  const notSynced =
+    !props.error && props.warnings?.includes(SOURCE_NOT_SYNCED_WARNING)
+      ? dataText(viewer ? "dashboard.viewer.notSynced" : "dashboard.notSynced")
+      : null;
+  const noticeHeight =
+    notSynced === null ? 0 : sizes.cell * LINE_HEIGHT + STACK_GAP;
   const grid = itemsGridLayout({
     width: box.width,
-    height: box.height - label.height - STACK_GAP,
+    height: box.height - label.height - STACK_GAP - noticeHeight,
     textHeight,
     count: props.options.count,
     items: props.items.length,
@@ -349,14 +357,19 @@ export function ItemsWidgetView(props: {
       )}
       {props.error && !viewer ? (
         <WidgetNotice size={sizes.cell}>{t("unavailable")}</WidgetNotice>
-      ) : !props.error &&
-        props.warnings?.includes(SOURCE_NOT_SYNCED_WARNING) ? (
-        // A source turned off on its connection (#1023): earlier items.
-        <WidgetNotice size={sizes.cell}>
-          {dataText(
-            viewer ? "dashboard.viewer.notSynced" : "dashboard.notSynced",
-          )}
-        </WidgetNotice>
+      ) : notSynced !== null ? (
+        // One line of the height the grid left for it.
+        <p
+          className="sw-notice sw-items-notice"
+          style={{
+            fontSize: u(sizes.cell),
+            lineHeight: LINE_HEIGHT,
+            marginTop: u(STACK_GAP),
+          }}
+          title={notSynced}
+        >
+          <span aria-hidden="true">⚠</span> {notSynced}
+        </p>
       ) : null}
     </article>
   );

@@ -77,6 +77,7 @@ import { callOptionsFor, connectorFor } from "../custom-api/connectors.js";
 import { connectionSyncIntervalBounds } from "../connections/sync-interval.js";
 import { ingestCustomApiImages } from "../images/custom-api-images.js";
 import { refreshConnectionIcons } from "../images/resource-icons.js";
+import { datasetsTurnedOffNow } from "./turned-off.js";
 import {
   NonRetryableJobError,
   ContinueJobError,
@@ -1322,11 +1323,22 @@ async function runSync(
       });
     };
 
+    const turnedOffNow = (tx: Transaction) =>
+      datasetsTurnedOffNow(
+        tx,
+        { workspaceId, connectionId, policyDefaults: deps.dataPolicy },
+        manifest,
+      );
     const ingestDatasets = async (
       tx: Transaction,
       result: Pick<SyncResult, "datasetPages">,
     ) => {
-      for (const page of result.datasetPages ?? []) {
+      const pages = result.datasetPages ?? [];
+      // A dataset turned off since the run started is not stored (#1023):
+      // its data may have been removed meanwhile.
+      const off = pages.length ? await turnedOffNow(tx) : new Set<string>();
+      for (const page of pages) {
+        if (off.has(page.datasetKey)) continue;
         const definition = manifest.datasets?.find(
           (item) => item.key === page.datasetKey,
         );
@@ -1409,7 +1421,10 @@ async function runSync(
       tx: Transaction,
       result: Pick<SyncResult, "receivedDatasets">,
     ) => {
-      for (const key of new Set(result.receivedDatasets ?? [])) {
+      const keys = new Set(result.receivedDatasets ?? []);
+      const off = keys.size ? await turnedOffNow(tx) : new Set<string>();
+      for (const key of keys) {
+        if (off.has(key)) continue;
         const definition = manifest.datasets?.find((item) => item.key === key);
         if (!definition)
           throw new ContractViolationError("Undeclared source dataset");

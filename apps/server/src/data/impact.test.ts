@@ -577,6 +577,8 @@ describe("collectSourceDatasetImpact (#964)", () => {
       },
     ],
     filterTables: [{ dashboardId: D2, table: S }],
+    // Revenue's release pins Raw sales at version 3, which read S too.
+    versionSourceReads: { [`${P}@3`]: [S] },
   };
 
   it("lists the preparations, models, dashboards and screens a dataset reaches", () => {
@@ -606,7 +608,11 @@ describe("collectSourceDatasetImpact (#964)", () => {
       ...graph,
       models: graph.models.map((model) =>
         model.id === M2
-          ? { ...model, draft: definition([T], [orders] as never) }
+          ? {
+              ...model,
+              draft: definition([T], [orders] as never),
+              released: definition([T], [orders] as never),
+            }
           : model,
       ),
     };
@@ -777,5 +783,41 @@ describe("collectSourceDatasetImpact resolves pinned consumers by their version 
       [D1, [W7]],
       [D3, [W3]],
     ]);
+  });
+});
+
+describe("collectSourceDatasetImpact shows live dashboards by the release (#1023)", () => {
+  const S = "00000000-0000-4000-8000-0000000000d1";
+  it("lists a model whose draft reads it, but not the dashboards of its release that does not", () => {
+    // P now reads S; M1's draft reads Q (which reads P), its release pins
+    // P@1 and Q@1, neither of which read S.
+    const draftOnly: ImpactGraph = {
+      ...graph,
+      preparations: graph.preparations.map((prep) =>
+        prep.id === P ? { ...prep, sourceReads: [S] } : prep,
+      ),
+      models: graph.models.map((model): ImpactGraph["models"][number] =>
+        model.id === M1 ? { ...model, releasePins: { [P]: 1, [Q]: 1 } } : model,
+      ),
+      versionSourceReads: { [`${P}@1`]: [], [`${Q}@1`]: [] },
+    };
+    const impact = collectSourceDatasetImpact(draftOnly, [S]);
+    expect(impact.models.map((m) => m.id)).toEqual([M1]);
+    expect(impact.dashboards).toEqual([]);
+    expect(impact.screens).toEqual([]);
+    // Its release pins P@2, which reads S: its dashboards are listed.
+    const live = collectSourceDatasetImpact(
+      {
+        ...draftOnly,
+        models: draftOnly.models.map((model) =>
+          model.id === M1
+            ? { ...model, releasePins: { [P]: 2, [Q]: 1 } }
+            : model,
+        ),
+        versionSourceReads: { [`${P}@2`]: [S], [`${Q}@1`]: [] },
+      },
+      [S],
+    );
+    expect(live.dashboards.map((d) => d.id).sort()).toEqual([D1, D2].sort());
   });
 });

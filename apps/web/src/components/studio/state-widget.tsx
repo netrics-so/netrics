@@ -231,22 +231,32 @@ export function StateWidgetView(input: StateWidgetViewProps) {
     props.status,
   )[0];
   // An old "Up" never reads as current (ADR 0025 §8, review).
-  const notice = stale ? (
+  const stateNotice = stale ? (
     <WidgetNotice size={layout.sizes.age} stale>
       {t("stale")}
     </WidgetNotice>
   ) : props.error && props.audience !== "viewer" ? (
     <WidgetNotice size={layout.sizes.cell}>{t("unavailable")}</WidgetNotice>
-  ) : !props.error && props.warnings?.includes(SOURCE_NOT_SYNCED_WARNING) ? (
-    // A source turned off on its connection (#1023): earlier states.
-    <WidgetNotice size={layout.sizes.cell}>
-      {dataText(
-        props.audience === "viewer"
-          ? "dashboard.viewer.notSynced"
-          : "dashboard.notSynced",
-      )}
-    </WidgetNotice>
   ) : null;
+  // A source turned off on its connection (#1023): its own line, also on
+  // stale states (another source may be overdue).
+  const notSynced =
+    !props.error && props.warnings?.includes(SOURCE_NOT_SYNCED_WARNING) ? (
+      <WidgetNotice size={layout.sizes.cell}>
+        {dataText(
+          props.audience === "viewer"
+            ? "dashboard.viewer.notSynced"
+            : "dashboard.notSynced",
+        )}
+      </WidgetNotice>
+    ) : null;
+  const notice =
+    stateNotice || notSynced ? (
+      <>
+        {stateNotice}
+        {notSynced}
+      </>
+    ) : null;
   const staleClass = stale ? " sw-stale" : "";
   /** "All 5 up", "2 of 5 down" ("Alle 5 online", "2 von 5 offline"). */
   const summarize = (summary: ServiceStateSummary) =>

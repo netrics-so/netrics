@@ -568,6 +568,25 @@ export async function setConnectionDisabledDatasets(
           where key <> all(${off}) order by key)`,
       })
       .where(stateScope(workspaceId, connectionId));
+    // The credential check asks only for the datasets synced: one that
+    // failed for a dataset the account cannot read may pass with another
+    // choice (#1023). The scheduler skips a connection whose check failed,
+    // so the next sync is due now and checks again; failing, it stops
+    // again.
+    await tx
+      .update(schema.connectionState)
+      .set({
+        authState: "ok",
+        authReason: null,
+        consecutiveFailures: 0,
+        nextDueAt: new Date(),
+      })
+      .where(
+        and(
+          stateScope(workspaceId, connectionId),
+          eq(schema.connectionState.authState, "auth_failed"),
+        ),
+      );
   }
   return { previous: current.disabled };
 }
@@ -589,6 +608,38 @@ export async function removeConnectionDatasetData(
     sql`select remove_connection_dataset_data(${input.workspaceId}::uuid, ${input.connectionId}::uuid, ${input.key}) as removed`,
   );
   return removed?.removed === true;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Whether a derived result read from `generations` (a loader's or
+ * snapshot's map: dataset id or `prepared:<id>:<output>` to a generation)
+ * may be cached (#1023, data_cache_admissible): every source and prepared
+ * generation it read still exists, and each is held until this
+ * transaction ends, so removing a dataset's data cannot miss the entry.
+ * Call it in the transaction (or savepoint) that writes the entry.
+ */
+export async function dataCacheAdmissible(
+  tx: Transaction,
+  workspaceId: string,
+  generations: Readonly<Record<string, string>>,
+): Promise<boolean> {
+  const ids = [
+    ...new Set(
+      Object.entries(generations)
+        .filter(
+          ([key, value]) =>
+            (UUID.test(key) || key.startsWith("prepared:")) && UUID.test(value),
+        )
+        .map(([, value]) => value.toLowerCase()),
+    ),
+  ];
+  if (ids.length === 0) return true;
+  const [row] = await tx.execute<{ admissible: boolean }>(
+    sql`select data_cache_admissible(${workspaceId}::uuid, ${`{${ids.join(",")}}`}::uuid[]) as admissible`,
+  );
+  return row?.admissible === true;
 }
 
 /**

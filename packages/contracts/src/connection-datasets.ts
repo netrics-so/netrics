@@ -28,6 +28,12 @@ export const connectionDatasetSchema = z.object({
   sourceId: z.uuid().nullable(),
   /** Stored rows exist (they stay readable while it is off). */
   hasData: z.boolean(),
+  /**
+   * Anything of it is stored (#1023): rows, an older or empty generation,
+   * a refresh in progress or a staged report. A dataset turned off can
+   * have it removed (`…/datasets/remove-data`).
+   */
+  removable: z.boolean(),
 });
 export type ConnectionDataset = z.infer<typeof connectionDatasetSchema>;
 

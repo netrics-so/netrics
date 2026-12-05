@@ -122784,6 +122784,9 @@
                           },
                           "hasData": {
                             "type": "boolean"
+                          },
+                          "removable": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -122792,7 +122795,8 @@
                           "optional",
                           "enabled",
                           "sourceId",
-                          "hasData"
+                          "hasData",
+                          "removable"
                         ],
                         "additionalProperties": false
                       }
@@ -122966,6 +122970,9 @@
                           },
                           "hasData": {
                             "type": "boolean"
+                          },
+                          "removable": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -122974,7 +122981,8 @@
                           "optional",
                           "enabled",
                           "sourceId",
-                          "hasData"
+                          "hasData",
+                          "removable"
                         ],
                         "additionalProperties": false
                       }
@@ -123167,6 +123175,9 @@
                           },
                           "hasData": {
                             "type": "boolean"
+                          },
+                          "removable": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -123175,7 +123186,8 @@
                           "optional",
                           "enabled",
                           "sourceId",
-                          "hasData"
+                          "hasData",
+                          "removable"
                         ],
                         "additionalProperties": false
                       }

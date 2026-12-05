@@ -537,11 +537,20 @@ retention (#1023): `POST …/connections/{id}/datasets/remove-data`
 `connection_dataset_enabled` while it is on; audited as
 `connection.dataset_data_removed`). `remove_connection_dataset_data`
 (migration 0108, SECURITY DEFINER, the caller's workspace only) deletes its
-generations, records, refreshes and staged reports, and the workspace's
-prepared generations and query snapshots, under the workspace ingestion
-lock. The dataset row stays, so what reads it keeps its binding, but no
+generations, records, refreshes and staged reports, and the prepared
+generations and query snapshots (last valid results, page sessions) whose
+stored dependencies name it, transitively; others stay. It runs under the
+workspace ingestion lock, and a sync rechecks under that lock, before it
+stores a page, an empty receipt or a stage, that the dataset is still on
+(`datasetsTurnedOffNow`), so a run that started before stores nothing of
+it. A derived result is cached only through `data_cache_admissible`, which
+holds the generations it read (FOR KEY SHARE) until the write commits: a
+removal waits for it and then deletes it, or it finds them gone and is not
+written. The dataset row stays, so what reads it keeps its binding, but no
 longer counts as published: turned on again, it is pending until its first
-rows and caught up by the backfill of a dataset turned on again.
+rows and caught up by the backfill of a dataset turned on again. Changing
+the choice on a connection whose credential check failed (`auth_failed`)
+makes it due at once with its check to run again.
 
 Since SDK 0.2.24 a manifest may name string config fields that are chosen
 from lists instead of typed (`configOptions`, per resource, at most

@@ -13,6 +13,7 @@ import { ImpactList } from "@/components/data/publish-impact-dialog";
 import {
   apiErrorMessage,
   connectionDatasetImpact,
+  getConnectionDatasetsInBrowser,
   removeConnectionDatasetData,
   updateConnectionDatasets,
 } from "@/lib/api";
@@ -59,6 +60,13 @@ export function DatasetSettings({
   const router = useRouter();
   const [datasets, setDatasets] = useState(initial);
   const [pending, setPending] = useState(false);
+  // A refreshed page (router.refresh) brings the server's choice (#1023):
+  // another tab may have changed it.
+  const [shown, setShown] = useState(initial);
+  if (shown !== initial && !pending) {
+    setShown(initial);
+    setDatasets(initial);
+  }
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<{
@@ -75,8 +83,14 @@ export function DatasetSettings({
     setError(null);
     setNotice(null);
     setPending(true);
+    // The choice is a whole list: built from what the server has now, so
+    // a change made in another tab since this page loaded is kept (#1023).
+    let current = datasets;
     try {
-      const next = disabledKeys(datasets).filter((key) => key !== dataset.key);
+      current = (
+        await getConnectionDatasetsInBrowser(workspaceId, connectionId)
+      ).datasets;
+      const next = disabledKeys(current).filter((key) => key !== dataset.key);
       const saved = await updateConnectionDatasets(
         workspaceId,
         connectionId,
@@ -86,6 +100,8 @@ export function DatasetSettings({
       setNotice(t(enabled ? "turnedOn" : "turnedOff", { name: dataset.name }));
       router.refresh();
     } catch (cause) {
+      // Show the server's choice the save was refused against.
+      setDatasets(current);
       setError(apiErrorMessage(cause, locale));
     } finally {
       setPending(false);
@@ -173,7 +189,7 @@ export function DatasetSettings({
                       ? t("offWithData")
                       : t("off")}
               </span>
-              {canUpdate && !dataset.enabled && dataset.hasData ? (
+              {canUpdate && !dataset.enabled && dataset.removable ? (
                 <>
                   {" "}
                   <button

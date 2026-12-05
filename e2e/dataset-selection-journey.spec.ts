@@ -210,6 +210,12 @@ test("a member turns a stream off and on, and widgets on it say it is not synced
 
   // ── Turn the stream off: the confirmation names the dashboard ─────────
   const connectionUrl = `/workspaces/${workspaceId}/connections/${connectionId}`;
+  // A second tab opened before, with both streams on (#1023).
+  const other = await page.context().newPage();
+  await other.goto(connectionUrl);
+  await expect(
+    other.locator("#datasets").getByRole("switch", { name: "Items" }),
+  ).toBeChecked();
   await page.goto(connectionUrl);
   const card = page.locator("#datasets");
   await expect(
@@ -238,6 +244,31 @@ test("a member turns a stream off and on, and widgets on it say it is not synced
   await expect(
     card.getByRole("switch", { name: "Daily stats" }),
   ).toBeDisabled();
+
+  // ── The other tab still shows Items on: its change starts from the
+  // server's choice, so it never turns Items back on (#1023) ────────────
+  const otherCard = other.locator("#datasets");
+  await otherCard.getByRole("switch", { name: "Daily stats" }).click();
+  const otherDialog = other.getByRole("dialog", {
+    name: formatMessage(locale, t.confirmTitle, { name: "Daily stats" }),
+  });
+  await otherDialog.getByRole("button", { name: t.confirm }).click();
+  // Both off would sync nothing: refused, and the tab now shows the choice.
+  await expect(otherCard.getByRole("alert")).toBeVisible();
+  await expect(
+    otherCard.getByRole("switch", { name: "Items" }),
+  ).not.toBeChecked();
+  await expect(
+    otherCard.getByRole("switch", { name: "Daily stats" }),
+  ).toBeChecked();
+  const choice = (await (
+    await page.request.get(`${ws}/connections/${connectionId}/datasets`)
+  ).json()) as { datasets: { key: string; enabled: boolean }[] };
+  expect(choice.datasets.map((d) => [d.key, d.enabled])).toEqual([
+    ["daily_stats", true],
+    ["items", false],
+  ]);
+  await other.close();
 
   // ── A sync skips it: no new generation of the items, stats synced ─────
   const itemsBefore = await generations(connectionId, "items");

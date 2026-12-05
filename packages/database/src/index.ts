@@ -331,6 +331,7 @@ export {
   resetConnectionAuth,
   setConnectionDisabledDatasets,
   removeConnectionDatasetData,
+  dataCacheAdmissible,
   setConnectionPollInterval,
   updateConnection,
 } from "./connections.js";

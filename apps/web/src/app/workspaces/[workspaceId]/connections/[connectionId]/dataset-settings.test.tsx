@@ -20,6 +20,7 @@ const installs: ConnectionDataset = {
   enabled: true,
   sourceId: null,
   hasData: true,
+  removable: true,
 };
 const earnings: ConnectionDataset = {
   key: "earning_rows",
@@ -28,6 +29,7 @@ const earnings: ConnectionDataset = {
   enabled: false,
   sourceId: "00000000-0000-4000-8000-000000000001",
   hasData: true,
+  removable: true,
 };
 const ratings: ConnectionDataset = {
   key: "rating_rows",
@@ -36,6 +38,7 @@ const ratings: ConnectionDataset = {
   enabled: true,
   sourceId: null,
   hasData: false,
+  removable: false,
 };
 
 /** The switch of one dataset's row: its input tag. */
@@ -119,7 +122,15 @@ describe("removing a turned-off dataset's stored data (#1023)", () => {
       installs,
       earnings,
       ratings,
-      { ...earnings, key: "empty", name: "Empty", hasData: false },
+      {
+        ...earnings,
+        key: "empty",
+        name: "Empty",
+        hasData: false,
+        removable: false,
+      },
+      // Nothing readable, but a staged report or an older generation.
+      { ...earnings, key: "staged", name: "Staged", hasData: false },
     ];
     const html = renderI18n(
       <DatasetSettings
@@ -130,6 +141,7 @@ describe("removing a turned-off dataset's stored data (#1023)", () => {
       />,
     );
     expect(removeOf(html, "earning_rows")).toBe("Remove stored data");
+    expect(removeOf(html, "staged")).toBe("Remove stored data");
     for (const key of ["install_rows", "rating_rows", "empty"])
       expect(removeOf(html, key)).toBeNull();
     const german = renderI18n(

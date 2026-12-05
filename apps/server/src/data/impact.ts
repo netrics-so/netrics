@@ -518,7 +518,16 @@ export function collectSourceDatasetImpact(
       readsPinned(model.releasePins) ||
       preparationsRead(model.draft).some((id) => reach.has(id.toLowerCase())),
   );
-  const affected = new Set(models.map((model) => model.id));
+  // Dashboards and screens show the live release (#1023): what it reads
+  // itself and through its pins, never what only the draft reads.
+  const affected = new Set(
+    models
+      .filter(
+        (model) =>
+          reads(model.released?.datasets) || readsPinned(model.releasePins),
+      )
+      .map((model) => model.id),
+  );
   const readsTable = (read: {
     table: string;
     pinned?: true;

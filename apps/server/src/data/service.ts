@@ -51,6 +51,7 @@ import {
 } from "@netrics/domain";
 import {
   withWorkspace,
+  dataCacheAdmissible,
   schema,
   findProject,
   projectFilterSql,
@@ -1346,6 +1347,10 @@ export function createDataLoader(
                   lte(schema.dataPreparedGenerations.expiresAt, now),
                 ),
               );
+            // Only while every input generation still exists (#1023): a
+            // dataset's data removed meanwhile leaves no derived copy.
+            if (!(await dataCacheAdmissible(tx, workspaceId, generations)))
+              return undefined;
             const usage =
               policy.maxPreparedBytes === null
                 ? undefined
@@ -4267,6 +4272,12 @@ export async function queryDataModel(
             exceedsDataPolicy(sessionCount + 1, policy.querySnapshotCount)
           )
             return refused();
+          // Pins only generations that still exist (#1023), held until the
+          // session commits; a lost race refuses the session.
+          const admissible = await cacheWrite(tx, (tx) =>
+            dataCacheAdmissible(tx, workspaceId, generations),
+          );
+          if (!admissible) return refused();
           const sessionId = randomUUID();
           await tx.insert(schema.dataModelQuerySnapshots).values({
             workspaceId,
@@ -4306,14 +4317,17 @@ export async function queryDataModel(
       );
       // A concurrent reader of the same query records an equivalent fallback,
       // so a serialization conflict here must not fail this read.
-      await cacheWrite(tx, (tx) =>
-        tx
+      await cacheWrite(tx, async (tx) => {
+        // A last valid result only of generations that still exist (#1023).
+        const generations = snapshotGenerations(execution.loader);
+        if (!(await dataCacheAdmissible(tx, workspaceId, generations))) return;
+        await tx
           .insert(schema.dataModelQuerySnapshots)
           .values({
             workspaceId: workspaceId,
             releaseId: release.id,
             queryKey,
-            generations: snapshotGenerations(execution.loader),
+            generations,
             expiresAt,
             updatedAt: now,
           })
@@ -4323,7 +4337,7 @@ export async function queryDataModel(
               schema.dataModelQuerySnapshots.queryKey,
             ],
             set: {
-              generations: snapshotGenerations(execution.loader),
+              generations,
               expiresAt,
               updatedAt: now,
             },
@@ -4331,8 +4345,8 @@ export async function queryDataModel(
               schema.dataModelQuerySnapshots.workspaceId,
               workspaceId,
             ),
-          }),
-      );
+          });
+      });
     }
   }
   return finishPinned(result);

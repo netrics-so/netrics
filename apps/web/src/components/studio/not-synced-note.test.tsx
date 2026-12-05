@@ -135,6 +135,17 @@ describe("the not synced note on items, state and rows widgets (#1023)", () => {
     }
   });
 
+  it("says so on a stale state widget too", () => {
+    const html = renderI18n(
+      <DeviceWidgetView
+        widget={device("state", { warnings, status: "stale" })}
+        env={env}
+      />,
+    );
+    expect(html).toContain(VIEWER_EN);
+    expect(html).toContain("sw-notice--stale");
+  });
+
   it("says so in the Studio and on dashboards in the editor's wording", () => {
     const items = renderI18n(
       <ItemsWidgetView

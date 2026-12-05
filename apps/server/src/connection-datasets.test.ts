@@ -274,6 +274,7 @@ describe("connection datasets (#964)", () => {
         enabled: true,
         sourceId: null,
         hasData: false,
+        removable: false,
       },
       {
         key: "costs",
@@ -282,6 +283,7 @@ describe("connection datasets (#964)", () => {
         enabled: true,
         sourceId: expect.any(String),
         hasData: true,
+        removable: true,
       },
     ]);
 
@@ -577,7 +579,13 @@ describe("reads of datasets turned off (#964 review)", () => {
       expect(response.statusCode, response.body).toBe(200);
       return modelQueryResponseSchema.parse(response.json());
     };
-    return { connectionId, costsId, ordersId: ordersRow!.id, query };
+    return {
+      connectionId,
+      costsId,
+      ordersId: ordersRow!.id,
+      modelId,
+      query,
+    };
   }
 
   it("takes only the connector's optional datasets as turned off, as the worker does", async () => {
@@ -605,10 +613,31 @@ describe("reads of datasets turned off (#964 review)", () => {
     expect(off.warnings).toContain(SOURCE_NOT_SYNCED_WARNING);
     expect(off.warnings).not.toContain("data_source_pending");
     expect(off.pendingSources ?? []).toEqual([]);
+    // Nothing to read, but the incomplete refresh's pages are stored: its
+    // data can be removed (#1023), and then nothing is left.
+    const url = `/connections/${connectionId}/datasets`;
+    const listed = () =>
+      call("GET", url, owner).then((response) =>
+        connectionDatasetsResponseSchema
+          .parse(response.json())
+          .datasets.find((d) => d.key === "costs")!,
+      );
+    expect(await listed()).toMatchObject({ hasData: false, removable: true });
+    const removed = await call("POST", `${url}/remove-data`, owner, {
+      key: "costs",
+    });
+    expect(removed.statusCode, removed.body).toBe(200);
+    expect(await listed()).toMatchObject({ hasData: false, removable: false });
   });
 
   it("removes a turned-off dataset's stored data on request, and it catches up as new when turned on (#1023)", async () => {
-    const { connectionId, costsId, query } = await setup("Remove", ["a", "b"]);
+    const {
+      connectionId,
+      costsId,
+      ordersId,
+      modelId: costsModelId,
+      query,
+    } = await setup("Remove", ["a", "b"]);
     const url = `/connections/${connectionId}/datasets`;
     const remove = (key: string, cookie = owner) =>
       call("POST", `${url}/remove-data`, cookie, { key });
@@ -646,14 +675,92 @@ describe("reads of datasets turned off (#964 review)", () => {
     expect(await counts()).toEqual({ generations: 1, records: 2 });
     expect((await query({ groupBy: ["id"] })).rows).toHaveLength(2);
 
+    // Page sessions: one over costs, one over orders (another dataset).
+    const ordersModel = await call("POST", "/data/models", owner, {
+      name: "Remove orders",
+      definition: {
+        version: 1,
+        datasets: [ordersId],
+        relationships: [],
+        dimensions: [
+          { id: "id", name: "ID", datasetId: ordersId, fieldId: "id" },
+        ],
+        measures: [
+          {
+            id: "amount",
+            name: "Amount",
+            kind: "aggregate",
+            datasetId: ordersId,
+            aggregate: {
+              id: "amount",
+              name: "Amount",
+              op: "sum",
+              fieldId: "amount",
+            },
+          },
+        ],
+      },
+    });
+    expect(ordersModel.statusCode, ordersModel.body).toBe(200);
+    const ordersModelId = modelResponseSchema.parse(ordersModel.json()).model
+      .id;
+    expect(
+      (
+        await call("POST", `/data/models/${ordersModelId}/publish`, owner, {
+          version: 1,
+        })
+      ).statusCode,
+    ).toBe(200);
+    const ordersQuery = (input: Record<string, unknown>) =>
+      call("POST", `/data/models/${ordersModelId}/query`, owner, {
+        measureIds: ["amount"],
+        groupBy: ["id"],
+        limit: 1,
+        ...input,
+      });
+    const ordersFirst = modelQueryResponseSchema.parse(
+      (await ordersQuery({ pinPages: true })).json(),
+    );
+    const costsFirst = await query({
+      groupBy: ["id"],
+      limit: 1,
+      pinPages: true,
+    });
+    expect(ordersFirst.nextPageToken).toBeDefined();
+    expect(costsFirst.nextPageToken).toBeDefined();
+
     const removed = await remove("costs");
     expect(removed.statusCode, removed.body).toBe(200);
     expect(
       connectionDatasetsResponseSchema
         .parse(removed.json())
         .datasets.find((d) => d.key === "costs"),
-    ).toMatchObject({ enabled: false, sourceId: costsId, hasData: false });
+    ).toMatchObject({
+      enabled: false,
+      sourceId: costsId,
+      hasData: false,
+      removable: false,
+    });
     expect(await counts()).toEqual({ generations: 0, records: 0 });
+    // The session over costs ends; the one over orders goes on, also after
+    // a repeated removal.
+    const costsNext = await call(
+      "POST",
+      `/data/models/${costsModelId}/query`,
+      owner,
+      {
+        measureIds: ["amount"],
+        groupBy: ["id"],
+        limit: 1,
+        pageToken: costsFirst.nextPageToken,
+      },
+    );
+    expect(costsNext.statusCode).toBe(409);
+    expect((await remove("costs")).statusCode).toBe(200);
+    const ordersNext = await ordersQuery({
+      pageToken: ordersFirst.nextPageToken,
+    });
+    expect(ordersNext.statusCode, ordersNext.body).toBe(200);
     // What reads it keeps its binding: no rows, still "not synced".
     const off = await query({ groupBy: ["id"] });
     expect(off.rows).toEqual([]);
@@ -663,7 +770,10 @@ describe("reads of datasets turned off (#964 review)", () => {
       select metadata from audit_events
       where action = 'connection.dataset_data_removed'
         and target = ${connectionId}`;
-    expect(audit?.metadata).toMatchObject({ key: "costs", hadData: true });
+    expect(audit?.metadata).toMatchObject({
+      key: "costs",
+      hadStoredData: true,
+    });
 
     // Turned on again: a new dataset waiting for its first rows, which a
     // catch-up backfill reads.

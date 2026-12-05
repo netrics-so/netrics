@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type {
   ConnectionDataset,
   ConnectionDatasetImpact,
@@ -60,58 +60,87 @@ export function datasetChoiceProblem(
   return null;
 }
 
+/** What a connection stores of one dataset, by key. */
+interface StoredDataset {
+  /** The stored dataset's id; null when only staged reports exist. */
+  id: string | null;
+  /** Its current generation holds rows that have not expired. */
+  hasData: boolean;
+  /**
+   * Anything removing its data deletes (#1023): a generation (also an
+   * empty or older one), a refresh with stored pages, a staged report.
+   */
+  removable: boolean;
+}
+
 /**
- * The connection's stored source datasets, by key, and whether each has
- * rows to read now: its current generation holds rows and has not expired
- * (retention may have removed what it once had).
+ * The connection's stored source datasets, by key: whether each has rows
+ * to read now (retention may have removed what it once had) and whether
+ * anything of it is stored at all. One workspace-scoped query for the
+ * datasets and their current generations, one for staged reports (#1023:
+ * the page polls this while a sync runs).
  */
 async function storedDatasets(
   tx: Transaction,
   workspaceId: string,
   connectionId: string,
   now: Date = new Date(),
-): Promise<Map<string, { id: string; hasData: boolean }>> {
-  const rows = await tx
-    .select({ id: schema.dataDatasets.id, key: schema.dataDatasets.key })
-    .from(schema.dataDatasets)
-    .where(
-      and(
-        eq(schema.dataDatasets.workspaceId, workspaceId),
-        eq(schema.dataDatasets.connectionId, connectionId),
-        eq(schema.dataDatasets.kind, "source"),
-      ),
-    );
-  const stored = new Map<string, { id: string; hasData: boolean }>();
+): Promise<Map<string, StoredDataset>> {
+  const rows = await tx.execute<{
+    id: string;
+    key: string;
+    row_count: number | null;
+    expires_at: string | Date | null;
+    stored: boolean;
+  }>(sql`
+    select d.id, d.key, current.row_count, current.expires_at,
+      (current.row_count is not null or exists (
+        select 1 from ${schema.dataRefreshes} f
+        where f.workspace_id = ${workspaceId} and f.dataset_id = d.id
+      )) as stored
+    from ${schema.dataDatasets} d
+    left join lateral (
+      select g.row_count, g.expires_at from ${schema.dataGenerations} g
+      where g.workspace_id = ${workspaceId} and g.dataset_id = d.id
+      order by g.sequence desc limit 1
+    ) current on true
+    where d.workspace_id = ${workspaceId} and d.connection_id = ${connectionId}
+      and d.kind = 'source'`);
+  const staged = new Set(
+    (
+      await tx
+        .selectDistinct({ key: schema.dataConnectorStages.datasetKey })
+        .from(schema.dataConnectorStages)
+        .where(
+          and(
+            eq(schema.dataConnectorStages.workspaceId, workspaceId),
+            eq(schema.dataConnectorStages.connectionId, connectionId),
+          ),
+        )
+    ).map((row) => row.key),
+  );
+  const stored = new Map<string, StoredDataset>();
   for (const row of rows) {
-    const [current] = await tx
-      .select({
-        rowCount: schema.dataGenerations.rowCount,
-        expiresAt: schema.dataGenerations.expiresAt,
-      })
-      .from(schema.dataGenerations)
-      .where(
-        and(
-          eq(schema.dataGenerations.workspaceId, workspaceId),
-          eq(schema.dataGenerations.datasetId, row.id),
-        ),
-      )
-      .orderBy(desc(schema.dataGenerations.sequence))
-      .limit(1);
+    const expiresAt = row.expires_at === null ? null : new Date(row.expires_at);
     stored.set(row.key, {
       id: row.id,
       hasData:
-        current !== undefined &&
-        current.rowCount > 0 &&
-        (current.expiresAt === null || current.expiresAt > now),
+        row.row_count !== null &&
+        row.row_count > 0 &&
+        (expiresAt === null || expiresAt > now),
+      removable: row.stored || staged.has(row.key),
     });
   }
+  for (const key of staged)
+    if (!stored.has(key))
+      stored.set(key, { id: null, hasData: false, removable: true });
   return stored;
 }
 
 export function presentConnectionDatasets(
   manifest: Manifest,
   disabled: readonly string[],
-  stored: ReadonlyMap<string, { id: string; hasData: boolean }>,
+  stored: ReadonlyMap<string, StoredDataset>,
 ): ConnectionDataset[] {
   const { off } = datasetSelection(manifest, disabled);
   return (manifest.datasets ?? []).map((dataset) => ({
@@ -121,6 +150,7 @@ export function presentConnectionDatasets(
     enabled: !off.includes(dataset.key),
     sourceId: stored.get(dataset.key)?.id ?? null,
     hasData: stored.get(dataset.key)?.hasData ?? false,
+    removable: stored.get(dataset.key)?.removable ?? false,
   }));
 }
 
@@ -323,7 +353,7 @@ export function createConnectionDatasetsService(
             metadata: {
               connectorId: connection.row.connectorId,
               key,
-              hadData: stored.get(key)?.hasData ?? false,
+              hadStoredData: stored.get(key)?.removable ?? false,
             },
           });
           return {

@@ -1132,6 +1132,18 @@ export function updateConnectionDatasets(
   );
 }
 
+/** A connection's datasets as the server has them now, from the browser. */
+export function getConnectionDatasetsInBrowser(
+  workspaceId: string,
+  connectionId: string,
+): Promise<ConnectionDatasetsResponse> {
+  return browserSend(
+    connectionDatasetsResponseSchema,
+    "GET",
+    `/v1/workspaces/${workspaceId}/connections/${connectionId}/datasets`,
+  );
+}
+
 /** Removes the stored data of a dataset turned off (#1023). */
 export function removeConnectionDatasetData(
   workspaceId: string,

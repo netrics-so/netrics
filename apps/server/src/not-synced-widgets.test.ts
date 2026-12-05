@@ -6,6 +6,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
   connectionResponseSchema,
+  createPairingResponseSchema,
+  pollPairingResponseSchema,
   dashboardDataResponseSchema,
   dashboardResponseSchema,
   modelResponseSchema,
@@ -328,6 +330,54 @@ describe("not synced note on items, state and rows widgets (#1023)", () => {
       [SOURCE_NOT_SYNCED_WARNING],
       [SOURCE_NOT_SYNCED_WARNING],
       [SOURCE_NOT_SYNCED_WARNING],
+    ]);
+
+    // A paired screen's payload (schema 3) carries them through the
+    // device projection.
+    const started = await app.inject({
+      method: "POST",
+      url: "/v1/device/pairings",
+      remoteAddress: "203.0.113.23",
+    });
+    const pairing = createPairingResponseSchema.parse(started.json());
+    const approved = await call("POST", "/devices/approve", {
+      code: pairing.code,
+      name: "Wall",
+      dashboardId,
+    });
+    expect(approved.statusCode, approved.body).toBe(200);
+    const polled = pollPairingResponseSchema.parse(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/v1/device/pairings/poll",
+          payload: {
+            pairingId: pairing.pairingId,
+            pollSecret: pairing.pollSecret,
+          },
+        })
+      ).json(),
+    );
+    if (polled.status !== "approved") throw new Error("not approved");
+    const screen = await app.inject({
+      method: "GET",
+      url: "/v1/device/dashboard?schema=3&features=items,state,rows",
+      headers: { authorization: `Bearer ${polled.credentials.accessToken}` },
+    });
+    expect(screen.statusCode, screen.body).toBe(200);
+    const widgets = (
+      screen.json() as {
+        slides: Array<{
+          widgets: Array<{ type: string; data: { warnings?: string[] } }>;
+        }>;
+      }
+    ).slides[0]!.widgets;
+    expect(
+      widgets.map((widget) => [widget.type, widget.data.warnings]),
+    ).toEqual([
+      ["items", [SOURCE_NOT_SYNCED_WARNING]],
+      ["state", [SOURCE_NOT_SYNCED_WARNING]],
+      ["rows", [SOURCE_NOT_SYNCED_WARNING]],
     ]);
   });
 });
