@@ -17,6 +17,68 @@ public protocol CredentialStore: Sendable {
     func clearCredentials()
     /** Everything, when unpairing. */
     func clearAll()
+    /**
+     * Compare-and-set for a token rotation (#998): stores `next` only when
+     * the stored pair is still the one with `expectedRefreshToken`, atomic
+     * with the other credential writes and clears. A cleared store stays
+     * cleared. Returns whether it stored `next`.
+     */
+    func replaceCredentials(ifCurrent expectedRefreshToken: String, with next: DeviceCredentials) throws -> Bool
+    /** The token rotations under way on this store, shared by every client of it. */
+    var rotations: RotationRegistry { get }
+}
+
+/** What a token rotation ended with (`DeviceClient`). */
+enum RotationResult: Sendable {
+    /** The server issued `next` (stored only over the pair it rotated). */
+    case rotated(next: DeviceCredentials)
+    /** 401: the refresh token is revoked. */
+    case revoked
+    /**
+     * Nothing sent: the store already held another pair (a rotation by the
+     * client this one replaced, finished before this one registered).
+     */
+    case handedOff(stored: DeviceCredentials)
+}
+
+/**
+ * The token rotations under way on one store, by the refresh token they
+ * present (#998). A client that is stopped, restarted or replaced (the app
+ * makes a new `DeviceClient` over the same store) joins the rotation of its
+ * pair instead of presenting the same refresh token again.
+ */
+public final class RotationRegistry: Sendable {
+    private struct Contents {
+        var running: [String: Task<RotationResult, any Error>] = [:]
+        var joins = 0
+    }
+
+    private let contents = Mutex(Contents())
+
+    public init() {}
+
+    /** How often a caller joined a rotation under way (for tests). */
+    public var joins: Int { contents.withLock { $0.joins } }
+
+    /** The rotation of `refreshToken` under way, or a new one from `start`. */
+    func rotation(
+        of refreshToken: String,
+        start: (_ finish: @escaping @Sendable () -> Void) -> Task<RotationResult, any Error>
+    ) -> Task<RotationResult, any Error> {
+        contents.withLock { contents in
+            if let running = contents.running[refreshToken] {
+                contents.joins += 1
+                return running
+            }
+            // The task ends itself; it waits for this lock, so it is
+            // registered before it can remove itself.
+            let task = start { [weak self] in
+                _ = self?.contents.withLock { $0.running.removeValue(forKey: refreshToken) }
+            }
+            contents.running[refreshToken] = task
+            return task
+        }
+    }
 }
 
 public final class InMemoryCredentialStore: CredentialStore {
@@ -27,6 +89,7 @@ public final class InMemoryCredentialStore: CredentialStore {
     }
 
     private let contents: Mutex<Contents>
+    public let rotations = RotationRegistry()
 
     public init(server: ServerConfig? = nil, credentials: DeviceCredentials? = nil, device: DeviceSummary? = nil) {
         contents = Mutex(Contents(server: server, credentials: credentials, device: device))
@@ -49,6 +112,13 @@ public final class InMemoryCredentialStore: CredentialStore {
         }
     }
     public func clearAll() { contents.withLock { $0 = Contents() } }
+    public func replaceCredentials(ifCurrent expectedRefreshToken: String, with next: DeviceCredentials) -> Bool {
+        contents.withLock {
+            guard $0.credentials?.refreshToken == expectedRefreshToken else { return false }
+            $0.credentials = next
+            return true
+        }
+    }
 }
 
 public struct KeychainError: Error, Sendable, Equatable {
@@ -68,6 +138,13 @@ public struct KeychainError: Error, Sendable, Equatable {
  */
 public final class KeychainCredentialStore: CredentialStore {
     private let service: String
+    /** The app keeps one store (`DeviceSession`), which every client it starts shares. */
+    public let rotations = RotationRegistry()
+    /**
+     * Serialises the credential item's reads and writes, so a rotation's
+     * compare-and-set cannot interleave with a save or a clear.
+     */
+    private let credentialLock = Mutex(())
 
     private enum Account: String, CaseIterable {
         case server, credentials, device
@@ -80,21 +157,39 @@ public final class KeychainCredentialStore: CredentialStore {
     public func loadServer() -> ServerConfig? { read(.server) }
     public func saveServer(_ server: ServerConfig) throws { try write(server, to: .server) }
     public func loadCredentials() -> DeviceCredentials? {
+        credentialLock.withLock { _ in storedCredentials() }
+    }
+    public func saveCredentials(_ credentials: DeviceCredentials) throws {
+        try credentialLock.withLock { _ in try write(credentials, to: .credentials) }
+    }
+
+    public func replaceCredentials(ifCurrent expectedRefreshToken: String, with next: DeviceCredentials) throws -> Bool {
+        try credentialLock.withLock { _ in
+            guard storedCredentials()?.refreshToken == expectedRefreshToken else { return false }
+            // Only an update: an item deleted meanwhile is never added back.
+            return try write(next, to: .credentials, addIfMissing: false)
+        }
+    }
+
+    private func storedCredentials() -> DeviceCredentials? {
         guard let credentials: DeviceCredentials = read(.credentials), credentials.isComplete else { return nil }
         return credentials
     }
-    public func saveCredentials(_ credentials: DeviceCredentials) throws { try write(credentials, to: .credentials) }
     public func loadDevice() -> DeviceSummary? { read(.device) }
     public func saveDevice(_ device: DeviceSummary) throws { try write(device, to: .device) }
 
     public func clearCredentials() {
-        delete(.credentials)
-        delete(.device)
+        credentialLock.withLock { _ in
+            delete(.credentials)
+            delete(.device)
+        }
     }
 
     public func clearAll() {
-        for account in Account.allCases {
-            delete(account)
+        credentialLock.withLock { _ in
+            for account in Account.allCases {
+                delete(account)
+            }
         }
     }
 
@@ -120,7 +215,9 @@ public final class KeychainCredentialStore: CredentialStore {
         return try? JSONDecoder().decode(Value.self, from: data)
     }
 
-    private func write<Value: Encodable>(_ value: Value, to account: Account) throws {
+    /** Returns false when the item is missing and `addIfMissing` is off. */
+    @discardableResult
+    private func write<Value: Encodable>(_ value: Value, to account: Account, addIfMissing: Bool = true) throws -> Bool {
         let data = try JSONEncoder().encode(value)
         let attributes: [String: Any] = [
             kSecValueData as String: data,
@@ -128,11 +225,13 @@ public final class KeychainCredentialStore: CredentialStore {
         ]
         let status = SecItemUpdate(query(account) as CFDictionary, attributes as CFDictionary)
         if status == errSecItemNotFound {
+            guard addIfMissing else { return false }
             let added = SecItemAdd(query(account).merging(attributes) { _, new in new } as CFDictionary, nil)
             guard added == errSecSuccess else { throw KeychainError(status: added) }
         } else if status != errSecSuccess {
             throw KeychainError(status: status)
         }
+        return true
     }
 
     private func delete(_ account: Account) {
