@@ -94,10 +94,60 @@ forEachVariant({}, (v) => {
     await expect(popup).toBeVisible();
     await expect(popup).not.toHaveAttribute("data-starting-style");
     await snap(page, "select-open", v, page.getByTestId("gallery-select-open"));
+    await expectNoA11yViolations(page);
     await page.keyboard.press("Escape");
     await expect(popup).toHaveCount(0);
     await expect(zone).toBeFocused();
     await zone.blur();
+
+    // Behaviour of the choice controls, once (after the snapshots, which
+    // they change): a click on the control or on its text toggles exactly
+    // once (the row is a <label> around Base UI's span and hidden input),
+    // and the arrow keys move a segmented control's choice. CSS locators,
+    // not getByRole: in this page Firefox's content process crashed after
+    // Playwright's role queries (reproducible, only in the container).
+    if (v.id === "wide-en-light") {
+      const form = page.getByTestId("gallery-form");
+      const row = (slot: string, label: string) =>
+        form
+          .locator(`[data-slot="${slot}-field"]`, {
+            has: page.getByText(label, { exact: true }),
+          })
+          .first();
+
+      const pause = row("switch", text.form.pause);
+      const toggle = pause.locator('[role="switch"]');
+      await expect(toggle).toHaveAttribute("aria-checked", "false");
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-checked", "true");
+      await pause.getByText(text.form.pause, { exact: true }).click();
+      await expect(toggle).toHaveAttribute("aria-checked", "false");
+
+      const weekly = row("checkbox", text.form.weekly);
+      const box = weekly.locator('[role="checkbox"]');
+      await expect(box).toHaveAttribute("aria-checked", "false");
+      await box.click();
+      await expect(box).toHaveAttribute("aria-checked", "true");
+      await weekly.getByText(text.form.weekly, { exact: true }).click();
+      await expect(box).toHaveAttribute("aria-checked", "false");
+
+      const checked = form
+        .locator('[data-slot="segmented-control"]')
+        .first()
+        .locator('[role="radio"][aria-checked="true"]');
+      await expect(checked).toHaveText(text.form.every15);
+      await checked.focus();
+      await page.keyboard.press("ArrowRight");
+      await expect(checked).toHaveText(text.form.hourly);
+      await expect(checked).toBeFocused();
+      await page.keyboard.press("ArrowLeft");
+      await expect(checked).toHaveText(text.form.every15);
+    }
+
+    // Behaviour of the choice controls, once (after the snapshots, which
+    // they change): a click on the control or on its text toggles exactly
+    // once (the row is a <label> around Base UI's span and hidden input),
+    // and the arrow keys move a segmented control's choice.
     await expectNoA11yViolations(page);
 
     await page.setViewportSize({ width: 320, height: v.size.height });

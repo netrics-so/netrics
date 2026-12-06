@@ -61,4 +61,61 @@ describe("SegmentedControl", () => {
     );
     for (const radio of radios) expect(radio).toContain('aria-disabled="true"');
   });
+
+  it("keeps labels on one line, cut with an ellipsis, full text in title", () => {
+    const html = renderToStaticMarkup(
+      <SegmentedControl
+        label="Sync interval"
+        options={OPTIONS}
+        value="daily"
+        onValueChange={noop}
+      />,
+    );
+    const radios = [...html.matchAll(/<[a-z]+[^>]*role="radio"[^>]*>/g)].map(
+      (m) => m[0],
+    );
+    expect(radios[0]).toContain('title="15 min"');
+    expect(html).toMatch(/<span class="[^"]*\btruncate\b[^"]*">15 min<\/span>/);
+    expect(html).not.toContain("wrap-anywhere");
+    // Equal shares of the width.
+    expect(html).toContain("auto-cols-[minmax(0,1fr)]");
+  });
+
+  it("is read-only, can disable one option, and works uncontrolled", () => {
+    const html = renderToStaticMarkup(
+      <SegmentedControl
+        label="Sync interval"
+        options={[...OPTIONS.slice(0, 2), { ...OPTIONS[2]!, disabled: true }]}
+        defaultValue="hourly"
+        name="interval"
+        readOnly
+      />,
+    );
+    const radios = [...html.matchAll(/<[a-z]+[^>]*role="radio"[^>]*>/g)].map(
+      (m) => m[0],
+    );
+    expect(radios[0]).toContain("data-readonly");
+    expect(radios[0]).not.toContain("aria-disabled");
+    expect(radios[2]).toContain('aria-disabled="true"');
+    expect(html).toMatch(
+      /<input[^>]*name="interval"[^>]*checked=""[^>]*value="hourly"/,
+    );
+  });
+
+  it("links help, or the error instead", () => {
+    const html = renderToStaticMarkup(
+      <SegmentedControl
+        label="Sync interval"
+        options={OPTIONS}
+        value="daily"
+        onValueChange={noop}
+        error="Pick an interval."
+      />,
+    );
+    const group = html.match(/<[a-z]+[^>]*role="radiogroup"[^>]*>/)?.[0] ?? "";
+    expect(group).toContain('aria-invalid="true"');
+    const id = group.match(/aria-describedby="([^"]*)"/)?.[1];
+    expect(html).toMatch(new RegExp(`id="${id}"[^>]*aria-live="polite"`));
+    expect(html).toContain("Pick an interval.");
+  });
 });

@@ -43,4 +43,20 @@ describe("Checkbox", () => {
       new RegExp(`id="${describedBy}"[^>]*>Shown greyed out in lists<`),
     );
   });
+
+  it("is read-only: marked, not disabled", () => {
+    const html = renderToStaticMarkup(
+      <Checkbox checked onCheckedChange={noop} label="x" readOnly />,
+    );
+    expect(control(html)).toContain('aria-readonly="true"');
+    expect(control(html)).not.toContain("aria-disabled");
+  });
+
+  it("works uncontrolled in a form: a named hidden checkbox", () => {
+    const html = renderToStaticMarkup(
+      <Checkbox defaultChecked name="archived" label="Include archived" />,
+    );
+    expect(control(html)).toContain('aria-checked="true"');
+    expect(html).toMatch(/<input[^>]*name="archived"[^>]*checked=""/);
+  });
 });

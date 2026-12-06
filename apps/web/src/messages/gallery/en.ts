@@ -183,6 +183,9 @@ export const galleryEn = {
       everyone: "Everyone in the workspace",
       everyoneDescription: "Members and admins.",
       admins: "Only admins",
+      owners: "Only owners",
+      accessHelp: "Applies to this source only.",
+      intervalError: "Choose how often to sync.",
       pause: "Pause syncing",
       longLabel: "Notify the workspace owners by email about failed syncs",
       longHelp:

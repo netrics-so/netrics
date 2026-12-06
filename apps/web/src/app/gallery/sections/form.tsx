@@ -5,6 +5,7 @@ import {
   ChoiceStates,
   FieldStates,
   LongText,
+  ReadOnlyStates,
   SourceForm,
   TimeZoneSelect,
 } from "./form-examples";
@@ -31,6 +32,9 @@ export async function FormSection() {
       </GalleryGroup>
       <GalleryGroup label={t("choices")}>
         <ChoiceStates />
+      </GalleryGroup>
+      <GalleryGroup label={t("readOnly")}>
+        <ReadOnlyStates />
       </GalleryGroup>
       <LongText />
     </GallerySection>

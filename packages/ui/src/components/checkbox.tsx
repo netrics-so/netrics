@@ -6,21 +6,26 @@ import { useId } from "react";
 import { cn } from "#lib/cn";
 
 import { Icon } from "./icon";
+import type { CheckedProps } from "./switch";
 
 /*
  * Registry item (shadcn base-nova "checkbox", Base UI), restyled: a 20 px
  * box with the small radius, its border in --ink-faint (3:1), filled with
  * the accent and an on-accent tick when checked. The row is a <label>
  * at least 44 px tall, so clicking the text toggles; the box is named by
- * the label and described by the optional description.
+ * the label and described by the optional description. Disabled fades
+ * the row; read-only keeps it fully legible (an unticked box on the
+ * read-only ground), focusable but not changeable.
+ *
+ * In a form, a hidden checkbox input named `name` submits "on" while
+ * ticked and nothing while unticked (native checkbox behaviour).
  */
 
-export type CheckboxProps = {
-  checked: boolean;
-  onCheckedChange: (checked: boolean) => void;
+export type CheckboxProps = CheckedProps & {
   label: string;
   description?: string;
   disabled?: boolean;
+  readOnly?: boolean;
   name?: string;
   id?: string;
   className?: string;
@@ -28,10 +33,12 @@ export type CheckboxProps = {
 
 export function Checkbox({
   checked,
+  defaultChecked,
   onCheckedChange,
   label,
   description,
   disabled,
+  readOnly,
   name,
   id,
   className,
@@ -45,7 +52,7 @@ export function Checkbox({
       data-slot="checkbox-field"
       className={cn(
         "flex min-h-11 min-w-0 cursor-pointer items-start gap-3 py-3",
-        "has-data-disabled:cursor-not-allowed has-data-disabled:opacity-45",
+        "has-data-disabled:cursor-not-allowed has-data-disabled:opacity-45 has-data-readonly:cursor-default",
         className,
       )}
     >
@@ -54,16 +61,19 @@ export function Checkbox({
         id={id}
         name={name}
         checked={checked}
-        onCheckedChange={(next) => onCheckedChange(next)}
+        defaultChecked={defaultChecked}
+        onCheckedChange={(next) => onCheckedChange?.(next)}
         disabled={disabled}
+        readOnly={readOnly}
         aria-labelledby={labelId}
         aria-describedby={descriptionId}
         data-slot="checkbox"
         className={cn(
           "flex size-5 shrink-0 items-center justify-center rounded-small bg-surface text-on-accent shadow-[inset_0_0_0_1.5px_var(--ink-faint)]",
           "transition-[background-color,box-shadow] duration-fast ease-standard",
+          "data-readonly:not-data-checked:bg-subtle",
           "data-checked:bg-accent data-checked:shadow-none",
-          "outline-none focus-visible:focus-ring-accent",
+          "outline-none focus-visible:focus-ring",
         )}
       >
         <CheckboxPrimitive.Indicator className="flex">

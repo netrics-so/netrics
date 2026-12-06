@@ -16,15 +16,33 @@ import { cn } from "#lib/cn";
  *
  * Off: the track in --ink-faint (3:1 against the row) with a surface
  * thumb; on: the accent with an on-accent thumb. The thumb slides with
- * the motion tokens.
+ * the motion tokens. Disabled fades the row; read-only keeps it fully
+ * legible on the read-only ground with a hairline (as a read-only
+ * Input), focusable but not changeable.
+ *
+ * In a form, a hidden checkbox input named `name` submits "on" while on
+ * and nothing while off (native checkbox behaviour).
  */
 
-export type SwitchProps = {
-  checked: boolean;
-  onCheckedChange: (checked: boolean) => void;
+/** Controlled (checked + handler) or uncontrolled (defaultChecked). */
+export type CheckedProps =
+  | {
+      checked: boolean;
+      onCheckedChange: (checked: boolean) => void;
+      defaultChecked?: never;
+    }
+  | {
+      /** Initially on (uncontrolled, e.g. in a server form). */
+      defaultChecked?: boolean;
+      checked?: never;
+      onCheckedChange?: (checked: boolean) => void;
+    };
+
+export type SwitchProps = CheckedProps & {
   label: string;
   description?: string;
   disabled?: boolean;
+  readOnly?: boolean;
   /** For form submission. */
   name?: string;
   id?: string;
@@ -33,10 +51,12 @@ export type SwitchProps = {
 
 export function Switch({
   checked,
+  defaultChecked,
   onCheckedChange,
   label,
   description,
   disabled,
+  readOnly,
   name,
   id,
   className,
@@ -51,6 +71,7 @@ export function Switch({
       className={cn(
         "flex min-h-11 min-w-0 cursor-pointer items-center gap-3.5 rounded-control bg-background px-3.5 py-3",
         "has-data-disabled:cursor-not-allowed has-data-disabled:opacity-45",
+        "has-data-readonly:cursor-default has-data-readonly:bg-subtle has-data-readonly:shadow-[inset_0_0_0_1px_var(--line)]",
         className,
       )}
     >
@@ -75,15 +96,17 @@ export function Switch({
         id={id}
         name={name}
         checked={checked}
-        onCheckedChange={(next) => onCheckedChange(next)}
+        defaultChecked={defaultChecked}
+        onCheckedChange={(next) => onCheckedChange?.(next)}
         disabled={disabled}
+        readOnly={readOnly}
         aria-labelledby={labelId}
         aria-describedby={descriptionId}
         data-slot="switch"
         className={cn(
           "relative inline-flex h-6 w-10 shrink-0 items-center rounded-full bg-ink-faint p-[3px]",
           "transition-colors duration-fast ease-standard data-checked:bg-accent",
-          "outline-none focus-visible:focus-ring-accent",
+          "outline-none focus-visible:focus-ring",
         )}
       >
         <SwitchPrimitive.Thumb

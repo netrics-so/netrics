@@ -153,4 +153,32 @@ describe("Field", () => {
     expect(trigger).toContain('aria-invalid="true"');
     expect(trigger).toMatch(/aria-describedby="[^"]+"/);
   });
+
+  it("keeps the empty live region in the accessibility tree", () => {
+    const html = render(
+      <Field label="Name">
+        <Input />
+      </Field>,
+    );
+    const region = html.match(/<p[^>]*aria-live="polite"[^>]*>/)?.[0] ?? "";
+    expect(region).toBeTruthy();
+    // Not display:none while empty: only taken out of the layout.
+    expect(region).not.toMatch(/\b(empty:)?hidden\b/);
+    expect(region).toContain("empty:absolute");
+  });
+
+  it("dims the label when its control is disabled", () => {
+    const html = render(
+      <Field label="Name">
+        <Input disabled />
+      </Field>,
+    );
+    expect(html).toMatch(/<label[^>]*class="[^"]*\bopacity-45\b/);
+    const enabled = render(
+      <Field label="Name">
+        <Input />
+      </Field>,
+    );
+    expect(enabled).not.toMatch(/<label[^>]*class="[^"]*\bopacity-45\b/);
+  });
 });

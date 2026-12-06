@@ -186,6 +186,9 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       everyone: "Alle im Workspace",
       everyoneDescription: "Mitglieder und Admins.",
       admins: "Nur Admins",
+      owners: "Nur Inhaber",
+      accessHelp: "Gilt nur für diese Quelle.",
+      intervalError: "Wähle, wie oft synchronisiert wird.",
       pause: "Synchronisierung pausieren",
       longLabel:
         "Workspace-Inhaber per E-Mail über fehlgeschlagene Synchronisierungen benachrichtigen",

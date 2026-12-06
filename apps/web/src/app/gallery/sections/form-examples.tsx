@@ -210,9 +210,11 @@ export function ChoiceStates() {
             description: t("everyoneDescription"),
           },
           { value: "admins", label: t("admins") },
+          { value: "owners", label: t("owners"), disabled: true },
         ]}
         value={access}
         onValueChange={setAccess}
+        help={t("accessHelp")}
       />
       <div className="flex min-w-0 flex-col gap-2">
         <Switch
@@ -235,9 +237,24 @@ export function ChoiceStates() {
             { value: "15m", label: t("every15") },
             { value: "hourly", label: t("hourly") },
             { value: "daily", label: t("daily") },
+            {
+              value: "realtime",
+              label: t("longIntervals.realtime"),
+              disabled: true,
+            },
           ]}
           value={interval}
           onValueChange={setSyncInterval}
+        />
+        <SegmentedControl
+          label={t("interval")}
+          options={[
+            { value: "15m", label: t("every15") },
+            { value: "hourly", label: t("hourly") },
+            { value: "daily", label: t("daily") },
+          ]}
+          defaultValue="hourly"
+          error={t("intervalError")}
         />
         <SegmentedControl
           label={`${t("interval")} (${s("disabled")})`}
@@ -258,6 +275,68 @@ export function ChoiceStates() {
           value="admins"
           onValueChange={() => {}}
           disabled
+        />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Read-only: every choice control and the Select, uncontrolled
+ * (defaultValue / defaultChecked), as a restricted role sees settings.
+ */
+export function ReadOnlyStates() {
+  const t = useText();
+  return (
+    <div className="grid min-w-0 gap-x-6 gap-y-5 compact:grid-cols-2">
+      <div className="flex min-w-0 flex-col gap-4">
+        <Field label={t("provider")}>
+          <Select
+            options={[
+              { value: "stripe", label: t("stripe") },
+              { value: "play", label: t("play") },
+            ]}
+            defaultValue="stripe"
+            name="provider"
+            readOnly
+          />
+        </Field>
+        <SegmentedControl
+          label={t("interval")}
+          options={[
+            { value: "15m", label: t("every15") },
+            { value: "hourly", label: t("hourly") },
+            { value: "daily", label: t("daily") },
+          ]}
+          defaultValue="hourly"
+          name="interval"
+          readOnly
+        />
+        <Switch
+          defaultChecked
+          name="alert"
+          label={t("alert")}
+          description={t("alertDescription")}
+          readOnly
+        />
+      </div>
+      <div className="flex min-w-0 flex-col">
+        <Checkbox
+          defaultChecked
+          name="archived"
+          label={t("archived")}
+          readOnly
+        />
+        <Checkbox name="weekly" label={t("weekly")} readOnly />
+        <RadioGroup
+          label={t("access")}
+          options={[
+            { value: "everyone", label: t("everyone") },
+            { value: "admins", label: t("admins") },
+          ]}
+          defaultValue="admins"
+          name="access"
+          readOnly
         />
       </div>
     </div>
@@ -345,7 +424,12 @@ export function TimeZoneSelect() {
     <div className="w-full max-w-80">
       <Field label={t("timeZone")} help={t("timeZoneHelp")}>
         <Select
-          options={TIME_ZONES.map((value) => ({ value, label: value }))}
+          options={TIME_ZONES.map((value) => ({
+            value,
+            label: value,
+            // One unavailable option, to show the state.
+            disabled: value === "Asia/Tokyo",
+          }))}
           value={zone}
           onValueChange={setZone}
         />

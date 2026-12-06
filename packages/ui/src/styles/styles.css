@@ -85,12 +85,13 @@
 
 /*
  * The focus ring of every interactive component, as
- * `focus-visible:focus-ring`: an outline in ink, so it shows on every
- * surface, survives forced colours and does not touch the box shadow
- * (rings) a control may use for its border.
+ * `focus-visible:focus-ring`: an outline in the accent (ink while no
+ * accent is chosen), so buttons, tabs and form controls ring alike. An
+ * outline shows on every surface, survives forced colours and does not
+ * touch the box shadow (rings) a control may use for its border.
  */
 @utility focus-ring {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -115,15 +116,6 @@
       inset 0 0 0 1.5px var(--bad),
       0 0 0 4px color-mix(in srgb, var(--bad) 18%, transparent);
   }
-}
-
-/*
- * The focus ring of the small form controls (Switch, Checkbox, radios,
- * segments): the same 2 px outline as focus-ring, in the accent.
- */
-@utility focus-ring-accent {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 /* The sweep of a loading placeholder (Skeleton): motion-safe only. */

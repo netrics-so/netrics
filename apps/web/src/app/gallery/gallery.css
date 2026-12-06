@@ -84,13 +84,3 @@
   outline: none;
   @apply field-focus;
 }
-
-/* The small form controls ring in the accent. */
-[data-gallery]
-  :is(
-    [data-slot="switch"],
-    [data-slot="checkbox"],
-    [data-slot="radio"]
-  )[data-force-focus] {
-  @apply focus-ring-accent;
-}

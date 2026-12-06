@@ -64,4 +64,24 @@ describe("Select", () => {
     expect(trigger).toContain('aria-describedby="interval-help"');
     expect(trigger).toContain('aria-invalid="true"');
   });
+
+  it("is read-only: legible, marked, no chevron to open", () => {
+    const html = renderToStaticMarkup(
+      <Select options={OPTIONS} value="daily" onValueChange={noop} readOnly />,
+    );
+    const trigger =
+      html.match(/<button[^>]*data-slot="select-trigger"[^>]*>/)?.[0] ?? "";
+    expect(trigger).toContain('aria-readonly="true"');
+    expect(trigger).toContain("data-readonly");
+    expect(trigger).not.toContain('disabled=""');
+    expect(html).toContain("in-data-readonly:hidden");
+  });
+
+  it("works uncontrolled in a form: the hidden input has name and value", () => {
+    const html = renderToStaticMarkup(
+      <Select options={OPTIONS} defaultValue="hourly" name="interval" />,
+    );
+    expect(html).toMatch(/<input[^>]*name="interval"[^>]*value="hourly"/);
+    expect(html).toMatch(/data-slot="select-value"[^>]*>Hourly</);
+  });
 });

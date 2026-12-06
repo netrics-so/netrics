@@ -49,4 +49,25 @@ describe("Switch", () => {
     );
     expect(control(html)).toContain('aria-disabled="true"');
   });
+
+  it("is read-only: marked, not disabled", () => {
+    const html = renderToStaticMarkup(
+      <Switch checked onCheckedChange={noop} label="x" readOnly />,
+    );
+    expect(control(html)).toContain('aria-readonly="true"');
+    expect(control(html)).not.toContain("aria-disabled");
+  });
+
+  it("works uncontrolled in a form: a named hidden checkbox", () => {
+    const on = renderToStaticMarkup(
+      <Switch defaultChecked name="alert" label="Alert me" />,
+    );
+    expect(control(on)).toContain('aria-checked="true"');
+    expect(on).toMatch(
+      /<input[^>]*type="checkbox"[^>]*name="alert"[^>]*checked=""/,
+    );
+    const off = renderToStaticMarkup(<Switch name="alert" label="Alert me" />);
+    expect(off).toMatch(/<input[^>]*name="alert"/);
+    expect(off).not.toMatch(/<input[^>]*checked=""/);
+  });
 });

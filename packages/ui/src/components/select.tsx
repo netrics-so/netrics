@@ -21,16 +21,33 @@ import { FIELD_BOX } from "./input";
  * labels wrap; many options scroll inside it.
  */
 
-export type SelectOption = { value: string; label: string };
+export type SelectOption = {
+  value: string;
+  label: string;
+  disabled?: boolean;
+};
 
-export type SelectProps = {
+type ValueProps =
+  | {
+      /** The chosen value (controlled); null shows the placeholder. */
+      value: string | null;
+      onValueChange: (value: string) => void;
+      defaultValue?: never;
+    }
+  | {
+      /** The initially chosen value (uncontrolled, e.g. in a server form). */
+      defaultValue?: string | null;
+      value?: never;
+      onValueChange?: (value: string) => void;
+    };
+
+export type SelectProps = ValueProps & {
   options: SelectOption[];
-  /** The chosen value; null shows the placeholder. */
-  value: string | null;
-  onValueChange: (value: string) => void;
   /** Shown while nothing is chosen. */
   placeholder?: string;
   disabled?: boolean;
+  /** Shows the value fully legible but cannot be changed (no chevron). */
+  readOnly?: boolean;
   /** For form submission (a hidden input carries the value). */
   name?: string;
   required?: boolean;
@@ -46,9 +63,11 @@ export type SelectProps = {
 export function Select({
   options,
   value,
+  defaultValue,
   onValueChange,
   placeholder,
   disabled,
+  readOnly,
   name,
   required,
   id,
@@ -61,10 +80,12 @@ export function Select({
     <SelectPrimitive.Root
       items={options}
       value={value}
+      defaultValue={defaultValue}
       onValueChange={(next) => {
-        if (next !== null) onValueChange(next);
+        if (next !== null) onValueChange?.(next);
       }}
       disabled={disabled}
+      readOnly={readOnly}
       name={name}
       required={required}
     >
@@ -78,6 +99,8 @@ export function Select({
           FIELD_BOX,
           "flex h-11 cursor-pointer items-center justify-between gap-2 pr-3 pl-3.5 text-left",
           "data-popup-open:field-focus data-disabled:cursor-not-allowed data-disabled:bg-subtle data-disabled:opacity-45",
+          // Read-only: the Input's read-only look, no chevron, no hover.
+          "data-readonly:cursor-default data-readonly:bg-subtle data-readonly:hover:shadow-[inset_0_0_0_1px_var(--line)]",
           className,
         )}
       >
@@ -86,7 +109,7 @@ export function Select({
           placeholder={placeholder}
           className="min-w-0 flex-1 truncate data-placeholder:text-ink-muted"
         />
-        <SelectPrimitive.Icon className="flex shrink-0 text-ink-muted transition-transform duration-fast ease-standard in-data-popup-open:rotate-180">
+        <SelectPrimitive.Icon className="flex shrink-0 in-data-readonly:hidden text-ink-muted transition-transform duration-fast ease-standard in-data-popup-open:rotate-180">
           <Icon name="chevron-down" size={16} />
         </SelectPrimitive.Icon>
       </SelectPrimitive.Trigger>
@@ -110,6 +133,7 @@ export function Select({
                 <SelectPrimitive.Item
                   key={option.value}
                   value={option.value}
+                  disabled={option.disabled}
                   data-slot="select-item"
                   className="flex min-h-10 cursor-pointer items-center gap-2 rounded-control px-3 py-2 text-base outline-none select-none phone:text-sm data-highlighted:bg-fill data-selected:font-[560] data-disabled:cursor-not-allowed data-disabled:opacity-45"
                 >
