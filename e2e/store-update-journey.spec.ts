@@ -81,7 +81,12 @@ test("a customer reviews and applies a store-template update", async ({
   const confirmIn = async (confirm: string) => {
     const question = page.getByRole("dialog");
     await expect(question).toBeVisible();
-    const text = (await question.locator("p").textContent()) ?? "";
+    // The question's text is its description (aria-describedby).
+    const text = await question.evaluate(
+      (element) =>
+        document.getElementById(element.getAttribute("aria-describedby") ?? "")
+          ?.textContent ?? "",
+    );
     await question.getByRole("button", { name: confirm, exact: true }).click();
     await expect(question).toBeHidden();
     return text;
