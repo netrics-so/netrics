@@ -77,12 +77,12 @@ Plan:
 | #1042 | Display and action components                     | #1041               |
 | #1043 | Form components                                   | #1042               |
 | #1044 | Layers and the confirmation dialog                | #1042               |
-| #1045 | Navigation config for the three areas             | #1040               |
+| #1045 | Navigation config for the three areas             | #1040, #1042        |
 | #1046 | The new shell                                     | #1042, #1045        |
 | #1047 | Workspace switcher, account menu and bell         | #1043, #1044, #1046 |
 | #1048 | Notifications in the search pill                  | #1046               |
 | #1049 | Command palette                                   | #1044, #1047, #1048 |
-| #1050 | Page frame                                        | #1042, #1046        |
+| #1050 | Page frame                                        | #1042, #1044, #1046 |
 | #1051 | Stage 1 close-out                                 | all above           |
 
 ## Security invariants

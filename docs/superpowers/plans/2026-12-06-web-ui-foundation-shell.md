@@ -24,7 +24,7 @@
 - New tests select by role, label or `data-testid`, never by CSS class.
 - Motion: one easing token and three duration tokens; everything respects `prefers-reduced-motion`.
 - The repo is public: no production details, no private repo content, no real names in fixtures.
-- Docker: use `docker run --rm` for the Playwright container; never prune volumes. Check `df -h /Volumes/Workspace` before pulling the Playwright image (about 2 GB) and stop if under 30 GB free.
+- Docker: use `docker run --rm` for the Playwright container; never prune volumes. Check free disk space on the volume the repository is on before pulling the Playwright image (about 2 GB) and stop if under 30 GB free.
 - Use the installed design skills when building anything visible (`impeccable`, `frontend-design:frontend-design`, `ui-ux-pro-max:ui-ux-pro-max`, the `shadcn` MCP for registry items, the `gsap`/Motion guidance for animation), with the mockup as the brief. A component is not done until it has been looked at in a real browser in both themes at 375 and 1280 px.
 
 ## Review Focus
