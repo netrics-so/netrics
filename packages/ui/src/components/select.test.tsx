@@ -77,6 +77,21 @@ describe("Select", () => {
     expect(html).toContain("in-data-readonly:hidden");
   });
 
+  it("looks editable unless read-only: a button always matches :read-only", () => {
+    // The trigger is a <button>, which CSS treats as :read-only whatever
+    // its state; only data-readonly (Base UI's readOnly) may give it the
+    // read-only ground.
+    const html = renderToStaticMarkup(
+      <Select options={OPTIONS} value="daily" onValueChange={noop} />,
+    );
+    const trigger =
+      html.match(/<button[^>]*data-slot="select-trigger"[^>]*>/)?.[0] ?? "";
+    const classes = /class="([^"]*)"/.exec(trigger)?.[1]?.split(/\s+/) ?? [];
+    expect(classes.length).toBeGreaterThan(0);
+    expect(classes.filter((c) => /^read-only:/.test(c))).toEqual([]);
+    expect(classes).toContain("data-readonly:bg-subtle");
+  });
+
   it("works uncontrolled in a form: the hidden input has name and value", () => {
     const html = renderToStaticMarkup(
       <Select options={OPTIONS} defaultValue="hourly" name="interval" />,

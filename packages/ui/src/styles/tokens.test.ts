@@ -31,6 +31,9 @@ const COLOR_TOKENS = [
   "--bad-tint",
 ] as const;
 
+/** Layer tokens that differ per theme: the scrim and the floating shadows. */
+const LAYER_TOKENS = ["--scrim", "--shadow-layer", "--shadow-menu"] as const;
+
 /** Tokens that are the same in both themes: defined once, in the light block, which applies in both. */
 const SHARED_TOKENS = [
   "--font-sans",
@@ -42,6 +45,8 @@ const SHARED_TOKENS = [
   "--dur-fast",
   "--dur-base",
   "--dur-slow",
+  "--z-layer",
+  "--z-popup",
 ] as const;
 
 interface Rule {
@@ -168,7 +173,7 @@ describe("tokens.css", () => {
   });
 
   it("defines every token for light and for dark", () => {
-    for (const token of COLOR_TOKENS) {
+    for (const token of [...COLOR_TOKENS, ...LAYER_TOKENS]) {
       expect(light.has(token), `${token} in the light block`).toBe(true);
       expect(dark.has(token), `${token} in dark`).toBe(true);
     }
@@ -192,6 +197,22 @@ describe("tokens.css", () => {
     expect(dark.get("--accent")).toBe("var(--ink)");
     expect(light.get("--on-accent")).toBe("var(--on-ink)");
     expect(dark.get("--on-accent")).toBe("var(--on-ink)");
+  });
+
+  it("stacks popups over layers over the page", () => {
+    const layer = Number(light.get("--z-layer"));
+    const popup = Number(light.get("--z-popup"));
+    expect(layer).toBeGreaterThan(0);
+    expect(popup).toBeGreaterThan(layer);
+  });
+
+  it("has a scrim and floating shadows per theme", () => {
+    // Dark needs a stronger shadow and a hairline: a dark surface on a dark
+    // page has no edge otherwise.
+    expect(dark.get("--shadow-layer")).toContain("var(--line)");
+    expect(dark.get("--shadow-menu")).toContain("var(--line)");
+    expect(light.get("--scrim")).toMatch(/^rgb\(/);
+    expect(dark.get("--scrim")).toMatch(/^rgb\(/);
   });
 
   it("system theme mirrors dark inside the media query", () => {

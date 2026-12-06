@@ -1,8 +1,10 @@
 "use client";
 
 import { Select as SelectPrimitive } from "@base-ui/react/select";
+import { useState } from "react";
 
 import { cn } from "#lib/cn";
+import { useLayer } from "#lib/layer-stack";
 
 import { Icon } from "./icon";
 import { FIELD_BOX } from "./input";
@@ -76,8 +78,16 @@ export function Select({
   "aria-label": ariaLabel,
   className,
 }: SelectProps) {
+  // In the layer stack while open: a press outside that closes the popup
+  // does not also close the flyout or modal it sits in (lib/layer-stack).
+  const [open, setOpen] = useState(false);
+  const ignores = useLayer(open);
   return (
     <SelectPrimitive.Root
+      onOpenChange={(next, details) => {
+        if (!next && ignores(details)) return;
+        setOpen(next);
+      }}
       items={options}
       value={value}
       defaultValue={defaultValue}

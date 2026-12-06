@@ -28,7 +28,7 @@ describe("styles.css", () => {
 
   it("maps every colour token to a colour utility", () => {
     const colors = themedTokens.filter(
-      (token) => !/^--(font-|radius-|dur-|ease$)/.test(token),
+      (token) => !/^--(font-|radius-|dur-|ease$|shadow-|z-)/.test(token),
     );
     expect(colors.length).toBeGreaterThan(15);
     for (const token of colors)
@@ -39,6 +39,11 @@ describe("styles.css", () => {
     for (const radius of ["small", "control", "card", "layer"])
       expect(styles).toContain(`--radius-${radius}: var(--radius-${radius});`);
     expect(styles).toContain("--font-sans: var(--font-sans);");
+  });
+
+  it("maps the layer shadows", () => {
+    for (const shadow of ["layer", "menu"])
+      expect(styles).toContain(`--shadow-${shadow}: var(--shadow-${shadow});`);
   });
 
   it("has exactly the breakpoints of BREAKPOINTS", () => {

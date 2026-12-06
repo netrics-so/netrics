@@ -1,5 +1,9 @@
 "use client";
-import { useEffect, useId, useRef, useState } from "react";
+import { Button } from "@netrics/ui/components/button";
+import { Field } from "@netrics/ui/components/field";
+import { Input } from "@netrics/ui/components/input";
+import { Modal } from "@netrics/ui/components/modal";
+import { useEffect, useRef, useState } from "react";
 
 /** What a confirmation asks: a title, the question, and its two answers. */
 export interface Question {
@@ -37,9 +41,12 @@ export function typedNameMatches(typed: string, expected: string): boolean {
  */
 export function useConfirmation() {
   const [slot] = useState(answerSlot);
+  // An answered question stays rendered, closed, so the dialog can animate
+  // out; the next question replaces it (its own token is its key).
   const [shown, setShown] = useState<{
     question: Question;
     token: number;
+    open: boolean;
   } | null>(null);
   // Gone with a question open (another slide, another widget): it is
   // answered "no", so whoever waits for it goes on (#1022).
@@ -47,17 +54,20 @@ export function useConfirmation() {
   const ask = (question: Question) =>
     new Promise<boolean>((resolve) => {
       const token = slot.open(resolve);
-      setShown({ question, token });
+      setShown({ question, token, open: true });
     });
   // A dialog answers only its own question: a click on one still shown
   // after another was asked neither answers nor closes the newer (#1022).
   const answer = (token: number, confirmed: boolean) => {
     if (!slot.answer(token, confirmed)) return;
-    setShown((current) => (current?.token === token ? null : current));
+    setShown((current) =>
+      current?.token === token ? { ...current, open: false } : current,
+    );
   };
   const dialog = shown ? (
-    <ConfirmDialog
+    <ConfirmModal
       key={shown.token}
+      open={shown.open}
       question={shown.question}
       onConfirm={() => answer(shown.token, true)}
       onCancel={() => answer(shown.token, false)}
@@ -101,24 +111,14 @@ export function answerSlot() {
 }
 
 /**
- * Keeps a keyboard or clipboard event inside the dialog. A modal dialog
- * makes the page behind it inert for the pointer and the focus, but its
- * own events still bubble: without this, a page's shortcuts (the Studio's
- * Ctrl/Cmd+S, undo, widget paste) would act behind an open question. The
- * dialog's own handlers have run by then, and Escape, Enter and Tab are
- * the browser's doing, not a listener's.
- */
-function contain(event: { stopPropagation(): void; nativeEvent: Event }) {
-  event.stopPropagation();
-  // React listens on the root; listeners added there after it, too.
-  event.nativeEvent.stopImmediatePropagation();
-}
-
-/**
- * A modal question with confirm and cancel, like the publish dialog. The
- * browser's modal dialog keeps the focus inside and answers Escape with
- * cancel; the focus returns to where it was when the dialog goes. While it
- * is open, the page's keyboard shortcuts rest.
+ * A modal question with confirm and cancel, on the Modal of @netrics/ui
+ * (ADR 0033). The Modal keeps the focus inside, answers Escape and a
+ * press outside with cancel, returns the focus to where it was, and keeps
+ * its keys from the page's shortcuts (the Studio's Ctrl/Cmd+S, undo and
+ * widget paste rest while it is open). A destructive question is an alert
+ * dialog that starts on Cancel, so Enter or Space right after it opens
+ * never confirms; with a name to type it starts in the name field, and
+ * confirm stays disabled until the name matches.
  */
 export function ConfirmDialog({
   question,
@@ -129,10 +129,27 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const titleId = useId(),
-    textId = useId(),
-    inputId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
+  return (
+    <ConfirmModal
+      open
+      question={question}
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    />
+  );
+}
+
+function ConfirmModal({
+  open,
+  question,
+  onConfirm,
+  onCancel,
+}: {
+  open: boolean;
+  question: Question;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const confirm = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -140,46 +157,38 @@ export function ConfirmDialog({
   const { destructive, typeToConfirm } = question;
   const allowed =
     !typeToConfirm || typedNameMatches(typed, typeToConfirm.expected);
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    const opener =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    if (!element.open) element.showModal();
-    // Where the focus starts: the name field, else cancel for a destructive
-    // answer, else confirm.
-    (input.current ?? (destructive ? cancel : confirm).current)?.focus();
-    return () => {
-      if (element.open) element.close();
-      if (opener?.isConnected) opener.focus();
-    };
-    // Once, when the dialog opens.
-  }, []);
   return (
-    <dialog
-      ref={dialog}
-      className="studio-dialog confirm-dialog"
-      aria-labelledby={titleId}
-      aria-describedby={question.text ? textId : undefined}
-      onKeyDown={contain}
-      onKeyUp={contain}
-      onCopy={contain}
-      onCut={contain}
-      onPaste={contain}
-      onCancel={(event) => {
-        event.preventDefault();
-        onCancel();
+    <Modal
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onCancel();
       }}
+      title={question.title}
+      description={question.text}
+      tone={destructive ? "danger" : "default"}
+      icon={destructive ? "warning" : undefined}
+      // Where the focus starts: the name field, else cancel for a
+      // destructive answer, else confirm.
+      initialFocus={typeToConfirm ? input : destructive ? cancel : confirm}
+      footer={
+        <>
+          <Button ref={cancel} variant="secondary" onClick={onCancel}>
+            {question.cancel}
+          </Button>
+          <Button
+            ref={confirm}
+            variant={destructive ? "danger" : "primary"}
+            disabled={!allowed}
+            onClick={onConfirm}
+          >
+            {question.confirm}
+          </Button>
+        </>
+      }
     >
-      <h2 id={titleId}>{question.title}</h2>
-      {question.text ? <p id={textId}>{question.text}</p> : null}
       {typeToConfirm ? (
-        <div className="field">
-          <label htmlFor={inputId}>{typeToConfirm.label}</label>
-          <input
-            id={inputId}
+        <Field label={typeToConfirm.label}>
+          <Input
             ref={input}
             type="text"
             value={typed}
@@ -194,22 +203,8 @@ export function ConfirmDialog({
               if (allowed) onConfirm();
             }}
           />
-        </div>
+        </Field>
       ) : null}
-      <div className="actions">
-        <button
-          ref={confirm}
-          type="button"
-          className={destructive ? "danger" : "primary"}
-          disabled={!allowed}
-          onClick={onConfirm}
-        >
-          {question.confirm}
-        </button>
-        <button ref={cancel} type="button" onClick={onCancel}>
-          {question.cancel}
-        </button>
-      </div>
-    </dialog>
+    </Modal>
   );
 }

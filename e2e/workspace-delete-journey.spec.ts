@@ -41,8 +41,12 @@ test("an owner deletes a workspace by typing its name", async ({
   await expect(
     page.getByRole("heading", { name: text.title, ...exact }),
   ).toBeVisible();
-  const open = page.getByRole("button", { name: text.button, ...exact });
-  const question = page.getByRole("dialog", {
+  // The page's button, also while the dialog makes the page aria-hidden
+  // (Base UI's modal), and not the dialog's own.
+  const open = page
+    .getByRole("button", { name: text.button, ...exact, includeHidden: true })
+    .and(page.locator(':not([data-slot="modal"] *)'));
+  const question = page.getByRole("alertdialog", {
     name: fill(text.confirmTitle, { workspace: name }),
   });
   const field = question.getByLabel(
@@ -107,12 +111,15 @@ test("an owner deletes a workspace by typing its name", async ({
   // controls, then back into it.)
   for (let step = 0; step < 6; step += 1) {
     await page.keyboard.press("Tab");
-    expect(
-      await question.evaluate((dialog) => {
-        const active = document.activeElement;
-        return dialog.contains(active) || active === document.body;
-      }),
-    ).toBe(true);
+    // Base UI's focus guards hold the focus for a frame when Tab wraps.
+    await expect
+      .poll(() =>
+        question.evaluate((dialog) => {
+          const active = document.activeElement;
+          return dialog.contains(active) || active === document.body;
+        }),
+      )
+      .toBe(true);
   }
   await expect(open).not.toBeFocused();
 

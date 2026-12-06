@@ -39,6 +39,7 @@
     "@playwright/test": "1.65.1",
     "@types/node": "26.6.6",
     "eslint": "10.15.0",
+    "jsdom": "31.0.1",
     "postgres": "4.1.1",
     "prettier": "3.10.1",
     "typescript": "6.0.3",

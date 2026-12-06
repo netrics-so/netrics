@@ -1,12 +1,15 @@
-import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { act } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { mountI18n } from "@/lib/i18n/test-render";
 import { pendingEdits } from "@/lib/studio-pending";
 
 import {
   ConfirmDialog,
   answerSlot,
   typedNameMatches,
+  useConfirmation,
   type Question,
 } from "./confirm-dialog";
 
@@ -16,61 +19,190 @@ const question: Question = {
   cancel: "Cancel",
 };
 
-function render(value: Question) {
-  return renderToStaticMarkup(
-    <ConfirmDialog question={value} onConfirm={() => {}} onCancel={() => {}} />,
+let mounted: { unmount(): Promise<void> }[] = [];
+afterEach(async () => {
+  for (const m of mounted) await m.unmount();
+  mounted = [];
+  document.body.innerHTML = "";
+});
+
+async function render(
+  value: Question,
+  handlers: { onConfirm?: () => void; onCancel?: () => void } = {},
+) {
+  mounted.push(
+    await mountI18n(
+      <ConfirmDialog
+        question={value}
+        onConfirm={handlers.onConfirm ?? (() => {})}
+        onCancel={handlers.onCancel ?? (() => {})}
+      />,
+    ),
   );
+  // The dialog renders in a portal: the open one in the document.
+  return document.querySelector<HTMLElement>('[data-slot="modal"]')!;
 }
 
-// The app's own confirmation (#798), in place of window.confirm.
+const button = (dialog: HTMLElement, name: string) =>
+  [...dialog.querySelectorAll("button")].find((b) => b.textContent === name)!;
+
+// The app's own confirmation (#798), in place of window.confirm, on the
+// Modal of @netrics/ui (ADR 0033).
 describe("ConfirmDialog", () => {
-  it("is a dialog named by its title, with both answers", () => {
-    const html = render(question);
-    const titleId = /<h2 id="([^"]+)">Delete dashboard “Sales”\?<\/h2>/.exec(
-      html,
-    )?.[1];
-    expect(titleId).toBeTruthy();
-    expect(html).toMatch(
-      new RegExp(`^<dialog[^>]*aria-labelledby="${titleId}"`),
+  it("is a dialog named by its title, with both answers", async () => {
+    const dialog = await render(question);
+    expect(dialog.getAttribute("role")).toBe("dialog");
+    const title = document.getElementById(
+      dialog.getAttribute("aria-labelledby")!,
     );
-    expect(html).not.toContain("aria-describedby");
-    expect(html).toContain('<button type="button" class="primary">Delete');
-    expect(html).toContain('<button type="button">Cancel</button>');
+    expect(title?.tagName).toBe("H2");
+    expect(title?.textContent).toBe("Delete dashboard “Sales”?");
+    expect(dialog.hasAttribute("aria-describedby")).toBe(false);
+    expect(button(dialog, "Delete").dataset.variant).toBe("primary");
+    expect(button(dialog, "Cancel").dataset.variant).toBe("secondary");
     // No form of its own: it may be rendered inside one.
-    expect(html).not.toContain("<form");
+    expect(dialog.querySelector("form")).toBeNull();
   });
 
-  it("describes itself with the text when there is one", () => {
-    const html = render({ ...question, text: "Its slides go with it." });
-    const textId = /<p id="([^"]+)">Its slides go with it\.<\/p>/.exec(
-      html,
-    )?.[1];
-    expect(textId).toBeTruthy();
-    expect(html).toContain(`aria-describedby="${textId}"`);
+  it("describes itself with the text when there is one", async () => {
+    const dialog = await render({
+      ...question,
+      text: "Its slides go with it.",
+    });
+    expect(
+      document.getElementById(dialog.getAttribute("aria-describedby")!)
+        ?.textContent,
+    ).toBe("Its slides go with it.");
   });
 
-  it("marks a destructive answer as dangerous, not as the primary action", () => {
-    const html = render({ ...question, destructive: true });
-    expect(html).toContain('<button type="button" class="danger">Delete');
-    expect(html).not.toContain('class="primary"');
+  it("marks a destructive answer as dangerous, not as the primary action", async () => {
+    const dialog = await render({ ...question, destructive: true });
+    expect(dialog.getAttribute("role")).toBe("alertdialog");
+    expect(button(dialog, "Delete").dataset.variant).toBe("danger");
+    expect(dialog.querySelector('[data-variant="primary"]')).toBeNull();
   });
 
-  it("keeps confirm disabled until the name is typed", () => {
-    const html = render({
+  it("keeps confirm disabled until the name is typed", async () => {
+    const dialog = await render({
       ...question,
       destructive: true,
       typeToConfirm: { expected: "Acme", label: "Type “Acme” to confirm" },
     });
-    const inputId = /<label for="([^"]+)">Type “Acme” to confirm<\/label>/.exec(
-      html,
-    )?.[1];
-    expect(inputId).toBeTruthy();
-    expect(html).toContain(`<input id="${inputId}" type="text"`);
-    expect(html).toMatch(
-      /<button type="button" class="danger" disabled="">Delete<\/button>/,
-    );
+    const label = [...dialog.querySelectorAll("label")].find(
+      (l) => l.textContent === "Type “Acme” to confirm",
+    )!;
+    const input = dialog.querySelector("input")!;
+    expect(label.htmlFor).toBe(input.id);
+    expect(input.type).toBe("text");
+    expect(button(dialog, "Delete").disabled).toBe(true);
     // Cancel stays available.
-    expect(html).toContain('<button type="button">Cancel</button>');
+    expect(button(dialog, "Cancel").disabled).toBe(false);
+  });
+
+  it("starts in the name field, else on cancel when destructive, else on confirm", async () => {
+    let dialog = await render({
+      ...question,
+      destructive: true,
+      typeToConfirm: { expected: "Acme", label: "Name" },
+    });
+    expect(document.activeElement).toBe(dialog.querySelector("input"));
+    await mounted.pop()!.unmount();
+    dialog = await render({ ...question, destructive: true });
+    expect(document.activeElement).toBe(button(dialog, "Cancel"));
+    await mounted.pop()!.unmount();
+    dialog = await render(question);
+    expect(document.activeElement).toBe(button(dialog, "Delete"));
+  });
+
+  it("confirms with Enter in the name field only once the name matches", async () => {
+    const onConfirm = vi.fn();
+    const dialog = await render(
+      {
+        ...question,
+        destructive: true,
+        typeToConfirm: { expected: "Acme", label: "Name" },
+      },
+      { onConfirm },
+    );
+    const input = dialog.querySelector("input")!;
+    const enter = () =>
+      act(async () => {
+        input.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+        );
+      });
+    await enter();
+    expect(onConfirm).not.toHaveBeenCalled();
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!;
+      set.call(input, "Acme");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(button(dialog, "Delete").disabled).toBe(false);
+    await enter();
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers cancel on Escape", async () => {
+    const onCancel = vi.fn();
+    await render({ ...question, destructive: true }, { onCancel });
+    await act(async () => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the page's shortcuts from acting behind it", async () => {
+    const shortcut = vi.fn();
+    window.addEventListener("keydown", shortcut);
+    window.addEventListener("paste", shortcut);
+    try {
+      const dialog = await render({ ...question, destructive: true });
+      const cancel = button(dialog, "Cancel");
+      const save = new KeyboardEvent("keydown", {
+        key: "s",
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      cancel.dispatchEvent(save);
+      cancel.dispatchEvent(new Event("paste", { bubbles: true }));
+      expect(shortcut).not.toHaveBeenCalled();
+      // Only stopped: the browser's own handling is untouched.
+      expect(save.defaultPrevented).toBe(false);
+    } finally {
+      window.removeEventListener("keydown", shortcut);
+      window.removeEventListener("paste", shortcut);
+    }
+  });
+});
+
+describe("useConfirmation", () => {
+  it("settles with the answer and closes the dialog", async () => {
+    let ask: ((q: Question) => Promise<boolean>) | null = null;
+    function Asker() {
+      const confirmation = useConfirmation();
+      ask = confirmation.ask;
+      return <>{confirmation.dialog}</>;
+    }
+    mounted.push(await mountI18n(<Asker />));
+    let answer: Promise<boolean> | null = null;
+    await act(async () => {
+      answer = ask!({ ...question, destructive: true });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const dialog = document.querySelector<HTMLElement>('[data-slot="modal"]')!;
+    await act(async () => button(dialog, "Delete").click());
+    expect(await answer!).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(document.querySelector('[data-slot="modal"]')).toBeNull();
   });
 });
 

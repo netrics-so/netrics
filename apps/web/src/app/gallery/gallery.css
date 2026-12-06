@@ -14,11 +14,18 @@
  * unlayered rule falls back to the cascade layers, i.e. preflight and the
  * component's utilities. The selectors outrank globals.css's own.
  */
-[data-gallery] :is(button, a),
-[data-gallery] :is(button, a):hover:not(:disabled),
-[data-gallery] :is(button, a):focus-visible,
-[data-gallery] button:disabled,
-[data-gallery] button[aria-disabled="true"] {
+/*
+ * Layers (flyout, modal, menu, popover) render in a portal at the end of
+ * <body>, outside [data-gallery]: [data-layer] on their portals gets the
+ * same resets here (Task 6). On other pages there is no Tailwind until
+ * Task 8, so nothing would fall back to; their confirmation is unstyled
+ * until then.
+ */
+:is([data-gallery], [data-layer]) :is(button, a),
+:is([data-gallery], [data-layer]) :is(button, a):hover:not(:disabled),
+:is([data-gallery], [data-layer]) :is(button, a):focus-visible,
+:is([data-gallery], [data-layer]) button:disabled,
+:is([data-gallery], [data-layer]) button[aria-disabled="true"] {
   font: revert-layer;
   font-weight: revert-layer;
   border: revert-layer;
@@ -41,6 +48,9 @@
  * own utilities, so inside the gallery these fall back to the layers too.
  * Base UI's hidden inputs keep their inline styles, which win anyway.
  */
+[data-layer] :is(input, select, textarea),
+[data-layer] :is(input, select, textarea):focus,
+[data-layer] :is(input, textarea)[aria-invalid="true"],
 [data-gallery] :is(input, select, textarea),
 [data-gallery] :is(input, select, textarea):focus,
 [data-gallery] :is(input, textarea)[aria-invalid="true"] {
@@ -56,8 +66,19 @@
   accent-color: revert-layer;
 }
 
+[data-layer] :is(input, textarea)::placeholder,
 [data-gallery] :is(input, textarea)::placeholder {
   color: revert-layer;
+}
+
+/*
+ * TEMPORARY as well (Task 8): globals.css sizes bare h2 elements; the
+ * titles of flyouts and modals are h2s in a portal.
+ */
+[data-layer] h2 {
+  font-size: revert-layer;
+  font-weight: revert-layer;
+  margin: revert-layer;
 }
 
 /*

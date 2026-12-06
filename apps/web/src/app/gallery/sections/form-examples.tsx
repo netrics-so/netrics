@@ -25,9 +25,25 @@ function useText() {
   return useT("gallery.form");
 }
 
-/** The create-source flyout's form (mockup), empty or filled in. */
-export function SourceForm({ filled }: { filled: boolean }) {
+/**
+ * The create-source flyout's form (mockup), empty or filled in.
+ * `onChange` hears every edit (the layers section's flyout uses it to know
+ * it has unsaved changes).
+ */
+export function SourceForm({
+  filled,
+  onChange,
+}: {
+  filled: boolean;
+  onChange?: () => void;
+}) {
   const t = useText();
+  const edit =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      set(value);
+      onChange?.();
+    };
   const [provider, setProvider] = useState<string | null>(
     filled ? "stripe" : null,
   );
@@ -51,14 +67,14 @@ export function SourceForm({ filled }: { filled: boolean }) {
             { value: "play", label: t("play") },
           ]}
           value={provider}
-          onValueChange={setProvider}
+          onValueChange={edit(setProvider)}
           placeholder={t("providerPlaceholder")}
         />
       </Field>
       <Field label={t("name")}>
         <Input
           value={name}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => edit(setName)(event.target.value)}
           placeholder={t("namePlaceholder")}
           autoComplete="off"
         />
@@ -75,14 +91,14 @@ export function SourceForm({ filled }: { filled: boolean }) {
             { value: "web", label: t("website") },
           ]}
           value={project}
-          onValueChange={setProject}
+          onValueChange={edit(setProject)}
           placeholder={t("allProjects")}
         />
       </Field>
       <Field label={t("note")} optionalLabel={t("optional")}>
         <Textarea
           value={note}
-          onChange={(event) => setNote(event.target.value)}
+          onChange={(event) => edit(setNote)(event.target.value)}
           placeholder={t("notePlaceholder")}
           rows={2}
         />
@@ -95,11 +111,11 @@ export function SourceForm({ filled }: { filled: boolean }) {
           { value: "daily", label: t("daily") },
         ]}
         value={interval}
-        onValueChange={setSyncInterval}
+        onValueChange={edit(setSyncInterval)}
       />
       <Switch
         checked={alert}
-        onCheckedChange={setAlert}
+        onCheckedChange={edit(setAlert)}
         label={t("alert")}
         description={t("alertDescription")}
       />
