@@ -101,7 +101,7 @@ function mix(a: string, p: number, b: string): string {
     .join("")}`;
 }
 
-describe("the auth failed surface (globals.css, #311)", () => {
+describe("the auth failed surface (tv.css, #311)", () => {
   // As the CSS derives it: the danger hue leans `down` towards red; the
   // surface takes 6 % of it (flat themes: plain), 4 % at the bottom.
   it.each(Object.entries(BUILTIN_THEMES))(

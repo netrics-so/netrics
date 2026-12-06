@@ -164,7 +164,7 @@ describe("latest items widget view (#810)", () => {
 
   it("does not animate under prefers-reduced-motion", () => {
     const css = readFileSync(
-      new URL("../../app/globals.css", import.meta.url),
+      new URL("../../app/tv.css", import.meta.url),
       "utf8",
     );
     expect(css).toMatch(
