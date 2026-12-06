@@ -8,7 +8,7 @@ import { shellDe } from "../apps/web/src/messages/shell/de.ts";
 import { shellEn } from "../apps/web/src/messages/shell/en.ts";
 
 /**
- * The active project (#641): picking one in the sidebar refreshes the
+ * The active project (#641): picking one in the menu refreshes the
  * page's lists at once, and archiving it ends it as the active project;
  * un-archiving leaves the user on "All projects".
  */
@@ -65,9 +65,9 @@ test("switching projects refreshes the page; un-archiving does not switch back",
   await models.click();
   await expect(page.getByText("Unassigned", { exact: true })).toBeVisible();
 
-  // 1. Picking the project in the sidebar narrows the lists, no reload.
+  // 1. Picking the project in the menu narrows the lists, no reload.
   const switcher = page
-    .locator("#shell-sidebar")
+    .getByTestId("project-switcher")
     .getByLabel(shell.projectSwitcher, { exact: true });
   let reloads = 0;
   page.on("load", () => (reloads += 1));
@@ -98,7 +98,7 @@ test("switching projects refreshes the page; un-archiving does not switch back",
   const other = await page.context().newPage();
   await other.goto(`/workspaces/${workspaceId}/data`);
   await other
-    .locator("#shell-sidebar")
+    .getByTestId("project-switcher")
     .getByLabel(shell.projectSwitcher, { exact: true })
     .selectOption({ label: "Marketing" });
   await expect(

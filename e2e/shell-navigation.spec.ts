@@ -117,12 +117,16 @@ test("the menu toggles by the logo, the edge and Cmd/Ctrl+B, and a reload keeps 
   // Minimized: the label is a tooltip, the link keeps its name.
   const dashboards = page.getByTestId("nav-dashboards");
   await expect(dashboards).toHaveAccessibleName(t.items.dashboards);
-  await dashboards.hover();
-  await expect(
-    page.locator('[data-slot="tooltip-content"]', {
-      hasText: t.items.dashboards,
-    }),
-  ).toBeVisible();
+  // The tooltip opens on a hover that starts after the item rendered
+  // minimized (the item is wrapped in it then): move in from outside.
+  const tooltip = page.locator('[data-slot="tooltip-content"]', {
+    hasText: t.items.dashboards,
+  });
+  await expect(async () => {
+    await page.mouse.move(640, 400);
+    await dashboards.hover();
+    await expect(tooltip).toBeVisible({ timeout: 2_000 });
+  }).toPass();
 
   // The server renders the stored state: no flash of the full menu.
   const response = await page.request.get(`/workspaces/${workspaceId}`);

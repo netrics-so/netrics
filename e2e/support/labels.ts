@@ -26,7 +26,7 @@ export function fill(
   );
 }
 
-/** The project UI's text in `locale` (#640): settings, sidebar, dashboards. */
+/** The project UI's text in `locale` (#640): settings, the menu, dashboards. */
 export function projectLabels(locale: Locale) {
   const de = locale === "de";
   return {

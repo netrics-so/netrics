@@ -82,7 +82,10 @@ export function ProjectSwitcher({
   }
 
   return (
-    <div className="flex flex-col gap-1.5 px-2 pt-2 pb-1">
+    <div
+      data-testid="project-switcher"
+      className="flex flex-col gap-1.5 px-2 pt-2 pb-1"
+    >
       <div className="flex items-baseline justify-between gap-2">
         <label
           htmlFor={id}

@@ -8,7 +8,7 @@ import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 
 /**
  * Projects are managed from an obvious place, and moving an item into one
- * says so (#640): Settings and the sidebar's project switcher lead to the
+ * says so (#640): Settings and the menu's project switcher lead to the
  * projects page; the Dashboards page counts archived projects and says
  * what they hide; the project select of a data item shows "Saved to …".
  */
@@ -88,10 +88,11 @@ test("projects are easy to find and assignments confirm", async ({
   ).toBeVisible();
   await expect(rename).toBeVisible();
 
-  // 2. The sidebar's switcher links back to it.
-  const sidebar = page.locator("#shell-sidebar");
+  // 2. The menu's switcher links back to it.
   await expect(
-    sidebar.getByRole("link", { name: t.shell.manageProjects }),
+    page
+      .getByTestId("project-switcher")
+      .getByRole("link", { name: t.shell.manageProjects }),
   ).toHaveAttribute("href", `/workspaces/${workspaceId}/settings/projects`);
 
   // 3. Assigning the model to the project says where it was saved.
@@ -122,7 +123,9 @@ test("projects are easy to find and assignments confirm", async ({
   await page.goto(`/workspaces/${workspaceId}/settings/projects`);
   // Archive the active project: the confirmation stays while the page
   // refreshes onto "All projects".
-  const switcher = sidebar.getByLabel(t.shell.projectSwitcher, exact);
+  const switcher = page
+    .getByTestId("project-switcher")
+    .getByLabel(t.shell.projectSwitcher, exact);
   await switcher.selectOption({ label: "Marketing" });
   await expect(switcher).toHaveValue(projectId);
   await page
