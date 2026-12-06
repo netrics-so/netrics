@@ -103,6 +103,60 @@ jobs:
           path: playwright-report/
           retention-days: 14
 
+  # Visual checks (ADR 0033): screenshots of the component gallery and the
+  # dashboard surfaces against the baselines in e2e/visual/__screenshots__,
+  # plus axe. scripts/visual.sh runs the browsers in the pinned Playwright
+  # image (the installed version), the servers here, as on a laptop.
+  visual:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: netrics
+          POSTGRES_PASSWORD: netrics
+          POSTGRES_DB: netrics
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U netrics -d netrics"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    # As e2e, without BETTER_AUTH_URL and WEB_ORIGIN: scripts/visual.sh
+    # moves the servers to their own ports and points them at each other.
+    env:
+      DATABASE_URL: postgres://netrics_app:netrics_app@localhost:5432/netrics
+      DATABASE_MIGRATION_URL: postgres://netrics:netrics@localhost:5432/netrics
+      DATABASE_SCHEDULER_URL: postgres://netrics_scheduler:netrics_scheduler@localhost:5432/netrics
+      BETTER_AUTH_SECRET: netrics-dev-only-insecure-secret-000000
+      NETRICS_EXCHANGE_RATES: "off"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm db:migrate
+      - run: pnpm visual
+      - name: Visual report and diffs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-report
+          path: |
+            playwright-report/visual/
+            test-results/visual/
+          retention-days: 14
+
   # One source, same commit (ADR 0013): the web build must not depend on its
   # environment. Builds apps/web twice from a clean .next, with only the
   # build identity and with sample NETRICS_* configuration, and fails if the

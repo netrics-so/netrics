@@ -17,6 +17,8 @@
     "typecheck": "tsc -b && pnpm --filter @netrics/web typecheck && tsc -p apps/netrics-tv/scripts && tsc -p scripts/scale && tsc -p scripts/release && tsc -p e2e",
     "test": "vitest run",
     "e2e": "playwright test",
+    "visual": "scripts/visual.sh",
+    "visual:update": "scripts/visual.sh --update-snapshots=changed",
     "db:up": "docker compose up -d --wait postgres",
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter '@netrics/server^...' build && pnpm --filter @netrics/server migrate",
@@ -32,6 +34,7 @@
     "fixtures:tv": "UPDATE_TV_FIXTURES=1 vitest run apps/server/src/rows-widget.test.ts -t \"netrics TV fixture\""
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.1",
     "@types/node": "26.6.6",

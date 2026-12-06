@@ -1,0 +1,8 @@
+/*
+ * Applied to every visual snapshot (variants.ts snap): elements marked
+ * data-visual-hide, such as the gallery's look switcher, are a tool, not
+ * part of the page under test.
+ */
+[data-visual-hide] {
+  visibility: hidden !important;
+}

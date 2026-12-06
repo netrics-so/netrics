@@ -32,6 +32,9 @@ export default defineConfig({
   testDir: "e2e",
   // vitest's include never matches e2e/, and these never run under vitest.
   testMatch: "**/*.spec.ts",
+  // The visual checks have their own config and container
+  // (playwright.visual.config.ts, `pnpm visual`).
+  testIgnore: "visual/**",
   // Journeys run in parallel, each in its own workspace. On a database this
   // small their serializable data transactions still conflict now and then
   // (shared index pages, sequential scans); the API retries those with

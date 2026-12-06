@@ -1,0 +1,83 @@
+import { defineConfig, devices } from "@playwright/test";
+
+import e2e from "./playwright.config.ts";
+import { ORIGIN } from "./e2e/support/origin.ts";
+
+/**
+ * Visual checks (ADR 0033, spec "Testing"): screenshots compared with
+ * baselines in e2e/visual/__screenshots__, plus axe and overflow checks.
+ * Run them with `pnpm visual` (scripts/visual.sh), never directly: the
+ * browsers run in the pinned Playwright container, reached through
+ * NETRICS_VISUAL_WS_ENDPOINT, so every machine and CI renders the same
+ * pixels. The test runner and the servers stay on the host; the container
+ * reaches them through Playwright's own tunnel (`exposeNetwork`), so it
+ * needs no host networking on macOS or Linux.
+ *
+ * The servers are the e2e journeys' API and web app (playwright.config.ts),
+ * built (`pnpm build`) and always started fresh: a reused `pnpm dev` would
+ * add its dev overlay to the screenshots. scripts/visual.sh moves them to
+ * their own ports so they do not meet a running dev server or e2e run.
+ */
+const wsEndpoint = process.env.NETRICS_VISUAL_WS_ENDPOINT;
+if (!wsEndpoint) {
+  throw new Error(
+    "Visual checks run their browsers in the pinned Playwright container: use `pnpm visual` or `pnpm visual:update` (scripts/visual.sh).",
+  );
+}
+
+const servers = [e2e.webServer ?? []].flat();
+
+export default defineConfig({
+  testDir: "e2e/visual",
+  testMatch: "**/*.visual.spec.ts",
+  workers: Number(process.env.NETRICS_VISUAL_WORKERS ?? 4),
+  forbidOnly: !!process.env.CI,
+  retries: 0,
+  // Baselines are written only by `pnpm visual:update`; a missing one fails.
+  updateSnapshots: "none",
+  reporter: [
+    ["list"],
+    ["html", { open: "never", outputFolder: "playwright-report/visual" }],
+  ],
+  outputDir: "test-results/visual",
+  timeout: 120_000,
+  expect: {
+    timeout: 15_000,
+    toHaveScreenshot: {
+      // The file name says browser, size, language and theme:
+      // tokens-phone-en-light-webkit.png. No platform: one container.
+      pathTemplate:
+        "{testDir}/__screenshots__/{testFileBaseName}/{arg}-{projectName}{ext}",
+    },
+  },
+  use: {
+    baseURL: ORIGIN,
+    connectOptions: { wsEndpoint, exposeNetwork: "<loopback>" },
+    locale: "en-US",
+    timezoneId: "UTC",
+    colorScheme: "light",
+    trace: "retain-on-failure",
+  },
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "webkit",
+      use: { ...devices["Desktop Safari"] },
+      // The dashboard surfaces' safety net is a Chromium check.
+      testIgnore: "**/tv-safety.visual.spec.ts",
+    },
+    {
+      name: "firefox",
+      use: { ...devices["Desktop Firefox"] },
+      testIgnore: "**/tv-safety.visual.spec.ts",
+    },
+  ],
+  // The API and the web app; not the custom API fixture, which no visual
+  // check reads.
+  webServer: servers
+    .filter((server) => !server.command.includes("custom-api-fixture"))
+    .map((server) => ({
+      ...server,
+      reuseExistingServer: false,
+    })),
+});
