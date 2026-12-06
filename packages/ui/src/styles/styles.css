@@ -82,6 +82,31 @@
 }
 
 /*
+ * The focus ring of every interactive component, as
+ * `focus-visible:focus-ring`: an outline in ink, so it shows on every
+ * surface, survives forced colours and does not touch the box shadow
+ * (rings) a control may use for its border.
+ */
+@utility focus-ring {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* The sweep of a loading placeholder (Skeleton): motion-safe only. */
+@theme {
+  --animate-shimmer: shimmer 1.3s linear infinite;
+
+  @keyframes shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -100% 0;
+    }
+  }
+}
+
+/*
  * dark: follows our theme attribute, not only the system setting, so it
  * agrees with the tokens. Components rarely need it: tokens switch already.
  */

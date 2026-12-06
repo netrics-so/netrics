@@ -1,0 +1,84 @@
+import { Button } from "@netrics/ui/components/button";
+
+import { getT } from "@/lib/i18n/server";
+
+import {
+  GalleryGroup,
+  GalleryRow,
+  GallerySection,
+  GalleryState,
+} from "../section";
+
+/*
+ * Button in every variant, size and state. data-force-focus draws the
+ * focus ring without focus (gallery.css), so the snapshot shows it.
+ */
+export async function ButtonsSection() {
+  const t = await getT("gallery.buttons");
+  const s = await getT("gallery.states");
+  return (
+    <GallerySection name="buttons" heading={t("heading")}>
+      <GalleryGroup label={t("variants")}>
+        <GalleryRow>
+          <Button icon="plus">{t("primary")}</Button>
+          <Button variant="secondary">{t("secondary")}</Button>
+          <Button variant="ghost">{t("ghost")}</Button>
+          <Button variant="danger" icon="trash">
+            {t("danger")}
+          </Button>
+        </GalleryRow>
+      </GalleryGroup>
+      <GalleryGroup label={t("small")}>
+        <GalleryRow>
+          <Button size="small" icon="plus">
+            {t("primary")}
+          </Button>
+          <Button size="small" variant="secondary">
+            {t("secondary")}
+          </Button>
+          <Button size="small" variant="ghost">
+            {t("ghost")}
+          </Button>
+          <Button size="small" variant="danger">
+            {t("danger")}
+          </Button>
+        </GalleryRow>
+      </GalleryGroup>
+      <GalleryGroup label={t("states")}>
+        <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+          <GalleryState caption={s("focused")}>
+            <Button data-force-focus>{t("save")}</Button>
+          </GalleryState>
+          <GalleryState caption={s("focused")}>
+            <Button variant="secondary" data-force-focus>
+              {t("secondary")}
+            </Button>
+          </GalleryState>
+          <GalleryState caption={s("disabled")}>
+            <Button disabled>{t("save")}</Button>
+          </GalleryState>
+          <GalleryState caption={s("disabled")}>
+            <Button variant="secondary" disabled>
+              {t("secondary")}
+            </Button>
+          </GalleryState>
+          <GalleryState caption={s("loading")}>
+            <Button loading>{t("save")}</Button>
+          </GalleryState>
+          <GalleryState caption={s("loading")}>
+            <Button variant="secondary" size="small" loading>
+              {t("save")}
+            </Button>
+          </GalleryState>
+        </div>
+      </GalleryGroup>
+      <GalleryGroup label={t("link")}>
+        <GalleryRow>
+          <Button asChild variant="secondary" icon="external-link">
+            <a href="#gallery-buttons-heading">{t("docs")}</a>
+          </Button>
+        </GalleryRow>
+      </GalleryGroup>
+    </GallerySection>
+  );
+}

@@ -48,3 +48,27 @@ export function GalleryGroup({
     </div>
   );
 }
+
+/** Examples side by side, wrapping on narrow screens. */
+export function GalleryRow({ children }: { children: ReactNode }) {
+  return <div className="flex flex-wrap items-center gap-2">{children}</div>;
+}
+
+/**
+ * One example with a caption under it, for states that need naming
+ * (focused, disabled, loading).
+ */
+export function GalleryState({
+  caption,
+  children,
+}: {
+  caption: string;
+  children: ReactNode;
+}) {
+  return (
+    <figure className="m-0 flex flex-col items-start gap-2">
+      {children}
+      <figcaption className="text-xs text-ink-muted">{caption}</figcaption>
+    </figure>
+  );
+}

@@ -1,6 +1,19 @@
 import { getT } from "@/lib/i18n/server";
 
+import { AvatarsSection } from "./sections/avatars";
+import { BannersSection } from "./sections/banners";
+import { ButtonsSection } from "./sections/buttons";
+import { EmptyStateSection } from "./sections/empty-state";
+import { IconButtonsSection } from "./sections/icon-buttons";
+import { IconsSection } from "./sections/icons";
+import { KbdSection } from "./sections/kbd";
+import { SkeletonSection } from "./sections/skeleton";
+import { SpinnerSection } from "./sections/spinner";
+import { StatTilesSection } from "./sections/stat-tiles";
+import { StatusChipsSection } from "./sections/status-chips";
+import { TabsSection } from "./sections/tabs";
 import { TokensSection } from "./sections/tokens";
+import { TooltipSection } from "./sections/tooltip";
 
 /**
  * The component gallery (ADR 0033, spec "Gallery"): every component of
@@ -27,6 +40,30 @@ export default async function GalleryPage() {
         </p>
       </header>
       <TokensSection />
+      {/* Two columns from narrow up, as in the mockup; wide examples span both. */}
+      <div className="grid gap-4 narrow:grid-cols-2">
+        <div className="narrow:col-span-2">
+          <ButtonsSection />
+        </div>
+        <IconButtonsSection />
+        <TooltipSection />
+        <StatusChipsSection />
+        <KbdSection />
+        <BannersSection />
+        <TabsSection />
+        <div className="narrow:col-span-2">
+          <StatTilesSection />
+        </div>
+        <EmptyStateSection />
+        <div className="flex flex-col gap-4">
+          <SkeletonSection />
+          <SpinnerSection />
+          <AvatarsSection />
+        </div>
+        <div className="narrow:col-span-2">
+          <IconsSection />
+        </div>
+      </div>
     </main>
   );
 }

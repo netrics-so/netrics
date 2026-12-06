@@ -1,0 +1,45 @@
+import type { ComponentProps, ReactNode } from "react";
+
+import { cn } from "#lib/cn";
+
+import { Icon, type IconName } from "./icon";
+
+export type EmptyStateProps = Omit<ComponentProps<"div">, "title"> & {
+  icon: IconName;
+  title: string;
+  description?: string;
+  /** What to do about it, usually one Button. */
+  action?: ReactNode;
+};
+
+/** A list or page with nothing in it yet, and the way to fill it. */
+export function EmptyState({
+  icon,
+  title,
+  description,
+  action,
+  className,
+  ...props
+}: EmptyStateProps) {
+  return (
+    <div
+      data-slot="empty-state"
+      className={cn(
+        "flex flex-col items-center rounded-card bg-background px-3 py-6 text-center",
+        className,
+      )}
+      {...props}
+    >
+      <span className="mb-3 grid size-11 place-items-center rounded-[14px] bg-surface text-ink-muted ring-1 ring-line-soft">
+        <Icon name={icon} size={20} />
+      </span>
+      <p className="m-0 font-semibold text-ink">{title}</p>
+      {description ? (
+        <p className="m-0 mt-0.5 max-w-sm text-[13px] text-ink-muted">
+          {description}
+        </p>
+      ) : null}
+      {action ? <div className="mt-3 flex gap-2">{action}</div> : null}
+    </div>
+  );
+}
