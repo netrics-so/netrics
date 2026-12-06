@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -100,19 +101,79 @@ describe("Button", () => {
     expect(html).toMatch(/<svg[^>]*class="[^"]*\bshrink-0\b/);
   });
 
-  it("takes a disabled or loading link out of use with asChild", () => {
+  it("renders an inert link-like span for a disabled or loading <a>", () => {
+    for (const state of [{ disabled: true }, { loading: true }]) {
+      const html = render(
+        <Button asChild {...state} variant="secondary" data-force-focus>
+          <a href="/sources/new" className="w-full" onClick={() => {}}>
+            Add source
+          </a>
+        </Button>,
+      );
+      expect(html).toMatch(/^<span /);
+      expect(html).not.toContain("<a");
+      expect(html).not.toContain("href=");
+      expect(html).not.toContain("tabindex");
+      expect(html).toContain('role="link"');
+      expect(html).toContain('aria-disabled="true"');
+      expect(html).toContain('data-variant="secondary"');
+      expect(html).toContain("data-force-focus");
+      expect(html).toMatch(/class="[^"]*\brounded-full\b[^"]*\bw-full\b/);
+      expect(html).toMatch(
+        /<span class="min-w-0 truncate">Add source<\/span><\/span>$/,
+      );
+    }
+    expect(
+      render(
+        <Button asChild loading>
+          <a href="/x">x</a>
+        </Button>,
+      ),
+    ).toContain('aria-busy="true"');
+  });
+
+  it("never renders a component child that needs an href, when disabled or loading", () => {
+    // Stands in for next/link's Link, which throws in development when its
+    // href is missing.
+    function StrictLink({
+      href,
+      children,
+      className,
+    }: {
+      href: string;
+      children: ReactNode;
+      className?: string;
+    }) {
+      if (href === undefined) throw new Error("Failed prop type: href");
+      return (
+        <a href={href} className={className}>
+          {children}
+        </a>
+      );
+    }
     for (const state of [{ disabled: true }, { loading: true }]) {
       const html = render(
         <Button asChild {...state}>
-          <a href="/sources/new">Add source</a>
+          <StrictLink href="/sources" className="w-full">
+            Sources
+          </StrictLink>
         </Button>,
       );
-      expect(html).toMatch(/^<a /);
+      expect(html).toMatch(/^<span /);
       expect(html).not.toContain("href=");
-      expect(html).toContain('tabindex="-1"');
-      expect(html).toContain('aria-disabled="true"');
       expect(html).toContain('role="link"');
+      expect(html).toContain('aria-disabled="true"');
+      expect(html).toMatch(/\bw-full\b/);
+      expect(html).toContain(">Sources</span>");
     }
+    // Enabled, the component child renders as itself, with its href.
+    expect(
+      render(
+        <Button asChild>
+          <StrictLink href="/sources">Sources</StrictLink>
+        </Button>,
+      ),
+    ).toMatch(/^<a href="\/sources"/);
   });
 
   it("keeps the child's own aria-disabled when not disabled", () => {

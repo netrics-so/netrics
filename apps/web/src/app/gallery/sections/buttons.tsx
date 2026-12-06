@@ -1,4 +1,5 @@
 import { Button } from "@netrics/ui/components/button";
+import Link from "next/link";
 
 import { getT } from "@/lib/i18n/server";
 
@@ -88,6 +89,13 @@ export async function ButtonsSection() {
           <GalleryState caption={s("loading")}>
             <Button asChild variant="secondary" loading>
               <a href="#gallery-buttons-heading">{t("docs")}</a>
+            </Button>
+          </GalleryState>
+          {/* A next/link Link, disabled: the Button renders an inert span
+              instead, so the Link (which needs its href) never renders. */}
+          <GalleryState caption={s("disabled")}>
+            <Button asChild icon="settings" disabled>
+              <Link href="/gallery">{t("restricted")}</Link>
             </Button>
           </GalleryState>
         </div>

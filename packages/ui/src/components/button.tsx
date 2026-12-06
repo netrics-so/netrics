@@ -97,7 +97,9 @@ export type ButtonProps = ComponentProps<"button"> & {
   loading?: boolean;
   /**
    * Render the single child element (a link, say) with the button's look
-   * instead of a <button>. It keeps its own semantics.
+   * instead of a <button>. It keeps its own semantics. Disabled or
+   * loading, the child is replaced by an inert span with role="link" and
+   * aria-disabled, so no child type (next/link included) can navigate.
    */
   asChild?: boolean;
 };
@@ -142,24 +144,38 @@ export function Button({
     if (!isValidElement<ChildProps>(child))
       throw new Error("Button asChild needs a single element child.");
     const element = child as ReactElement<ChildProps>;
-    const merged = mergeChildProps({ ...props, ...shared }, element.props);
-    merged.className = cn(
+    const classes = cn(
       buttonClassName({ variant, size, className }),
       element.props.className,
     );
     if (disabled || loading) {
-      // A disabled link must not go anywhere: no href (Enter and clicks
-      // do nothing), out of the tab order, handlers dropped. It stays a
-      // link to assistive technology, marked disabled.
-      // cloneElement keeps the child's own props unless they are set, so
-      // these are set to undefined rather than left out.
-      for (const key of Object.keys(merged))
-        if (/^on[A-Z]/.test(key)) merged[key] = undefined;
-      merged.href = undefined;
-      merged.tabIndex = -1;
-      merged["aria-disabled"] = true;
-      if (element.type === "a") merged.role = "link";
+      // A disabled link must not exist as a link: the child (an <a>, a
+      // next/link Link, anything) is not rendered at all, so there is no
+      // href to follow, no handler to run and nothing in the tab order,
+      // whatever the child type would do on its own. In its place, a
+      // span that looks the same and tells assistive technology it is a
+      // disabled link. The Button's own non-handler attributes carry
+      // over; of the child, its classes, text and name.
+      const inert: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(props))
+        if (!/^on[A-Z]/.test(key)) inert[key] = value;
+      for (const key of ["aria-label", "title", "id"])
+        if (element.props[key] !== undefined) inert[key] = element.props[key];
+      return (
+        <span
+          {...inert}
+          {...shared}
+          role="link"
+          aria-disabled="true"
+          className={classes}
+        >
+          {glyph}
+          {label(element.props.children)}
+        </span>
+      );
     }
+    const merged = mergeChildProps({ ...props, ...shared }, element.props);
+    merged.className = classes;
     return cloneElement(element, merged, glyph, label(element.props.children));
   }
 

@@ -39,6 +39,7 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       danger: "Löschen",
       save: "Speichern",
       docs: "Anleitung öffnen",
+      restricted: "Workspace-Einstellungen",
       long: "Weitere Search-Console-Property verbinden",
     },
     iconButtons: {

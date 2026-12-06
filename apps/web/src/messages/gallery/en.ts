@@ -41,6 +41,7 @@ export const galleryEn = {
       danger: "Delete",
       save: "Save",
       docs: "Open the guide",
+      restricted: "Workspace settings",
       long: "Connect another Search Console property",
     },
     iconButtons: {
