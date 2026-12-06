@@ -1,0 +1,43 @@
+import { readFileSync } from "node:fs";
+
+import { describe, expect, it } from "vitest";
+
+// packages/ui is consumed as source (ADR 0033). Its exports and imports
+// resolve .tsx and .ts files in components, lib and hooks: bundlers through
+// the extensionless "default" target, TypeScript through the "types" list.
+// Test files are never exposed.
+const manifest = JSON.parse(
+  readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+) as {
+  exports: Record<string, unknown>;
+  imports: Record<string, unknown>;
+};
+
+describe("@netrics/ui package map", () => {
+  it.each(["components", "lib", "hooks"])(
+    "maps %s to .tsx and .ts sources and hides tests",
+    (dir) => {
+      const target = {
+        types: [`./src/${dir}/*.tsx`, `./src/${dir}/*.ts`],
+        default: `./src/${dir}/*`,
+      };
+      expect(manifest.exports[`./${dir}/*`]).toEqual(target);
+      expect(manifest.exports[`./${dir}/*.test`]).toBeNull();
+      expect(manifest.imports[`#${dir}/*`]).toEqual(target);
+      expect(manifest.imports[`#${dir}/*.test`]).toBeNull();
+    },
+  );
+
+  // Specifiers in variables: resolved at run time by Vite, as a bundler
+  // would, and not by the type checker (which refuses the test file too).
+  const load = (specifier: string) => import(/* @vite-ignore */ specifier);
+
+  it("resolves a module through the map", async () => {
+    const { cn } = (await load("#lib/cn")) as typeof import("./cn");
+    expect(cn("rounded-card", "rounded-control")).toBe("rounded-control");
+  });
+
+  it("refuses test files", async () => {
+    await expect(load("#lib/cn.test")).rejects.toThrow();
+  });
+});

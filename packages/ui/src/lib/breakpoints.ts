@@ -1,0 +1,14 @@
+/**
+ * The layout breakpoints in px (ADR 0033 section 3), the only screens of the
+ * Tailwind theme (styles.css, which a test keeps in step with this). Tailwind
+ * variants are mobile first: `phone:` applies from 720 px up, `max-phone:`
+ * below it, which is the phone layout.
+ */
+export const BREAKPOINTS = {
+  phone: 720,
+  compact: 900,
+  narrow: 1020,
+  wide: 1280,
+} as const;
+
+export type Breakpoint = keyof typeof BREAKPOINTS;

@@ -1,0 +1,119 @@
+/*
+ * Design tokens of the admin interface (ADR 0033 section 5). The only file
+ * with raw colour values: components use the semantic names, through the
+ * Tailwind theme in styles.css (bg-surface, text-ink-muted, …).
+ *
+ * The theme comes from <html data-theme="system|light|dark">, set on the
+ * server from the theme cookie. Light is the default; dark applies when
+ * chosen, or when following a system that is dark. The system block repeats
+ * the dark block exactly (tokens.test.ts checks this).
+ *
+ * Every block is :root[data-theme…] (specificity 0,2,0), never bare :root:
+ * the old globals.css defines some of the same names (--accent, --surface,
+ * --radius-card, --radius-control) on :root, and these must win whatever
+ * order the two stylesheets load in. Later blocks override earlier ones of
+ * the same specificity, so the order below matters: light, dark, system
+ * dark, reduced motion.
+ *
+ * Values start from the design mockup and are tuned for contrast
+ * (tokens.test.ts): text at least 4.5:1 on the surfaces it sits on,
+ * --ink-faint (placeholders, decoration) at least 3:1.
+ *
+ * Typeface and accent stay open until the logo exists: each is one line
+ * here. --accent equals --ink for now.
+ */
+
+:root[data-theme] {
+  color-scheme: light;
+  --background: #f4f4f2;
+  --surface: #fff;
+  --subtle: #fafaf9;
+  --fill: #ededea;
+  --ink: #17181a;
+  --ink-muted: #5d6066;
+  --ink-faint: #8a8d94;
+  --on-ink: #fff;
+  --line: #e6e6e3;
+  --line-soft: #efefec;
+  --line-strong: #d4d4d0;
+  --accent: var(--ink);
+  --on-accent: var(--on-ink);
+  --ok: #287b4e;
+  --ok-tint: #e4f3ea;
+  --warn: #9f5e00;
+  --warn-tint: #fbf0d9;
+  --warn-ink: #6b4300;
+  --bad: #bc3f38;
+  --bad-tint: #fbe7e5;
+
+  /* Manrope, self-hosted by apps/web (next/font, fonts.ts). */
+  --font-sans:
+    var(--font-manrope), var(--font-manrope-ext), ui-sans-serif, system-ui,
+    sans-serif;
+  --radius-control: 12px;
+  --radius-card: 16px;
+  --radius-layer: 22px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 150ms;
+  --dur-base: 250ms;
+  --dur-slow: 400ms;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0e0f10;
+  --surface: #17181a;
+  --subtle: #1b1c1e;
+  --fill: #232528;
+  --ink: #f3f3f1;
+  --ink-muted: #a9acb1;
+  --ink-faint: #6f7278;
+  --on-ink: #111213;
+  --line: #2a2c2f;
+  --line-soft: #222427;
+  --line-strong: #3a3d41;
+  --accent: var(--ink);
+  --on-accent: var(--on-ink);
+  --ok: #5fd093;
+  --ok-tint: #15301f;
+  --warn: #f0b454;
+  --warn-tint: #33270f;
+  --warn-ink: #f0c987;
+  --bad: #ff7a70;
+  --bad-tint: #3a1a18;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    color-scheme: dark;
+    --background: #0e0f10;
+    --surface: #17181a;
+    --subtle: #1b1c1e;
+    --fill: #232528;
+    --ink: #f3f3f1;
+    --ink-muted: #a9acb1;
+    --ink-faint: #6f7278;
+    --on-ink: #111213;
+    --line: #2a2c2f;
+    --line-soft: #222427;
+    --line-strong: #3a3d41;
+    --accent: var(--ink);
+    --on-accent: var(--on-ink);
+    --ok: #5fd093;
+    --ok-tint: #15301f;
+    --warn: #f0b454;
+    --warn-tint: #33270f;
+    --warn-ink: #f0c987;
+    --bad: #ff7a70;
+    --bad-tint: #3a1a18;
+  }
+}
+
+/* Motion explains changes of state; without motion, state just changes. */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme] {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-slow: 0ms;
+  }
+}

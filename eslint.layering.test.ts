@@ -234,3 +234,98 @@ describe("secure-context-only browser APIs (#993)", () => {
     },
   );
 });
+
+// New admin components use the tokens of @netrics/ui, not raw colours
+// (ADR 0033).
+describe("raw colours in token-only files", () => {
+  async function colorErrors(filePath: string, source: string) {
+    const [result] = await eslint.lintText(source, { filePath });
+    return (result?.messages ?? []).filter((message) =>
+      message.message.includes("colour token"),
+    );
+  }
+
+  it.each([
+    'export const a = "#fff";\n',
+    'export const a = "bg-[#1a2b3c] p-2";\n',
+    'export const a = "color: rgb(0 0 0)";\n',
+    "export const a = `fill-[oklch(0.5_0.1_200)]`;\n",
+    'export const a = "hsla(0, 0%, 0%, .5)";\n',
+  ])("rejects %s in packages/ui components", async (source) => {
+    expect(
+      await colorErrors("packages/ui/src/components/x.tsx", source),
+    ).toHaveLength(1);
+  });
+
+  it("rejects raw colours in the shell and keeps its other rules", async () => {
+    const shell = "apps/web/src/components/shell/x.tsx";
+    expect(
+      await colorErrors(shell, 'export const a = "#17181a";\n'),
+    ).toHaveLength(1);
+    const [result] = await eslint.lintText(
+      "export function A() {\n  return <p>Hello there</p>;\n}\n",
+      { filePath: shell },
+    );
+    expect(result?.messages.map((message) => message.message)).toEqual([
+      expect.stringContaining("message catalog"),
+    ]);
+  });
+
+  it.each([
+    'export const a = "bg-surface text-ink-muted rounded-card";\n',
+    'export const a = "var(--ink)";\n',
+    'export const a = "#main";\n',
+    'export const a = "item #12";\n',
+  ])("allows %s", async (source) => {
+    expect(
+      await colorErrors("packages/ui/src/components/x.tsx", source),
+    ).toEqual([]);
+  });
+
+  it("does not reach other web components", async () => {
+    expect(
+      await colorErrors(
+        "apps/web/src/components/studio/x.ts",
+        'export const a = "#fff";\n',
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("cn", () => {
+  it.each([
+    "packages/ui/src/components/x.tsx",
+    "apps/web/src/components/shell/x.tsx",
+  ])("comes from @netrics/ui/lib/cn in %s", async (filePath) => {
+    const errors = await layeringErrors(
+      filePath,
+      'import { cn } from "cn";\nexport { cn };\n',
+    );
+    expect(errors).toHaveLength(1);
+    expect(errors[0]!.message).toContain("@netrics/ui/lib/cn");
+  });
+
+  it.each([
+    ["packages/ui/src/lib/cn.ts", 'import { createCn } from "cn/config";'],
+    ["packages/ui/src/lib/cn.ts", 'import { cn } from "cn";'],
+    ["packages/ui/src/components/x.tsx", 'import { cn } from "#lib/cn";'],
+    ["apps/web/src/x.tsx", 'import { cn } from "@netrics/ui/lib/cn";'],
+    [
+      "packages/ui/src/components/x.tsx",
+      'import { x } from "@netrics/domain";',
+    ],
+  ])("allows %s: %s", async (filePath, source) => {
+    expect(await layeringErrors(filePath, `${source}\nexport {};\n`)).toEqual(
+      [],
+    );
+  });
+
+  it("keeps the layering of @netrics/ui", async () => {
+    const errors = await layeringErrors(
+      "packages/ui/src/components/x.tsx",
+      'import * as dep from "@netrics/database";\nexport { dep };\n',
+    );
+    expect(errors).toHaveLength(1);
+    expect(errors[0]!.message).toContain("PACKAGE_LAYERS");
+  });
+});

@@ -4,16 +4,70 @@
   "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
+  "imports": {
+    "#components/*.test": null,
+    "#components/*": {
+      "types": [
+        "./src/components/*.tsx",
+        "./src/components/*.ts"
+      ],
+      "default": "./src/components/*"
+    },
+    "#lib/*.test": null,
+    "#lib/*": {
+      "types": [
+        "./src/lib/*.tsx",
+        "./src/lib/*.ts"
+      ],
+      "default": "./src/lib/*"
+    },
+    "#hooks/*.test": null,
+    "#hooks/*": {
+      "types": [
+        "./src/hooks/*.tsx",
+        "./src/hooks/*.ts"
+      ],
+      "default": "./src/hooks/*"
+    }
+  },
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
+    "./styles.css": "./src/styles/styles.css",
+    "./components/*.test": null,
+    "./components/*": {
+      "types": [
+        "./src/components/*.tsx",
+        "./src/components/*.ts"
+      ],
+      "default": "./src/components/*"
+    },
+    "./lib/*.test": null,
+    "./lib/*": {
+      "types": [
+        "./src/lib/*.tsx",
+        "./src/lib/*.ts"
+      ],
+      "default": "./src/lib/*"
+    },
+    "./hooks/*.test": null,
+    "./hooks/*": {
+      "types": [
+        "./src/hooks/*.tsx",
+        "./src/hooks/*.ts"
+      ],
+      "default": "./src/hooks/*"
     }
   },
   "scripts": {
     "build": "tsc -b"
   },
+  "dependencies": {
+    "cn": "0.5.2"
+  },
+  "peerDependencies": {
+    "react": "19.3.1"
+  },
   "devDependencies": {
+    "@types/react": "19.3.0",
     "typescript": "6.0.3"
   }
 }

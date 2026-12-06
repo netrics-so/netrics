@@ -42,6 +42,9 @@ const nextConfig: NextConfig = {
   // `next dev` would otherwise write apps/web/AGENTS.md when it detects a
   // coding agent; the repository's CLAUDE.md is the guide for agents.
   agentRules: false,
+  // @netrics/ui is consumed as source (ADR 0033): components hot-reload
+  // under `next dev` without a package build.
+  transpilePackages: ["@netrics/ui"],
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

@@ -1,0 +1,12 @@
+/*
+ * The admin interface's stylesheet (ADR 0033): Tailwind with the theme of
+ * @netrics/ui. Imported by the routes built from @netrics/ui only; it
+ * includes Tailwind's base reset, which old pages must not get while they
+ * still rely on globals.css.
+ */
+
+@import "tailwindcss";
+@import "@netrics/ui/styles.css";
+
+/* Tailwind finds classes in apps/web on its own; add the component source. */
+@source "../../../../packages/ui/src";
