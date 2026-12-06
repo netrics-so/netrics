@@ -15,11 +15,12 @@ export const PACKAGE_LAYERS = {
   ui: ["domain", "contracts"],
 };
 
-function layerRule(name, allowed) {
+function layerRule(name, allowed, paths = []) {
   return {
     "no-restricted-imports": [
       "error",
       {
+        paths,
         patterns: [
           {
             group: [
@@ -223,6 +224,35 @@ const noNavigatorClipboard = {
   },
 };
 
+/**
+ * New admin components use the semantic tokens of @netrics/ui (tokens.css,
+ * ADR 0033), never raw colour values: no hex, rgb(), hsl() or other colour
+ * function in a string, a template or a Tailwind arbitrary value.
+ */
+export const TOKEN_ONLY_FILES = [
+  "packages/ui/src/components/**/*.{ts,tsx}",
+  "apps/web/src/components/shell/**/*.{ts,tsx}",
+];
+
+function rawColorRestrictions() {
+  const message =
+    "Use a colour token (bg-surface, text-ink-muted, border-line, bg-ok-tint, … from @netrics/ui tokens.css), not a raw colour value (ADR 0033).";
+  const hex = String.raw`#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})(?![0-9a-z_-])`;
+  const fn = String.raw`\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(`;
+  const pattern = `/${hex}|${fn}/i`;
+  return [
+    { selector: `Literal[value=${pattern}]`, message },
+    { selector: `TemplateElement[value.raw=${pattern}]`, message },
+  ];
+}
+
+/** shadcn components import cn from the package; ours knows our theme. */
+const cnPackageImport = {
+  name: "cn",
+  message:
+    "Import cn from @netrics/ui/lib/cn (#lib/cn inside @netrics/ui), which knows the theme's names.",
+};
+
 const netricsPlugin = {
   meta: { name: "netrics" },
   rules: { "no-navigator-clipboard": noNavigatorClipboard },
@@ -231,8 +261,18 @@ const netricsPlugin = {
 const layering = [
   ...Object.entries(PACKAGE_LAYERS).map(([name, allowed]) => ({
     files: [`packages/${name}/**/*.{ts,tsx}`],
-    rules: layerRule(name, allowed),
+    rules: layerRule(name, allowed, name === "ui" ? [cnPackageImport] : []),
   })),
+  {
+    files: ["packages/ui/src/lib/cn.ts"],
+    rules: layerRule("ui", PACKAGE_LAYERS.ui),
+  },
+  {
+    files: ["apps/web/src/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": ["error", { paths: [cnPackageImport] }],
+    },
+  },
   // Route files stay thin: queries live in @netrics/database, use cases in
   // apps/server/src/connections etc. (#38).
   {
@@ -313,6 +353,42 @@ const layering = [
         ...webApiFetchRestrictions(),
         ...cookieHeaderRestrictions(),
         ...intlLocaleRestrictions(),
+      ],
+    },
+  },
+  // Raw colours: flat config replaces no-restricted-syntax, so the blocks
+  // repeat the rules that already apply to these files.
+  {
+    files: TOKEN_ONLY_FILES,
+    ignores: ["**/*.test.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": ["error", ...rawColorRestrictions()],
+    },
+  },
+  {
+    files: ["apps/web/src/components/shell/**/*.tsx"],
+    ignores: ["**/*.test.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...webApiFetchRestrictions(),
+        ...cookieHeaderRestrictions(),
+        ...i18nRestrictions(),
+        ...intlLocaleRestrictions(),
+        ...rawColorRestrictions(),
+      ],
+    },
+  },
+  {
+    files: ["apps/web/src/components/shell/**/*.ts"],
+    ignores: ["**/*.test.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...webApiFetchRestrictions(),
+        ...cookieHeaderRestrictions(),
+        ...intlLocaleRestrictions(),
+        ...rawColorRestrictions(),
       ],
     },
   },
