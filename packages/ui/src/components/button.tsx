@@ -13,6 +13,47 @@ import { cn } from "#lib/cn";
 import { Icon, type IconName } from "./icon";
 import { SpinnerMark } from "./spinner";
 
+type ChildProps = Record<string, unknown> & {
+  className?: string;
+  children?: ReactNode;
+};
+
+/**
+ * The child's props over the button's, as a slot does: the child wins,
+ * except that event handlers both define run both (the child's first) and
+ * undefined never overwrites a value.
+ */
+export function mergeChildProps(
+  outer: Record<string, unknown>,
+  inner: Record<string, unknown>,
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...outer };
+  for (const [key, value] of Object.entries(inner)) {
+    if (value === undefined) continue;
+    const before = merged[key];
+    merged[key] =
+      /^on[A-Z]/.test(key) &&
+      typeof value === "function" &&
+      typeof before === "function"
+        ? (...args: unknown[]) => {
+            (value as (...a: unknown[]) => unknown)(...args);
+            (before as (...a: unknown[]) => unknown)(...args);
+          }
+        : value;
+  }
+  return merged;
+}
+
+/**
+ * The text of a pill: one line, cut with an ellipsis when the pill meets
+ * its container (the full text stays in the DOM for assistive technology).
+ */
+function label(children: ReactNode) {
+  return children === undefined || children === null ? null : (
+    <span className="min-w-0 truncate">{children}</span>
+  );
+}
+
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 export type ButtonSize = "default" | "small";
 
@@ -25,7 +66,7 @@ export type ButtonSize = "default" | "small";
  * motion.
  */
 const BASE =
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full font-[560] whitespace-nowrap select-none " +
+  "inline-flex max-w-full min-w-0 cursor-pointer items-center justify-center gap-2 rounded-full font-[560] whitespace-nowrap select-none " +
   "transition-[background-color,color,box-shadow,scale] duration-fast ease-standard " +
   "outline-none focus-visible:focus-ring motion-safe:active:scale-[0.97] " +
   "disabled:pointer-events-none not-aria-busy:disabled:opacity-45 aria-disabled:pointer-events-none not-aria-busy:aria-disabled:opacity-45";
@@ -98,26 +139,28 @@ export function Button({
 
   if (asChild) {
     const child = Children.only(children);
-    if (!isValidElement<{ className?: string; children?: ReactNode }>(child))
+    if (!isValidElement<ChildProps>(child))
       throw new Error("Button asChild needs a single element child.");
-    const element = child as ReactElement<
-      Record<string, unknown> & { className?: string; children?: ReactNode }
-    >;
-    return cloneElement(
-      element,
-      {
-        ...props,
-        ...shared,
-        ...element.props,
-        "aria-disabled": disabled || loading || undefined,
-        className: cn(
-          buttonClassName({ variant, size, className }),
-          element.props.className,
-        ),
-      },
-      glyph,
-      element.props.children,
+    const element = child as ReactElement<ChildProps>;
+    const merged = mergeChildProps({ ...props, ...shared }, element.props);
+    merged.className = cn(
+      buttonClassName({ variant, size, className }),
+      element.props.className,
     );
+    if (disabled || loading) {
+      // A disabled link must not go anywhere: no href (Enter and clicks
+      // do nothing), out of the tab order, handlers dropped. It stays a
+      // link to assistive technology, marked disabled.
+      // cloneElement keeps the child's own props unless they are set, so
+      // these are set to undefined rather than left out.
+      for (const key of Object.keys(merged))
+        if (/^on[A-Z]/.test(key)) merged[key] = undefined;
+      merged.href = undefined;
+      merged.tabIndex = -1;
+      merged["aria-disabled"] = true;
+      if (element.type === "a") merged.role = "link";
+    }
+    return cloneElement(element, merged, glyph, label(element.props.children));
   }
 
   return (
@@ -129,7 +172,7 @@ export function Button({
       className={buttonClassName({ variant, size, className })}
     >
       {glyph}
-      {children}
+      {label(children)}
     </ButtonPrimitive>
   );
 }

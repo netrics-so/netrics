@@ -16,6 +16,8 @@ describe("StatTile", () => {
     expect(html).toMatch(/^<dl/);
     expect(html).toMatch(/<dt[^>]*>Revenue<\/dt>/);
     expect(html).toMatch(/<dd[^>]*tabular-nums[^>]*>€12,480<\/dd>/);
+    // Truncated values can still be read in full.
+    expect(html).toMatch(/<dd[^>]*title="€12,480"[^>]*>€12,480<\/dd>/);
     expect(html).toContain("last 30 days");
     expect(html).toContain("<span>+12%</span>");
   });
@@ -23,5 +25,12 @@ describe("StatTile", () => {
   it("leaves out the footer without note and trend", () => {
     const html = renderToStaticMarkup(<StatTile label="Sources" value="12" />);
     expect(html.match(/<dd/g)).toHaveLength(1);
+  });
+
+  it("wraps a long label instead of overflowing", () => {
+    const html = renderToStaticMarkup(
+      <StatTile label="Durchschnittlicher Bestellwert" value="1" />,
+    );
+    expect(html).toMatch(/<dt[^>]*class="[^"]*\bbreak-words\b/);
   });
 });

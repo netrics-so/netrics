@@ -17,6 +17,7 @@ export async function EmptyStateSection() {
         action={<Button icon="plus">{t("action")}</Button>}
       />
       <EmptyState icon="inbox" title={t("bareTitle")} />
+      <EmptyState icon="refresh" title={t("longTitle")} />
     </GallerySection>
   );
 }

@@ -50,6 +50,7 @@
   --font-sans:
     var(--font-manrope), var(--font-manrope-ext), ui-sans-serif, system-ui,
     sans-serif;
+  --radius-small: 8px;
   --radius-control: 12px;
   --radius-card: 16px;
   --radius-layer: 22px;

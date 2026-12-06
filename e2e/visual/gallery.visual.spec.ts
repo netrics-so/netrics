@@ -49,6 +49,28 @@ forEachVariant({}, (v) => {
       page.getByRole("heading", { level: 1, name: text.title }),
     ).toBeVisible();
 
+    // Client-side state the snapshots depend on: the sample avatar picture
+    // has loaded, and the tab list's edge fade matches its scroll state.
+    const pictures = page.getByTestId("gallery-avatars").locator("img");
+    await expect(pictures).toHaveCount(2);
+    for (const picture of await pictures.all())
+      await expect
+        .poll(() => picture.evaluate((img: HTMLImageElement) => img.complete))
+        .toBe(true);
+    const tabList = page.locator('[data-slot="tabs-list"]');
+    await expect
+      .poll(() =>
+        tabList.evaluate((list) => {
+          const start = list.scrollLeft > 1;
+          const end = list.scrollWidth - list.clientWidth - list.scrollLeft > 1;
+          return (
+            start === list.hasAttribute("data-fade-start") &&
+            end === list.hasAttribute("data-fade-end")
+          );
+        }),
+      )
+      .toBe(true);
+
     for (const section of SECTIONS)
       await snap(page, section, v, page.getByTestId(`gallery-${section}`));
 

@@ -22,4 +22,18 @@ describe("StatusChip", () => {
     expect(html("error")).toContain("bg-bad-tint");
     expect(html("neutral")).toContain("bg-fill");
   });
+
+  it("keeps a long label on one line, cut with an ellipsis, the dot whole", () => {
+    const html = renderToStaticMarkup(
+      <StatusChip tone="warning">Waiting for the first import</StatusChip>,
+    );
+    expect(html).toMatch(
+      /^<span[^>]*class="[^"]*\bmax-w-full\b[^"]*\bmin-w-0\b/,
+    );
+    expect(html).not.toMatch(/^<span[^>]*class="[^"]*(?<!:)\bshrink-0\b/);
+    expect(html).toMatch(/before:shrink-0/);
+    expect(html).toMatch(
+      /<span class="min-w-0 truncate">Waiting for the first import<\/span>/,
+    );
+  });
 });

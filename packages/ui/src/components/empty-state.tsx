@@ -30,12 +30,12 @@ export function EmptyState({
       )}
       {...props}
     >
-      <span className="mb-3 grid size-11 place-items-center rounded-[14px] bg-surface text-ink-muted ring-1 ring-line-soft">
+      <span className="mb-3 grid size-11 place-items-center rounded-control bg-surface text-ink-muted ring-1 ring-line-soft">
         <Icon name={icon} size={20} />
       </span>
-      <p className="m-0 font-semibold text-ink">{title}</p>
+      <p className="m-0 font-semibold break-words text-ink">{title}</p>
       {description ? (
-        <p className="m-0 mt-0.5 max-w-sm text-[13px] text-ink-muted">
+        <p className="m-0 mt-0.5 max-w-sm text-[13px] break-words text-ink-muted">
           {description}
         </p>
       ) : null}

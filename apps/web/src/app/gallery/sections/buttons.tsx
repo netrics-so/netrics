@@ -4,6 +4,7 @@ import { getT } from "@/lib/i18n/server";
 
 import {
   GalleryGroup,
+  GalleryNarrow,
   GalleryRow,
   GallerySection,
   GalleryState,
@@ -78,7 +79,25 @@ export async function ButtonsSection() {
             <a href="#gallery-buttons-heading">{t("docs")}</a>
           </Button>
         </GalleryRow>
+        <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+          <GalleryState caption={s("disabled")}>
+            <Button asChild variant="secondary" icon="external-link" disabled>
+              <a href="#gallery-buttons-heading">{t("docs")}</a>
+            </Button>
+          </GalleryState>
+          <GalleryState caption={s("loading")}>
+            <Button asChild variant="secondary" loading>
+              <a href="#gallery-buttons-heading">{t("docs")}</a>
+            </Button>
+          </GalleryState>
+        </div>
       </GalleryGroup>
+      <GalleryNarrow label={s("narrow")}>
+        <Button icon="plus">{t("long")}</Button>
+        <Button variant="secondary" size="small" loading>
+          {t("long")}
+        </Button>
+      </GalleryNarrow>
     </GallerySection>
   );
 }

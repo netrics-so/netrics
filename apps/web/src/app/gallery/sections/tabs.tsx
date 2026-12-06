@@ -9,9 +9,13 @@ import { getT } from "@/lib/i18n/server";
 
 import { GallerySection } from "../section";
 
-const TABS = ["overview", "history", "settings"] as const;
+const TABS = ["overview", "history", "settings", "advanced"] as const;
 
-/** Tabs with the first selected and the second drawn focused (it stays in view on a phone). */
+/**
+ * Tabs with the first selected, the second drawn focused (it stays in
+ * view on a phone) and the last disabled. On a phone the list scrolls,
+ * with a fade on the side that has more tabs.
+ */
 export async function TabsSection() {
   const t = await getT("gallery.tabs");
   return (
@@ -23,6 +27,7 @@ export async function TabsSection() {
               key={tab}
               value={tab}
               data-force-focus={tab === "history" || undefined}
+              disabled={tab === "advanced"}
             >
               {t(tab)}
             </TabsTrigger>

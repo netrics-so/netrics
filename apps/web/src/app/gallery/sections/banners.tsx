@@ -25,6 +25,15 @@ export async function BannersSection() {
         {t("errorText")}
       </Banner>
       <Banner tone="info" title={t("infoTitle")} />
+      <Banner
+        tone="warning"
+        title={t("longTitle")}
+        action={
+          <Button size="small" variant="secondary">
+            {t("longAction")}
+          </Button>
+        }
+      />
     </GallerySection>
   );
 }

@@ -29,7 +29,7 @@ export function Tooltip({ content, children }: TooltipProps) {
         <TooltipPrimitive.Positioner side="top" sideOffset={8} className="z-50">
           <TooltipPrimitive.Popup
             data-slot="tooltip-content"
-            className="inline-flex max-w-xs origin-(--transform-origin) items-center gap-1.5 rounded-[8px] bg-ink px-[9px] py-1.5 text-xs leading-4 font-medium text-on-ink transition-[opacity,translate] duration-fast ease-standard data-ending-style:translate-y-1 data-ending-style:opacity-0 data-instant:transition-none data-starting-style:translate-y-1 data-starting-style:opacity-0"
+            className="inline-flex max-w-xs origin-(--transform-origin) items-center gap-1.5 rounded-small bg-ink px-[9px] py-1.5 text-xs leading-4 font-medium text-on-ink transition-[opacity,translate] duration-fast ease-standard data-ending-style:translate-y-1 data-ending-style:opacity-0 data-instant:transition-none data-starting-style:translate-y-1 data-starting-style:opacity-0"
           >
             {content}
           </TooltipPrimitive.Popup>

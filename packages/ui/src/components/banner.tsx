@@ -51,11 +51,11 @@ export function Banner({
     >
       <Icon name={icon} size={18} className="mt-px" />
       <div className="min-w-0 flex-1 basis-48">
-        <p className="m-0 font-semibold">{title}</p>
-        {children ? <div className="m-0">{children}</div> : null}
+        <p className="m-0 font-semibold break-words">{title}</p>
+        {children ? <div className="m-0 break-words">{children}</div> : null}
       </div>
       {action ? (
-        <div className="ml-auto flex shrink-0 items-center gap-2 self-center">
+        <div className="ml-auto flex max-w-full min-w-0 items-center gap-2 self-center">
           {action}
         </div>
       ) : null}

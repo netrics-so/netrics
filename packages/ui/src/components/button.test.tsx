@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { Button } from "./button";
+import { Button, mergeChildProps } from "./button";
 
 const render = (node: React.ReactNode) => renderToStaticMarkup(node);
 
@@ -12,7 +12,9 @@ describe("Button", () => {
     expect(html).toContain('type="button"');
     expect(html).toContain('data-variant="primary"');
     expect(html).toContain('data-size="default"');
-    expect(html).toContain(">Save</button>");
+    expect(html).toMatch(
+      /<span class="[^"]*\btruncate\b[^"]*">Save<\/span><\/button>$/,
+    );
   });
 
   it("marks its variant and size", () => {
@@ -46,7 +48,7 @@ describe("Button", () => {
 
   it("shows its icon before the text, and the spinner instead of it while loading", () => {
     expect(render(<Button icon="plus">Add</Button>)).toMatch(
-      /<svg[^>]*aria-hidden="true".*<\/svg>Add<\/button>/,
+      /<svg[^>]*aria-hidden="true".*<\/svg><span[^>]*>Add<\/span><\/button>/,
     );
     expect(
       render(
@@ -69,7 +71,8 @@ describe("Button", () => {
     expect(html).toContain('href="/sources/new"');
     expect(html).toContain('data-variant="secondary"');
     expect(html).toContain("rounded-full");
-    expect(html).toMatch(/<svg.*<\/svg>Add source<\/a>$/);
+    expect(html).toMatch(/<svg.*<\/svg><span[^>]*>Add source<\/span><\/a>$/);
+    expect(html).not.toContain("aria-disabled=");
   });
 
   it("keeps native attributes and merges classes", () => {
@@ -82,5 +85,69 @@ describe("Button", () => {
     expect(html).toContain('disabled=""');
     expect(html).toContain('name="go"');
     expect(html).toMatch(/class="[^"]*\bw-full\b/);
+  });
+
+  it("keeps long labels on one line, cut with an ellipsis inside its container", () => {
+    const html = render(<Button icon="plus">A very long label</Button>);
+    expect(html).toMatch(
+      /^<button[^>]*class="[^"]*\bmax-w-full\b[^"]*\bmin-w-0\b/,
+    );
+    expect(html).toMatch(/\bwhitespace-nowrap\b/);
+    expect(html).toMatch(
+      /<span class="min-w-0 truncate">A very long label<\/span>/,
+    );
+    // The icon never shrinks.
+    expect(html).toMatch(/<svg[^>]*class="[^"]*\bshrink-0\b/);
+  });
+
+  it("takes a disabled or loading link out of use with asChild", () => {
+    for (const state of [{ disabled: true }, { loading: true }]) {
+      const html = render(
+        <Button asChild {...state}>
+          <a href="/sources/new">Add source</a>
+        </Button>,
+      );
+      expect(html).toMatch(/^<a /);
+      expect(html).not.toContain("href=");
+      expect(html).toContain('tabindex="-1"');
+      expect(html).toContain('aria-disabled="true"');
+      expect(html).toContain('role="link"');
+    }
+  });
+
+  it("keeps the child's own aria-disabled when not disabled", () => {
+    const html = render(
+      <Button asChild>
+        <a href="/x" aria-disabled="true">
+          x
+        </a>
+      </Button>,
+    );
+    expect(html).toContain('aria-disabled="true"');
+  });
+});
+
+describe("mergeChildProps", () => {
+  it("runs both handlers, the child's first", () => {
+    const calls: string[] = [];
+    const merged = mergeChildProps(
+      { onClick: () => calls.push("button"), title: "outer" },
+      { onClick: () => calls.push("child"), title: "inner" },
+    );
+    (merged.onClick as () => void)();
+    expect(calls).toEqual(["child", "button"]);
+    expect(merged.title).toBe("inner");
+  });
+
+  it("does not let undefined overwrite a value", () => {
+    expect(
+      mergeChildProps({ "aria-label": "Close" }, { "aria-label": undefined }),
+    ).toEqual({ "aria-label": "Close" });
+  });
+
+  it("keeps a handler only one side has", () => {
+    const onFocus = () => {};
+    expect(mergeChildProps({}, { onFocus }).onFocus).toBe(onFocus);
+    expect(mergeChildProps({ onFocus }, {}).onFocus).toBe(onFocus);
   });
 });

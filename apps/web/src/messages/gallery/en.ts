@@ -27,6 +27,7 @@ export const galleryEn = {
       focused: "Focused",
       disabled: "Disabled",
       loading: "Loading",
+      narrow: "Long text in a narrow box",
     },
     buttons: {
       heading: "Buttons",
@@ -40,6 +41,7 @@ export const galleryEn = {
       danger: "Delete",
       save: "Save",
       docs: "Open the guide",
+      long: "Connect another Search Console property",
     },
     iconButtons: {
       heading: "Icon buttons",
@@ -74,6 +76,7 @@ export const galleryEn = {
       warning: "Delayed",
       error: "Failed",
       neutral: "Paused",
+      long: "Waiting for the provider to finish the first import",
     },
     banners: {
       heading: "Banners",
@@ -83,6 +86,9 @@ export const galleryEn = {
       errorText: "The Orders API rejected the key. Check it and try again.",
       retry: "Retry",
       infoTitle: "Revenue is shown in euros",
+      longTitle:
+        "Google Search Console has not answered for more than six hours",
+      longAction: "Reconnect the account",
     },
     skeleton: {
       heading: "Skeleton",
@@ -97,6 +103,7 @@ export const galleryEn = {
       description: "Connect your first source to start filling dashboards.",
       action: "Add source",
       bareTitle: "No notifications",
+      longTitle: "No synchronisation history for this source yet",
     },
     avatars: {
       heading: "Avatars",
@@ -116,6 +123,8 @@ export const galleryEn = {
       failing: "Failing",
       failingValue: "2",
       failingTrend: "Needs attention",
+      long: "Average order value across all storefronts",
+      longValue: "€1,234,567,890.12",
     },
     tabs: {
       heading: "Tabs",
@@ -126,6 +135,8 @@ export const galleryEn = {
       overviewText: "Stripe production, synced every hour.",
       historyText: "The last 30 syncs, newest first.",
       settingsText: "Name, schedule and credentials.",
+      advanced: "Advanced",
+      advancedText: "Only for workspace owners.",
     },
     look: {
       label: "Look",

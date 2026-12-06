@@ -16,6 +16,7 @@ describe("cn", () => {
     expect(cn("text-ink", "text-ink-muted")).toBe("text-ink-muted");
     expect(cn("border-line", "border-line-strong")).toBe("border-line-strong");
     expect(cn("rounded-card", "rounded-control")).toBe("rounded-control");
+    expect(cn("rounded-small", "rounded-full")).toBe("rounded-full");
     expect(cn("phone:px-2", "phone:px-4")).toBe("phone:px-4");
     expect(cn("duration-fast", "duration-slow")).toBe("duration-slow");
     expect(cn("duration-150", "duration-base")).toBe("duration-base");

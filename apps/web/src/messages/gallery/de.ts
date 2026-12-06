@@ -25,6 +25,7 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       focused: "Fokussiert",
       disabled: "Deaktiviert",
       loading: "Lädt",
+      narrow: "Langer Text in schmaler Box",
     },
     buttons: {
       heading: "Schaltflächen",
@@ -38,6 +39,7 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       danger: "Löschen",
       save: "Speichern",
       docs: "Anleitung öffnen",
+      long: "Weitere Search-Console-Property verbinden",
     },
     iconButtons: {
       heading: "Symbolschaltflächen",
@@ -72,6 +74,7 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       warning: "Verzögert",
       error: "Fehlgeschlagen",
       neutral: "Pausiert",
+      long: "Warten, bis der Anbieter den ersten Import abgeschlossen hat",
     },
     banners: {
       heading: "Banner",
@@ -83,6 +86,9 @@ export const galleryDe: Catalog<typeof galleryEn> = {
         "Die Orders-API hat den Schlüssel abgelehnt. Prüfe ihn und versuche es erneut.",
       retry: "Erneut versuchen",
       infoTitle: "Umsätze werden in Euro angezeigt",
+      longTitle:
+        "Die Google Search Console antwortet seit über sechs Stunden nicht",
+      longAction: "Konto erneut verbinden",
     },
     skeleton: {
       heading: "Platzhalter",
@@ -98,6 +104,8 @@ export const galleryDe: Catalog<typeof galleryEn> = {
         "Verbinde deine erste Quelle, um Dashboards mit Daten zu füllen.",
       action: "Quelle hinzufügen",
       bareTitle: "Keine Benachrichtigungen",
+      longTitle:
+        "Für diese Quelle gibt es noch keinen Synchronisierungsverlauf",
     },
     avatars: {
       heading: "Avatare",
@@ -117,6 +125,8 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       failing: "Fehlerhaft",
       failingValue: "2",
       failingTrend: "Braucht Aufmerksamkeit",
+      long: "Durchschnittlicher Bestellwert über alle Shops",
+      longValue: "1.234.567.890,12 €",
     },
     tabs: {
       heading: "Tabs",
@@ -127,6 +137,8 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       overviewText: "Stripe Produktion, stündlich synchronisiert.",
       historyText: "Die letzten 30 Synchronisierungen, neueste zuerst.",
       settingsText: "Name, Zeitplan und Zugangsdaten.",
+      advanced: "Erweitert",
+      advancedText: "Nur für Workspace-Inhaber.",
     },
     look: {
       label: "Aussehen",

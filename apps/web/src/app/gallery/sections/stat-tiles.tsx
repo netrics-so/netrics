@@ -10,7 +10,7 @@ export async function StatTilesSection() {
   const t = await getT("gallery.statTiles");
   return (
     <GallerySection name="stat-tiles" heading={t("heading")}>
-      <div className="grid grid-cols-1 gap-3 phone:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 phone:grid-cols-2 wide:grid-cols-4">
         <StatTile
           label={t("sources")}
           value={t("sourcesValue")}
@@ -29,6 +29,7 @@ export async function StatTilesSection() {
           value={t("failingValue")}
           trend={<StatusChip tone="error">{t("failingTrend")}</StatusChip>}
         />
+        <StatTile label={t("long")} value={t("longValue")} />
       </div>
     </GallerySection>
   );

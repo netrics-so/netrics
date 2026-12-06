@@ -9,4 +9,10 @@ describe("Kbd", () => {
       /^<kbd[^>]*>⌘K<\/kbd>$/,
     );
   });
+
+  it("uses the small radius token", () => {
+    expect(renderToStaticMarkup(<Kbd>K</Kbd>)).toMatch(
+      /class="[^"]*\brounded-small\b/,
+    );
+  });
 });

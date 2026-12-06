@@ -30,8 +30,11 @@ export function StatTile({
       )}
       {...props}
     >
-      <dt className="text-[13px] text-ink-muted">{label}</dt>
-      <dd className="m-0 mt-1.5 truncate text-[26px] leading-8 font-semibold tracking-[-0.02em] text-ink tabular-nums">
+      <dt className="text-[13px] break-words text-ink-muted">{label}</dt>
+      <dd
+        title={value}
+        className="m-0 mt-1.5 truncate text-[26px] leading-8 font-semibold tracking-[-0.02em] text-ink tabular-nums"
+      >
         {value}
       </dd>
       {note || trend ? (

@@ -72,3 +72,23 @@ export function GalleryState({
     </figure>
   );
 }
+
+/**
+ * A narrow box (14 rem, dashed) for long-text examples: what a component
+ * does when its text does not fit, as in a table cell or a phone footer.
+ */
+export function GalleryNarrow({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <GalleryGroup label={label}>
+      <div className="flex w-56 max-w-full flex-col items-start gap-2 rounded-control border border-dashed border-line-strong p-2">
+        {children}
+      </div>
+    </GalleryGroup>
+  );
+}
