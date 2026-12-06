@@ -31,7 +31,7 @@ const COLOR_TOKENS = [
   "--bad-tint",
 ] as const;
 
-/** Tokens that are the same in both themes: defined once, on :root. */
+/** Tokens that are the same in both themes: defined once, in the light block, which applies in both. */
 const SHARED_TOKENS = [
   "--font-sans",
   "--radius-control",
@@ -109,7 +109,7 @@ function block(at: string, selector: string): Map<string, string> {
   return matches[0]!.declarations;
 }
 
-const light = block("", ":root");
+const light = block("", ":root[data-theme]");
 const dark = block("", ':root[data-theme="dark"]');
 const systemDark = block(
   "@media (prefers-color-scheme: dark)",
@@ -148,18 +148,31 @@ function contrast(a: number[], b: number[]): number {
 
 const themes = {
   light,
-  // Dark overrides :root on the same element; shared tokens come from :root.
+  // Dark overrides the light block on the same element; shared tokens come from it.
   dark: new Map([...light, ...dark]),
 };
 
 describe("tokens.css", () => {
+  // globals.css defines --accent, --surface and two radii on bare :root.
+  // Every token rule is :root[data-theme…] (0,2,0) so it wins in any load
+  // order; rules of equal specificity are ordered light, dark, system dark,
+  // reduced motion so each overrides the one before.
+  it("outranks bare :root rules and keeps its blocks in override order", () => {
+    expect(rules.map((rule) => [rule.at, rule.selector])).toEqual([
+      ["", ":root[data-theme]"],
+      ["", ':root[data-theme="dark"]'],
+      ["@media (prefers-color-scheme: dark)", ':root[data-theme="system"]'],
+      ["@media (prefers-reduced-motion: reduce)", ":root[data-theme]"],
+    ]);
+  });
+
   it("defines every token for light and for dark", () => {
     for (const token of COLOR_TOKENS) {
-      expect(light.has(token), `${token} in :root`).toBe(true);
+      expect(light.has(token), `${token} in the light block`).toBe(true);
       expect(dark.has(token), `${token} in dark`).toBe(true);
     }
     for (const token of SHARED_TOKENS) {
-      expect(light.has(token), `${token} in :root`).toBe(true);
+      expect(light.has(token), `${token} in the light block`).toBe(true);
       expect(dark.has(token), `${token} is shared, not themed`).toBe(false);
     }
   });
@@ -184,7 +197,10 @@ describe("tokens.css", () => {
   });
 
   it("removes motion for prefers-reduced-motion", () => {
-    const reduced = block("@media (prefers-reduced-motion: reduce)", ":root");
+    const reduced = block(
+      "@media (prefers-reduced-motion: reduce)",
+      ":root[data-theme]",
+    );
     expect(reduced.get("--dur-fast")).toBe("0ms");
     expect(reduced.get("--dur-base")).toBe("0ms");
     expect(reduced.get("--dur-slow")).toBe("0ms");

@@ -8,6 +8,13 @@
  * chosen, or when following a system that is dark. The system block repeats
  * the dark block exactly (tokens.test.ts checks this).
  *
+ * Every block is :root[data-theme…] (specificity 0,2,0), never bare :root:
+ * the old globals.css defines some of the same names (--accent, --surface,
+ * --radius-card, --radius-control) on :root, and these must win whatever
+ * order the two stylesheets load in. Later blocks override earlier ones of
+ * the same specificity, so the order below matters: light, dark, system
+ * dark, reduced motion.
+ *
  * Values start from the design mockup and are tuned for contrast
  * (tokens.test.ts): text at least 4.5:1 on the surfaces it sits on,
  * --ink-faint (placeholders, decoration) at least 3:1.
@@ -16,7 +23,7 @@
  * here. --accent equals --ink for now.
  */
 
-:root {
+:root[data-theme] {
   color-scheme: light;
   --background: #f4f4f2;
   --surface: #fff;
@@ -104,7 +111,7 @@
 
 /* Motion explains changes of state; without motion, state just changes. */
 @media (prefers-reduced-motion: reduce) {
-  :root {
+  :root[data-theme] {
     --dur-fast: 0ms;
     --dur-base: 0ms;
     --dur-slow: 0ms;
