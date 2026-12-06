@@ -9,6 +9,7 @@ import { customApiDe } from "./custom-api/de";
 import { dashboardsDe } from "./dashboards/de";
 import type { WebMessages } from "./en";
 import { formatsDe } from "./formats/de";
+import { galleryDe } from "./gallery/de";
 import { goalsDe } from "./goals/de";
 import { screenDe } from "./screen/de";
 import { screensDe } from "./screens/de";
@@ -45,4 +46,5 @@ export const de: Catalog<WebMessages> = {
   ...sourcesDe,
   ...dataDe,
   ...customApiDe,
+  ...galleryDe,
 };

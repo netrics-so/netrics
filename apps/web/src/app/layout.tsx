@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import type { ReactNode } from "react";
 
 import { DeployWatcher } from "@/components/deploy-watcher";
 import { fontVariables } from "@/fonts/fonts";
+import { forcedTheme } from "@/lib/gallery-request";
 import { WEB_CATALOGS } from "@/lib/i18n/catalogs";
 import { I18nProvider } from "@/lib/i18n/client";
 import { getLocale, getT } from "@/lib/i18n/server";
@@ -21,10 +22,17 @@ export default async function RootLayout({
 }: {
   children: ReactNode;
 }) {
-  const [locale, cookieStore] = await Promise.all([getLocale(), cookies()]);
+  const [locale, cookieStore, requestHeaders] = await Promise.all([
+    getLocale(),
+    cookies(),
+    headers(),
+  ]);
   // The theme is rendered on the server, so the first paint has it without
   // an inline script (ADR 0033 section 5); tokens.css reads the attribute.
-  const theme = parseTheme(cookieStore.get(THEME_COOKIE)?.value);
+  // The gallery's ?theme wins (lib/gallery-request, /gallery only).
+  const theme =
+    forcedTheme(requestHeaders) ??
+    parseTheme(cookieStore.get(THEME_COOKIE)?.value);
   return (
     <html lang={locale} className={fontVariables} data-theme={theme}>
       <body>

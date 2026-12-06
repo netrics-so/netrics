@@ -6,6 +6,7 @@ import { commonEn } from "./common/en";
 import { customApiEn } from "./custom-api/en";
 import { dashboardsEn } from "./dashboards/en";
 import { formatsEn } from "./formats/en";
+import { galleryEn } from "./gallery/en";
 import { goalsEn } from "./goals/en";
 import { screenEn } from "./screen/en";
 import { screensEn } from "./screens/en";
@@ -42,6 +43,7 @@ export const EN_AREAS = {
   sources: sourcesEn,
   data: dataEn,
   customApi: customApiEn,
+  gallery: galleryEn,
 } as const;
 
 export const en = {
@@ -61,6 +63,7 @@ export const en = {
   ...sourcesEn,
   ...dataEn,
   ...customApiEn,
+  ...galleryEn,
 } as const;
 
 export type WebMessages = typeof en;
