@@ -230,7 +230,8 @@ test("a Vercel connection names its projects and changes which are synced", asyn
   // Unsaved: an in-app link asks in the app's own dialog. Stay keeps the
   // page and the change, Leave follows the link.
   const back = page.getByRole("link", { name: t.detail.back });
-  const dialog = page.getByRole("dialog", { name: t.projects.unsaved });
+  // A destructive question: an alert dialog (the Modal of @netrics/ui).
+  const dialog = page.getByRole("alertdialog", { name: t.projects.unsaved });
   await back.click();
   await expect(dialog).toHaveCount(1);
   await dialog.getByRole("button", { name: common.stay, exact: true }).click();

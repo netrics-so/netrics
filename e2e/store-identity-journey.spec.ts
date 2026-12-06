@@ -322,7 +322,8 @@ test("leaving with unsaved scope and identity asks once", async ({
     native.push(dialog.type());
     void dialog.dismiss();
   });
-  const question = page.getByRole("dialog", { name: s.unsaved });
+  // A destructive question: an alert dialog (the Modal of @netrics/ui).
+  const question = page.getByRole("alertdialog", { name: s.unsaved });
   const leave = async (change: { scope: boolean; identity: boolean }) => {
     await page.goto(
       `/workspaces/${workspaceId}/dashboards/stores?install=${requestId}`,
