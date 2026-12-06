@@ -35,26 +35,104 @@ const CLOCK = new Date("2026-11-16T10:00:30.000Z");
 
 test.use({ viewport: WALL });
 
+// Requests still held in stopClock's route when a test ends are dropped
+// quietly, not reported as errors of the closing page.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+/** Moves a page's paused clock by `ms`, then waits for its answers. */
+type Tick = (ms: number) => Promise<void>;
+
+/** How long the page must have no request open to count as settled. */
+const QUIET_MS = 500;
+
 /**
  * The browser's clock at CLOCK and paused there: after install() time
  * would flow on, so a countdown would show whatever second the snapshot
- * happens at. From here on only runFor moves it.
+ * happens at. Only the returned tick moves it.
+ *
+ * Every fetch/XHR answer goes through a route that holds it while the
+ * clock moves and counts the requests still open. runFor lets the page run
+ * between the timers it fires, so an answer arriving during it would see
+ * some moment inside the step, depending on how fast the server was. After
+ * each step, tick waits until no request is open for QUIET_MS, so answers
+ * and the requests they trigger are all in before the next step or the
+ * snapshot, however slow the server: without this the Studio's revenue
+ * chart was sometimes snapped before its history answer ("Waiting for the
+ * first sync" instead of "Loading history…", 1616 pixels, with random
+ * server delays). A kiosk's held live request (`wait=`) stays open by
+ * design and does not count. Call this before the page opens, so its
+ * first requests go through the route too.
  */
-async function stopClock(page: Page) {
+async function stopClock(page: Page): Promise<Tick> {
+  let moving: Promise<void> | null = null;
+  let open = 0;
+  let lastChange = Date.now();
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (!["fetch", "xhr"].includes(request.resourceType())) {
+      await route.fallback();
+      return;
+    }
+    const counted = !/[?&]wait=/.test(request.url());
+    if (counted) {
+      open += 1;
+      lastChange = Date.now();
+    }
+    try {
+      const response = await route.fetch();
+      while (moving) await moving;
+      await route.fulfill({ response });
+    } finally {
+      if (counted) {
+        open -= 1;
+        lastChange = Date.now();
+      }
+    }
+  });
+  const quiet = () =>
+    expect
+      .poll(() => open === 0 && Date.now() - lastChange >= QUIET_MS, {
+        intervals: [100],
+        timeout: 30_000,
+      })
+      .toBe(true);
   await page.clock.install({ time: CLOCK });
   await page.clock.pauseAt(new Date(CLOCK.getTime() + 1_000));
+  return async (ms) => {
+    let stood = () => {};
+    moving = new Promise<void>((resolve) => (stood = resolve));
+    try {
+      await page.clock.runFor(ms);
+    } finally {
+      moving = null;
+      stood();
+    }
+    await quiet();
+  };
 }
 
 /**
  * Lets a page opened on the paused clock load: one second of timers (the
- * tiles' first load runs after 100 ms), then the real-time wait for its
- * requests, then one more second for what their answers schedule. The
- * clock moves by the same two seconds in every run.
+ * tiles' first load runs after 100 ms) and its answers, then one and a
+ * half seconds for what they schedule; the same steps in every run.
+ *
+ * Why the last step ends mid-second: the refresh countdown in the header
+ * of TV mode and the kiosk updates once a second, from when its interval
+ * started. That start is not fixed: it is either the paused time or about
+ * 27 ms into the first step (when the hydrated tree commits under the fake
+ * clock; it varies from run to run and with CPU speed). A step of exactly
+ * one second ended right on an update in the first case and just before
+ * it in the second, so the countdown read "58 s" or "59 s": the CI failure
+ * (75 pixels, the digit and the bar's end). Ending at 1.5 s puts the
+ * snapshot half a second away from either update time, so both read
+ * "58 s" with the same bar.
  */
-async function settle(page: Page, loaded: Locator[]) {
-  await page.clock.runFor(1_000);
+async function settle(tick: Tick, loaded: Locator[]) {
+  await tick(1_000);
   for (const locator of loaded) await expect(locator).toBeVisible();
-  await page.clock.runFor(1_000);
+  await tick(1_500);
 }
 
 interface Board {
@@ -124,9 +202,9 @@ async function sql(run: (db: postgres.Sql) => Promise<unknown>): Promise<void> {
 for (const board of BOARDS) {
   test(`TV mode, ${board.name}`, async ({ page }) => {
     const { workspaceId, dashboardId } = await board.seed(page);
-    await stopClock(page);
+    const tick = await stopClock(page);
     await page.goto(`/workspaces/${workspaceId}/dashboards/${dashboardId}/tv`);
-    await settle(page, board.loaded(page, "screen"));
+    await settle(tick, board.loaded(page, "screen"));
     await snap(page, `tv-mode-${board.name}`, null, undefined, [
       page.getByRole("time"),
     ]);
@@ -134,7 +212,7 @@ for (const board of BOARDS) {
 
   test(`Studio canvas, ${board.name}`, async ({ page }) => {
     const { workspaceId, dashboardId } = await board.seed(page);
-    await stopClock(page);
+    const tick = await stopClock(page);
     await page.goto(
       `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
     );
@@ -142,7 +220,7 @@ for (const board of BOARDS) {
       name: studioEn.studio.canvas.label,
       exact: true,
     });
-    await settle(page, [canvas, ...board.loaded(page, "studio")]);
+    await settle(tick, [canvas, ...board.loaded(page, "studio")]);
     // The clock is in the canvas below the overlay group, not inside it.
     await snap(page, `studio-canvas-${board.name}`, null, canvas, [
       page.getByRole("time"),
@@ -188,13 +266,17 @@ for (const board of BOARDS) {
       await context.addInitScript(() =>
         window.localStorage.removeItem("netrics.kiosk.dashboard"),
       );
-      await stopClock(kiosk);
+      const tick = await stopClock(kiosk);
       await kiosk.reload();
-      await settle(kiosk, board.loaded(kiosk, "screen"));
+      await settle(tick, board.loaded(kiosk, "screen"));
       // Live (#789): the API granted the wait.
       await expect(kiosk.getByText(screenEn.screen.player.live)).toBeVisible();
       await snap(kiosk, `kiosk-${board.name}`, null);
     } finally {
+      // The held live request is still open in the route: let it go
+      // quietly instead of failing the test on close.
+      for (const open of context.pages())
+        await open.unrouteAll({ behavior: "ignoreErrors" });
       await context.close();
       await sql(
         (db) => db`delete from device_pairings
