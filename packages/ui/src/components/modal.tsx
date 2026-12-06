@@ -140,7 +140,12 @@ export function Modal({
               {title}
             </Dialog.Title>
             {description ? (
-              <Dialog.Description className="m-0 mt-1.5 leading-normal break-words text-ink-muted">
+              <Dialog.Description
+                // A <div>, not Base UI's <p>: the description may hold
+                // block content (a list of what is affected).
+                render={<div />}
+                className="m-0 mt-1.5 leading-normal break-words text-ink-muted"
+              >
                 {description}
               </Dialog.Description>
             ) : null}
@@ -151,7 +156,8 @@ export function Modal({
             ) : null}
             <div
               data-slot="modal-footer"
-              className="mt-[22px] flex flex-wrap justify-end gap-2 max-phone:*:grow"
+              // Phones: buttons fill the row and are 44 px tall (touch targets).
+              className="mt-[22px] flex flex-wrap justify-end gap-2 max-phone:*:min-h-11 max-phone:*:grow"
             >
               {footer}
             </div>

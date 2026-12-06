@@ -152,7 +152,8 @@ export function Flyout({
               label={closeLabel}
               variant="ghost"
               data-slot="flyout-close"
-              className="-mt-1 -mr-2"
+              // 44 px on phones (touch target), 40 px elsewhere.
+              className="-mt-1 -mr-2 max-phone:size-11"
               onClick={requestClose}
             />
           </div>

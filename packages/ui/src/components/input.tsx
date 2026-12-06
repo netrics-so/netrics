@@ -21,7 +21,9 @@ export const FIELD_BOX =
   "focus-visible:field-focus aria-invalid:field-invalid " +
   // Read-only: still focusable and selectable, on a quieter ground, no
   // hover; it is :read-only and enabled (disabled fields match :read-only).
-  "read-only:enabled:bg-subtle read-only:enabled:hover:shadow-[inset_0_0_0_1px_var(--line)] " +
+  // Inputs and textareas only: a <button> (the Select trigger) always
+  // matches :read-only; the Select uses data-readonly instead.
+  "[&:is(input,textarea)]:read-only:enabled:bg-subtle [&:is(input,textarea)]:read-only:enabled:hover:shadow-[inset_0_0_0_1px_var(--line)] " +
   // Disabled: faded like every disabled control, and inert.
   "disabled:cursor-not-allowed disabled:bg-subtle disabled:opacity-45";
 

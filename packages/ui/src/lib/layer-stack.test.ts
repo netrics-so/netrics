@@ -102,4 +102,24 @@ describe("the layer stack", () => {
     stack.open();
     expect(stack.ignores(a, bare)).toBe(true);
   });
+
+  it("lets one pointer press dismiss one layer, across its pointer events", () => {
+    const stack = createLayerStack();
+    const flyout = stack.open();
+    const select = stack.open();
+    stack.startPress();
+    // pointerdown outside: the select closes…
+    const down = details("outside-press", new Event("pointerdown"));
+    expect(stack.ignores(select, down)).toBe(false);
+    stack.close(select);
+    // …and the click of the same press must not close the flyout below.
+    const click = details("outside-press", new Event("click"));
+    expect(stack.ignores(flyout, click)).toBe(true);
+    expect(click.canceled).toBe(true);
+    // The next press is the flyout's.
+    stack.startPress();
+    expect(
+      stack.ignores(flyout, details("outside-press", new Event("click"))),
+    ).toBe(false);
+  });
 });

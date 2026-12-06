@@ -28,6 +28,13 @@ describe("Input", () => {
     expect(html).not.toContain("placeholder:text-ink-faint");
   });
 
+  it("is quieter when read-only, as a field (not as any :read-only element)", () => {
+    const html = renderToStaticMarkup(<Input readOnly />);
+    expect(html).toContain(
+      "[&amp;:is(input,textarea)]:read-only:enabled:bg-subtle",
+    );
+  });
+
   it("passes native props and merges classes", () => {
     const html = renderToStaticMarkup(
       <Input type="email" readOnly disabled className="max-w-80" />,

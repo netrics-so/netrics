@@ -47,6 +47,29 @@ describe("Modal", () => {
     expect(description?.textContent).toBe("4 dashboards use this source.");
   });
 
+  it("holds a description with block content in a div, still describing the dialog", async () => {
+    await mount(
+      <Modal
+        {...props({
+          description: (
+            <ul>
+              <li>Sales board</li>
+              <li>Office TV</li>
+            </ul>
+          ),
+        })}
+      />,
+    );
+    const dialog = popup()!;
+    const description = document.getElementById(
+      dialog.getAttribute("aria-describedby")!,
+    )!;
+    expect(description.tagName).toBe("DIV");
+    expect(description.querySelectorAll("li")).toHaveLength(2);
+    // No list inside a paragraph anywhere in the dialog.
+    expect(dialog.querySelector("p ul")).toBeNull();
+  });
+
   it("is an alert dialog when it is about something dangerous", async () => {
     await mount(<Modal {...props({ tone: "danger", icon: "trash" })} />);
     const dialog = popup()!;

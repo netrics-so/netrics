@@ -105,7 +105,7 @@ export function LayersExamples() {
           >
             {t("openPopover")}
           </PopoverTrigger>
-          <PopoverContent align="start">
+          <PopoverContent align="start" aria-label={t("popoverTitle")}>
             <h3 className="m-0 text-sm font-semibold">{t("popoverTitle")}</h3>
             <p className="m-0 text-ink-muted">{t("popoverText")}</p>
           </PopoverContent>

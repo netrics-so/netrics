@@ -215,6 +215,81 @@ test.describe("layers in the gallery", () => {
     await expect(trigger).toBeFocused();
   });
 
+  test("a press on the backdrop closes a popup inside a dirty flyout, not the flyout", async ({
+    page,
+  }, testInfo) => {
+    const t = text(testInfo.project.name as Locale);
+    await openGallery(page, testInfo.project.name as Locale);
+    await page.getByTestId("gallery-layers-edit").click();
+    const sheet = flyout(page);
+    await opened(sheet);
+    // Unsaved changes: closing the flyout would ask.
+    await sheet.locator('input[data-slot="input"]').first().fill("Stripe EU");
+    const question = page.locator('[data-slot="modal"]');
+    const backdrop = { x: 10, y: 10 };
+
+    // A Select open inside it.
+    await sheet.locator('[data-slot="select-trigger"]').first().click();
+    const list = page.locator('[data-slot="select-content"][data-open]');
+    await expect(list).toBeVisible();
+    await page.mouse.click(backdrop.x, backdrop.y);
+    await expect(list).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await expect(sheet).toBeVisible();
+    await expect(question).toHaveCount(0);
+
+    // A dropdown menu open inside it.
+    await page.getByTestId("gallery-layers-flyout-menu").click();
+    const menu = page.locator('[data-slot="dropdown-menu-content"]');
+    await expect(menu).toBeVisible();
+    await page.mouse.click(backdrop.x, backdrop.y);
+    await expect(menu).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await expect(sheet).toBeVisible();
+    await expect(question).toHaveCount(0);
+
+    // With nothing open over it, the backdrop asks (the flyout is dirty).
+    await page.mouse.click(backdrop.x, backdrop.y);
+    await expect(
+      page.locator('[data-slot="modal"][role="alertdialog"]'),
+    ).toContainText(t.discardTitle);
+    await expect(sheet).toBeVisible();
+  });
+
+  test("close button and modal buttons are 44 px touch targets on a phone", async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openGallery(page, testInfo.project.name as Locale);
+    const atLeast44 = async (target: Locator) => {
+      const box = (await target.boundingBox())!;
+      expect(box.width, "width").toBeGreaterThanOrEqual(44);
+      expect(box.height, "height").toBeGreaterThanOrEqual(44);
+    };
+
+    await page.getByTestId("gallery-layers-edit").click();
+    const sheet = flyout(page);
+    await opened(sheet);
+    await atLeast44(sheet.locator('[data-slot="flyout-close"]'));
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+
+    for (const trigger of ["gallery-layers-confirm", "gallery-layers-long"]) {
+      await page.getByTestId(trigger).click();
+      const modal = page.locator('[data-slot="modal"]');
+      await opened(modal);
+      // Measured after the enter transition (it scales up from 96 %).
+      await modal.evaluate((element) =>
+        Promise.all(element.getAnimations().map((a) => a.finished)),
+      );
+      const buttons = modal.locator('[data-slot="modal-footer"] > button');
+      expect(await buttons.count()).toBeGreaterThanOrEqual(2);
+      for (const button of await buttons.all()) await atLeast44(button);
+      await page.keyboard.press("Escape");
+      await expect(modal).toHaveCount(0);
+    }
+  });
+
   test("a modal opened over a flyout closes first", async ({
     page,
   }, testInfo) => {
