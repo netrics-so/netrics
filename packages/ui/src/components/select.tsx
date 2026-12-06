@@ -1,0 +1,130 @@
+"use client";
+
+import { Select as SelectPrimitive } from "@base-ui/react/select";
+
+import { cn } from "#lib/cn";
+
+import { Icon } from "./icon";
+import { FIELD_BOX } from "./input";
+
+/*
+ * Registry item (shadcn base-nova "select", Base UI), folded into one
+ * component and restyled: the trigger is the Input's 44 px box with a
+ * chevron, the popup a floating card under it with 12 px rows. Base UI
+ * gives the keyboard (Enter, Space and the arrows open; arrows move;
+ * typing jumps to a matching option; Escape closes and returns focus) and
+ * the listbox roles.
+ *
+ * The popup lives in a portal, so a flyout or any overflow box cannot
+ * clip it. It opens below the trigger (above when there is no room), as
+ * wide as the trigger and never wider than the viewport; long option
+ * labels wrap; many options scroll inside it.
+ */
+
+export type SelectOption = { value: string; label: string };
+
+export type SelectProps = {
+  options: SelectOption[];
+  /** The chosen value; null shows the placeholder. */
+  value: string | null;
+  onValueChange: (value: string) => void;
+  /** Shown while nothing is chosen. */
+  placeholder?: string;
+  disabled?: boolean;
+  /** For form submission (a hidden input carries the value). */
+  name?: string;
+  required?: boolean;
+  /** Set by Field: the trigger's id, description and invalid state. */
+  id?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean | "true" | "false";
+  /** A name when no Field labels it. */
+  "aria-label"?: string;
+  className?: string;
+};
+
+export function Select({
+  options,
+  value,
+  onValueChange,
+  placeholder,
+  disabled,
+  name,
+  required,
+  id,
+  "aria-describedby": describedBy,
+  "aria-invalid": invalid,
+  "aria-label": ariaLabel,
+  className,
+}: SelectProps) {
+  return (
+    <SelectPrimitive.Root
+      items={options}
+      value={value}
+      onValueChange={(next) => {
+        if (next !== null) onValueChange(next);
+      }}
+      disabled={disabled}
+      name={name}
+      required={required}
+    >
+      <SelectPrimitive.Trigger
+        id={id}
+        aria-describedby={describedBy}
+        aria-invalid={invalid === true || invalid === "true" || undefined}
+        aria-label={ariaLabel}
+        data-slot="select-trigger"
+        className={cn(
+          FIELD_BOX,
+          "flex h-11 cursor-pointer items-center justify-between gap-2 pr-3 pl-3.5 text-left",
+          "data-popup-open:field-focus data-disabled:cursor-not-allowed data-disabled:bg-subtle data-disabled:opacity-45",
+          className,
+        )}
+      >
+        <SelectPrimitive.Value
+          data-slot="select-value"
+          placeholder={placeholder}
+          className="min-w-0 flex-1 truncate data-placeholder:text-ink-muted"
+        />
+        <SelectPrimitive.Icon className="flex shrink-0 text-ink-muted transition-transform duration-fast ease-standard in-data-popup-open:rotate-180">
+          <Icon name="chevron-down" size={16} />
+        </SelectPrimitive.Icon>
+      </SelectPrimitive.Trigger>
+      <SelectPrimitive.Portal>
+        <SelectPrimitive.Positioner
+          alignItemWithTrigger={false}
+          side="bottom"
+          sideOffset={6}
+          collisionPadding={8}
+          className="z-50 outline-none"
+        >
+          <SelectPrimitive.Popup
+            data-slot="select-content"
+            className={cn(
+              "w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) rounded-card bg-surface text-ink shadow-lg ring-1 ring-line outline-none",
+              "transition-[opacity,scale] duration-fast ease-standard data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0",
+            )}
+          >
+            <SelectPrimitive.List className="max-h-[min(var(--available-height),20rem)] scroll-py-1 overflow-y-auto overscroll-contain p-1">
+              {options.map((option) => (
+                <SelectPrimitive.Item
+                  key={option.value}
+                  value={option.value}
+                  data-slot="select-item"
+                  className="flex min-h-10 cursor-pointer items-center gap-2 rounded-control px-3 py-2 text-base outline-none select-none phone:text-sm data-highlighted:bg-fill data-selected:font-[560] data-disabled:cursor-not-allowed data-disabled:opacity-45"
+                >
+                  <SelectPrimitive.ItemText className="min-w-0 flex-1 break-words hyphens-auto">
+                    {option.label}
+                  </SelectPrimitive.ItemText>
+                  <SelectPrimitive.ItemIndicator className="flex shrink-0">
+                    <Icon name="check" size={16} />
+                  </SelectPrimitive.ItemIndicator>
+                </SelectPrimitive.Item>
+              ))}
+            </SelectPrimitive.List>
+          </SelectPrimitive.Popup>
+        </SelectPrimitive.Positioner>
+      </SelectPrimitive.Portal>
+    </SelectPrimitive.Root>
+  );
+}

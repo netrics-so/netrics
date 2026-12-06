@@ -25,6 +25,7 @@ const SECTIONS = [
   "spinner",
   "avatars",
   "icons",
+  "form",
 ] as const;
 
 /**
@@ -79,6 +80,24 @@ forEachVariant({}, (v) => {
     await expect(page.locator('[data-slot="tooltip-content"]')).toBeVisible();
     await snap(page, "tooltip", v, page.getByTestId("gallery-tooltip"));
     await page.getByTestId("gallery-tooltip-trigger").blur();
+
+    // The Select opens by keyboard, over the page (a portal), with its
+    // options scrolling inside; Escape closes it and focus returns.
+    const zone = page.getByTestId("gallery-select-open").getByRole("combobox");
+    // Section at the top of the viewport, so the popup opens downwards.
+    await page
+      .getByTestId("gallery-select-open")
+      .evaluate((section) => section.scrollIntoView({ block: "start" }));
+    await zone.evaluate((el: HTMLElement) => el.focus({ preventScroll: true }));
+    await page.keyboard.press("Enter");
+    const popup = page.locator('[data-slot="select-content"][data-open]');
+    await expect(popup).toBeVisible();
+    await expect(popup).not.toHaveAttribute("data-starting-style");
+    await snap(page, "select-open", v, page.getByTestId("gallery-select-open"));
+    await page.keyboard.press("Escape");
+    await expect(popup).toHaveCount(0);
+    await expect(zone).toBeFocused();
+    await zone.blur();
     await expectNoA11yViolations(page);
 
     await page.setViewportSize({ width: 320, height: v.size.height });

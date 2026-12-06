@@ -33,6 +33,34 @@
 }
 
 /*
+ * TEMPORARY as well (Task 8 deletes it with the block above): globals.css
+ * styles bare input, select and textarea elements (background, border,
+ * radius, colour, font, padding, placeholder colour, a focus border and
+ * selection ring, an invalid border colour) and gives checkboxes and
+ * radios accent-color. The form components draw all of that with their
+ * own utilities, so inside the gallery these fall back to the layers too.
+ * Base UI's hidden inputs keep their inline styles, which win anyway.
+ */
+[data-gallery] :is(input, select, textarea),
+[data-gallery] :is(input, select, textarea):focus,
+[data-gallery] :is(input, textarea)[aria-invalid="true"] {
+  font: revert-layer;
+  border: revert-layer;
+  border-color: revert-layer;
+  border-radius: revert-layer;
+  background: revert-layer;
+  color: revert-layer;
+  padding: revert-layer;
+  outline: revert-layer;
+  box-shadow: revert-layer;
+  accent-color: revert-layer;
+}
+
+[data-gallery] :is(input, textarea)::placeholder {
+  color: revert-layer;
+}
+
+/*
  * Forced focus: an example marked data-force-focus shows the focus ring
  * without having focus, so the gallery and its snapshots show that state.
  * Same utility the components use under focus-visible; the tab trigger
@@ -44,4 +72,25 @@
 
 [data-gallery] [data-slot="tabs-trigger"][data-force-focus] {
   outline-offset: -2px;
+}
+
+/* Fields show focus as an accent border with a halo, not an outline. */
+[data-gallery]
+  :is(
+    [data-slot="input"],
+    [data-slot="textarea"],
+    [data-slot="select-trigger"]
+  )[data-force-focus] {
+  outline: none;
+  @apply field-focus;
+}
+
+/* The small form controls ring in the accent. */
+[data-gallery]
+  :is(
+    [data-slot="switch"],
+    [data-slot="checkbox"],
+    [data-slot="radio"]
+  )[data-force-focus] {
+  @apply focus-ring-accent;
 }

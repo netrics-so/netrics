@@ -4,6 +4,7 @@ import { AvatarsSection } from "./sections/avatars";
 import { BannersSection } from "./sections/banners";
 import { ButtonsSection } from "./sections/buttons";
 import { EmptyStateSection } from "./sections/empty-state";
+import { FormSection, SelectOpenSection } from "./sections/form";
 import { IconButtonsSection } from "./sections/icon-buttons";
 import { IconsSection } from "./sections/icons";
 import { KbdSection } from "./sections/kbd";
@@ -63,6 +64,10 @@ export default async function GalleryPage() {
         <div className="narrow:col-span-2">
           <IconsSection />
         </div>
+        <div className="narrow:col-span-2">
+          <FormSection />
+        </div>
+        <SelectOpenSection />
       </div>
     </main>
   );

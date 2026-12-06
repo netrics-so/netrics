@@ -1,0 +1,156 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import { Field } from "./field";
+import { Input } from "./input";
+import { Select } from "./select";
+
+const render = (node: React.ReactNode) => renderToStaticMarkup(node);
+
+/** The value of one attribute on the first element matching `tag`. */
+function attr(html: string, tag: string, name: string): string | undefined {
+  const element = html.match(new RegExp(`<${tag}\\b[^>]*>`))?.[0] ?? "";
+  return element.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1];
+}
+
+/** The text of the element carrying `id="…"` (tags inside it dropped). */
+function byId(html: string, id: string): string {
+  const match = html.match(
+    new RegExp(`<(\\w+)[^>]*\\sid="${id}"[^>]*>(.*?)</\\1>`, "s"),
+  );
+  return (match?.[2] ?? "").replace(/<[^>]*>/g, "");
+}
+
+describe("Field", () => {
+  it("labels its control: label for = control id", () => {
+    const html = render(
+      <Field label="Name">
+        <Input />
+      </Field>,
+    );
+    const id = attr(html, "input", "id");
+    expect(id).toBeTruthy();
+    expect(attr(html, "label", "for")).toBe(id);
+    expect(html).toMatch(/<label[^>]*>Name/);
+  });
+
+  it("with an error, marks the control invalid and links the message", () => {
+    const html = render(
+      <Field
+        label="API key"
+        help="Find it under Developers."
+        error="This key was revoked."
+      >
+        <Input defaultValue="sk_live_4eC3" />
+      </Field>,
+    );
+    expect(attr(html, "input", "aria-invalid")).toBe("true");
+    const described = attr(html, "input", "aria-describedby") ?? "";
+    expect(described.split(" ")).toHaveLength(1);
+    expect(byId(html, described)).toContain("This key was revoked.");
+    // The error takes the help text's place (mockup): help is not shown.
+    expect(html).not.toContain("Find it under Developers.");
+  });
+
+  it("does not rely on colour alone for the error", () => {
+    const html = render(
+      <Field label="Name" error="Give the source a name.">
+        <Input />
+      </Field>,
+    );
+    // An icon before the text, hidden from assistive technology.
+    expect(html).toMatch(
+      /<svg[^>]*aria-hidden="true"[^>]*>.*Give the source a name\./s,
+    );
+  });
+
+  it("announces an error that appears: the message sits in a live region", () => {
+    const empty = render(
+      <Field label="Name">
+        <Input />
+      </Field>,
+    );
+    // The region is there before any error, so adding text is announced.
+    expect(empty).toContain('aria-live="polite"');
+    expect(attr(empty, "input", "aria-invalid")).toBeUndefined();
+  });
+
+  it("with help and no error, links the help text", () => {
+    const html = render(
+      <Field
+        label="Project"
+        help="Limits which dashboards can use this source."
+      >
+        <Input />
+      </Field>,
+    );
+    const described = attr(html, "input", "aria-describedby") ?? "";
+    expect(byId(html, described)).toContain(
+      "Limits which dashboards can use this source.",
+    );
+    expect(attr(html, "input", "aria-invalid")).toBeUndefined();
+  });
+
+  it("renders the optional marker next to the label", () => {
+    const html = render(
+      <Field label="Project" optionalLabel="optional">
+        <Input />
+      </Field>,
+    );
+    expect(html).toMatch(
+      /<label[^>]*>Project\s*<span[^>]*>optional<\/span><\/label>/,
+    );
+  });
+
+  it("keeps the child's own id and merges its aria-describedby", () => {
+    const html = render(
+      <Field label="Name" help="Shown on screens.">
+        <Input id="source-name" aria-describedby="name-counter" />
+      </Field>,
+    );
+    expect(attr(html, "input", "id")).toBe("source-name");
+    expect(attr(html, "label", "for")).toBe("source-name");
+    const ids = (attr(html, "input", "aria-describedby") ?? "").split(" ");
+    expect(ids[0]).toBe("name-counter");
+    expect(ids).toHaveLength(2);
+    expect(byId(html, ids[1]!)).toContain("Shown on screens.");
+  });
+
+  it("gives each field its own ids", () => {
+    const html = render(
+      <>
+        <Field label="A" help="a">
+          <Input />
+        </Field>
+        <Field label="B" help="b">
+          <Input />
+        </Field>
+      </>,
+    );
+    const ids = [...html.matchAll(/<input[^>]*\sid="([^"]*)"/g)].map(
+      (m) => m[1],
+    );
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).not.toBe(ids[1]);
+  });
+
+  it("names a Select through its label", () => {
+    const html = render(
+      <Field label="Provider" error="Choose a provider.">
+        <Select
+          options={[{ value: "stripe", label: "Stripe" }]}
+          value={null}
+          onValueChange={() => {}}
+          placeholder="Choose…"
+        />
+      </Field>,
+    );
+    const trigger =
+      html.match(/<button[^>]*data-slot="select-trigger"[^>]*>/)?.[0] ?? "";
+    const id = trigger.match(/\sid="([^"]*)"/)?.[1];
+    expect(id).toBeTruthy();
+    expect(attr(html, "label", "for")).toBe(id);
+    expect(trigger).toContain('aria-invalid="true"');
+    expect(trigger).toMatch(/aria-describedby="[^"]+"/);
+  });
+});
