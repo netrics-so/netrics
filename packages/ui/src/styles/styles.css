@@ -1,0 +1,97 @@
+/*
+ * The Tailwind theme of @netrics/ui (ADR 0033): our tokens instead of
+ * Tailwind's defaults. Imported by the app's Tailwind entry after
+ * `@import "tailwindcss"`; it holds no utilities or base styles itself.
+ *
+ * Utilities: bg-background, bg-surface, text-ink, text-ink-muted,
+ * border-line, bg-ok-tint, … for every colour token; rounded-control,
+ * rounded-card, rounded-layer (rounded-full for pills); font-sans;
+ * ease-standard and duration-fast, duration-base, duration-slow. Screens
+ * are phone, compact, narrow and wide (BREAKPOINTS in lib/breakpoints.ts).
+ * Tailwind's colour palette and radius scale are removed, so bg-blue-500 or
+ * rounded-md do not exist; its spacing and type scales stay.
+ */
+
+@import "./tokens.css";
+
+@theme {
+  --color-*: initial;
+  --radius-*: initial;
+  --ease-*: initial;
+  --breakpoint-*: initial;
+
+  --breakpoint-phone: 720px;
+  --breakpoint-compact: 900px;
+  --breakpoint-narrow: 1020px;
+  --breakpoint-wide: 1280px;
+}
+
+/*
+ * inline: utilities refer to the token variables, which change per theme.
+ * Tailwind also writes the names that equal a token (--font-sans,
+ * --radius-card, …) to :root in its theme layer as var(--itself); the
+ * unlayered tokens.css wins over that layer, so tokens.css must stay outside
+ * any @layer.
+ */
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-fill: var(--fill);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-faint: var(--ink-faint);
+  --color-on-ink: var(--on-ink);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-ok: var(--ok);
+  --color-ok-tint: var(--ok-tint);
+  --color-warn: var(--warn);
+  --color-warn-tint: var(--warn-tint);
+  --color-warn-ink: var(--warn-ink);
+  --color-bad: var(--bad);
+  --color-bad-tint: var(--bad-tint);
+
+  --radius-control: var(--radius-control);
+  --radius-card: var(--radius-card);
+  --radius-layer: var(--radius-layer);
+
+  --font-sans: var(--font-sans);
+
+  --ease-standard: var(--ease);
+  --default-transition-timing-function: var(--ease);
+  --default-transition-duration: var(--dur-base);
+}
+
+@utility duration-fast {
+  --tw-duration: var(--dur-fast);
+  transition-duration: var(--dur-fast);
+}
+
+@utility duration-base {
+  --tw-duration: var(--dur-base);
+  transition-duration: var(--dur-base);
+}
+
+@utility duration-slow {
+  --tw-duration: var(--dur-slow);
+  transition-duration: var(--dur-slow);
+}
+
+/*
+ * dark: follows our theme attribute, not only the system setting, so it
+ * agrees with the tokens. Components rarely need it: tokens switch already.
+ */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where([data-theme="system"], [data-theme="system"] *) {
+      @slot;
+    }
+  }
+}

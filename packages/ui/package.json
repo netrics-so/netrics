@@ -4,14 +4,22 @@
   "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
+  "imports": {
+    "#components/*": "./src/components/*.tsx",
+    "#lib/*": "./src/lib/*.ts",
+    "#hooks/*": "./src/hooks/*.ts"
+  },
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    }
+    "./styles.css": "./src/styles/styles.css",
+    "./components/*": "./src/components/*.tsx",
+    "./lib/*": "./src/lib/*.ts",
+    "./hooks/*": "./src/hooks/*.ts"
   },
   "scripts": {
     "build": "tsc -b"
+  },
+  "dependencies": {
+    "cn": "0.5.2"
   },
   "devDependencies": {
     "typescript": "6.0.3"

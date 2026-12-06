@@ -1,0 +1,219 @@
+import { readFileSync } from "node:fs";
+
+import { describe, expect, it } from "vitest";
+
+// The design tokens (ADR 0033 section 5), read as text: every colour token
+// exists in both themes, the system theme repeats the dark one, and text
+// colours stay readable on the surfaces they are used on.
+const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
+
+/** Colour tokens: each has a light and a dark value. */
+const COLOR_TOKENS = [
+  "--background",
+  "--surface",
+  "--subtle",
+  "--fill",
+  "--ink",
+  "--ink-muted",
+  "--ink-faint",
+  "--on-ink",
+  "--line",
+  "--line-soft",
+  "--line-strong",
+  "--accent",
+  "--on-accent",
+  "--ok",
+  "--ok-tint",
+  "--warn",
+  "--warn-tint",
+  "--warn-ink",
+  "--bad",
+  "--bad-tint",
+] as const;
+
+/** Tokens that are the same in both themes: defined once, on :root. */
+const SHARED_TOKENS = [
+  "--font-sans",
+  "--radius-control",
+  "--radius-card",
+  "--radius-layer",
+  "--ease",
+  "--dur-fast",
+  "--dur-base",
+  "--dur-slow",
+] as const;
+
+interface Rule {
+  /** The enclosing at-rule prelude ("@media …"), or "" at the top level. */
+  at: string;
+  selector: string;
+  declarations: Map<string, string>;
+}
+
+/** A small reader for the flat structure of tokens.css. */
+function readRules(source: string): Rule[] {
+  const text = source.replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules: Rule[] = [];
+  const walk = (block: string, at: string) => {
+    let depth = 0;
+    let start = 0;
+    let prelude = "";
+    for (let i = 0; i < block.length; i++) {
+      const char = block[i];
+      if (char === "{") {
+        if (depth === 0) {
+          prelude = block.slice(start, i).trim();
+          start = i + 1;
+        }
+        depth++;
+      } else if (char === "}") {
+        depth--;
+        if (depth === 0) {
+          const body = block.slice(start, i);
+          if (prelude.startsWith("@")) walk(body, prelude);
+          else rules.push({ at, selector: prelude, declarations: parse(body) });
+          start = i + 1;
+        }
+      } else if (char === ";" && depth === 0) {
+        start = i + 1;
+      }
+    }
+  };
+  walk(text, "");
+  return rules;
+}
+
+function parse(body: string): Map<string, string> {
+  const declarations = new Map<string, string>();
+  for (const part of body.split(";")) {
+    const colon = part.indexOf(":");
+    if (colon < 0) continue;
+    declarations.set(
+      part.slice(0, colon).trim(),
+      part
+        .slice(colon + 1)
+        .trim()
+        .replace(/\s+/g, " "),
+    );
+  }
+  return declarations;
+}
+
+const rules = readRules(css);
+
+function block(at: string, selector: string): Map<string, string> {
+  const matches = rules.filter(
+    (rule) => rule.at === at && rule.selector === selector,
+  );
+  expect(matches, `${at} ${selector}`).toHaveLength(1);
+  return matches[0]!.declarations;
+}
+
+const light = block("", ":root");
+const dark = block("", ':root[data-theme="dark"]');
+const systemDark = block(
+  "@media (prefers-color-scheme: dark)",
+  ':root[data-theme="system"]',
+);
+
+/** Resolves var() references and returns the colour as [r, g, b] in 0–255. */
+function color(theme: Map<string, string>, token: string): number[] {
+  let value = theme.get(token);
+  for (let hops = 0; value?.startsWith("var("); hops++) {
+    expect(hops, `${token} resolves`).toBeLessThan(5);
+    value = theme.get(value.slice(4, -1).trim());
+  }
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value ?? "")?.[1];
+  expect(hex, `${token} is a hex colour, got ${value}`).toBeDefined();
+  const full =
+    hex!.length === 3 ? [...hex!].map((digit) => digit + digit).join("") : hex!;
+  return [0, 2, 4].map((offset) =>
+    Number.parseInt(full.slice(offset, offset + 2), 16),
+  );
+}
+
+/** WCAG 2 relative luminance and contrast ratio. */
+function luminance([r, g, b]: number[]): number {
+  const [lr, lg, lb] = [r!, g!, b!].map((channel) => {
+    const c = channel / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * lr! + 0.7152 * lg! + 0.0722 * lb!;
+}
+
+function contrast(a: number[], b: number[]): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi! + 0.05) / (lo! + 0.05);
+}
+
+const themes = {
+  light,
+  // Dark overrides :root on the same element; shared tokens come from :root.
+  dark: new Map([...light, ...dark]),
+};
+
+describe("tokens.css", () => {
+  it("defines every token for light and for dark", () => {
+    for (const token of COLOR_TOKENS) {
+      expect(light.has(token), `${token} in :root`).toBe(true);
+      expect(dark.has(token), `${token} in dark`).toBe(true);
+    }
+    for (const token of SHARED_TOKENS) {
+      expect(light.has(token), `${token} in :root`).toBe(true);
+      expect(dark.has(token), `${token} is shared, not themed`).toBe(false);
+    }
+  });
+
+  it("has the radii, motion and font defaults of the design", () => {
+    expect(light.get("--radius-control")).toBe("12px");
+    expect(light.get("--radius-card")).toBe("16px");
+    expect(light.get("--radius-layer")).toBe("22px");
+    expect(light.get("--dur-fast")).toBe("150ms");
+    expect(light.get("--dur-base")).toBe("250ms");
+    expect(light.get("--dur-slow")).toBe("400ms");
+    expect(light.get("--font-sans")).toMatch(/^var\(--font-manrope\)/);
+    // No accent until the logo exists: accent is ink in both themes.
+    expect(light.get("--accent")).toBe("var(--ink)");
+    expect(dark.get("--accent")).toBe("var(--ink)");
+    expect(light.get("--on-accent")).toBe("var(--on-ink)");
+    expect(dark.get("--on-accent")).toBe("var(--on-ink)");
+  });
+
+  it("system theme mirrors dark inside the media query", () => {
+    expect([...systemDark]).toEqual([...dark]);
+  });
+
+  it("removes motion for prefers-reduced-motion", () => {
+    const reduced = block("@media (prefers-reduced-motion: reduce)", ":root");
+    expect(reduced.get("--dur-fast")).toBe("0ms");
+    expect(reduced.get("--dur-base")).toBe("0ms");
+    expect(reduced.get("--dur-slow")).toBe("0ms");
+  });
+
+  describe.each(Object.entries(themes))("%s theme", (_name, theme) => {
+    const pairs: [foreground: string, background: string, minimum: number][] = [
+      ...["--ink", "--ink-muted"].flatMap((text) =>
+        ["--background", "--surface", "--subtle", "--fill"].map(
+          (surface): [string, string, number] => [text, surface, 4.5],
+        ),
+      ),
+      // Placeholders and decorative text: the non-text minimum (WCAG
+      // 1.4.11), never used for content that must be read.
+      ...["--background", "--surface", "--subtle"].map(
+        (surface): [string, string, number] => ["--ink-faint", surface, 3],
+      ),
+      ["--on-ink", "--ink", 4.5],
+      ["--on-accent", "--accent", 4.5],
+      ["--ok", "--ok-tint", 4.5],
+      ["--warn", "--warn-tint", 4.5],
+      ["--warn-ink", "--warn-tint", 4.5],
+      ["--bad", "--bad-tint", 4.5],
+    ];
+
+    it.each(pairs)("%s on %s reaches %s:1", (foreground, background, min) => {
+      expect(
+        contrast(color(theme, foreground), color(theme, background)),
+      ).toBeGreaterThanOrEqual(min);
+    });
+  });
+});
