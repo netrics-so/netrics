@@ -271,6 +271,20 @@ describe("raw colours in token-only files", () => {
     ]);
   });
 
+  it("rejects raw colours in the gallery and keeps its text rule", async () => {
+    const gallery = "apps/web/src/app/gallery/sections/x.tsx";
+    expect(
+      await colorErrors(gallery, 'export const a = "#2f6bff";\n'),
+    ).toHaveLength(1);
+    const [result] = await eslint.lintText(
+      "export function A() {\n  return <p>Hello there</p>;\n}\n",
+      { filePath: gallery },
+    );
+    expect(result?.messages.map((message) => message.message)).toEqual([
+      expect.stringContaining("message catalog"),
+    ]);
+  });
+
   it.each([
     'export const a = "bg-surface text-ink-muted rounded-card";\n',
     'export const a = "var(--ink)";\n',

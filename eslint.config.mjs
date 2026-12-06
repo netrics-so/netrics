@@ -225,13 +225,22 @@ const noNavigatorClipboard = {
 };
 
 /**
+ * The redesigned admin's own folders in apps/web (ADR 0033): the shell and
+ * the component gallery. They get the web rules and the token-only rule.
+ */
+const REDESIGNED_WEB_DIRS = [
+  "apps/web/src/components/shell",
+  "apps/web/src/app/gallery",
+];
+
+/**
  * New admin components use the semantic tokens of @netrics/ui (tokens.css,
  * ADR 0033), never raw colour values: no hex, rgb(), hsl() or other colour
  * function in a string, a template or a Tailwind arbitrary value.
  */
 export const TOKEN_ONLY_FILES = [
   "packages/ui/src/components/**/*.{ts,tsx}",
-  "apps/web/src/components/shell/**/*.{ts,tsx}",
+  ...REDESIGNED_WEB_DIRS.map((dir) => `${dir}/**/*.{ts,tsx}`),
 ];
 
 function rawColorRestrictions() {
@@ -366,7 +375,7 @@ const layering = [
     },
   },
   {
-    files: ["apps/web/src/components/shell/**/*.tsx"],
+    files: REDESIGNED_WEB_DIRS.map((dir) => `${dir}/**/*.tsx`),
     ignores: ["**/*.test.tsx"],
     rules: {
       "no-restricted-syntax": [
@@ -380,7 +389,7 @@ const layering = [
     },
   },
   {
-    files: ["apps/web/src/components/shell/**/*.ts"],
+    files: REDESIGNED_WEB_DIRS.map((dir) => `${dir}/**/*.ts`),
     ignores: ["**/*.test.ts"],
     rules: {
       "no-restricted-syntax": [
@@ -449,6 +458,9 @@ export default tseslint.config(
       "**/out/**",
       "**/coverage/**",
       "**/drizzle/**",
+      // Playwright output (pnpm e2e, pnpm visual).
+      "test-results/**",
+      "playwright-report/**",
     ],
   },
   js.configs.recommended,
