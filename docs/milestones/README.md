@@ -76,6 +76,7 @@ distribution runs the signed images.
 | [15 — Collaboration and access](./15-collaboration-and-access.md)                         | Complete sharing, identity, and administration                   |
 | [16 — SaaS control plane](./16-saas-control-plane.md)                                     | Billing, provisioning, limits, and operations                    |
 | [17 — Production hardening and v1](./17-production-hardening.md)                          | Tested self-host and SaaS v1 release                             |
+| [18 — Web UI redesign](./18-web-ui-redesign.md)                                           | One component set, three-area shell, search, light and dark      |
 
 ## Dependency map
 
@@ -109,6 +110,9 @@ distribution runs the signed images.
                                                     └── 15 collaboration
                                                         └── 16 SaaS control plane
                                                             └── 17 v1 hardening
+
+18 web UI redesign (needs 09.3 and 09.1; runs on an integration branch,
+independent of the sequence above)
 ```
 
 The ordering is intentionally strict for a solo implementation. Later, a larger
@@ -200,6 +204,13 @@ State on 2026-11-14.
   selection, and real provider logos. The remaining gaps stay in the
   backlog. Milestone 12 (#979–#982) and 15 (#973–#978) now have GitHub
   milestones. v1 keeps workspace-wide roles only (#972).
+- Priority update 2026-12-06: the owner requests a redesign of the admin web
+  app on a shared component set, with three areas, global search and light
+  and dark themes. [Milestone 18](./18-web-ui-redesign.md) (stage 1:
+  #1039–#1051) is designed in
+  [ADR 0033](../decisions/0033-web-ui-foundation.md) and delivered on the
+  integration branch `redesign/web-ui`; `main` keeps the current UI until
+  all five stages are done.
 - Tracking: GitHub milestones, issues and the "netrics roadmap" project
   board; hosted-service steps are tracked in the private cloud repository
 

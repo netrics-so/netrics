@@ -37,3 +37,4 @@ product is built.
 | [0030](./0030-custom-api-read-only-post.md)                | Read-only POST and GraphQL in the custom API connector                                         |
 | [0031](./0031-live-screens.md)                             | Live screens: a waiting payload request woken by Postgres NOTIFY                               |
 | [0032](./0032-table-bindings-rows-widget-field-formats.md) | Table bindings, the rows widget and field formats                                              |
+| [0033](./0033-web-ui-foundation.md)                        | Web UI foundation: owned components, three areas, search                                       |

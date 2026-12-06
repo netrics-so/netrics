@@ -1,6 +1,9 @@
 # 0018 — Signal: the netrics visual identity
 
-Status: accepted (2026-10-04, owner decision; milestone 09.3, #300–#313)
+Status: accepted (2026-10-04, owner decision; milestone 09.3, #300–#313).
+The admin parts (the admin half of §1, §2, §4, the component-library
+alternative and the global-search note in §7) are superseded by
+[ADR 0033](./0033-web-ui-foundation.md); the TV parts stand.
 
 ## Context
 

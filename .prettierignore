@@ -23,3 +23,5 @@ apps/netrics-tv/fixtures/
 # Playwright output (pnpm e2e)
 test-results/
 playwright-report/
+# Throwaway design mockup (base64 fonts, invented data), kept as authored
+docs/superpowers/specs/assets/2026-12-06-web-ui-mockup.html
