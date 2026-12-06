@@ -20,11 +20,9 @@ export function GallerySection({
       aria-labelledby={headingId}
       className="flex min-w-0 flex-col gap-6 rounded-card bg-surface p-5 ring-1 ring-line phone:p-6"
     >
-      {/* The ! wins over globals.css's bare h2 rule until that file goes
-          (ADR 0033 stage 1, Task 8). */}
       <h2
         id={headingId}
-        className="m-0! text-xs! leading-4! font-semibold! tracking-[0.06em] text-ink-muted uppercase"
+        className="m-0 text-xs leading-4 font-semibold tracking-[0.06em] text-ink-muted uppercase"
       >
         {heading}
       </h2>

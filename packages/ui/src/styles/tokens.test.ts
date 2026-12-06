@@ -41,6 +41,7 @@ const SHARED_TOKENS = [
   "--radius-control",
   "--radius-card",
   "--radius-layer",
+  "--radius-frame",
   "--ease",
   "--dur-fast",
   "--dur-base",
@@ -188,6 +189,7 @@ describe("tokens.css", () => {
     expect(light.get("--radius-control")).toBe("12px");
     expect(light.get("--radius-card")).toBe("16px");
     expect(light.get("--radius-layer")).toBe("22px");
+    expect(light.get("--radius-frame")).toBe("24px");
     expect(light.get("--dur-fast")).toBe("150ms");
     expect(light.get("--dur-base")).toBe("250ms");
     expect(light.get("--dur-slow")).toBe("400ms");

@@ -5,34 +5,8 @@ import type { IconName } from "@netrics/ui/components/icon";
  * The workspace shell's navigation model (ADR 0018 section 4, web UI
  * redesign): three areas (Build, Data, Admin), each with a left menu of
  * items in optional groups, and which item a path belongs to. Only
- * destinations that exist are listed. The old shell's sidebar model
- * (`Legacy*`, `workspaceNav`, `activeNavKey`, `isNavPage`,
- * `legacyShellVariant`) stays until Task 8 replaces the shell.
+ * destinations that exist are listed.
  */
-
-/** @deprecated — deleted in Task 8 (the old shell's keys). */
-export type LegacyNavKey =
-  | "home"
-  | "dashboards"
-  | "goals"
-  | "themes"
-  | "sources"
-  | "data"
-  | "addSource"
-  | "screens"
-  | "team"
-  | "settings";
-
-/** @deprecated — deleted in Task 8. */
-export type NavSection = "dashboards" | "sources" | "screens";
-
-/** @deprecated — deleted in Task 8 (the old shell's row). */
-export interface LegacyNavItem {
-  key: LegacyNavKey;
-  href: string;
-  /** The group label it is listed under; top-level rows have none. */
-  section: NavSection | null;
-}
 
 /** What the signed-in member may open (from the role's permissions). */
 export interface NavPermissions {
@@ -45,95 +19,6 @@ export interface NavPermissions {
 
 export function workspacePath(workspaceId: string, area = ""): string {
   return `/workspaces/${workspaceId}${area ? `/${area}` : ""}`;
-}
-
-/** @deprecated — deleted in Task 8. The old sidebar's rows in order. */
-export function workspaceNav(
-  workspaceId: string,
-  permissions: NavPermissions,
-): LegacyNavItem[] {
-  const at = (area: string) => workspacePath(workspaceId, area);
-  return [
-    { key: "home", href: at(""), section: null },
-    { key: "dashboards", href: at("dashboards"), section: "dashboards" },
-    { key: "goals", href: at("goals"), section: "dashboards" },
-    { key: "themes", href: at("settings/themes"), section: "dashboards" },
-    { key: "sources", href: at("sources"), section: "sources" },
-    ...(permissions.editData
-      ? [{ key: "data", href: at("data"), section: "sources" } as const]
-      : []),
-    ...(permissions.createConnections
-      ? [
-          {
-            key: "addSource",
-            href: at("connections/new"),
-            section: "sources",
-          } as const,
-        ]
-      : []),
-    ...(permissions.viewDevices
-      ? [{ key: "screens", href: at("screens"), section: "screens" } as const]
-      : []),
-    { key: "team", href: at("team"), section: null },
-    { key: "settings", href: at("settings"), section: null },
-  ];
-}
-
-/**
- * @deprecated — deleted in Task 8 (use `activeNav`).
- * The old sidebar row a path belongs to, or null outside this workspace.
- * Pages below an area mark it too: a dashboard and its Studio mark
- * Dashboards, a connection's page marks Sources, a theme marks Themes.
- */
-export function activeNavKey(
-  pathname: string,
-  workspaceId: string,
-): LegacyNavKey | null {
-  const base = workspacePath(workspaceId);
-  if (pathname !== base && !pathname.startsWith(`${base}/`)) {
-    return null;
-  }
-  const rest = pathname.slice(base.length).replace(/\/+$/, "");
-  const [first = "", second = ""] = rest.split("/").filter(Boolean);
-  switch (first) {
-    case "":
-      return "home";
-    case "dashboards":
-      return "dashboards";
-    case "goals":
-      return "goals";
-    case "sources":
-      return "sources";
-    case "data":
-      return "data";
-    case "connections":
-      return second === "new" ? "addSource" : "sources";
-    case "screens":
-      return "screens";
-    case "team":
-      return "team";
-    case "settings":
-      return second === "themes" ? "themes" : "settings";
-    default:
-      return null;
-  }
-}
-
-/** @deprecated — deleted in Task 8. Whether the path is the row's own page. */
-export function isNavPage(pathname: string, item: LegacyNavItem): boolean {
-  return pathname.replace(/\/+$/, "") === item.href;
-}
-
-/**
- * @deprecated — deleted in Task 8. How the old shell frames a page: the
- * full sidebar, the Studio's icon rail, or no chrome at all for TV mode.
- */
-export type LegacyShellVariant = "full" | "rail" | "none";
-
-/** @deprecated — deleted in Task 8 (use `shellVariant`). */
-export function legacyShellVariant(pathname: string): LegacyShellVariant {
-  const variant = shellVariant(pathname);
-  return variant === "forced-minimized" ? "rail" : variant;
 }
 
 /**

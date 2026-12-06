@@ -32,9 +32,7 @@ export default async function GalleryPage() {
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 pt-8 pb-40 phone:px-8 phone:pt-12">
       <header className="flex max-w-2xl flex-col gap-2">
-        {/* The ! wins over globals.css's bare h1 rule until that file goes
-            (ADR 0033 stage 1, Task 8). */}
-        <h1 className="m-0! text-2xl! leading-tight! font-bold! tracking-tight! text-ink phone:text-3xl!">
+        <h1 className="m-0 text-2xl leading-tight font-bold tracking-tight text-ink phone:text-3xl">
           {t("title")}
         </h1>
         <p className="m-0 text-sm text-ink-muted phone:text-base">

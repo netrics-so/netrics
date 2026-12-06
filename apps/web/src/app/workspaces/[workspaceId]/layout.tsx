@@ -1,12 +1,14 @@
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { can } from "@netrics/domain";
 
-import { AppShell } from "@/components/app-shell/app-shell";
+import { AppShell } from "@/components/shell/app-shell";
 import { listConnections, listProjects, listWorkspaces } from "@/lib/api";
 import { sourcesNeedingAttention } from "@/lib/app-nav";
 import { getCurrentMe } from "@/lib/current-user";
+import { MENU_COOKIE, parseMenu } from "@/lib/preferences";
 import { projectChoices } from "@/lib/project-scope";
 import { requireSession } from "@/lib/session";
 
@@ -16,10 +18,11 @@ interface WorkspaceLayoutProps {
 }
 
 /**
- * Every workspace page sits in the app shell (ADR 0018 section 4, #302):
- * sidebar with the workspace's areas, top bar with source health and the
- * account. The Studio shows the icon rail and TV mode no chrome; the shell
- * decides from the path.
+ * Every workspace page sits in the app shell (ADR 0018 section 4, ADR
+ * 0033): top bar with the area switcher, the area's left menu, the page in
+ * the content container. The Studio gets the menu minimized and TV mode no
+ * chrome; the shell decides from the path. The menu state comes from its
+ * cookie, so the first paint has it.
  */
 export default async function WorkspaceLayout({
   params,
@@ -27,9 +30,10 @@ export default async function WorkspaceLayout({
 }: WorkspaceLayoutProps) {
   const { workspaceId } = await params;
   const { forwarded, user } = await requireSession();
-  const [{ workspaces }, me] = await Promise.all([
+  const [{ workspaces }, me, cookieStore] = await Promise.all([
     listWorkspaces(forwarded),
     getCurrentMe(),
+    cookies(),
   ]);
   const membership = workspaces.find((w) => w.id === workspaceId);
   if (!membership) {
@@ -52,13 +56,13 @@ export default async function WorkspaceLayout({
         createConnections: can(membership.role, "connections:create"),
         editData: can(membership.role, "data:edit"),
       }}
-      sourceCount={connections.length}
       attention={sourcesNeedingAttention(connections)}
       projects={projectChoices(projects, null).map(({ id, name }) => ({
         id,
         name,
       }))}
       activeProjectId={membership.activeProjectId}
+      initialMenu={parseMenu(cookieStore.get(MENU_COOKIE)?.value)}
     >
       {children}
     </AppShell>

@@ -1,8 +1,9 @@
 /*
  * The admin interface's stylesheet (ADR 0033): Tailwind with the theme of
- * @netrics/ui. Imported by the routes built from @netrics/ui only; it
- * includes Tailwind's base reset, which old pages must not get while they
- * still rely on globals.css.
+ * @netrics/ui, for the whole app (app/layout.tsx). Pages not rebuilt yet
+ * still get their rules from globals.css and app/styles/*.css, which load
+ * after this; the dashboard surfaces keep theirs in tv.css, which loads
+ * last and takes Tailwind's reset back inside them.
  */
 
 @import "tailwindcss";
@@ -10,3 +11,10 @@
 
 /* Tailwind finds classes in apps/web on its own; add the component source. */
 @source "../../../../packages/ui/src";
+
+/* The page's text and background, from the tokens. */
+@layer base {
+  body {
+    @apply bg-background font-sans text-sm text-ink antialiased;
+  }
+}

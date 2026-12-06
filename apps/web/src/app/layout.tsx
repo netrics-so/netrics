@@ -10,7 +10,9 @@ import { I18nProvider } from "@/lib/i18n/client";
 import { getLocale, getT } from "@/lib/i18n/server";
 import { parseTheme, THEME_COOKIE } from "@/lib/preferences";
 
+import "./admin.css";
 import "./globals.css";
+import "./tv.css";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT("appMeta");

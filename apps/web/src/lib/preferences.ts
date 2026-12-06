@@ -29,3 +29,14 @@ export function parseTheme(value: string | undefined): ThemePreference {
 export function parseMenu(value: string | undefined): MenuPreference {
   return oneOf(MENUS, value) ? value : "full";
 }
+
+/** A year: a browser keeps its choice until it changes it. */
+const PREFERENCE_MAX_AGE_S = 365 * 24 * 60 * 60;
+
+/**
+ * The `document.cookie` assignment that stores the menu state for this
+ * browser; the server reads it back (parseMenu) for the next first paint.
+ */
+export function menuCookie(value: MenuPreference): string {
+  return `${MENU_COOKIE}=${value}; Path=/; Max-Age=${PREFERENCE_MAX_AGE_S}; SameSite=Lax`;
+}

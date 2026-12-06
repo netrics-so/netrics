@@ -96,11 +96,16 @@ export async function snap(
  * depending on where they sit in the viewport (the open Select at 375 and
  * 1280 px, once the layers section made the page longer).
  */
-export async function expectNoA11yViolations(page: Page): Promise<void> {
-  const results = await new AxeBuilder({ page })
+export async function expectNoA11yViolations(
+  page: Page,
+  /** Parts of the page under test elsewhere (CSS selectors). */
+  exclude: string[] = [],
+): Promise<void> {
+  let builder = new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-    .exclude("[data-base-ui-focus-guard]")
-    .analyze();
+    .exclude("[data-base-ui-focus-guard]");
+  for (const selector of exclude) builder = builder.exclude(selector);
+  const results = await builder.analyze();
   const violations = results.violations.map((violation) => ({
     rule: violation.id,
     help: violation.help,

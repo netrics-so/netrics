@@ -1,85 +1,8 @@
 /*
- * Gallery-only styles (ADR 0033). Unlayered, so they beat the old
- * globals.css, which is unlayered too.
+ * Gallery-only styles (ADR 0033).
  */
 
 @reference "../admin.css";
-
-/*
- * TEMPORARY, until globals.css goes (stage 1, Task 8; delete this block
- * then): globals.css styles bare button and a elements (font, padding,
- * border, background, colour, radius, hover, focus outline, disabled
- * opacity). Unlayered rules beat Tailwind's layered utilities, so inside
- * the gallery they are reset to what the layers say: revert-layer in an
- * unlayered rule falls back to the cascade layers, i.e. preflight and the
- * component's utilities. The selectors outrank globals.css's own.
- */
-/*
- * Layers (flyout, modal, menu, popover) render in a portal at the end of
- * <body>, outside [data-gallery]: [data-layer] on their portals gets the
- * same resets here (Task 6). On other pages there is no Tailwind until
- * Task 8, so nothing would fall back to; their confirmation is unstyled
- * until then.
- */
-:is([data-gallery], [data-layer]) :is(button, a),
-:is([data-gallery], [data-layer]) :is(button, a):hover:not(:disabled),
-:is([data-gallery], [data-layer]) :is(button, a):focus-visible,
-:is([data-gallery], [data-layer]) button:disabled,
-:is([data-gallery], [data-layer]) button[aria-disabled="true"] {
-  font: revert-layer;
-  font-weight: revert-layer;
-  border: revert-layer;
-  border-radius: revert-layer;
-  background: revert-layer;
-  color: revert-layer;
-  padding: revert-layer;
-  cursor: revert-layer;
-  outline: revert-layer;
-  outline-offset: revert-layer;
-  opacity: revert-layer;
-}
-
-/*
- * TEMPORARY as well (Task 8 deletes it with the block above): globals.css
- * styles bare input, select and textarea elements (background, border,
- * radius, colour, font, padding, placeholder colour, a focus border and
- * selection ring, an invalid border colour) and gives checkboxes and
- * radios accent-color. The form components draw all of that with their
- * own utilities, so inside the gallery these fall back to the layers too.
- * Base UI's hidden inputs keep their inline styles, which win anyway.
- */
-[data-layer] :is(input, select, textarea),
-[data-layer] :is(input, select, textarea):focus,
-[data-layer] :is(input, textarea)[aria-invalid="true"],
-[data-gallery] :is(input, select, textarea),
-[data-gallery] :is(input, select, textarea):focus,
-[data-gallery] :is(input, textarea)[aria-invalid="true"] {
-  font: revert-layer;
-  border: revert-layer;
-  border-color: revert-layer;
-  border-radius: revert-layer;
-  background: revert-layer;
-  color: revert-layer;
-  padding: revert-layer;
-  outline: revert-layer;
-  box-shadow: revert-layer;
-  accent-color: revert-layer;
-}
-
-[data-layer] :is(input, textarea)::placeholder,
-[data-gallery] :is(input, textarea)::placeholder {
-  color: revert-layer;
-}
-
-/*
- * TEMPORARY as well (Task 8): globals.css sizes bare h2 elements; the
- * titles of flyouts and modals are h2s in a portal.
- */
-[data-layer] h2 {
-  font-size: revert-layer;
-  font-weight: revert-layer;
-  margin: revert-layer;
-}
 
 /*
  * Forced focus: an example marked data-force-focus shows the focus ring

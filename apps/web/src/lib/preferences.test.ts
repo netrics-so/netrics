@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseMenu, parseTheme } from "./preferences";
+import { menuCookie, parseMenu, parseTheme } from "./preferences";
 
 describe("parseTheme", () => {
   it.each([undefined, "", "purple", "DARK", " dark"])(
@@ -24,5 +24,20 @@ describe("parseMenu", () => {
   it("keeps valid menu states", () => {
     expect(parseMenu("minimized")).toBe("minimized");
     expect(parseMenu("full")).toBe("full");
+  });
+});
+
+describe("menuCookie", () => {
+  it("stores the menu state for the whole site, for a year", () => {
+    expect(menuCookie("minimized")).toBe(
+      "netrics_menu=minimized; Path=/; Max-Age=31536000; SameSite=Lax",
+    );
+  });
+
+  it("is read back as written", () => {
+    for (const value of ["full", "minimized"] as const) {
+      const stored = menuCookie(value).split(";")[0]!.split("=")[1];
+      expect(parseMenu(stored)).toBe(value);
+    }
   });
 });

@@ -1,0 +1,5546 @@
+/*
+ * The dashboard surfaces' stylesheet (ADR 0033, web UI redesign): TV mode,
+ * the browser kiosk, the slide player and screen, the Studio canvas and its
+ * editing overlay, the scroll view, theme previews and device screens. It
+ * holds every rule those surfaces used from the old globals.css and
+ * app/styles/studio.css, so the admin CSS can be deleted page by page
+ * without reaching them; the tv-safety visual check proves it.
+ *
+ * Kept apart from the admin:
+ * - rules on the surfaces' own classes (.tv-*, .kiosk-*, .studio-*, .sw-*,
+ *   .editor-*, …) moved here unchanged;
+ * - rules the surfaces shared with old admin pages (bare elements, .button,
+ *   .muted, .notice, …) are copied here limited to the surface roots below
+ *   with :where(), which adds no specificity, so the cascade inside a
+ *   surface is what it was;
+ * - the old Signal tokens (--text, --accent, --surface, …) and the old body
+ *   text settings are declared on the outermost surface root, so the
+ *   admin's new tokens (same names, other values) and fonts stop there.
+ *
+ * Load it after admin.css and globals.css (app/layout.tsx). The roots:
+ * .tv, .screen-rotation, .slide-screen, .kiosk-scroll, .kiosk-message,
+ * .play-mode, .slide-player, .studio-canvas, .editor-canvas, .scroll-view,
+ * .theme-preview, .device-screen, and .studio-page: the Studio is not
+ * restyled in stage 1 (spec "Studio, viewer and chromeless routes"), and
+ * its canvas sits at a place its chrome decides. A new root joins every
+ * list.
+ */
+
+/*
+ * Tailwind's preflight (admin.css, layer base) resets margins, headings,
+ * lists, images and form controls everywhere. Inside a surface it is taken
+ * back: `all: revert-layer` in the same layer, with a class's specificity
+ * so it beats preflight's element selectors, rolls every property back to
+ * what came before the layer, i.e. the browser's defaults and the HTML and
+ * SVG presentation attributes (`all: revert` would drop those too: no
+ * circle in a line chart). Unlayered rules (this file) still win over it.
+ */
+@layer base {
+  :is(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  ),
+  :is(
+      .tv,
+      .screen-rotation,
+      .slide-screen,
+      .kiosk-scroll,
+      .kiosk-message,
+      .play-mode,
+      .slide-player,
+      .studio-canvas,
+      .editor-canvas,
+      .scroll-view,
+      .theme-preview,
+      .device-screen,
+      .studio-page
+    )
+    *,
+  :is(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )::before,
+  :is(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )::after,
+  :is(
+      .tv,
+      .screen-rotation,
+      .slide-screen,
+      .kiosk-scroll,
+      .kiosk-message,
+      .play-mode,
+      .slide-player,
+      .studio-canvas,
+      .editor-canvas,
+      .scroll-view,
+      .theme-preview,
+      .device-screen,
+      .studio-page
+    )
+    *::before,
+  :is(
+      .tv,
+      .screen-rotation,
+      .slide-screen,
+      .kiosk-scroll,
+      .kiosk-message,
+      .play-mode,
+      .slide-player,
+      .studio-canvas,
+      .editor-canvas,
+      .scroll-view,
+      .theme-preview,
+      .device-screen,
+      .studio-page
+    )
+    *::after,
+  :is(
+      .tv,
+      .screen-rotation,
+      .slide-screen,
+      .kiosk-scroll,
+      .kiosk-message,
+      .play-mode,
+      .slide-player,
+      .studio-canvas,
+      .editor-canvas,
+      .scroll-view,
+      .theme-preview,
+      .device-screen,
+      .studio-page
+    )
+    ::placeholder {
+    all: revert-layer;
+  }
+}
+
+:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+):not(
+  :where(
+      .tv,
+      .screen-rotation,
+      .slide-screen,
+      .kiosk-scroll,
+      .kiosk-message,
+      .play-mode,
+      .slide-player,
+      .studio-canvas,
+      .editor-canvas,
+      .scroll-view,
+      .theme-preview,
+      .device-screen,
+      .studio-page
+    )
+    *
+) {
+  color-scheme: light;
+
+  --paper: #f6f4f0;
+  --surface: #ffffff;
+  --raised: #faf9f6;
+  --chip: #f0ece4;
+  --border: #e4e0d8;
+  --border-strong: #dcd6ca;
+  --text: #1c1b19;
+  --text-2: #4b4740;
+  --muted: #6f6a62;
+  --faint: #9a948a;
+  --accent: #0b8a85;
+  --accent-text: #0b6f6b;
+  --accent-fill: #0b807b;
+  --accent-tint: #e6f4f3;
+  --accent-wash: #f0faf9;
+  --success: #22a06b;
+  --warning: #d9a400;
+  --warning-text: #7a5a00;
+  --warning-tint: #fdf1c7;
+  --warning-wash: #fffbea;
+  --warning-border: #f1dc8a;
+  --danger: #b3261e;
+  --danger-wash: color-mix(in srgb, var(--danger) 6%, var(--surface));
+  --danger-border: color-mix(in srgb, var(--danger) 35%, var(--surface));
+  --radius-chip: 6px;
+  --radius-nav: 8px;
+  --radius-control: 10px;
+  --radius-card: 14px;
+  --radius-pill: 999px;
+  --selection-border: 1.5px solid var(--accent);
+  --selection-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
+  --size-11: 11px;
+  --size-12: 12px;
+  --size-13: 13px;
+  --size-13-5: 13.5px;
+  --size-14: 14px;
+  --size-15: 15px;
+  --size-20: 20px;
+  --size-22: 22px;
+  --size-24: 24px;
+  --size-26: 26px;
+  --font-system: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-admin:
+    var(--font-manrope, system-ui), var(--font-manrope-ext, system-ui),
+    var(--font-system);
+  --font-tv:
+    var(--font-plex, system-ui), var(--font-plex-ext, system-ui),
+    var(--font-system);
+  --font-mono:
+    var(--font-jetbrains-mono, ui-monospace),
+    var(--font-jetbrains-mono-ext, ui-monospace), ui-monospace, SFMono-Regular,
+    Menlo, Consolas, monospace;
+  color: var(--text);
+  font-family: var(--font-admin);
+  font-size: 15px;
+  line-height: 1.45;
+  /* What admin.css's reset sets on the html element, as browsers have it. */
+  tab-size: initial;
+  -webkit-text-size-adjust: initial;
+  text-size-adjust: initial;
+  -webkit-font-smoothing: initial;
+  -webkit-tap-highlight-color: initial;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  *,
+*:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  box-sizing: border-box;
+}
+
+/* The Studio's canvas colours (styles/studio.css declares them on .studio
+   for its chrome), again on the canvas: --selection-ring-strong takes
+   --accent where it is declared, and the canvas has the old accent. */
+.editor-canvas {
+  --canvas-grid: rgb(138 145 156 / 12%);
+  --canvas-grid-strong: rgb(138 145 156 / 40%);
+  --canvas-shadow: 0 1px 2px rgb(0 0 0 / 8%), 0 8px 24px rgb(28 27 25 / 8%);
+  --selection-ring-strong: 0 0 0 3px
+    color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+/* ─── TV surfaces ───────────────────────────────────────────────────────
+
+   Dark whatever the admin around them: the dashboard theme (--t-*) decides
+   their colours, and until the TV typography lands (#309) they keep the
+   system font, so their layout is unchanged. */
+.tv,
+.slide-screen,
+.kiosk-scroll,
+.play-mode,
+.slide-player {
+  color-scheme: dark;
+  color: var(--t-text, #e6e9ed);
+}
+
+.tv,
+.slide-screen,
+.kiosk-scroll,
+.play-mode,
+.slide-player,
+.studio-canvas,
+.scroll-view,
+.theme-preview,
+.device-screen {
+  font-family: var(--font-system);
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  h1,
+h1:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  font-size: var(--size-24);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  margin: 0 0 4px;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  h2,
+h2:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  font-size: var(--size-15);
+  font-weight: 700;
+  margin: 0 0 12px;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .subtitle,
+.subtitle:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  color: var(--muted);
+  font-size: var(--size-13);
+  margin: 0 0 24px;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .nav,
+.nav:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  padding-top: 14px;
+  padding-bottom: 14px;
+  margin-bottom: 24px;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  a,
+a:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  color: var(--accent-text);
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .card,
+.card:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 16px 20px;
+  background: var(--surface);
+  margin-bottom: 20px;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .row,
+.row:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--size-14);
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .row:last-child,
+.row:last-child:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  ) {
+  border-bottom: none;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .label,
+.label:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  color: var(--muted);
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .value,
+.value:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .field,
+.field:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .field
+  label {
+  font-size: var(--size-13);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .field
+  .help {
+  margin: 0;
+  font-size: var(--size-12);
+  color: var(--muted);
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .field
+  .help:empty {
+  display: none;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  input[aria-invalid="true"],
+input[aria-invalid="true"]:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  ),
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  textarea[aria-invalid="true"],
+textarea[aria-invalid="true"]:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  ) {
+  border-color: var(--danger);
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  textarea,
+textarea:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  color: var(--text);
+  font: inherit;
+  padding: 8px 10px;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .visually-hidden,
+.visually-hidden:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .notice
+  p {
+  margin: 0;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .notice
+  p
+  + p {
+  margin-top: 6px;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  input,
+input:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+),
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  select,
+select:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  color: var(--text);
+  font: inherit;
+  padding: 8px 10px;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  input::placeholder,
+input:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )::placeholder,
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  textarea::placeholder,
+textarea:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )::placeholder {
+  color: var(--muted);
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  input:focus,
+input:focus:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  ),
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  select:focus,
+select:focus:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  ),
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  textarea:focus,
+textarea:focus:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  ) {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--selection-ring);
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  input[type="checkbox"],
+input[type="checkbox"]:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  ),
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  input[type="radio"],
+input[type="radio"]:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  ) {
+  accent-color: var(--accent);
+}
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  button,
+button:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  font: inherit;
+  font-weight: 600;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  button:hover:not(:disabled),
+button:hover:not(:disabled):where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  ) {
+  background: var(--raised);
+  border-color: var(--faint);
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  button:focus-visible,
+button:focus-visible:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  ),
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  a:focus-visible,
+a:focus-visible:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  ),
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  summary:focus-visible,
+summary:focus-visible:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  ) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  button:disabled,
+button:disabled:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  ),
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  button[aria-disabled="true"],
+button[aria-disabled="true"]:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  ) {
+  opacity: 0.5;
+  cursor: default;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  button.primary,
+button.primary:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  ) {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: #fff;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  button.primary:hover:not(:disabled),
+button.primary:hover:not(:disabled):where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  ) {
+  background: color-mix(in srgb, var(--accent-fill) 88%, black);
+  border-color: color-mix(in srgb, var(--accent-fill) 88%, black);
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .error,
+.error:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  padding: 12px 16px;
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius-control);
+  background: var(--danger-wash);
+  color: var(--danger);
+  font-size: var(--size-13);
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .error
+  p {
+  margin: 0;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .error
+  p
+  + p {
+  margin-top: 6px;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .error
+  a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .notice,
+.notice:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--surface));
+  border-radius: var(--radius-control);
+  background: var(--accent-wash);
+  color: var(--accent-text);
+  font-size: var(--size-13);
+}
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .notice.warning,
+.notice.warning:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  ) {
+  border-color: var(--warning-border);
+  background: var(--warning-wash);
+  color: var(--warning-text);
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .muted,
+.muted:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  color: var(--muted);
+  font-size: var(--size-13);
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .meta,
+.meta:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: var(--size-12);
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .table,
+.table:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--size-13);
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .table
+  th {
+  text-align: left;
+  color: var(--muted);
+  font-size: var(--size-12);
+  font-weight: 700;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .table
+  td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .table
+  tr:last-child
+  td {
+  border-bottom: none;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .actions,
+.actions:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .tile,
+.tile:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 170px;
+  border: 1px solid #23272e;
+  border-radius: 8px;
+  padding: 16px 18px 12px;
+  background: #11141a;
+}
+
+.tile-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tile-label {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: #c5cad3;
+}
+
+.tile-period {
+  color: #8a919c;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Tabular figures: a refreshing number does not shift (ADR 0018 §5). */
+.tile-value {
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: #e6e9ed;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Direction is carried by the arrow and sign; colour only reinforces it. */
+.tile-change {
+  font-size: 13px;
+  color: #8a919c;
+}
+
+/* Coloured by whether the change is an improvement (a lower average
+   position is good), not by its direction. */
+.tile-change.good {
+  color: #9fd6a8;
+}
+
+.tile-change.bad {
+  color: #f0a3a3;
+}
+
+/* Converted amounts (#191): approximate, with their source. */
+.tile-approx {
+  color: #8a919c;
+  font-weight: 400;
+}
+
+.tile-conversion {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #8a919c;
+}
+
+.tile-conversion a {
+  color: inherit;
+}
+
+.tile-comparison {
+  color: #8a919c;
+}
+
+.tile-error {
+  flex: 1;
+  font-size: 13px;
+  color: #f0a3a3;
+}
+
+.tile-error p {
+  margin: 0 0 8px;
+}
+
+.tile-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 8px;
+  margin-top: auto;
+  padding-top: 6px;
+  font-size: 12px;
+}
+
+.tile-stale {
+  color: #e3b341;
+}
+
+a.tile-stale:hover {
+  text-decoration: underline;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .sparkline,
+.sparkline:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  margin-top: 4px;
+}
+
+.sparkline-plot {
+  position: relative;
+  height: 40px;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .sparkline
+  svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  cursor: crosshair;
+}
+
+.sparkline-line {
+  fill: none;
+  stroke: #5c6470;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.sparkline-hairline {
+  stroke: #3a414c;
+  stroke-width: 1;
+}
+
+.sparkline-last {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: #7aa2f7;
+  pointer-events: none;
+}
+
+.sparkline-readout {
+  min-height: 16px;
+  font-size: 11px;
+  color: #8a919c;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Covers the page (nav included): nothing but the dashboard on screen. */
+.tv {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 1.6vh;
+  padding: 2.4vh 2vw;
+  background: #07090c;
+  overflow: hidden;
+}
+
+/* ─── TV layout (#52) ────────────────────────────────────────────────── */
+
+.tv--idle,
+.tv--idle * {
+  cursor: none;
+}
+
+.tv-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2vw;
+}
+
+.tv-title {
+  margin: 0;
+  font-size: 3vh;
+  font-weight: 600;
+}
+
+.tv-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 2vw;
+  font-size: 2.2vh;
+  color: #8a919c;
+  font-variant-numeric: tabular-nums;
+}
+
+.tv-exit {
+  font-size: 1.8vh;
+  color: #8a919c;
+  transition: opacity 0.3s;
+}
+
+.tv--idle .tv-exit {
+  opacity: 0;
+}
+
+.tv-empty {
+  font-size: 3vh;
+  color: #8a919c;
+}
+
+.tv-grid {
+  flex: 1;
+  display: grid;
+  gap: 1.6vh;
+  min-height: 0;
+}
+
+/* Everything inside scales with the tile's own size (container units), so
+   the same layout reads the same at 1080p and 4K. */
+.tile--tv {
+  container-type: size;
+  min-height: 0;
+  /* The tile's own box is measured against the viewport: container units
+     here would refer to an ancestor container, and there is none. */
+  gap: 1vh;
+  padding: 2.4vh 1.6vw 1.8vh;
+  border-radius: 1.2vh;
+}
+
+/* One line, so every tile's number sits at the same height. */
+.tile--tv .tile-label {
+  font-size: min(9cqh, 6cqw);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tile--tv .tile-period {
+  font-size: min(6.5cqh, 4.2cqw);
+}
+
+.tile--tv .tile-value {
+  font-size: min(30cqh, 17cqw);
+  line-height: 1.05;
+}
+
+.tile--tv .tile-change {
+  font-size: min(8cqh, 5.4cqw);
+}
+
+.tile--tv .tile-conversion {
+  font-size: min(5.5cqh, 3.6cqw);
+}
+
+/* The trend takes the rest of the tile. */
+.tile--tv .sparkline {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: 2cqh;
+}
+
+.tile--tv .sparkline-plot {
+  flex: 1;
+  height: auto;
+  min-height: 12cqh;
+}
+
+/* Non-scaling stroke is in CSS pixels: grow it with the screen. */
+.tile--tv .sparkline-line {
+  stroke-width: max(3px, 0.28vh);
+}
+
+.tile--tv .sparkline-last {
+  width: min(3cqh, 2cqw);
+  height: min(3cqh, 2cqw);
+  transform: translate(-50%, -50%);
+  margin: 0;
+}
+
+/* Nobody hovers a TV: no readout line. */
+.tile--tv .sparkline-readout {
+  display: none;
+}
+
+.tile--tv .tile-footer {
+  font-size: min(6cqh, 4cqw);
+}
+
+.tile--tv .tile-footer .muted {
+  font-size: inherit;
+}
+
+.tile--tv .tile-error {
+  font-size: min(7cqh, 4.6cqw);
+}
+/* A kiosk in scroll view (ADR 0017): the page scrolls inside the screen,
+   which may be rotated. */
+.kiosk-scroll {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  background: var(--t-background, #07090c);
+}
+
+/* Pairing, waiting and "nothing assigned" (design 1d, #307): light Signal
+   paper, sized by the viewport so they read across a room. --kiosk-unit is
+   1vh on a landscape screen and narrows with the width on a portrait one. */
+.kiosk-message {
+  --kiosk-unit: min(1vh, 1vw);
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--kiosk-unit) * 3);
+  padding: calc(var(--kiosk-unit) * 4);
+  overflow: hidden;
+  text-align: center;
+  background: var(--paper);
+  color: var(--text);
+  color-scheme: light;
+}
+
+/* Pairing and waiting screens: one calm message in the middle. */
+
+.kiosk-title {
+  margin: 0;
+  font-size: calc(var(--kiosk-unit) * 5);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+/* ─── Browser kiosk (#59) ───────────────────────────────────────────── */
+
+.kiosk-label {
+  margin: 0;
+  font-size: calc(var(--kiosk-unit) * 2.2);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* The dark slide screen's "no slides" line. */
+.kiosk-text {
+  margin: 0;
+  max-width: 70vw;
+  font-size: 3vh;
+  color: #8a919c;
+}
+
+.kiosk-message .kiosk-text {
+  max-width: min(70vw, 60em);
+  font-size: calc(var(--kiosk-unit) * 3);
+  line-height: 1.4;
+  color: var(--text-2);
+}
+
+.kiosk-message .kiosk-text strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.kiosk-url {
+  overflow-wrap: anywhere;
+}
+
+/* Read from across the room: large, monospaced, easy to type. 14vh as
+   before, capped by the width so the 9 characters (JetBrains Mono, 0.6em
+   each plus tracking) fit a portrait screen too. */
+.kiosk-code {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: min(14vh, 12vw);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  /* The tracking trails the last character; balance it so the code
+     centres. */
+  padding-left: 0.14em;
+  white-space: nowrap;
+  color: var(--accent);
+}
+
+.kiosk-code--pending {
+  color: var(--border-strong);
+}
+
+.kiosk-scan {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--kiosk-unit) * 2);
+  margin-top: calc(var(--kiosk-unit) * 1);
+  font-size: calc(var(--kiosk-unit) * 2.2);
+  color: var(--muted);
+}
+
+/* Big enough for a phone at a few metres; the SVG brings its quiet zone. */
+.kiosk-qr {
+  display: block;
+  padding: calc(var(--kiosk-unit) * 0.6);
+  border: 1px solid var(--border);
+  border-radius: calc(var(--kiosk-unit) * 1.2);
+  background: #ffffff;
+  color: var(--text);
+}
+
+.kiosk-qr svg {
+  display: block;
+  width: calc(var(--kiosk-unit) * 22);
+  height: calc(var(--kiosk-unit) * 22);
+}
+
+/* Unobtrusive: the last numbers stay the focus while the API is away. */
+.kiosk-offline {
+  font-size: 1.8vh;
+  color: #e3b341;
+}
+
+.kiosk-message .kiosk-offline {
+  display: block;
+  margin: calc(var(--kiosk-unit) * 1.6) 0 0;
+  font-size: calc(var(--kiosk-unit) * 2);
+  font-weight: 600;
+  color: var(--warning-text);
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .choice,
+.choice:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: var(--radius-control);
+  font-size: 14px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .choice:has(input:checked),
+.choice:has(input:checked):where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  ) {
+  border-color: var(--accent);
+  box-shadow: var(--selection-ring);
+  background: var(--accent-wash);
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .choice
+  input {
+  margin-top: 3px;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .notice
+  a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+/* A slide. Positions are percentages and text sizes multiples of --u
+   (canvas height / 1080 on a 16:9 canvas), both computed by studioLayout,
+   so a slide reads the same at 720p, 1080p and 4K. Colours are the theme's
+   tokens (--t-*, from themeStyle); nothing here hard-codes a theme colour.
+   On any other screen (ADR 0017) SlideCanvas sets --u in pixels and places
+   the format's grid itself; the canvas background is the theme's, so a
+   letterboxed grid has bars in it. */
+.studio-canvas {
+  container-type: inline-size;
+  --u: calc(100cqw / 1920);
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--t-background);
+  color: var(--t-text);
+  line-height: 1.15;
+}
+
+/* TV surfaces set in IBM Plex Sans (ADR 0018 §3). */
+.studio-canvas,
+.slide-player,
+.scroll-view {
+  font-family: var(--font-tv);
+}
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  [data-surface="layered"],
+[data-surface="layered"]:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  --sw-surface: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--t-surface) 95%, var(--t-accent)),
+    color-mix(in srgb, var(--t-surface) 80%, var(--t-background))
+  );
+  --sw-shadow:
+    inset 0 max(1px, calc(var(--u) * 1.5)) 0
+      color-mix(in srgb, var(--t-text) 6%, transparent),
+    0 calc(var(--u) * 15) calc(var(--u) * 45) rgb(0 0 0 / 0.35);
+}
+
+/* A faint glow of the accent from the top of a dark canvas. */
+.studio-canvas[data-surface="layered"] {
+  background:
+    radial-gradient(
+      ellipse at 50% -20%,
+      color-mix(in srgb, var(--t-accent) 10%, transparent),
+      transparent 60%
+    ),
+    var(--t-background);
+}
+
+/* Screen view: the canvas is the whole screen, whatever its shape. */
+.studio-canvas--fill {
+  height: 100%;
+  aspect-ratio: auto;
+}
+
+/* The slide background: its cover sizing is inline (BACKGROUND_COVER in
+   slide-canvas.tsx), so it fills the canvas whatever the image's shape. */
+.studio-background {
+  pointer-events: none;
+}
+
+/* The theme background over the image keeps text readable. */
+.studio-background-dim {
+  background: var(--t-background);
+}
+
+.studio-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.studio-logo {
+  width: auto;
+  object-fit: contain;
+  flex: none;
+}
+
+/* The brand mark glows in the accent on dark canvases. */
+[data-surface="layered"] .studio-logo {
+  filter: drop-shadow(
+    0 calc(var(--u) * 6) calc(var(--u) * 10)
+      color-mix(in srgb, var(--t-accent) 35%, transparent)
+  );
+}
+
+.studio-header-name {
+  font-weight: 600;
+  color: var(--t-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+/* Narrow formats (ADR 0017 section 6): the name wraps to two lines in the
+   band before it is cut. */
+.studio-header-name--wrap {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+
+.studio-header-slide {
+  color: var(--t-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.studio-header-page {
+  flex: none;
+  color: var(--t-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-header-meta {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  flex: none;
+  color: var(--t-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-header-clock {
+  color: var(--t-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* "next refresh in 42 s" and its bar, filling linearly to the refresh. */
+.studio-refresh {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  color: var(--t-muted);
+}
+
+.studio-refresh-bar {
+  display: block;
+  flex: none;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--t-surface), var(--t-text) 8%);
+}
+
+.studio-refresh-fill {
+  display: block;
+  height: 100%;
+  background: var(--t-accent);
+  transition: width 1s linear;
+}
+
+.studio-refresh-fill--reset {
+  transition: none;
+}
+
+/* The player's slide footer, in the canvas's bottom padding: position,
+   slide and the next one, over a bar that fills over the slide's time. */
+.studio-slide-footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  color: var(--t-muted);
+  pointer-events: none;
+}
+
+.studio-slide-footer-text {
+  margin: 0;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-slide-footer-bar {
+  display: block;
+  flex: none;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--t-surface), var(--t-text) 6%);
+}
+
+.studio-slide-footer-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: color-mix(in srgb, var(--t-muted) 55%, var(--t-surface));
+  animation-name: studio-slide-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-refresh-fill {
+    transition: none;
+  }
+
+  .studio-slide-footer-fill {
+    animation: none;
+  }
+}
+
+.studio-offline {
+  color: var(--t-warning);
+}
+
+.studio-widget {
+  position: absolute;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* One widget's box. Data widgets and the clock sit on the surface. */
+.sw {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: calc(var(--u) * 24);
+  border-radius: calc(var(--u) * 24);
+}
+
+.sw-metric,
+.sw-measure,
+.sw-line,
+.sw-bar,
+.sw-table,
+.sw-status,
+.sw-svc,
+.sw-compare,
+.sw-review,
+.sw-items,
+.sw-clock,
+.sw-countdown,
+.sw-failed {
+  background: var(--sw-surface, var(--t-surface));
+  border: max(1px, calc(var(--u) * 1.5)) solid var(--t-border);
+  box-shadow: var(--sw-shadow, none);
+}
+
+.sw p,
+.sw h3,
+.sw h4 {
+  margin: 0;
+}
+
+/* Titles and resource names wrap to two lines; the ellipsis is the last
+   resort, after shrinking to the minimum (data-truncated marks it). */
+.sw-label {
+  margin-bottom: calc(var(--u) * 8);
+}
+
+.sw-title,
+.sw-resource {
+  font-weight: 600;
+  color: var(--t-label);
+  line-height: 1.15;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.sw-muted {
+  color: var(--t-muted);
+}
+
+.sw-source {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Tabular figures: values that refresh or count do not shift. fitValue's
+   digit estimate (0.62 em) is wider than tabular figures in Plex Sans and
+   the system fonts (about 0.6 em). */
+.sw-value {
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--t-text);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.sw-placeholder {
+  color: var(--t-muted);
+}
+
+.sw-change {
+  color: var(--t-muted);
+}
+
+.sw-change.good {
+  color: var(--t-up);
+}
+
+.sw-change.bad {
+  color: var(--t-down);
+}
+
+.sw-comparison {
+  color: var(--t-muted);
+}
+
+/* The comparison under a short change line: measured to fit one line. */
+.sw-comparison-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sw-notice {
+  color: var(--t-warning);
+}
+
+/* The footer ("updated 2 min. ago · Source") or a notice in its place
+   sits at the bottom of a data widget. */
+.sw-metric > .sw-notice,
+.sw-line > .sw-notice,
+.sw-bar > .sw-notice,
+.sw-table > .sw-notice,
+.sw-table > .sw-footer,
+.sw-status > .sw-footer,
+.sw-svc > .sw-footer,
+.sw-compare > .sw-notice,
+.sw-review > .sw-review-author,
+.sw-footer {
+  margin-top: auto;
+}
+
+/* Between the label and the value: the layout's gap split around it. */
+.sw-spark {
+  margin: calc(var(--u) * 4) 0;
+  min-height: 0;
+}
+
+.sw .sparkline {
+  height: 100%;
+  margin: 0;
+}
+
+.sw .sparkline-plot {
+  height: 100%;
+}
+
+.sw .sparkline svg {
+  cursor: default;
+}
+
+.sw .sparkline-line {
+  stroke: var(--t-chart-line);
+  stroke-width: max(2px, calc(var(--u) * 3));
+}
+
+.sw .sparkline-hairline {
+  stroke: var(--t-border);
+}
+
+.sw .sparkline-last {
+  width: calc(var(--u) * 10);
+  height: calc(var(--u) * 10);
+  margin: 0;
+  transform: translate(-50%, -50%);
+  background: var(--t-accent);
+}
+
+/* Nobody hovers a TV: no readout line. */
+.sw .sparkline-readout {
+  display: none;
+}
+
+.sw-chart {
+  flex: none;
+  min-height: 0;
+}
+
+.sw-chart svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* The current period on top, thicker; the area under it fades from the
+   chart fill to nothing (the gradient's stops); the previous period
+   dashed behind it. Widths in units (the SVG's viewBox). */
+.sw-line-current {
+  fill: none;
+  stroke: var(--t-chart-line);
+  stroke-width: 5.25;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.sw-line-area-from {
+  stop-color: var(--t-chart-fill);
+  stop-opacity: 0.35;
+}
+
+.sw-line-area-to {
+  stop-color: var(--t-chart-fill);
+  stop-opacity: 0;
+}
+
+.sw-line-previous {
+  fill: none;
+  stroke: var(--t-muted);
+  stroke-width: 3;
+  stroke-dasharray: 12 9;
+  opacity: 0.8;
+}
+
+.sw-line-last {
+  fill: var(--t-accent);
+}
+
+.sw-axis {
+  stroke: var(--t-border);
+  stroke-width: 2;
+}
+
+.sw-axis-label {
+  fill: var(--t-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sw-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.sw-bar-row {
+  display: flex;
+  flex-direction: column;
+}
+
+.sw-bar-text {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: calc(var(--u) * 16);
+}
+
+.sw-bar-label {
+  font-weight: 600;
+  color: var(--t-label);
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.sw-bar-value {
+  flex: none;
+  text-align: right;
+  font-weight: 600;
+  color: var(--t-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sw-bar-track {
+  display: block;
+  width: 100%;
+  border-radius: calc(var(--u) * 6);
+  background: color-mix(in srgb, var(--t-surface), var(--t-text) 6%);
+}
+
+/* The fill runs from a deeper shade of the chart fill to the fill. */
+.sw-bar-fill {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: calc(var(--u) * 6);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--t-chart-fill) 75%, black),
+    var(--t-chart-fill)
+  );
+}
+
+[data-surface="flat"] .sw-bar-fill {
+  background: var(--t-chart-fill);
+}
+
+/* "Others" steps back: muted text, a dimmed bar. */
+.sw-bar-row.others .sw-bar-label,
+.sw-bar-row.others .sw-bar-value,
+.sw-bar-row.others .scroll-bar-label {
+  color: var(--t-muted);
+}
+
+.sw-bar-row.others .sw-bar-fill {
+  opacity: 0.5;
+}
+
+/* Latest review (ADR 0019 section 12, design 4b): the app icon and five
+   stars (filled in warning, empty in border), the title on one line and
+   the body in the lines reviewLayout gives it, each ending with an
+   ellipsis (data text); the author line at the bottom. */
+.sw-review-stars-row {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 12);
+  margin-bottom: calc(var(--u) * 8);
+  flex: none;
+}
+
+.sw-review-icon {
+  flex: none;
+  object-fit: cover;
+  border-radius: calc(var(--u) * 10);
+}
+
+.sw-review-stars {
+  display: inline-flex;
+  gap: calc(var(--u) * 4);
+  line-height: 1.15;
+  color: var(--t-border);
+}
+
+.sw-review-star.filled {
+  color: var(--t-warning);
+}
+
+.sw-review-title,
+.sw-review-author {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sw-review-title {
+  font-weight: 600;
+  color: var(--t-text);
+}
+
+.sw-review-body {
+  color: var(--t-text);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.sw-review-author {
+  line-height: 1.15;
+  padding-top: calc(var(--u) * 8);
+}
+
+/* Latest items (#810): a grid of the newest items, or one at a time. An
+   item without an image shows a themed tile, never a broken image. */
+.sw-items-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+}
+
+/* The "not synced" line (#1023): one line, in the room the layout left
+   (items grid, state list). */
+.sw-notice-line {
+  flex: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sw-items-rotate .sw-items-list {
+  display: flex;
+}
+
+.sw-items-tile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+
+.sw-items-rotate .sw-items-tile {
+  animation: sw-items-in 400ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sw-items-rotate .sw-items-tile {
+    animation: none;
+  }
+}
+
+.sw-items-image {
+  flex: 1;
+  min-height: calc(var(--u) * 96);
+  width: 100%;
+  height: auto;
+  border-radius: calc(var(--u) * 12);
+  margin-bottom: calc(var(--u) * 8);
+  background: color-mix(in srgb, var(--t-border) 45%, transparent);
+}
+
+.sw-items-noimage {
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--t-border) 55%, transparent) 0 calc(var(--u) * 12),
+    color-mix(in srgb, var(--t-border) 25%, transparent) calc(var(--u) * 12)
+      calc(var(--u) * 24)
+  );
+}
+
+.sw-items-title,
+.sw-items-subtitle,
+.sw-items-time {
+  flex: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sw-items-title {
+  font-weight: 600;
+  color: var(--t-text);
+}
+
+.scroll-review-body {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+/* Tables (ADR 0019 section 6): sizes and column widths come from the
+   domain's tableLayout. The subtitle says how many rows show; the heads
+   are small caps in muted; each row is a line plus a 12 unit gap above. */
+.sw-table-subtitle {
+  margin-bottom: calc(var(--u) * 8);
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sw-table-head {
+  display: grid;
+  align-items: end;
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--t-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.sw-table-head > span {
+  white-space: nowrap;
+}
+
+.sw-table-head-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A head wider than its column reaches into the label column's room. */
+.sw-table-head-value {
+  justify-self: end;
+  text-align: right;
+}
+
+.sw-table-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sw-table-row {
+  display: grid;
+  align-items: baseline;
+  box-sizing: border-box;
+  flex: none;
+}
+
+/* Row labels are data: shrunk to 24 units first, then an ellipsis. */
+.sw-table-label {
+  min-width: 0;
+  color: var(--t-label);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sw-table-value,
+.sw-table-change {
+  text-align: right;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.sw-table-value {
+  color: var(--t-text);
+}
+
+.sw-table-row.others .sw-table-label,
+.sw-table-row.others .sw-table-value {
+  color: var(--t-muted);
+}
+
+/* Compare (ADR 0019 section 10, design 4b): the operands side by side with
+   "/" between them and their captions, the ratio in the chart colour with
+   its label and change. The numbers sit at the bottom, as a metric's. */
+.sw-compare-period {
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sw-compare-body {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 8);
+  min-height: 0;
+}
+
+.sw-compare-operands {
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.sw-compare-operand {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sw-compare-number {
+  line-height: 1.15;
+}
+
+.sw-compare-caption {
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sw-compare-separator {
+  line-height: 1.15;
+  color: var(--t-muted);
+}
+
+.sw-compare-ratio-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.sw-compare-ratio-row--below {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.sw-compare-ratio {
+  line-height: 1.15;
+  color: var(--t-chart-line);
+}
+
+.sw-compare-ratio-below {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--u) * 16);
+  width: 100%;
+}
+
+.sw-compare-ratio-label {
+  color: var(--t-muted);
+  white-space: nowrap;
+}
+
+.sw-compare-change {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.sw--stale .sw-compare-ratio,
+.sw--stale .sw-compare-change {
+  color: var(--t-muted);
+}
+
+/* The scroll view's card: every row, labels wrapped in full, in one grid
+   with the heads. */
+.scroll-table {
+  display: grid;
+  align-items: baseline;
+  row-gap: calc(var(--u) * 12);
+}
+
+.scroll-table > .sw-table-head,
+.scroll-table > .scroll-table-rows,
+.scroll-table .sw-table-row {
+  display: contents;
+}
+
+.scroll-table .sw-table-head > span {
+  align-self: end;
+}
+
+.scroll-table-label {
+  min-width: 0;
+  color: var(--t-label);
+  overflow-wrap: anywhere;
+}
+
+/* Status boards (ADR 0019 section 7, design 4a "Sources"): a dot, the
+   name and the age per row; sizes and the row pitch come from the domain's
+   statusLayout. Dots are the theme's up, warning, muted and down with a
+   soft glow of their own colour; the age is muted, warning when stale. */
+.sw-status-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sw-status-row {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  flex: none;
+  min-width: 0;
+  --sw-dot: var(--t-muted);
+}
+
+.sw-status-row.up {
+  --sw-dot: var(--t-up);
+}
+
+.sw-status-row.warning {
+  --sw-dot: var(--t-warning);
+}
+
+.sw-status-row.down {
+  --sw-dot: var(--t-down);
+}
+
+.sw-status-dot {
+  flex: none;
+  border-radius: 50%;
+  background: var(--sw-dot);
+  box-shadow: 0 0 calc(var(--u) * 8)
+    color-mix(in srgb, var(--sw-dot) 55%, transparent);
+}
+
+.sw-status-row.muted .sw-status-dot {
+  box-shadow: none;
+}
+
+/* Names are data: shrunk to 24 units first, then an ellipsis. */
+.sw-status-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--t-label);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sw-status-age {
+  flex: none;
+  margin-left: auto;
+  color: var(--t-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.sw-status-age.stale {
+  color: var(--t-warning);
+}
+
+/* A source's freshness stream (ADR 0025): one muted line under it. */
+.sw-status-stream {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--t-muted);
+  white-space: nowrap;
+}
+
+.sw-status-stream.stale {
+  color: var(--t-warning);
+}
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .freshness-list,
+.freshness-list:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  .freshness-overdue,
+.freshness-overdue:where(
+  .tv,
+  .screen-rotation,
+  .slide-screen,
+  .kiosk-scroll,
+  .kiosk-message,
+  .play-mode,
+  .slide-player,
+  .studio-canvas,
+  .editor-canvas,
+  .scroll-view,
+  .theme-preview,
+  .device-screen,
+  .studio-page
+) {
+  color: var(--warning-text);
+}
+
+/* Scroll cards grow: the line wraps instead of dropping parts. */
+.scroll-status-rows .sw-status-stream {
+  white-space: normal;
+}
+
+.sw-status-more .sw-status-name {
+  color: var(--t-muted);
+}
+
+.sw-status-more.warning .sw-status-name {
+  color: var(--t-warning);
+}
+
+.sw-status-more.down .sw-status-name {
+  color: var(--t-down);
+}
+
+.sw-status-empty {
+  margin-top: calc(var(--u) * 12);
+}
+
+/* State widgets (#875): the status board's rows with an icon of its own
+   shape per state, the state's word and the age of the change; one item
+   at a large size in the single form. The tone (up, down, warning, muted)
+   colours icon and word only: the word and the shape tell the state. */
+.sw-svc-icon {
+  flex: none;
+  fill: none;
+  stroke: var(--sw-dot);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sw-svc-icon circle {
+  fill: color-mix(in srgb, var(--sw-dot) 16%, transparent);
+  stroke-width: 1.6;
+}
+
+.sw-svc-text {
+  flex: none;
+  margin-left: auto;
+  color: var(--sw-dot);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sw-svc-row.muted .sw-svc-text {
+  color: var(--t-label);
+}
+
+.sw-svc-row .sw-status-age {
+  margin-left: 0;
+}
+
+.sw-svc--single {
+  --sw-dot: var(--t-muted);
+}
+
+.sw-svc--single.up {
+  --sw-dot: var(--t-up);
+}
+
+.sw-svc--single.warning {
+  --sw-dot: var(--t-warning);
+}
+
+.sw-svc--single.down {
+  --sw-dot: var(--t-down);
+}
+
+.sw-svc-single {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 8);
+  margin-top: auto;
+  min-width: 0;
+}
+
+.sw-svc-single p {
+  margin-top: 0;
+}
+
+.sw-svc-name {
+  color: var(--t-label);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sw-svc-word {
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+  color: var(--sw-dot);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.sw-svc--single.muted .sw-svc-word {
+  color: var(--t-text);
+}
+
+.sw-svc-empty {
+  margin-top: calc(var(--u) * 12);
+}
+
+/* The scroll view's card lists every source, names wrapped in full. */
+.scroll-status-rows {
+  row-gap: calc(var(--u) * 12);
+  margin-top: calc(var(--u) * 12);
+}
+
+.scroll-status-rows .sw-status-row {
+  column-gap: calc(var(--u) * 16);
+  align-items: baseline;
+}
+
+.scroll-status-rows .sw-status-dot {
+  align-self: center;
+}
+
+.scroll-status-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--t-label);
+  overflow-wrap: anywhere;
+}
+
+/* Goal widgets (ADR 0019 §5): the label, target line, a full ring with
+   the value inside, the progress line and the footer, stacked; from a
+   1.6:1 content box the ring sits right of the text. The sizes come from
+   gaugeLayout. */
+.sw-gauge {
+  background: var(--sw-surface, var(--t-surface));
+  border: max(1px, calc(var(--u) * 1.5)) solid var(--t-border);
+  box-shadow: var(--sw-shadow, none);
+}
+
+.sw-gauge--side {
+  display: grid;
+  align-items: center;
+}
+
+.sw-gauge-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+}
+
+.sw-gauge-target {
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: calc(var(--u) * 8);
+}
+
+/* The layout's gaps: the label's margin above, this one below. */
+.sw-gauge-ring {
+  position: relative;
+  flex: none;
+  align-self: center;
+  margin-bottom: calc(var(--u) * 8);
+}
+
+.sw-gauge--side .sw-gauge-ring {
+  margin: 0;
+}
+
+.sw-gauge-ring svg {
+  display: block;
+  overflow: visible;
+}
+
+.sw-gauge-track,
+.sw-gauge-fill {
+  fill: none;
+}
+
+.sw-gauge-track {
+  stroke: var(--t-border);
+}
+
+/* Filled to min(progress, 1) from 12 o'clock over its pathLength (100). */
+.sw-gauge-fill {
+  stroke: var(--t-chart-line);
+  stroke-linecap: round;
+  stroke-dasharray: calc(var(--gauge-p, 0) * 1px) 100px;
+}
+
+.sw-gauge-value {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sw-gauge-suffix {
+  font-weight: 600;
+  color: var(--t-muted);
+}
+
+.sw-gauge-progress {
+  line-height: 1.15;
+  color: var(--t-muted);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.sw-gauge--side .sw-gauge-progress {
+  margin-top: auto;
+}
+
+.sw-gauge > .sw-notice,
+.sw-gauge > .sw-footer,
+.sw-gauge-text > .sw-notice,
+.sw-gauge-text > .sw-footer {
+  margin-top: auto;
+}
+
+.sw-gauge--side .sw-gauge-text > .sw-notice,
+.sw-gauge--side .sw-gauge-text > .sw-footer {
+  margin-top: calc(var(--u) * 8);
+}
+
+/* Goal reached (design 4b): the ring, the value and the line in `up`, on
+   a surface tinted towards it with a border of `up` at 35 %; the glow only
+   on layered themes. Stale data never gets here (the stale surface wins). */
+.sw.sw-gauge--reached {
+  background: linear-gradient(
+    180deg,
+    color-mix(
+      in srgb,
+      color-mix(in srgb, var(--t-surface) 95%, var(--t-accent)) 90%,
+      var(--t-up)
+    ),
+    color-mix(
+      in srgb,
+      color-mix(in srgb, var(--t-surface) 80%, var(--t-background)) 92%,
+      var(--t-up)
+    )
+  );
+  border-color: color-mix(in srgb, var(--t-up) 35%, transparent);
+}
+
+[data-surface="layered"] .sw.sw-gauge--reached {
+  box-shadow:
+    var(--sw-shadow, none),
+    0 0 calc(var(--u) * 40) color-mix(in srgb, var(--t-up) 15%, transparent);
+}
+
+[data-surface="flat"] .sw.sw-gauge--reached {
+  background: color-mix(in srgb, var(--t-surface) 90%, var(--t-up));
+  box-shadow: none;
+}
+
+.sw-gauge--reached .sw-gauge-fill,
+.sw-gauge--reached .sw-gauge-value,
+.sw-gauge--reached .sw-gauge-suffix {
+  stroke: var(--t-up);
+  color: var(--t-up);
+}
+
+.sw-gauge-progress--reached {
+  color: var(--t-up);
+  font-weight: 500;
+}
+
+/* Stale: the ring and the value in muted, never the reached colours. */
+.sw--stale .sw-gauge-fill {
+  stroke: var(--t-muted);
+}
+
+.sw-gauge-deleted {
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+/* The scroll view's card: the ring centred under the target line. */
+.scroll-card--gauge .sw-gauge-ring {
+  margin: 4px 0;
+}
+
+/* Images and text sit on the slide itself, without a box. */
+.sw-image {
+  padding: 0;
+}
+
+.sw-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.sw-image--missing {
+  justify-content: center;
+  align-items: center;
+  border: max(1px, calc(var(--u) * 1.5)) dashed var(--t-border);
+}
+
+.sw-text {
+  color: var(--t-text);
+  overflow-wrap: anywhere;
+}
+
+.sw-text h3,
+.sw-text h4 {
+  font-weight: 700;
+}
+
+.sw-text > * + * {
+  margin-top: 0.5em;
+}
+
+.sw-text--center {
+  text-align: center;
+}
+
+.sw-text--end {
+  text-align: right;
+}
+
+.sw-clock {
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
+
+.sw-clock-time {
+  font-weight: 600;
+  line-height: 1;
+  color: var(--t-accent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sw-clock-date {
+  color: var(--t-muted);
+}
+
+/* The zone line ("Berlin · UTC+2", ADR 0019 §9): quiet, one line. */
+.sw-clock-zone {
+  color: var(--t-muted);
+  white-space: nowrap;
+}
+
+/* Countdown (ADR 0019 section 8): numbers in the value role with unit
+   letters a third of their size, both on one baseline; the target line
+   at the bottom. Sizes and gaps come from the domain's countdownLayout. */
+.sw-countdown-time {
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--t-text);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.sw-countdown-unit {
+  font-weight: 500;
+  color: var(--t-muted);
+  letter-spacing: 0;
+}
+
+/* The text when reached: heading size, in the accent colour. */
+.sw-countdown-done {
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--t-accent);
+  overflow-wrap: anywhere;
+}
+
+/* At the bottom, as a footer (`.sw p` would reset the margin). */
+.sw .sw-countdown-target {
+  margin-top: auto;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sw-failed {
+  justify-content: center;
+}
+
+/*
+ * The slide player (#221, ADR 0017): every slide (and page) stacked over
+ * the whole player, only the current one visible. "fade" cross-fades;
+ * reduced motion cuts. It fills its container: the screen.
+ */
+.slide-player {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--t-background);
+}
+
+/* No slide to show: the notice in the middle of the screen. */
+.slide-player-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 24px;
+}
+
+.slide-player-slide {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.slide-player-slide.active {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Slides cross-fade over 400 ms (ADR 0015 §8). */
+.slide-player--fade .slide-player-slide {
+  transition:
+    opacity 400ms ease-in-out,
+    visibility 0s linear 400ms;
+}
+
+.slide-player--fade .slide-player-slide.active {
+  transition:
+    opacity 400ms ease-in-out,
+    visibility 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide-player--fade .slide-player-slide,
+  .slide-player--fade .slide-player-slide.active {
+    transition: none;
+  }
+}
+
+/* Slide enter: while a player slide enters (1200 ms, data-entering), its
+   clock sets the eased progress as --enter-p, 0 → 1, and these read it:
+   lines draw over their pathLength (100), area fills and the previous
+   period fade in, bars grow from the start, and the end dots wait for the
+   draw. Values count up in script (enter-motion.tsx). Without the clock
+   (server render, the Studio canvas, reduced motion) all is final. */
+.slide-player-slide[data-entering] .sw-line-current,
+.slide-player-slide[data-entering] .sw .sparkline-line {
+  stroke-dasharray: 100px 100px;
+  stroke-dashoffset: calc(100px * (1 - var(--enter-p, 1)));
+}
+
+/* ─── TV motion (ADR 0018 §6) ─────────────────────────────────────────── */
+
+.slide-player-slide[data-entering] .sw-line-area {
+  opacity: var(--enter-p, 1);
+}
+
+.slide-player-slide[data-entering] .sw-line-previous {
+  opacity: calc(0.8 * var(--enter-p, 1));
+}
+
+/* The goal ring fills from 12 o'clock with flat ends; its round end cap
+   appears when the draw completes. */
+.slide-player-slide[data-entering] .sw-gauge-fill {
+  stroke-dasharray: calc(var(--gauge-p, 0) * var(--enter-p, 1) * 1px) 100px;
+  stroke-linecap: butt;
+}
+
+.slide-player-slide[data-entering] .sw-bar-fill {
+  transform: scaleX(var(--enter-p, 1));
+  transform-origin: left center;
+}
+
+/* Table rows rise 14 units and fade in, 90 ms apart (each row's eased
+   progress is --rise-p, set by useRowRise). */
+.slide-player-slide[data-entering] [data-rise] {
+  opacity: var(--rise-p, 1);
+  transform: translateY(calc(var(--u) * 14 * (1 - var(--rise-p, 1))));
+}
+
+.slide-player-slide[data-entering] .sw-line-last,
+.slide-player-slide[data-entering] .sw-line-pulse,
+.slide-player-slide[data-entering] .sw .sparkline-last {
+  visibility: hidden;
+  animation: none;
+}
+
+/* Continuous, and only these: the last point's pulse (2.4 s), the stale
+   dot's blink (1.8 s) and the skeleton's sweep (1.6 s), on player slides;
+   the Studio canvas stays still. */
+.sw-line-pulse {
+  fill: var(--t-accent);
+  opacity: 0;
+  pointer-events: none;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.slide-player-slide .sw-line-pulse {
+  animation: sw-pulse-ring 2.4s ease-out infinite;
+}
+
+.slide-player-slide .sw .sparkline-last {
+  animation: sw-pulse 2.4s ease-out infinite;
+}
+
+.sw-stale-dot {
+  display: inline-block;
+  width: 0.45em;
+  height: 0.45em;
+  border-radius: 50%;
+  background: var(--t-warning);
+  vertical-align: 0.12em;
+}
+
+.slide-player-slide .sw-stale-dot {
+  animation: sw-blink 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide-player-slide {
+    --enter-p: 1 !important;
+  }
+
+  .slide-player-slide [data-rise] {
+    --rise-p: 1 !important;
+  }
+
+  .slide-player-slide .sw-line-pulse,
+  .slide-player-slide .sw .sparkline-last,
+  .slide-player-slide .sw-stale-dot {
+    animation: none;
+  }
+}
+
+/* Derived from the theme, never new tokens: the danger hue leans the
+   theme's `down` towards red, so it reads as an alarm on any theme. */
+.sw {
+  --sw-danger: color-mix(in srgb, var(--t-down) 40%, #f85149);
+}
+
+/* Stale: a warning border and the value dimmed; the notice's dot blinks. */
+.sw.sw--stale {
+  border-color: color-mix(in srgb, var(--t-warning) 35%, transparent);
+}
+
+/* ─── TV data states (ADR 0018 §5, design 4b) ─────────────────────────── */
+
+.sw--stale .sw-value,
+.sw--stale .sw-table-value,
+.sw--stale .sw-table-change {
+  color: var(--t-muted);
+}
+
+/* Auth failed: a surface tinted towards the danger hue, its border, and
+   "Reconnect …" in the theme's down colour instead of the numbers. */
+.sw.sw--auth {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--t-surface) 94%, var(--sw-danger)),
+    color-mix(
+      in srgb,
+      color-mix(in srgb, var(--t-surface) 80%, var(--t-background)) 96%,
+      var(--sw-danger)
+    )
+  );
+  border-color: color-mix(in srgb, var(--sw-danger) 35%, transparent);
+}
+
+/* No data and backfilling: a dashed border and a skeleton block. */
+.sw.sw--empty {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--t-text) 14%, transparent);
+  box-shadow: none;
+}
+
+/* The state's lines sit at the bottom, as the numbers would. */
+.sw-state {
+  margin-top: auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 6);
+}
+
+.sw--auth .sw-footer {
+  margin-top: calc(var(--u) * 12);
+}
+
+.sw-reconnect {
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--t-down);
+  overflow-wrap: anywhere;
+}
+
+.sw-state-hint {
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.sw-skeleton {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 60%;
+  overflow: hidden;
+  border-radius: calc(var(--u) * 12);
+  background: color-mix(in srgb, var(--t-surface), var(--t-text) 6%);
+}
+
+.sw-skeleton-sweep {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--t-text) 6%, transparent),
+    transparent
+  );
+  transform: translateX(-100%);
+}
+
+.slide-player-slide .sw-skeleton-sweep {
+  animation: sw-sweep 1.6s linear infinite;
+}
+
+/* Flat themes (light, paper, high contrast): plain surfaces with strong
+   borders, so each state still reads without depth. */
+[data-surface="flat"] .sw.sw--stale {
+  border-color: var(--t-warning);
+}
+
+[data-surface="flat"] .sw.sw--auth {
+  background: color-mix(in srgb, var(--t-surface) 94%, var(--sw-danger));
+  border-color: var(--t-down);
+}
+
+[data-surface="flat"] .sw.sw--empty {
+  border-color: color-mix(in srgb, var(--t-text) 45%, transparent);
+}
+
+[data-surface="flat"] .sw-skeleton {
+  background: color-mix(in srgb, var(--t-surface), var(--t-text) 10%);
+}
+
+[data-surface="flat"] .sw-skeleton-sweep {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--t-text) 10%, transparent),
+    transparent
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide-player-slide .sw-skeleton-sweep {
+    animation: none;
+  }
+}
+
+/* A screen playing slides: the slides over the whole screen, in its
+   format (ADR 0017); the player letterboxes only extreme shapes. */
+.slide-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: var(--t-background, #07090c);
+  overflow: hidden;
+}
+
+.slide-screen-status {
+  position: absolute;
+  right: 1.5vw;
+  bottom: 1.5vh;
+  display: flex;
+  gap: 1.5vw;
+  align-items: baseline;
+  font-size: 1.8vh;
+  color: var(--t-muted, #8a919c);
+}
+
+/* A dashboard without its header (#835): a small, muted badge in the top
+   corner of the canvas padding, sized in units (SlideCornerBadge), as tvOS. */
+.studio-slide-corner {
+  position: absolute;
+  box-sizing: border-box;
+  max-width: 50%;
+  border-radius: 999px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--t-muted, #8a919c);
+  background: color-mix(in srgb, var(--t-background, #07090c) 70%, transparent);
+  pointer-events: none;
+}
+.studio-slide-corner .kiosk-offline {
+  font-size: inherit;
+  color: inherit;
+}
+
+.slide-screen--idle,
+.slide-screen--idle * {
+  cursor: none;
+}
+
+.slide-screen--idle .tv-exit {
+  opacity: 0;
+}
+
+@media (pointer: coarse) {
+  .scroll-toolbar button {
+    min-height: 44px;
+  }
+}
+
+/*
+ * The scroll view: the dashboard's theme on a responsive page. --u is
+ * 1rem / 32, so the slides' unit sizes become rem (24 units = 0.75rem) and
+ * follow the browser's text size and zoom. Content at most 1200 px wide.
+ */
+.scroll-view {
+  --u: calc(1rem / 32);
+  max-width: 1200px;
+  margin: 0 auto;
+  background: var(--t-background);
+  color: var(--t-text);
+  border-radius: 12px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.scroll-header {
+  padding: 16px 12px 12px;
+  border-bottom: 1px solid var(--t-border);
+}
+
+.scroll-header-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.scroll-logo {
+  height: 2rem;
+  width: auto;
+  max-width: 40%;
+  object-fit: contain;
+  flex: none;
+}
+
+/* The name wraps; it is never cut. */
+.scroll-name {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin: 0;
+  font-size: 1.375rem;
+  line-height: 1.2;
+  color: var(--t-text);
+}
+
+.scroll-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--t-muted);
+}
+
+.scroll-state-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--t-up);
+}
+
+.scroll-state.offline {
+  color: var(--t-warning);
+}
+
+.scroll-state.offline .scroll-state-dot {
+  background: var(--t-warning);
+}
+
+.scroll-toolbar {
+  margin-top: 12px;
+}
+
+.scroll-toolbar .actions {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.scroll-sections {
+  display: flex;
+  flex-direction: column;
+}
+
+/* A slide: its background is the backdrop under the slide's dim; the
+   heading band and the cards keep the theme's surface. */
+.scroll-section {
+  position: relative;
+  isolation: isolate;
+  padding: 12px;
+}
+
+.scroll-section + .scroll-section {
+  border-top: 1px solid var(--t-border);
+}
+
+.scroll-section-bg {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: -2;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+  object-position: center;
+  pointer-events: none;
+}
+
+.scroll-section-dim {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: -1;
+  background: var(--t-background);
+}
+
+/* A slide's own logo before its heading (#707). */
+.scroll-section-logo {
+  height: 1.5em;
+  width: auto;
+  max-width: 30%;
+  margin-inline-end: 10px;
+  vertical-align: middle;
+  object-fit: contain;
+}
+
+.scroll-section-heading {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  font-size: 1.125rem;
+  line-height: 1.25;
+  font-weight: 600;
+  color: var(--t-text);
+  background: var(--t-surface);
+  border: 1px solid var(--t-border);
+  border-radius: 10px;
+}
+
+.scroll-grid {
+  display: grid;
+  gap: 12px;
+  align-items: start;
+}
+
+.scroll-item {
+  min-width: 0;
+}
+
+/* Every card sits on the theme's surface, also over a background image;
+   cards size to their content: no clamping, nothing cut. */
+.scroll-card {
+  height: auto;
+  overflow: visible;
+  padding: 16px;
+  border-radius: 10px;
+  gap: 6px;
+  background: var(--sw-surface, var(--t-surface));
+  border: 1px solid var(--t-border);
+  box-shadow: var(--sw-shadow, none);
+}
+
+/* In a card the footer wraps instead of being cut. */
+.scroll-card .sw-footer {
+  margin-top: 0;
+  white-space: normal;
+}
+
+.scroll-empty {
+  margin: 0;
+  color: var(--t-muted);
+}
+
+.scroll-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.scroll-title,
+.scroll-resource {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--t-label);
+}
+
+.scroll-resource {
+  color: var(--t-muted);
+}
+
+.scroll-value {
+  margin: 4px 0 0;
+  font-weight: 600;
+  line-height: 1.05;
+  white-space: nowrap;
+  color: var(--t-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.scroll-spark {
+  height: 3rem;
+}
+
+.scroll-chart {
+  margin-top: 8px;
+}
+
+.scroll-bars {
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.scroll-bar-label {
+  font-weight: 600;
+  color: var(--t-label);
+  min-width: 0;
+}
+
+.scroll-bar-track {
+  height: 0.5rem;
+  margin-top: 4px;
+}
+
+.scroll-card--clock {
+  padding: 20px 16px;
+}
+
+.scroll-card--image {
+  padding: 8px;
+}
+
+.scroll-card--image img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 50vh;
+  max-height: 50dvh;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+.device-viewport--scroll .scroll-view {
+  min-height: 100%;
+  border-radius: 0;
+}
+
+/* Play: the rotation full-screen, the canvas as large as fits. */
+.play-mode {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.play-mode:focus {
+  outline: none;
+}
+
+.play-stage {
+  position: absolute;
+  inset: 0;
+}
+
+.play-empty {
+  color: #e6e9ed;
+}
+
+.play-controls {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #c7ccd4;
+  opacity: 0.25;
+  transition: opacity 150ms;
+}
+
+.play-controls:hover,
+.play-controls:focus-within {
+  opacity: 1;
+}
+
+.play-controls button {
+  padding: 4px 10px;
+  border-color: #2a3038;
+  background: rgba(20, 24, 30, 0.85);
+  color: #e6e9ed;
+}
+
+.play-controls button:hover:not(:disabled) {
+  border-color: #3a414c;
+  background: rgba(35, 39, 46, 0.95);
+}
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  a.button,
+a.button:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  ) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  font-size: var(--size-14);
+  text-decoration: none;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  a.button:hover,
+a.button:hover:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  ) {
+  background: var(--raised);
+  border-color: var(--faint);
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  a.button.primary,
+a.button.primary:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  ) {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: #fff;
+}
+
+:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  )
+  a.button.primary:hover,
+a.button.primary:hover:where(
+    .tv,
+    .screen-rotation,
+    .slide-screen,
+    .kiosk-scroll,
+    .kiosk-message,
+    .play-mode,
+    .slide-player,
+    .studio-canvas,
+    .editor-canvas,
+    .scroll-view,
+    .theme-preview,
+    .device-screen,
+    .studio-page
+  ) {
+  background: color-mix(in srgb, var(--accent-fill) 88%, black);
+  border-color: color-mix(in srgb, var(--accent-fill) 88%, black);
+}
+
+/* Published semantic measures use the screen theme and canvas unit. */
+.sw-measure {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u, 1px) * 12);
+  min-height: 0;
+}
+.sw-measure-title {
+  margin: 0;
+  font-size: calc(var(--u, 1px) * 36 * var(--measure-scale, 1));
+  font-weight: 600;
+  /* At most two lines, as measureTableRowsShown counts them (#768). */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.sw-measure-value {
+  margin: auto 0;
+  font-size: calc(var(--u, 1px) * 84 * var(--measure-scale, 1));
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.sw-measure-scope,
+.sw-measure .sw-notice {
+  margin: 0;
+  font-size: calc(var(--u, 1px) * 24 * var(--measure-scale, 1));
+  color: var(--t-muted);
+  /* Footer lines never give way: the rows do (#768). */
+  flex-shrink: 0;
+}
+/* The freshness line (ADR 0025): one line; parts that do not fit wrap
+   onto a hidden second line, so a narrow widget drops them from the end. */
+.sw-measure-freshness {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  font-size: calc(var(--u, 1px) * 24 * var(--measure-scale, 1));
+  line-height: 1.3;
+  /* One line as it is drawn: `lh` follows the font size in use, which a
+     browser's minimum font size makes larger than the one set here, where
+     1.3em would cut the line's own text at the bottom (#791). The same
+     height wherever the font is the one set, so the fit is unchanged. */
+  max-height: 1.3em;
+  max-height: 1lh;
+  overflow: hidden;
+  color: var(--t-muted);
+}
+.sw-measure-freshness > span,
+.sw-measure-fresh-probe > span {
+  white-space: pre;
+}
+/* Out of sight, one line high at the font of the line it stands by
+   (#791): its size changes when that font does, also where a tile's
+   layout holds the line's own box, so the drawn check runs again. */
+.sw-font-sentinel {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+  width: 1px;
+  height: 1em;
+  height: 1lh;
+}
+.sw-measure .sw-font-sentinel {
+  font-size: calc(var(--u, 1px) * 24 * var(--measure-scale, 1));
+  line-height: 1.3;
+}
+/* The line with its other wording, measured out of sight (#791): the
+   same type and wrapping, laid over the line in this box, so it has the
+   line's width by layout and takes no room. */
+.sw-measure-fresh-fit {
+  position: relative;
+  flex-shrink: 0;
+  min-width: 0;
+}
+.sw-measure-fresh-probe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  visibility: hidden;
+  pointer-events: none;
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  font-size: calc(var(--u, 1px) * 24 * var(--measure-scale, 1));
+  line-height: 1.3;
+  max-height: 1.3em;
+  max-height: 1lh;
+  overflow: hidden;
+}
+/* A provider overdue by a day: the stale warning (ADR 0025 section 8), in
+   the theme's warning colour (at least 4.5:1 on the surface in every
+   built-in theme). */
+.sw-measure .sw-measure-freshness--overdue {
+  color: var(--t-warning);
+}
+/* A total with its split (#784): the total at the size measureSplitLayout
+   gives (semibold, one line), then a line per group, label and value. */
+.sw-measure .sw-measure-total {
+  margin: auto 0 0;
+  flex-shrink: 0;
+  font-weight: 600;
+  /* Breaks only between amounts (no-break spaces inside each), on the
+     lines measureSplitLayout counts. */
+  overflow-wrap: normal;
+}
+.sw-measure-split {
+  flex-shrink: 0;
+  margin: 0 0 auto;
+  padding: 0;
+  list-style: none;
+  font-size: calc(var(--u, 1px) * 28 * var(--measure-scale, 1));
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.sw-measure-split li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.3em;
+  overflow-wrap: anywhere;
+}
+/* Off a slide (scroll cards) a freshness line wraps, also inside a part:
+   a part wider than a narrow card ("Letzter Berichtstag: 30. Sept." at a
+   large default font size, #791) breaks at its spaces, never cut. */
+.sw-measure .sw-measure-freshness--wrap {
+  max-height: none;
+}
+.sw-measure .sw-measure-freshness--wrap > span {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sw-measure-table-scroll {
+  overflow: auto;
+  min-height: 0;
+}
+/* Columns share the width evenly, or have the widths the fit gives them on
+   a slide (its <col>s: heads keep their words whole, #780), and cells wrap
+   anywhere, so a row is as tall as measureTableRowsShown estimates (#768). */
+.sw-measure-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: calc(var(--u, 1px) * 28 * var(--measure-scale, 1));
+  font-variant-numeric: tabular-nums;
+}
+.sw-measure-table th,
+.sw-measure-table td {
+  overflow-wrap: anywhere;
+  padding: calc(var(--u, 1px) * 10);
+  text-align: start;
+  /* The row line is drawn inside the row, so it adds no height to what
+     measureTableRowsShown counts (#768). */
+  box-shadow: inset 0 -1px 0 var(--t-border);
+}
+/* Semibold heads, as the fit measures them and tvOS draws them (#768);
+   the browser's default for th is bold. */
+.sw-measure-table th {
+  font-weight: 600;
+}
+/* The rows widget (#948): one line per head and cell, as rowsWidgetLayout
+   counts them; text that does not fit its column ends with "…" (its
+   tooltip has the whole text), numbers align to the end. */
+.sw-rows-scroll {
+  overflow: hidden;
+  min-height: 0;
+  flex-shrink: 0;
+}
+.sw-rows-table th,
+.sw-rows-table td {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+  line-height: 1.15;
+}
+.sw-rows-table .sw-rows-number {
+  text-align: end;
+}
+/* In the scroll view (#948 review) a rows table is as wide as its cells,
+   at least the card's width, and scrolls sideways on a narrow screen
+   instead of cutting them. */
+.scroll-item .sw-rows-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.scroll-item .sw-rows-table {
+  table-layout: auto;
+  width: max-content;
+  min-width: 100%;
+}
+.sw-measure-bars,
+.sw-measure-line {
+  overflow: auto;
+  min-height: 0;
+  font-size: calc(var(--u, 1px) * 28 * var(--measure-scale, 1));
+}
+.sw-measure-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  align-items: center;
+  gap: calc(var(--u, 1px) * 12);
+  margin-block: calc(var(--u, 1px) * 12);
+}
+.sw-measure-bar button,
+.sw-measure-line button {
+  padding: 0;
+  font: inherit;
+  text-align: start;
+  background: none;
+  color: inherit;
+  border: 0;
+}
+.sw-measure button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.sw-measure-track {
+  background: var(--t-border);
+  height: calc(var(--u, 1px) * 16);
+}
+.sw-measure-track span {
+  display: block;
+  height: 100%;
+  background: var(--t-accent);
+}
+.sw-measure-line svg {
+  width: 100%;
+  height: auto;
+  color: var(--t-accent);
+}
+.sw-measure-line ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sw-measure-line li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1em;
+}
+.scroll-card .sw-measure {
+  --u: 0.6px;
+  height: 100%;
+}
+/* In the scroll view the latest items take a card's room (#810). */
+.scroll-items {
+  min-height: 360px;
+}
+.dashboard-shared-filters {
+  padding: 16px 0;
+  display: flex;
+  align-items: end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.dashboard-filter-controls {
+  display: flex;
+  align-items: start;
+  flex-wrap: wrap;
+  gap: 16px;
+  flex: 1;
+}
+.dashboard-filter-controls fieldset {
+  min-width: 180px;
+  max-width: 100%;
+  flex: 1 1 220px;
+}
+.dashboard-filter-range {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dashboard-filter-range .field {
+  flex: 1 1 120px;
+}
+.dashboard-filter-entry {
+  display: flex;
+  gap: 8px;
+}
+.dashboard-filter-entry input,
+.dashboard-filter-entry select {
+  min-width: 0;
+  flex: 1;
+}
+.dashboard-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.dashboard-filter-chips button {
+  font-size: 12px;
+  padding: 4px 8px;
+}
+.dashboard-filter-browser {
+  margin-bottom: 8px;
+}
+.dashboard-filter-browser > div {
+  padding: 12px 0;
+}
+.dashboard-filter-options {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  max-height: 220px;
+  overflow: auto;
+}
+.dashboard-filter-options button {
+  width: 100%;
+  text-align: start;
+  margin-block: 2px;
+}
+.dashboard-filter-options button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+}
+.sw-measure-track {
+  position: relative;
+}
+.sw-measure-track::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  bottom: -3px;
+  width: 1px;
+  background: var(--t-muted);
+}
+.sw-measure-track span {
+  position: absolute;
+  top: 0;
+}
+
+.dashboard-shared-filters {
+  align-items: center;
+  padding-block: 12px;
+}
+.dashboard-filter-controls {
+  align-items: center;
+  gap: 8px;
+}
+.dashboard-filter-control {
+  position: relative;
+  max-width: 100%;
+}
+.dashboard-filter-trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 320px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.dashboard-filter-trigger > span:first-child {
+  color: var(--muted);
+}
+.dashboard-filter-trigger strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.dashboard-filter-popover {
+  position: absolute;
+  inset: calc(100% + 6px) auto auto 0;
+  width: min(340px, calc(100vw - 40px));
+  z-index: 30;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.08);
+}
+.dashboard-filter-popover-head {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+.dashboard-filter-popover input {
+  width: 100%;
+}
+.dashboard-filter-popover .actions {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.dashboard-filter-popover .actions button {
+  font-size: 12px;
+  padding: 6px 8px;
+}
+
+.dashboard-filter-popover {
+  max-height: min(70dvh, 560px);
+  overflow: auto;
+}
+/* A wrapped or narrow filter bar opens its popover as a sheet in the page
+   flow below the bar, so it never covers another trigger (#624). */
+.dashboard-filter-sheet-slot {
+  flex: 1 0 100%;
+}
+.dashboard-filter-sheet-slot:empty {
+  display: none;
+}
+.dashboard-filter-popover.dashboard-filter-sheet {
+  position: static;
+  width: auto;
+  max-height: none;
+}
+.dashboard-filter-popover:focus-visible {
+  outline: 2px solid var(--accent, currentColor);
+  outline-offset: 2px;
+}
+
+/* Declared chart-to-filter interactions (#490): values that set a filter. */
+.sw-measure .sw-measure-choice {
+  padding: 0;
+  font: inherit;
+  text-align: start;
+  background: none;
+  color: inherit;
+  border: 0;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.sw-measure .sw-measure-choice[aria-pressed="true"] {
+  color: var(--t-accent);
+  font-weight: 700;
+  text-decoration-style: solid;
+}
+.sw-measure .sw-measure-choice:focus-visible {
+  outline: 2px solid var(--t-accent);
+  outline-offset: 2px;
+}
+.sw-measure .sw-measure-choice:disabled {
+  text-decoration: none;
+}
+
+/* ─── Canvas ──────────────────────────────────────────────────────────── */
+
+.editor-canvas {
+  position: relative;
+  flex: none;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: var(--canvas-shadow);
+}
+
+.editor-overlay {
+  position: absolute;
+  inset: 0;
+}
+
+.editor-overlay:focus {
+  outline: none;
+}
+
+.editor-gridlines,
+.editor-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.editor-gridline {
+  position: absolute;
+  border: 1px solid var(--canvas-grid);
+  border-radius: 4px;
+}
+
+.editor-grid-cell {
+  position: absolute;
+  border: 1px dashed var(--canvas-grid-strong);
+  border-radius: 4px;
+}
+
+.editor-widget {
+  position: absolute;
+  padding: 0;
+  background: transparent;
+  border: 1.5px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.editor-widget:hover:not(:disabled) {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.editor-widget:focus-visible,
+.editor-widget--selected,
+.editor-widget--selected:hover:not(:disabled) {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--selection-ring-strong);
+}
+
+.editor-widget--problem {
+  border-color: var(--t-warning);
+  border-style: dashed;
+}
+
+/* Grid editing (#224): a selected widget is dragged to move it and from its
+   edges and corners to resize it. touch-action: none keeps a touch drag
+   from scrolling the page. */
+.editor-widget--selected {
+  cursor: grab;
+  touch-action: none;
+}
+
+.editor-overlay--dragging,
+.editor-overlay--dragging .editor-widget {
+  cursor: grabbing;
+}
+
+.editor-widget--dragging {
+  opacity: 0.5;
+  border-style: dashed;
+}
+
+.editor-handle {
+  --handle: 11px;
+  position: absolute;
+  box-sizing: border-box;
+  width: var(--handle);
+  height: var(--handle);
+  background: var(--accent);
+  border: 2px solid var(--surface);
+  border-radius: 3px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 30%);
+  touch-action: none;
+}
+
+@media (pointer: coarse) {
+  .editor-handle {
+    --handle: 22px;
+  }
+}
+
+.editor-handle--n,
+.editor-handle--s {
+  left: calc(50% - var(--handle) / 2);
+  cursor: ns-resize;
+}
+.editor-handle--e,
+.editor-handle--w {
+  top: calc(50% - var(--handle) / 2);
+  cursor: ew-resize;
+}
+.editor-handle--n,
+.editor-handle--ne,
+.editor-handle--nw {
+  top: calc(var(--handle) / -2 - 1px);
+}
+.editor-handle--s,
+.editor-handle--se,
+.editor-handle--sw {
+  bottom: calc(var(--handle) / -2 - 1px);
+}
+.editor-handle--e,
+.editor-handle--ne,
+.editor-handle--se {
+  right: calc(var(--handle) / -2 - 1px);
+}
+.editor-handle--w,
+.editor-handle--nw,
+.editor-handle--sw {
+  left: calc(var(--handle) / -2 - 1px);
+}
+.editor-handle--ne,
+.editor-handle--sw {
+  cursor: nesw-resize;
+}
+.editor-handle--nw,
+.editor-handle--se {
+  cursor: nwse-resize;
+}
+
+.editor-outline {
+  position: absolute;
+  pointer-events: none;
+  border: 2px solid var(--accent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.editor-outline--blocked {
+  border-color: var(--t-warning);
+  background: color-mix(in srgb, var(--t-warning) 18%, transparent);
+}
+
+.editor-readout {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--accent-fill);
+  color: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.editor-outline--blocked .editor-readout {
+  background: var(--t-warning);
+  color: var(--t-background);
+}
+
+/* A label or text cut off on TVs (#241): a badge in the warning colour; on the
+   selected widget it spells out the fix. */
+.editor-widget--unreadable:not(.editor-widget--selected) {
+  border-color: var(--t-warning);
+}
+
+/* A widget placed automatically in a custom layout, waiting for review. */
+.editor-widget--review:not(.editor-widget--selected) {
+  border-color: var(--accent-tint);
+  border-style: dashed;
+}
+
+.editor-review {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+.editor-badge {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  max-width: calc(100% - 12px);
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--t-warning);
+  color: var(--t-background);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  pointer-events: none;
+}
+
+/* On the selected widget the hint sits outside the box, so it reads even
+   on a 1-row widget: below it, or above it near the slide's bottom. */
+.editor-badge--hint {
+  right: auto;
+  left: 0;
+  bottom: auto;
+  z-index: 2;
+  width: max-content;
+  max-width: 320px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 40%);
+}
+
+.editor-badge--below {
+  top: calc(100% + 6px);
+}
+
+.editor-badge--above {
+  bottom: calc(100% + 6px);
+}
+
+.editor-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  color: var(--t-muted);
+  pointer-events: none;
+}
+
+@keyframes studio-slide-progress {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+@keyframes sw-items-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes sw-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--t-accent) 55%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 calc(var(--u) * 21) transparent;
+  }
+}
+@keyframes sw-pulse-ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  70%,
+  100% {
+    transform: scale(var(--sw-pulse-scale, 3));
+    opacity: 0;
+  }
+}
+
+@keyframes sw-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes sw-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}

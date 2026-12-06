@@ -100,14 +100,10 @@ function clearLook() {
   root.removeAttribute("data-accent-buttons");
 }
 
-/*
- * globals.css still styles bare buttons (unlayered, so it beats Tailwind's
- * layers): the ! marks win over it until that file goes (Task 8).
- */
 const BUTTON =
-  "h-7! cursor-pointer rounded-full! border-0! px-3! text-xs! font-medium! outline-offset-2! focus-visible:outline-2! focus-visible:outline-on-ink!";
-const OFF = "bg-on-ink/10! text-on-ink! hover:bg-on-ink/20!";
-const ON = "bg-on-ink! text-ink! hover:bg-on-ink!";
+  "h-7 cursor-pointer rounded-full border-0 px-3 text-xs font-medium outline-offset-2 focus-visible:outline-2 focus-visible:outline-on-ink";
+const OFF = "bg-on-ink/10 text-on-ink hover:bg-on-ink/20";
+const ON = "bg-on-ink text-ink hover:bg-on-ink";
 
 export function LookSwitcher({ typefaces }: { typefaces: Typeface[] }) {
   const t = useT("gallery.look");
@@ -176,7 +172,7 @@ export function LookSwitcher({ typefaces }: { typefaces: Typeface[] }) {
             title={t(`accents.${accent.name}`)}
             onClick={() => update({ accent: accent.name })}
             className={cn(
-              "size-6! cursor-pointer rounded-full! border-0! p-0! ring-1 ring-on-ink/30 outline-offset-2! focus-visible:outline-2! focus-visible:outline-on-ink!",
+              "size-6 cursor-pointer rounded-full border-0 p-0 ring-1 ring-on-ink/30 outline-offset-2 focus-visible:outline-2 focus-visible:outline-on-ink",
               look.accent === accent.name &&
                 "ring-2 ring-on-ink ring-offset-2 ring-offset-ink",
             )}

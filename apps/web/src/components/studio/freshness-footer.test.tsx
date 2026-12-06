@@ -482,7 +482,7 @@ describe("measure widget footer", () => {
   it("colours an overdue line in the theme's warning colour, readable in every theme", () => {
     // The measure widget's muted rules come first; this one must win.
     const css = readFileSync(
-      fileURLToPath(new URL("../../app/globals.css", import.meta.url)),
+      fileURLToPath(new URL("../../app/tv.css", import.meta.url)),
       "utf8",
     );
     const rule =
