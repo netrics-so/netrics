@@ -1,0 +1,47 @@
+/*
+ * Gallery-only styles (ADR 0033). Unlayered, so they beat the old
+ * globals.css, which is unlayered too.
+ */
+
+@reference "../admin.css";
+
+/*
+ * TEMPORARY, until globals.css goes (stage 1, Task 8; delete this block
+ * then): globals.css styles bare button and a elements (font, padding,
+ * border, background, colour, radius, hover, focus outline, disabled
+ * opacity). Unlayered rules beat Tailwind's layered utilities, so inside
+ * the gallery they are reset to what the layers say: revert-layer in an
+ * unlayered rule falls back to the cascade layers, i.e. preflight and the
+ * component's utilities. The selectors outrank globals.css's own.
+ */
+[data-gallery] :is(button, a),
+[data-gallery] :is(button, a):hover:not(:disabled),
+[data-gallery] :is(button, a):focus-visible,
+[data-gallery] button:disabled,
+[data-gallery] button[aria-disabled="true"] {
+  font: revert-layer;
+  font-weight: revert-layer;
+  border: revert-layer;
+  border-radius: revert-layer;
+  background: revert-layer;
+  color: revert-layer;
+  padding: revert-layer;
+  cursor: revert-layer;
+  outline: revert-layer;
+  outline-offset: revert-layer;
+  opacity: revert-layer;
+}
+
+/*
+ * Forced focus: an example marked data-force-focus shows the focus ring
+ * without having focus, so the gallery and its snapshots show that state.
+ * Same utility the components use under focus-visible; the tab trigger
+ * keeps its ring inside, as its own focus-visible does.
+ */
+[data-gallery] [data-force-focus] {
+  @apply focus-ring;
+}
+
+[data-gallery] [data-slot="tabs-trigger"][data-force-focus] {
+  outline-offset: -2px;
+}

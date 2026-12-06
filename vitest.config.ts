@@ -45,6 +45,8 @@ export default defineConfig({
       // The version a main build reports (#646).
       "scripts/release/*.test.ts",
       "packages/*/src/**/*.test.ts",
+      // @netrics/ui components (ADR 0033).
+      "packages/*/src/**/*.test.tsx",
       "*.test.ts",
     ],
   },

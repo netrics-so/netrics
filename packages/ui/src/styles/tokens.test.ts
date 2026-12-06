@@ -34,6 +34,7 @@ const COLOR_TOKENS = [
 /** Tokens that are the same in both themes: defined once, in the light block, which applies in both. */
 const SHARED_TOKENS = [
   "--font-sans",
+  "--radius-small",
   "--radius-control",
   "--radius-card",
   "--radius-layer",
@@ -178,6 +179,7 @@ describe("tokens.css", () => {
   });
 
   it("has the radii, motion and font defaults of the design", () => {
+    expect(light.get("--radius-small")).toBe("8px");
     expect(light.get("--radius-control")).toBe("12px");
     expect(light.get("--radius-card")).toBe("16px");
     expect(light.get("--radius-layer")).toBe("22px");
@@ -220,6 +222,8 @@ describe("tokens.css", () => {
       ),
       ["--on-ink", "--ink", 4.5],
       ["--on-accent", "--accent", 4.5],
+      // The danger button: on-ink text on the bad fill.
+      ["--on-ink", "--bad", 4.5],
       ["--ok", "--ok-tint", 4.5],
       ["--warn", "--warn-tint", 4.5],
       ["--warn-ink", "--warn-tint", 4.5],

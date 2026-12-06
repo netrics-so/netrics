@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { getT } from "@/lib/i18n/server";
 
 import "../admin.css";
+import "./gallery.css";
 import { LookSwitcher, type Typeface } from "./look-switcher";
 
 /*
@@ -52,7 +53,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function GalleryLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-dvh bg-background font-sans text-sm text-ink antialiased">
+    <div
+      data-gallery
+      className="min-h-dvh bg-background font-sans text-sm text-ink antialiased"
+    >
       {children}
       <LookSwitcher typefaces={TYPEFACES} />
     </div>

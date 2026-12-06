@@ -36,7 +36,7 @@ describe("styles.css", () => {
   });
 
   it("maps the radii and the font", () => {
-    for (const radius of ["control", "card", "layer"])
+    for (const radius of ["small", "control", "card", "layer"])
       expect(styles).toContain(`--radius-${radius}: var(--radius-${radius});`);
     expect(styles).toContain("--font-sans: var(--font-sans);");
   });

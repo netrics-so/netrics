@@ -10,6 +10,23 @@ import {
   useSize,
 } from "./variants.ts";
 
+/** Gallery sections snapped as they render (the tooltip separately, open). */
+const SECTIONS = [
+  "tokens",
+  "buttons",
+  "icon-buttons",
+  "status-chips",
+  "kbd",
+  "banners",
+  "tabs",
+  "stat-tiles",
+  "empty-state",
+  "skeleton",
+  "spinner",
+  "avatars",
+  "icons",
+] as const;
+
 /**
  * The gallery (/gallery) in every size, language and theme: each section
  * against its baseline, axe, and no sideways scrolling at 320 px. No
@@ -32,7 +49,36 @@ forEachVariant({}, (v) => {
       page.getByRole("heading", { level: 1, name: text.title }),
     ).toBeVisible();
 
-    await snap(page, "tokens", v, page.getByTestId("gallery-tokens"));
+    // Client-side state the snapshots depend on: the sample avatar picture
+    // has loaded, and the tab list's edge fade matches its scroll state.
+    const pictures = page.getByTestId("gallery-avatars").locator("img");
+    await expect(pictures).toHaveCount(2);
+    for (const picture of await pictures.all())
+      await expect
+        .poll(() => picture.evaluate((img: HTMLImageElement) => img.complete))
+        .toBe(true);
+    const tabList = page.locator('[data-slot="tabs-list"]');
+    await expect
+      .poll(() =>
+        tabList.evaluate((list) => {
+          const start = list.scrollLeft > 1;
+          const end = list.scrollWidth - list.clientWidth - list.scrollLeft > 1;
+          return (
+            start === list.hasAttribute("data-fade-start") &&
+            end === list.hasAttribute("data-fade-end")
+          );
+        }),
+      )
+      .toBe(true);
+
+    for (const section of SECTIONS)
+      await snap(page, section, v, page.getByTestId(`gallery-${section}`));
+
+    // The tooltip opens on keyboard focus (and shows its Kbd).
+    await page.getByTestId("gallery-tooltip-trigger").focus();
+    await expect(page.locator('[data-slot="tooltip-content"]')).toBeVisible();
+    await snap(page, "tooltip", v, page.getByTestId("gallery-tooltip"));
+    await page.getByTestId("gallery-tooltip-trigger").blur();
     await expectNoA11yViolations(page);
 
     await page.setViewportSize({ width: 320, height: v.size.height });
