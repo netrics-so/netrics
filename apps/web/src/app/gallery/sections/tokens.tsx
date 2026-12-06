@@ -5,7 +5,8 @@ import { GalleryGroup, GallerySection } from "../section";
 /*
  * The design tokens of @netrics/ui (tokens.css): every colour, the radii
  * and the type scale. Token names are code, so they come from these lists,
- * not from the catalog.
+ * not from the catalog. No values are written out: the swatches and
+ * samples show what the tokens are, so they cannot fall out of step.
  */
 
 const COLOUR_GROUPS = [
@@ -28,19 +29,19 @@ const COLOUR_GROUPS = [
 ] as const;
 
 const RADII = [
-  { name: "rounded-control", value: "12px", className: "rounded-control" },
-  { name: "rounded-card", value: "16px", className: "rounded-card" },
-  { name: "rounded-layer", value: "22px", className: "rounded-layer" },
+  { name: "rounded-control", className: "rounded-control" },
+  { name: "rounded-card", className: "rounded-card" },
+  { name: "rounded-layer", className: "rounded-layer" },
 ] as const;
 
 const TYPE_SCALE = [
-  { name: "text-3xl", value: "30px", className: "text-3xl font-bold" },
-  { name: "text-2xl", value: "24px", className: "text-2xl font-bold" },
-  { name: "text-xl", value: "20px", className: "text-xl font-semibold" },
-  { name: "text-lg", value: "18px", className: "text-lg font-semibold" },
-  { name: "text-base", value: "16px", className: "text-base" },
-  { name: "text-sm", value: "14px", className: "text-sm" },
-  { name: "text-xs", value: "12px", className: "text-xs" },
+  { name: "text-3xl", className: "text-3xl font-bold" },
+  { name: "text-2xl", className: "text-2xl font-bold" },
+  { name: "text-xl", className: "text-xl font-semibold" },
+  { name: "text-lg", className: "text-lg font-semibold" },
+  { name: "text-base", className: "text-base" },
+  { name: "text-sm", className: "text-sm" },
+  { name: "text-xs", className: "text-xs" },
 ] as const;
 
 function Swatch({ token }: { token: string }) {
@@ -89,9 +90,6 @@ export async function TokensSection() {
                 <code className="truncate font-mono text-xs text-ink-muted">
                   {radius.name}
                 </code>
-                <code className="font-mono text-xs text-ink-muted">
-                  {radius.value}
-                </code>
               </li>
             ))}
           </ul>
@@ -104,8 +102,8 @@ export async function TokensSection() {
                 key={size.name}
                 className="flex min-w-0 flex-col gap-1 border-t border-line-soft py-3 first:border-t-0 first:pt-0 phone:flex-row phone:items-baseline phone:gap-4"
               >
-                <code className="w-28 flex-none font-mono text-xs text-ink-muted">
-                  {size.name} · {size.value}
+                <code className="w-20 flex-none font-mono text-xs whitespace-nowrap text-ink-muted">
+                  {size.name}
                 </code>
                 <span
                   className={`min-w-0 leading-tight break-words text-ink ${size.className}`}

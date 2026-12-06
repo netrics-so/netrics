@@ -46,9 +46,14 @@ mode, a kiosk and the Studio canvas (Chromium) with the baselines in
 
 - Baselines come only from the pinned container: `scripts/visual.sh` runs
   WebKit, Firefox and Chromium in the official Playwright image of the
-  installed Playwright version (linux/amd64, also on a Mac), and the tests
-  and servers on the host. Never make baselines with a local browser; the
+  installed Playwright version (linux/amd64, also on a Mac, pinned by
+  digest, running the installed `playwright-core`), and the tests and
+  servers on the host. Never make baselines with a local browser; the
   config refuses to run without the container.
+- Upgrading Playwright: set `image_version` in `scripts/visual.sh` to the
+  new version and `image_digest` to the linux/amd64 digest that
+  `docker buildx imagetools inspect mcr.microsoft.com/playwright:v<version>-noble`
+  lists, then `pnpm visual:update` and review every changed image.
 - After an intended change: `pnpm visual:update`, look at every changed
   image, commit them with the change. A missing baseline fails `pnpm visual`.
 - The dashboard surfaces' baselines (`tv-safety.visual.spec`) must not
@@ -71,8 +76,9 @@ mode, a kiosk and the Studio canvas (Chromium) with the baselines in
    covers the journeys in `e2e/`; extend it when a flow changes), built
    images for deploy changes.
 6. Squash-merge after CI is green (`check`, `docker`, `e2e`, `migrations`,
-   `selfhost`, `web-build-env`). A merge to `main` publishes images and
-   deploys the hosted service; confirm the new commit on `/health/live`.
+   `selfhost`, `visual`, `web-build-env`). A merge to `main` publishes
+   images and deploys the hosted service; confirm the new commit on
+   `/health/live`.
 
 ## Invariants that must hold
 

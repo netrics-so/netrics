@@ -58,7 +58,9 @@ const SNAP_STYLE = new URL("./snap.css", import.meta.url).pathname;
 
 /**
  * A screenshot compared with its baseline, named `<name>-<variant>` plus the
- * browser (snapshotPathTemplate): `tokens-phone-en-light-webkit.png`.
+ * browser (snapshotPathTemplate): `tokens-phone-en-light-webkit.png`. A
+ * page checked in one fixed variant only (v null) is named `<name>` plus
+ * the browser: `tv-mode-values-chromium.png`.
  * Waits for the web fonts first; animations are stopped and the caret
  * hidden. `target` narrows it to one element, else the viewport. `mask`
  * covers elements whose content changes from run to run (a clock rendered
@@ -67,7 +69,7 @@ const SNAP_STYLE = new URL("./snap.css", import.meta.url).pathname;
 export async function snap(
   page: Page,
   name: string,
-  v: Variant,
+  v: Variant | null,
   target?: Locator,
   mask: Locator[] = [],
 ): Promise<void> {
@@ -78,7 +80,7 @@ export async function snap(
     stylePath: SNAP_STYLE,
     mask,
   };
-  const file = `${name}-${v.id}.png`;
+  const file = v ? `${name}-${v.id}.png` : `${name}.png`;
   if (target) {
     await expect(target).toHaveScreenshot(file, options);
   } else {

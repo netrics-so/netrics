@@ -57,6 +57,7 @@ export default defineConfig({
     timezoneId: "UTC",
     colorScheme: "light",
     trace: "retain-on-failure",
+    screenshot: "only-on-failure",
   },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
