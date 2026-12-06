@@ -100,6 +100,31 @@ forEachVariant({}, (v) => {
     await expect(zone).toBeFocused();
     await zone.blur();
 
+    // Each layer open (flyout, modals, menu, popover): the layer itself
+    // against its baseline, axe with it open, then Escape closes it and
+    // the focus is back on its trigger. CSS and test-id locators only (see
+    // the Firefox note below).
+    const layers = [
+      ["flyout", "gallery-layers-edit", '[data-slot="flyout"]'],
+      ["modal", "gallery-layers-confirm", '[data-slot="modal"]'],
+      ["modal-long", "gallery-layers-long", '[data-slot="modal"]'],
+      ["menu", "gallery-layers-menu", '[data-slot="dropdown-menu-content"]'],
+      ["popover", "gallery-layers-popover", '[data-slot="popover-content"]'],
+    ] as const;
+    for (const [name, trigger, selector] of layers) {
+      const opener = page.getByTestId(trigger);
+      await opener.click();
+      const layer = page.locator(selector);
+      await expect(layer).toBeVisible();
+      await expect(layer).not.toHaveAttribute("data-starting-style");
+      await snap(page, name, v, layer);
+      await expectNoA11yViolations(page);
+      await page.keyboard.press("Escape");
+      await expect(layer).toHaveCount(0);
+      await expect(opener).toBeFocused();
+      await opener.blur();
+    }
+
     // Behaviour of the choice controls, once (after the snapshots, which
     // they change): a click on the control or on its text toggles exactly
     // once (the row is a <label> around Base UI's span and hidden input),

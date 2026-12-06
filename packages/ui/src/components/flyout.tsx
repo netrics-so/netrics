@@ -1,0 +1,187 @@
+"use client";
+
+import { Dialog } from "@base-ui/react/dialog";
+import { useRef, type ReactNode } from "react";
+
+import { cn } from "#lib/cn";
+import { containEvents } from "#lib/contain-events";
+import { finalFocus } from "#lib/final-focus";
+import { useLayer } from "#lib/layer-stack";
+
+import { IconButton } from "./icon-button";
+
+/*
+ * Registry item (shadcn base-nova "sheet", Base UI Dialog), rebuilt as the
+ * mockup's flyout: the app's create and edit surface (spec "Layers"). A
+ * 480 px card that slides in from the right, 12 px from the edges, over the
+ * dimmed list; below the phone breakpoint a bottom sheet that leaves the
+ * top 48 px of the page visible. Header with icon, title, one line of
+ * context and close; a body that scrolls on its own; a footer pinned at
+ * the bottom with the actions on the right and an optional destructive
+ * action on the left (footerStart).
+ *
+ * Modal: focus moves into the body (the first field, not the close
+ * button) and is trapped; the page behind is inert and does not scroll;
+ * focus returns to the trigger on close. With unsaved changes (dirty),
+ * Escape, a press on the backdrop and the close button call
+ * onDiscardRequest instead of closing: the caller asks (a Modal) and
+ * closes itself. lib/layer-stack makes Escape close only the topmost
+ * layer: a Select, menu or modal open over the flyout closes first.
+ *
+ * Motion: slides in with the slow duration and the standard easing (the
+ * mockup's .42 s), out the same way; on phones it rises from the bottom.
+ * Nothing moves with reduced motion.
+ */
+
+export type FlyoutProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  /** One line under the title: what is created or edited, and where. */
+  context?: string;
+  /** A 40 px tile left of the title: a provider's initials or an icon. */
+  icon?: ReactNode;
+  /** The actions on the right: Cancel, then the primary action. */
+  footer: ReactNode;
+  /** An action on the left of the footer, such as Delete when editing. */
+  footerStart?: ReactNode;
+  children: ReactNode;
+  /** Unsaved changes: closing asks first (onDiscardRequest). */
+  dirty?: boolean;
+  onDiscardRequest?: () => void;
+  /** The close button's accessible name and tooltip. */
+  closeLabel: string;
+};
+
+const FOCUSABLE =
+  'input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled), [href], [tabindex]:not([tabindex="-1"])';
+
+export function Flyout({
+  open,
+  onOpenChange,
+  title,
+  context,
+  icon,
+  footer,
+  footerStart,
+  children,
+  dirty = false,
+  onDiscardRequest,
+  closeLabel,
+}: FlyoutProps) {
+  const ignores = useLayer(open);
+  const body = useRef<HTMLDivElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
+  const requestClose = () => {
+    if (dirty) onDiscardRequest?.();
+    else onOpenChange(false);
+  };
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next, details) => {
+        if (next) return onOpenChange(true);
+        if (ignores(details)) return;
+        if (dirty) {
+          details.cancel();
+          onDiscardRequest?.();
+          return;
+        }
+        onOpenChange(false);
+      }}
+    >
+      <Dialog.Portal data-layer="flyout">
+        <Dialog.Backdrop
+          forceRender
+          className={cn(
+            "fixed inset-0 z-(--z-layer) bg-scrim backdrop-blur-[2px]",
+            "transition-opacity duration-base ease-standard",
+            "data-ending-style:opacity-0 data-starting-style:opacity-0",
+          )}
+        />
+        <Dialog.Popup
+          data-slot="flyout"
+          ref={popup}
+          finalFocus={finalFocus(popup)}
+          // The first field of the body; on touch the flyout itself, so the
+          // on-screen keyboard does not cover it as it opens.
+          initialFocus={(type) =>
+            type === "touch"
+              ? true
+              : (body.current?.querySelector<HTMLElement>(FOCUSABLE) ?? true)
+          }
+          {...containEvents}
+          className={cn(
+            "fixed top-3 right-3 bottom-3 z-(--z-layer) flex w-[min(480px,calc(100%-24px))] flex-col overflow-hidden",
+            "rounded-layer bg-surface font-sans text-sm text-ink antialiased shadow-layer outline-none",
+            "transition-[translate] duration-slow ease-standard",
+            "data-ending-style:translate-x-[calc(100%+24px)] data-starting-style:translate-x-[calc(100%+24px)]",
+            // Phone: a bottom sheet, as tall as its content, at most the
+            // dynamic viewport (on-screen keyboard and browser bars
+            // included) less 48 px of page.
+            "max-phone:inset-x-0 max-phone:top-auto max-phone:bottom-0 max-phone:max-h-[calc(100dvh-48px)] max-phone:w-auto max-phone:rounded-b-none",
+            "max-phone:data-ending-style:translate-x-0 max-phone:data-ending-style:translate-y-full",
+            "max-phone:data-starting-style:translate-x-0 max-phone:data-starting-style:translate-y-full",
+          )}
+        >
+          <div
+            data-slot="flyout-header"
+            className="flex shrink-0 items-start gap-3 px-[22px] pt-[22px] pb-4"
+          >
+            {icon ? (
+              <div
+                data-slot="flyout-icon"
+                aria-hidden="true"
+                className="grid size-10 shrink-0 place-items-center rounded-control bg-fill text-[13px] font-bold text-ink-muted"
+              >
+                {icon}
+              </div>
+            ) : null}
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-0.5">
+              <Dialog.Title className="m-0 text-[19px] leading-snug font-semibold tracking-[-0.015em] break-words hyphens-auto">
+                {title}
+              </Dialog.Title>
+              {context ? (
+                <Dialog.Description className="m-0 text-[13px] leading-snug break-words text-ink-muted">
+                  {context}
+                </Dialog.Description>
+              ) : null}
+            </div>
+            <IconButton
+              icon="close"
+              label={closeLabel}
+              variant="ghost"
+              data-slot="flyout-close"
+              className="-mt-1 -mr-2"
+              onClick={requestClose}
+            />
+          </div>
+          <div
+            ref={body}
+            data-slot="flyout-body"
+            className="flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto overscroll-contain px-[22px] pt-1.5 pb-[22px]"
+          >
+            {children}
+          </div>
+          <div
+            data-slot="flyout-footer"
+            className={cn(
+              "flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line-soft bg-subtle px-[22px] pt-3.5",
+              "pb-[max(0.875rem,env(safe-area-inset-bottom))] max-phone:*:grow",
+            )}
+          >
+            {footerStart ? (
+              <div
+                data-slot="flyout-footer-start"
+                className="mr-auto flex min-w-0"
+              >
+                {footerStart}
+              </div>
+            ) : null}
+            {footer}
+          </div>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

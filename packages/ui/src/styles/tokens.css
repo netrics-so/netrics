@@ -46,6 +46,13 @@
   --bad: #bc3f38;
   --bad-tint: #fbe7e5;
 
+  /* Layers (flyout, modal, menus): the dimmed page behind a flyout or a
+     modal, and the shadows of things that float. */
+  --scrim: rgb(20 20 22 / 0.28);
+  --shadow-layer: 0 30px 80px -20px rgb(0 0 0 / 0.4);
+  --shadow-menu:
+    0 16px 40px -12px rgb(0 0 0 / 0.28), 0 0 0 1px rgb(0 0 0 / 0.06);
+
   /* Manrope, self-hosted by apps/web (next/font, fonts.ts). */
   --font-sans:
     var(--font-manrope), var(--font-manrope-ext), ui-sans-serif, system-ui,
@@ -58,6 +65,11 @@
   --dur-fast: 150ms;
   --dur-base: 250ms;
   --dur-slow: 400ms;
+  /* Stacking: flyouts and modals over the page, popups (menus, selects,
+     tooltips, popovers) over them. Layers of one kind stack in the order
+     they open (later portals come later in the document). */
+  --z-layer: 40;
+  --z-popup: 50;
 }
 
 :root[data-theme="dark"] {
@@ -82,6 +94,9 @@
   --warn-ink: #f0c987;
   --bad: #ff7a70;
   --bad-tint: #3a1a18;
+  --scrim: rgb(0 0 0 / 0.55);
+  --shadow-layer: 0 30px 80px -20px rgb(0 0 0 / 0.8), 0 0 0 1px var(--line);
+  --shadow-menu: 0 16px 40px -12px rgb(0 0 0 / 0.6), 0 0 0 1px var(--line);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -107,6 +122,9 @@
     --warn-ink: #f0c987;
     --bad: #ff7a70;
     --bad-tint: #3a1a18;
+    --scrim: rgb(0 0 0 / 0.55);
+    --shadow-layer: 0 30px 80px -20px rgb(0 0 0 / 0.8), 0 0 0 1px var(--line);
+    --shadow-menu: 0 16px 40px -12px rgb(0 0 0 / 0.6), 0 0 0 1px var(--line);
   }
 }
 

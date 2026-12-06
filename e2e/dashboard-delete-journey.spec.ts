@@ -46,9 +46,9 @@ test("deleting a dashboard confirms in the app's dialog", async ({
   await page.goto(`/workspaces/${workspaceId}/dashboards/${dashboardId}`);
   // The page's Delete button, not the dialog's.
   const remove = page
-    .getByRole("button", { name: common.delete, ...exact })
-    .and(page.locator(":not(dialog *)"));
-  const question = page.getByRole("dialog", {
+    .getByRole("button", { name: common.delete, ...exact, includeHidden: true })
+    .and(page.locator(':not([data-slot="modal"] *)'));
+  const question = page.getByRole("alertdialog", {
     name: fill(text.deleteConfirm, { name: "Sales board" }),
   });
   const cancel = question.getByRole("button", {
@@ -69,12 +69,15 @@ test("deleting a dashboard confirms in the app's dialog", async ({
   // the focus goes to the browser's own controls, then back into it.)
   for (let step = 0; step < 5; step += 1) {
     await page.keyboard.press("Tab");
-    expect(
-      await question.evaluate((dialog) => {
-        const active = document.activeElement;
-        return dialog.contains(active) || active === document.body;
-      }),
-    ).toBe(true);
+    // Base UI's focus guards hold the focus for a frame when Tab wraps.
+    await expect
+      .poll(() =>
+        question.evaluate((dialog) => {
+          const active = document.activeElement;
+          return dialog.contains(active) || active === document.body;
+        }),
+      )
+      .toBe(true);
   }
   await expect(remove).not.toBeFocused();
   await page.keyboard.press("Escape");

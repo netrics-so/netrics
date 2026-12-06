@@ -88,10 +88,18 @@ export async function snap(
   }
 }
 
-/** No axe violations of WCAG 2.0 and 2.1, levels A and AA. */
+/**
+ * No axe violations of WCAG 2.0 and 2.1, levels A and AA. Base UI's focus
+ * guards are left out: 1 px, aria-hidden spans with tabindex 0 at the edges
+ * of an open popup that hand the focus on as soon as they get it (its
+ * focus trap and portal tab order). axe reports them as aria-hidden-focus
+ * depending on where they sit in the viewport (the open Select at 375 and
+ * 1280 px, once the layers section made the page longer).
+ */
 export async function expectNoA11yViolations(page: Page): Promise<void> {
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .exclude("[data-base-ui-focus-guard]")
     .analyze();
   const violations = results.violations.map((violation) => ({
     rule: violation.id,

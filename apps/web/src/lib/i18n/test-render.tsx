@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { act, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { Locale } from "@netrics/domain";
@@ -26,6 +27,42 @@ export function renderI18n(
       </ViewerTimeZoneProvider>
     </I18nProvider>,
   );
+}
+
+/**
+ * For tests in a DOM (`// @vitest-environment jsdom`): mounts `ui` under
+ * an I18nProvider and lets its effects run. Layers (the confirmation
+ * dialog, menus) render into a portal on the client only, so their static
+ * markup is empty: query document.body instead. `unmount` it after each
+ * test.
+ */
+export async function mountI18n(
+  ui: ReactNode,
+  locale: Locale = "en",
+): Promise<{ unmount(): Promise<void> }> {
+  (
+    globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () =>
+    root.render(
+      <I18nProvider locale={locale} messages={WEB_CATALOGS[locale]}>
+        {ui}
+      </I18nProvider>,
+    ),
+  );
+  // Effects, focus and Base UI's open transition.
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  return {
+    async unmount() {
+      await act(async () => root.unmount());
+      container.remove();
+    },
+  };
 }
 
 /**

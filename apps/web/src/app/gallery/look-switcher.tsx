@@ -130,12 +130,14 @@ export function LookSwitcher({ typefaces }: { typefaces: Typeface[] }) {
   const update = (change: Partial<Look>) =>
     setLook((current) => ({ ...current, ...change }));
 
+  // Stacked with the layers (z --z-layer) but earlier in the document, so
+  // an open flyout or modal covers it.
   return (
     <div
       data-visual-hide=""
       role="group"
       aria-label={t("label")}
-      className="fixed bottom-4 left-1/2 z-50 flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-5 gap-y-2 rounded-layer bg-ink px-4 py-2.5 text-xs text-on-ink shadow-xl"
+      className="fixed bottom-4 left-1/2 z-(--z-layer) flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-5 gap-y-2 rounded-layer bg-ink px-4 py-2.5 text-xs text-on-ink shadow-xl"
     >
       <div
         role="group"

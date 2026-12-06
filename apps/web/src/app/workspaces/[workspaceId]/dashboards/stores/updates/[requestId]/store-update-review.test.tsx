@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import type {
   StoreTemplatePlan,
@@ -7,7 +8,7 @@ import type {
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ApiError } from "@/lib/api";
 import { webTranslator } from "@/lib/i18n/catalogs";
-import { renderI18n } from "@/lib/i18n/test-render";
+import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
 import {
   applyReviewed,
   missingDecisions,
@@ -864,8 +865,8 @@ describe("template update review in customer language (#625)", () => {
     expect(html).toContain("Änderungen im Detail anzeigen (5)");
   });
 
-  it("asks in the app's dialog, with the question and both answers", () => {
-    const html = renderI18n(
+  it("asks in the app's dialog, with the question and both answers", async () => {
+    const view = await mountI18n(
       <ConfirmDialog
         question={{
           title: "Stop this update?",
@@ -877,11 +878,20 @@ describe("template update review in customer language (#625)", () => {
         onCancel={() => {}}
       />,
     );
-    expect(html).toMatch(/^<dialog[^>]*class="studio-dialog confirm-dialog"/);
-    expect(html).toContain("<h2");
-    expect(html).toContain("Its data drafts stay as normal drafts.");
-    expect(html).toContain('class="primary">Stop this update</button>');
-    expect(html).toContain(">Cancel</button>");
+    // In a portal: the open dialog is in the document.
+    const dialog = document.querySelector<HTMLElement>('[data-slot="modal"]')!;
+    expect(dialog.getAttribute("role")).toBe("dialog");
+    expect(dialog.querySelector("h2")?.textContent).toBe("Stop this update?");
+    expect(dialog.textContent).toContain(
+      "Its data drafts stay as normal drafts.",
+    );
+    const buttons = [...dialog.querySelectorAll("button")];
+    expect(
+      buttons.find((b) => b.textContent === "Stop this update")?.dataset
+        .variant,
+    ).toBe("primary");
+    expect(buttons.some((b) => b.textContent === "Cancel")).toBe(true);
+    await view.unmount();
   });
 });
 

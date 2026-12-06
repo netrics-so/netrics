@@ -1,8 +1,9 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import type { PublishedModelCatalog } from "@netrics/contracts";
 import type { RowsWidgetBinding } from "@netrics/domain";
 
-import { renderI18n } from "@/lib/i18n/test-render";
+import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
 import type { RowsWidget } from "@/lib/studio-rows";
 import type { BindableTable } from "@/lib/studio-tables";
 
@@ -319,15 +320,18 @@ describe("the personal-field confirmation (owner decision on #948)", () => {
     );
   });
 
-  it("asks in the app's dialog", () => {
-    const html = renderI18n(
+  it("asks in the app's dialog", async () => {
+    const view = await mountI18n(
       <ConfirmDialog
         question={personalQuestion(["Email"], "en")}
         onConfirm={() => {}}
         onCancel={() => {}}
       />,
     );
-    expect(html).toContain("Show personal fields on screens?");
-    expect(html).toContain("Email is classified personal.");
+    // In a portal: the open dialog is in the document.
+    const dialog = document.querySelector('[data-slot="modal"]')!;
+    expect(dialog.textContent).toContain("Show personal fields on screens?");
+    expect(dialog.textContent).toContain("Email is classified personal.");
+    await view.unmount();
   });
 });

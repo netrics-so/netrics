@@ -1,0 +1,305 @@
+"use client";
+
+import { Button } from "@netrics/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@netrics/ui/components/dropdown-menu";
+import { Flyout } from "@netrics/ui/components/flyout";
+import { Icon } from "@netrics/ui/components/icon";
+import { IconButton } from "@netrics/ui/components/icon-button";
+import { Modal } from "@netrics/ui/components/modal";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@netrics/ui/components/popover";
+import { StatusChip } from "@netrics/ui/components/status-chip";
+import { useRef, useState } from "react";
+
+import { useT } from "@/lib/i18n/client";
+
+import { GalleryRow } from "../section";
+import { SourceForm } from "./form-examples";
+
+/*
+ * The layers of the gallery, working as on a page (mockup "Layers"): the
+ * create and edit flyouts with the source form, the delete confirmation
+ * opened from the edit flyout's footer, the discard question of a flyout
+ * with unsaved changes, a row's action menu, a popover and a modal with
+ * long text. The modals are rendered beside the flyouts, not inside them,
+ * as useConfirmation's dialog is on real pages: the layer stack still
+ * closes the top one first.
+ */
+
+type FlyoutKind = "create" | "edit";
+
+export function LayersExamples() {
+  const t = useT("gallery.layers");
+  const [flyout, setFlyout] = useState<FlyoutKind | null>(null);
+  // Which flyout was open last: its content stays while it slides out.
+  const [shown, setShown] = useState<FlyoutKind>("create");
+  const [dirty, setDirty] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [long, setLong] = useState(false);
+  const keepEditing = useRef<HTMLButtonElement>(null);
+  const cancelDelete = useRef<HTMLButtonElement>(null);
+  const cancelLong = useRef<HTMLButtonElement>(null);
+
+  const open = (kind: FlyoutKind) => {
+    setShown(kind);
+    setDirty(false);
+    setFlyout(kind);
+  };
+  const close = () => {
+    setFlyout(null);
+    setDirty(false);
+  };
+  const requestClose = () => (dirty ? setDiscarding(true) : close());
+  const editing = shown === "edit";
+
+  return (
+    <>
+      <GalleryRow>
+        <Button
+          icon="plus"
+          data-testid="gallery-layers-create"
+          onClick={() => open("create")}
+        >
+          {t("openCreate")}
+        </Button>
+        <Button
+          variant="secondary"
+          data-testid="gallery-layers-edit"
+          onClick={() => open("edit")}
+        >
+          {t("openEdit")}
+        </Button>
+        <Button
+          variant="secondary"
+          data-testid="gallery-layers-confirm"
+          onClick={() => setDeleting(true)}
+        >
+          {t("openConfirm")}
+        </Button>
+        <Button
+          variant="secondary"
+          data-testid="gallery-layers-long"
+          onClick={() => setLong(true)}
+        >
+          {t("openLong")}
+        </Button>
+        <Popover>
+          <PopoverTrigger
+            render={
+              <Button
+                variant="secondary"
+                icon="info"
+                data-testid="gallery-layers-popover"
+              />
+            }
+          >
+            {t("openPopover")}
+          </PopoverTrigger>
+          <PopoverContent align="start">
+            <h3 className="m-0 text-sm font-semibold">{t("popoverTitle")}</h3>
+            <p className="m-0 text-ink-muted">{t("popoverText")}</p>
+          </PopoverContent>
+        </Popover>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <IconButton
+                icon="more"
+                label={t("menuLabel")}
+                data-testid="gallery-layers-menu"
+              />
+            }
+          />
+          <DropdownMenuContent>
+            <DropdownMenuItem icon="pencil" onClick={() => open("edit")}>
+              {t("edit")}
+            </DropdownMenuItem>
+            <DropdownMenuItem icon="refresh">{t("sync")}</DropdownMenuItem>
+            <DropdownMenuItem icon="external-link">
+              {t("dashboards")}
+            </DropdownMenuItem>
+            <DropdownMenuItem icon="copy">{t("move")}</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              icon="trash"
+              tone="danger"
+              onClick={() => setDeleting(true)}
+            >
+              {t("delete")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </GalleryRow>
+
+      <Flyout
+        open={flyout !== null}
+        onOpenChange={(next) => (next ? null : close())}
+        dirty={dirty}
+        onDiscardRequest={() => setDiscarding(true)}
+        closeLabel={t("close")}
+        title={editing ? t("editTitle") : t("createTitle")}
+        context={editing ? t("editContext") : t("createContext")}
+        icon={editing ? "ST" : <Icon name="plus" size={18} />}
+        footerStart={
+          editing ? (
+            <Button
+              variant="ghost"
+              icon="trash"
+              className="text-bad hover:bg-bad-tint"
+              onClick={() => setDeleting(true)}
+            >
+              {t("delete")}
+            </Button>
+          ) : null
+        }
+        footer={
+          <>
+            <Button variant="secondary" onClick={requestClose}>
+              {t("cancel")}
+            </Button>
+            <Button onClick={close}>
+              {editing ? t("save") : t("connect")}
+            </Button>
+          </>
+        }
+      >
+        {editing ? (
+          <div className="flex items-center justify-between gap-3">
+            <StatusChip tone="ok">{t("healthy")}</StatusChip>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    icon="more"
+                    data-testid="gallery-layers-flyout-menu"
+                  />
+                }
+              >
+                {t("moreActions")}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <DropdownMenuItem icon="refresh">{t("sync")}</DropdownMenuItem>
+                <DropdownMenuItem icon="external-link">
+                  {t("dashboards")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        ) : null}
+        {editing ? (
+          <dl className="m-0 grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] gap-x-3 gap-y-2 rounded-card p-3.5 text-[13px] ring-1 ring-line-soft ring-inset">
+            <dt className="text-ink-muted">{t("feeds")}</dt>
+            <dd className="m-0">{t("feedsValue")}</dd>
+            <dt className="text-ink-muted">{t("connectedBy")}</dt>
+            <dd className="m-0">{t("connectedByValue")}</dd>
+          </dl>
+        ) : null}
+        {/* A new form per opening: nothing typed survives a close. */}
+        <SourceForm
+          key={`${shown}-${flyout === null ? "closed" : "open"}`}
+          filled={editing}
+          onChange={() => setDirty(true)}
+        />
+      </Flyout>
+
+      <Modal
+        open={discarding}
+        onOpenChange={setDiscarding}
+        tone="danger"
+        icon="warning"
+        title={t("discardTitle")}
+        description={t("discardText")}
+        initialFocus={keepEditing}
+        footer={
+          <>
+            <Button
+              ref={keepEditing}
+              variant="secondary"
+              onClick={() => setDiscarding(false)}
+            >
+              {t("keepEditing")}
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setDiscarding(false);
+                close();
+              }}
+            >
+              {t("discard")}
+            </Button>
+          </>
+        }
+      />
+
+      <Modal
+        open={deleting}
+        onOpenChange={setDeleting}
+        tone="danger"
+        icon="trash"
+        title={t("deleteTitle")}
+        description={t("deleteText")}
+        initialFocus={cancelDelete}
+        footer={
+          <>
+            <Button
+              ref={cancelDelete}
+              variant="secondary"
+              onClick={() => setDeleting(false)}
+            >
+              {t("cancel")}
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setDeleting(false);
+                close();
+              }}
+            >
+              {t("deleteConfirm")}
+            </Button>
+          </>
+        }
+      />
+
+      <Modal
+        open={long}
+        onOpenChange={setLong}
+        tone="danger"
+        icon="warning"
+        title={t("longTitle")}
+        description={t("longText")}
+        initialFocus={cancelLong}
+        footer={
+          <>
+            <Button
+              ref={cancelLong}
+              variant="secondary"
+              onClick={() => setLong(false)}
+            >
+              {t("longCancel")}
+            </Button>
+            <Button variant="secondary" onClick={() => setLong(false)}>
+              {t("longSecondary")}
+            </Button>
+            <Button variant="danger" onClick={() => setLong(false)}>
+              {t("longConfirm")}
+            </Button>
+          </>
+        }
+      />
+    </>
+  );
+}

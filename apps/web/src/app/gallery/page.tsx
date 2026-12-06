@@ -8,6 +8,7 @@ import { FormSection, SelectOpenSection } from "./sections/form";
 import { IconButtonsSection } from "./sections/icon-buttons";
 import { IconsSection } from "./sections/icons";
 import { KbdSection } from "./sections/kbd";
+import { LayersSection } from "./sections/layers";
 import { SkeletonSection } from "./sections/skeleton";
 import { SpinnerSection } from "./sections/spinner";
 import { StatTilesSection } from "./sections/stat-tiles";
@@ -68,6 +69,9 @@ export default async function GalleryPage() {
           <FormSection />
         </div>
         <SelectOpenSection />
+        <div className="narrow:col-span-2">
+          <LayersSection />
+        </div>
       </div>
     </main>
   );

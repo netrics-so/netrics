@@ -51,14 +51,14 @@ test("Studio shortcuts rest while the discard question is open", async ({
   await page.goto(
     `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
   );
-  const outside = page.locator(":not(dialog *)");
+  const outside = page.locator(':not([data-slot="modal"] *)');
   const discard = page
     .getByRole("button", { name: t.discard, ...exact })
     .and(outside);
   const undo = page.getByRole("button", { name: t.undo, ...exact });
   const redo = page.getByRole("button", { name: t.redo, ...exact });
   const unsaved = page.getByText(t.unsaved, exact);
-  const question = page.getByRole("dialog", { name: t.discardConfirm });
+  const question = page.getByRole("alertdialog", { name: t.discardConfirm });
   const cancel = question.getByRole("button", {
     name: common.cancel,
     ...exact,
