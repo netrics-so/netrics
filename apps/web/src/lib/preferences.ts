@@ -1,0 +1,31 @@
+/*
+ * Per-browser display preferences (ADR 0033 sections 3 and 5). They live in
+ * cookies so the server renders the first paint with them, without an
+ * inline script. Anything missing or unknown falls back to the default.
+ */
+
+export type ThemePreference = "system" | "light" | "dark";
+export type MenuPreference = "full" | "minimized";
+
+export const THEME_COOKIE = "netrics_theme";
+export const MENU_COOKIE = "netrics_menu";
+
+const THEMES: readonly ThemePreference[] = ["system", "light", "dark"];
+const MENUS: readonly MenuPreference[] = ["full", "minimized"];
+
+function oneOf<T extends string>(
+  allowed: readonly T[],
+  value: string | undefined,
+): value is T {
+  return allowed.includes(value as T);
+}
+
+/** The theme a cookie value asks for; "system" unless it is a known one. */
+export function parseTheme(value: string | undefined): ThemePreference {
+  return oneOf(THEMES, value) ? value : "system";
+}
+
+/** The menu state a cookie value asks for; "full" unless it is a known one. */
+export function parseMenu(value: string | undefined): MenuPreference {
+  return oneOf(MENUS, value) ? value : "full";
+}
