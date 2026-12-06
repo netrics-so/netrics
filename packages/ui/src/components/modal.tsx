@@ -50,23 +50,6 @@ export type ModalProps = {
   initialFocus?: RefObject<HTMLElement | null>;
 };
 
-/*
- * TEMPORARY (until Task 8 loads admin.css app-wide): pages outside the
- * gallery have no Tailwind yet, so the viewport also positions itself
- * inline. Without it the card would sit in the page's flow, under Base UI's
- * fixed internal backdrop, and could not be clicked. The fallback is the
- * --z-layer token's value for pages without the tokens. The card's
- * background is inline as well, so its text does not sit on the page's
- * (globals.css defines --surface too). Task 8 deletes both.
- */
-const VIEWPORT_STYLE = {
-  position: "fixed",
-  inset: 0,
-  zIndex: "var(--z-layer, 40)",
-  overflowY: "auto",
-} as const;
-const POPUP_STYLE = { background: "var(--surface)" } as const;
-
 export function Modal({
   open,
   onOpenChange,
@@ -99,16 +82,14 @@ export function Modal({
           )}
         />
         <Dialog.Viewport
-          style={VIEWPORT_STYLE}
           className={cn(
-            "grid place-items-center-safe overscroll-contain p-4",
+            "fixed inset-0 z-(--z-layer) grid place-items-center-safe overflow-y-auto overscroll-contain p-4",
             // Phone: docked to the bottom, clear of the home indicator.
             "max-phone:items-end-safe max-phone:pb-[max(1rem,env(safe-area-inset-bottom))]",
           )}
         >
           <Dialog.Popup
             data-slot="modal"
-            style={POPUP_STYLE}
             data-tone={tone}
             role={tone === "danger" ? "alertdialog" : "dialog"}
             ref={popup}

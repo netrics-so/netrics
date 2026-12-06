@@ -10,7 +10,7 @@ import { createCn } from "cn/config";
 export const cn = createCn({
   extend: {
     theme: {
-      radius: ["small", "control", "card", "layer"],
+      radius: ["small", "control", "card", "layer", "frame"],
       ease: ["standard"],
     },
     classGroups: {

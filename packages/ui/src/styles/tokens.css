@@ -61,6 +61,8 @@
   --radius-control: 12px;
   --radius-card: 16px;
   --radius-layer: 22px;
+  /* The app's content container: its top-left corner beside the menu. */
+  --radius-frame: 24px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --dur-fast: 150ms;
   --dur-base: 250ms;
