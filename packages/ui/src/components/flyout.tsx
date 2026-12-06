@@ -168,7 +168,8 @@ export function Flyout({
             data-slot="flyout-footer"
             className={cn(
               "flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line-soft bg-subtle px-[22px] pt-3.5",
-              "pb-[max(0.875rem,env(safe-area-inset-bottom))] max-phone:*:grow",
+              // Phones: 44 px buttons (touch targets), footerStart's included.
+              "pb-[max(0.875rem,env(safe-area-inset-bottom))] max-phone:*:grow max-phone:[&_button]:min-h-11",
             )}
           >
             {footerStart ? (
