@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { layers } from "@netrics/ui/lib/layer-stack";
 
@@ -130,6 +130,30 @@ describe("the Cmd/Ctrl+B shortcut", () => {
       expect(state.minimized).toBe(false);
     } finally {
       layers.close(id);
+    }
+  });
+
+  it("does nothing while a native modal dialog is open", async () => {
+    // Old pages open <dialog>.showModal() (publish impact, dataset
+    // settings), which is not in the layer stack. jsdom has no showModal
+    // and never matches :modal, so the browser's answer to "dialog:modal"
+    // is stood in for here; shell-navigation.spec.ts presses the key over
+    // a real one.
+    await mount("full");
+    const dialog = document.createElement("dialog");
+    const query = document.querySelector.bind(document);
+    const spy = vi
+      .spyOn(document, "querySelector")
+      .mockImplementation((selector: string) =>
+        selector === "dialog:modal" ? dialog : query(selector),
+      );
+    try {
+      const event = await press({ key: "b", ctrlKey: true });
+      expect(event.defaultPrevented).toBe(false);
+      expect(state.minimized).toBe(false);
+      expect(storedMenu()).toBeUndefined();
+    } finally {
+      spy.mockRestore();
     }
   });
 

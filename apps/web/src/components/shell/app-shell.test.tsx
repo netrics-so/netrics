@@ -122,13 +122,17 @@ describe("AppShell", () => {
     expect(html).toContain("Acme Studio");
     expect(html).toContain('aria-label="Signed in as Ada Lovelace"');
     expect(html).toMatch(/<option value="p1" selected="">Marketing<\/option>/);
-    // Minimized, the menu has no room for the switcher.
-    expect(
-      render({
-        initialMenu: "minimized",
-        projects: [{ id: "p1", name: "Marketing" }],
-      }),
-    ).not.toContain("<select");
+    // Minimized, the switcher stays in place (so nothing below it moves)
+    // but faded and inert; full, it is live.
+    const frame = (html: string) =>
+      /<div data-slot="project-switcher-frame"[^>]*>/.exec(html)![0];
+    expect(frame(html)).not.toContain("inert");
+    const minimized = render({
+      initialMenu: "minimized",
+      projects: [{ id: "p1", name: "Marketing" }],
+    });
+    expect(frame(minimized)).toContain('inert=""');
+    expect(frame(minimized)).toContain("opacity-0");
   });
 
   it("names the logo toggle by what it shows and what it does", () => {

@@ -1,13 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { commonDe } from "../apps/web/src/messages/common/de.ts";
+import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { shellDe } from "../apps/web/src/messages/shell/de.ts";
 import { shellEn } from "../apps/web/src/messages/shell/en.ts";
 import { studioDe } from "../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import { MENU_COOKIE } from "../apps/web/src/lib/preferences.ts";
-import type { Locale } from "./support/labels.ts";
+import { salesEu } from "./fixtures/journey.ts";
+import { fill, labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
-import { startWorkspace } from "./support/session.ts";
+import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 import { becomeViewer } from "./support/viewer.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 
@@ -134,10 +137,27 @@ test("the menu toggles by the logo, the edge and Cmd/Ctrl+B, and a reload keeps 
   await page.reload();
   await expect(menu(page)).toHaveAttribute("data-menu", "minimized");
 
-  // 2. The edge toggle: the arrow shows on hover and on focus.
+  // 2. The edge toggle: its line and arrow show on hover and on keyboard
+  // focus only.
   const edge = page.getByTestId("menu-edge-toggle");
   await expect(edge).toHaveAccessibleName(t.expandMenu);
+  const shown = () =>
+    edge.evaluate((button) => ({
+      line: getComputedStyle(button, "::before").opacity,
+      arrow: getComputedStyle(button.querySelector("span")!).opacity,
+    }));
+  await page.mouse.move(640, 400);
+  await expect.poll(shown).toEqual({ line: "0", arrow: "0" });
   await edge.hover();
+  await expect.poll(shown).toEqual({ line: "0.15", arrow: "1" });
+  await page.mouse.move(640, 400);
+  await expect.poll(shown).toEqual({ line: "0", arrow: "0" });
+  // Keyboard focus: away and back with Tab.
+  await edge.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(edge).toBeFocused();
+  await expect.poll(shown).toEqual({ line: "0.15", arrow: "1" });
   await edge.click();
   await expect(menu(page)).toHaveAttribute("data-menu", "full");
   await expect.poll(() => menuCookie(page)).toBe("full");
@@ -151,6 +171,67 @@ test("the menu toggles by the logo, the edge and Cmd/Ctrl+B, and a reload keeps 
   await page.keyboard.press("ControlOrMeta+b");
   await expect(menu(page)).toHaveAttribute("data-menu", "full");
   await expect.poll(() => menuCookie(page)).toBe("full");
+});
+
+test("a focused menu item keeps the focus when Cmd/Ctrl+B toggles the menu", async ({
+  page,
+}, testInfo) => {
+  const { workspaceId } = await startWorkspace(
+    page,
+    testInfo.project.name as Locale,
+  );
+  await page.goto(`/workspaces/${workspaceId}`);
+  const goals = page.getByTestId("nav-goals");
+  // By keyboard, as someone using the shortcut would.
+  await page.getByTestId("nav-themes").focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(goals).toBeFocused();
+  await goals.evaluate((link) => {
+    (link as HTMLElement & { __mark?: boolean }).__mark = true;
+  });
+  for (const state of ["minimized", "full", "minimized"]) {
+    await page.keyboard.press("ControlOrMeta+b");
+    await expect(menu(page)).toHaveAttribute("data-menu", state);
+    await expect(goals).toBeFocused();
+    // The same element, not a new one in its place.
+    expect(
+      await goals.evaluate(
+        (link) => (link as HTMLElement & { __mark?: boolean }).__mark,
+      ),
+    ).toBe(true);
+  }
+});
+
+test("Cmd/Ctrl+B does nothing behind a native modal dialog", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await seedReferenceTable(page, workspaceId, salesEu);
+  await page.goto(`/workspaces/${workspaceId}/data`);
+  await page
+    .getByTestId("content")
+    .getByRole("button", { name: salesEu.name })
+    .click();
+  await page.getByRole("button", { name: t.prepare }).click();
+  await page
+    .getByRole("textbox", { name: t.preparationName })
+    .fill("Shell sales");
+  // Publishing asks in a native <dialog> opened with showModal().
+  await page.getByRole("button", { name: t.publish, exact: true }).click();
+  const dialog = page.getByRole("dialog", {
+    name: fill(t.impact.title, { name: "Shell sales" }),
+  });
+  await expect(dialog).toBeVisible();
+  expect(
+    await page.evaluate(() => document.querySelector("dialog:modal") !== null),
+  ).toBe(true);
+  await page.keyboard.press("ControlOrMeta+b");
+  await page.waitForTimeout(300);
+  await expect(menu(page)).toHaveAttribute("data-menu", "full");
+  expect(await menuCookie(page)).toBeUndefined();
+  await expect(dialog).toBeVisible();
 });
 
 test("a garbage menu cookie gives the full menu", async ({
@@ -195,6 +276,8 @@ test("the Studio minimizes the menu without storing it, and still saves on Cmd/C
   const locale = testInfo.project.name as Locale;
   const studio = (locale === "de" ? studioDe : studioEn)
     .studio as typeof studioEn.studio;
+  const common = (locale === "de" ? commonDe : commonEn)
+    .common as typeof commonEn.common;
   const { workspaceId } = await startWorkspace(page, locale);
   const dashboardId = await createDashboard(page, workspaceId);
   await page.goto(`/workspaces/${workspaceId}/dashboards`);
@@ -226,13 +309,39 @@ test("the Studio minimizes the menu without storing it, and still saves on Cmd/C
   ).toBeVisible();
   await page.keyboard.press("ControlOrMeta+b");
   await expect(menu(page)).toHaveAttribute("data-menu", "minimized");
+  // The save's answer is held, so its in-flight moment is certain.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(
+    `**/v1/workspaces/${workspaceId}/dashboards/**`,
+    async (route) => {
+      if (route.request().method() !== "GET") await held;
+      await route.fallback();
+    },
+  );
   writes.length = 0;
   await page.keyboard.press("ControlOrMeta+s");
   await expect.poll(() => writes.length).toBeGreaterThan(0);
   await expect(
-    page.getByText(studio.editor.unsaved, { exact: true }),
-  ).toHaveCount(0);
+    page.getByRole("button", { name: common.saving, exact: true }),
+  ).toBeDisabled();
   expect(await menuCookie(page)).toBeUndefined();
+  // While the save is in flight the changes are not saved yet: leaving
+  // asks, and Stay keeps the Studio (the CI failure was the test clicking
+  // here and waiting for the URL behind this question).
+  await page.getByTestId("nav-dashboards").click();
+  const leave = page.getByRole("alertdialog", {
+    name: studio.editor.leaveConfirm,
+  });
+  await expect(leave).toBeVisible();
+  await leave.getByRole("button", { name: common.stay, exact: true }).click();
+  await expect(leave).toHaveCount(0);
+  release();
+  // Saved: leaving goes straight on.
+  await expect(
+    page.getByText(studio.editor.saved, { exact: true }),
+  ).toBeVisible();
+  await page.unroute(`**/v1/workspaces/${workspaceId}/dashboards/**`);
 
   // Leaving gives the user's own setting back.
   await page.getByTestId("nav-dashboards").click();

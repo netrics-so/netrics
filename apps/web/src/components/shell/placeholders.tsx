@@ -29,12 +29,17 @@ export function AccountIdentity({ userName }: { userName: string }) {
  */
 export function WorkspaceIdentity({ name }: { name: string }) {
   const t = useT("shell");
-  const { minimized } = useMenuContext();
+  const { minimized, placement } = useMenuContext();
   const initial = Array.from(name.trim())[0]?.toLocaleUpperCase() ?? "";
   return (
     <div
       data-testid="workspace-identity"
-      className="flex h-12 min-w-0 items-center gap-2.5 px-2"
+      // In the menu, the full menu's width whatever the menu's width now:
+      // the name fades and is clipped, nothing in the row reflows.
+      className={cn(
+        "flex h-12 min-w-0 items-center gap-2.5 px-2",
+        placement === "rail" && "w-52 shrink-0",
+      )}
     >
       <span
         aria-hidden="true"

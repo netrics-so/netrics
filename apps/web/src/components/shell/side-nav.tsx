@@ -219,12 +219,12 @@ function MenuItem({
       ) : null}
     </Link>
   );
-  return minimized ? (
-    <Tooltip content={label} side="right">
+  // Always inside the tooltip, which is off while the label shows: the
+  // link is never remounted by a toggle, so a focused item keeps focus.
+  return (
+    <Tooltip content={label} side="right" disabled={!minimized}>
       {link}
     </Tooltip>
-  ) : (
-    link
   );
 }
 

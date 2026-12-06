@@ -25,11 +25,9 @@ import { useT } from "@/lib/i18n/client";
 export function AreaSwitcher({
   areas,
   active,
-  onNavigate,
 }: {
   areas: readonly NavArea[];
   active: AreaKey | null;
-  onNavigate?: () => void;
 }) {
   const t = useT("shell");
   const index = areas.findIndex((area) => area.key === active);
@@ -66,7 +64,6 @@ export function AreaSwitcher({
             href={area.href}
             data-testid={`area-${area.key}`}
             aria-current={current ? "true" : undefined}
-            onClick={onNavigate}
             className={cn(
               "relative z-1 flex min-w-0 items-center justify-center gap-2 rounded-full px-4 py-[9px] font-medium whitespace-nowrap",
               "text-ink-muted transition-colors duration-base ease-standard hover:text-ink",

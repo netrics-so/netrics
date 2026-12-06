@@ -8,6 +8,7 @@ export const shellDe: Catalog<typeof shellEn> = {
     brand: "netrics",
     areasNav: "Bereiche",
     menuNav: "Menü {area}",
+    logoToggle: "{brand}, {action}",
     minimizeMenu: "Menü minimieren",
     expandMenu: "Menü erweitern",
     openMenu: "Menü öffnen",

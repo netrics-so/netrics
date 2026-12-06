@@ -87,19 +87,36 @@ export function AppShell({
     workspaces.find((workspace) => workspace.id === workspaceId)?.name ?? "";
   const menuLabel = t("menuNav", { area: t(`areas.${area.key}`) });
 
-  const workspaceSlot = (placement: MenuPlacement) => (
-    <>
-      {projects.length > 0 && (placement === "drawer" || !minimized) ? (
-        <ProjectSwitcher
-          key={workspaceId}
-          workspaceId={workspaceId}
-          projects={projects}
-          activeProjectId={activeProjectId}
-        />
-      ) : null}
-      <WorkspaceIdentity name={workspaceName} />
-    </>
-  );
+  // The menu's bottom keeps its layout while the menu toggles: the
+  // project switcher stays where it is at the full menu's width (the
+  // narrower menu clips it), fades out and becomes inert when minimized,
+  // so the workspace below it never moves.
+  const workspaceSlot = (placement: MenuPlacement) => {
+    const hidden = placement === "rail" && minimized;
+    return (
+      <>
+        {projects.length > 0 ? (
+          <div
+            data-slot="project-switcher-frame"
+            inert={hidden}
+            className={cn(
+              "transition-opacity duration-fast ease-standard",
+              placement === "rail" && "w-52",
+              hidden && "opacity-0",
+            )}
+          >
+            <ProjectSwitcher
+              key={workspaceId}
+              workspaceId={workspaceId}
+              projects={projects}
+              activeProjectId={activeProjectId}
+            />
+          </div>
+        ) : null}
+        <WorkspaceIdentity name={workspaceName} />
+      </>
+    );
+  };
   const menu = (placement: MenuPlacement, onNavigate?: () => void) => (
     <SideNav
       area={area}

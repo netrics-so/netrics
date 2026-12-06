@@ -680,8 +680,6 @@
   box-shadow: var(--selection-ring);
 }
 
-/* Touch: larger targets for a finger. */
-
 /* ─── Inspector ───────────────────────────────────────────────────────── */
 
 .studio-inspector {

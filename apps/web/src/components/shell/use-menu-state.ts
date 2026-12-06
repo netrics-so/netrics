@@ -34,6 +34,15 @@ export function isTyping(target: EventTarget | null): boolean {
   return target.closest("input, textarea, select") !== null;
 }
 
+/**
+ * Whether a native modal dialog is open (`<dialog>.showModal()`, used by
+ * pages not rebuilt yet). It is outside the layer stack, and the page
+ * behind it must not change while it is open.
+ */
+export function nativeModalOpen(): boolean {
+  return document.querySelector("dialog:modal") !== null;
+}
+
 /** Cmd+B on a Mac, Ctrl+B elsewhere; either is taken on every system. */
 export function isMenuShortcut(event: KeyboardEvent): boolean {
   return (
@@ -48,7 +57,8 @@ export function isMenuShortcut(event: KeyboardEvent): boolean {
  * Cmd/Ctrl+B toggles the menu (spec "Left menu"), from anywhere on the
  * page but a field (it is bold in a rich text editor, and typing must
  * never move the layout) and never while a layer is open: a flyout, a
- * modal, a menu or the phone drawer keeps its own keys (Review Focus 3).
+ * modal, a menu, the phone drawer or a native modal dialog keeps its own
+ * keys (Review Focus 3).
  * Off while `enabled` is false (the Studio's forced menu), so the key
  * keeps whatever meaning the page gives it.
  */
@@ -58,7 +68,8 @@ export function useMenuShortcut(toggle: () => void, enabled: boolean): void {
     function onKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented || event.repeat || !isMenuShortcut(event))
         return;
-      if (isTyping(event.target) || layers.size > 0) return;
+      if (isTyping(event.target) || layers.size > 0 || nativeModalOpen())
+        return;
       event.preventDefault();
       toggle();
     }

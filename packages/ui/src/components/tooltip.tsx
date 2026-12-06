@@ -17,6 +17,11 @@ export type TooltipProps = {
   children: ReactElement<Record<string, unknown>>;
   /** Where it opens; above the trigger unless that has no room. */
   side?: "top" | "right" | "bottom" | "left";
+  /**
+   * Shows nothing while true, but keeps the trigger in the same element
+   * tree, so toggling it never remounts the trigger (focus stays on it).
+   */
+  disabled?: boolean;
 };
 
 /**
@@ -24,9 +29,14 @@ export type TooltipProps = {
  * the only place of information: an icon-only control still needs its own
  * accessible name (IconButton passes its label to both).
  */
-export function Tooltip({ content, children, side = "top" }: TooltipProps) {
+export function Tooltip({
+  content,
+  children,
+  side = "top",
+  disabled = false,
+}: TooltipProps) {
   return (
-    <TooltipPrimitive.Root>
+    <TooltipPrimitive.Root disabled={disabled}>
       <TooltipPrimitive.Trigger delay={300} render={children} />
       <TooltipPrimitive.Portal>
         <TooltipPrimitive.Positioner

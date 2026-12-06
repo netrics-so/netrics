@@ -13,7 +13,7 @@ import { useShortcutLabel } from "./use-shortcut-label";
  * The edge toggle (spec "Left menu"): a 20 px strip over the boundary of
  * the menu and the content, the whole height of the body. Hovering it
  * fades in a 1 px line and an 18 px round arrow, vertically centred;
- * keyboard focus shows the arrow too. A click anywhere on the strip
+ * keyboard focus shows both too. A click anywhere on the strip
  * toggles the menu. It follows the menu's width with a transform, in step
  * with the menu (the slow duration), and the arrow turns to point the way
  * the menu will go.
@@ -53,7 +53,7 @@ export function MenuEdgeToggle({
           "translate-x-[calc(var(--menu-width)-0.625rem)] transition-[translate] duration-slow ease-standard",
           // The line: from below the menu's first row to the bottom.
           "before:absolute before:top-6 before:bottom-0 before:left-[9.5px] before:w-px before:bg-ink before:opacity-0",
-          "before:transition-opacity before:duration-fast before:ease-standard hover:before:opacity-15",
+          "before:transition-opacity before:duration-fast before:ease-standard hover:before:opacity-15 focus-visible:before:opacity-15",
           "max-phone:hidden",
         )}
       >

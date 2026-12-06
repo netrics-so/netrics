@@ -11,6 +11,8 @@ export const shellEn = {
     areasNav: "Areas",
     /** The left menu's navigation landmark, named after its area. */
     menuNav: "{area} menu",
+    /** The logo button: the name it shows, then what it does (WCAG 2.5.3). */
+    logoToggle: "{brand}, {action}",
     minimizeMenu: "Minimize menu",
     expandMenu: "Expand menu",
     openMenu: "Open menu",

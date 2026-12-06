@@ -73,9 +73,10 @@ export function TopBar({
           <button
             type="button"
             data-testid="logo-toggle"
-            // What it does, after the name it shows (WCAG 2.5.3: the
-            // visible "netrics" is part of the name).
-            aria-label={`${t("brand")}, ${minimized ? t("expandMenu") : t("minimizeMenu")}`}
+            aria-label={t("logoToggle", {
+              brand: t("brand"),
+              action: minimized ? t("expandMenu") : t("minimizeMenu"),
+            })}
             aria-expanded={!minimized}
             aria-controls={menuId}
             onClick={onToggleMenu}
