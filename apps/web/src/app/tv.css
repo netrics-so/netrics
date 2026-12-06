@@ -20,7 +20,10 @@
  * Load it after admin.css and globals.css (app/layout.tsx). The roots:
  * .tv, .screen-rotation, .slide-screen, .kiosk-scroll, .kiosk-message,
  * .play-mode, .slide-player, .studio-canvas, .editor-canvas, .scroll-view,
- * .theme-preview, .device-screen. A new surface root joins every list.
+ * .theme-preview, .device-screen, and .studio-page: the Studio is not
+ * restyled in stage 1 (spec "Studio, viewer and chromeless routes"), and
+ * its canvas sits at a place its chrome decides. A new root joins every
+ * list.
  */
 
 /*
@@ -45,7 +48,8 @@
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   ),
   :is(
       .tv,
@@ -59,7 +63,8 @@
       .editor-canvas,
       .scroll-view,
       .theme-preview,
-      .device-screen
+      .device-screen,
+      .studio-page
     )
     *,
   :is(
@@ -74,7 +79,8 @@
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )::before,
   :is(
     .tv,
@@ -88,7 +94,8 @@
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )::after,
   :is(
       .tv,
@@ -102,7 +109,8 @@
       .editor-canvas,
       .scroll-view,
       .theme-preview,
-      .device-screen
+      .device-screen,
+      .studio-page
     )
     *::before,
   :is(
@@ -117,7 +125,8 @@
       .editor-canvas,
       .scroll-view,
       .theme-preview,
-      .device-screen
+      .device-screen,
+      .studio-page
     )
     *::after,
   :is(
@@ -132,7 +141,8 @@
       .editor-canvas,
       .scroll-view,
       .theme-preview,
-      .device-screen
+      .device-screen,
+      .studio-page
     )
     ::placeholder {
     all: revert-layer;
@@ -151,7 +161,8 @@
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ):not(
   :where(
       .tv,
@@ -165,7 +176,8 @@
       .editor-canvas,
       .scroll-view,
       .theme-preview,
-      .device-screen
+      .device-screen,
+      .studio-page
     )
     *
 ) {
@@ -227,6 +239,12 @@
   font-family: var(--font-admin);
   font-size: 15px;
   line-height: 1.45;
+  /* What admin.css's reset sets on the html element, as browsers have it. */
+  tab-size: initial;
+  -webkit-text-size-adjust: initial;
+  text-size-adjust: initial;
+  -webkit-font-smoothing: initial;
+  -webkit-tap-highlight-color: initial;
 }
 
 :where(
@@ -241,7 +259,8 @@
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   *,
 *:where(
@@ -256,9 +275,21 @@
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   box-sizing: border-box;
+}
+
+/* The Studio's canvas colours (styles/studio.css declares them on .studio
+   for its chrome), again on the canvas: --selection-ring-strong takes
+   --accent where it is declared, and the canvas has the old accent. */
+.editor-canvas {
+  --canvas-grid: rgb(138 145 156 / 12%);
+  --canvas-grid-strong: rgb(138 145 156 / 40%);
+  --canvas-shadow: 0 1px 2px rgb(0 0 0 / 8%), 0 8px 24px rgb(28 27 25 / 8%);
+  --selection-ring-strong: 0 0 0 3px
+    color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 /* ─── TV surfaces ───────────────────────────────────────────────────────
@@ -281,7 +312,9 @@
 .play-mode,
 .slide-player,
 .studio-canvas,
-.scroll-view {
+.scroll-view,
+.theme-preview,
+.device-screen {
   font-family: var(--font-system);
 }
 
@@ -297,7 +330,8 @@
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   h1,
 h1:where(
@@ -312,7 +346,8 @@ h1:where(
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   font-size: var(--size-24);
   font-weight: 800;
@@ -333,7 +368,8 @@ h1:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   h2,
 h2:where(
@@ -348,7 +384,8 @@ h2:where(
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   font-size: var(--size-15);
   font-weight: 700;
@@ -367,7 +404,8 @@ h2:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .subtitle,
 .subtitle:where(
@@ -382,7 +420,8 @@ h2:where(
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   color: var(--muted);
   font-size: var(--size-13);
@@ -401,7 +440,8 @@ h2:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .nav,
 .nav:where(
@@ -416,7 +456,8 @@ h2:where(
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   display: flex;
   align-items: center;
@@ -439,7 +480,8 @@ h2:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   a,
 a:where(
@@ -454,7 +496,8 @@ a:where(
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   color: var(--accent-text);
 }
@@ -471,7 +514,8 @@ a:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .card,
 .card:where(
@@ -486,7 +530,8 @@ a:where(
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
@@ -507,7 +552,8 @@ a:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .row,
 .row:where(
@@ -522,7 +568,8 @@ a:where(
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   display: flex;
   align-items: center;
@@ -545,7 +592,8 @@ a:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .row:last-child,
 .row:last-child:where(
@@ -560,7 +608,8 @@ a:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   ) {
   border-bottom: none;
 }
@@ -577,7 +626,8 @@ a:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .label,
 .label:where(
@@ -592,7 +642,8 @@ a:where(
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   color: var(--muted);
 }
@@ -609,7 +660,8 @@ a:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .value,
 .value:where(
@@ -624,7 +676,8 @@ a:where(
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   display: inline-flex;
   align-items: center;
@@ -643,7 +696,8 @@ a:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .field,
 .field:where(
@@ -658,7 +712,8 @@ a:where(
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   display: flex;
   flex-direction: column;
@@ -677,7 +732,8 @@ a:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .field
   label {
@@ -698,7 +754,8 @@ a:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .field
   .help {
@@ -719,7 +776,8 @@ a:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .field
   .help:empty {
@@ -738,7 +796,8 @@ a:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   input[aria-invalid="true"],
 input[aria-invalid="true"]:where(
@@ -753,7 +812,8 @@ input[aria-invalid="true"]:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   ),
 :where(
     .tv,
@@ -767,7 +827,8 @@ input[aria-invalid="true"]:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   textarea[aria-invalid="true"],
 textarea[aria-invalid="true"]:where(
@@ -782,7 +843,8 @@ textarea[aria-invalid="true"]:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   ) {
   border-color: var(--danger);
 }
@@ -799,7 +861,8 @@ textarea[aria-invalid="true"]:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   textarea,
 textarea:where(
@@ -814,7 +877,8 @@ textarea:where(
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   background: var(--surface);
   border: 1px solid var(--border-strong);
@@ -836,7 +900,8 @@ textarea:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .visually-hidden,
 .visually-hidden:where(
@@ -851,7 +916,8 @@ textarea:where(
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   position: absolute;
   width: 1px;
@@ -873,7 +939,8 @@ textarea:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .notice
   p {
@@ -892,7 +959,8 @@ textarea:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .notice
   p
@@ -912,7 +980,8 @@ textarea:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   input,
 input:where(
@@ -927,7 +996,8 @@ input:where(
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ),
 :where(
     .tv,
@@ -941,7 +1011,8 @@ input:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   select,
 select:where(
@@ -956,7 +1027,8 @@ select:where(
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   background: var(--surface);
   border: 1px solid var(--border-strong);
@@ -978,7 +1050,8 @@ select:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   input::placeholder,
 input:where(
@@ -993,7 +1066,8 @@ input:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )::placeholder,
 :where(
     .tv,
@@ -1007,7 +1081,8 @@ input:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   textarea::placeholder,
 textarea:where(
@@ -1022,7 +1097,8 @@ textarea:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )::placeholder {
   color: var(--muted);
 }
@@ -1039,7 +1115,8 @@ textarea:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   input:focus,
 input:focus:where(
@@ -1054,7 +1131,8 @@ input:focus:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   ),
 :where(
     .tv,
@@ -1068,7 +1146,8 @@ input:focus:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   select:focus,
 select:focus:where(
@@ -1083,7 +1162,8 @@ select:focus:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   ),
 :where(
     .tv,
@@ -1097,7 +1177,8 @@ select:focus:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   textarea:focus,
 textarea:focus:where(
@@ -1112,7 +1193,8 @@ textarea:focus:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   ) {
   outline: none;
   border-color: var(--accent);
@@ -1131,7 +1213,8 @@ textarea:focus:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   input[type="checkbox"],
 input[type="checkbox"]:where(
@@ -1146,7 +1229,8 @@ input[type="checkbox"]:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   ),
 :where(
     .tv,
@@ -1160,7 +1244,8 @@ input[type="checkbox"]:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   input[type="radio"],
 input[type="radio"]:where(
@@ -1175,7 +1260,8 @@ input[type="radio"]:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   ) {
   accent-color: var(--accent);
 }
@@ -1191,7 +1277,8 @@ input[type="radio"]:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   button,
 button:where(
@@ -1206,7 +1293,8 @@ button:where(
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   font: inherit;
   font-weight: 600;
@@ -1230,7 +1318,8 @@ button:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   button:hover:not(:disabled),
 button:hover:not(:disabled):where(
@@ -1245,7 +1334,8 @@ button:hover:not(:disabled):where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   ) {
   background: var(--raised);
   border-color: var(--faint);
@@ -1263,7 +1353,8 @@ button:hover:not(:disabled):where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   button:focus-visible,
 button:focus-visible:where(
@@ -1278,7 +1369,8 @@ button:focus-visible:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   ),
 :where(
     .tv,
@@ -1292,7 +1384,8 @@ button:focus-visible:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   a:focus-visible,
 a:focus-visible:where(
@@ -1307,7 +1400,8 @@ a:focus-visible:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   ),
 :where(
     .tv,
@@ -1321,7 +1415,8 @@ a:focus-visible:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   summary:focus-visible,
 summary:focus-visible:where(
@@ -1336,7 +1431,8 @@ summary:focus-visible:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   ) {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -1354,7 +1450,8 @@ summary:focus-visible:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   button:disabled,
 button:disabled:where(
@@ -1369,7 +1466,8 @@ button:disabled:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   ),
 :where(
     .tv,
@@ -1383,7 +1481,8 @@ button:disabled:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   button[aria-disabled="true"],
 button[aria-disabled="true"]:where(
@@ -1398,7 +1497,8 @@ button[aria-disabled="true"]:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   ) {
   opacity: 0.5;
   cursor: default;
@@ -1416,7 +1516,8 @@ button[aria-disabled="true"]:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   button.primary,
 button.primary:where(
@@ -1431,7 +1532,8 @@ button.primary:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   ) {
   background: var(--accent-fill);
   border-color: var(--accent-fill);
@@ -1450,7 +1552,8 @@ button.primary:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   button.primary:hover:not(:disabled),
 button.primary:hover:not(:disabled):where(
@@ -1465,7 +1568,8 @@ button.primary:hover:not(:disabled):where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   ) {
   background: color-mix(in srgb, var(--accent-fill) 88%, black);
   border-color: color-mix(in srgb, var(--accent-fill) 88%, black);
@@ -1483,7 +1587,8 @@ button.primary:hover:not(:disabled):where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .error,
 .error:where(
@@ -1498,7 +1603,8 @@ button.primary:hover:not(:disabled):where(
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   padding: 12px 16px;
   border: 1px solid var(--danger-border);
@@ -1520,7 +1626,8 @@ button.primary:hover:not(:disabled):where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .error
   p {
@@ -1539,7 +1646,8 @@ button.primary:hover:not(:disabled):where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .error
   p
@@ -1559,7 +1667,8 @@ button.primary:hover:not(:disabled):where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .error
   a {
@@ -1579,7 +1688,8 @@ button.primary:hover:not(:disabled):where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .notice,
 .notice:where(
@@ -1594,7 +1704,8 @@ button.primary:hover:not(:disabled):where(
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   padding: 12px 16px;
   border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--surface));
@@ -1615,7 +1726,8 @@ button.primary:hover:not(:disabled):where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .notice.warning,
 .notice.warning:where(
@@ -1630,7 +1742,8 @@ button.primary:hover:not(:disabled):where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   ) {
   border-color: var(--warning-border);
   background: var(--warning-wash);
@@ -1649,7 +1762,8 @@ button.primary:hover:not(:disabled):where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .muted,
 .muted:where(
@@ -1664,7 +1778,8 @@ button.primary:hover:not(:disabled):where(
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   color: var(--muted);
   font-size: var(--size-13);
@@ -1682,7 +1797,8 @@ button.primary:hover:not(:disabled):where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .meta,
 .meta:where(
@@ -1697,7 +1813,8 @@ button.primary:hover:not(:disabled):where(
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   margin-top: 16px;
   color: var(--muted);
@@ -1716,7 +1833,8 @@ button.primary:hover:not(:disabled):where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .table,
 .table:where(
@@ -1731,7 +1849,8 @@ button.primary:hover:not(:disabled):where(
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   width: 100%;
   border-collapse: collapse;
@@ -1750,7 +1869,8 @@ button.primary:hover:not(:disabled):where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .table
   th {
@@ -1774,7 +1894,8 @@ button.primary:hover:not(:disabled):where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .table
   td {
@@ -1795,7 +1916,8 @@ button.primary:hover:not(:disabled):where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .table
   tr:last-child
@@ -1815,7 +1937,8 @@ button.primary:hover:not(:disabled):where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .actions,
 .actions:where(
@@ -1830,7 +1953,8 @@ button.primary:hover:not(:disabled):where(
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   display: flex;
   gap: 8px;
@@ -1850,7 +1974,8 @@ button.primary:hover:not(:disabled):where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .tile,
 .tile:where(
@@ -1865,7 +1990,8 @@ button.primary:hover:not(:disabled):where(
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   display: flex;
   flex-direction: column;
@@ -1982,7 +2108,8 @@ a.tile-stale:hover {
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .sparkline,
 .sparkline:where(
@@ -1997,7 +2124,8 @@ a.tile-stale:hover {
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   margin-top: 4px;
 }
@@ -2019,7 +2147,8 @@ a.tile-stale:hover {
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .sparkline
   svg {
@@ -2351,7 +2480,8 @@ a.tile-stale:hover {
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .choice,
 .choice:where(
@@ -2366,7 +2496,8 @@ a.tile-stale:hover {
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   display: flex;
   align-items: flex-start;
@@ -2392,7 +2523,8 @@ a.tile-stale:hover {
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .choice:has(input:checked),
 .choice:has(input:checked):where(
@@ -2407,7 +2539,8 @@ a.tile-stale:hover {
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   ) {
   border-color: var(--accent);
   box-shadow: var(--selection-ring);
@@ -2426,7 +2559,8 @@ a.tile-stale:hover {
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .choice
   input {
@@ -2445,7 +2579,8 @@ a.tile-stale:hover {
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .notice
   a {
@@ -2490,7 +2625,8 @@ a.tile-stale:hover {
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   [data-surface="layered"],
 [data-surface="layered"]:where(
@@ -2505,7 +2641,8 @@ a.tile-stale:hover {
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   --sw-surface: linear-gradient(
     180deg,
@@ -3415,7 +3552,8 @@ a.tile-stale:hover {
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .freshness-list,
 .freshness-list:where(
@@ -3430,7 +3568,8 @@ a.tile-stale:hover {
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   margin: 0;
   padding: 0;
@@ -3451,7 +3590,8 @@ a.tile-stale:hover {
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   .freshness-overdue,
 .freshness-overdue:where(
@@ -3466,7 +3606,8 @@ a.tile-stale:hover {
   .editor-canvas,
   .scroll-view,
   .theme-preview,
-  .device-screen
+  .device-screen,
+  .studio-page
 ) {
   color: var(--warning-text);
 }
@@ -4521,7 +4662,8 @@ a.tile-stale:hover {
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   a.button,
 a.button:where(
@@ -4536,7 +4678,8 @@ a.button:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   ) {
   display: inline-flex;
   align-items: center;
@@ -4563,7 +4706,8 @@ a.button:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   a.button:hover,
 a.button:hover:where(
@@ -4578,7 +4722,8 @@ a.button:hover:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   ) {
   background: var(--raised);
   border-color: var(--faint);
@@ -4596,7 +4741,8 @@ a.button:hover:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   a.button.primary,
 a.button.primary:where(
@@ -4611,7 +4757,8 @@ a.button.primary:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   ) {
   background: var(--accent-fill);
   border-color: var(--accent-fill);
@@ -4630,7 +4777,8 @@ a.button.primary:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   )
   a.button.primary:hover,
 a.button.primary:hover:where(
@@ -4645,7 +4793,8 @@ a.button.primary:hover:where(
     .editor-canvas,
     .scroll-view,
     .theme-preview,
-    .device-screen
+    .device-screen,
+    .studio-page
   ) {
   background: color-mix(in srgb, var(--accent-fill) 88%, black);
   border-color: color-mix(in srgb, var(--accent-fill) 88%, black);

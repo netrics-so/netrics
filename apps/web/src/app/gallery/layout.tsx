@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 
 import { getT } from "@/lib/i18n/server";
 
-import "../admin.css";
 import "./gallery.css";
 import { LookSwitcher, type Typeface } from "./look-switcher";
 

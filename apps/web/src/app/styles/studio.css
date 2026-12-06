@@ -15,14 +15,14 @@
 
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
-  min-height: 100dvh;
+  min-height: 100%;
   background: var(--paper);
 }
 
-/* The Studio fills the shell's content area edge to edge. */
-.shell-content:has(.studio-page) {
-  padding: 0;
+/* The Studio fills the shell's content container (ADR 0033), which
+   scrolls on its own. */
+.studio-page {
+  height: 100%;
 }
 
 .studio .help {
@@ -254,8 +254,7 @@
    does not. */
 @media (min-width: 900px) {
   .studio {
-    height: 100vh;
-    height: 100dvh;
+    height: 100%;
   }
 
   /* Each column contains its absolutely positioned descendants (the
@@ -582,11 +581,15 @@
 
 /* ─── Stage ───────────────────────────────────────────────────────────── */
 
+/* 14 px at the sides, not 20: the shell's minimized menu is 68 px where
+   the old icon rail was 56, and the canvas keeps the width it had (the
+   dashboard surfaces' visual check, tv-safety, must not change during the
+   web UI redesign). The Studio's own rebuild decides its spacing anew. */
 .studio-stage {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 18px 20px;
+  padding: 18px 14px;
 }
 
 @media (max-width: 1279px) {

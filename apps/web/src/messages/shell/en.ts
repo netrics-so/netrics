@@ -1,21 +1,23 @@
 /**
- * The workspace app shell (ADR 0018 section 4, #302): sidebar, workspace
- * switcher, top bar and account menu.
+ * The workspace app shell (ADR 0018 section 4, ADR 0033): top bar with the
+ * logo and the area switcher, the left menu of each area, the phone
+ * drawer, and the project switcher in the menu.
  */
 export const shellEn = {
   shell: {
-    home: "netrics home",
-    sidebar: "Workspace",
-    rail: "Workspace areas",
-    topBar: "Top bar",
+    /** The wordmark beside the logo mark; not translated. */
+    brand: "netrics",
+    /** The area switcher's navigation landmark. */
+    areasNav: "Areas",
+    /** The left menu's navigation landmark, named after its area. */
+    menuNav: "{area} menu",
+    minimizeMenu: "Minimize menu",
+    expandMenu: "Expand menu",
     openMenu: "Open menu",
     closeMenu: "Close menu",
-    workspace: {
-      switcher: "Switch workspace (current: {name})",
-      list: "Your workspaces",
-      current: "current",
-      new: "New workspace",
-    },
+    /** Under the workspace name at the bottom of the menu. */
+    workspaceKind: "Workspace",
+    signedInAs: "Signed in as {name}",
     projectSwitcher: "Project",
     allProjects: "All projects",
     manageProjects: "Manage projects",
@@ -31,11 +33,6 @@ export const shellEn = {
       sources: "Sources",
       processing: "Processing",
       workspace: "Workspace",
-    },
-    sections: {
-      dashboards: "Dashboards",
-      sources: "Sources",
-      screens: "Screens",
     },
     items: {
       overview: "Overview",
@@ -53,45 +50,8 @@ export const shellEn = {
       projects: "Projects",
       settings: "Settings",
     },
-    /** @deprecated — deleted in Task 8 (the old shell's row labels). */
-    legacyItems: {
-      home: "Home",
-      dashboards: "All dashboards",
-      goals: "Goals",
-      themes: "Themes",
-      sources: "Connected",
-      data: "Data & measures",
-      addSource: "Add source",
-      screens: "All screens",
-      team: "Team",
-      settings: "Settings",
-    },
-    /** Rail tooltips name the area, not the row. */
-    railItems: {
-      home: "Home",
-      dashboards: "Dashboards",
-      goals: "Goals",
-      themes: "Themes",
-      sources: "Sources",
-      data: "Data & measures",
-      addSource: "Add source",
-      screens: "Screens",
-      team: "Team",
-      settings: "Settings",
-    },
-    attentionDot: "needs attention",
-    health: {
-      fresh: "All sources fresh",
-      none: "No sources yet",
-      attention:
-        "{count, plural, one {# source needs attention} other {# sources need attention}}",
-    },
-    account: {
-      menu: "Account menu for {name}",
-      settings: "Account settings",
-      status: "Status",
-      signOut: "Sign out",
-      signingOut: "Signing out…",
-    },
+    /** The badge on Sync health, for screen readers. */
+    attention:
+      "{count, plural, one {# source needs attention} other {# sources need attention}}",
   },
 } as const;
