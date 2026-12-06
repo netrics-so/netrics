@@ -1,0 +1,57 @@
+import { getT } from "@/lib/i18n/server";
+
+import { GalleryGroup, GallerySection } from "../section";
+import {
+  ChoiceStates,
+  FieldStates,
+  LongText,
+  ReadOnlyStates,
+  SourceForm,
+  TimeZoneSelect,
+} from "./form-examples";
+
+/**
+ * The form components in one section, as a create flyout would use them:
+ * the same form empty and filled in side by side, then the field states,
+ * the choice controls, and long text in a narrow box.
+ */
+export async function FormSection() {
+  const t = await getT("gallery.form");
+  return (
+    <GallerySection name="form" heading={t("heading")}>
+      <div className="grid min-w-0 gap-x-10 gap-y-8 compact:grid-cols-2">
+        <GalleryGroup label={t("empty")}>
+          <SourceForm filled={false} />
+        </GalleryGroup>
+        <GalleryGroup label={t("filled")}>
+          <SourceForm filled />
+        </GalleryGroup>
+      </div>
+      <GalleryGroup label={t("states")}>
+        <FieldStates />
+      </GalleryGroup>
+      <GalleryGroup label={t("choices")}>
+        <ChoiceStates />
+      </GalleryGroup>
+      <GalleryGroup label={t("readOnly")}>
+        <ReadOnlyStates />
+      </GalleryGroup>
+      <LongText />
+    </GallerySection>
+  );
+}
+
+/**
+ * A Select with many options; the visual check opens it by keyboard and
+ * snaps the popup over the section (room for it is reserved).
+ */
+export async function SelectOpenSection() {
+  const t = await getT("gallery.form");
+  return (
+    <GallerySection name="select-open" heading={t("selectOpen")}>
+      <div className="min-h-[26rem]">
+        <TimeZoneSelect />
+      </div>
+    </GallerySection>
+  );
+}

@@ -1,0 +1,113 @@
+import {
+  Children,
+  cloneElement,
+  isValidElement,
+  useId,
+  type ReactElement,
+} from "react";
+
+import { cn } from "#lib/cn";
+
+import { useFieldMessages } from "./field-message";
+
+type ControlProps = {
+  id?: string;
+  disabled?: boolean;
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean | "true" | "false" | "grammar" | "spelling";
+};
+
+export type FieldProps = {
+  /** The visible label; it names the control. */
+  label: string;
+  /** A quiet marker after the label, e.g. "optional". */
+  optionalLabel?: string;
+  /** One line under the control saying what the value is for. */
+  help?: string;
+  /** What is wrong and how to fix it; replaces the help text while set. */
+  error?: string;
+  /** The single control: Input, Textarea, Select or anything taking id. */
+  children: ReactElement<ControlProps>;
+  className?: string;
+};
+
+/**
+ * A labelled form control (mockup .field): label, optional marker, the
+ * control, and a help or error line under it. It wires the control:
+ *
+ * - `id`: the child's own id if it has one, otherwise a generated one
+ *   (useId, the same on server and client). The <label for> points at it,
+ *   so clicking the label focuses the control and names it.
+ * - `aria-describedby`: the child's own ids first, then the help text, or
+ *   the error while there is one. With both help and error, only the error
+ *   is shown and linked (the mockup puts the error in the help line); the
+ *   error text should say how to fix the value.
+ * - `aria-invalid="true"` while there is an error, else the child's own.
+ *
+ * The help and error lines come from useFieldMessages (field-message.tsx,
+ * shared with RadioGroup and SegmentedControl): the error line is a polite
+ * live region that is always in the accessibility tree, with an icon so
+ * the error does not rely on colour. A disabled control dims its label.
+ *
+ * TypeScript cannot check that the child takes id / aria-describedby /
+ * aria-invalid: every JSX expression has the type JSX.Element
+ * (ReactElement<any>), whatever component it renders.
+ *
+ * A server component: no client JavaScript of its own.
+ */
+export function Field({
+  label,
+  optionalLabel,
+  help,
+  error,
+  children,
+  className,
+}: FieldProps) {
+  const base = useId();
+  const child = Children.only(children);
+  if (!isValidElement<ControlProps>(child))
+    throw new Error("Field needs a single control element as its child.");
+
+  const id = child.props.id ?? `${base}control`;
+  const { describedBy, invalid, messages } = useFieldMessages(
+    { help, error },
+    child.props["aria-describedby"],
+  );
+  const disabled = Boolean(child.props.disabled);
+
+  const control = cloneElement(child, {
+    id,
+    "aria-describedby": describedBy,
+    "aria-invalid": invalid ? true : child.props["aria-invalid"],
+  });
+
+  return (
+    <div
+      data-slot="field"
+      data-invalid={invalid || undefined}
+      data-disabled={disabled || undefined}
+      className={cn("flex min-w-0 flex-col gap-1.5", className)}
+    >
+      <label
+        htmlFor={id}
+        className={cn(
+          "text-[13px] leading-5 font-[560] break-words hyphens-auto text-ink",
+          // Dims with its control, like the other rows (opacity .45).
+          disabled && "opacity-45",
+        )}
+      >
+        {label}
+        {optionalLabel ? (
+          <>
+            {" "}
+            <span className="ml-0.5 font-normal text-ink-muted">
+              {optionalLabel}
+            </span>
+          </>
+        ) : null}
+      </label>
+      {control}
+      {messages}
+    </div>
+  );
+}

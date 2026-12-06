@@ -228,6 +228,15 @@ describe("tokens.css", () => {
       ["--warn", "--warn-tint", 4.5],
       ["--warn-ink", "--warn-tint", 4.5],
       ["--bad", "--bad-tint", 4.5],
+      // Field error messages and the invalid border (Field, Input).
+      ...["--background", "--surface", "--subtle"].map(
+        (surface): [string, string, number] => ["--bad", surface, 4.5],
+      ),
+      // Focus border and ring, checked switch, checkbox and radio fills:
+      // non-text, 3:1 against the surfaces they sit on.
+      ...["--background", "--surface"].map(
+        (surface): [string, string, number] => ["--accent", surface, 3],
+      ),
     ];
 
     it.each(pairs)("%s on %s reaches %s:1", (foreground, background, min) => {

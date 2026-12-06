@@ -1,0 +1,439 @@
+"use client";
+
+import { Checkbox } from "@netrics/ui/components/checkbox";
+import { Field } from "@netrics/ui/components/field";
+import { Input } from "@netrics/ui/components/input";
+import { RadioGroup } from "@netrics/ui/components/radio-group";
+import { SegmentedControl } from "@netrics/ui/components/segmented-control";
+import { Select } from "@netrics/ui/components/select";
+import { Switch } from "@netrics/ui/components/switch";
+import { Textarea } from "@netrics/ui/components/textarea";
+import { useState } from "react";
+
+import { useT } from "@/lib/i18n/client";
+
+import { GalleryNarrow, GalleryState } from "../section";
+
+/*
+ * The form examples of the gallery. Client components: the controls are
+ * controlled (value + onChange), so each example keeps its own state and
+ * stays usable by keyboard and pointer. data-force-focus draws a focus
+ * state without focus (gallery.css).
+ */
+
+function useText() {
+  return useT("gallery.form");
+}
+
+/** The create-source flyout's form (mockup), empty or filled in. */
+export function SourceForm({ filled }: { filled: boolean }) {
+  const t = useText();
+  const [provider, setProvider] = useState<string | null>(
+    filled ? "stripe" : null,
+  );
+  const [name, setName] = useState(filled ? t("nameValue") : "");
+  const [project, setProject] = useState<string | null>(
+    filled ? "mobile" : null,
+  );
+  const [note, setNote] = useState(filled ? t("noteValue") : "");
+  const [interval, setSyncInterval] = useState(filled ? "hourly" : "15m");
+  const [alert, setAlert] = useState(filled);
+  return (
+    <form
+      className="flex min-w-0 flex-col gap-5"
+      onSubmit={(event) => event.preventDefault()}
+    >
+      <Field label={t("provider")}>
+        <Select
+          options={[
+            { value: "stripe", label: t("stripe") },
+            { value: "app-store", label: t("appStore") },
+            { value: "play", label: t("play") },
+          ]}
+          value={provider}
+          onValueChange={setProvider}
+          placeholder={t("providerPlaceholder")}
+        />
+      </Field>
+      <Field label={t("name")}>
+        <Input
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder={t("namePlaceholder")}
+          autoComplete="off"
+        />
+      </Field>
+      <Field
+        label={t("project")}
+        optionalLabel={t("optional")}
+        help={t("projectHelp")}
+      >
+        <Select
+          options={[
+            { value: "all", label: t("allProjects") },
+            { value: "mobile", label: t("mobileApps") },
+            { value: "web", label: t("website") },
+          ]}
+          value={project}
+          onValueChange={setProject}
+          placeholder={t("allProjects")}
+        />
+      </Field>
+      <Field label={t("note")} optionalLabel={t("optional")}>
+        <Textarea
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          placeholder={t("notePlaceholder")}
+          rows={2}
+        />
+      </Field>
+      <SegmentedControl
+        label={t("interval")}
+        options={[
+          { value: "15m", label: t("every15") },
+          { value: "hourly", label: t("hourly") },
+          { value: "daily", label: t("daily") },
+        ]}
+        value={interval}
+        onValueChange={setSyncInterval}
+      />
+      <Switch
+        checked={alert}
+        onCheckedChange={setAlert}
+        label={t("alert")}
+        description={t("alertDescription")}
+      />
+    </form>
+  );
+}
+
+/** Focused, error, disabled and read-only fields. */
+export function FieldStates() {
+  const t = useText();
+  const s = useT("gallery.states");
+  const [key, setKey] = useState(t("apiKeyValue"));
+  return (
+    <div className="grid min-w-0 gap-x-6 gap-y-5 compact:grid-cols-2">
+      <GalleryState caption={t("focused")}>
+        <Field label={t("name")} className="w-full">
+          <Input
+            data-force-focus
+            defaultValue={t("nameValue")}
+            autoComplete="off"
+          />
+        </Field>
+      </GalleryState>
+      <GalleryState caption={t("error")}>
+        <Field label={t("apiKey")} error={t("apiKeyError")} className="w-full">
+          <Input
+            value={key}
+            onChange={(event) => setKey(event.target.value)}
+            autoComplete="off"
+          />
+        </Field>
+      </GalleryState>
+      <GalleryState caption={s("disabled")}>
+        <Field label={t("name")} className="w-full">
+          <Input disabled defaultValue={t("nameValue")} />
+        </Field>
+      </GalleryState>
+      <GalleryState caption={t("readOnly")}>
+        <Field label={t("workspaceId")} className="w-full">
+          <Input readOnly defaultValue="ws_7f3k2m9q" />
+        </Field>
+      </GalleryState>
+      <GalleryState caption={s("disabled")}>
+        <Field label={t("provider")} className="w-full">
+          <Select
+            options={[{ value: "stripe", label: t("stripe") }]}
+            value="stripe"
+            onValueChange={() => {}}
+            disabled
+          />
+        </Field>
+      </GalleryState>
+      <GalleryState caption={t("error")}>
+        <Field
+          label={t("provider")}
+          error={t("providerPlaceholder")}
+          className="w-full"
+        >
+          <Select
+            options={[{ value: "stripe", label: t("stripe") }]}
+            value={null}
+            onValueChange={() => {}}
+            placeholder={t("providerPlaceholder")}
+          />
+        </Field>
+      </GalleryState>
+    </div>
+  );
+}
+
+/** Checkbox, radios, switch and segments, on, off, focused, disabled. */
+export function ChoiceStates() {
+  const t = useText();
+  const s = useT("gallery.states");
+  const [archived, setArchived] = useState(true);
+  const [weekly, setWeekly] = useState(false);
+  const [access, setAccess] = useState("everyone");
+  const [pause, setPause] = useState(false);
+  const [interval, setSyncInterval] = useState("daily");
+  return (
+    <div className="grid min-w-0 gap-x-6 gap-y-5 compact:grid-cols-2">
+      <div className="flex min-w-0 flex-col">
+        <Checkbox
+          checked={archived}
+          onCheckedChange={setArchived}
+          label={t("archived")}
+          description={t("archivedDescription")}
+        />
+        <Checkbox
+          checked={weekly}
+          onCheckedChange={setWeekly}
+          label={t("weekly")}
+          data-force-focus
+        />
+        <Checkbox
+          checked
+          onCheckedChange={() => {}}
+          label={`${t("archived")} (${s("disabled")})`}
+          disabled
+        />
+      </div>
+      <RadioGroup
+        label={t("access")}
+        options={[
+          {
+            value: "everyone",
+            label: t("everyone"),
+            description: t("everyoneDescription"),
+          },
+          { value: "admins", label: t("admins") },
+          { value: "owners", label: t("owners"), disabled: true },
+        ]}
+        value={access}
+        onValueChange={setAccess}
+        help={t("accessHelp")}
+      />
+      <div className="flex min-w-0 flex-col gap-2">
+        <Switch
+          checked={pause}
+          onCheckedChange={setPause}
+          label={t("pause")}
+          data-force-focus
+        />
+        <Switch
+          checked
+          onCheckedChange={() => {}}
+          label={`${t("alert")} (${s("disabled")})`}
+          disabled
+        />
+      </div>
+      <div className="flex min-w-0 flex-col gap-4">
+        <SegmentedControl
+          label={t("interval")}
+          options={[
+            { value: "15m", label: t("every15") },
+            { value: "hourly", label: t("hourly") },
+            { value: "daily", label: t("daily") },
+            {
+              value: "realtime",
+              label: t("longIntervals.realtime"),
+              disabled: true,
+            },
+          ]}
+          value={interval}
+          onValueChange={setSyncInterval}
+        />
+        <SegmentedControl
+          label={t("interval")}
+          options={[
+            { value: "15m", label: t("every15") },
+            { value: "hourly", label: t("hourly") },
+            { value: "daily", label: t("daily") },
+          ]}
+          defaultValue="hourly"
+          error={t("intervalError")}
+        />
+        <SegmentedControl
+          label={`${t("interval")} (${s("disabled")})`}
+          options={[
+            { value: "15m", label: t("every15") },
+            { value: "hourly", label: t("hourly") },
+          ]}
+          value="hourly"
+          onValueChange={() => {}}
+          disabled
+        />
+        <RadioGroup
+          label={`${t("access")} (${s("disabled")})`}
+          options={[
+            { value: "everyone", label: t("everyone") },
+            { value: "admins", label: t("admins") },
+          ]}
+          value="admins"
+          onValueChange={() => {}}
+          disabled
+        />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Read-only: every choice control and the Select, uncontrolled
+ * (defaultValue / defaultChecked), as a restricted role sees settings.
+ */
+export function ReadOnlyStates() {
+  const t = useText();
+  return (
+    <div className="grid min-w-0 gap-x-6 gap-y-5 compact:grid-cols-2">
+      <div className="flex min-w-0 flex-col gap-4">
+        <Field label={t("provider")}>
+          <Select
+            options={[
+              { value: "stripe", label: t("stripe") },
+              { value: "play", label: t("play") },
+            ]}
+            defaultValue="stripe"
+            name="provider"
+            readOnly
+          />
+        </Field>
+        <SegmentedControl
+          label={t("interval")}
+          options={[
+            { value: "15m", label: t("every15") },
+            { value: "hourly", label: t("hourly") },
+            { value: "daily", label: t("daily") },
+          ]}
+          defaultValue="hourly"
+          name="interval"
+          readOnly
+        />
+        <Switch
+          defaultChecked
+          name="alert"
+          label={t("alert")}
+          description={t("alertDescription")}
+          readOnly
+        />
+      </div>
+      <div className="flex min-w-0 flex-col">
+        <Checkbox
+          defaultChecked
+          name="archived"
+          label={t("archived")}
+          readOnly
+        />
+        <Checkbox name="weekly" label={t("weekly")} readOnly />
+        <RadioGroup
+          label={t("access")}
+          options={[
+            { value: "everyone", label: t("everyone") },
+            { value: "admins", label: t("admins") },
+          ]}
+          defaultValue="admins"
+          name="access"
+          readOnly
+        />
+      </div>
+    </div>
+  );
+}
+
+/** Long labels, help, errors and options in a narrow box. */
+export function LongText() {
+  const t = useText();
+  const s = useT("gallery.states");
+  const [on, setOn] = useState(true);
+  const [interval, setSyncInterval] = useState("quarter");
+  const [checked, setChecked] = useState(false);
+  return (
+    <GalleryNarrow label={s("narrow")}>
+      <Field label={t("longLabel")} help={t("longHelp")} className="w-full">
+        <Input defaultValue={t("nameValue")} autoComplete="off" />
+      </Field>
+      <Field
+        label={t("apiKey")}
+        optionalLabel={t("optional")}
+        error={t("longError")}
+        className="w-full"
+      >
+        <Input defaultValue={t("apiKeyValue")} autoComplete="off" />
+      </Field>
+      <Field label={t("provider")} className="w-full">
+        <Select
+          options={[{ value: "play", label: t("longSelected") }]}
+          value="play"
+          onValueChange={() => {}}
+        />
+      </Field>
+      <SegmentedControl
+        label={t("interval")}
+        options={[
+          { value: "realtime", label: t("longIntervals.realtime") },
+          { value: "quarter", label: t("longIntervals.quarter") },
+          { value: "nightly", label: t("longIntervals.nightly") },
+        ]}
+        value={interval}
+        onValueChange={setSyncInterval}
+        className="w-full"
+      />
+      <Switch
+        checked={on}
+        onCheckedChange={setOn}
+        label={t("longLabel")}
+        description={t("longHelp")}
+        className="w-full"
+      />
+      <Checkbox
+        checked={checked}
+        onCheckedChange={setChecked}
+        label={t("longLabel")}
+      />
+    </GalleryNarrow>
+  );
+}
+
+/** IANA identifiers: data, not text. */
+const TIME_ZONES = [
+  "Africa/Johannesburg",
+  "America/Argentina/Buenos_Aires",
+  "America/Los_Angeles",
+  "America/New_York",
+  "America/Sao_Paulo",
+  "Asia/Kolkata",
+  "Asia/Singapore",
+  "Asia/Tokyo",
+  "Australia/Sydney",
+  "Europe/Berlin",
+  "Europe/Lisbon",
+  "Europe/London",
+  "Europe/Zurich",
+  "Pacific/Auckland",
+  "UTC",
+] as const;
+
+/** A Select with many options, snapped open by the visual check. */
+export function TimeZoneSelect() {
+  const t = useText();
+  const [zone, setZone] = useState<string | null>("Europe/Berlin");
+  return (
+    <div className="w-full max-w-80">
+      <Field label={t("timeZone")} help={t("timeZoneHelp")}>
+        <Select
+          options={TIME_ZONES.map((value) => ({
+            value,
+            label: value,
+            // One unavailable option, to show the state.
+            disabled: value === "Asia/Tokyo",
+          }))}
+          value={zone}
+          onValueChange={setZone}
+        />
+      </Field>
+    </div>
+  );
+}

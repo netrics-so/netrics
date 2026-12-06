@@ -85,13 +85,37 @@
 
 /*
  * The focus ring of every interactive component, as
- * `focus-visible:focus-ring`: an outline in ink, so it shows on every
- * surface, survives forced colours and does not touch the box shadow
- * (rings) a control may use for its border.
+ * `focus-visible:focus-ring`: an outline in the accent (ink while no
+ * accent is chosen), so buttons, tabs and form controls ring alike. An
+ * outline shows on every surface, survives forced colours and does not
+ * touch the box shadow (rings) a control may use for its border.
  */
 @utility focus-ring {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/*
+ * Form controls (Input, Textarea, the Select trigger) draw their border as
+ * an inset box shadow, so focus and error can thicken it without moving
+ * the text. `focus-visible:field-focus`: the border in the accent with a
+ * soft halo (the mockup's field focus); `aria-invalid:field-invalid`: the
+ * border in --bad, with the halo when it is also focused. With no accent
+ * chosen the accent is ink, so focus is an ink border.
+ */
+@utility field-focus {
+  box-shadow:
+    inset 0 0 0 1.5px var(--accent),
+    0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+@utility field-invalid {
+  box-shadow: inset 0 0 0 1.5px var(--bad);
+  &:focus-visible {
+    box-shadow:
+      inset 0 0 0 1.5px var(--bad),
+      0 0 0 4px color-mix(in srgb, var(--bad) 18%, transparent);
+  }
 }
 
 /* The sweep of a loading placeholder (Skeleton): motion-safe only. */
