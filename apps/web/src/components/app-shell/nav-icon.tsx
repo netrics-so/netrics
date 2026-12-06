@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 
-import type { NavKey } from "@/lib/app-nav";
+import type { LegacyNavKey } from "@/lib/app-nav";
 
 /** Simple 1.5 px line icons in currentColor, one per sidebar area. */
-const PATHS: Record<NavKey, ReactNode> = {
+const PATHS: Record<LegacyNavKey, ReactNode> = {
   home: (
     <>
       <path d="M3.5 9 10 3.5 16.5 9" />
@@ -70,7 +70,7 @@ const PATHS: Record<NavKey, ReactNode> = {
   ),
 };
 
-export function NavIcon({ name }: { name: NavKey }) {
+export function NavIcon({ name }: { name: LegacyNavKey }) {
   return (
     <svg
       className="nav-icon"

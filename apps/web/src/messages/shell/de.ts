@@ -24,12 +24,40 @@ export const shellDe: Catalog<typeof shellEn> = {
       "Projekt konnte nicht gewechselt werden. Versuch es noch einmal.",
     projectArchived:
       "Dieses Projekt ist archiviert und kann nicht gewählt werden.",
+    areas: {
+      build: "Erstellen",
+      data: "Daten",
+      admin: "Verwaltung",
+    },
+    groups: {
+      display: "Anzeige",
+      sources: "Quellen",
+      processing: "Verarbeitung",
+      workspace: "Workspace",
+    },
     sections: {
       dashboards: "Dashboards",
       sources: "Quellen",
       screens: "Bildschirme",
     },
     items: {
+      overview: "Übersicht",
+      dashboards: "Dashboards",
+      templates: "Vorlagen",
+      goals: "Ziele",
+      themes: "Designs",
+      screens: "Bildschirme",
+      sources: "Verbunden",
+      addSource: "Quelle hinzufügen",
+      customApis: "Eigene APIs",
+      data: "Daten & Kennzahlen",
+      syncHealth: "Sync-Status",
+      team: "Team",
+      projects: "Projekte",
+      settings: "Einstellungen",
+    },
+    /** @deprecated — deleted in Task 8 (the old shell's row labels). */
+    legacyItems: {
       home: "Start",
       dashboards: "Alle Dashboards",
       goals: "Ziele",

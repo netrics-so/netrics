@@ -15,11 +15,11 @@ import {
 import {
   activeNavKey,
   isNavPage,
-  shellVariant,
+  legacyShellVariant,
   workspaceNav,
   workspacePath,
-  type NavItem,
-  type NavKey,
+  type LegacyNavItem,
+  type LegacyNavKey,
   type NavPermissions,
   type NavSection,
 } from "@/lib/app-nav";
@@ -101,7 +101,7 @@ export function AppShellFrame({
   children,
   ...props
 }: AppShellProps & { pathname: string }) {
-  const variant = shellVariant(pathname);
+  const variant = legacyShellVariant(pathname);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   // Navigating closes the phone drawer.
@@ -178,13 +178,13 @@ function Sidebar({
   attention,
   onClose,
 }: ShellParts & {
-  items: NavItem[];
-  active: NavKey | null;
+  items: LegacyNavItem[];
+  active: LegacyNavKey | null;
   pathname: string;
   onClose: () => void;
 }) {
   const t = useT("shell");
-  const row = (item: NavItem) => (
+  const row = (item: LegacyNavItem) => (
     <li key={item.key}>
       <Link
         href={item.href}
@@ -197,7 +197,7 @@ function Sidebar({
             : undefined
         }
       >
-        <span className="shell-nav-label">{t(`items.${item.key}`)}</span>
+        <span className="shell-nav-label">{t(`legacyItems.${item.key}`)}</span>
         {item.key === "sources" && attention > 0 ? (
           <span
             className="shell-attention-dot"
@@ -568,7 +568,7 @@ function Menu({
 }
 
 /** Area icons only, in the Studio (design 3b); labels as tooltips. */
-const RAIL_KEYS: readonly NavKey[] = [
+const RAIL_KEYS: readonly LegacyNavKey[] = [
   "home",
   "dashboards",
   "sources",
@@ -578,7 +578,7 @@ const RAIL_KEYS: readonly NavKey[] = [
 ];
 
 /** The area a rail button stands for (Themes under Dashboards, …). */
-function railArea(key: NavKey | null): NavKey | null {
+function railArea(key: LegacyNavKey | null): LegacyNavKey | null {
   switch (key) {
     case "goals":
     case "themes":
@@ -596,7 +596,7 @@ function IconRail({
   attention,
   items,
   active,
-}: ShellParts & { items: NavItem[]; active: NavKey | null }) {
+}: ShellParts & { items: LegacyNavItem[]; active: LegacyNavKey | null }) {
   const t = useT("shell");
   const area = railArea(active);
   const byKey = new Map(items.map((item) => [item.key, item]));
