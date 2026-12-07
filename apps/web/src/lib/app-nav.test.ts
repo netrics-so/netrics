@@ -303,6 +303,56 @@ describe("navigation labels", () => {
     }
   });
 
+  it("labels the menu in English exactly as the spec's table, in menu order", () => {
+    const en = shellEn.shell;
+    expect(
+      areas.map((area) => ({
+        area: en.areas[area.key],
+        groups: area.groups.map((group) => ({
+          group: group.key ? en.groups[group.key] : null,
+          items: group.items.map((item) => en.items[item.key]),
+        })),
+      })),
+    ).toEqual([
+      {
+        area: "Build",
+        groups: [
+          {
+            group: null,
+            items: ["Overview", "Dashboards", "Templates", "Goals", "Themes"],
+          },
+          { group: "Display", items: ["Screens"] },
+        ],
+      },
+      {
+        area: "Data",
+        groups: [
+          {
+            group: "Sources",
+            items: ["Connected", "Add source", "Custom APIs"],
+          },
+          { group: "Processing", items: ["Data & measures", "Sync health"] },
+        ],
+      },
+      {
+        area: "Admin",
+        groups: [
+          { group: "Workspace", items: ["Team", "Projects", "Settings"] },
+        ],
+      },
+    ]);
+  });
+
+  it("has distinct German labels within each menu", () => {
+    for (const area of areas) {
+      const labels = area.groups.flatMap((group) =>
+        group.items.map((item) => shellDe.shell.items[item.key]),
+      );
+      expect(new Set(labels).size).toBe(labels.length);
+      for (const label of labels) expect(label.trim()).toBe(label);
+    }
+  });
+
   it("names Dashboards and Screens as the spec does", () => {
     expect(shellEn.shell.items.dashboards).toBe("Dashboards");
     expect(shellEn.shell.items.screens).toBe("Screens");

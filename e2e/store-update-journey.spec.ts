@@ -82,11 +82,13 @@ test("a customer reviews and applies a store-template update", async ({
     const question = page.getByRole("dialog");
     await expect(question).toBeVisible();
     // The question's text is its description (aria-describedby).
+    await expect(question).toHaveAttribute("aria-describedby", /.+/);
     const text = await question.evaluate(
       (element) =>
-        document.getElementById(element.getAttribute("aria-describedby") ?? "")
-          ?.textContent ?? "",
+        document.getElementById(element.getAttribute("aria-describedby")!)
+          ?.textContent ?? null,
     );
+    expect(text, "the question has no description").not.toBeNull();
     await question.getByRole("button", { name: confirm, exact: true }).click();
     await expect(question).toBeHidden();
     return text;

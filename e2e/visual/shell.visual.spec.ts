@@ -272,6 +272,9 @@ forEachVariant({}, (v) => {
     await expect(pill).toHaveAttribute("data-state", "rest");
 
     if (wide) {
+      // The shortcut hint (⌘K or Ctrl+K) is written only after hydration
+      // (useShortcutLabel); under load the picture was once taken first.
+      await expect(pill.locator('[data-slot="kbd"]')).toBeVisible();
       await rest(page, v);
       await snap(page, "notice-rest", v, strip);
     }
