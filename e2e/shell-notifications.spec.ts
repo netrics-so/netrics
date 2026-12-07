@@ -403,6 +403,29 @@ test.describe("in the real top bar", () => {
     await expect(popover.getByRole("alert")).toHaveText(t.projectSwitchFailed);
   });
 
+  test.describe("at 768 px with the full menu", () => {
+    test.use({ viewport: { width: 768, height: 1024 } });
+
+    test("the round search button has its room beside the areas", async ({
+      page,
+    }, testInfo) => {
+      const locale = testInfo.project.name as Locale;
+      const { workspaceId } = await startWorkspace(page, locale);
+      await page.goto(`/workspaces/${workspaceId}`);
+      await expect(page.getByTestId("shell")).toHaveAttribute(
+        "data-menu",
+        "full",
+      );
+      const areas = (await page.getByTestId("area-switcher").boundingBox())!;
+      const pill = (await page.getByTestId("search-pill").boundingBox())!;
+      const bell = (await page.getByTestId("bell").boundingBox())!;
+      expect(pill.width).toBe(40);
+      expect(pill.x).toBeGreaterThanOrEqual(areas.x + areas.width);
+      expect(pill.x + pill.width).toBeLessThanOrEqual(bell.x);
+      await expectNoHorizontalOverflow(page);
+    });
+  });
+
   test.describe("on a phone", () => {
     test.use({ viewport: { width: 375, height: 812 } });
 

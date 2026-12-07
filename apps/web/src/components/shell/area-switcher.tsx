@@ -18,9 +18,11 @@ import { useT } from "@/lib/i18n/client";
  *
  * The areas share one width, the widest label's (a grid of equal
  * columns), so the pill is one column wide and moves by whole columns:
- * pure CSS, right on the server's first paint, no measuring. On phones
- * the group is a full-width second row of the top bar and the columns
- * share that width, labels only.
+ * pure CSS, right on the server's first paint, no measuring. Below the
+ * compact breakpoint the areas show their labels only, which leaves the
+ * top bar room for the round search button beside the bell (German
+ * labels at 768 px with the full menu need it). On phones the group is a
+ * full-width second row of the top bar and the columns share that width.
  */
 export function AreaSwitcher({
   areas,
@@ -75,7 +77,7 @@ export function AreaSwitcher({
             <Icon
               name={area.icon}
               size={18}
-              className="shrink-0 max-phone:hidden"
+              className="shrink-0 max-compact:hidden"
             />
             <span className="truncate">{t(`areas.${area.key}`)}</span>
           </Link>
