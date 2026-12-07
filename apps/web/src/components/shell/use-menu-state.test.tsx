@@ -10,6 +10,7 @@ import { MENU_COOKIE, type MenuPreference } from "@/lib/preferences";
 import {
   isMenuShortcut,
   isTyping,
+  SHORTCUT_MARKS,
   useMenuShortcut,
   useMenuState,
 } from "./use-menu-state";
@@ -161,6 +162,19 @@ describe("the Cmd/Ctrl+B shortcut", () => {
     await mount("full", true);
     const event = await press({ key: "b", ctrlKey: true });
     expect(event.defaultPrevented).toBe(false);
+  });
+
+  it("marks the page while it listens, and not while forced or gone", async () => {
+    const marked = () =>
+      document.documentElement.dataset[SHORTCUT_MARKS.menu] === "on";
+    const { rerender } = await mount("full");
+    expect(marked()).toBe(true);
+    await rerender(true);
+    expect(marked()).toBe(false);
+    await rerender(false);
+    expect(marked()).toBe(true);
+    await cleanups.pop()!();
+    expect(marked()).toBe(false);
   });
 
   it("ignores other keys and modifiers", () => {

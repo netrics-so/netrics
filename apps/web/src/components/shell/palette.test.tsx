@@ -12,6 +12,7 @@ import {
   usePalette,
   type PaletteState,
 } from "./palette";
+import { SHORTCUT_MARKS } from "./use-menu-state";
 
 let palette: PaletteState;
 function Probe() {
@@ -119,6 +120,17 @@ describe("the palette shortcut", () => {
     );
     await press(document.body, { key: "k", metaKey: true });
     expect(palette.open).toBe(false);
+  });
+
+  it("marks the page while the key is heard, from the effect that listens", async () => {
+    const marked = () =>
+      document.documentElement.dataset[SHORTCUT_MARKS.palette] === "on";
+    expect(marked()).toBe(false);
+    await mount();
+    expect(marked()).toBe(true);
+    await unmount!();
+    unmount = null;
+    expect(marked()).toBe(false);
   });
 
   it("opens from usePalette and closes with setOpen", async () => {

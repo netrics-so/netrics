@@ -8,6 +8,7 @@ import { NOTICE_MS } from "../apps/web/src/lib/notify/notice-queue.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
+import { shortcutReady } from "./support/shortcuts.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 
 /**
@@ -280,6 +281,7 @@ test("Cmd/Ctrl+K and the magnifier open search while a notice shows", async ({
   // A sync in progress (it finishes after 8 s; it shows either way).
   await trigger("sync").click();
   await expectShowing(pill, t.syncingTitle, "progress");
+  await shortcutReady(page, "palette");
   await page.keyboard.press("ControlOrMeta+k");
   await expect(palette).toBeVisible();
   await expect(palette.getByRole("combobox")).toBeFocused();
@@ -455,6 +457,7 @@ test.describe("in the real top bar", () => {
     // the pill, which holds the notice meanwhile (as hover does).
     await page.getByTestId("search-open").focus();
     const palette = page.getByTestId("command-palette");
+    await shortcutReady(page, "palette");
     await page.keyboard.press("ControlOrMeta+k");
     await expect(palette).toBeVisible();
     await page.keyboard.press("Escape");

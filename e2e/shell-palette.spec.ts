@@ -14,6 +14,7 @@ import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
+import { shortcutReady } from "./support/shortcuts.ts";
 import { installWithConnections, ownerUrl } from "./support/store-template.ts";
 import { becomeViewer } from "./support/viewer.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
@@ -63,25 +64,9 @@ async function expectOpen(page: Page) {
   await expect(field(page)).toBeFocused();
 }
 
-/**
- * Waits until the shell has hydrated (React has attached its handlers to
- * the pill's magnifier): a key pressed on a freshly loaded page before
- * that reaches no listener.
- */
-async function hydrated(page: Page) {
-  await expect
-    .poll(() =>
-      page
-        .getByTestId("search-open")
-        .evaluate((element) =>
-          Object.keys(element).some((key) => key.startsWith("__reactProps")),
-        ),
-    )
-    .toBe(true);
-}
-
 async function openByKey(page: Page) {
-  await hydrated(page);
+  // On a freshly loaded page the key is heard only once the shell listens.
+  await shortcutReady(page, "palette");
   await page.keyboard.press("ControlOrMeta+k");
   await expectOpen(page);
 }
