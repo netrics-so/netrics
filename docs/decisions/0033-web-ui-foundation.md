@@ -63,8 +63,10 @@ Rules that go with it:
 - Components never use raw colour values. **[call]** Lint enforces this in
   new code.
 - One easing curve and three durations are tokens. Motion explains a change
-  of state and is removed by `prefers-reduced-motion`. **[call]** The
-  Motion library is used, pinned.
+  of state and is removed by `prefers-reduced-motion`. **[call]** Stage 1
+  uses CSS transitions and animations on these tokens; the Motion library
+  the spec names is not added, pending the owner's answer (milestone 18,
+  "Open for the owner").
 - **[call]** Icons are Lucide, one set everywhere in the shell.
 
 ### 2. Why not the alternatives
@@ -202,10 +204,11 @@ CSS of the pages it rebuilds.
   record; its TV sections remain the reference for TV.
 - Pages on the integration branch that are not yet rebuilt look wrong until
   their stage. That is accepted and never reaches `main`.
-- A new set of pinned dependencies (Tailwind, accessible primitives, Lucide,
-  Motion) enters `apps/web` and `packages/ui`.
-- CI and the local instructions install and run WebKit and Firefox next to
-  Chromium.
+- A new set of pinned dependencies (Tailwind, accessible primitives,
+  Lucide) enters `apps/web` and `packages/ui`.
+- The visual checks run WebKit, Firefox and Chromium in the pinned
+  Playwright container (`scripts/visual.sh`), in CI and locally; nothing
+  installs WebKit or Firefox on the machine itself.
 - Out of scope here: the Studio editor panels, the activity feed behind the
   bell, search inside data, and the final logo, typeface and accent.
 - Plan and issues: [milestone 18](../milestones/18-web-ui-redesign.md).

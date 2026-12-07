@@ -107,11 +107,26 @@ jobs:
   # dashboard surfaces against the baselines in e2e/visual/__screenshots__,
   # plus axe. scripts/visual.sh runs the browsers in the pinned Playwright
   # image (the installed version), the servers here, as on a laptop.
-  visual:
+  # The visual checks, one job per browser engine, WebKit (the slowest)
+  # in two shards; they run side by side, three workers each on the
+  # runner's cores. The matrix grows with every stage of milestone 18:
+  # keep each job well under its timeout (budget in the milestone). The
+  # required check is the job `visual` below, green only when every one
+  # of these is.
+  visual-engine:
+    name: visual (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.shards }})
     runs-on: ubuntu-24.04
     permissions:
       contents: read
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { project: chromium, shard: 1, shards: 1 }
+          - { project: webkit, shard: 1, shards: 2 }
+          - { project: webkit, shard: 2, shards: 2 }
+          - { project: firefox, shard: 1, shards: 1 }
     services:
       postgres:
         image: postgres:17-alpine
@@ -146,16 +161,34 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm db:migrate
-      - run: pnpm visual
+      - run: pnpm visual --project="$PROJECT" --shard="$SHARD/$SHARDS"
+        env:
+          PROJECT: ${{ matrix.project }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ matrix.shards }}
+          NETRICS_VISUAL_WORKERS: "3"
       - name: Visual report and diffs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: visual-report
+          name: visual-report-${{ matrix.project }}-${{ matrix.shard }}
           path: |
             playwright-report/visual/
             test-results/visual/
           retention-days: 14
+
+  # The required check (CLAUDE.md, branch protection): all engines passed.
+  visual:
+    needs: visual-engine
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - name: Every engine passed
+        run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.visual-engine.result }}
 
   # One source, same commit (ADR 0013): the web build must not depend on its
   # environment. Builds apps/web twice from a clean .next, with only the

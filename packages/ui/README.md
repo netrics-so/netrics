@@ -26,8 +26,15 @@ canvas do not use this package.
   for it. A new look is a new variant or prop of the component, shown in
   the gallery.
 - Colours only through the tokens. Lint rejects hex values, `rgb()`,
-  `hsl()` and other colour functions in `packages/ui/src/components` and
-  in the redesigned parts of `apps/web`.
+  `hsl()` and other colour functions, arbitrary colour classes
+  (`bg-[red]`) and colours in inline styles, ad-hoc breakpoints
+  (`min-[800px]:`) and numeric durations (`duration-150`) in
+  `packages/ui/src` and in all of `apps/web/src` but the legacy folders
+  (`LEGACY_WEB` in `eslint.config.mjs`, the pages not rebuilt yet) and
+  the dashboard surfaces. Each stage of milestone 18 removes the folders
+  it rebuilds from `LEGACY_WEB`; nothing new is added to it. No new
+  stylesheet either: a test lists the CSS files of `apps/web`.
+- No Next.js and no message catalogs in this package (lint).
 - Radii, durations, easing and breakpoints only through their tokens.
   Tailwind's colour palette, radius and shadow scales are switched off,
   so `bg-blue-500`, `rounded-md` and `shadow-sm` do not exist; its
