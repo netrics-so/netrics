@@ -19,8 +19,9 @@ function props(overrides: Partial<AppShellProps> = {}): AppShellProps {
     projects: [],
     activeProjectId: null,
     userName: "Ada Lovelace",
+    language: null,
     permissions: { viewDevices: true, createConnections: true, editData: true },
-    attention: 0,
+    failing: [],
     initialMenu: "full",
     children: <p>Page</p>,
     ...overrides,
@@ -107,32 +108,50 @@ describe("AppShell", () => {
     ).not.toContain('data-testid="nav-screens"');
   });
 
-  it("counts the sources needing attention on Sync health", () => {
+  it("counts the sources needing attention on Sync health and the bell", () => {
     pathname = `/workspaces/${W}/data`;
-    const html = render({ attention: 2 });
+    const failing = [
+      { id: "c1", name: "Railway", health: "auth_failed" },
+      { id: "c2", name: "Stripe", health: "setup" },
+    ] as const;
+    const html = render({ failing });
     expect(html).toContain("2 sources need attention");
-    expect(render({ attention: 0 })).not.toContain("need attention");
+    expect(tag(html, "bell")).toContain(
+      'aria-label="Source health: 2 sources need attention"',
+    );
+    expect(html).toContain('data-testid="bell-dot"');
+    const none = render({ failing: [] });
+    expect(none).not.toContain("need attention");
+    expect(tag(none, "bell")).toContain('aria-label="Source health"');
+    expect(none).not.toContain('data-testid="bell-dot"');
   });
 
-  it("shows the workspace, who is signed in and the project switcher", () => {
+  it("fills the slots: the workspace switcher, the bell, the account menu", () => {
     const html = render({
       projects: [{ id: "p1", name: "Marketing" }],
       activeProjectId: "p1",
     });
-    expect(html).toContain("Acme Studio");
-    expect(html).toContain('aria-label="Signed in as Ada Lovelace"');
-    expect(html).toMatch(/<option value="p1" selected="">Marketing<\/option>/);
-    // Minimized, the switcher stays in place (so nothing below it moves)
-    // but faded and inert; full, it is live.
-    const frame = (html: string) =>
-      /<div data-slot="project-switcher-frame"[^>]*>/.exec(html)![0];
-    expect(frame(html)).not.toContain("inert");
-    const minimized = render({
-      initialMenu: "minimized",
-      projects: [{ id: "p1", name: "Marketing" }],
-    });
-    expect(frame(minimized)).toContain('inert=""');
-    expect(frame(minimized)).toContain("opacity-0");
+    expect(html).toContain(
+      '<span class="sr-only">Acme Studio, Marketing: switch workspace or project</span>',
+    );
+    expect(tag(html, "workspace-switcher")).toContain('aria-expanded="false"');
+    expect(html).toMatch(/data-testid="workspace-switcher-initial"[^>]*>A</);
+    expect(html).toContain(
+      '<span class="sr-only">Account menu for Ada Lovelace</span>',
+    );
+    expect(tag(html, "bell")).toContain('aria-expanded="false"');
+    // The popovers render only when open.
+    expect(html).not.toContain("workspace-switcher-popover");
+    // No projects: the second line says what it is; German labels.
+    expect(render({}, "de")).toContain(
+      ">Acme Studio, Workspace: Workspace oder Projekt wechseln</span>",
+    );
+  });
+
+  it("minimized, the switcher keeps its row and fades the name", () => {
+    const minimized = render({ initialMenu: "minimized" });
+    expect(tag(minimized, "workspace-switcher-name")).toContain("opacity-0");
+    expect(tag(render(), "workspace-switcher-name")).not.toContain("opacity-0");
   });
 
   it("names the logo toggle by what it shows and what it does", () => {

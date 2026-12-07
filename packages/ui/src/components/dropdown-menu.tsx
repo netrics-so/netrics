@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 
 import { cn } from "#lib/cn";
 import { useLayer } from "#lib/layer-stack";
+import { MENU_ROW } from "#lib/menu-row";
 
 import { Icon, type IconName } from "./icon";
 
@@ -118,8 +119,7 @@ export function DropdownMenuItem({
       data-tone={tone}
       {...props}
       className={cn(
-        "flex min-h-9 cursor-pointer items-center gap-2.5 rounded-small px-2.5 py-1.5 text-left outline-none select-none max-phone:min-h-11",
-        "transition-colors duration-fast ease-standard",
+        MENU_ROW,
         "data-disabled:cursor-not-allowed data-disabled:opacity-45",
         tone === "danger"
           ? "text-bad data-highlighted:bg-bad-tint"

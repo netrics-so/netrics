@@ -8,7 +8,9 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronsUpDown,
   CircleExclamationPoint,
+  CircleUser,
   Copy,
   Database,
   Ellipsis,
@@ -20,6 +22,7 @@ import {
   Info,
   LayoutDashboard,
   LayoutTemplate,
+  LogOut,
   type LucideIcon,
   Menu,
   Palette,
@@ -50,6 +53,7 @@ import { cn } from "#lib/cn";
  * it draws.
  */
 const ICONS = {
+  account: CircleUser,
   activity: Activity,
   api: Braces,
   "arrow-down-right": ArrowDownRight,
@@ -60,6 +64,7 @@ const ICONS = {
   "chevron-down": ChevronDown,
   "chevron-left": ChevronLeft,
   "chevron-right": ChevronRight,
+  "chevrons-up-down": ChevronsUpDown,
   close: X,
   copy: Copy,
   dashboard: LayoutDashboard,
@@ -82,6 +87,7 @@ const ICONS = {
   screen: Tv,
   settings: Settings,
   shield: ShieldCheck,
+  "sign-out": LogOut,
   table: Table2,
   team: Users,
   template: LayoutTemplate,

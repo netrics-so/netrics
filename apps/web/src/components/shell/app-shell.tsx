@@ -3,25 +3,28 @@
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
+import type { Locale } from "@netrics/domain";
 import { cn } from "@netrics/ui/lib/cn";
 
 import {
   activeNav,
   shellVariant,
   workspaceAreas,
+  type FailingSource,
   type NavPermissions,
 } from "@/lib/app-nav";
 import { useT } from "@/lib/i18n/client";
 import type { MenuPreference } from "@/lib/preferences";
 
+import { AccountMenu } from "./account-menu";
 import { AreaSwitcher } from "./area-switcher";
+import { Bell } from "./bell";
 import { MenuEdgeToggle } from "./menu-edge-toggle";
 import { MobileDrawer } from "./mobile-drawer";
-import { AccountIdentity, WorkspaceIdentity } from "./placeholders";
-import { ProjectSwitcher } from "./project-switcher";
 import { SideNav, type MenuPlacement } from "./side-nav";
 import { TopBar } from "./top-bar";
 import { useMenuShortcut, useMenuState } from "./use-menu-state";
+import { WorkspaceSwitcher } from "./workspace-switcher";
 
 export interface AppShellProps {
   workspaceId: string;
@@ -32,9 +35,11 @@ export interface AppShellProps {
   /** The user's active project; null is "All projects" (#573). */
   activeProjectId: string | null;
   userName: string;
+  /** The user's stored language; null is Auto (the account menu). */
+  language: Locale | null;
   permissions: NavPermissions;
-  /** Sources needing attention (Sync health's badge). */
-  attention: number;
+  /** Sources needing attention (the bell; Sync health's badge counts them). */
+  failing: readonly FailingSource[];
   /** The menu state from MENU_COOKIE, for the first paint. */
   initialMenu: MenuPreference;
   children: ReactNode;
@@ -50,11 +55,10 @@ const MENU_ID = "shell-menu";
  * remembered per browser); phones get it as a drawer. The Studio keeps the
  * shell with the menu forced minimized; TV mode has no shell.
  *
- * The slots of later tasks are filled here: searchSlot (Task 10),
- * bellSlot and accountSlot (Task 9) in the top bar, workspaceSlot (Task
- * 9) at the bottom of the menu. Until then the account slot shows who is
- * signed in and the workspace slot which workspace this is, with the
- * project switcher.
+ * The slots are filled here: the bell and the account menu in the top
+ * bar, the workspace switcher at the bottom of the menu (one instance per
+ * placement: the rail and the phone drawer each have their own), and
+ * searchSlot (Task 10).
  */
 export function AppShell({
   workspaceId,
@@ -62,8 +66,9 @@ export function AppShell({
   projects,
   activeProjectId,
   userName,
+  language,
   permissions,
-  attention,
+  failing,
   initialMenu,
   children,
 }: AppShellProps) {
@@ -83,40 +88,18 @@ export function AppShell({
   const areas = workspaceAreas(workspaceId, permissions);
   const active = activeNav(pathname, workspaceId);
   const area = areas.find((entry) => entry.key === active?.area) ?? areas[0]!;
-  const workspaceName =
-    workspaces.find((workspace) => workspace.id === workspaceId)?.name ?? "";
   const menuLabel = t("menuNav", { area: t(`areas.${area.key}`) });
 
-  // The menu's bottom keeps its layout while the menu toggles: the
-  // project switcher stays where it is at the full menu's width (the
-  // narrower menu clips it), fades out and becomes inert when minimized,
-  // so the workspace below it never moves.
-  const workspaceSlot = (placement: MenuPlacement) => {
-    const hidden = placement === "rail" && minimized;
-    return (
-      <>
-        {projects.length > 0 ? (
-          <div
-            data-slot="project-switcher-frame"
-            inert={hidden}
-            className={cn(
-              "transition-opacity duration-fast ease-standard",
-              placement === "rail" && "w-52",
-              hidden && "opacity-0",
-            )}
-          >
-            <ProjectSwitcher
-              key={workspaceId}
-              workspaceId={workspaceId}
-              projects={projects}
-              activeProjectId={activeProjectId}
-            />
-          </div>
-        ) : null}
-        <WorkspaceIdentity name={workspaceName} />
-      </>
-    );
-  };
+  const workspaceSlot = (placement: MenuPlacement) => (
+    <WorkspaceSwitcher
+      key={workspaceId}
+      workspaces={workspaces}
+      currentId={workspaceId}
+      projects={projects}
+      activeProjectId={activeProjectId}
+      minimized={placement === "rail" && minimized}
+    />
+  );
   const menu = (placement: MenuPlacement, onNavigate?: () => void) => (
     <SideNav
       area={area}
@@ -124,7 +107,7 @@ export function AppShell({
       pathname={pathname}
       minimized={placement === "rail" && minimized}
       placement={placement}
-      attention={attention}
+      attention={failing.length}
       workspaceSlot={workspaceSlot(placement)}
       onNavigate={onNavigate}
     />
@@ -151,7 +134,8 @@ export function AppShell({
           </MobileDrawer>
         }
         areaSwitcher={<AreaSwitcher areas={areas} active={area.key} />}
-        accountSlot={<AccountIdentity userName={userName} />}
+        bellSlot={<Bell failing={failing} workspaceId={workspaceId} />}
+        accountSlot={<AccountMenu userName={userName} language={language} />}
       />
       <div
         className={cn(

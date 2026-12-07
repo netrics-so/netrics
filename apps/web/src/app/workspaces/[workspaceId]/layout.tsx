@@ -6,7 +6,7 @@ import { can } from "@netrics/domain";
 
 import { AppShell } from "@/components/shell/app-shell";
 import { listConnections, listProjects, listWorkspaces } from "@/lib/api";
-import { sourcesNeedingAttention } from "@/lib/app-nav";
+import { failingSources } from "@/lib/app-nav";
 import { getCurrentMe } from "@/lib/current-user";
 import { MENU_COOKIE, parseMenu } from "@/lib/preferences";
 import { projectChoices } from "@/lib/project-scope";
@@ -40,7 +40,7 @@ export default async function WorkspaceLayout({
     notFound();
   }
   // Source health stays workspace-wide on purpose (#573): a failing
-  // source in another project still needs attention.
+  // source in another project still needs attention (the bell).
   const [{ connections }, { projects }] = await Promise.all([
     listConnections(forwarded, workspaceId),
     listProjects(forwarded, workspaceId),
@@ -51,12 +51,13 @@ export default async function WorkspaceLayout({
       workspaceId={workspaceId}
       workspaces={workspaces.map(({ id, name }) => ({ id, name }))}
       userName={me?.user.displayName ?? user.name}
+      language={me?.user.locale ?? null}
       permissions={{
         viewDevices: can(membership.role, "devices:view"),
         createConnections: can(membership.role, "connections:create"),
         editData: can(membership.role, "data:edit"),
       }}
-      attention={sourcesNeedingAttention(connections)}
+      failing={failingSources(connections)}
       projects={projectChoices(projects, null).map(({ id, name }) => ({
         id,
         name,

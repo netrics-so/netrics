@@ -1,0 +1,269 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState, type RefObject } from "react";
+
+import { Icon } from "@netrics/ui/components/icon";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@netrics/ui/components/popover";
+import {
+  PopoverGroup,
+  PopoverItem,
+  PopoverSeparator,
+} from "@netrics/ui/components/popover-list";
+import { Tooltip } from "@netrics/ui/components/tooltip";
+import { cn } from "@netrics/ui/lib/cn";
+
+import { workspacePath } from "@/lib/app-nav";
+import { useT } from "@/lib/i18n/client";
+
+import { useMenuContext } from "./side-nav";
+import { useProjectSwitch } from "./use-project-switch";
+
+/*
+ * The workspace switcher at the bottom of the left menu (spec "Workspace
+ * switcher"): flat, a dark square with the workspace's initial, its name
+ * and, under it, the active project; a soft background on hover only.
+ * Minimized, the initial alone, and it still opens. A cut name, and the
+ * minimized initial, show the full name in a tooltip.
+ *
+ * It opens a popover upward: the workspaces (the current one marked) and
+ * New workspace; the current workspace's projects with All projects (the
+ * active one marked), and Manage projects. Choosing a project stores it
+ * (#573) and refreshes the page; a refused choice keeps the popover open
+ * with the reason. The phone drawer has its own instance; the popover
+ * opens above the drawer, where the thumb is.
+ */
+
+type Named = { id: string; name: string };
+
+export interface WorkspaceSwitcherProps {
+  workspaces: readonly Named[];
+  currentId: string;
+  /** The current workspace's projects that are not archived. */
+  projects: readonly Named[];
+  /** The stored active project; null is All projects. */
+  activeProjectId: string | null;
+  minimized: boolean;
+}
+
+function initialOf(name: string): string {
+  return Array.from(name.trim())[0]?.toLocaleUpperCase() ?? "";
+}
+
+/**
+ * A workspace's mark: a dark square with its initial (mockup ".ws i").
+ * The trigger's is 28 px; a popover row's is 24 px, within the row's line.
+ */
+function WorkspaceMark({
+  name,
+  size = "default",
+  "data-testid": testId,
+}: {
+  name: string;
+  size?: "default" | "small";
+  "data-testid"?: string;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      data-testid={testId}
+      className={cn(
+        "grid shrink-0 place-items-center rounded-small bg-ink text-xs font-[650] text-on-ink",
+        size === "small" ? "size-6" : "size-7",
+      )}
+    >
+      {initialOf(name)}
+    </span>
+  );
+}
+
+export function WorkspaceSwitcher({
+  workspaces,
+  currentId,
+  projects,
+  activeProjectId,
+  minimized,
+}: WorkspaceSwitcherProps) {
+  const t = useT("shell");
+  const { placement } = useMenuContext();
+  const [open, setOpen] = useState(false);
+  const project = useProjectSwitch(currentId, activeProjectId);
+  const name = workspaces.find((w) => w.id === currentId)?.name ?? "";
+  const context =
+    projects.length === 0
+      ? t("workspaceKind")
+      : (projects.find((p) => p.id === project.activeId)?.name ??
+        t("allProjects"));
+
+  // The tooltip only when it adds something: the name is cut, or hidden.
+  const nameRef = useRef<HTMLElement>(null);
+  const cut = useIsCut(nameRef, name);
+
+  const onOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (!next) project.dismiss();
+  };
+  const close = () => onOpenChange(false);
+  const choose = async (projectId: string | null) => {
+    if (await project.choose(projectId)) close();
+  };
+
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <Tooltip content={name} side="right" disabled={!minimized && !cut}>
+        <PopoverTrigger
+          data-testid="workspace-switcher"
+          className={cn(
+            // As wide as the menu, so it narrows with it; its row keeps
+            // the full menu's width inside and is clipped, never reflowed.
+            "flex h-12 w-full min-w-0 shrink-0 cursor-pointer items-center overflow-hidden rounded-control text-left",
+            "transition-colors duration-fast ease-standard hover:bg-fill data-popup-open:bg-fill",
+            "outline-none focus-visible:focus-ring focus-visible:outline-offset-0",
+          )}
+        >
+          {/* Its name, as text: the row below repeats it for the eye
+              (aria-hidden), so names and visible text cannot drift apart
+              (WCAG 2.5.3). */}
+          <span className="sr-only">
+            {t("switcher.label", { workspace: name, context })}
+          </span>
+          <span
+            aria-hidden="true"
+            className={cn(
+              "flex min-w-0 items-center gap-2.5 pr-2.5 pl-2",
+              placement === "rail" ? "w-52 shrink-0" : "flex-1",
+            )}
+          >
+            <WorkspaceMark
+              name={name}
+              data-testid="workspace-switcher-initial"
+            />
+            <span className="flex min-w-0 flex-1 flex-col leading-tight">
+              <strong
+                ref={nameRef}
+                data-testid="workspace-switcher-name"
+                className={cn(
+                  "truncate font-semibold transition-opacity duration-fast ease-standard",
+                  minimized && "opacity-0",
+                )}
+              >
+                {name}
+              </strong>
+              <small
+                className={cn(
+                  "truncate text-xs text-ink-muted transition-opacity duration-fast ease-standard",
+                  minimized && "opacity-0",
+                )}
+              >
+                {context}
+              </small>
+            </span>
+            <Icon
+              name="chevrons-up-down"
+              size={14}
+              className={cn(
+                "text-ink-muted transition-opacity duration-fast ease-standard",
+                minimized && "opacity-0",
+              )}
+            />
+          </span>
+        </PopoverTrigger>
+      </Tooltip>
+      <PopoverContent
+        side="top"
+        align="start"
+        aria-label={t("switcher.popover")}
+        data-testid="workspace-switcher-popover"
+        className="w-[min(18rem,var(--available-width))] gap-0 p-1.5"
+      >
+        <PopoverGroup label={t("switcher.workspaces")}>
+          {workspaces.map((workspace) => (
+            <PopoverItem
+              key={workspace.id}
+              current={workspace.id === currentId}
+              leading={<WorkspaceMark name={workspace.name} size="small" />}
+              render={<Link href={workspacePath(workspace.id)} />}
+              onClick={close}
+            >
+              {workspace.name}
+            </PopoverItem>
+          ))}
+          <PopoverItem
+            icon="plus"
+            render={<Link href="/?new=1" />}
+            onClick={close}
+          >
+            {t("switcher.newWorkspace")}
+          </PopoverItem>
+        </PopoverGroup>
+        <PopoverSeparator />
+        {projects.length > 0 ? (
+          <PopoverGroup label={t("switcher.projects")}>
+            <PopoverItem
+              current={project.activeId === null}
+              pending={project.pending === ""}
+              onClick={() => void choose(null)}
+            >
+              {t("allProjects")}
+            </PopoverItem>
+            {projects.map((entry) => (
+              <PopoverItem
+                key={entry.id}
+                current={project.activeId === entry.id}
+                pending={project.pending === entry.id}
+                onClick={() => void choose(entry.id)}
+              >
+                {entry.name}
+              </PopoverItem>
+            ))}
+          </PopoverGroup>
+        ) : null}
+        {/* Outside the project list: a refused switch can leave no
+            project to list (the only one was archived meanwhile). */}
+        {project.failed ? (
+          <p
+            role="alert"
+            className="m-0 px-2.5 pt-1 pb-1.5 text-xs leading-4 break-words text-bad"
+          >
+            {t(
+              project.failed === "archived"
+                ? "projectArchived"
+                : "projectSwitchFailed",
+            )}
+          </p>
+        ) : null}
+        <PopoverItem
+          icon="folder"
+          render={<Link href={workspacePath(currentId, "settings/projects")} />}
+          onClick={close}
+        >
+          {t("manageProjects")}
+        </PopoverItem>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/**
+ * Whether the text of `ref` is cut with an ellipsis, kept up to date as
+ * its width changes (the drawer, a resized window); measured after
+ * layout, so the tooltip is ready before the pointer arrives.
+ */
+function useIsCut(ref: RefObject<HTMLElement | null>, text: string): boolean {
+  const [cut, setCut] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const measure = () => setCut(element.scrollWidth > element.clientWidth);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref, text]);
+  return cut;
+}

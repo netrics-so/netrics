@@ -104,6 +104,19 @@
 }
 
 /*
+ * The small uppercase heading over a group of items (the left menu's
+ * groups, a popover's groups, mockup "side h6"): one style for every
+ * eyebrow heading, so they cannot drift apart. Line height and colour stay
+ * with the caller.
+ */
+@utility eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/*
  * Form controls (Input, Textarea, the Select trigger) draw their border as
  * an inset box shadow, so focus and error can thicken it without moving
  * the text. `focus-visible:field-focus`: the border in the accent with a

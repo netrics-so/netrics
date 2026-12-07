@@ -11,9 +11,10 @@ import {
 } from "@netrics/domain";
 
 import { apiErrorMessage, setMyLocale } from "@/lib/api";
-import { changePassword, signOut } from "@/lib/auth";
+import { changePassword } from "@/lib/auth";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { useSignOut } from "@/lib/use-sign-out";
 
 /**
  * The user's language (ADR 0016). Saving re-renders the server components,
@@ -145,24 +146,23 @@ export function ChangePasswordForm() {
 
 export function SignOutButton() {
   const t = useT("account");
-  const router = useRouter();
-  const [pending, setPending] = useState(false);
-
-  async function onClick() {
-    setPending(true);
-    await signOut();
-    router.push("/login");
-    router.refresh();
-  }
+  const { pending, failed, signOut } = useSignOut();
 
   return (
-    <button
-      type="button"
-      className="danger"
-      disabled={pending}
-      onClick={onClick}
-    >
-      {pending ? t("signingOut") : t("signOut")}
-    </button>
+    <>
+      <button
+        type="button"
+        className="danger"
+        disabled={pending}
+        onClick={() => void signOut()}
+      >
+        {pending ? t("signingOut") : t("signOut")}
+      </button>
+      {failed ? (
+        <div role="alert" className="error">
+          {t("signOutFailed")}
+        </div>
+      ) : null}
+    </>
   );
 }

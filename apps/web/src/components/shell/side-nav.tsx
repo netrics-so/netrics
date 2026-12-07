@@ -17,6 +17,8 @@ import { cn } from "@netrics/ui/lib/cn";
 import type { AreaKey, NavArea, NavItem, NavKey } from "@/lib/app-nav";
 import { useT } from "@/lib/i18n/client";
 
+import { AttentionDot } from "./attention-dot";
+
 /*
  * The left menu of one area (spec "Left menu"): its items in groups with
  * small uppercase headings, then the workspace slot at the bottom above a
@@ -97,7 +99,7 @@ export function SideNav({
                   <p
                     id={heading}
                     className={cn(
-                      "mx-3 mt-3.5 mb-1.5 text-[11px] font-semibold tracking-[0.06em] whitespace-nowrap text-ink-muted uppercase",
+                      "eyebrow mx-3 mt-3.5 mb-1.5 whitespace-nowrap text-ink-muted",
                       "transition-opacity duration-fast ease-standard",
                       minimized && "opacity-0",
                     )}
@@ -212,10 +214,7 @@ function MenuItem({
         </span>
       ) : null}
       {badge && minimized ? (
-        <span
-          aria-hidden="true"
-          className="absolute top-2 left-[27px] size-[7px] rounded-full bg-bad ring-2 ring-background"
-        />
+        <AttentionDot ring="background" className="top-2 left-6.75" />
       ) : null}
     </Link>
   );

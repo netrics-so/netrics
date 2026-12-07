@@ -17,6 +17,11 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@netrics/ui/components/popover";
+import {
+  PopoverGroup,
+  PopoverItem,
+  PopoverSeparator,
+} from "@netrics/ui/components/popover-list";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import { useRef, useState } from "react";
 
@@ -29,8 +34,8 @@ import { SourceForm } from "./form-examples";
  * The layers of the gallery, working as on a page (mockup "Layers"): the
  * create and edit flyouts with the source form, the delete confirmation
  * opened from the edit flyout's footer, the discard question of a flyout
- * with unsaved changes, a row's action menu, a popover and a modal with
- * long text. The modals are rendered beside the flyouts, not inside them,
+ * with unsaved changes, a row's action menu, a popover (with rows, as the
+ * shell's menus have them) and a modal with long text. The modals are rendered beside the flyouts, not inside them,
  * as useConfirmation's dialog is on real pages: the layer stack still
  * closes the top one first.
  */
@@ -108,6 +113,13 @@ export function LayersExamples() {
           <PopoverContent align="start" aria-label={t("popoverTitle")}>
             <h3 className="m-0 text-sm font-semibold">{t("popoverTitle")}</h3>
             <p className="m-0 text-ink-muted">{t("popoverText")}</p>
+            <PopoverSeparator className="mx-0 my-0" />
+            {/* Rows of a popover (the shell's switcher, account menu,
+                bell). */}
+            <PopoverGroup className="-mx-2.5 -mb-2">
+              <PopoverItem icon="refresh">{t("sync")}</PopoverItem>
+              <PopoverItem icon="dashboard">{t("dashboards")}</PopoverItem>
+            </PopoverGroup>
           </PopoverContent>
         </Popover>
         <DropdownMenu>

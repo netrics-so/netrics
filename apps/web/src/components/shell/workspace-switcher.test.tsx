@@ -1,0 +1,199 @@
+// @vitest-environment jsdom
+import { act, useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { renderI18n, mountI18n } from "@/lib/i18n/test-render";
+
+import {
+  WorkspaceSwitcher,
+  type WorkspaceSwitcherProps,
+} from "./workspace-switcher";
+
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: () => {}, refresh, replace: () => {} }),
+}));
+
+const setActiveProject = vi.fn();
+vi.mock("@/lib/api", async (original) => ({
+  ...(await original<typeof import("@/lib/api")>()),
+  setActiveProject: (...args: unknown[]) => setActiveProject(...args),
+}));
+
+const { ApiError } = await import("@/lib/api");
+
+const W = "w1";
+const props: WorkspaceSwitcherProps = {
+  workspaces: [
+    { id: W, name: "Acme Studio" },
+    { id: "w2", name: "beta lab" },
+  ],
+  currentId: W,
+  projects: [{ id: "p1", name: "Marketing" }],
+  activeProjectId: null,
+  minimized: false,
+};
+
+let unmount: (() => Promise<void>) | null = null;
+beforeEach(() => {
+  refresh.mockReset();
+  setActiveProject.mockReset();
+});
+afterEach(async () => {
+  await unmount?.();
+  unmount = null;
+  document.body.innerHTML = "";
+});
+
+const trigger = () =>
+  document.querySelector<HTMLElement>('[data-testid="workspace-switcher"]')!;
+const popover = () =>
+  document.querySelector<HTMLElement>(
+    '[data-testid="workspace-switcher-popover"]',
+  );
+const row = (name: string) =>
+  Array.from(
+    document.querySelectorAll<HTMLElement>('[data-slot="popover-item"]'),
+  ).find(
+    // A workspace row starts with its initial.
+    (element) =>
+      element.textContent === name ||
+      element.textContent === name[0]!.toUpperCase() + name,
+  )!;
+
+async function settle(ms = 20) {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  });
+}
+
+async function open(overrides: Partial<WorkspaceSwitcherProps> = {}) {
+  ({ unmount } = await mountI18n(
+    <WorkspaceSwitcher {...props} {...overrides} />,
+  ));
+  await act(async () => trigger().click());
+  await settle();
+}
+
+describe("WorkspaceSwitcher", () => {
+  it("shows the workspace, its initial and the active project", () => {
+    const html = renderI18n(
+      <WorkspaceSwitcher {...props} activeProjectId="p1" />,
+    );
+    expect(html).toContain(
+      ">Acme Studio, Marketing: switch workspace or project</span>",
+    );
+    expect(html).toMatch(/data-testid="workspace-switcher-initial"[^>]*>A</);
+    const none = renderI18n(<WorkspaceSwitcher {...props} projects={[]} />);
+    expect(none).toContain(">Acme Studio, Workspace: switch");
+  });
+
+  it("lists the workspaces and projects, the current ones marked", async () => {
+    await open();
+    expect(popover()!.getAttribute("aria-label")).toBe(
+      "Workspaces and projects",
+    );
+    expect(row("Acme Studio").getAttribute("aria-current")).toBe("true");
+    expect(row("Acme Studio").getAttribute("href")).toBe("/workspaces/w1");
+    expect(row("beta lab").hasAttribute("aria-current")).toBe(false);
+    expect(row("New workspace").getAttribute("href")).toBe("/?new=1");
+    expect(row("All projects").getAttribute("aria-current")).toBe("true");
+    expect(row("Marketing").tagName).toBe("BUTTON");
+    expect(row("Manage projects").getAttribute("href")).toBe(
+      "/workspaces/w1/settings/projects",
+    );
+  });
+
+  it("without projects, offers only the way to them", async () => {
+    await open({ projects: [] });
+    expect(row("All projects")).toBeUndefined();
+    expect(row("Manage projects")).toBeDefined();
+  });
+
+  it("chooses a project, refreshes and closes", async () => {
+    setActiveProject.mockResolvedValue({});
+    await open();
+    await act(async () => row("Marketing").click());
+    await settle();
+    expect(setActiveProject).toHaveBeenCalledWith(W, "p1");
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(trigger().textContent).toContain("Marketing: switch");
+    expect(trigger().getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("stays open and says why when the project was archived", async () => {
+    setActiveProject.mockRejectedValue(new ApiError(409, "project_archived"));
+    await open();
+    await act(async () => row("Marketing").click());
+    await settle();
+    expect(popover()!.querySelector('[role="alert"]')!.textContent).toBe(
+      "This project has been archived and can’t be chosen.",
+    );
+    expect(row("All projects").getAttribute("aria-current")).toBe("true");
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("says so when the switch failed otherwise", async () => {
+    setActiveProject.mockRejectedValue(new Error("offline"));
+    await open({ activeProjectId: "p1" });
+    await act(async () => row("All projects").click());
+    await settle();
+    expect(popover()!.querySelector('[role="alert"]')!.textContent).toBe(
+      "Could not switch the project. Try again.",
+    );
+    expect(row("Marketing").getAttribute("aria-current")).toBe("true");
+  });
+
+  it("keeps the reason when the only project was archived meanwhile", async () => {
+    // The refresh after the refusal brings no project back to list.
+    let setProjects: (
+      next: WorkspaceSwitcherProps["projects"],
+    ) => void = () => {};
+    function Refreshed() {
+      const [projects, set] = useState(props.projects);
+      setProjects = set;
+      return <WorkspaceSwitcher {...props} projects={projects} />;
+    }
+    refresh.mockImplementation(() => setProjects([]));
+    setActiveProject.mockRejectedValue(new ApiError(409, "project_archived"));
+    ({ unmount } = await mountI18n(<Refreshed />));
+    await act(async () => trigger().click());
+    await settle();
+    await act(async () => row("Marketing").click());
+    await settle();
+    expect(row("All projects")).toBeUndefined();
+    expect(popover()!.querySelector('[role="alert"]')!.textContent).toBe(
+      "This project has been archived and can’t be chosen.",
+    );
+  });
+
+  it("a refusal that arrives after closing is shown once, on the next open", async () => {
+    let refuse: (reason: unknown) => void = () => {};
+    setActiveProject.mockReturnValue(
+      new Promise((_, reject) => (refuse = reject)),
+    );
+    await open();
+    await act(async () => row("Marketing").click());
+    await settle();
+    expect(row("Marketing").getAttribute("aria-busy")).toBe("true");
+    // Closed while it runs; then it is refused.
+    await act(async () => trigger().click());
+    await settle(50);
+    expect(popover()).toBeNull();
+    await act(async () => refuse(new Error("offline")));
+    await settle();
+    expect(popover()).toBeNull();
+    // Next open: the reason, once.
+    await act(async () => trigger().click());
+    await settle();
+    expect(popover()!.querySelector('[role="alert"]')!.textContent).toBe(
+      "Could not switch the project. Try again.",
+    );
+    expect(row("All projects").getAttribute("aria-current")).toBe("true");
+    await act(async () => trigger().click());
+    await settle(50);
+    await act(async () => trigger().click());
+    await settle();
+    expect(popover()!.querySelector('[role="alert"]')).toBeNull();
+  });
+});

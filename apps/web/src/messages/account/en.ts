@@ -15,6 +15,7 @@ export const accountEn = {
     session: "Session",
     signOut: "Sign out",
     signingOut: "Signing out…",
+    signOutFailed: "Could not sign out. Try again.",
     language: {
       title: "Language",
       label: "Language",

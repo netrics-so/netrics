@@ -18,6 +18,7 @@ export const accountDe: Catalog<typeof accountEn> = {
     session: "Sitzung",
     signOut: "Abmelden",
     signingOut: "Wird abgemeldet…",
+    signOutFailed: "Abmelden hat nicht geklappt. Versuch es noch einmal.",
     language: {
       title: "Sprache",
       label: "Sprache",

@@ -1,14 +1,19 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { SemanticModelDefinition } from "@netrics/domain";
 import { salesEu } from "./fixtures/journey.ts";
 import { createModel } from "./support/api.ts";
 import { fill, projectLabels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+import {
+  chooseProject,
+  openWorkspaceSwitcher,
+  workspaceSwitcher,
+} from "./support/switcher.ts";
 
 /**
  * Projects are managed from an obvious place, and moving an item into one
- * says so (#640): Settings and the menu's project switcher lead to the
+ * says so (#640): Settings and the menu's workspace switcher lead to the
  * projects page; the Dashboards page counts archived projects and says
  * what they hide; the project select of a data item shows "Saved to …".
  */
@@ -89,11 +94,12 @@ test("projects are easy to find and assignments confirm", async ({
   await expect(rename).toBeVisible();
 
   // 2. The menu's switcher links back to it.
+  const popover = await openWorkspaceSwitcher(page);
   await expect(
-    page
-      .getByTestId("project-switcher")
-      .getByRole("link", { name: t.shell.manageProjects }),
+    popover.getByRole("link", { name: t.shell.manageProjects }),
   ).toHaveAttribute("href", `/workspaces/${workspaceId}/settings/projects`);
+  await page.keyboard.press("Escape");
+  await expect(popover).toHaveCount(0);
 
   // 3. Assigning the model to the project says where it was saved.
   await page.goto(`/workspaces/${workspaceId}/data?model=${modelId}`);
@@ -123,11 +129,9 @@ test("projects are easy to find and assignments confirm", async ({
   await page.goto(`/workspaces/${workspaceId}/settings/projects`);
   // Archive the active project: the confirmation stays while the page
   // refreshes onto "All projects".
-  const switcher = page
-    .getByTestId("project-switcher")
-    .getByLabel(t.shell.projectSwitcher, exact);
-  await switcher.selectOption({ label: "Marketing" });
-  await expect(switcher).toHaveValue(projectId);
+  const switcher = workspaceSwitcher(page);
+  await chooseProject(page, "Marketing");
+  await expect.poll(() => activeProject(page, workspaceId)).toBe(projectId);
   await page
     .getByRole("button", {
       name: fill(t.page.archiveNamed, { name: "Marketing" }),
@@ -138,8 +142,10 @@ test("projects are easy to find and assignments confirm", async ({
       hasText: fill(t.page.archivedDone, { name: "Marketing" }),
     }),
   ).toBeVisible();
-  // The switcher goes (no project left to pick), the note stays.
-  await expect(switcher).toHaveCount(0);
+  // The switcher has no project left to list (it names the workspace
+  // kind), the note stays.
+  await expect(switcher).toContainText(t.shell.workspaceKind);
+  await expect(switcher).not.toContainText("Marketing");
   await expect(
     page.getByRole("status").filter({
       hasText: fill(t.page.archivedDone, { name: "Marketing" }),
@@ -165,3 +171,15 @@ test("projects are easy to find and assignments confirm", async ({
     new RegExp(`/workspaces/${workspaceId}/settings/projects$`),
   );
 });
+
+/** The active project stored with the membership; null is All projects. */
+async function activeProject(
+  page: Page,
+  workspaceId: string,
+): Promise<string | null> {
+  const response = await page.request.get("/v1/workspaces");
+  const body = (await response.json()) as {
+    workspaces: { id: string; activeProjectId: string | null }[];
+  };
+  return body.workspaces.find((w) => w.id === workspaceId)!.activeProjectId;
+}
