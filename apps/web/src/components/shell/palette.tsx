@@ -12,20 +12,13 @@ import {
   type RefObject,
 } from "react";
 
-import { Button } from "@netrics/ui/components/button";
-import { Input } from "@netrics/ui/components/input";
-import { Modal } from "@netrics/ui/components/modal";
-import { layers } from "@netrics/ui/lib/layer-stack";
+import { SHORTCUT_MARKS } from "@/lib/shortcut-marks";
 
-import { useT } from "@/lib/i18n/client";
-
-import { isTyping, nativeModalOpen } from "./use-menu-state";
+import { nativeModalOpen } from "./use-menu-state";
 
 /*
  * The command palette's open state (spec "Command palette"): the search
- * pill and Cmd/Ctrl+K open it. Until the palette exists (plan Task 11)
- * PalettePlaceholder shows what is coming; Task 11 keeps PaletteProvider,
- * usePalette and the shortcut, and swaps the placeholder for the palette.
+ * pill and Cmd/Ctrl+K open it; the palette itself is command-palette.tsx.
  */
 
 export interface PaletteState {
@@ -62,13 +55,16 @@ export function isPaletteShortcut(event: KeyboardEvent): boolean {
 }
 
 /**
- * Holds the palette's state and listens for Cmd/Ctrl+K: from anywhere on
- * the page, whatever the search pill shows (a notification too), but not
- * in a field (it is "insert link" in an editor), not while another layer
- * (flyout, modal, menu, drawer) or a native modal dialog is open; those
- * keep their keys, as with Cmd/Ctrl+B. While the palette is open the key
- * does nothing but is still taken, so the browser's own Cmd/Ctrl+K (its
- * search bar) does not jump in.
+ * Holds the palette's state and listens for Cmd/Ctrl+K, which opens and
+ * closes it from anywhere on the page, whatever the search pill shows (a
+ * notification too): also in a field, and above an open flyout, modal,
+ * menu or the phone drawer (Review Focus 3), where Escape then closes
+ * the palette alone and the focus goes back where it was. The listener
+ * is in the capture phase: layers keep their keys from the page
+ * (contain-events) and would otherwise never let it hear the key. Not
+ * behind a native modal dialog (`<dialog>.showModal()`), whose top layer
+ * the palette cannot get above. The key is always taken when it acts, so
+ * the browser's own Cmd/Ctrl+K (its search bar) does not jump in.
  */
 export function PaletteProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -81,18 +77,26 @@ export function PaletteProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.defaultPrevented || !isPaletteShortcut(event)) return;
+      if (!isPaletteShortcut(event)) return;
       if (openRef.current) {
         event.preventDefault();
+        if (!event.repeat) setOpen(false);
         return;
       }
-      if (event.repeat || isTyping(event.target)) return;
-      if (layers.size > 0 || nativeModalOpen()) return;
+      if (event.repeat || nativeModalOpen()) return;
       event.preventDefault();
       setOpen(true);
     }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    // Marks the page while the key is heard (SHORTCUT_MARKS): the listener
+    // comes after hydration, in this effect, and a key pressed before it
+    // does nothing (e2e waits for the mark after loading a page).
+    const root = document.documentElement;
+    root.dataset[SHORTCUT_MARKS.palette] = "on";
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      delete root.dataset[SHORTCUT_MARKS.palette];
+    };
   }, []);
 
   const value = useMemo(
@@ -101,41 +105,5 @@ export function PaletteProvider({ children }: { children: ReactNode }) {
   );
   return (
     <PaletteContext.Provider value={value}>{children}</PaletteContext.Provider>
-  );
-}
-
-/**
- * Stands in for the palette until Task 11: a modal with the search field
- * and a line saying it is coming. Escape, the backdrop and Close close it;
- * the focus goes back to where it was (the pill's magnifier, say).
- */
-export function PalettePlaceholder() {
-  const t = useT("shell.palette");
-  const { open, setOpen } = usePalette();
-  const input = useRef<HTMLInputElement>(null);
-  return (
-    <Modal
-      open={open}
-      onOpenChange={setOpen}
-      title={t("title")}
-      icon="search"
-      initialFocus={input}
-      footer={
-        <Button variant="secondary" onClick={() => setOpen(false)}>
-          {t("close")}
-        </Button>
-      }
-    >
-      <div data-testid="palette-placeholder" className="flex flex-col gap-3">
-        <Input
-          ref={input}
-          type="search"
-          aria-label={t("title")}
-          placeholder={t("placeholder")}
-          autoComplete="off"
-        />
-        <p className="m-0 text-ink-muted">{t("coming")}</p>
-      </div>
-    </Modal>
   );
 }

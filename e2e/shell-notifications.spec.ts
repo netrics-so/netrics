@@ -8,6 +8,7 @@ import { NOTICE_MS } from "../apps/web/src/lib/notify/notice-queue.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
+import { shortcutReady } from "./support/shortcuts.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 
 /**
@@ -270,7 +271,7 @@ test("Cmd/Ctrl+K and the magnifier open search while a notice shows", async ({
     page,
     testInfo.project.name as Locale,
   );
-  const palette = page.getByTestId("palette-placeholder");
+  const palette = page.getByTestId("command-palette");
   // At rest, a press on the pill opens it.
   await pill.click();
   await expect(palette).toBeVisible();
@@ -280,9 +281,10 @@ test("Cmd/Ctrl+K and the magnifier open search while a notice shows", async ({
   // A sync in progress (it finishes after 8 s; it shows either way).
   await trigger("sync").click();
   await expectShowing(pill, t.syncingTitle, "progress");
+  await shortcutReady(page, "palette");
   await page.keyboard.press("ControlOrMeta+k");
   await expect(palette).toBeVisible();
-  await expect(palette.getByRole("searchbox")).toBeFocused();
+  await expect(palette.getByRole("combobox")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(palette).toHaveCount(0);
   await expect(pill).toHaveAttribute("data-state", "notice");
@@ -454,7 +456,8 @@ test.describe("in the real top bar", () => {
     // Search still opens, by key and by the magnifier. The focus rests in
     // the pill, which holds the notice meanwhile (as hover does).
     await page.getByTestId("search-open").focus();
-    const palette = page.getByTestId("palette-placeholder");
+    const palette = page.getByTestId("command-palette");
+    await shortcutReady(page, "palette");
     await page.keyboard.press("ControlOrMeta+k");
     await expect(palette).toBeVisible();
     await page.keyboard.press("Escape");

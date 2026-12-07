@@ -23,6 +23,25 @@ import { useLocale, useT } from "@/lib/i18n/client";
 
 const AUTO = "auto";
 
+/**
+ * Stores the user's language (null: Auto) and re-renders the server
+ * components in it (`refresh`). Null when it worked, else the error to
+ * show, in `uiLocale` (the account menu, the command palette).
+ */
+export async function saveLanguage(
+  next: Locale | null,
+  refresh: () => void,
+  uiLocale: Locale,
+): Promise<string | null> {
+  try {
+    await setMyLocale(next);
+    refresh();
+    return null;
+  } catch (cause) {
+    return apiErrorMessage(cause, uiLocale);
+  }
+}
+
 export function LanguageSetting({
   language,
 }: {
@@ -45,15 +64,16 @@ export function LanguageSetting({
     setValue(next);
     setPending(true);
     setError(null);
-    try {
-      await setMyLocale(isLocale(next) ? next : null);
-      router.refresh();
-    } catch (cause) {
+    const failure = await saveLanguage(
+      isLocale(next) ? next : null,
+      () => router.refresh(),
+      locale,
+    );
+    if (failure !== null) {
       setValue(previous);
-      setError(apiErrorMessage(cause, locale));
-    } finally {
-      setPending(false);
+      setError(failure);
     }
+    setPending(false);
   }
 
   return (

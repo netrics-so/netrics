@@ -279,6 +279,12 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       longTitle:
         "Umsatzübersicht, App-Store-Portfolio, Search-Console-Klicks, Stripe Produktion, Railway-Apps, Hetzner-Server und zwölf weitere Dashboards wurden samt allen Folien in das neue Projekt Marketing kopiert",
       updatedTitle: "Über ihr Handle aktualisiert",
+      ran: "Ausgeführt: {label}",
+      sampleDashboardA: "Umsatzübersicht",
+      sampleDashboardB: "App-Store-Portfolio",
+      sampleDashboardC: "Search-Console-Klicks",
+      sampleSourceA: "Stripe Produktion",
+      sampleSourceB: "Apple Ads",
     },
     look: {
       label: "Aussehen",

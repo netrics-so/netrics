@@ -41,9 +41,14 @@ function shownTheme(): ThemePreference {
   return parseTheme(document.documentElement.dataset.theme);
 }
 
+/** The theme the page shows, kept up to date (the palette offers the others). */
+export function useShownTheme(): ThemePreference {
+  return useSyncExternalStore(subscribe, shownTheme, () => "system");
+}
+
 export function ThemeSetting() {
   const t = useT("shell.account");
-  const theme = useSyncExternalStore(subscribe, shownTheme, () => "system");
+  const theme = useShownTheme();
   return (
     <SegmentedControl
       label={t("appearance")}

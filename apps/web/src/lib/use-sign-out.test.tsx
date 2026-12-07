@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { registerLeaveCheck } from "./leave-check";
 import { useSignOut, type SignOut } from "./use-sign-out";
 
 (
@@ -59,5 +60,31 @@ describe("useSignOut", () => {
     await act(() => state.signOut());
     expect(state.failed).toBe(false);
     expect(push).toHaveBeenCalledWith("/login");
+  });
+
+  it("asks a page with unsaved changes first, and stays when told to", async () => {
+    signOut.mockResolvedValue({ data: { success: true }, error: null });
+    let answer = false;
+    const asked = vi.fn(async () => answer);
+    const unregister = registerLeaveCheck(asked);
+    try {
+      let outcome: string | undefined;
+      await act(async () => {
+        outcome = await state.signOut();
+      });
+      expect(asked).toHaveBeenCalledTimes(1);
+      expect(outcome).toBe("stayed");
+      expect(signOut).not.toHaveBeenCalled();
+      expect(push).not.toHaveBeenCalled();
+      expect(state.pending).toBe(false);
+      answer = true;
+      await act(async () => {
+        outcome = await state.signOut();
+      });
+      expect(outcome).toBe("signed-out");
+      expect(push).toHaveBeenCalledWith("/login");
+    } finally {
+      unregister();
+    }
   });
 });

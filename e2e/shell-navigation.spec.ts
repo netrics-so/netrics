@@ -11,6 +11,7 @@ import { salesEu } from "./fixtures/journey.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+import { shortcutReady } from "./support/shortcuts.ts";
 import { becomeViewer } from "./support/viewer.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 
@@ -168,6 +169,7 @@ test("the menu toggles by the logo, the edge and Cmd/Ctrl+B, and a reload keeps 
   await expect(menu(page)).toHaveAttribute("data-menu", "minimized");
   await page.reload();
   await expect(menu(page)).toHaveAttribute("data-menu", "minimized");
+  await shortcutReady(page, "menu");
   await page.keyboard.press("ControlOrMeta+b");
   await expect(menu(page)).toHaveAttribute("data-menu", "full");
   await expect.poll(() => menuCookie(page)).toBe("full");
@@ -181,6 +183,7 @@ test("a focused menu item keeps the focus when Cmd/Ctrl+B toggles the menu", asy
     testInfo.project.name as Locale,
   );
   await page.goto(`/workspaces/${workspaceId}`);
+  await shortcutReady(page, "menu");
   const goals = page.getByTestId("nav-goals");
   // By keyboard, as someone using the shortcut would.
   await page.getByTestId("nav-themes").focus();
@@ -227,6 +230,8 @@ test("Cmd/Ctrl+B does nothing behind a native modal dialog", async ({
   expect(
     await page.evaluate(() => document.querySelector("dialog:modal") !== null),
   ).toBe(true);
+  // The shortcut listens (else this would pass for the wrong reason).
+  await shortcutReady(page, "menu");
   await page.keyboard.press("ControlOrMeta+b");
   await page.waitForTimeout(300);
   await expect(menu(page)).toHaveAttribute("data-menu", "full");
@@ -261,6 +266,8 @@ test("Cmd/Ctrl+B typed in a field does not toggle the menu", async ({
     testInfo.project.name as Locale,
   );
   await page.goto(`/workspaces/${workspaceId}/settings`);
+  // The shortcut listens (else this would pass for the wrong reason).
+  await shortcutReady(page, "menu");
   const field = page.getByRole("main").getByRole("textbox").first();
   await field.click();
   await page.keyboard.press("ControlOrMeta+b");

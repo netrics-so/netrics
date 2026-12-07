@@ -56,6 +56,9 @@ export default async function WorkspaceLayout({
         viewDevices: can(membership.role, "devices:view"),
         createConnections: can(membership.role, "connections:create"),
         editData: can(membership.role, "data:edit"),
+        createDashboards: can(membership.role, "dashboards:create"),
+        manageDevices: can(membership.role, "devices:manage"),
+        addMembers: can(membership.role, "members:add"),
       }}
       failing={failingSources(connections)}
       projects={projectChoices(projects, null).map(({ id, name }) => ({

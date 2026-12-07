@@ -719,6 +719,8 @@ export const workspaceEn = {
     actions: {
       syncQueued: "Sync queued — it will run on the next worker pass.",
       syncNow: "Sync now",
+      /** The same in the command palette, while the connection's page is open. */
+      paletteSyncNow: "Sync {name} now",
       disconnect: "Disconnect",
       deleteConnection: "Delete connection",
       confirmDisconnect: "Disconnect “{name}”?",

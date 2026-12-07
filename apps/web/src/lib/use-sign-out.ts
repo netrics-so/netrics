@@ -4,18 +4,24 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { signOut } from "./auth";
+import { confirmLeave } from "./leave-check";
+
+/** How signing out ended: done, failed, or not done because the page asked and the user stayed. */
+export type SignOutOutcome = "signed-out" | "failed" | "stayed";
 
 export interface SignOut {
   /** Signing out is running: the control says so and waits. */
   pending: boolean;
   /** The last attempt failed (network, server): the control says so. */
   failed: boolean;
-  signOut(): Promise<void>;
+  /** Signs out (asking first on a page with unsaved changes); how it ended. */
+  signOut(): Promise<SignOutOutcome>;
 }
 
 /**
  * Signs out and goes to the sign-in page (the account menu, the Account
- * page). A failed attempt (the request or the answer) ends the pending
+ * page, the command palette). A page with unsaved changes asks first
+ * (lib/leave-check), as for a link; "Stay" signs nothing out. A failed attempt (the request or the answer) ends the pending
  * state and sets `failed`, so the control can say so and be tried again.
  */
 export function useSignOut(): SignOut {
@@ -26,6 +32,7 @@ export function useSignOut(): SignOut {
     pending,
     failed,
     async signOut() {
+      if (!(await confirmLeave())) return "stayed";
       setPending(true);
       setFailed(false);
       try {
@@ -34,10 +41,11 @@ export function useSignOut(): SignOut {
       } catch {
         setPending(false);
         setFailed(true);
-        return;
+        return "failed";
       }
       router.push("/login");
       router.refresh();
+      return "signed-out";
     },
   };
 }

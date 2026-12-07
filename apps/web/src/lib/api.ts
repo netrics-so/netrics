@@ -1568,6 +1568,48 @@ export function fetchGoals(workspaceId: string): Promise<GoalListResponse> {
   );
 }
 
+/*
+ * The other lists the command palette searches (spec "Command palette":
+ * the list endpoints the app already has, fetched from the browser when
+ * the palette first opens): every project's, archived dashboards aside.
+ */
+
+export function fetchDashboards(
+  workspaceId: string,
+): Promise<DashboardListResponse> {
+  return browserSend(
+    dashboardListResponseSchema,
+    "GET",
+    `/v1/workspaces/${workspaceId}/dashboards`,
+  );
+}
+
+export function fetchConnections(
+  workspaceId: string,
+): Promise<ConnectionListResponse> {
+  return browserSend(
+    connectionListResponseSchema,
+    "GET",
+    `/v1/workspaces/${workspaceId}/connections`,
+  );
+}
+
+export function fetchDevices(workspaceId: string): Promise<DeviceListResponse> {
+  return browserSend(
+    deviceListResponseSchema,
+    "GET",
+    `/v1/workspaces/${workspaceId}/devices`,
+  );
+}
+
+export function fetchMembers(workspaceId: string): Promise<MemberListResponse> {
+  return browserSend(
+    memberListResponseSchema,
+    "GET",
+    `/v1/workspaces/${workspaceId}/members`,
+  );
+}
+
 export function createGoal(
   workspaceId: string,
   body: CreateGoalRequest,

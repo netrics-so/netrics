@@ -15,6 +15,16 @@ export interface NavPermissions {
   /** "Add source" only for roles that may create connections. */
   createConnections: boolean;
   editData?: boolean;
+  /*
+   * The palette's actions (spec "Command palette": an action the member
+   * may not perform is not listed); missing is false.
+   */
+  /** "Create dashboard" (dashboards:create). */
+  createDashboards?: boolean;
+  /** "Pair a screen" (devices:manage: approving a TV's code). */
+  manageDevices?: boolean;
+  /** "Invite a teammate" (members:add). */
+  addMembers?: boolean;
 }
 
 export function workspacePath(workspaceId: string, area = ""): string {

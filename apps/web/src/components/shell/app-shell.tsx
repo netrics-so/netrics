@@ -13,19 +13,21 @@ import {
   type FailingSource,
   type NavPermissions,
 } from "@/lib/app-nav";
+import { CommandRegistryProvider } from "@/lib/commands/registry";
 import { useT } from "@/lib/i18n/client";
+import { NotifyProvider } from "@/lib/notify/notify-provider";
 import type { MenuPreference } from "@/lib/preferences";
 
 import { AccountMenu } from "./account-menu";
-import { NotifyProvider } from "@/lib/notify/notify-provider";
 
 import { AreaSwitcher } from "./area-switcher";
 import { Bell } from "./bell";
 import { BottomNotice } from "./bottom-notice";
+import { ShellPalette } from "./command-palette";
 import { MenuEdgeToggle } from "./menu-edge-toggle";
 import { MobileDrawer } from "./mobile-drawer";
 import { NoticeAnnouncer } from "./notice-parts";
-import { PalettePlaceholder, PaletteProvider } from "./palette";
+import { PaletteProvider } from "./palette";
 import { SearchPill } from "./search-pill";
 import { SideNav, type MenuPlacement } from "./side-nav";
 import { TopBar } from "./top-bar";
@@ -66,10 +68,11 @@ const MENU_ID = "shell-menu";
  * (one instance per placement: the rail and the phone drawer each have
  * their own).
  *
- * The shell holds the notifications (useNotify, lib/notify) and the
- * palette's state for everything inside it: notices show in the search
- * pill, below 900 px in the bar at the bottom, and are read out by one
- * announcer. Without the shell (variant "none") useNotify does nothing.
+ * The shell holds the notifications (useNotify, lib/notify), the command
+ * palette and its registry for everything inside it: notices show in the
+ * search pill, below 900 px in the bar at the bottom, and are read out by
+ * one announcer; pages add palette commands with useRegisterCommands.
+ * Without the shell (variant "none") both do nothing.
  */
 export function AppShell({
   workspaceId,
@@ -126,69 +129,84 @@ export function AppShell({
 
   return (
     <NotifyProvider>
-      <PaletteProvider>
-        <div
-          data-testid="shell"
-          data-menu={minimized ? "minimized" : "full"}
-          className={cn(
-            "grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-hidden bg-background font-sans text-sm text-ink antialiased",
-            // The menu's width, read by the top bar's first column, the body's
-            // first column and the edge toggle, which all move together.
-            minimized ? "[--menu-width:68px]" : "[--menu-width:232px]",
-          )}
-        >
-          <TopBar
-            minimized={minimized}
-            onToggleMenu={variant === "full" ? toggle : undefined}
-            menuId={MENU_ID}
-            menuButton={
-              <MobileDrawer label={menuLabel} pathname={pathname}>
-                {(close) => menu("drawer", close)}
-              </MobileDrawer>
-            }
-            areaSwitcher={<AreaSwitcher areas={areas} active={area.key} />}
-            searchSlot={<SearchPill />}
-            bellSlot={<Bell failing={failing} workspaceId={workspaceId} />}
-            accountSlot={
-              <AccountMenu userName={userName} language={language} />
-            }
-          />
+      <CommandRegistryProvider>
+        <PaletteProvider>
           <div
+            data-testid="shell"
+            data-menu={minimized ? "minimized" : "full"}
             className={cn(
-              "relative grid min-h-0 grid-cols-[var(--menu-width)_minmax(0,1fr)]",
-              "transition-[grid-template-columns] duration-slow ease-standard",
-              "max-phone:grid-cols-[minmax(0,1fr)]",
+              "grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-hidden bg-background font-sans text-sm text-ink antialiased",
+              // The menu's width, read by the top bar's first column, the body's
+              // first column and the edge toggle, which all move together.
+              minimized ? "[--menu-width:68px]" : "[--menu-width:232px]",
             )}
           >
-            <aside
-              id={MENU_ID}
-              className="flex min-h-0 min-w-0 flex-col overflow-hidden px-3 pt-2 pb-4 max-phone:hidden"
-            >
-              {menu("rail")}
-            </aside>
-            <main
-              id="main"
-              data-testid="content"
+            <TopBar
+              minimized={minimized}
+              onToggleMenu={variant === "full" ? toggle : undefined}
+              menuId={MENU_ID}
+              menuButton={
+                <MobileDrawer label={menuLabel} pathname={pathname}>
+                  {(close) => menu("drawer", close)}
+                </MobileDrawer>
+              }
+              areaSwitcher={<AreaSwitcher areas={areas} active={area.key} />}
+              searchSlot={<SearchPill />}
+              bellSlot={<Bell failing={failing} workspaceId={workspaceId} />}
+              accountSlot={
+                <AccountMenu userName={userName} language={language} />
+              }
+            />
+            <div
               className={cn(
-                "min-w-0 overflow-auto overscroll-contain rounded-tl-frame bg-surface max-phone:rounded-t-frame",
-                variant === "full" && "px-8 py-7 max-phone:px-4 max-phone:py-5",
+                "relative grid min-h-0 grid-cols-[var(--menu-width)_minmax(0,1fr)]",
+                "transition-[grid-template-columns] duration-slow ease-standard",
+                "max-phone:grid-cols-[minmax(0,1fr)]",
               )}
             >
-              {children}
-            </main>
-            {variant === "full" ? (
-              <MenuEdgeToggle
-                minimized={minimized}
-                onToggle={toggle}
-                controls={MENU_ID}
-              />
-            ) : null}
+              <aside
+                id={MENU_ID}
+                className="flex min-h-0 min-w-0 flex-col overflow-hidden px-3 pt-2 pb-4 max-phone:hidden"
+              >
+                {menu("rail")}
+              </aside>
+              <main
+                id="main"
+                data-testid="content"
+                className={cn(
+                  "min-w-0 overflow-auto overscroll-contain rounded-tl-frame bg-surface max-phone:rounded-t-frame",
+                  variant === "full" &&
+                    "px-8 py-7 max-phone:px-4 max-phone:py-5",
+                )}
+              >
+                {children}
+              </main>
+              {variant === "full" ? (
+                <MenuEdgeToggle
+                  minimized={minimized}
+                  onToggle={toggle}
+                  controls={MENU_ID}
+                />
+              ) : null}
+            </div>
+            <BottomNotice />
+            <NoticeAnnouncer />
+            <ShellPalette
+              key={workspaceId}
+              workspaceId={workspaceId}
+              workspaces={workspaces}
+              projects={projects}
+              activeProjectId={activeProjectId}
+              language={language}
+              permissions={permissions}
+              menu={
+                variant === "full" ? (minimized ? "minimized" : "full") : null
+              }
+              toggleMenu={toggle}
+            />
           </div>
-          <BottomNotice />
-          <NoticeAnnouncer />
-          <PalettePlaceholder />
-        </div>
-      </PaletteProvider>
+        </PaletteProvider>
+      </CommandRegistryProvider>
     </NotifyProvider>
   );
 }
