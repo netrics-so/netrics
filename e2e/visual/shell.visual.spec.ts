@@ -1,8 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import postgres from "postgres";
 
 import { THEME_COOKIE } from "../../apps/web/src/lib/preferences.ts";
 import { ORIGIN } from "../support/origin.ts";
 import { startWorkspace } from "../support/session.ts";
+import { ownerUrl } from "../support/store-template.ts";
 import {
   expectNoA11yViolations,
   expectNoHorizontalOverflow,
@@ -15,7 +17,10 @@ import {
 /**
  * The shell's chrome (ADR 0033, spec "Testing") in every size, language
  * and theme, on a new workspace's Overview: menu full, menu minimized,
- * each area, and the drawer open on phones. The page inside the content
+ * each area, the drawer open on phones, and the three menus open: the
+ * workspace switcher (in the drawer on phones), the account menu and the
+ * bell. The workspace has a project and a source that needs attention, so
+ * the switcher lists projects and the bell has its dot and a row. The page inside the content
  * container is masked: it is checked when its stage rebuilds it. Axe on
  * each state, the content container left out for the same reason. Test
  * ids and CSS locators only (the container's Firefox crashes on role
@@ -37,11 +42,66 @@ async function snapShell(page: Page, name: string, v: Variant) {
   await expectNoA11yViolations(page, [CONTENT]);
 }
 
+/** One project and one failing source, the same in every run. */
+async function seedMenus(page: Page, workspaceId: string) {
+  const created = await page.request.post(
+    `/v1/workspaces/${workspaceId}/projects`,
+    { headers: { origin: ORIGIN }, data: { name: "Marketing" } },
+  );
+  expect(created.status(), await created.text()).toBe(200);
+  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+  try {
+    const [row] = await sql<{ id: string }[]>`
+      insert into connections
+        (workspace_id, connector_id, name, setup_pending, config,
+         credentials_encrypted)
+      values (${workspaceId}, 'railway', 'Railway apps', false,
+        ${sql.json({})}, ${Buffer.from("not-a-real-envelope")})
+      returning id`;
+    await sql`
+      insert into connection_state
+        (connection_id, workspace_id, next_due_at, auth_state)
+      values (${row!.id}, ${workspaceId}, now() + interval '10 years',
+        'auth_failed')`;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+/**
+ * Opens a menu's popover and snaps the popover itself (the content mask
+ * would paint over it where it overlaps the page), runs axe on the whole
+ * page with it open, closes it with Escape.
+ */
+async function snapMenu(
+  page: Page,
+  v: Variant,
+  name: string,
+  trigger: Locator,
+  popoverId: string,
+) {
+  await trigger.click();
+  const popover = page.getByTestId(popoverId);
+  await expect(popover).toBeVisible();
+  await expect(popover).not.toHaveAttribute("data-starting-style");
+  await expect
+    .poll(() => popover.evaluate((element) => getComputedStyle(element).scale))
+    .toMatch(/^(1|none)$/);
+  await rest(page, v);
+  await snap(page, name, v, popover);
+  await expectNoA11yViolations(page, [CONTENT]);
+  await page.keyboard.press("Escape");
+  await expect(popover).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await trigger.blur();
+}
+
 forEachVariant({}, (v) => {
   test(`shell ${v.id}`, async ({ page, context }) => {
     const phone = v.size.name === "phone";
     await useSize(page, v);
     const { workspaceId } = await startWorkspace(page, v.locale);
+    await seedMenus(page, workspaceId);
     await context.addCookies([
       { name: THEME_COOKIE, value: v.theme, url: ORIGIN },
     ]);
@@ -57,6 +117,31 @@ forEachVariant({}, (v) => {
 
     // Build, the menu full.
     await snapShell(page, "shell-full", v);
+
+    // The account menu and the bell, open (the switcher below).
+    await snapMenu(
+      page,
+      v,
+      "shell-account-open",
+      page.getByTestId("account-menu"),
+      "account-menu-popover",
+    );
+    await snapMenu(
+      page,
+      v,
+      "shell-bell-open",
+      page.getByTestId("bell"),
+      "bell-popover",
+    );
+    if (!phone) {
+      await snapMenu(
+        page,
+        v,
+        "shell-switcher-open",
+        page.getByTestId("workspace-switcher"),
+        "workspace-switcher-popover",
+      );
+    }
 
     // The menu minimized (beside the content from the phone breakpoint up).
     if (!phone) {
@@ -87,6 +172,14 @@ forEachVariant({}, (v) => {
       await rest(page, v);
       await snap(page, "shell-drawer", v, drawer);
       await expectNoA11yViolations(page, [CONTENT]);
+      // Its own workspace switcher, open above it.
+      await snapMenu(
+        page,
+        v,
+        "shell-switcher-open",
+        drawer.getByTestId("workspace-switcher"),
+        "workspace-switcher-popover",
+      );
       await page.keyboard.press("Escape");
       await expect(drawer).toHaveCount(0);
     }
