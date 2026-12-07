@@ -40,3 +40,12 @@ const PREFERENCE_MAX_AGE_S = 365 * 24 * 60 * 60;
 export function menuCookie(value: MenuPreference): string {
   return `${MENU_COOKIE}=${value}; Path=/; Max-Age=${PREFERENCE_MAX_AGE_S}; SameSite=Lax`;
 }
+
+/**
+ * The `document.cookie` assignment that stores the theme for this browser;
+ * the server renders `data-theme` from it (parseTheme), so the next first
+ * paint has it.
+ */
+export function themeCookie(value: ThemePreference): string {
+  return `${THEME_COOKIE}=${value}; Path=/; Max-Age=${PREFERENCE_MAX_AGE_S}; SameSite=Lax`;
+}

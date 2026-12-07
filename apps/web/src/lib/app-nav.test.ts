@@ -6,6 +6,7 @@ import { shellEn } from "../messages/shell/en";
 import {
   ONLINE_WINDOW_MS,
   activeNav,
+  failingSources,
   groupAreas,
   isScreenOnline,
   shellVariant,
@@ -34,6 +35,32 @@ describe("sourcesNeedingAttention", () => {
         of("pending", true),
       ]),
     ).toBe(4);
+  });
+});
+
+describe("failingSources", () => {
+  it("lists what sourcesNeedingAttention counts, with the reason", () => {
+    const of = (id: string, health: string, setupPending = false) =>
+      ({ id, name: `Source ${id}`, setupPending, state: { health } }) as never;
+    const connections = [
+      of("a", "ok"),
+      of("b", "auth_failed"),
+      of("c", "pending"),
+      of("d", "needs_reauthorization"),
+      of("e", "outage"),
+      of("f", "pending", true),
+      of("g", "auth_failed", true),
+    ];
+    const failing = failingSources(connections);
+    expect(failing).toEqual([
+      { id: "b", name: "Source b", health: "auth_failed" },
+      { id: "d", name: "Source d", health: "needs_reauthorization" },
+      { id: "e", name: "Source e", health: "outage" },
+      { id: "f", name: "Source f", health: "setup" },
+      { id: "g", name: "Source g", health: "setup" },
+    ]);
+    expect(failing).toHaveLength(sourcesNeedingAttention(connections));
+    expect(failingSources([of("a", "ok"), of("c", "pending")])).toEqual([]);
   });
 });
 

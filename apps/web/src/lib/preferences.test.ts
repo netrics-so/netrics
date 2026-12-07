@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { menuCookie, parseMenu, parseTheme } from "./preferences";
+import { menuCookie, parseMenu, parseTheme, themeCookie } from "./preferences";
 
 describe("parseTheme", () => {
   it.each([undefined, "", "purple", "DARK", " dark"])(
@@ -38,6 +38,21 @@ describe("menuCookie", () => {
     for (const value of ["full", "minimized"] as const) {
       const stored = menuCookie(value).split(";")[0]!.split("=")[1];
       expect(parseMenu(stored)).toBe(value);
+    }
+  });
+});
+
+describe("themeCookie", () => {
+  it("stores the theme for the whole site, for a year", () => {
+    expect(themeCookie("dark")).toBe(
+      "netrics_theme=dark; Path=/; Max-Age=31536000; SameSite=Lax",
+    );
+  });
+
+  it("is read back as written", () => {
+    for (const value of ["system", "light", "dark"] as const) {
+      const stored = themeCookie(value).split(";")[0]!.split("=")[1];
+      expect(parseTheme(stored)).toBe(value);
     }
   });
 });

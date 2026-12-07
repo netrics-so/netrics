@@ -19,12 +19,53 @@ export const shellEn = {
     closeMenu: "Close menu",
     /** Under the workspace name at the bottom of the menu. */
     workspaceKind: "Workspace",
-    signedInAs: "Signed in as {name}",
-    projectSwitcher: "Project",
+    /** The workspace switcher at the bottom of the menu, and its popover. */
+    switcher: {
+      /** The trigger: what it shows (workspace, then project), then what it does. */
+      label: "{workspace}, {context}: switch workspace or project",
+      popover: "Workspaces and projects",
+      workspaces: "Workspaces",
+      newWorkspace: "New workspace",
+      projects: "Projects",
+    },
     allProjects: "All projects",
     manageProjects: "Manage projects",
     projectSwitchFailed: "Could not switch the project. Try again.",
     projectArchived: "This project has been archived and can’t be chosen.",
+    /** The account menu behind the avatar in the top bar. */
+    account: {
+      label: "Account menu for {name}",
+      popover: "Account",
+      settings: "Account settings",
+      status: "Status page",
+      /** Light, dark or as the system, for this browser. */
+      appearance: "Appearance",
+      themes: {
+        system: "System",
+        light: "Light",
+        dark: "Dark",
+      },
+      language: "Language",
+      /** The user's language follows the installation and the browser. */
+      languageAuto: "Auto",
+      signOut: "Sign out",
+      signingOut: "Signing out…",
+      signOutFailed: "Could not sign out. Try again.",
+    },
+    /**
+     * The bell: until the activity feed exists (spec "Bell") it lists only
+     * the sources that need attention, by the Sync health badge's rule.
+     */
+    bell: {
+      label: "Source health",
+      /** The bell's name while its dot shows. */
+      labelAttention: "Source health: {attention}",
+      title: "Sources needing attention",
+      none: "No source needs attention.",
+      /** A source whose setup was never finished. */
+      setup: "Setup unfinished",
+      syncHealth: "Open sync health",
+    },
     areas: {
       build: "Build",
       data: "Data",

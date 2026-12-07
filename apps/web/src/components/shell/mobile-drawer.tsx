@@ -11,6 +11,7 @@ import { cn } from "@netrics/ui/lib/cn";
 import { useT } from "@/lib/i18n/client";
 
 import { LogoMark, Wordmark } from "./logo";
+import { ROUND_BUTTON } from "./round-button";
 
 /*
  * The left menu on phones (spec "Responsive behaviour"): a drawer from the
@@ -61,11 +62,7 @@ export function MobileDrawer({
           data-testid="menu-button"
           aria-label={t("openMenu")}
           aria-expanded={open}
-          className={cn(
-            "grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-surface text-ink ring-1 ring-line-soft",
-            "transition-[background-color,scale] duration-fast ease-standard hover:bg-subtle motion-safe:active:scale-[0.94]",
-            "outline-none focus-visible:focus-ring phone:hidden",
-          )}
+          className={cn(ROUND_BUTTON, "phone:hidden")}
         >
           <Icon name="menu" size={20} />
         </button>

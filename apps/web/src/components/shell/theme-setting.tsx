@@ -1,0 +1,59 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+
+import { SegmentedControl } from "@netrics/ui/components/segmented-control";
+
+import { useT } from "@/lib/i18n/client";
+import {
+  parseTheme,
+  themeCookie,
+  type ThemePreference,
+} from "@/lib/preferences";
+
+/*
+ * Light, dark or as the system (spec "Themes"), for this browser: in the
+ * account menu. The choice applies at once, on <html data-theme>, which
+ * the tokens read ("system" follows prefers-color-scheme live, in CSS),
+ * and is stored in THEME_COOKIE, from which the server renders the next
+ * first paint, so a reload has no flash.
+ */
+
+const THEMES: readonly ThemePreference[] = ["system", "light", "dark"];
+
+/** Shows `theme` now and keeps it for this browser. */
+export function applyTheme(theme: ThemePreference): void {
+  document.documentElement.dataset.theme = theme;
+  document.cookie = themeCookie(theme);
+}
+
+function subscribe(onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme"],
+  });
+  return () => observer.disconnect();
+}
+
+/** The theme the page shows, as the server rendered it or set since. */
+function shownTheme(): ThemePreference {
+  return parseTheme(document.documentElement.dataset.theme);
+}
+
+export function ThemeSetting() {
+  const t = useT("shell.account");
+  const theme = useSyncExternalStore(subscribe, shownTheme, () => "system");
+  return (
+    <SegmentedControl
+      label={t("appearance")}
+      value={theme}
+      onValueChange={(value) => applyTheme(parseTheme(value))}
+      options={THEMES.map((value) => ({
+        value,
+        label: t(`themes.${value}`),
+      }))}
+      className="w-full [&>[data-slot=segmented-control]]:w-full"
+    />
+  );
+}

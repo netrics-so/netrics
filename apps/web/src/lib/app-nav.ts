@@ -294,22 +294,46 @@ const ATTENTION: ReadonlySet<ConnectionHealth> = new Set([
   "outage",
 ]);
 
+interface AttentionInput {
+  setupPending?: boolean;
+  state: { health: ConnectionHealth };
+}
+
 /**
- * Sources that need attention: failing authentication or an outage, or a
- * setup that was never finished. Never-synced ("pending") ones are on
- * their way and do not count.
+ * Whether a source needs attention: failing authentication or an outage,
+ * or a setup that was never finished. Never-synced ("pending") ones are on
+ * their way and do not.
  */
+function needsAttention(connection: AttentionInput): boolean {
+  return (
+    connection.setupPending === true || ATTENTION.has(connection.state.health)
+  );
+}
+
+/** How many sources need attention (Sync health's badge, the bell's dot). */
 export function sourcesNeedingAttention(
-  connections: readonly {
-    setupPending?: boolean;
-    state: { health: ConnectionHealth };
-  }[],
+  connections: readonly AttentionInput[],
 ): number {
-  return connections.filter(
-    (connection) =>
-      connection.setupPending === true ||
-      ATTENTION.has(connection.state.health),
-  ).length;
+  return connections.filter(needsAttention).length;
+}
+
+/** A source that needs attention, as the bell lists it. */
+export interface FailingSource {
+  id: string;
+  name: string;
+  /** Its health, or "setup" for a setup that was never finished. */
+  health: ConnectionHealth | "setup";
+}
+
+/** The sources that need attention, by the same rule, in the order given. */
+export function failingSources(
+  connections: readonly (AttentionInput & { id: string; name: string })[],
+): FailingSource[] {
+  return connections.filter(needsAttention).map(({ id, name, ...rest }) => ({
+    id,
+    name,
+    health: rest.setupPending === true ? "setup" : rest.state.health,
+  }));
 }
 
 /**
