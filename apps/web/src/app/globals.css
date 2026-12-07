@@ -2257,11 +2257,11 @@ a.button.primary:hover {
   border-color: color-mix(in srgb, var(--accent-fill) 88%, black);
 }
 
+/* The Overview is in a Page, which spaces its parts (no margin here). */
 .overview-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 14px;
-  margin-bottom: 20px;
 }
 
 .overview-card {

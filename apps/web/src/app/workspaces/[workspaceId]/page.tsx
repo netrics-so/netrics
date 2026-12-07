@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { can } from "@netrics/domain";
+import { Page } from "@netrics/ui/components/page";
+import { PageHeader } from "@netrics/ui/components/page-header";
 
 import { OAuthOutcomeBanner } from "./connections/oauth-outcome";
 import { ViewerHint } from "./viewer-hint";
@@ -101,15 +103,15 @@ export default async function WorkspaceHomePage({
   const at = (area: string) => workspacePath(workspaceId, area);
 
   return (
-    <div className="area-page home-page">
-      <header className="page-header">
-        <div>
-          <h1>{workspaceResult.workspace.name}</h1>
-          <p className="page-meta">
+    <Page>
+      <PageHeader
+        title={workspaceResult.workspace.name}
+        meta={
+          <>
             {t("yourRole")} <span className="role-badge">{roles(role)}</span>
-          </p>
-        </div>
-      </header>
+          </>
+        }
+      />
       <OAuthOutcomeBanner outcome={outcome} />
 
       <div className="overview-grid">
@@ -201,6 +203,6 @@ export default async function WorkspaceHomePage({
         </div>
         <ViewerHint role={role} workspaceId={workspaceId} />
       </section>
-    </div>
+    </Page>
   );
 }
