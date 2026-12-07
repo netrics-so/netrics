@@ -18,9 +18,9 @@ import {
 /**
  * The shell's chrome (ADR 0033, spec "Testing") in every size, language
  * and theme, on a new workspace's Overview: menu full, menu minimized,
- * each area, the drawer open on phones, and the three menus open: the
+ * each area, the drawer open on phones, the three menus open: the
  * workspace switcher (in the drawer on phones), the account menu and the
- * bell. The workspace has a project and a source that needs attention, so
+ * bell, and the command palette (nothing typed, results, no result). The workspace has a project and a source that needs attention, so
  * the switcher lists projects and the bell has its dot and a row. The page inside the content
  * container is masked: it is checked when its stage rebuilds it. Axe on
  * each state, the content container left out for the same reason. Test
@@ -107,6 +107,55 @@ async function snapMenu(
   await trigger.blur();
 }
 
+/**
+ * The palette, opened from the pill's magnifier: with nothing typed
+ * (pages and actions; a new browser has no recent items), with results
+ * ("dash": a page and an action) once the workspace's lists are in, and
+ * with no result. Each snapped on its own card, axe with it open; Escape
+ * closes it and the focus is back on the magnifier.
+ */
+async function snapPalette(page: Page, v: Variant) {
+  const opener = page.getByTestId("search-open");
+  await opener.click();
+  const palette = page.getByTestId("command-palette");
+  await expect(palette).toBeVisible();
+  await expect(palette).not.toHaveAttribute("data-starting-style");
+  await expect
+    .poll(() => palette.evaluate((element) => getComputedStyle(element).scale))
+    .toMatch(/^(1|none)$/);
+  const field = palette.locator('[data-slot="command-input"]');
+  await expect(field).toBeFocused();
+  // The workspace's lists are in (the source is found by name).
+  await field.fill("railway");
+  await expect(palette.locator('[data-value^="sources:"]')).toHaveCount(1);
+  for (const [name, query] of [
+    ["palette-empty", ""],
+    ["palette-results", "dash"],
+    ["palette-none", "qqqq"],
+  ] as const) {
+    await field.fill(query);
+    await expect(palette.locator('[data-slot="command-loading"]')).toHaveCount(
+      0,
+    );
+    if (query === "qqqq") {
+      await expect(
+        palette.locator('[data-slot="command-empty"]'),
+      ).toBeVisible();
+    } else {
+      await expect(
+        palette.locator('[role="option"][aria-selected="true"]'),
+      ).toHaveCount(1);
+    }
+    await rest(page, v);
+    await snap(page, name, v, palette);
+    await expectNoA11yViolations(page, [CONTENT]);
+  }
+  await page.keyboard.press("Escape");
+  await expect(palette).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await opener.blur();
+}
+
 forEachVariant({}, (v) => {
   test(`shell ${v.id}`, async ({ page, context }) => {
     const phone = v.size.name === "phone";
@@ -128,6 +177,9 @@ forEachVariant({}, (v) => {
 
     // Build, the menu full.
     await snapShell(page, "shell-full", v);
+
+    // The command palette: nothing typed, results, no result.
+    await snapPalette(page, v);
 
     // The account menu and the bell, open (the switcher below).
     await snapMenu(
