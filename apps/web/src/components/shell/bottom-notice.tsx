@@ -8,6 +8,7 @@ import { cn } from "@netrics/ui/lib/cn";
 import { useT } from "@/lib/i18n/client";
 import { useNoticeView } from "@/lib/notify/notify-provider";
 
+import { usePalette } from "./palette";
 import {
   focusSearch,
   NoticeAction,
@@ -35,8 +36,13 @@ const isNarrow = () =>
 export function BottomNotice() {
   const t = useT("shell.notice");
   const { dismiss } = useNoticeView();
+  const { opener } = usePalette();
   const { entry, showing, swapped } = useNoticeDisplay();
-  const holds = useNoticeHolds("bar", isNarrow);
+  const holds = useNoticeHolds(
+    "bar",
+    isNarrow,
+    showing && entry ? entry.id : null,
+  );
   const notice = entry?.notice;
 
   const root = useRef<HTMLDivElement>(null);
@@ -47,13 +53,13 @@ export function BottomNotice() {
       active?.closest('[data-slot="notice-control"]') &&
       root.current?.contains(active)
     ) {
-      focusSearch();
+      focusSearch(opener);
     }
   }, [showing]);
 
   const close = () => {
     if (!entry) return;
-    focusSearch();
+    focusSearch(opener);
     dismiss(entry.id);
   };
 

@@ -129,6 +129,44 @@ test("hover keeps a notice; leaving lets it go", async ({ page }, testInfo) => {
   await expectRest(pill);
 });
 
+test("a pointer left on the pill holds a notice only after it moves again", async ({
+  page,
+}, testInfo) => {
+  const { t, pill, trigger } = await openGallery(
+    page,
+    testInfo.project.name as Locale,
+  );
+  // Two in a row; a click on the pill dismisses the first, and the
+  // pointer stays where it clicked.
+  await trigger("count").click();
+  await trigger("count").click();
+  await expectShowing(pill, fill(t.countTitle, { count: 1 }));
+  await pill.click();
+  await expectShowing(pill, fill(t.countTitle, { count: 2 }));
+  await page.clock.fastForward(NOTICE_MS + 100);
+  await expectRest(pill);
+
+  // At rest under the resting pointer, a new notice arrives (pressed
+  // without moving the pointer): it is not held.
+  const press = () =>
+    trigger("success").evaluate((button: HTMLElement) => button.click());
+  await press();
+  await expectShowing(pill, t.savedTitle);
+  await page.clock.fastForward(NOTICE_MS + 100);
+  await expectRest(pill);
+
+  // A fresh move over it holds it; leaving lets it go.
+  await press();
+  await expectShowing(pill, t.savedTitle);
+  const box = (await pill.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2 + 4, box.y + box.height / 2);
+  await page.clock.fastForward(NOTICE_MS * 2);
+  await expectShowing(pill, t.savedTitle);
+  await page.mouse.move(0, 0);
+  await page.clock.fastForward(NOTICE_MS);
+  await expectRest(pill);
+});
+
 test("progress stays until it is updated to success, which then times out", async ({
   page,
 }, testInfo) => {

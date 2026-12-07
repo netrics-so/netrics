@@ -61,9 +61,13 @@ export function SearchPill() {
   const t = useT("shell");
   const { dismiss } = useNoticeView();
   const { entry, showing, swapped } = useNoticeDisplay();
-  const { openPalette } = usePalette();
+  const { openPalette, opener } = usePalette();
   const shortcut = useShortcutLabel("K");
-  const holds = useNoticeHolds("pill", isWide);
+  const holds = useNoticeHolds(
+    "pill",
+    isWide,
+    showing && entry ? entry.id : null,
+  );
   const notice = entry?.notice;
 
   // The width that fits the message: measured on an invisible copy of
@@ -97,13 +101,13 @@ export function SearchPill() {
       active?.closest('[data-slot="notice-control"]') &&
       root.current?.contains(active)
     ) {
-      focusSearch();
+      focusSearch(opener);
     }
   }, [showing]);
 
   const close = () => {
     if (!entry) return;
-    focusSearch();
+    focusSearch(opener);
     dismiss(entry.id);
   };
 
@@ -237,6 +241,7 @@ export function SearchPill() {
           divider with a notice; it opens search either way. */}
       <button
         type="button"
+        ref={opener}
         data-testid="search-open"
         aria-label={showing ? t("search.open") : t("search.label")}
         aria-keyshortcuts="Meta+K Control+K"

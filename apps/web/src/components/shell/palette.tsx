@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 
 import { Button } from "@netrics/ui/components/button";
@@ -32,12 +33,18 @@ export interface PaletteState {
   setOpen(open: boolean): void;
   /** Opens the palette (the search pill, the shortcut). */
   openPalette(): void;
+  /**
+   * The control that opens it (the search pill's magnifier), where the
+   * focus goes when a notice it was on leaves.
+   */
+  opener: RefObject<HTMLButtonElement | null>;
 }
 
 const PaletteContext = createContext<PaletteState>({
   open: false,
   setOpen() {},
   openPalette() {},
+  opener: { current: null },
 });
 
 export function usePalette(): PaletteState {
@@ -66,6 +73,7 @@ export function isPaletteShortcut(event: KeyboardEvent): boolean {
 export function PaletteProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const openPalette = useCallback(() => setOpen(true), []);
+  const opener = useRef<HTMLButtonElement>(null);
   const openRef = useRef(open);
   useEffect(() => {
     openRef.current = open;
@@ -88,7 +96,7 @@ export function PaletteProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ open, setOpen, openPalette }),
+    () => ({ open, setOpen, openPalette, opener }),
     [open, openPalette],
   );
   return (

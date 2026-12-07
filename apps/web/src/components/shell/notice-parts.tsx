@@ -1,6 +1,12 @@
 "use client";
 
-import { useState, type ComponentProps, type FocusEvent } from "react";
+import {
+  useEffect,
+  useState,
+  type ComponentProps,
+  type FocusEvent,
+  type RefObject,
+} from "react";
 
 import { Icon } from "@netrics/ui/components/icon";
 import { SpinnerMark } from "@netrics/ui/components/spinner";
@@ -96,10 +102,14 @@ export function useNoticeDisplay(): {
 export function NoticeAnnouncer() {
   const { current } = useNoticeView();
   const notice = current?.notice;
-  const text = notice
-    ? [notice.title, notice.detail].filter(Boolean).join(" ")
-    : "";
   const error = notice?.kind === "error";
+  // Each notice is new content (keyed by its entry), so the same text
+  // twice in a row is still heard; an update in place changes the text.
+  const said = current ? (
+    <span key={current.id}>
+      {[current.notice.title, current.notice.detail].filter(Boolean).join(" ")}
+    </span>
+  ) : null;
   return (
     <>
       <div
@@ -107,38 +117,53 @@ export function NoticeAnnouncer() {
         role="status"
         className="sr-only"
       >
-        {error ? "" : text}
+        {error ? null : said}
       </div>
       <div
         data-testid="notice-announcer-assertive"
         role="alert"
         className="sr-only"
       >
-        {error ? text : ""}
+        {error ? said : null}
       </div>
     </>
   );
 }
 
 /** Moves the focus to the search pill's magnifier (the notice it was on left). */
-export function focusSearch() {
-  document
-    .querySelector<HTMLElement>('[data-testid="search-open"]')
-    ?.focus({ preventScroll: true });
+export function focusSearch(opener: RefObject<HTMLElement | null>) {
+  opener.current?.focus({ preventScroll: true });
 }
 
 /**
- * Hover and focus hold a view's timer (spec: hover pauses it). Focus
- * counts on the notice's own controls (dismiss, action), not on the
- * magnifier, which stays when the notice goes. When the notice leaves
- * with the focus on one of its controls, the focus moves to search.
+ * Hover and focus hold a view's timer (spec: hover pauses it), only while
+ * the view shows a notice. Hover counts from a pointer that enters or
+ * moves over the notice: a pointer that was already resting there when
+ * the notice arrived (it just dismissed the one before, say) does not
+ * hold it until it moves, so a notice never waits for a pointer that
+ * nobody is moving. Focus counts on the notice's own controls (dismiss,
+ * action), not on the magnifier, which stays when the notice goes. Both
+ * let go when the notice leaves or another one takes its place.
  */
-export function useNoticeHolds(name: string, active: () => boolean) {
+export function useNoticeHolds(
+  name: string,
+  active: () => boolean,
+  /** The id of the notice the view shows, null at rest. */
+  shown: number | null,
+) {
   const { hold } = useNoticeView();
+  const showing = shown !== null;
+  // Another notice (or none): the holds start over.
+  useEffect(() => {
+    hold(`${name}-hover`, false);
+    hold(`${name}-focus`, false);
+  }, [shown, hold, name]);
+  const hover = () => {
+    if (showing && active()) hold(`${name}-hover`, true);
+  };
   return {
-    onPointerEnter() {
-      if (active()) hold(`${name}-hover`, true);
-    },
+    onPointerEnter: hover,
+    onPointerMove: hover,
     onPointerLeave() {
       hold(`${name}-hover`, false);
     },
@@ -146,7 +171,7 @@ export function useNoticeHolds(name: string, active: () => boolean) {
       const control = (event.target as Element).closest(
         '[data-slot="notice-control"]',
       );
-      hold(`${name}-focus`, control !== null && active());
+      hold(`${name}-focus`, showing && control !== null && active());
     },
     onBlur(event: FocusEvent<HTMLElement>) {
       const next = event.relatedTarget as Element | null;
