@@ -44,9 +44,9 @@ Constraints that stay:
 
 ### 1. Tailwind and owned components in `packages/ui`
 
-**[owner]** `packages/ui` becomes the component package. It holds the tokens, the
-Tailwind theme, primitives and composed components, with their source in
-the repository, shadcn-style, restyled to our tokens. Dialogs, menus,
+**[owner]** `packages/ui` becomes the component package. It holds the
+tokens, the Tailwind theme, primitives and composed components, with their
+source in the repository, shadcn-style, restyled to our tokens. Dialogs, menus,
 popovers, the command palette and focus handling come from proven
 accessible primitives. `apps/web` composes them and owns navigation, the
 command registry, the notification provider, text and data loading.
@@ -127,10 +127,10 @@ fetched when the palette first opens and filtered on the client: there is
 no new server search endpoint. Pages can add commands through a registry
 while mounted. An action the user may not perform is not listed.
 
-**[owner]** The same control reports the result of actions. The search pill itself
-turns dark, resizes to its message and shows it for about five seconds,
-as one object transforming in place. Floating toasts, a second button
-beside the search, and shrink-then-expand variants were tried and
+**[owner]** The same control reports the result of actions. The search
+pill itself turns dark, resizes to its message and shows it for about five
+seconds, as one object transforming in place. Floating toasts, a second
+button beside the search, and shrink-then-expand variants were tried and
 rejected. Below 900 px the message is a bar at the bottom of the screen.
 
 **[call]** The bell lists failing sources from existing data until the
@@ -144,8 +144,9 @@ stay open until the logo exists.
 
 **[call]** The theme follows the system by default and can be set to light,
 dark or system in the account menu, remembered per browser and applied
-before first paint. The defaults are Manrope and no accent. This replaces the single light palette and teal accent of ADR
-0018 §2 for the admin. TV and kiosk keep their dashboard themes.
+before first paint. The defaults are Manrope and no accent. This replaces
+the single light palette and teal accent of ADR 0018 §2 for the admin. TV
+and kiosk keep their dashboard themes.
 
 ### 6. Testing
 

@@ -1,0 +1,121 @@
+# @netrics/ui
+
+The components of the admin web app (ADR 0033): design tokens, the
+Tailwind theme, and the components every admin page is built from. The
+component gallery at `/gallery` shows each of them in every state.
+
+The package holds no data fetching, no message catalogs and nothing about
+workspaces. Components take their text as props or children, so the
+calling page passes it from its catalog. TV mode, kiosks and the Studio
+canvas do not use this package.
+
+## Using it
+
+- Components: `import { Button } from "@netrics/ui/components/button";`
+- Class names: `import { cn } from "@netrics/ui/lib/cn";` (never from the
+  `cn` package: ours knows the theme's names, lint enforces this).
+- Styles: `apps/web/src/app/admin.css` imports `@netrics/ui/styles.css`
+  after Tailwind.
+
+## Rules
+
+- New admin UI is built only from these components. When one is missing,
+  add it here, not on the page.
+- Pages never restyle a component locally: no `className` that changes its
+  colour, radius, size or type, no wrapper that overrides it, no page CSS
+  for it. A new look is a new variant or prop of the component, shown in
+  the gallery.
+- Colours only through the tokens. Lint rejects hex values, `rgb()`,
+  `hsl()` and other colour functions in `packages/ui/src/components` and
+  in the redesigned parts of `apps/web`.
+- Radii, durations, easing and breakpoints only through their tokens.
+  Tailwind's colour palette and radius scale are switched off, so
+  `bg-blue-500` and `rounded-md` do not exist; its spacing and type
+  scales stay.
+- Motion uses `duration-fast|base|slow` and `ease-standard`, or the
+  `animate-*` names below. With `prefers-reduced-motion` the durations
+  are 0, so nothing moves. Any other animation needs `motion-safe:`.
+
+## Tokens
+
+Defined in `src/styles/tokens.css` (light, dark, and the system setting),
+the only file with raw colour values. `src/styles/styles.css` turns them
+into Tailwind names. The theme comes from `data-theme` on `<html>`; tokens
+apply only under it.
+
+| Kind        | Tokens (CSS variable → Tailwind name)                                                                                                                                                  |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Surfaces    | `--background`, `--surface`, `--subtle`, `--fill`                                                                                                                                      |
+| Text        | `--ink`, `--ink-muted`, `--ink-faint` (placeholders and decoration only: 3:1), `--on-ink`                                                                                              |
+| Lines       | `--line`, `--line-soft`, `--line-strong`                                                                                                                                               |
+| Accent      | `--accent`, `--on-accent` (the accent equals ink until it is chosen)                                                                                                                   |
+| Status      | `--ok`, `--ok-tint`, `--warn`, `--warn-tint`, `--warn-ink`, `--bad`, `--bad-tint`, `--ok-on-ink`, `--bad-on-ink`                                                                       |
+| Layers      | `--scrim` (`bg-scrim`), `--shadow-layer`, `--shadow-menu`, `--shadow-pill` (`shadow-layer`, `shadow-menu`, `shadow-pill`), `--z-layer`, `--z-popup` (`z-(--z-layer)`, `z-(--z-popup)`) |
+| Type        | `--font-sans` (`font-sans`; Manrope for now)                                                                                                                                           |
+| Radius      | `--radius-small` 8 px, `--radius-control` 12 px, `--radius-card` 16 px, `--radius-layer` 22 px, `--radius-frame` 24 px (`rounded-small` … `rounded-frame`; pills are `rounded-full`)   |
+| Motion      | `--ease` (`ease-standard`), `--dur-fast` 150 ms, `--dur-base` 250 ms, `--dur-slow` 400 ms (`duration-fast` …); `animate-rise-in`, `animate-pop-in`, `animate-bump`, `animate-shimmer`  |
+| Breakpoints | `phone` 720 px, `compact` 900 px, `narrow` 1020 px, `wide` 1280 px (`phone:` from 720 px up, `max-phone:` below; `src/lib/breakpoints.ts`)                                             |
+
+Every colour token is a Tailwind colour: `bg-surface`, `text-ink-muted`,
+`border-line`, `bg-ok-tint` and so on. Utilities of our own:
+`focus-visible:focus-ring` (the focus ring of every control),
+`field-focus` and `field-invalid` (form control borders), `eyebrow` (small
+uppercase group headings), and the `dark:` variant, which follows
+`data-theme`.
+
+Text contrast is at least 4.5:1 in both themes; `tokens.test.ts` checks
+the pairs. A token change is a change to every screen: run the visual
+checks.
+
+## Adding a component
+
+From the shadcn registry (style `base-nova`, primitives from Base UI):
+
+```sh
+cd apps/web && pnpm dlx shadcn@<version> add <component> --yes
+```
+
+Use a pinned shadcn version that is at least a few days old. The file
+lands in `src/components/`. Then, by hand:
+
+1. Import `cn` from `#lib/cn` (lint fails until you do).
+2. Add the component's dependencies to `package.json`, pinned exactly,
+   and run `pnpm install`. The CLI installs none.
+3. Replace shadcn's colour and radius names (`bg-primary`,
+   `text-muted-foreground`, `border-input`, `rounded-lg`, …) with our
+   tokens.
+4. Revert anything the CLI added to `src/styles/styles.css`.
+5. Run `pnpm format`.
+
+By hand: a new file in `src/components/`, built on Base UI primitives
+where focus, layers or keyboard handling are involved. Inside the package,
+import other components as `#components/<name>` and helpers as
+`#lib/<name>`.
+
+Either way:
+
+- Text as props or children, never in the component.
+- A unit test next to it (`<name>.test.tsx`). Popups render only in a
+  DOM: start such a test with `// @vitest-environment jsdom` and use
+  `src/test/dom.tsx`.
+- A gallery section that shows every state (below), with long English and
+  German text and both themes in mind.
+
+## Gallery and visual checks
+
+The gallery is `apps/web/src/app/gallery`. To add a component:
+
+1. A section in `apps/web/src/app/gallery/sections/`: a `GallerySection`
+   with its own `name`, its text in `apps/web/src/messages/gallery/`
+   (English and German).
+2. List it in `apps/web/src/app/gallery/page.tsx`.
+3. Add the name to `SECTIONS` in `e2e/visual/gallery.visual.spec.ts`
+   (snapshots `<name>-<size>-<language>-<theme>-<browser>`). Layers and
+   open states get their own steps in that file.
+4. `pnpm build`, then `pnpm visual:update gallery`, and look at every new
+   image before committing it.
+
+`pnpm visual` runs the checks: the gallery and the shell at four sizes, in
+both languages and themes, in Chromium, WebKit and Firefox, with axe on
+each state. See "Visual checks" in the repository's `CLAUDE.md` for the
+container and how baselines are made.

@@ -1,7 +1,9 @@
 /*
  * The Tailwind theme of @netrics/ui (ADR 0033): our tokens instead of
  * Tailwind's defaults. Imported by the app's Tailwind entry after
- * `@import "tailwindcss"`; it holds no utilities or base styles itself.
+ * `@import "tailwindcss"`. It holds no base styles; its own utilities
+ * (focus-ring, eyebrow, field-focus, field-invalid, the duration names)
+ * and the dark variant are below.
  *
  * Utilities: bg-background, bg-surface, text-ink, text-ink-muted,
  * border-line, bg-ok-tint, … for every colour token; rounded-small,

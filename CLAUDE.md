@@ -35,6 +35,17 @@ Browser journeys (Playwright, `e2e/`) run against a migrated database:
 (the journeys use Chromium). It reuses a running `pnpm dev`, or starts the
 built API and web app (`pnpm build`) itself.
 
+### Web UI
+
+New admin UI is built only from `@netrics/ui` (`packages/ui`, ADR 0033):
+its components, tokens and Tailwind theme. Pages do not restyle components
+locally and add no page CSS; a missing component or variant is added to
+the package and its gallery first. `packages/ui/README.md` has the rules,
+the token list and how to add a component. The old CSS in
+`apps/web/src/app/styles/` and `globals.css` is removed page by page
+(milestone 18); TV mode, kiosks and the Studio canvas keep `tv.css` and
+are not touched.
+
 ### Visual checks
 
 `pnpm visual` compares screenshots of the component gallery (`/gallery`,
@@ -54,8 +65,17 @@ mode, a kiosk and the Studio canvas (Chromium) with the baselines in
   new version and `image_digest` to the linux/amd64 digest that
   `docker buildx imagetools inspect mcr.microsoft.com/playwright:v<version>-noble`
   lists, then `pnpm visual:update` and review every changed image.
-- After an intended change: `pnpm visual:update`, look at every changed
-  image, commit them with the change. A missing baseline fails `pnpm visual`.
+- After an intended change: `pnpm build`, then `pnpm visual:update`, look
+  at every changed image, commit them with the change. A missing baseline
+  fails `pnpm visual`. A filter keeps a run short
+  (`pnpm visual:update gallery -g "phone-de"`).
+- `pnpm visual:update` rewrites only images that fail the comparison; a
+  change below the threshold (a faint colour change) stays in the old
+  baseline. Delete those images and run it again to take them.
+- Like `pnpm e2e`, it uses `DATABASE_URL` and moves its ports with
+  `NETRICS_E2E_WEB_PORT`, `NETRICS_E2E_API_PORT` and
+  `NETRICS_VISUAL_PORT`; `NETRICS_VISUAL_WORKERS` sets the parallel
+  workers (default 4).
 - The dashboard surfaces' baselines (`tv-safety.visual.spec`) must not
   change during the web UI redesign.
 - `pnpm e2e` does not run the visual specs (`testIgnore` in
