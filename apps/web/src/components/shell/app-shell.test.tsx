@@ -148,6 +148,24 @@ describe("AppShell", () => {
     );
   });
 
+  it("puts the search pill in the top bar, at rest, with the announcer", () => {
+    const html = render();
+    const header = html.slice(
+      html.indexOf("<header"),
+      html.indexOf("</header>"),
+    );
+    expect(tag(header, "search-pill")).toContain('data-state="rest"');
+    expect(tag(header, "search-open")).toContain(
+      'aria-label="Search or jump to…"',
+    );
+    expect(html).toContain('data-testid="bottom-notice"');
+    expect(tag(html, "notice-announcer-polite")).toContain('role="status"');
+    expect(tag(html, "notice-announcer-assertive")).toContain('role="alert"');
+    expect(tag(render({}, "de"), "search-open")).toContain(
+      'aria-label="Suchen oder springen zu…"',
+    );
+  });
+
   it("minimized, the switcher keeps its row and fades the name", () => {
     const minimized = render({ initialMenu: "minimized" });
     expect(tag(minimized, "workspace-switcher-name")).toContain("opacity-0");

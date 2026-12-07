@@ -34,7 +34,13 @@ const SECTIONS = [
  * session and no cookies: ?theme and ?locale decide the look.
  */
 forEachVariant({}, (v) => {
-  test(`gallery ${v.id}`, async ({ page, context }) => {
+  test(`gallery ${v.id}`, async ({ page, context }, testInfo) => {
+    // WebKit at 1920 px: its eight whole-page axe runs take most of the
+    // two minutes on a busy machine.
+    test.slow(
+      testInfo.project.name === "webkit" && v.size.name === "wide",
+      "WebKit's axe runs on the wide gallery are slow",
+    );
     const text = (v.locale === "de" ? galleryDe : galleryEn).gallery;
     await useSize(page, v);
     const response = await page.goto(

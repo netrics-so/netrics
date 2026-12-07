@@ -3,6 +3,11 @@ import { act, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderI18n, mountI18n } from "@/lib/i18n/test-render";
+import {
+  NotifyProvider,
+  useNoticeView,
+  type NoticeView,
+} from "@/lib/notify/notify-provider";
 
 import {
   WorkspaceSwitcher,
@@ -67,9 +72,26 @@ async function settle(ms = 20) {
   });
 }
 
-async function open(overrides: Partial<WorkspaceSwitcherProps> = {}) {
+let notices: NoticeView;
+function NoticeProbe() {
+  notices = useNoticeView();
+  return null;
+}
+
+async function open(
+  overrides: Partial<WorkspaceSwitcherProps> = {},
+  { notify = false } = {},
+) {
+  const switcher = <WorkspaceSwitcher {...props} {...overrides} />;
   ({ unmount } = await mountI18n(
-    <WorkspaceSwitcher {...props} {...overrides} />,
+    notify ? (
+      <NotifyProvider>
+        {switcher}
+        <NoticeProbe />
+      </NotifyProvider>
+    ) : (
+      switcher
+    ),
   ));
   await act(async () => trigger().click());
   await settle();
@@ -195,5 +217,33 @@ describe("WorkspaceSwitcher", () => {
     await act(async () => trigger().click());
     await settle();
     expect(popover()!.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("announces a refusal that arrives after closing in the search pill, once", async () => {
+    let refuse: (reason: unknown) => void = () => {};
+    setActiveProject.mockReturnValue(
+      new Promise((_, reject) => (refuse = reject)),
+    );
+    await open({}, { notify: true });
+    await act(async () => row("Marketing").click());
+    await settle();
+    await act(async () => trigger().click());
+    await settle(50);
+    expect(notices.current).toBeNull();
+    await act(async () => refuse(new Error("offline")));
+    await settle();
+    expect(notices.current?.notice).toEqual({
+      kind: "error",
+      title: "Could not switch to Marketing",
+    });
+  });
+
+  it("does not notify a refusal the open popover shows", async () => {
+    setActiveProject.mockRejectedValue(new Error("offline"));
+    await open({}, { notify: true });
+    await act(async () => row("Marketing").click());
+    await settle();
+    expect(popover()!.querySelector('[role="alert"]')).not.toBeNull();
+    expect(notices.current).toBeNull();
   });
 });

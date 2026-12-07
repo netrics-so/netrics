@@ -27,6 +27,22 @@ export const shellDe: Catalog<typeof shellEn> = {
       "Projekt konnte nicht gewechselt werden. Versuch es noch einmal.",
     projectArchived:
       "Dieses Projekt ist archiviert und kann nicht gewählt werden.",
+    projectNotSwitched: "Wechsel zu {project} fehlgeschlagen",
+    search: {
+      label: "Suchen oder springen zu…",
+      open: "Suchen",
+    },
+    notice: {
+      dismiss: "Schließen: {title}",
+      progress: "Läuft",
+    },
+    palette: {
+      title: "Suche",
+      placeholder: "Dashboards, Quellen, Bildschirme, Aktionen suchen…",
+      coming:
+        "Die Suche über Seiten, Aktionen und alles in deinem Workspace kommt bald. Bis dahin findest du alles im Menü links.",
+      close: "Schließen",
+    },
     account: {
       label: "Kontomenü für {name}",
       popover: "Konto",

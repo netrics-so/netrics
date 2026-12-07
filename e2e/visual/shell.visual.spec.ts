@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import postgres from "postgres";
 
+import { BREAKPOINTS } from "../../packages/ui/src/lib/breakpoints.ts";
 import { THEME_COOKIE } from "../../apps/web/src/lib/preferences.ts";
 import { ORIGIN } from "../support/origin.ts";
 import { startWorkspace } from "../support/session.ts";
@@ -28,6 +29,16 @@ import {
  *
  * The workspace and the account are both named "Journey <locale>" by
  * startWorkspace, so names and initials are the same in every run.
+ *
+ * The search pill's notifications are checked on the gallery's
+ * notifications section (its own provider and trigger buttons): the pill
+ * at rest and with a success, an error and progress from the compact
+ * breakpoint up, the bar at the bottom below it. The page's clock is
+ * Playwright's and stands still from just before each notice until its
+ * snapshot is taken, so neither the notice's own time nor the "Sync all"
+ * demo (progress turning into success after 8 s) can change the picture;
+ * it runs again for axe, while the pointer rests on the notice, which
+ * holds its time (no hover style).
  */
 const CONTENT = '[data-testid="content"]';
 
@@ -186,5 +197,55 @@ forEachVariant({}, (v) => {
 
     await page.setViewportSize({ width: 320, height: v.size.height });
     await expectNoHorizontalOverflow(page);
+  });
+});
+
+forEachVariant({}, (v) => {
+  test(`notifications ${v.id}`, async ({ page }) => {
+    const wide = v.size.width >= BREAKPOINTS.compact;
+    await useSize(page, v);
+    await page.clock.install();
+    const response = await page.goto(
+      `/gallery?theme=${v.theme}&locale=${v.locale}`,
+    );
+    expect(response?.status()).toBe(200);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", v.theme);
+    /** Stops the page's time (a second ahead, firing what is due). */
+    const pause = async () =>
+      page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+    const strip = page.getByTestId("gallery-notifications-bar");
+    await strip.scrollIntoViewIfNeeded();
+    const pill = page.getByTestId("search-pill");
+    const bottom = page.getByTestId("bottom-notice").getByTestId("notice");
+    await expect(pill).toHaveAttribute("data-state", "rest");
+
+    if (wide) {
+      await rest(page, v);
+      await snap(page, "notice-rest", v, strip);
+    }
+    const states = wide
+      ? [
+          ["notice-success", "success", "success"],
+          ["notice-error", "error", "error"],
+          ["notice-progress", "sync", "progress"],
+        ]
+      : [
+          ["notice-bar-success", "success", "success"],
+          ["notice-bar-error", "error", "error"],
+        ];
+    for (const [name, trigger, kind] of states) {
+      await pause();
+      await page.getByTestId(`notify-${trigger}`).click();
+      const shown = wide ? pill : bottom;
+      await expect(shown).toHaveAttribute("data-kind", kind!);
+      // On the notice: it holds its time once the clock runs again.
+      await shown.hover();
+      await snap(page, name!, v, wide ? strip : bottom);
+      // Axe needs the page's timers.
+      await page.clock.resume();
+      await expectNoA11yViolations(page);
+      await shown.click();
+      await expect(shown).toHaveAttribute("data-state", "rest");
+    }
   });
 });

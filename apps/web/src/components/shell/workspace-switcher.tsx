@@ -19,6 +19,7 @@ import { cn } from "@netrics/ui/lib/cn";
 
 import { workspacePath } from "@/lib/app-nav";
 import { useT } from "@/lib/i18n/client";
+import { useNotify } from "@/lib/notify/notify-provider";
 
 import { useMenuContext } from "./side-nav";
 import { useProjectSwitch } from "./use-project-switch";
@@ -34,7 +35,9 @@ import { useProjectSwitch } from "./use-project-switch";
  * New workspace; the current workspace's projects with All projects (the
  * active one marked), and Manage projects. Choosing a project stores it
  * (#573) and refreshes the page; a refused choice keeps the popover open
- * with the reason. The phone drawer has its own instance; the popover
+ * with the reason. A refusal that arrives after the popover closed is
+ * announced in the search pill (useNotify), and the reason waits in the
+ * popover for its next open. The phone drawer has its own instance; the popover
  * opens above the drawer, where the thumb is.
  */
 
@@ -103,13 +106,35 @@ export function WorkspaceSwitcher({
   const nameRef = useRef<HTMLElement>(null);
   const cut = useIsCut(nameRef, name);
 
+  const notify = useNotify();
+  // Whether the popover is open now, for an answer that arrives later;
+  // false once this instance is gone (the phone drawer closed).
+  const openNow = useRef(open);
+  useEffect(() => {
+    openNow.current = open;
+    return () => {
+      openNow.current = false;
+    };
+  }, [open]);
+
   const onOpenChange = (next: boolean) => {
     setOpen(next);
     if (!next) project.dismiss();
   };
   const close = () => onOpenChange(false);
   const choose = async (projectId: string | null) => {
-    if (await project.choose(projectId)) close();
+    const target =
+      projectId === null
+        ? t("allProjects")
+        : (projects.find((p) => p.id === projectId)?.name ?? "");
+    const outcome = await project.choose(projectId);
+    if (outcome === "switched") close();
+    else if (outcome !== "busy" && !openNow.current) {
+      notify({
+        kind: "error",
+        title: t("projectNotSwitched", { project: target }),
+      });
+    }
   };
 
   return (
