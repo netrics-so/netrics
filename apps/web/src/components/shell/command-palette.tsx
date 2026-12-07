@@ -18,7 +18,6 @@ import {
 } from "@netrics/ui/components/command";
 import { BREAKPOINTS } from "@netrics/ui/lib/breakpoints";
 
-import { setMyLocale } from "@/lib/api";
 import { workspaceAreas, type NavPermissions } from "@/lib/app-nav";
 import {
   builtInCommands,
@@ -43,13 +42,15 @@ import {
   type Command,
   type CommandGroup as Group,
 } from "@/lib/commands/registry";
-import { useT } from "@/lib/i18n/client";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { confirmLeave } from "@/lib/leave-check";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { useSignOut } from "@/lib/use-sign-out";
 
 import { usePalette } from "./palette";
 import { applyTheme, useShownTheme } from "./theme-setting";
-import { switchProject } from "./use-project-switch";
+import { saveLanguage } from "./language-setting";
+import { useProjectSwitch } from "./use-project-switch";
 import { useShortcutLabel } from "./use-shortcut-label";
 
 /*
@@ -90,6 +91,7 @@ export function CommandPalette({
   failed = false,
 }: CommandPaletteProps) {
   const t = useT("shell.palette");
+  const notify = useNotify();
   const { open, setOpen } = usePalette();
   const registered = useRegisteredCommands();
   const [query, setQuery] = useState("");
@@ -122,6 +124,9 @@ export function CommandPalette({
     : shown[0]
       ? valueOf(shown[0])
       : "";
+  // The selection stays on its row: rows that arrive later (named recent
+  // items once the lists are in) never move it from under the user.
+  if (open && current !== selected) setSelected(current);
 
   // A new query starts at the top of the list.
   const list = useRef<HTMLDivElement>(null);
@@ -139,13 +144,22 @@ export function CommandPalette({
   const typed = query.trim();
   const searching = loading && typed !== "" && !typed.startsWith(">");
 
+  // A command resolves when it handled its outcome (it reports what it
+  // needs to); one that throws or rejects is reported here, once, in the
+  // search pill (registry.tsx: the contract).
   function run(command: Command) {
     if (command.group !== "actions") rememberRecent(command.id);
     setOpen(false);
-    // The command reports its own outcome (a notice); nothing waits here.
     void Promise.resolve()
       .then(() => command.run())
-      .catch(() => {});
+      .catch((error: unknown) => {
+        console.error(error);
+        notify({
+          kind: "error",
+          title: t("runFailed", { label: command.label }),
+          detail: t("tryAgain"),
+        });
+      });
   }
 
   return (
@@ -169,7 +183,7 @@ export function CommandPalette({
         closeKey={t("keys.escape")}
         onClose={() => setOpen(false)}
       />
-      <CommandList ref={list}>
+      <CommandList ref={list} hidden={shown.length === 0}>
         {groups.map(({ group, commands: rows }) => {
           const more = hidden.get(group) ?? 0;
           return (
@@ -191,11 +205,11 @@ export function CommandPalette({
             </CommandGroup>
           );
         })}
-        {searching ? <CommandLoading>{t("loading")}</CommandLoading> : null}
-        {shown.length === 0 && !searching ? (
-          <CommandEmpty>{t("empty")}</CommandEmpty>
-        ) : null}
       </CommandList>
+      {searching ? <CommandLoading>{t("loading")}</CommandLoading> : null}
+      {shown.length === 0 && !searching ? (
+        <CommandEmpty>{t("empty")}</CommandEmpty>
+      ) : null}
       {failed ? <CommandNote>{t("failed")}</CommandNote> : null}
       <CommandFooter
         hints={[
@@ -224,20 +238,20 @@ export function useBuiltInLabels(): BuiltInLabels {
 }
 
 /**
- * Goes to `href` in the app. A link into the page already shown with a
+ * Goes to `href` in the app. Leaving the page asks first where unsaved
+ * changes would be lost (lib/leave-check: the same question as for a
+ * link), and stays on "Stay". A link into the page already shown with a
  * hash (create dashboard, invite) sets the hash, so the page hears it
  * (hashchange) and opens what it names.
  */
-function useNavigate(): (href: string) => void {
+function useNavigate(): (href: string) => Promise<void> {
   const router = useRouter();
-  return (href) => {
+  return async (href) => {
     const url = new URL(href, window.location.href);
     const here = window.location;
-    if (
-      url.hash &&
-      url.pathname === here.pathname &&
-      url.search === here.search
-    ) {
+    const samePage =
+      url.pathname === here.pathname && url.search === here.search;
+    if (samePage && url.hash) {
       if (here.hash === url.hash) {
         // Asked again: clear it first, or nothing would change.
         history.replaceState(history.state, "", url.pathname + url.search);
@@ -245,6 +259,7 @@ function useNavigate(): (href: string) => void {
       here.hash = url.hash;
       return;
     }
+    if (!samePage && !(await confirmLeave())) return;
     router.push(href);
   };
 }
@@ -281,6 +296,8 @@ export function ShellPalette({
   const notify = useNotify();
   const { open } = usePalette();
   const { signOut } = useSignOut();
+  const locale = useLocale();
+  const projectSwitch = useProjectSwitch(workspaceId, activeProjectId);
   const theme = useShownTheme();
   const menuShortcut = useShortcutLabel("B");
   const navigate = useNavigate();
@@ -313,21 +330,21 @@ export function ShellPalette({
   const actions: BuiltInActions = {
     navigate,
     setTheme: applyTheme,
-    async setLanguage(locale) {
-      try {
-        await setMyLocale(locale);
-        router.refresh();
-      } catch {
+    async setLanguage(next) {
+      // The same saving and error text as the account menu's setting.
+      const failure = await saveLanguage(next, () => router.refresh(), locale);
+      if (failure !== null) {
         notify({
           kind: "error",
           title: t("palette.languageFailed"),
-          detail: t("palette.tryAgain"),
+          detail: failure,
         });
       }
     },
     toggleMenu,
     async signOut() {
-      if (!(await signOut())) {
+      // "stayed": the page asked and the user stayed; nothing to say.
+      if ((await signOut()) === "failed") {
         notify({
           kind: "error",
           title: t("palette.signOutFailed"),
@@ -367,11 +384,10 @@ export function ShellPalette({
       actions: {
         navigate,
         async switchProject(projectId, name) {
-          const outcome = await switchProject(
-            workspaceId,
-            projectId,
-            router.refresh,
-          );
+          // The switcher's own path: stored first, one switch at a time.
+          const outcome = await projectSwitch.choose(projectId);
+          // Another switch is still running: it reports itself.
+          if (outcome === "busy") return;
           notify(
             outcome === "switched"
               ? {

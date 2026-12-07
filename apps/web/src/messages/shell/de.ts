@@ -79,6 +79,7 @@ export const shellDe: Catalog<typeof shellEn> = {
       languageFailed: "Sprache konnte nicht gewechselt werden",
       projectSwitched: "Zu {project} gewechselt",
       signOutFailed: "Abmelden fehlgeschlagen",
+      runFailed: "„{label}“ hat nicht geklappt",
       tryAgain: "Versuch es noch einmal.",
       keys: {
         escape: "Esc",

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
@@ -9,6 +9,11 @@ import {
 } from "@/lib/commands/registry";
 import { RECENT_KEY } from "@/lib/commands/recent";
 import { mountI18n } from "@/lib/i18n/test-render";
+import {
+  NotifyProvider,
+  useNoticeView,
+  type NoticeView,
+} from "@/lib/notify/notify-provider";
 import { shellDe } from "@/messages/shell/de";
 import { shellEn } from "@/messages/shell/en";
 
@@ -57,8 +62,10 @@ const COMMANDS: Command[] = [
 ];
 
 let palette: PaletteState;
+let notices: NoticeView;
 function Probe() {
   palette = usePalette();
+  notices = useNoticeView();
   return null;
 }
 
@@ -67,22 +74,46 @@ function PageCommand() {
   return null;
 }
 
+let setCommands: (commands: Command[]) => void = () => {};
+function Commands({
+  initial,
+  loading,
+  failed,
+}: {
+  initial: Command[];
+  loading: boolean;
+  failed: boolean;
+}) {
+  const [commands, set] = useState(initial);
+  setCommands = set;
+  return (
+    <CommandPalette commands={commands} loading={loading} failed={failed} />
+  );
+}
+
 async function open(
-  props: { loading?: boolean; failed?: boolean; page?: boolean } = {},
+  props: {
+    loading?: boolean;
+    failed?: boolean;
+    page?: boolean;
+    commands?: Command[];
+  } = {},
   locale: "en" | "de" = "en",
 ) {
   ({ unmount } = await mountI18n(
-    <CommandRegistryProvider>
-      <PaletteProvider>
-        <Probe />
-        {props.page ? <PageCommand /> : null}
-        <CommandPalette
-          commands={COMMANDS}
-          loading={props.loading ?? false}
-          failed={props.failed ?? false}
-        />
-      </PaletteProvider>
-    </CommandRegistryProvider>,
+    <NotifyProvider>
+      <CommandRegistryProvider>
+        <PaletteProvider>
+          <Probe />
+          {props.page ? <PageCommand /> : null}
+          <Commands
+            initial={props.commands ?? COMMANDS}
+            loading={props.loading ?? false}
+            failed={props.failed ?? false}
+          />
+        </PaletteProvider>
+      </CommandRegistryProvider>
+    </NotifyProvider>,
     locale,
   ));
   await act(async () => palette.openPalette());
@@ -156,6 +187,19 @@ describe("CommandPalette", () => {
     await type("zzzz");
     expect(options()).toEqual([]);
     expect(document.body.textContent).toContain(t.empty);
+    // A listbox must hold options: the empty one is hidden, the text is after it.
+    const list = document.querySelector('[role="listbox"]')!;
+    expect(list.hasAttribute("hidden")).toBe(true);
+    expect(list.textContent).not.toContain(t.empty);
+  });
+
+  it("names its close control by its content, the key it shows included", async () => {
+    await open();
+    const close = document.querySelector('[data-slot="command-close"]')!;
+    // No aria-label: the name is the content (WCAG 2.5.3, label in name).
+    expect(close.hasAttribute("aria-label")).toBe(false);
+    expect(close.textContent).toBe(`${t.close}${t.keys.escape}`);
+    expect(close.querySelector(".sr-only")?.textContent).toBe(t.close);
   });
 
   it("runs the chosen row after closing and lists it under recent next time", async () => {
@@ -201,6 +245,74 @@ describe("CommandPalette", () => {
     await open({ page: true });
     await type("sync");
     expect(options()).toEqual(["Sync Stripe now"]);
+  });
+
+  it("reports a command that rejects, once, in the pill and the console", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const failing: Command = {
+        id: "page:boom",
+        group: "actions",
+        label: "Sync all",
+        run: async () => {
+          throw new Error("offline");
+        },
+      };
+      await open({ commands: [...COMMANDS, failing] });
+      await type(">sync");
+      await press("Enter");
+      await settle();
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(String(error.mock.calls[0]![0])).toContain("offline");
+      expect(notices.current?.notice).toMatchObject({
+        kind: "error",
+        title: `Could not do “Sync all”`,
+        detail: t.tryAgain,
+      });
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("says nothing more for a command that resolves (it reported itself)", async () => {
+    const error = vi.spyOn(console, "error");
+    await open();
+    await type(">add");
+    await press("Enter");
+    await settle();
+    expect(notices.current).toBeNull();
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it("keeps the selection on its row when recent items arrive later", async () => {
+    // A dashboard opened before; its list is not loaded yet.
+    localStorage.setItem(RECENT_KEY, JSON.stringify(["dashboard:d1"]));
+    const withoutNamed = COMMANDS.filter((c) => c.group !== "dashboards");
+    await open({ commands: withoutNamed, loading: true });
+    expect(selected()).toContain("Dashboards");
+    // The user moves down one row, to Connected.
+    await press("ArrowDown");
+    expect(selected()).toContain("Connected");
+    // The lists arrive: Revenue overview comes in as a recent item on top.
+    await act(async () => setCommands(COMMANDS));
+    await settle();
+    expect(headings()[0]).toBe(t.groups.recent);
+    expect(options()[0]).toBe("Revenue overview");
+    expect(selected()).toContain("Connected");
+  });
+
+  it("keeps the first row selected when nothing was moved and recent items arrive", async () => {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(["dashboard:d1"]));
+    await open({
+      commands: COMMANDS.filter((c) => c.group !== "dashboards"),
+      loading: true,
+    });
+    expect(selected()).toContain("Dashboards");
+    await act(async () => setCommands(COMMANDS));
+    await settle();
+    expect(options()[0]).toBe("Revenue overview");
+    expect(selected()).toContain("Dashboards");
   });
 
   it("speaks German", async () => {

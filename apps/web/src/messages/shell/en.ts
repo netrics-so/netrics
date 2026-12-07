@@ -102,6 +102,8 @@ export const shellEn = {
       languageFailed: "Could not switch the language",
       projectSwitched: "Switched to {project}",
       signOutFailed: "Could not sign out",
+      /** A command that failed without saying why (a page's own, say). */
+      runFailed: "Could not do “{label}”",
       tryAgain: "Try again.",
       /** The footer's key hints: the key, then what it does. */
       keys: {

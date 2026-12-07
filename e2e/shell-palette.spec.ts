@@ -1,14 +1,20 @@
 import { expect, test, type Page } from "@playwright/test";
 import postgres from "postgres";
 
+import { commonDe } from "../apps/web/src/messages/common/de.ts";
+import { commonEn } from "../apps/web/src/messages/common/en.ts";
+import { dashboardsDe } from "../apps/web/src/messages/dashboards/de.ts";
+import { dashboardsEn } from "../apps/web/src/messages/dashboards/en.ts";
 import { shellDe } from "../apps/web/src/messages/shell/de.ts";
 import { shellEn } from "../apps/web/src/messages/shell/en.ts";
+import { studioDe } from "../apps/web/src/messages/studio/de.ts";
+import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
-import { ownerUrl } from "./support/store-template.ts";
+import { installWithConnections, ownerUrl } from "./support/store-template.ts";
 import { becomeViewer } from "./support/viewer.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 
@@ -25,6 +31,13 @@ import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 
 const text = (locale: Locale) =>
   (locale === "de" ? shellDe : shellEn).shell as typeof shellEn.shell;
+const commonText = (locale: Locale) =>
+  (locale === "de" ? commonDe : commonEn).common as typeof commonEn.common;
+const studioText = (locale: Locale) =>
+  (locale === "de" ? studioDe : studioEn).studio as typeof studioEn.studio;
+const storeText = (locale: Locale) =>
+  (locale === "de" ? dashboardsDe : dashboardsEn)
+    .storeTemplate as typeof dashboardsEn.storeTemplate;
 const actionsText = (locale: Locale) =>
   (locale === "de" ? workspaceDe : workspaceEn).connections
     .actions as typeof workspaceEn.connections.actions;
@@ -265,7 +278,11 @@ test("a dashboard and a source are found by name and open; then they are recent"
   await expect(recent).toHaveCount(2);
   await expect(recent.nth(0)).toHaveAccessibleName(/^Railway apps/);
   await expect(recent.nth(1)).toHaveAccessibleName(/^Revenue board/);
-  await expect(recent.nth(0)).toHaveAttribute("aria-selected", "true");
+  // They came in after the palette opened (the lists load on opening):
+  // the selection stayed on the row it was on, the first page.
+  await expect(
+    palette(page).getByRole("option", { selected: true }),
+  ).toHaveAccessibleName(new RegExp(`^${escape(t.items.overview)} `));
 });
 
 test("the action Minimize menu minimizes it, and Expand menu brings it back", async ({
@@ -466,3 +483,177 @@ for (const width of [375, 320]) {
     await expect(palette(page)).toHaveCount(0);
   });
 }
+
+/**
+ * A Studio with an unsaved change: a new dashboard, one slide added. The
+ * page's "unsaved changes" label is returned to check the edits are kept.
+ */
+async function dirtyStudio(page: Page, locale: Locale) {
+  const studio = studioText(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  const dashboardId = await createDashboard(page, workspaceId, "Sales board");
+  const url = `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`;
+  await page.goto(url);
+  await page
+    .getByRole("button", { name: studio.rail.add, exact: true })
+    .click();
+  const unsaved = page.getByText(studio.editor.unsaved, { exact: true });
+  await expect(unsaved).toBeVisible();
+  return { workspaceId, url, unsaved };
+}
+
+test.describe("leaving from the palette with unsaved changes", () => {
+  test("the Studio asks first: Stay keeps the edits and the page, Leave goes", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    const common = commonText(locale);
+    const { workspaceId, url, unsaved } = await dirtyStudio(page, locale);
+    const question = page.getByRole("alertdialog", {
+      name: studioText(locale).editor.leaveConfirm,
+    });
+
+    await openByKey(page);
+    await field(page).fill(t.items.goals);
+    await page.keyboard.press("Enter");
+    await expect(question).toBeVisible();
+    await question
+      .getByRole("button", { name: common.stay, exact: true })
+      .click();
+    await expect(question).toHaveCount(0);
+    await expect(page).toHaveURL(url);
+    await expect(unsaved).toBeVisible();
+
+    // A named thing (another workspace's page would do the same): Leave.
+    await openByKey(page);
+    await field(page).fill(t.items.goals);
+    await page.keyboard.press("Enter");
+    await question
+      .getByRole("button", { name: common.leave, exact: true })
+      .click();
+    await expect(page).toHaveURL(`/workspaces/${workspaceId}/goals`);
+  });
+
+  test("signing out from the palette asks first", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    const common = commonText(locale);
+    const { url, unsaved } = await dirtyStudio(page, locale);
+    const question = page.getByRole("alertdialog", {
+      name: studioText(locale).editor.leaveConfirm,
+    });
+    const signOut = async () => {
+      await openByKey(page);
+      await field(page).fill(`>${t.palette.actions.signOut}`);
+      await page.keyboard.press("Enter");
+      await expect(question).toBeVisible();
+    };
+
+    await signOut();
+    await question
+      .getByRole("button", { name: common.stay, exact: true })
+      .click();
+    await expect(page).toHaveURL(url);
+    await expect(unsaved).toBeVisible();
+    // Still signed in.
+    expect((await page.request.get("/v1/me")).status()).toBe(200);
+
+    await signOut();
+    await question
+      .getByRole("button", { name: common.leave, exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/login/);
+  });
+
+  test("the store dashboard editor asks first too", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    const common = commonText(locale);
+    const s = storeText(locale);
+    const { workspaceId } = await startWorkspace(page, locale);
+    const { requestId } = await installWithConnections(page, workspaceId);
+    const url = `/workspaces/${workspaceId}/dashboards/stores?install=${requestId}`;
+    await page.goto(url);
+    const scope = page.getByRole("checkbox", { name: /Second Play/ });
+    await scope.check();
+    const question = page.getByRole("alertdialog", { name: s.unsaved });
+
+    await openByKey(page);
+    await field(page).fill(t.items.team);
+    await page.keyboard.press("Enter");
+    await expect(question).toBeVisible();
+    await question
+      .getByRole("button", { name: common.stay, exact: true })
+      .click();
+    await expect(page).toHaveURL(url);
+    await expect(scope).toBeChecked();
+
+    await openByKey(page);
+    await field(page).fill(t.items.team);
+    await page.keyboard.press("Enter");
+    await question
+      .getByRole("button", { name: common.leave, exact: true })
+      .click();
+    await expect(page).toHaveURL(`/workspaces/${workspaceId}/team`);
+  });
+
+  test("without unsaved changes nothing asks", async ({ page }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    const { workspaceId } = await startWorkspace(page, locale);
+    const dashboardId = await createDashboard(page, workspaceId, "Sales board");
+    await page.goto(
+      `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
+    );
+    await openByKey(page);
+    await field(page).fill(t.items.goals);
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(`/workspaces/${workspaceId}/goals`);
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  });
+});
+
+test("Cmd/Ctrl+K while a confirmation is open opens the palette above it; Escape returns to it", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const studio = studioText(locale);
+  const common = commonText(locale);
+  const { unsaved } = await dirtyStudio(page, locale);
+  // The Studio's discard question: a Modal (alertdialog) of @netrics/ui.
+  await page
+    .getByRole("button", { name: studio.editor.discard, exact: true })
+    .and(page.locator(':not([data-slot="modal"] *)'))
+    .click();
+  const question = page.getByRole("alertdialog", {
+    name: studio.editor.discardConfirm,
+  });
+  const cancel = question.getByRole("button", {
+    name: common.cancel,
+    exact: true,
+  });
+  await expect(cancel).toBeFocused();
+
+  await openByKey(page);
+  // Typing goes to the palette, not to the question behind it.
+  await page.keyboard.type("go");
+  await expect(field(page)).toHaveValue("go");
+  await page.keyboard.press("Escape");
+  await expect(palette(page)).toHaveCount(0);
+  // Escape closed the palette only; the question keeps the focus.
+  await expect(question).toBeVisible();
+  await expect(cancel).toBeFocused();
+  // Cmd/Ctrl+K toggles it there too.
+  await openByKey(page);
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(palette(page)).toHaveCount(0);
+  await expect(cancel).toBeFocused();
+  await cancel.click();
+  await expect(question).toHaveCount(0);
+  await expect(unsaved).toBeVisible();
+});

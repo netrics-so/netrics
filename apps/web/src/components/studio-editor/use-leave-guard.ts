@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 import { useConfirmation, type Question } from "@/components/confirm-dialog";
 import { useT } from "@/lib/i18n/client";
+import { registerLeaveCheck } from "@/lib/leave-check";
 
 /**
  * Whether a click on `anchor` leaves the page in this tab: same-origin
@@ -44,7 +45,9 @@ export function leavesPage(
  * Asks before unsaved changes are lost (ADR 0015: explicit Save, no
  * autosave). Leaving by a link in the app asks in the app's own dialog
  * (#798) and follows the link on "Leave"; a reload or closing the tab can
- * only be asked by the browser (beforeunload). Render the returned dialog.
+ * only be asked by the browser (beforeunload). Leaving from code (the
+ * command palette, signing out) asks the same through lib/leave-check
+ * (`confirmLeave()`), registered here. Render the returned dialog.
  */
 export function useLeaveGuard(
   dirty: boolean,
@@ -104,9 +107,14 @@ export function useLeaveGuard(
     window.addEventListener("beforeunload", onBeforeUnload);
     // Capture: runs before Next's Link handler navigates client-side.
     document.addEventListener("click", onClick, true);
+    // Leaving from code: the same question, unless nothing would be lost.
+    const unregister = registerLeaveCheck(async () =>
+      dirtyRef.current ? ((await askRef.current?.()) ?? true) : true,
+    );
     return () => {
       window.removeEventListener("beforeunload", onBeforeUnload);
       document.removeEventListener("click", onClick, true);
+      unregister();
     };
   }, []);
   return dialog;

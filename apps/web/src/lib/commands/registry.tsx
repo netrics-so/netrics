@@ -47,6 +47,19 @@ export interface Command {
   icon?: IconName;
   /** More words it is found by (an email, another name). */
   keywords?: string[];
+  /**
+   * Runs after the palette has closed. The contract:
+   * - return (or resolve) when the command has handled its outcome:
+   *   it reports success or a failure it understands itself (a notice
+   *   with useNotify, a message on its page), and the palette says
+   *   nothing more;
+   * - throw (or reject) for anything else: the palette logs it
+   *   (console.error) and shows one generic error notice in the search
+   *   pill ("Could not do …"). So never report and then reject: that
+   *   would notify twice.
+   * A command that leaves the page must ask first where changes would be
+   * lost (lib/leave-check `confirmLeave()`); the built-in ones do.
+   */
   run: () => void | Promise<void>;
 }
 
@@ -97,8 +110,10 @@ export function CommandRegistryProvider({ children }: { children: ReactNode }) {
 
 /**
  * Adds `commands` to the palette while the calling component is mounted;
- * the latest ones count (pass the current labels and handlers). Outside a
- * registry (no shell) it does nothing.
+ * the latest ones count (pass the current labels and handlers; memoize
+ * the array). Leave a command out while it cannot run (its page is busy),
+ * as its button would be disabled. See Command.run for how outcomes are
+ * reported. Outside a registry (no shell) it does nothing.
  */
 export function useRegisterCommands(commands: Command[]): void {
   const registry = useContext(RegistryContext);

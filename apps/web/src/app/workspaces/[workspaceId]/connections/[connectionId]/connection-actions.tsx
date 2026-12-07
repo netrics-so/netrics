@@ -74,8 +74,10 @@ export function ConnectionActions({
   }
 
   // The same in the command palette while this page is open (spec
-  // "Command palette": a page adds its own commands).
-  const canSyncNow = canUpdate && canSync;
+  // "Command palette": a page adds its own commands), and only while the
+  // button could be pressed (not while something runs or a removal is
+  // being confirmed). onSyncNow reports its own outcome on the page.
+  const canSyncNow = canUpdate && canSync && !pending && !confirming;
   const syncLabel = t("paletteSyncNow", { name: connectionName });
   const onSyncNowRef = useRef(onSyncNow);
   onSyncNowRef.current = onSyncNow;
