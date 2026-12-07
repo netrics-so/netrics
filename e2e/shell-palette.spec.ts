@@ -313,7 +313,18 @@ test("above an open menu: Cmd/Ctrl+K opens the palette, Escape returns to the me
   await expect(menu).toBeVisible();
   const row = menu.getByRole("link").first();
   await row.focus();
+  const menuBox = (await menu.boundingBox())!;
   await openByKey(page);
+  // Opened later, the palette paints above the menu: where the menu is,
+  // the pointer meets the palette's backdrop or card, not the menu.
+  const menuOnTop = await page.evaluate(
+    ([x, y]) =>
+      document
+        .elementFromPoint(x!, y!)
+        ?.closest('[data-testid="account-menu-popover"]') != null,
+    [menuBox.x + menuBox.width / 2, menuBox.y + menuBox.height / 2],
+  );
+  expect(menuOnTop, "the menu stays under the palette").toBe(false);
   await page.keyboard.press("Escape");
   await expect(palette(page)).toHaveCount(0);
   await expect(menu).toBeVisible();

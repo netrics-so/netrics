@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 // packages/ui is consumed as source (ADR 0033). Its exports and imports
-// resolve .tsx and .ts files in components, lib and hooks: bundlers through
+// resolve .tsx and .ts files in components and lib: bundlers through
 // the extensionless "default" target, TypeScript through the "types" list.
 // Test files are never exposed.
 const manifest = JSON.parse(
@@ -14,7 +14,21 @@ const manifest = JSON.parse(
 };
 
 describe("@netrics/ui package map", () => {
-  it.each(["components", "lib", "hooks"])(
+  it("maps no other folder (hooks live in lib)", () => {
+    expect(Object.keys(manifest.imports).sort()).toEqual(
+      ["#components/*", "#components/*.test", "#lib/*", "#lib/*.test"].sort(),
+    );
+    expect(
+      Object.keys(manifest.exports).filter((key) => key !== "./styles.css"),
+    ).toEqual([
+      "./components/*.test",
+      "./components/*",
+      "./lib/*.test",
+      "./lib/*",
+    ]);
+  });
+
+  it.each(["components", "lib"])(
     "maps %s to .tsx and .ts sources and hides tests",
     (dir) => {
       const target = {

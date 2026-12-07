@@ -4,7 +4,9 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useRef, type ReactNode, type RefObject } from "react";
 
 import { cn } from "#lib/cn";
+import type { NativeAttributes } from "#lib/native";
 import { containEvents } from "#lib/contain-events";
+import { FOOTER_TOUCH_TARGETS } from "#lib/focusable";
 import { finalFocus } from "#lib/final-focus";
 import { useLayer } from "#lib/layer-stack";
 
@@ -48,7 +50,7 @@ export type ModalProps = {
   children?: ReactNode;
   /** Where focus starts; by default the first focusable element. */
   initialFocus?: RefObject<HTMLElement | null>;
-};
+} & NativeAttributes;
 
 export function Modal({
   open,
@@ -60,6 +62,7 @@ export function Modal({
   footer,
   children,
   initialFocus,
+  ...native
 }: ModalProps) {
   const ignores = useLayer(open);
   const popup = useRef<HTMLDivElement>(null);
@@ -71,7 +74,7 @@ export function Modal({
         onOpenChange(next);
       }}
     >
-      <Dialog.Portal data-layer="modal">
+      <Dialog.Portal>
         <Dialog.Backdrop
           // Also over a flyout this modal is nested in: the flyout dims.
           forceRender
@@ -89,6 +92,7 @@ export function Modal({
           )}
         >
           <Dialog.Popup
+            {...native}
             data-slot="modal"
             data-tone={tone}
             role={tone === "danger" ? "alertdialog" : "dialog"}
@@ -138,7 +142,10 @@ export function Modal({
             <div
               data-slot="modal-footer"
               // Phones: buttons fill the row and are 44 px tall (touch targets).
-              className="mt-[22px] flex flex-wrap justify-end gap-2 max-phone:*:min-h-11 max-phone:*:grow"
+              className={cn(
+                "mt-[22px] flex flex-wrap justify-end gap-2 max-phone:*:grow",
+                FOOTER_TOUCH_TARGETS,
+              )}
             >
               {footer}
             </div>

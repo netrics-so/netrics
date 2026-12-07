@@ -5,6 +5,7 @@ import { RadioGroup as RadioGroupPrimitive } from "@base-ui/react/radio-group";
 import { useId } from "react";
 
 import { cn } from "#lib/cn";
+import type { NativeAttributes } from "#lib/native";
 
 import { useFieldMessages } from "./field-message";
 
@@ -44,20 +45,21 @@ type ValueProps =
       onValueChange?: (value: string) => void;
     };
 
-export type RadioGroupProps = ValueProps & {
-  options: RadioOption[];
-  /** The visible group label; it names the radiogroup. */
-  label: string;
-  /** One line under the options saying what the choice is for. */
-  help?: string;
-  /** What is wrong; replaces the help line while set. */
-  error?: string;
-  disabled?: boolean;
-  readOnly?: boolean;
-  /** For form submission (one hidden radio input per option). */
-  name?: string;
-  className?: string;
-};
+export type RadioGroupProps = ValueProps &
+  NativeAttributes & {
+    options: RadioOption[];
+    /** The visible group label; it names the radiogroup. */
+    label: string;
+    /** One line under the options saying what the choice is for. */
+    help?: string;
+    /** What is wrong; replaces the help line while set. */
+    error?: string;
+    disabled?: boolean;
+    readOnly?: boolean;
+    /** For form submission (one hidden radio input per option). */
+    name?: string;
+    className?: string;
+  };
 
 export function RadioGroup({
   options,
@@ -71,10 +73,15 @@ export function RadioGroup({
   readOnly,
   name,
   className,
+  "aria-describedby": ownDescribedBy,
+  ...native
 }: RadioGroupProps) {
   const base = useId();
   const groupLabelId = `${base}group`;
-  const { describedBy, invalid, messages } = useFieldMessages({ help, error });
+  const { describedBy, invalid, messages } = useFieldMessages(
+    { help, error },
+    ownDescribedBy,
+  );
   return (
     <div
       data-slot="radio-group-field"
@@ -90,6 +97,7 @@ export function RadioGroup({
         {label}
       </div>
       <RadioGroupPrimitive
+        {...native}
         value={value}
         defaultValue={defaultValue}
         onValueChange={(next) => onValueChange?.(next as string)}

@@ -112,7 +112,7 @@ export function Switch({
         <SwitchPrimitive.Thumb
           data-slot="switch-thumb"
           className={cn(
-            "block size-[18px] rounded-full bg-surface shadow-sm",
+            "block size-[18px] rounded-full bg-surface shadow-raised",
             "transition-[translate,background-color] duration-base ease-standard data-checked:translate-x-4 data-checked:bg-on-accent",
           )}
         />

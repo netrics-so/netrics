@@ -42,7 +42,7 @@ export function Tooltip({
         <TooltipPrimitive.Positioner
           side={side}
           sideOffset={8}
-          className="z-50"
+          className="z-(--z-layer)"
         >
           <TooltipPrimitive.Popup
             data-slot="tooltip-content"

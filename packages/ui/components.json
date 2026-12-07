@@ -14,7 +14,7 @@
     "components": "#components",
     "ui": "#components",
     "lib": "#lib",
-    "hooks": "#hooks",
+    "hooks": "#lib",
     "utils": "#lib/cn"
   }
 }

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, click, mount, press, settle } from "../test/dom";
 
 import { Flyout, type FlyoutProps } from "./flyout";
+import { RadioGroup } from "./radio-group";
 import { Select } from "./select";
 import { Tooltip } from "./tooltip";
 
@@ -25,7 +26,7 @@ function props(overrides: Partial<FlyoutProps> = {}): FlyoutProps {
     ),
     children: <input aria-label="Name" />,
     ...overrides,
-  };
+  } as FlyoutProps;
 }
 
 const popup = () =>
@@ -172,5 +173,55 @@ describe("Flyout", () => {
     await settle(50);
     expect(tip()).toBeNull();
     expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("needs onDiscardRequest whenever it can be dirty", () => {
+    const base = {
+      open: true,
+      onOpenChange: () => {},
+      title: "Edit",
+      closeLabel: "Close",
+      footer: null,
+      children: null,
+    };
+    // @ts-expect-error: dirty without the handler could never close.
+    const unclosable: FlyoutProps = { ...base, dirty: true };
+    const clean: FlyoutProps = { ...base };
+    const guarded: FlyoutProps = {
+      ...base,
+      dirty: false,
+      onDiscardRequest: () => {},
+    };
+    expect([unclosable, clean, guarded]).toHaveLength(3);
+  });
+
+  it("starts on the first control a user can reach, not on a hidden radio input", async () => {
+    await mount(
+      <Flyout
+        {...props({
+          children: (
+            <RadioGroup
+              label="Interval"
+              options={[
+                { value: "a", label: "Hourly" },
+                { value: "b", label: "Daily" },
+              ]}
+              defaultValue="b"
+              name="interval"
+            />
+          ),
+        })}
+      />,
+    );
+    await settle(20);
+    const active = document.activeElement as HTMLElement;
+    expect(active.getAttribute("aria-hidden")).not.toBe("true");
+    expect(active.getAttribute("data-slot")).toBe("radio");
+  });
+
+  it("raises every footer control to 44 px on phones, as Modal does", async () => {
+    await mount(<Flyout {...props()} />);
+    const footer = popup().querySelector('[data-slot="flyout-footer"]')!;
+    expect(footer.className).toContain("max-phone:[&_:is(button,a)]:min-h-11");
   });
 });

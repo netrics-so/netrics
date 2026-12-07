@@ -4,6 +4,7 @@ import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { useState } from "react";
 
 import { cn } from "#lib/cn";
+import type { NativeAttributes } from "#lib/native";
 import { useLayer } from "#lib/layer-stack";
 
 import { Icon } from "./icon";
@@ -43,24 +44,25 @@ type ValueProps =
       onValueChange?: (value: string) => void;
     };
 
-export type SelectProps = ValueProps & {
-  options: SelectOption[];
-  /** Shown while nothing is chosen. */
-  placeholder?: string;
-  disabled?: boolean;
-  /** Shows the value fully legible but cannot be changed (no chevron). */
-  readOnly?: boolean;
-  /** For form submission (a hidden input carries the value). */
-  name?: string;
-  required?: boolean;
-  /** Set by Field: the trigger's id, description and invalid state. */
-  id?: string;
-  "aria-describedby"?: string;
-  "aria-invalid"?: boolean | "true" | "false";
-  /** A name when no Field labels it. */
-  "aria-label"?: string;
-  className?: string;
-};
+export type SelectProps = ValueProps &
+  NativeAttributes & {
+    options: SelectOption[];
+    /** Shown while nothing is chosen. */
+    placeholder?: string;
+    disabled?: boolean;
+    /** Shows the value fully legible but cannot be changed (no chevron). */
+    readOnly?: boolean;
+    /** For form submission (a hidden input carries the value). */
+    name?: string;
+    required?: boolean;
+    /** Set by Field: the trigger's id, description and invalid state. */
+    id?: string;
+    "aria-describedby"?: string;
+    "aria-invalid"?: boolean | "true" | "false";
+    /** A name when no Field labels it. */
+    "aria-label"?: string;
+    className?: string;
+  };
 
 export function Select({
   options,
@@ -75,8 +77,8 @@ export function Select({
   id,
   "aria-describedby": describedBy,
   "aria-invalid": invalid,
-  "aria-label": ariaLabel,
   className,
+  ...native
 }: SelectProps) {
   // In the layer stack while open: a press outside that closes the popup
   // does not also close the flyout or modal it sits in (lib/layer-stack).
@@ -100,10 +102,10 @@ export function Select({
       required={required}
     >
       <SelectPrimitive.Trigger
+        {...native}
         id={id}
         aria-describedby={describedBy}
         aria-invalid={invalid === true || invalid === "true" || undefined}
-        aria-label={ariaLabel}
         data-slot="select-trigger"
         className={cn(
           FIELD_BOX,
@@ -129,12 +131,12 @@ export function Select({
           side="bottom"
           sideOffset={6}
           collisionPadding={8}
-          className="z-50 outline-none"
+          className="z-(--z-layer) outline-none"
         >
           <SelectPrimitive.Popup
             data-slot="select-content"
             className={cn(
-              "w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) rounded-card bg-surface text-ink shadow-lg ring-1 ring-line outline-none",
+              "w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) rounded-card bg-surface text-ink shadow-menu outline-none",
               "transition-[opacity,scale] duration-fast ease-standard data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0",
             )}
           >

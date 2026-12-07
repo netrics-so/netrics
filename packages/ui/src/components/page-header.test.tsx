@@ -14,7 +14,7 @@ import { Breadcrumb, PageAction, PageHeader } from "./page-header";
  */
 type Entry = Pick<
   IntersectionObserverEntry,
-  "isIntersecting" | "boundingClientRect" | "rootBounds"
+  "isIntersecting" | "boundingClientRect" | "rootBounds" | "target"
 >;
 class FakeObserver {
   static all: FakeObserver[] = [];
@@ -40,23 +40,34 @@ class FakeObserver {
 
 const rect = (top: number) => ({ top, bottom: top + 34 }) as DOMRectReadOnly;
 
-/** The title moved: above the container's top (scrolled away) or in view. */
-async function titleAt(where: "above" | "in-view") {
+/**
+ * What it watches moved: above the container's top (scrolled away) or in
+ * view. By default everything it watches moves together (the title and
+ * the header's primary action side by side); `only` moves one of them.
+ */
+async function titleAt(where: "above" | "in-view", only?: "title" | "primary") {
   const observer = FakeObserver.all.at(-1)!;
+  const targets = observer.targets.filter(
+    (target) => !only || (only === "title") === (target.tagName === "H1"),
+  );
   await act(async () => {
-    observer.callback([
-      where === "above"
-        ? {
-            isIntersecting: false,
-            boundingClientRect: rect(-200),
-            rootBounds: rect(56),
-          }
-        : {
-            isIntersecting: true,
-            boundingClientRect: rect(80),
-            rootBounds: rect(56),
-          },
-    ]);
+    observer.callback(
+      targets.map((target) =>
+        where === "above"
+          ? {
+              target,
+              isIntersecting: false,
+              boundingClientRect: rect(-200),
+              rootBounds: rect(56),
+            }
+          : {
+              target,
+              isIntersecting: true,
+              boundingClientRect: rect(80),
+              rootBounds: rect(56),
+            },
+      ),
+    );
   });
 }
 
@@ -144,7 +155,7 @@ describe("PageHeader on the server", () => {
 });
 
 describe("PageHeader in the browser", () => {
-  it("watches the title inside the nearest scroll container", async () => {
+  it("watches the title and the primary action inside the nearest scroll container", async () => {
     const container = document.createElement("main");
     container.style.overflowY = "auto";
     document.body.append(container);
@@ -153,7 +164,13 @@ describe("PageHeader in the browser", () => {
     await act(async () => root.render(<Example />));
     const observer = FakeObserver.all.at(-1)!;
     expect(observer.options.root).toBe(container);
-    expect(observer.targets).toEqual([container.querySelector("h1")]);
+    expect(observer.targets).toHaveLength(2);
+    expect(observer.targets[0]).toBe(container.querySelector("h1"));
+    // The header's copy of the primary action (the bar's comes first).
+    expect(
+      observer.targets[1]!.closest('[data-slot="page-header"]'),
+    ).not.toBeNull();
+    expect(buttons(observer.targets[1]!, "Add source")).toHaveLength(1);
     await act(async () => root.unmount());
     expect(observer.disconnected).toBe(true);
     container.remove();
@@ -187,6 +204,23 @@ describe("PageHeader in the browser", () => {
     expect(isInert(buttons(bar(), "Add source")[0]!)).toBe(false);
     // The title and the other actions stay where they are.
     expect(isInert(header().querySelector("h1")!)).toBe(false);
+  });
+
+  it("keeps the header's primary action live while it is in view under a scrolled-away title", async () => {
+    // The actions wrapped under the title: the title leaves first.
+    await mount(<Example />);
+    const original = buttons(header(), "Add source")[0]!;
+    const isInert = (el: Element) => el.closest("[inert]") !== null;
+    await titleAt("above", "title");
+    expect(bar().hasAttribute("data-pinned")).toBe(false);
+    expect(isInert(original)).toBe(false);
+    await titleAt("above", "primary");
+    expect(bar().hasAttribute("data-pinned")).toBe(true);
+    expect(isInert(original)).toBe(true);
+    // Back in view, it is the one to use again, the title still away.
+    await titleAt("in-view", "primary");
+    expect(bar().hasAttribute("data-pinned")).toBe(false);
+    expect(isInert(original)).toBe(false);
   });
 
   it("hands the focus to the visible copy of the primary action", async () => {

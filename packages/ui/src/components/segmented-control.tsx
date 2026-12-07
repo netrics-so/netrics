@@ -5,6 +5,7 @@ import { RadioGroup as RadioGroupPrimitive } from "@base-ui/react/radio-group";
 import { useId } from "react";
 
 import { cn } from "#lib/cn";
+import type { NativeAttributes } from "#lib/native";
 
 import { useFieldMessages } from "./field-message";
 
@@ -48,20 +49,21 @@ type ValueProps =
       onValueChange?: (value: string) => void;
     };
 
-export type SegmentedControlProps = ValueProps & {
-  options: SegmentedOption[];
-  /** The visible label above the control; it names the radiogroup. */
-  label: string;
-  /** One line under the control saying what the choice is for. */
-  help?: string;
-  /** What is wrong; replaces the help line while set. */
-  error?: string;
-  disabled?: boolean;
-  readOnly?: boolean;
-  /** For form submission (one hidden radio input per option). */
-  name?: string;
-  className?: string;
-};
+export type SegmentedControlProps = ValueProps &
+  NativeAttributes & {
+    options: SegmentedOption[];
+    /** The visible label above the control; it names the radiogroup. */
+    label: string;
+    /** One line under the control saying what the choice is for. */
+    help?: string;
+    /** What is wrong; replaces the help line while set. */
+    error?: string;
+    disabled?: boolean;
+    readOnly?: boolean;
+    /** For form submission (one hidden radio input per option). */
+    name?: string;
+    className?: string;
+  };
 
 export function SegmentedControl({
   options,
@@ -75,10 +77,15 @@ export function SegmentedControl({
   readOnly,
   name,
   className,
+  "aria-describedby": ownDescribedBy,
+  ...native
 }: SegmentedControlProps) {
   const base = useId();
   const labelId = `${base}label`;
-  const { describedBy, invalid, messages } = useFieldMessages({ help, error });
+  const { describedBy, invalid, messages } = useFieldMessages(
+    { help, error },
+    ownDescribedBy,
+  );
   return (
     <div
       data-slot="segmented-field"
@@ -94,6 +101,7 @@ export function SegmentedControl({
         {label}
       </div>
       <RadioGroupPrimitive
+        {...native}
         value={value}
         defaultValue={defaultValue}
         onValueChange={(next) => onValueChange?.(next as string)}
@@ -121,7 +129,7 @@ export function SegmentedControl({
             className={cn(
               "flex min-h-[38px] min-w-0 cursor-pointer items-center justify-center rounded-small px-2.5 py-1 text-sm leading-[18px] font-[540] whitespace-nowrap text-ink-muted select-none phone:min-h-[34px] phone:px-3.5",
               "transition-[background-color,color,box-shadow] duration-fast ease-standard hover:text-ink",
-              "data-checked:bg-surface data-checked:text-ink data-checked:shadow-sm",
+              "data-checked:bg-surface data-checked:text-ink data-checked:shadow-raised",
               // A single disabled option fades itself; a disabled group fades as a whole.
               "data-disabled:cursor-not-allowed data-disabled:hover:text-ink-muted in-[[data-slot=segmented-control]:not([data-disabled])]:data-disabled:opacity-45",
               "data-readonly:cursor-default data-readonly:hover:text-ink-muted data-readonly:data-checked:hover:text-ink",

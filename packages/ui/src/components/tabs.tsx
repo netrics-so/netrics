@@ -80,9 +80,12 @@ function useScrollEdges() {
     };
     reveal();
     list.addEventListener("scroll", update, { passive: true });
-    const resize = new ResizeObserver(reveal);
-    resize.observe(list);
-    for (const tab of list.children) resize.observe(tab);
+    // Without ResizeObserver (old browsers, jsdom) the edges follow the
+    // scroll and the selection only.
+    const resize =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(reveal);
+    resize?.observe(list);
+    for (const tab of list.children) resize?.observe(tab);
     const selection = new MutationObserver(reveal);
     selection.observe(list, {
       subtree: true,
@@ -90,7 +93,7 @@ function useScrollEdges() {
     });
     return () => {
       list.removeEventListener("scroll", update);
-      resize.disconnect();
+      resize?.disconnect();
       selection.disconnect();
     };
   }, []);

@@ -50,6 +50,21 @@ describe("PopoverItem", () => {
     await click(container.querySelector("button")!);
     expect(onClick).toHaveBeenCalledOnce();
   });
+
+  it("disabled as a link: says so, and neither runs nor follows", async () => {
+    const onClick = vi.fn();
+    const { container } = await mount(
+      <PopoverItem disabled onClick={onClick} render={<a href="#elsewhere" />}>
+        Status page
+      </PopoverItem>,
+    );
+    const link = container.querySelector("a")!;
+    expect(link.getAttribute("aria-disabled")).toBe("true");
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+    link.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(onClick).not.toHaveBeenCalled();
+  });
 });
 
 describe("PopoverGroup", () => {

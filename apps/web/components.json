@@ -12,7 +12,7 @@
   "iconLibrary": "lucide",
   "aliases": {
     "components": "@/components",
-    "hooks": "@/hooks",
+    "hooks": "@netrics/ui/lib",
     "lib": "@/lib",
     "utils": "@netrics/ui/lib/cn",
     "ui": "@netrics/ui/components"

@@ -53,8 +53,8 @@ const SHARED_TOKENS = [
   "--dur-fast",
   "--dur-base",
   "--dur-slow",
+  "--z-notice",
   "--z-layer",
-  "--z-popup",
 ] as const;
 
 interface Rule {
@@ -208,11 +208,14 @@ describe("tokens.css", () => {
     expect(dark.get("--on-accent")).toBe("var(--on-ink)");
   });
 
-  it("stacks popups over layers over the page", () => {
+  it("stacks layers and popups on one level, the notice bar under them", () => {
+    // One level: the later-opened paints above (portal order), so a popup
+    // left open under a palette or modal dims with the page.
+    expect(light.has("--z-popup")).toBe(false);
     const layer = Number(light.get("--z-layer"));
-    const popup = Number(light.get("--z-popup"));
-    expect(layer).toBeGreaterThan(0);
-    expect(popup).toBeGreaterThan(layer);
+    const notice = Number(light.get("--z-notice"));
+    expect(notice).toBeGreaterThan(0);
+    expect(layer).toBeGreaterThan(notice);
   });
 
   it("has a scrim and floating shadows per theme", () => {

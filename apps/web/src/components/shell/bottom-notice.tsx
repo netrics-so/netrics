@@ -67,7 +67,7 @@ export function BottomNotice() {
     <div
       ref={root}
       data-testid="bottom-notice"
-      className="pointer-events-none fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-(--z-popup) font-sans text-sm compact:hidden"
+      className="pointer-events-none fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-(--z-notice) font-sans text-sm compact:hidden"
     >
       <div
         data-testid="notice"

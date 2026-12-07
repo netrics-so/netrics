@@ -4,6 +4,7 @@ import { Menu } from "@base-ui/react/menu";
 import { useState, type ReactNode } from "react";
 
 import { cn } from "#lib/cn";
+import type { NativeAttributes } from "#lib/native";
 import { useLayer } from "#lib/layer-stack";
 import { MENU_ROW } from "#lib/menu-row";
 
@@ -59,24 +60,26 @@ export type DropdownMenuContentProps = {
   /** Which edge of the trigger the menu lines up with. */
   align?: "start" | "center" | "end";
   className?: string;
-};
+} & NativeAttributes;
 
 export function DropdownMenuContent({
   children,
   side = "bottom",
   align = "end",
   className,
+  ...native
 }: DropdownMenuContentProps) {
   return (
-    <Menu.Portal data-layer="menu">
+    <Menu.Portal>
       <Menu.Positioner
         side={side}
         align={align}
         sideOffset={6}
         collisionPadding={8}
-        className="z-(--z-popup) outline-none"
+        className="z-(--z-layer) outline-none"
       >
         <Menu.Popup
+          {...native}
           data-slot="dropdown-menu-content"
           className={cn(
             "flex max-h-(--available-height) max-w-[min(20rem,var(--available-width))] min-w-[190px] flex-col overflow-y-auto overscroll-contain",
