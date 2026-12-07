@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { getT } from "@/lib/i18n/server";
 
 import { AvatarsSection } from "./sections/avatars";
@@ -38,6 +40,15 @@ export default async function GalleryPage() {
         </h1>
         <p className="m-0 text-sm text-ink-muted phone:text-base">
           {t("intro")}
+        </p>
+        <p className="m-0 text-sm">
+          <Link
+            href="/gallery/page-frame"
+            data-testid="gallery-page-frame-link"
+            className="rounded-small font-semibold text-ink underline underline-offset-4 outline-none focus-visible:focus-ring"
+          >
+            {t("pageFrame.strip")}
+          </Link>
         </p>
       </header>
       <TokensSection />

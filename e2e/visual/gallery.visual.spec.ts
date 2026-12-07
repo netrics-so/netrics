@@ -185,3 +185,48 @@ forEachVariant({}, (v) => {
     await expectNoHorizontalOverflow(page);
   });
 });
+
+/**
+ * The page frame (/gallery/page-frame): the long demo page in the shell's
+ * stand-in, at the top (breadcrumb, title, meta, actions or the phone's
+ * overflow button, sections) and scrolled past the title (the pinned bar
+ * with title and primary action over the list), each against its
+ * baseline with axe. Its own test, so the wide gallery's axe runs stay as
+ * they were. CSS and test-id locators only (Firefox, see above).
+ */
+forEachVariant({}, (v) => {
+  test(`page frame ${v.id}`, async ({ page }, testInfo) => {
+    // Two whole-page axe runs on a long page: slow in WebKit on a busy
+    // machine, as the gallery's are.
+    test.slow(
+      testInfo.project.name === "webkit",
+      "WebKit's axe runs on the long page are slow",
+    );
+    await useSize(page, v);
+    const response = await page.goto(
+      `/gallery/page-frame?theme=${v.theme}&locale=${v.locale}`,
+    );
+    expect(response?.status()).toBe(200);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", v.theme);
+    const container = page.getByTestId("page-frame-demo");
+    await expect(container.locator("h1")).toBeVisible();
+    const bar = page.getByTestId("page-bar");
+    await expect(bar).not.toHaveAttribute("data-pinned");
+    // The pointer on the strip at the top, off anything with a hover look.
+    await page.mouse.move(2, 2);
+
+    await snap(page, "page-frame-top", v);
+    await expectNoA11yViolations(page);
+    await expectNoHorizontalOverflow(page);
+
+    // The same offset every run: the title is gone, the list under the bar.
+    await container.evaluate((element) => element.scrollTo({ top: 640 }));
+    await expect(bar).toHaveAttribute("data-pinned", "true");
+    await expect
+      .poll(() => bar.evaluate((element) => getComputedStyle(element).opacity))
+      .toBe("1");
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await snap(page, "page-frame-scrolled", v);
+    await expectNoA11yViolations(page);
+  });
+});

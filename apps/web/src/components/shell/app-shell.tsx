@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
 import type { Locale } from "@netrics/domain";
+import { PAGE_SCROLL_CONTAINER } from "@netrics/ui/components/page";
 import { cn } from "@netrics/ui/lib/cn";
 
 import {
@@ -175,8 +176,9 @@ export function AppShell({
                 data-testid="content"
                 className={cn(
                   "min-w-0 overflow-auto overscroll-contain rounded-tl-frame bg-surface max-phone:rounded-t-frame",
-                  variant === "full" &&
-                    "px-8 py-7 max-phone:px-4 max-phone:py-5",
+                  // The page padding and the pinned bar's room (Page); none
+                  // in the Studio, which fills the container.
+                  variant === "full" && PAGE_SCROLL_CONTAINER,
                 )}
               >
                 {children}
