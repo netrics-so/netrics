@@ -58,10 +58,13 @@
   --color-warn-ink: var(--warn-ink);
   --color-bad: var(--bad);
   --color-bad-tint: var(--bad-tint);
+  --color-ok-on-ink: var(--ok-on-ink);
+  --color-bad-on-ink: var(--bad-on-ink);
   --color-scrim: var(--scrim);
 
   --shadow-layer: var(--shadow-layer);
   --shadow-menu: var(--shadow-menu);
+  --shadow-pill: var(--shadow-pill);
 
   --radius-small: var(--radius-small);
   --radius-control: var(--radius-control);
@@ -142,6 +145,36 @@
 /* The sweep of a loading placeholder (Skeleton): motion-safe only. */
 @theme {
   --animate-shimmer: shimmer 1.3s linear infinite;
+
+  /*
+   * Small arrivals, on the motion tokens (so reduced motion, which sets
+   * them to 0, removes them): content rising into place (a notification
+   * updated in place), a status mark popping in, and the bump of the
+   * search pill as it turns into a notification.
+   */
+  --animate-rise-in: rise-in var(--dur-base) var(--ease);
+  --animate-pop-in: pop-in var(--dur-base) var(--ease);
+  --animate-bump: bump var(--dur-slow) var(--ease);
+
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      translate: 0 8px;
+    }
+  }
+
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      scale: 0.4;
+    }
+  }
+
+  @keyframes bump {
+    40% {
+      scale: 1.035;
+    }
+  }
 
   @keyframes shimmer {
     from {

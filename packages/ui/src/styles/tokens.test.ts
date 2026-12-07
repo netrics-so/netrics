@@ -29,10 +29,17 @@ const COLOR_TOKENS = [
   "--warn-ink",
   "--bad",
   "--bad-tint",
+  "--ok-on-ink",
+  "--bad-on-ink",
 ] as const;
 
 /** Layer tokens that differ per theme: the scrim and the floating shadows. */
-const LAYER_TOKENS = ["--scrim", "--shadow-layer", "--shadow-menu"] as const;
+const LAYER_TOKENS = [
+  "--scrim",
+  "--shadow-layer",
+  "--shadow-menu",
+  "--shadow-pill",
+] as const;
 
 /** Tokens that are the same in both themes: defined once, in the light block, which applies in both. */
 const SHARED_TOKENS = [
@@ -251,6 +258,12 @@ describe("tokens.css", () => {
       ["--warn", "--warn-tint", 4.5],
       ["--warn-ink", "--warn-tint", 4.5],
       ["--bad", "--bad-tint", 4.5],
+      // The notification pill's status marks: a disc on the ink pill with
+      // an on-ink glyph; both non-text, 3:1.
+      ["--ok-on-ink", "--ink", 3],
+      ["--bad-on-ink", "--ink", 3],
+      ["--on-ink", "--ok-on-ink", 3],
+      ["--on-ink", "--bad-on-ink", 3],
       // Field error messages and the invalid border (Field, Input).
       ...["--background", "--surface", "--subtle"].map(
         (surface): [string, string, number] => ["--bad", surface, 4.5],

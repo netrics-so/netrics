@@ -46,12 +46,19 @@
   --bad: #bc3f38;
   --bad-tint: #fbe7e5;
 
+  /* The notification pill (ink) shows a status disc with an on-ink glyph:
+     brighter status colours on the dark pill of the light theme. */
+  --ok-on-ink: #2f9a62;
+  --bad-on-ink: #e0564e;
+
   /* Layers (flyout, modal, menus): the dimmed page behind a flyout or a
      modal, and the shadows of things that float. */
   --scrim: rgb(20 20 22 / 0.28);
   --shadow-layer: 0 30px 80px -20px rgb(0 0 0 / 0.4);
   --shadow-menu:
     0 16px 40px -12px rgb(0 0 0 / 0.28), 0 0 0 1px rgb(0 0 0 / 0.06);
+  /* The search pill while it shows a notification: it lifts a little. */
+  --shadow-pill: 0 10px 28px -10px rgb(0 0 0 / 0.5);
 
   /* Manrope, self-hosted by apps/web (next/font, fonts.ts). */
   --font-sans:
@@ -96,9 +103,12 @@
   --warn-ink: #f0c987;
   --bad: #ff7a70;
   --bad-tint: #3a1a18;
+  --ok-on-ink: #2f8f5b;
+  --bad-on-ink: #d0453d;
   --scrim: rgb(0 0 0 / 0.55);
   --shadow-layer: 0 30px 80px -20px rgb(0 0 0 / 0.8), 0 0 0 1px var(--line);
   --shadow-menu: 0 16px 40px -12px rgb(0 0 0 / 0.6), 0 0 0 1px var(--line);
+  --shadow-pill: 0 10px 28px -10px rgb(0 0 0 / 0.8);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -124,9 +134,12 @@
     --warn-ink: #f0c987;
     --bad: #ff7a70;
     --bad-tint: #3a1a18;
+    --ok-on-ink: #2f8f5b;
+    --bad-on-ink: #d0453d;
     --scrim: rgb(0 0 0 / 0.55);
     --shadow-layer: 0 30px 80px -20px rgb(0 0 0 / 0.8), 0 0 0 1px var(--line);
     --shadow-menu: 0 16px 40px -12px rgb(0 0 0 / 0.6), 0 0 0 1px var(--line);
+    --shadow-pill: 0 10px 28px -10px rgb(0 0 0 / 0.8);
   }
 }
 
