@@ -24,7 +24,8 @@ import { SpinnerMark } from "./spinner";
  * centred card high on the screen, over a dimmed and blurred page, with
  * the search field, the grouped results and a footer of key hints. Below
  * the phone breakpoint it is a sheet across the top of the screen (the
- * keyboard takes the bottom), with a close button in place of "esc".
+ * keyboard takes the bottom), with a close button in place of "esc" and
+ * no key hints.
  *
  * cmdk gives the combobox: the field keeps the focus, the arrow keys (and
  * Home and End) move the selected row, Enter runs it, the pointer selects
@@ -172,7 +173,7 @@ export function CommandInput({
   return (
     <div
       data-slot="command-input-row"
-      className="flex items-center gap-3 border-b border-line-soft py-1.5 pr-2 pl-4.5 max-phone:pl-4"
+      className="flex items-center gap-3 border-b border-line-soft py-1.5 pr-4 pl-4.5 max-phone:pr-1.5 max-phone:pl-4"
     >
       <Icon name="search" size={18} className="text-ink-muted" />
       <CommandPrimitive.Input
@@ -346,13 +347,17 @@ export type CommandFooterProps = {
   hints: readonly (readonly [key: string, action: string])[];
 };
 
-/** The key hints at the bottom (mockup ".pal-foot"). */
+/**
+ * The key hints at the bottom (mockup ".pal-foot"). Not on phones: they
+ * are for a keyboard, and there they would only take room above the
+ * on-screen one.
+ */
 export function CommandFooter({ hints }: CommandFooterProps) {
   return (
     <div
       data-slot="command-footer"
       aria-hidden="true"
-      className="flex flex-wrap gap-x-4 gap-y-1 border-t border-line-soft px-4.5 py-2.5 text-xs text-ink-muted max-phone:px-4"
+      className="flex flex-wrap gap-x-4 gap-y-1 border-t border-line-soft px-4.5 py-2.5 text-xs text-ink-muted max-phone:hidden"
     >
       {hints.map(([key, action]) => (
         <span key={key} className="inline-flex items-center gap-1.5">
