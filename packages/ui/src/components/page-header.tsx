@@ -34,7 +34,9 @@ import { IconButton } from "./icon-button";
  * takes no room, so nothing shifts when it shows; it fades and slides in
  * with the motion tokens (not at all with reduced motion). An
  * IntersectionObserver on the title, rooted in the nearest scroll
- * container, decides; nothing listens to scrolling.
+ * container, decides; nothing listens to scrolling. That container is
+ * found once, at mount: a PageHeader moved into another scroll container
+ * keeps observing the first.
  *
  * Accessibility: the bar's title is a copy, hidden from assistive
  * technology (the <h1> stays the page's only heading of that level). The
@@ -131,12 +133,21 @@ export type PageHeaderProps = {
   title: string;
   /** One line under the title (counts, state, role). */
   meta?: ReactNode;
-  /** The page's main action, last at the right, and in the pinned bar. */
+  /**
+   * The page's main action, last at the right, and in the pinned bar. It
+   * is rendered twice (header and bar): pass a stateless trigger (a
+   * Button with onClick, a link) and keep any dialog or flyout state it
+   * opens in the page, not inside this node; give it no id.
+   */
   primaryAction?: ReactNode;
 } & (
   | { actions?: undefined; moreLabel?: undefined }
   | {
-      /** The other actions: PageAction elements. */
+      /**
+       * The other actions. Only PageAction elements become items of the
+       * phone's overflow menu; anything else would be rendered inside the
+       * menu as it is, so pass PageActions only.
+       */
       actions: ReactNode;
       /** The name of the phone's overflow menu button ("More actions"). */
       moreLabel: string;
@@ -230,10 +241,13 @@ export function PageHeader({
           inert={!pinned}
           className={cn(
             "border-b border-line-soft bg-surface/85 backdrop-blur-md backdrop-saturate-150",
-            "transition-[opacity,translate,visibility] duration-base ease-standard",
+            "duration-base ease-standard",
+            // Visible at once when it pins (a focus handed to it must
+            // land: a transitioning visibility starts hidden), and only
+            // hidden once it has faded out.
             pinned
-              ? "visible translate-y-0 opacity-100"
-              : "invisible -translate-y-2 opacity-0",
+              ? "visible translate-y-0 opacity-100 transition-[opacity,translate]"
+              : "invisible -translate-y-2 opacity-0 transition-[opacity,translate,visibility]",
           )}
         >
           <div className="flex h-14 items-center px-(--page-pad-x)">

@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { galleryDe } from "../apps/web/src/messages/gallery/de.ts";
 import { galleryEn } from "../apps/web/src/messages/gallery/en.ts";
+import { hydrated } from "./support/hydrated.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { startWorkspace } from "./support/session.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
@@ -36,7 +37,11 @@ const bar = (page: Page) => page.getByTestId("page-bar");
 async function openDemo(page: Page, locale: Locale, query = "") {
   await page.goto(`/gallery/page-frame?locale=${locale}${query}`);
   const container = page.getByTestId("page-frame-demo");
-  await expect(container.getByRole("heading", { level: 1 })).toBeVisible();
+  const heading = container.getByRole("heading", { level: 1 });
+  await expect(heading).toBeVisible();
+  // The header is hydrated (its observer and handlers are attached)
+  // before any click, key or scroll that relies on them.
+  await hydrated(heading);
   return container;
 }
 
@@ -128,6 +133,19 @@ test("scrolling past the title pins the bar with the primary action; back up hid
   await scrollContainer(container, "top");
   await expectHidden(page);
   expect(await reachable(page, t.addSource)).toBe(1);
+
+  // The focus follows the primary action to the copy that is shown: from
+  // the header's into the bar when it pins, and back when it hides.
+  const header = container.locator('[data-slot="page-header"]');
+  await header.getByRole("button", { name: t.addSource }).focus();
+  await scrollContainer(container, "end");
+  await expectPinned(page, t.title);
+  await expect(
+    bar(page).getByRole("button", { name: t.addSource }),
+  ).toBeFocused();
+  await scrollContainer(container, "top");
+  await expectHidden(page);
+  await expect(header.getByRole("button", { name: t.addSource })).toBeFocused();
   await expect(
     page
       .getByTestId("page-frame-demo")
@@ -179,6 +197,22 @@ test("anchor targets and focused elements land below the pinned bar, not under i
       .getByRole("link", { name: t.crumbGallery }),
   ).toBeFocused();
   await expectHidden(page);
+});
+
+test("with reduced motion the bar shows and hides without a transition", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const container = await openDemo(page, locale);
+  const duration = () =>
+    bar(page).evaluate((el) => getComputedStyle(el).transitionDuration);
+  expect(await duration()).toBe("0s");
+  await scrollContainer(container, "end");
+  await expectPinned(page, t.title);
+  expect(await duration()).toBe("0s");
 });
 
 test("on a phone the secondary actions are in the overflow menu and run", async ({
@@ -269,7 +303,9 @@ test("the Overview pins its title in the shell's content container", async ({
   await page.goto(`/workspaces/${workspaceId}`);
   const content = page.getByTestId("content");
   const name = `Journey ${locale}`;
-  await expect(content.getByRole("heading", { level: 1, name })).toBeVisible();
+  const heading = content.getByRole("heading", { level: 1, name });
+  await expect(heading).toBeVisible();
+  await hydrated(heading);
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expectHidden(page);
 
