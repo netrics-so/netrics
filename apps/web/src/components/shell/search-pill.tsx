@@ -76,7 +76,9 @@ export function SearchPill() {
     const read = () =>
       setWidth(
         Math.max(
-          Math.ceil(element.getBoundingClientRect().width) + MEASURE_SLACK,
+          // The layout width: getBoundingClientRect would include the
+          // pill's bump (a scale) when it measures during the arrival.
+          element.offsetWidth + 1 + MEASURE_SLACK,
           MIN_NOTICE_WIDTH,
         ),
       );

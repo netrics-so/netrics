@@ -87,6 +87,32 @@ test("a success shows title, detail and action, then search again after about 5 
   await expect(pill.getByTestId("notice-action")).toBeHidden();
 });
 
+test("the width fits the message, whatever the arrival's scale", async ({
+  page,
+}, testInfo) => {
+  const { t, pill, trigger } = await openGallery(
+    page,
+    testInfo.project.name as Locale,
+  );
+  const width = () =>
+    pill.evaluate((el) =>
+      getComputedStyle(el).getPropertyValue("--pill-width"),
+    );
+  await trigger("success").click();
+  await expectShowing(pill, t.savedTitle);
+  await expect.poll(width).toMatch(/px$/);
+  const plain = await width();
+  await pill.click();
+  await expectRest(pill);
+  // Scaled while it measures (the bump is a scale): the same width.
+  await pill.evaluate((el) =>
+    el.style.setProperty("scale", "1.5", "important"),
+  );
+  await trigger("success").click();
+  await expectShowing(pill, t.savedTitle);
+  expect(await width()).toBe(plain);
+});
+
 test("hover keeps a notice; leaving lets it go", async ({ page }, testInfo) => {
   const { t, pill, trigger } = await openGallery(
     page,
