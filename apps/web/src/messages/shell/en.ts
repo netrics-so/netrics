@@ -32,6 +32,33 @@ export const shellEn = {
     manageProjects: "Manage projects",
     projectSwitchFailed: "Could not switch the project. Try again.",
     projectArchived: "This project has been archived and can’t be chosen.",
+    /**
+     * A refused switch whose answer came after the switcher closed: the
+     * search pill announces it (the reason shows in the switcher).
+     */
+    projectNotSwitched: "Could not switch to {project}",
+    /** The search pill in the top bar, at rest. */
+    search: {
+      /** Its name and placeholder: what it does. */
+      label: "Search or jump to…",
+      /** The magnifier while a notification shows. */
+      open: "Search",
+    },
+    /** A notification in the search pill (or the bar at the bottom on small screens). */
+    notice: {
+      /** The press on the notification outside its action. */
+      dismiss: "Dismiss: {title}",
+      /** The spinner of a notification in progress, for screen readers. */
+      progress: "In progress",
+    },
+    /** The command palette (until it exists: a placeholder). */
+    palette: {
+      title: "Search",
+      placeholder: "Search dashboards, sources, screens, actions…",
+      coming:
+        "Search across pages, actions and everything in your workspace is coming soon. Until then, the menu on the left has it all.",
+      close: "Close",
+    },
     /** The account menu behind the avatar in the top bar. */
     account: {
       label: "Account menu for {name}",

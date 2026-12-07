@@ -18,8 +18,9 @@ import { LogoMark, Wordmark } from "./logo";
  * Phones: menu button and logo, search and tools on the first row, the
  * area switcher as a full-width second row.
  *
- * Slots (later tasks add their components here): searchSlot (Task 10),
- * bellSlot and accountSlot (Task 9). Empty slots take no room.
+ * Slots, filled by the app shell: searchSlot (the search pill), bellSlot
+ * and accountSlot. Empty slots take no room. Below the compact breakpoint
+ * the search is a round button beside the tools, 8 px from the bell.
  */
 export interface TopBarProps {
   minimized: boolean;
@@ -98,7 +99,7 @@ export function TopBar({
       <div className="min-w-0 max-phone:col-span-full max-phone:row-start-2">
         {areaSwitcher}
       </div>
-      <div className="flex min-w-0 justify-center px-4 max-phone:px-2">
+      <div className="flex min-w-0 justify-center px-4 max-compact:justify-end max-compact:pr-2 max-compact:pl-0">
         {searchSlot}
       </div>
       <div className="flex min-w-0 items-center justify-end gap-2">

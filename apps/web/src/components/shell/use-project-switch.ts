@@ -38,8 +38,11 @@ export interface ProjectSwitch {
   pending: string | null;
   /** Why the last switch was refused, until it has been seen. */
   failed: Exclude<ProjectSwitchOutcome, "switched"> | null;
-  /** Switches; resolves true when the project is now the active one. */
-  choose(projectId: string | null): Promise<boolean>;
+  /**
+   * Switches; resolves how it ended ("busy": another switch is still
+   * running, nothing was done).
+   */
+  choose(projectId: string | null): Promise<ProjectSwitchOutcome | "busy">;
   /**
    * The popover closed: a refusal shown in it has been seen and goes. A
    * switch still running keeps its answer: a refusal that arrives after
@@ -72,7 +75,7 @@ export function useProjectSwitch(
     pending,
     failed,
     async choose(projectId) {
-      if (pending !== null) return false;
+      if (pending !== null) return "busy";
       setPending(projectId ?? "");
       setFailed(null);
       const outcome = await switchProject(workspaceId, projectId, () =>
@@ -81,10 +84,10 @@ export function useProjectSwitch(
       setPending(null);
       if (outcome === "switched") {
         setActiveId(projectId);
-        return true;
+        return outcome;
       }
       setFailed(outcome);
-      return false;
+      return outcome;
     },
     dismiss() {
       if (pending === null) setFailed(null);
