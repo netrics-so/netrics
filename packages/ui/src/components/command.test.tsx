@@ -178,8 +178,9 @@ describe("CommandDialog", () => {
     const close = document.querySelector<HTMLButtonElement>(
       '[data-slot="command-close"]',
     )!;
-    expect(close.getAttribute("aria-label")).toBe("Close");
-    expect(close.textContent).toBe("esc");
+    // Named by its content: the hidden label, then the key it shows.
+    expect(close.hasAttribute("aria-label")).toBe(false);
+    expect(close.textContent).toBe("Closeesc");
     await click(close);
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
     onOpenChange.mockClear();

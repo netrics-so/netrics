@@ -155,7 +155,10 @@ export type CommandInputProps = Omit<
 > & {
   value: string;
   onValueChange: (value: string) => void;
-  /** The close control's name ("Close"). */
+  /**
+   * The close control's name ("Close"); with its visible key after it, it
+   * is the button's content, so the name holds what it shows (WCAG 2.5.3).
+   */
   closeLabel: string;
   /** The key shown on it from the phone breakpoint up ("esc"). */
   closeKey: string;
@@ -191,13 +194,14 @@ export function CommandInput({
       <button
         type="button"
         data-slot="command-close"
-        aria-label={closeLabel}
+        aria-keyshortcuts="Escape"
         onClick={onClose}
         className={cn(
           "grid h-8 min-w-8 shrink-0 cursor-pointer place-items-center rounded-small text-ink-muted outline-none focus-visible:focus-ring",
           "max-phone:size-11 max-phone:rounded-full max-phone:hover:bg-fill",
         )}
       >
+        <span className="sr-only">{closeLabel}</span>
         <Kbd className="max-phone:hidden">{closeKey}</Kbd>
         <Icon name="close" size={18} className="phone:hidden" />
       </button>
@@ -207,7 +211,11 @@ export function CommandInput({
 
 export type CommandListProps = ComponentProps<typeof CommandPrimitive.List>;
 
-/** The results; it scrolls, and keeps the selected row in view. */
+/**
+ * The results (a listbox); it scrolls, and keeps the selected row in
+ * view. With no row to show, hide it (`hidden`: a listbox must hold
+ * options) and put CommandEmpty or CommandLoading after it.
+ */
 export function CommandList({ className, ...props }: CommandListProps) {
   return (
     <CommandPrimitive.List
@@ -302,7 +310,7 @@ export function CommandMore({ children }: { children: ReactNode }) {
   );
 }
 
-/** What shows when no row matches. */
+/** What shows when no row matches; after the (hidden) list. */
 export function CommandEmpty({ children }: { children: ReactNode }) {
   return (
     <p
@@ -314,13 +322,16 @@ export function CommandEmpty({ children }: { children: ReactNode }) {
   );
 }
 
-/** Something is still loading (the named things): a spinner and what. */
+/**
+ * Something is still loading (the named things): a spinner and what;
+ * after the list, aligned with its rows.
+ */
 export function CommandLoading({ children }: { children: ReactNode }) {
   return (
     <p
       role="status"
       data-slot="command-loading"
-      className="m-0 flex items-center gap-3 px-2.5 py-2.5 text-ink-muted"
+      className="m-0 flex items-center gap-3 px-4.5 py-2.5 text-ink-muted"
     >
       <SpinnerMark />
       {children}
