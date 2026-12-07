@@ -33,8 +33,12 @@ import {
  * The search pill's notifications are checked on the gallery's
  * notifications section (its own provider and trigger buttons): the pill
  * at rest and with a success, an error and progress from the compact
- * breakpoint up, the bar at the bottom below it. The pointer rests on the
- * notice, which holds its timer (no hover style), so the picture waits.
+ * breakpoint up, the bar at the bottom below it. The page's clock is
+ * Playwright's and stands still from just before each notice until its
+ * snapshot is taken, so neither the notice's own time nor the "Sync all"
+ * demo (progress turning into success after 8 s) can change the picture;
+ * it runs again for axe, while the pointer rests on the notice, which
+ * holds its time (no hover style).
  */
 const CONTENT = '[data-testid="content"]';
 
@@ -200,11 +204,15 @@ forEachVariant({}, (v) => {
   test(`notifications ${v.id}`, async ({ page }) => {
     const wide = v.size.width >= BREAKPOINTS.compact;
     await useSize(page, v);
+    await page.clock.install();
     const response = await page.goto(
       `/gallery?theme=${v.theme}&locale=${v.locale}`,
     );
     expect(response?.status()).toBe(200);
     await expect(page.locator("html")).toHaveAttribute("data-theme", v.theme);
+    /** Stops the page's time (a second ahead, firing what is due). */
+    const pause = async () =>
+      page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
     const strip = page.getByTestId("gallery-notifications-bar");
     await strip.scrollIntoViewIfNeeded();
     const pill = page.getByTestId("search-pill");
@@ -226,12 +234,15 @@ forEachVariant({}, (v) => {
           ["notice-bar-error", "error", "error"],
         ];
     for (const [name, trigger, kind] of states) {
+      await pause();
       await page.getByTestId(`notify-${trigger}`).click();
       const shown = wide ? pill : bottom;
       await expect(shown).toHaveAttribute("data-kind", kind!);
-      // On the notice: its time stands still.
+      // On the notice: it holds its time once the clock runs again.
       await shown.hover();
       await snap(page, name!, v, wide ? strip : bottom);
+      // Axe needs the page's timers.
+      await page.clock.resume();
       await expectNoA11yViolations(page);
       await shown.click();
       await expect(shown).toHaveAttribute("data-state", "rest");
