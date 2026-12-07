@@ -468,7 +468,9 @@ test.describe("at 320 px", () => {
       name: t.menuNav.replace("{area}", t.areas.admin),
     });
     await expect(drawer).toBeVisible();
-    await expect(drawer.getByText(name)).toBeVisible();
+    await expect(drawer.getByTestId("workspace-switcher-name")).toHaveText(
+      name,
+    );
     await expectNoHorizontalOverflow(page);
     const box = (await drawer.boundingBox())!;
     expect(box.x + box.width).toBeLessThanOrEqual(320);

@@ -4,6 +4,7 @@ import { salesEu } from "./fixtures/journey.ts";
 import { labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+import { chooseProject, workspaceSwitcher } from "./support/switcher.ts";
 import { shellDe } from "../apps/web/src/messages/shell/de.ts";
 import { shellEn } from "../apps/web/src/messages/shell/en.ts";
 
@@ -65,17 +66,16 @@ test("switching projects refreshes the page; un-archiving does not switch back",
   await models.click();
   await expect(page.getByText("Unassigned", { exact: true })).toBeVisible();
 
-  // 1. Picking the project in the menu narrows the lists, no reload.
-  const switcher = page
-    .getByTestId("project-switcher")
-    .getByLabel(shell.projectSwitcher, { exact: true });
+  // 1. Picking the project in the menu's switcher narrows the lists, no
+  // reload.
+  const switcher = workspaceSwitcher(page);
   let reloads = 0;
   page.on("load", () => (reloads += 1));
-  await switcher.selectOption({ label: "Marketing" });
+  await chooseProject(page, "Marketing");
   await expect(models).toContainText("1");
   await expect(page.getByText("Unassigned", { exact: true })).toHaveCount(0);
   // 2. And back to All.
-  await switcher.selectOption({ label: shell.allProjects });
+  await chooseProject(page, shell.allProjects);
   await expect(models).toContainText("2");
   expect(reloads).toBe(0);
 
@@ -84,10 +84,10 @@ test("switching projects refreshes the page; un-archiving does not switch back",
   await page.getByText("Unassigned", { exact: true }).click();
   const name = page.getByLabel(t.modelName, { exact: true });
   await name.fill("Unassigned EDITED");
-  await switcher.selectOption({ label: "Marketing" });
+  await chooseProject(page, "Marketing");
   await expect(models).toContainText("1");
   await expect(name).toHaveValue("Unassigned EDITED");
-  await switcher.selectOption({ label: shell.allProjects });
+  await chooseProject(page, shell.allProjects);
   await expect(models).toContainText("2");
   await expect(name).toHaveValue("Unassigned EDITED");
 
@@ -97,10 +97,7 @@ test("switching projects refreshes the page; un-archiving does not switch back",
   await expect(models).toContainText("2");
   const other = await page.context().newPage();
   await other.goto(`/workspaces/${workspaceId}/data`);
-  await other
-    .getByTestId("project-switcher")
-    .getByLabel(shell.projectSwitcher, { exact: true })
-    .selectOption({ label: "Marketing" });
+  await chooseProject(other, "Marketing");
   await expect(
     other
       .getByRole("navigation", { name: t.title })
@@ -108,7 +105,7 @@ test("switching projects refreshes the page; un-archiving does not switch back",
   ).toContainText("1");
   await other.close();
   await routerRefresh(page);
-  await expect(switcher).toHaveValue(projectId);
+  await expect(switcher).toContainText("Marketing");
   await expect(models).toContainText("1");
 
   // 5. Archived while active: back on All, and it stays so after
@@ -118,16 +115,18 @@ test("switching projects refreshes the page; un-archiving does not switch back",
     `/v1/workspaces/${workspaceId}/projects/${projectId}/archive`,
   );
   await routerRefresh(page);
-  // On All now (the switcher goes: no project left to pick); the archived
-  // project's model is hidden, the other stays.
-  await expect(switcher).toHaveCount(0);
+  // On All now (the switcher has no project left to list: it names the
+  // workspace kind); the archived project's model is hidden, the other
+  // stays.
+  await expect(switcher).toContainText(shell.workspaceKind);
+  await expect(switcher).not.toContainText("Marketing");
   await expect(models).toContainText("1");
   await post(
     page,
     `/v1/workspaces/${workspaceId}/projects/${projectId}/unarchive`,
   );
   await page.reload();
-  await expect(switcher).toHaveValue("");
+  await expect(switcher).toContainText(shell.allProjects);
   await expect(models).toContainText("2");
 });
 
