@@ -1,0 +1,225 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { cleanup, click, mount } from "../test/dom";
+
+import { Page } from "./page";
+import { Breadcrumb, PageAction, PageHeader } from "./page-header";
+
+/*
+ * IntersectionObserver is not in jsdom: a stand-in that records what it
+ * observes and lets a test say where the title is.
+ */
+type Entry = Pick<
+  IntersectionObserverEntry,
+  "isIntersecting" | "boundingClientRect" | "rootBounds"
+>;
+class FakeObserver {
+  static all: FakeObserver[] = [];
+  targets: Element[] = [];
+  disconnected = false;
+  constructor(
+    public callback: (entries: Entry[]) => void,
+    public options: IntersectionObserverInit = {},
+  ) {
+    FakeObserver.all.push(this);
+  }
+  observe(target: Element) {
+    this.targets.push(target);
+  }
+  disconnect() {
+    this.disconnected = true;
+  }
+  unobserve() {}
+  takeRecords() {
+    return [];
+  }
+}
+
+const rect = (top: number) => ({ top, bottom: top + 34 }) as DOMRectReadOnly;
+
+/** The title moved: above the container's top (scrolled away) or in view. */
+async function titleAt(where: "above" | "in-view") {
+  const observer = FakeObserver.all.at(-1)!;
+  await act(async () => {
+    observer.callback([
+      where === "above"
+        ? {
+            isIntersecting: false,
+            boundingClientRect: rect(-200),
+            rootBounds: rect(56),
+          }
+        : {
+            isIntersecting: true,
+            boundingClientRect: rect(80),
+            rootBounds: rect(56),
+          },
+    ]);
+  });
+}
+
+beforeEach(() => {
+  FakeObserver.all = [];
+  vi.stubGlobal("IntersectionObserver", FakeObserver);
+});
+afterEach(async () => {
+  await cleanup();
+  vi.unstubAllGlobals();
+});
+
+const bar = () =>
+  document.querySelector<HTMLElement>('[data-slot="page-bar"]')!;
+const header = () =>
+  document.querySelector<HTMLElement>('[data-slot="page-header"]')!;
+const buttons = (root: ParentNode, name: string) =>
+  [...root.querySelectorAll<HTMLButtonElement>("button")].filter(
+    (button) => button.textContent === name,
+  );
+
+function Example({ onExport = () => {} }: { onExport?: () => void }) {
+  return (
+    <Page>
+      <PageHeader
+        breadcrumb={
+          <Breadcrumb label="Breadcrumb" items={["Data", "Sources"]} />
+        }
+        title="Connected sources"
+        meta="12 sources feeding 9 dashboards"
+        actions={
+          <>
+            <PageAction icon="refresh">Sync all</PageAction>
+            <PageAction icon="copy" onClick={onExport}>
+              Export
+            </PageAction>
+          </>
+        }
+        moreLabel="More actions"
+        primaryAction={<button type="button">Add source</button>}
+      />
+      <p>Body</p>
+    </Page>
+  );
+}
+
+describe("PageHeader on the server", () => {
+  it("has one h1 with the title; the pinned bar repeats it without a heading", () => {
+    const html = renderToStaticMarkup(<Example />);
+    expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+    expect(html).toMatch(/<h1[^>]*>Connected sources<\/h1>/);
+    expect(html.match(/Connected sources/g)).toHaveLength(2);
+    expect(html.match(/<h[1-6][ >]/g)).toHaveLength(1);
+  });
+
+  it("renders the bar hidden and inert until the title scrolls away", () => {
+    const html = renderToStaticMarkup(<Example />);
+    expect(html).toMatch(/<div data-slot="page-bar"[^>]*\binert=""/);
+    expect(html).not.toMatch(/data-slot="page-bar"[^>]*data-pinned/);
+    // The bar's copy of the title is not read out a second time.
+    expect(html).toMatch(/<p aria-hidden="true"[^>]*>Connected sources<\/p>/);
+  });
+
+  it("shows breadcrumb and meta", () => {
+    const html = renderToStaticMarkup(<Example />);
+    expect(html).toMatch(/<nav aria-label="Breadcrumb"/);
+    expect(html).toContain(">Data<");
+    expect(html).toContain("12 sources feeding 9 dashboards");
+  });
+
+  it("renders secondary actions as buttons and an overflow menu button for phones", () => {
+    const html = renderToStaticMarkup(<Example />);
+    expect(html).toContain("Sync all");
+    expect(html).toMatch(
+      /aria-label="More actions"[^>]*aria-haspopup="menu"|aria-haspopup="menu"[^>]*aria-label="More actions"/,
+    );
+  });
+
+  it("leaves out what it is not given", () => {
+    const html = renderToStaticMarkup(<PageHeader title="Overview" />);
+    expect(html).not.toContain("<nav");
+    expect(html).not.toContain("aria-haspopup");
+    expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+  });
+});
+
+describe("PageHeader in the browser", () => {
+  it("watches the title inside the nearest scroll container", async () => {
+    const container = document.createElement("main");
+    container.style.overflowY = "auto";
+    document.body.append(container);
+    const { createRoot } = await import("react-dom/client");
+    const root = createRoot(container);
+    await act(async () => root.render(<Example />));
+    const observer = FakeObserver.all.at(-1)!;
+    expect(observer.options.root).toBe(container);
+    expect(observer.targets).toEqual([container.querySelector("h1")]);
+    await act(async () => root.unmount());
+    expect(observer.disconnected).toBe(true);
+    container.remove();
+  });
+
+  it("pins the bar when the title scrolls away and hides it when it is back", async () => {
+    await mount(<Example />);
+    expect(bar().hasAttribute("data-pinned")).toBe(false);
+    expect(bar().hasAttribute("inert")).toBe(true);
+
+    await titleAt("above");
+    expect(bar().hasAttribute("data-pinned")).toBe(true);
+    expect(bar().hasAttribute("inert")).toBe(false);
+    expect(buttons(bar(), "Add source")).toHaveLength(1);
+    expect(bar().querySelector("h1, h2")).toBeNull();
+
+    await titleAt("in-view");
+    expect(bar().hasAttribute("data-pinned")).toBe(false);
+    expect(bar().hasAttribute("inert")).toBe(true);
+  });
+
+  it("keeps one primary action reachable at a time", async () => {
+    await mount(<Example />);
+    const original = buttons(header(), "Add source")[0]!;
+    const isInert = (el: Element) => el.closest("[inert]") !== null;
+    expect(isInert(original)).toBe(false);
+    expect(isInert(buttons(bar(), "Add source")[0]!)).toBe(true);
+
+    await titleAt("above");
+    expect(isInert(original)).toBe(true);
+    expect(isInert(buttons(bar(), "Add source")[0]!)).toBe(false);
+    // The title and the other actions stay where they are.
+    expect(isInert(header().querySelector("h1")!)).toBe(false);
+  });
+
+  it("hands the focus to the visible copy of the primary action", async () => {
+    await mount(<Example />);
+    buttons(header(), "Add source")[0]!.focus();
+    await titleAt("above");
+    expect(document.activeElement).toBe(buttons(bar(), "Add source")[0]);
+    await titleAt("in-view");
+    expect(document.activeElement).toBe(buttons(header(), "Add source")[0]);
+  });
+
+  it("lists the secondary actions in the overflow menu, where they run", async () => {
+    const onExport = vi.fn();
+    await mount(<Example onExport={onExport} />);
+    const more = document.querySelector<HTMLElement>(
+      '[aria-label="More actions"]',
+    )!;
+    await click(more);
+    const items = [
+      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    ];
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Sync all",
+      "Export",
+    ]);
+    await click(items[1]!);
+    expect(onExport).toHaveBeenCalledTimes(1);
+  });
+
+  it("works without IntersectionObserver: the bar just stays hidden", async () => {
+    vi.stubGlobal("IntersectionObserver", undefined);
+    await mount(<Example />);
+    expect(bar().hasAttribute("data-pinned")).toBe(false);
+    expect(document.querySelectorAll("h1")).toHaveLength(1);
+  });
+});
