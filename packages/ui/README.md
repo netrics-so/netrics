@@ -142,3 +142,10 @@ ids are fixed by the package: PageHeader's pinned bar is `page-bar` and
 its phone overflow button `page-more`. The primary action exists twice
 (header and bar), and only one copy is reachable at a time: find it
 inside `[data-slot="page-header"]` or inside `getByTestId("page-bar")`.
+
+## Leave guards
+
+Every dirty editor, a Flyout with unsaved changes included, registers a
+leave guard (`useLeaveGuard`, `apps/web/src/lib/leave-guard.ts`), so a
+navigation from the palette, the menu or a link asks before it drops the
+changes. The app's `GuardedFlyout` registers one for its `dirty` flyout.

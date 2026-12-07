@@ -9,7 +9,7 @@ import type {
   SelectedResource,
   StoredConnectionPreviewResponse,
 } from "@netrics/contracts";
-import { useLeaveGuard } from "@/components/studio-editor/use-leave-guard";
+import { useLeaveGuard } from "@/lib/leave-guard";
 import { AppPicker } from "./app-picker";
 import {
   apiErrorMessage,

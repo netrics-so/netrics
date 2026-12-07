@@ -8,7 +8,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@netrics/ui/components/dropdown-menu";
-import { Flyout } from "@netrics/ui/components/flyout";
 import { Icon } from "@netrics/ui/components/icon";
 import { IconButton } from "@netrics/ui/components/icon-button";
 import { Modal } from "@netrics/ui/components/modal";
@@ -25,6 +24,7 @@ import {
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import { useRef, useState } from "react";
 
+import { GuardedFlyout } from "@/components/guarded-flyout";
 import { useT } from "@/lib/i18n/client";
 
 import { GalleryRow } from "../section";
@@ -153,7 +153,7 @@ export function LayersExamples() {
         </DropdownMenu>
       </GalleryRow>
 
-      <Flyout
+      <GuardedFlyout
         open={flyout !== null}
         onOpenChange={(next) => (next ? null : close())}
         dirty={dirty}
@@ -224,7 +224,7 @@ export function LayersExamples() {
           filled={editing}
           onChange={() => setDirty(true)}
         />
-      </Flyout>
+      </GuardedFlyout>
 
       <Modal
         open={discarding}

@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
 const subscribe = () => () => {};
 
 /** Whether the browser runs on an Apple system (⌘ rather than Ctrl). */
-function isApple(): boolean {
+export function isApple(): boolean {
   return /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);
 }
 

@@ -9,10 +9,23 @@ import {
   type NoticeView,
 } from "@/lib/notify/notify-provider";
 
+import { useProjectSwitch } from "./use-project-switch";
 import {
-  WorkspaceSwitcher,
-  type WorkspaceSwitcherProps,
+  WorkspaceSwitcher as Bare,
+  type WorkspaceSwitcherProps as BareProps,
 } from "./workspace-switcher";
+
+/** As AppShell renders it: with a project switch of its own here. */
+type WorkspaceSwitcherProps = Omit<BareProps, "project"> & {
+  activeProjectId: string | null;
+};
+function WorkspaceSwitcher({
+  activeProjectId,
+  ...props
+}: WorkspaceSwitcherProps) {
+  const project = useProjectSwitch(props.currentId, activeProjectId);
+  return <Bare {...props} project={project} />;
+}
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({

@@ -244,6 +244,7 @@
   -webkit-text-size-adjust: initial;
   text-size-adjust: initial;
   -webkit-font-smoothing: initial;
+  -moz-osx-font-smoothing: initial;
   -webkit-tap-highlight-color: initial;
 }
 

@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   COMMAND_GROUPS,
   CommandRegistryProvider,
   createCommandRegistry,
+  REGISTERED_PREFIX,
   useRegisterCommands,
   useRegisteredCommands,
   type Command,
@@ -82,7 +83,7 @@ describe("useRegisterCommands", () => {
     function Page() {
       const [label, set] = useState("Sync all");
       setLabel = set;
-      useRegisterCommands([command("page:sync", label)]);
+      useRegisterCommands([command("sync", label)]);
       return null;
     }
     function Palette() {
@@ -102,10 +103,86 @@ describe("useRegisterCommands", () => {
     root = createRoot(document.body.appendChild(document.createElement("div")));
     await act(async () => root!.render(<App />));
     expect(seen.map((c) => c.label)).toEqual(["Sync all"]);
+    // Its own namespace: never a built-in's `page:<key>`.
+    expect(seen.map((c) => c.id)).toEqual([`${REGISTERED_PREFIX}sync`]);
     await act(async () => setLabel("Sync everything"));
     expect(seen.map((c) => c.label)).toEqual(["Sync everything"]);
     await act(async () => setShown(false));
     expect(seen).toEqual([]);
+  });
+
+  it("tells the palette only when what it shows changes, and runs the latest handler", async () => {
+    let snapshots = 0;
+    let rerender: () => void = () => {};
+    const ran: number[] = [];
+    let seen: readonly Command[] = [];
+    function Page() {
+      const [round, set] = useState(0);
+      rerender = () => set((n) => n + 1);
+      // A new array and a new handler on every render.
+      useRegisterCommands([
+        {
+          ...command("sync"),
+          run: () => {
+            ran.push(round);
+          },
+        },
+      ]);
+      return null;
+    }
+    function Palette() {
+      seen = useRegisteredCommands();
+      snapshots += 1;
+      return null;
+    }
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    await act(async () =>
+      root!.render(
+        <CommandRegistryProvider>
+          <Page />
+          <Palette />
+        </CommandRegistryProvider>,
+      ),
+    );
+    const before = snapshots;
+    const first = seen;
+    await act(async () => rerender());
+    await act(async () => rerender());
+    expect(seen).toBe(first);
+    expect(snapshots).toBe(before);
+    await seen[0]!.run();
+    expect(ran).toEqual([2]);
+  });
+
+  it("keeps the first of two commands with one id, and warns", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    let seen: readonly Command[] = [];
+    function Page({ label }: { label: string }) {
+      useRegisterCommands([command("sync", label)]);
+      return null;
+    }
+    function Palette() {
+      seen = useRegisteredCommands();
+      return null;
+    }
+    try {
+      root = createRoot(
+        document.body.appendChild(document.createElement("div")),
+      );
+      await act(async () =>
+        root!.render(
+          <CommandRegistryProvider>
+            <Page label="First" />
+            <Page label="Second" />
+            <Palette />
+          </CommandRegistryProvider>,
+        ),
+      );
+      expect(seen.map((c) => c.label)).toEqual(["First"]);
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("does nothing outside a registry", async () => {

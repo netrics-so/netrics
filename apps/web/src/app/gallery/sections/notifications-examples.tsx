@@ -16,6 +16,7 @@ import { workspaceAreas, type NavPermissions } from "@/lib/app-nav";
 import { builtInCommands } from "@/lib/commands/built-in";
 import type { Command } from "@/lib/commands/registry";
 import { useT } from "@/lib/i18n/client";
+import { confirmLeave } from "@/lib/leave-check";
 import {
   NotifyProvider,
   useNotify,
@@ -107,7 +108,10 @@ function GalleryPalette() {
       ...samples,
     ].map((command) => ({
       ...command,
-      run: () => {
+      // A page "opens" here by saying so; first it asks the leave guards,
+      // as the shell's navigation does (a dirty flyout in the layers asks).
+      run: async () => {
+        if (command.group === "pages" && !(await confirmLeave())) return;
         notify({ kind: "success", title: t("ran", { label: command.label }) });
       },
     }));

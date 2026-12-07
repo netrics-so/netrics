@@ -33,7 +33,8 @@ import { SpinnerMark } from "./spinner";
  * what it moves over, and it is announced (aria-activedescendant). Its
  * own filtering and sorting are off: the caller renders exactly the rows
  * to show (apps/web lib/commands/filter.ts), so what is tested is what is
- * seen. Its Ctrl+K/J/N/P bindings are off too: Ctrl+K closes the palette.
+ * seen. Its Ctrl+K/J/N/P bindings are off too: the shortcut that opened
+ * the palette closes it.
  *
  * The dialog is Base UI's, as the Modal: focus moves in and is trapped,
  * the page behind is inert, Escape and a press on the backdrop close it,

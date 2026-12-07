@@ -21,6 +21,7 @@ import {
   NOTICE_ACTION,
   NoticeAction,
   NoticeMark,
+  useNoticeAction,
   useNoticeDisplay,
   useNoticeHolds,
 } from "./notice-parts";
@@ -69,6 +70,7 @@ export function SearchPill() {
     showing && entry ? entry.id : null,
   );
   const notice = entry?.notice;
+  const runAction = useNoticeAction();
 
   // The width that fits the message: measured on an invisible copy of
   // the content at its natural width (fonts and text change it).
@@ -200,10 +202,7 @@ export function SearchPill() {
             {notice.action ? (
               <NoticeAction
                 className="pointer-events-auto"
-                onClick={() => {
-                  notice.action!.onAction();
-                  close();
-                }}
+                onClick={() => runAction(entry, showing, close)}
               >
                 {notice.action.label}
               </NoticeAction>

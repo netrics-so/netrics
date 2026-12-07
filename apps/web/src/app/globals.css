@@ -1266,13 +1266,6 @@ a.health-badge:hover {
   }
 }
 
-/* A ring of the accent growing 21 units out from the dot and fading. */
-
-/* The same for an SVG dot (no box-shadow): a disc scaled out to the
-   ring's reach (--sw-pulse-scale) and faded. */
-
-/* Reduced motion: the final state at once, nothing pulses or blinks. */
-
 /* The dashboard page: slide tabs above the canvas. */
 .slide-tabs {
   display: flex;

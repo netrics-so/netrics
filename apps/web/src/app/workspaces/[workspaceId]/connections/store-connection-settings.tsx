@@ -7,7 +7,7 @@ import type {
   ConnectorCatalogEntry,
   StoredConnectionPreviewResponse,
 } from "@netrics/contracts";
-import { useLeaveGuard } from "@/components/studio-editor/use-leave-guard";
+import { useLeaveGuard } from "@/lib/leave-guard";
 import { AppPicker } from "./app-picker";
 import { ConfigFields } from "./config-fields";
 import {

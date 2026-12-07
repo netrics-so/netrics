@@ -43,7 +43,10 @@ export function leavesPage(
 
 /**
  * Asks before unsaved changes are lost (ADR 0015: explicit Save, no
- * autosave). Leaving by a link in the app asks in the app's own dialog
+ * autosave). The contract: every dirty editor registers one while it has
+ * unsaved changes, a Flyout included (GuardedFlyout does it for its
+ * `dirty` flyout); otherwise a link, the palette or signing out would drop
+ * the changes without a question. Leaving by a link in the app asks in the app's own dialog
  * (#798) and follows the link on "Leave"; a reload or closing the tab can
  * only be asked by the browser (beforeunload). Leaving from code (the
  * command palette, signing out) asks the same through lib/leave-check

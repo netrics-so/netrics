@@ -22,7 +22,7 @@ import { useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 
 import { useMenuContext } from "./side-nav";
-import { useProjectSwitch } from "./use-project-switch";
+import type { ProjectSwitch } from "./use-project-switch";
 
 /*
  * The workspace switcher at the bottom of the left menu (spec "Workspace
@@ -48,13 +48,14 @@ export interface WorkspaceSwitcherProps {
   currentId: string;
   /** The current workspace's projects that are not archived. */
   projects: readonly Named[];
-  /** The stored active project; null is All projects. */
-  activeProjectId: string | null;
+  /** The active project and its switch: AppShell's one instance. */
+  project: ProjectSwitch;
   minimized: boolean;
 }
 
 function initialOf(name: string): string {
-  return Array.from(name.trim())[0]?.toLocaleUpperCase() ?? "";
+  // Not toLocaleUpperCase: a Turkish browser would differ from the server.
+  return Array.from(name.trim())[0]?.toUpperCase() ?? "";
 }
 
 /**
@@ -88,13 +89,12 @@ export function WorkspaceSwitcher({
   workspaces,
   currentId,
   projects,
-  activeProjectId,
+  project,
   minimized,
 }: WorkspaceSwitcherProps) {
   const t = useT("shell");
   const { placement } = useMenuContext();
   const [open, setOpen] = useState(false);
-  const project = useProjectSwitch(currentId, activeProjectId);
   const name = workspaces.find((w) => w.id === currentId)?.name ?? "";
   const context =
     projects.length === 0

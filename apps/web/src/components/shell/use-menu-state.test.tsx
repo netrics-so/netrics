@@ -6,11 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { layers } from "@netrics/ui/lib/layer-stack";
 
 import { MENU_COOKIE, type MenuPreference } from "@/lib/preferences";
+import { SHORTCUT_MARKS } from "@/lib/shortcut-marks";
 
 import {
   isMenuShortcut,
   isTyping,
-  SHORTCUT_MARKS,
   useMenuShortcut,
   useMenuState,
 } from "./use-menu-state";

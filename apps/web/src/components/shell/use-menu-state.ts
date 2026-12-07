@@ -7,8 +7,6 @@ import { layers } from "@netrics/ui/lib/layer-stack";
 import { menuCookie, type MenuPreference } from "@/lib/preferences";
 import { SHORTCUT_MARKS } from "@/lib/shortcut-marks";
 
-export { SHORTCUT_MARKS };
-
 /**
  * The left menu's state (spec "Left menu"): full or minimized, remembered
  * per browser in MENU_COOKIE, which the server reads for the first paint

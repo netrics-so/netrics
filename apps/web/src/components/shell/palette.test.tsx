@@ -12,7 +12,7 @@ import {
   usePalette,
   type PaletteState,
 } from "./palette";
-import { SHORTCUT_MARKS } from "./use-menu-state";
+import { SHORTCUT_MARKS } from "@/lib/shortcut-marks";
 
 let palette: PaletteState;
 function Probe() {
@@ -55,6 +55,30 @@ describe("the palette shortcut", () => {
     expect(key({ key: "k" })).toBe(false);
     expect(key({ key: "k", metaKey: true, shiftKey: true })).toBe(false);
     expect(key({ key: "k", ctrlKey: true, altKey: true })).toBe(false);
+  });
+
+  it("on Apple systems is Cmd+K only: Ctrl+K deletes to the end of a line there", () => {
+    const apple = (init: KeyboardEventInit) =>
+      isPaletteShortcut(new KeyboardEvent("keydown", init), true);
+    expect(apple({ key: "k", metaKey: true })).toBe(true);
+    expect(apple({ key: "k", ctrlKey: true })).toBe(false);
+    expect(apple({ key: "k", ctrlKey: true, metaKey: true })).toBe(false);
+  });
+
+  it("leaves Ctrl+K to a field on a Mac", async () => {
+    const platform = vi.spyOn(navigator, "platform", "get");
+    platform.mockReturnValue("MacIntel");
+    try {
+      await mount();
+      const field = document.querySelector("input")!;
+      const event = await press(field, { key: "k", ctrlKey: true });
+      expect(palette.open).toBe(false);
+      expect(event.defaultPrevented).toBe(false);
+      await press(field, { key: "k", metaKey: true });
+      expect(palette.open).toBe(true);
+    } finally {
+      platform.mockRestore();
+    }
   });
 
   it("opens the palette from the page and takes the key", async () => {

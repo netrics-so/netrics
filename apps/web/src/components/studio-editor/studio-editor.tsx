@@ -138,7 +138,7 @@ import {
   StatusLine,
   StoreUpdateNote,
 } from "./studio-status";
-import { useLeaveGuard } from "./use-leave-guard";
+import { useLeaveGuard } from "@/lib/leave-guard";
 import {
   reviewConnectionIds,
   type FormatPlacement,

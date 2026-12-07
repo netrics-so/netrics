@@ -14,7 +14,7 @@ import {
   saveStoreTemplateProducts,
 } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { useLeaveGuard } from "@/components/studio-editor/use-leave-guard";
+import { useLeaveGuard } from "@/lib/leave-guard";
 import { suggestedWebsite } from "@/lib/product-links";
 
 type Product = StoreTemplateProducts["products"][number];

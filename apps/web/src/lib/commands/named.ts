@@ -184,16 +184,16 @@ const API_FETCHERS: NamedFetchers = {
 
 /**
  * Reads the lists the member may read (screens only with viewDevices: no
- * request that would be refused). A list that fails is empty, and
- * `failed` says so (the palette's one-line note); a refusal (403) is not
- * a failure, it is simply nothing to show.
+ * request that would be refused). A list that fails is empty and named in
+ * `failedLists` (`failed` says whether any did: the palette's one-line
+ * note); a refusal (403) is not a failure, it is simply nothing to show.
  */
 export async function loadNamedThings(
   workspaceId: string,
   permissions: { viewDevices: boolean },
   fetchers: NamedFetchers = API_FETCHERS,
-): Promise<{ things: NamedThings; failed: boolean }> {
-  let failed = false;
+): Promise<NamedLoad> {
+  const failedLists: (keyof NamedThings)[] = [];
   const read = async <K extends keyof NamedThings>(
     key: K,
     allowed = true,
@@ -202,7 +202,8 @@ export async function loadNamedThings(
     try {
       return (await fetchers[key](workspaceId)) as NamedThings[K];
     } catch (cause) {
-      if (!(cause instanceof ApiError && cause.status === 403)) failed = true;
+      if (!(cause instanceof ApiError && cause.status === 403))
+        failedLists.push(key);
       return [] as NamedThings[K];
     }
   };
@@ -215,6 +216,15 @@ export async function loadNamedThings(
   ]);
   return {
     things: { dashboards, sources, screens, goals, people },
-    failed,
+    failed: failedLists.length > 0,
+    failedLists,
   };
+}
+
+/** One reading of the named things. */
+export interface NamedLoad {
+  things: NamedThings;
+  failed: boolean;
+  /** The lists that could not be read (empty in `things`). */
+  failedLists: (keyof NamedThings)[];
 }

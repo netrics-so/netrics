@@ -13,6 +13,7 @@ import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 import { shortcutReady } from "./support/shortcuts.ts";
 import { becomeViewer } from "./support/viewer.ts";
+import { gotoReady } from "./support/ready.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 
 /**
@@ -51,7 +52,7 @@ test("each area shows its menu and opens its first item", async ({
   const t = text(locale);
   const { workspaceId } = await startWorkspace(page, locale);
   const base = `/workspaces/${workspaceId}`;
-  await page.goto(base);
+  await gotoReady(page, base);
 
   const areas = page.getByRole("navigation", { name: t.areasNav });
   await expect(areas).toBeVisible();
@@ -93,7 +94,7 @@ test("each area shows its menu and opens its first item", async ({
 
   // A page below an item marks the item, not as its page.
   const dashboardId = await createDashboard(page, workspaceId);
-  await page.goto(`${base}/dashboards/${dashboardId}`);
+  await gotoReady(page, `${base}/dashboards/${dashboardId}`);
   await expect(page.getByTestId("nav-dashboards")).toHaveAttribute(
     "aria-current",
     "true",
@@ -106,7 +107,7 @@ test("the menu toggles by the logo, the edge and Cmd/Ctrl+B, and a reload keeps 
   const locale = testInfo.project.name as Locale;
   const t = text(locale);
   const { workspaceId } = await startWorkspace(page, locale);
-  await page.goto(`/workspaces/${workspaceId}`);
+  await gotoReady(page, `/workspaces/${workspaceId}`);
   await expect(menu(page)).toHaveAttribute("data-menu", "full");
   expect(await menuCookie(page)).toBeUndefined();
 
@@ -182,7 +183,7 @@ test("a focused menu item keeps the focus when Cmd/Ctrl+B toggles the menu", asy
     page,
     testInfo.project.name as Locale,
   );
-  await page.goto(`/workspaces/${workspaceId}`);
+  await gotoReady(page, `/workspaces/${workspaceId}`);
   await shortcutReady(page, "menu");
   const goals = page.getByTestId("nav-goals");
   // By keyboard, as someone using the shortcut would.
@@ -212,7 +213,7 @@ test("Cmd/Ctrl+B does nothing behind a native modal dialog", async ({
   const t = labels(locale);
   const { workspaceId } = await startWorkspace(page, locale);
   await seedReferenceTable(page, workspaceId, salesEu);
-  await page.goto(`/workspaces/${workspaceId}/data`);
+  await gotoReady(page, `/workspaces/${workspaceId}/data`);
   await page
     .getByTestId("content")
     .getByRole("button", { name: salesEu.name })
@@ -250,7 +251,7 @@ test("a garbage menu cookie gives the full menu", async ({
   await context.addCookies([
     { name: MENU_COOKIE, value: "sideways", url: ORIGIN },
   ]);
-  await page.goto(`/workspaces/${workspaceId}`);
+  await gotoReady(page, `/workspaces/${workspaceId}`);
   await expect(menu(page)).toHaveAttribute("data-menu", "full");
   await expect(page.getByTestId("logo-toggle")).toHaveAttribute(
     "aria-expanded",
@@ -265,7 +266,7 @@ test("Cmd/Ctrl+B typed in a field does not toggle the menu", async ({
     page,
     testInfo.project.name as Locale,
   );
-  await page.goto(`/workspaces/${workspaceId}/settings`);
+  await gotoReady(page, `/workspaces/${workspaceId}/settings`);
   // The shortcut listens (else this would pass for the wrong reason).
   await shortcutReady(page, "menu");
   const field = page.getByRole("main").getByRole("textbox").first();
@@ -287,10 +288,11 @@ test("the Studio minimizes the menu without storing it, and still saves on Cmd/C
     .common as typeof commonEn.common;
   const { workspaceId } = await startWorkspace(page, locale);
   const dashboardId = await createDashboard(page, workspaceId);
-  await page.goto(`/workspaces/${workspaceId}/dashboards`);
+  await gotoReady(page, `/workspaces/${workspaceId}/dashboards`);
   await expect(menu(page)).toHaveAttribute("data-menu", "full");
 
-  await page.goto(
+  await gotoReady(
+    page,
     `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
   );
   await expect(menu(page)).toHaveAttribute("data-menu", "minimized");
@@ -380,7 +382,7 @@ test.describe("on a phone", () => {
     const locale = testInfo.project.name as Locale;
     const t = text(locale);
     const { workspaceId } = await startWorkspace(page, locale);
-    await page.goto(`/workspaces/${workspaceId}`);
+    await gotoReady(page, `/workspaces/${workspaceId}`);
     await expect(
       page.getByRole("navigation", { name: t.areasNav }),
     ).toBeVisible();
@@ -429,7 +431,7 @@ test("a role without devices:view sees no Screens", async ({
     testInfo.project.name as Locale,
   );
   await becomeViewer(workspaceId);
-  await page.goto(`/workspaces/${workspaceId}`);
+  await gotoReady(page, `/workspaces/${workspaceId}`);
   await expect(page.getByTestId("nav-overview")).toBeVisible();
   await expect(page.getByTestId("nav-screens")).toHaveCount(0);
   await page.getByTestId("area-data").click();
@@ -457,7 +459,7 @@ test.describe("at 320 px", () => {
     expect(renamed.status(), await renamed.text()).toBe(200);
 
     for (const path of ["", "/sources", "/team"]) {
-      await page.goto(`/workspaces/${workspaceId}${path}`);
+      await gotoReady(page, `/workspaces/${workspaceId}${path}`);
       await expect(page.getByTestId("area-switcher")).toBeVisible();
       await expectNoHorizontalOverflow(page);
       // The areas stay on one row, inside the bar.
@@ -482,4 +484,30 @@ test.describe("at 320 px", () => {
     const box = (await drawer.boundingBox())!;
     expect(box.x + box.width).toBeLessThanOrEqual(320);
   });
+});
+
+test("the first Tab stop skips to the content", async ({ page }, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { workspaceId } = await startWorkspace(page, locale);
+  await gotoReady(page, `/workspaces/${workspaceId}`);
+  const skip = page.getByTestId("skip-link");
+  // Out of sight until it has the keyboard focus.
+  await expect(skip).toHaveCSS("opacity", "0");
+  await page.keyboard.press("Tab");
+  await expect(skip).toBeFocused();
+  await expect(skip).toHaveText(text(locale).skipToContent);
+  await expect(skip).toHaveCSS("opacity", "1");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("content")).toBeFocused();
+  // The next Tab goes on inside the content, not back to the top bar.
+  await page.keyboard.press("Tab");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document.getElementById("main")?.contains(document.activeElement) ??
+          false,
+      ),
+    )
+    .toBe(true);
 });

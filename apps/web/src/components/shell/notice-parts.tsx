@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useRef,
   useState,
   type ComponentProps,
   type FocusEvent,
@@ -68,6 +69,31 @@ export function NoticeAction({
       {...props}
     />
   );
+}
+
+/**
+ * Runs a notice's action once: only while the notice is showing (not the
+ * one that is leaving and still visible for its transition) and only once
+ * per notice, however often it is pressed. The notice closes afterwards
+ * even when the action throws; the error is not caught here, so React
+ * reports it.
+ */
+export function useNoticeAction(): (
+  entry: QueueEntry,
+  showing: boolean,
+  close: () => void,
+) => void {
+  const ran = useRef<number | null>(null);
+  return (entry, showing, close) => {
+    const action = entry.notice.action;
+    if (!showing || !action || ran.current === entry.id) return;
+    ran.current = entry.id;
+    try {
+      action.onAction();
+    } finally {
+      close();
+    }
+  };
 }
 
 /**
