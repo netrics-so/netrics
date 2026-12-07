@@ -1,16 +1,20 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { Button } from "@netrics/ui/components/button";
 
 import { BottomNotice } from "@/components/shell/bottom-notice";
-import { NoticeAnnouncer } from "@/components/shell/notice-parts";
 import {
-  PalettePlaceholder,
-  PaletteProvider,
-} from "@/components/shell/palette";
+  CommandPalette,
+  useBuiltInLabels,
+} from "@/components/shell/command-palette";
+import { NoticeAnnouncer } from "@/components/shell/notice-parts";
+import { PaletteProvider } from "@/components/shell/palette";
 import { SearchPill } from "@/components/shell/search-pill";
+import { workspaceAreas, type NavPermissions } from "@/lib/app-nav";
+import { builtInCommands } from "@/lib/commands/built-in";
+import type { Command } from "@/lib/commands/registry";
 import { useT } from "@/lib/i18n/client";
 import {
   NotifyProvider,
@@ -28,6 +32,11 @@ import { GalleryRow } from "../section";
  * notice shows, as a request that outlives its page would; "Update the
  * last one" updates the latest notice through its handle, whether it
  * still shows or not.
+ *
+ * The pill opens the command palette (also Cmd/Ctrl+K anywhere on the
+ * gallery, above its flyouts and menus too) with the shell's pages and
+ * actions for every permission and a few sample dashboards and sources;
+ * running one only says so in the pill.
  */
 
 const SYNC_MS = 8000;
@@ -39,10 +48,71 @@ export function NotificationsExamples() {
         <Examples />
         <BottomNotice />
         <NoticeAnnouncer />
-        <PalettePlaceholder />
+        <GalleryPalette />
       </PaletteProvider>
     </NotifyProvider>
   );
+}
+
+const EVERYTHING: NavPermissions = {
+  viewDevices: true,
+  createConnections: true,
+  editData: true,
+  createDashboards: true,
+  manageDevices: true,
+  addMembers: true,
+};
+
+function GalleryPalette() {
+  const t = useT("gallery.notifications");
+  const notify = useNotify();
+  const labels = useBuiltInLabels();
+  const commands = useMemo(() => {
+    const nothing = () => {};
+    const samples: Command[] = [
+      ...(
+        ["sampleDashboardA", "sampleDashboardB", "sampleDashboardC"] as const
+      ).map((key): Command => ({
+        id: `dashboard:${key}`,
+        group: "dashboards",
+        label: t(key),
+        icon: "dashboard",
+        run: nothing,
+      })),
+      ...(["sampleSourceA", "sampleSourceB"] as const).map((key): Command => ({
+        id: `source:${key}`,
+        group: "sources",
+        label: t(key),
+        icon: "plug",
+        run: nothing,
+      })),
+    ];
+    return [
+      ...builtInCommands({
+        workspaceId: "gallery",
+        areas: workspaceAreas("gallery", EVERYTHING),
+        permissions: EVERYTHING,
+        theme: "system",
+        language: null,
+        menu: "full",
+        labels,
+        actions: {
+          navigate: nothing,
+          setTheme: nothing,
+          setLanguage: nothing,
+          toggleMenu: nothing,
+          signOut: nothing,
+        },
+      }),
+      ...samples,
+    ].map((command) => ({
+      ...command,
+      run: () => {
+        notify({ kind: "success", title: t("ran", { label: command.label }) });
+      },
+    }));
+  }, [labels, notify, t]);
+  return <CommandPalette commands={commands} />;
 }
 
 function Examples() {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import {
   apiErrorMessage,
@@ -11,6 +11,7 @@ import {
 import { disconnectQuery, providerName } from "@/lib/oauth-connection";
 import { listNames } from "@/lib/apple-ads";
 import { APPLE_ADS_PROVIDER, keyRemovedQuery } from "@/lib/signed-key";
+import { useRegisterCommands } from "@/lib/commands/registry";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 interface ConnectionActionsProps {
@@ -71,6 +72,30 @@ export function ConnectionActions({
       setPending(false);
     }
   }
+
+  // The same in the command palette while this page is open (spec
+  // "Command palette": a page adds its own commands).
+  const canSyncNow = canUpdate && canSync;
+  const syncLabel = t("paletteSyncNow", { name: connectionName });
+  const onSyncNowRef = useRef(onSyncNow);
+  onSyncNowRef.current = onSyncNow;
+  useRegisterCommands(
+    useMemo(
+      () =>
+        canSyncNow
+          ? [
+              {
+                id: "page:sync-connection",
+                group: "actions" as const,
+                label: syncLabel,
+                icon: "refresh" as const,
+                run: () => onSyncNowRef.current(),
+              },
+            ]
+          : [],
+      [canSyncNow, syncLabel],
+    ),
+  );
 
   async function onDelete() {
     setError(null);

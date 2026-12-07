@@ -626,6 +626,7 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       syncQueued:
         "Synchronisierung eingeplant – sie läuft beim nächsten Durchgang des Workers.",
       syncNow: "Jetzt synchronisieren",
+      paletteSyncNow: "{name} jetzt synchronisieren",
       disconnect: "Trennen",
       deleteConnection: "Verbindung löschen",
       confirmDisconnect: "„{name}“ trennen?",

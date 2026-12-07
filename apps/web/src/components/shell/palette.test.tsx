@@ -63,23 +63,51 @@ describe("the palette shortcut", () => {
     expect(event.defaultPrevented).toBe(true);
   });
 
-  it("does nothing in a field", async () => {
+  it("opens in a field too", async () => {
     await mount();
     const field = document.querySelector("input")!;
     const event = await press(field, { key: "k", ctrlKey: true });
-    expect(palette.open).toBe(false);
-    expect(event.defaultPrevented).toBe(false);
+    expect(palette.open).toBe(true);
+    expect(event.defaultPrevented).toBe(true);
   });
 
-  it("does nothing while another layer is open", async () => {
+  it("opens above another layer, even one that keeps its keys", async () => {
     await mount();
     const id = layers.open();
+    // A layer stops its keys from reaching the page (contain-events).
+    const field = document.querySelector("input")!;
+    const stop = (event: Event) => event.stopPropagation();
+    field.addEventListener("keydown", stop);
     try {
-      await press(document.body, { key: "k", metaKey: true });
-      expect(palette.open).toBe(false);
+      await press(field, { key: "k", metaKey: true });
+      expect(palette.open).toBe(true);
     } finally {
+      field.removeEventListener("keydown", stop);
       layers.close(id);
     }
+  });
+
+  it("closes when it is open, and takes the key", async () => {
+    await mount();
+    await press(document.body, { key: "k", metaKey: true });
+    expect(palette.open).toBe(true);
+    const event = await press(document.body, { key: "k", ctrlKey: true });
+    expect(palette.open).toBe(false);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("ignores a held key", async () => {
+    await mount();
+    await press(document.body, { key: "k", metaKey: true, repeat: true });
+    expect(palette.open).toBe(false);
+    await press(document.body, { key: "k", metaKey: true });
+    const held = await press(document.body, {
+      key: "k",
+      metaKey: true,
+      repeat: true,
+    });
+    expect(palette.open).toBe(true);
+    expect(held.defaultPrevented).toBe(true);
   });
 
   it("does nothing behind a native modal dialog", async () => {

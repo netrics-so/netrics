@@ -13,7 +13,7 @@ import {
 const W = "w1";
 const NOW = Date.parse("2026-12-07T12:00:00Z");
 
-function context(more: Partial<NamedContext> = {}) {
+function context(more: Omit<Partial<NamedContext>, "actions"> = {}) {
   const actions = { navigate: vi.fn(), switchProject: vi.fn() };
   return {
     workspaceId: W,

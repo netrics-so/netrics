@@ -51,13 +51,68 @@ export const shellEn = {
       /** The spinner of a notification in progress, for screen readers. */
       progress: "In progress",
     },
-    /** The command palette (until it exists: a placeholder). */
+    /** The command palette (Cmd/Ctrl+K, the search pill). */
     palette: {
+      /** The dialog's name, for screen readers. */
       title: "Search",
+      /** The search field's name. */
+      label: "Search or jump to",
       placeholder: "Search dashboards, sources, screens, actions…",
-      coming:
-        "Search across pages, actions and everything in your workspace is coming soon. Until then, the menu on the left has it all.",
       close: "Close",
+      groups: {
+        recent: "Recent",
+        pages: "Go to",
+        actions: "Actions",
+        dashboards: "Dashboards",
+        sources: "Sources",
+        screens: "Screens",
+        goals: "Goals",
+        people: "People",
+        projects: "Projects",
+        workspaces: "Workspaces",
+      },
+      actions: {
+        addSource: "Add a source",
+        createDashboard: "Create dashboard",
+        pairScreen: "Pair a screen",
+        invite: "Invite a teammate",
+        themeSystem: "Use the system theme",
+        themeLight: "Switch to the light theme",
+        themeDark: "Switch to the dark theme",
+        languageAuto: "Choose the language automatically",
+        minimizeMenu: "Minimize menu",
+        expandMenu: "Expand menu",
+        signOut: "Sign out",
+      },
+      /** Switching to a language, named in itself ("Deutsch"). */
+      language: "Switch language to {language}",
+      /** A group shows its first rows only. */
+      more: "{count, plural, one {# more} other {# more}}: keep typing to narrow it down",
+      empty: "Nothing found. Try a dashboard, source or action.",
+      /** The named things are still loading while something is typed. */
+      loading: "Searching your workspace…",
+      /** Some named things could not be loaded; pages and actions still show. */
+      failed:
+        "Some of your workspace could not be loaded. Pages and actions still work.",
+      /** The hint of the active project. */
+      activeProject: "Active",
+      online: "Online",
+      offline: "Offline",
+      /** Outcomes, in the search pill. */
+      languageFailed: "Could not switch the language",
+      projectSwitched: "Switched to {project}",
+      signOutFailed: "Could not sign out",
+      tryAgain: "Try again.",
+      /** The footer's key hints: the key, then what it does. */
+      keys: {
+        escape: "esc",
+        moveKey: "↑↓",
+        move: "move",
+        openKey: "↵",
+        open: "open",
+        actionsOnlyKey: ">",
+        actionsOnly: "actions only",
+      },
     },
     /** The account menu behind the avatar in the top bar. */
     account: {

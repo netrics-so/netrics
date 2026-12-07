@@ -1,0 +1,468 @@
+import { expect, test, type Page } from "@playwright/test";
+import postgres from "postgres";
+
+import { shellDe } from "../apps/web/src/messages/shell/de.ts";
+import { shellEn } from "../apps/web/src/messages/shell/en.ts";
+import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
+import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
+import { fill, type Locale } from "./support/labels.ts";
+import { ORIGIN } from "./support/origin.ts";
+import { startWorkspace } from "./support/session.ts";
+import { ownerUrl } from "./support/store-template.ts";
+import { becomeViewer } from "./support/viewer.ts";
+import { expectNoHorizontalOverflow } from "./visual/variants.ts";
+
+/**
+ * The command palette (spec "Command palette", plan Task 11): Cmd/Ctrl+K
+ * and the search pill open it; typing filters pages, actions and the
+ * workspace's named things; arrows and Enter open one; ">" keeps the
+ * actions; what was opened comes back under Recent; actions run; it opens
+ * above a flyout or a menu and Escape returns there (Review Focus 3), and
+ * from inside a field; a restricted member sees no action they may not
+ * perform (Review Focus 2); a failing list leaves pages and actions; a
+ * page's own command shows on that page only.
+ */
+
+const text = (locale: Locale) =>
+  (locale === "de" ? shellDe : shellEn).shell as typeof shellEn.shell;
+const actionsText = (locale: Locale) =>
+  (locale === "de" ? workspaceDe : workspaceEn).connections
+    .actions as typeof workspaceEn.connections.actions;
+
+const palette = (page: Page) => page.getByTestId("command-palette");
+const field = (page: Page) => palette(page).getByRole("combobox");
+const option = (page: Page, name: string) =>
+  palette(page).getByRole("option", {
+    // The label, then its hint, if any.
+    name: new RegExp(`^${escape(name)}( |$)`),
+  });
+const group = (page: Page, name: string) =>
+  palette(page).getByRole("group", { name, exact: true });
+
+function escape(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Open, its enter transition done, the field focused. */
+async function expectOpen(page: Page) {
+  await expect(palette(page)).toBeVisible();
+  await expect(palette(page)).not.toHaveAttribute("data-starting-style");
+  await expect(field(page)).toBeFocused();
+}
+
+/**
+ * Waits until the shell has hydrated (React has attached its handlers to
+ * the pill's magnifier): a key pressed on a freshly loaded page before
+ * that reaches no listener.
+ */
+async function hydrated(page: Page) {
+  await expect
+    .poll(() =>
+      page
+        .getByTestId("search-open")
+        .evaluate((element) =>
+          Object.keys(element).some((key) => key.startsWith("__reactProps")),
+        ),
+    )
+    .toBe(true);
+}
+
+async function openByKey(page: Page) {
+  await hydrated(page);
+  await page.keyboard.press("ControlOrMeta+k");
+  await expectOpen(page);
+}
+
+/** The group headings shown, in order. */
+const headings = (page: Page) =>
+  palette(page).locator("[cmdk-group-heading]").allTextContents();
+
+async function post<T>(page: Page, path: string, data: unknown): Promise<T> {
+  const response = await page.request.post(path, {
+    headers: { origin: ORIGIN },
+    data,
+  });
+  expect(response.status(), await response.text()).toBe(200);
+  return (await response.json()) as T;
+}
+
+async function createDashboard(page: Page, workspaceId: string, name: string) {
+  const body = await post<{ dashboard: { id: string } }>(
+    page,
+    `/v1/workspaces/${workspaceId}/dashboards`,
+    { name },
+  );
+  return body.dashboard.id;
+}
+
+/** A Railway connection (never due); its page offers "Sync now". */
+async function seedSource(workspaceId: string, name: string): Promise<string> {
+  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+  try {
+    const [row] = await sql<{ id: string }[]>`
+      insert into connections
+        (workspace_id, connector_id, name, setup_pending, config,
+         credentials_encrypted)
+      values (${workspaceId}, 'railway', ${name}, false,
+        ${sql.json({})}, ${Buffer.from("not-a-real-envelope")})
+      returning id`;
+    await sql`
+      insert into connection_state
+        (connection_id, workspace_id, next_due_at, auth_state)
+      values (${row!.id}, ${workspaceId}, now() + interval '10 years',
+        'auth_failed')`;
+    return row!.id;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+async function start(page: Page, locale: Locale) {
+  const { workspaceId } = await startWorkspace(page, locale);
+  await page.goto(`/workspaces/${workspaceId}`);
+  await expect(page.getByTestId("shell")).toBeVisible();
+  return workspaceId;
+}
+
+test("Cmd/Ctrl+K opens and closes it, and the focus comes back", async ({
+  page,
+}, testInfo) => {
+  const t = text(testInfo.project.name as Locale);
+  await start(page, testInfo.project.name as Locale);
+  const opener = page.getByTestId("search-open");
+  await opener.focus();
+  await openByKey(page);
+  await expect(field(page)).toHaveAttribute(
+    "placeholder",
+    t.palette.placeholder,
+  );
+  // Recent is empty on a new browser: pages, then actions.
+  expect(await headings(page)).toEqual([
+    t.palette.groups.pages,
+    t.palette.groups.actions,
+  ]);
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(palette(page)).toHaveCount(0);
+  await expect(opener).toBeFocused();
+
+  // The pill opens it too; Escape and the close control close it.
+  await page.getByTestId("search-pill").click();
+  await expectOpen(page);
+  await page.keyboard.press("Escape");
+  await expect(palette(page)).toHaveCount(0);
+  await opener.click();
+  await expectOpen(page);
+  await palette(page).getByRole("button", { name: t.palette.close }).click();
+  await expect(palette(page)).toHaveCount(0);
+});
+
+test("typing filters; arrows and Enter open a page", async ({
+  page,
+}, testInfo) => {
+  const t = text(testInfo.project.name as Locale);
+  const workspaceId = await start(page, testInfo.project.name as Locale);
+  await openByKey(page);
+  await field(page).fill(t.items.goals.slice(0, 3));
+  await expect(option(page, t.items.goals)).toBeVisible();
+  await expect(option(page, t.items.dashboards)).toHaveCount(0);
+  // The first row is selected; Down moves on and wraps, Up comes back.
+  await field(page).fill("");
+  const first = palette(page).getByRole("option").first();
+  await expect(first).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowUp");
+  await expect(first).toHaveAttribute("aria-selected", "false");
+  await page.keyboard.press("ArrowDown");
+  await expect(first).toHaveAttribute("aria-selected", "true");
+  // Down to Goals (Overview, Dashboards, Templates, Goals) and open it.
+  await expect(first).toHaveAccessibleName(new RegExp(`^${t.items.overview}`));
+  for (let n = 0; n < 3; n++) await page.keyboard.press("ArrowDown");
+  await expect(option(page, t.items.goals)).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await page.keyboard.press("Enter");
+  await expect(palette(page)).toHaveCount(0);
+  await expect(page).toHaveURL(`/workspaces/${workspaceId}/goals`);
+  await expect(page.getByTestId("nav-goals")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+});
+
+test("> lists only the actions; no result shows the empty text", async ({
+  page,
+}, testInfo) => {
+  const t = text(testInfo.project.name as Locale);
+  await start(page, testInfo.project.name as Locale);
+  await openByKey(page);
+  await field(page).fill(">");
+  expect(await headings(page)).toEqual([t.palette.groups.actions]);
+  await expect(option(page, t.palette.actions.addSource)).toBeVisible();
+  await expect(option(page, t.palette.actions.signOut)).toBeVisible();
+  await field(page).fill(`>${t.items.goals}`);
+  await expect(palette(page).getByRole("option")).toHaveCount(0);
+  await expect(palette(page).getByText(t.palette.empty)).toBeVisible();
+  await field(page).fill("qqqqzzzz");
+  await expect(palette(page).getByText(t.palette.empty)).toBeVisible();
+});
+
+test("a dashboard and a source are found by name and open; then they are recent", async ({
+  page,
+}, testInfo) => {
+  const t = text(testInfo.project.name as Locale);
+  const { workspaceId } = await startWorkspace(
+    page,
+    testInfo.project.name as Locale,
+  );
+  const dashboardId = await createDashboard(page, workspaceId, "Revenue board");
+  const sourceId = await seedSource(workspaceId, "Railway apps");
+  await page.goto(`/workspaces/${workspaceId}`);
+
+  // The lists are read once, on the first opening.
+  const lists: string[] = [];
+  page.on("request", (request) => {
+    if (
+      /\/v1\/workspaces\/[^/]+\/(dashboards|connections|devices|goals|members)$/.test(
+        new URL(request.url()).pathname,
+      )
+    ) {
+      lists.push(new URL(request.url()).pathname);
+    }
+  });
+  await openByKey(page);
+  await field(page).fill("revenue b");
+  await expect(group(page, t.palette.groups.dashboards)).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(
+    `/workspaces/${workspaceId}/dashboards/${dashboardId}`,
+  );
+
+  await openByKey(page);
+  await field(page).fill("railw");
+  await expect(option(page, "Railway apps")).toBeVisible();
+  await option(page, "Railway apps").click();
+  await expect(page).toHaveURL(
+    `/workspaces/${workspaceId}/connections/${sourceId}`,
+  );
+  expect(lists.toSorted()).toEqual(
+    [
+      `/v1/workspaces/${workspaceId}/connections`,
+      `/v1/workspaces/${workspaceId}/dashboards`,
+      `/v1/workspaces/${workspaceId}/devices`,
+      `/v1/workspaces/${workspaceId}/goals`,
+      `/v1/workspaces/${workspaceId}/members`,
+    ].toSorted(),
+  );
+
+  // Recent, newest first, before the pages; and after a reload too
+  // (named ones once the lists are in: they are read on opening).
+  await page.reload();
+  await openByKey(page);
+  await expect(
+    palette(page).locator("[cmdk-group-heading]").first(),
+  ).toHaveText(t.palette.groups.recent);
+  const recent = group(page, t.palette.groups.recent).getByRole("option");
+  await expect(recent).toHaveCount(2);
+  await expect(recent.nth(0)).toHaveAccessibleName(/^Railway apps/);
+  await expect(recent.nth(1)).toHaveAccessibleName(/^Revenue board/);
+  await expect(recent.nth(0)).toHaveAttribute("aria-selected", "true");
+});
+
+test("the action Minimize menu minimizes it, and Expand menu brings it back", async ({
+  page,
+}, testInfo) => {
+  const t = text(testInfo.project.name as Locale);
+  await start(page, testInfo.project.name as Locale);
+  const shell = page.getByTestId("shell");
+  await expect(shell).toHaveAttribute("data-menu", "full");
+  await openByKey(page);
+  await field(page).fill(t.palette.actions.minimizeMenu);
+  await page.keyboard.press("Enter");
+  await expect(shell).toHaveAttribute("data-menu", "minimized");
+  await openByKey(page);
+  await field(page).fill(`>${t.palette.actions.expandMenu}`);
+  await expect(option(page, t.palette.actions.minimizeMenu)).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(shell).toHaveAttribute("data-menu", "full");
+});
+
+test("switching theme from the palette", async ({ page }, testInfo) => {
+  const t = text(testInfo.project.name as Locale);
+  await start(page, testInfo.project.name as Locale);
+  await openByKey(page);
+  await field(page).fill(t.palette.actions.themeDark);
+  await page.keyboard.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await openByKey(page);
+  await field(page).fill(">");
+  await expect(option(page, t.palette.actions.themeDark)).toHaveCount(0);
+  await expect(option(page, t.palette.actions.themeLight)).toBeVisible();
+});
+
+test("above an open menu: Cmd/Ctrl+K opens the palette, Escape returns to the menu", async ({
+  page,
+}, testInfo) => {
+  await start(page, testInfo.project.name as Locale);
+  await page.getByTestId("account-menu").click();
+  const menu = page.getByTestId("account-menu-popover");
+  await expect(menu).toBeVisible();
+  const row = menu.getByRole("link").first();
+  await row.focus();
+  await openByKey(page);
+  await page.keyboard.press("Escape");
+  await expect(palette(page)).toHaveCount(0);
+  await expect(menu).toBeVisible();
+  await expect(row).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+});
+
+test("above an open flyout: Cmd/Ctrl+K opens the palette above it, Escape returns to the flyout", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  await page.goto(`/gallery?theme=light&locale=${locale}`);
+  await page.getByTestId("gallery-layers-edit").click();
+  const sheet = page.locator('[data-slot="flyout"]');
+  await expect(sheet).toBeVisible();
+  await expect(sheet).not.toHaveAttribute("data-starting-style");
+  const inside = sheet.getByRole("textbox").first();
+  await inside.focus();
+  // From inside the flyout's field.
+  await openByKey(page);
+  // Above it: the palette is the top layer and takes the pointer.
+  const box = (await palette(page).boundingBox())!;
+  const top = await page.evaluate(
+    ([x, y]) =>
+      document
+        .elementFromPoint(x!, y!)
+        ?.closest('[data-testid="command-palette"]') !== null,
+    [box.x + box.width / 2, box.y + 20],
+  );
+  expect(top).toBe(true);
+  await page.keyboard.type("dash");
+  await expect(field(page)).toHaveValue("dash");
+  await page.keyboard.press("Escape");
+  await expect(palette(page)).toHaveCount(0);
+  await expect(sheet).toBeVisible();
+  await expect(inside).toBeFocused();
+  // What was typed in the palette did not land in the flyout's field.
+  await expect(inside).not.toHaveValue(/dash/);
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+});
+
+test("Cmd/Ctrl+K inside a text field opens the palette", async ({
+  page,
+}, testInfo) => {
+  const workspaceId = await start(page, testInfo.project.name as Locale);
+  await page.goto(`/workspaces/${workspaceId}/team`);
+  const email = page.locator("#invite-email");
+  await email.fill("someone@example.com");
+  await email.focus();
+  await openByKey(page);
+  await page.keyboard.press("Escape");
+  await expect(email).toBeFocused();
+  await expect(email).toHaveValue("someone@example.com");
+});
+
+test("a restricted member does not see what they may not do", async ({
+  page,
+}, testInfo) => {
+  const t = text(testInfo.project.name as Locale);
+  const { workspaceId } = await startWorkspace(
+    page,
+    testInfo.project.name as Locale,
+  );
+  await becomeViewer(workspaceId);
+  const devices: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/devices")) devices.push(request.url());
+  });
+  await page.goto(`/workspaces/${workspaceId}`);
+  await openByKey(page);
+  await field(page).fill(">");
+  await expect(option(page, t.palette.actions.signOut)).toBeVisible();
+  for (const forbidden of [
+    t.palette.actions.addSource,
+    t.palette.actions.createDashboard,
+    t.palette.actions.pairScreen,
+    t.palette.actions.invite,
+  ]) {
+    await expect(option(page, forbidden)).toHaveCount(0);
+  }
+  await field(page).fill(t.items.screens);
+  await expect(option(page, t.items.screens)).toHaveCount(0);
+  await field(page).fill(t.items.addSource);
+  await expect(option(page, t.items.addSource)).toHaveCount(0);
+  // Not even asked for: screens are not the viewer's to see.
+  expect(devices).toEqual([]);
+});
+
+test("with the lists failing, pages and actions still show, with a note", async ({
+  page,
+}, testInfo) => {
+  const t = text(testInfo.project.name as Locale);
+  const workspaceId = await start(page, testInfo.project.name as Locale);
+  await page.route(
+    /\/v1\/workspaces\/[^/]+\/(dashboards|connections|devices|goals|members)$/,
+    (route) => route.abort("failed"),
+  );
+  await openByKey(page);
+  await expect(palette(page).getByText(t.palette.failed)).toBeVisible();
+  await expect(option(page, t.items.dashboards)).toBeVisible();
+  await field(page).fill(">");
+  await expect(option(page, t.palette.actions.signOut)).toBeVisible();
+  // The palette still opens a page.
+  await field(page).fill(t.items.team);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(`/workspaces/${workspaceId}/team`);
+});
+
+test("a page's own command appears only on that page", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { workspaceId } = await startWorkspace(page, locale);
+  const sourceId = await seedSource(workspaceId, "Railway apps");
+  const label = fill(actionsText(locale).paletteSyncNow, {
+    name: "Railway apps",
+  });
+  await page.goto(`/workspaces/${workspaceId}/connections/${sourceId}`);
+  await openByKey(page);
+  await field(page).fill(">");
+  await expect(option(page, label)).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.getByTestId("nav-sources").click();
+  await expect(page).toHaveURL(`/workspaces/${workspaceId}/sources`);
+  await openByKey(page);
+  await field(page).fill(">");
+  await expect(
+    option(page, text(locale).palette.actions.signOut),
+  ).toBeVisible();
+  await expect(option(page, label)).toHaveCount(0);
+});
+
+for (const width of [375, 320]) {
+  test(`usable on a ${width} px phone`, async ({ page }, testInfo) => {
+    const t = text(testInfo.project.name as Locale);
+    await page.setViewportSize({ width, height: 700 });
+    const workspaceId = await start(page, testInfo.project.name as Locale);
+    await page.getByTestId("search-open").click();
+    await expectOpen(page);
+    const box = (await palette(page).boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(box.y + box.height).toBeLessThanOrEqual(700);
+    await expectNoHorizontalOverflow(page);
+    await field(page).fill(t.items.team);
+    await option(page, t.items.team).click();
+    await expect(page).toHaveURL(`/workspaces/${workspaceId}/team`);
+    // Closed by its close button too (no Escape key on a phone).
+    await page.getByTestId("search-open").click();
+    await expectOpen(page);
+    await palette(page).getByRole("button", { name: t.palette.close }).click();
+    await expect(palette(page)).toHaveCount(0);
+  });
+}

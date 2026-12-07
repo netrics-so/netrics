@@ -10,7 +10,8 @@ export interface SignOut {
   pending: boolean;
   /** The last attempt failed (network, server): the control says so. */
   failed: boolean;
-  signOut(): Promise<void>;
+  /** Signs out; false when it failed (`failed` is set too). */
+  signOut(): Promise<boolean>;
 }
 
 /**
@@ -34,10 +35,11 @@ export function useSignOut(): SignOut {
       } catch {
         setPending(false);
         setFailed(true);
-        return;
+        return false;
       }
       router.push("/login");
       router.refresh();
+      return true;
     },
   };
 }

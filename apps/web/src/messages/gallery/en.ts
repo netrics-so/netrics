@@ -274,6 +274,14 @@ export const galleryEn = {
       longTitle:
         "Revenue overview, App Store portfolio, Search Console clicks, Stripe production, Railway apps, Hetzner servers and twelve more dashboards were copied to the Marketing project with all their slides now",
       updatedTitle: "Updated by its handle",
+      /** The palette opened from the pill: what a command would have done. */
+      ran: "Ran: {label}",
+      /** Sample named things in the gallery's palette. */
+      sampleDashboardA: "Revenue overview",
+      sampleDashboardB: "App Store portfolio",
+      sampleDashboardC: "Search Console clicks",
+      sampleSourceA: "Stripe production",
+      sampleSourceB: "Apple Ads",
     },
     look: {
       label: "Look",

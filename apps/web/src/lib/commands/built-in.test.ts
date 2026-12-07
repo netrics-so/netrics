@@ -23,16 +23,16 @@ const VIEWER: NavPermissions = { viewDevices: false, createConnections: false };
 
 function context(
   permissions: NavPermissions,
-  more: Partial<BuiltInContext> = {},
-): BuiltInContext & { actions: Record<string, ReturnType<typeof vi.fn>> } {
+  more: Omit<Partial<BuiltInContext>, "actions"> = {},
+) {
   const actions = {
-    navigate: vi.fn(),
+    navigate: vi.fn<(href: string) => void>(),
     setTheme: vi.fn(),
     setLanguage: vi.fn(),
     toggleMenu: vi.fn(),
     signOut: vi.fn(),
   };
-  return {
+  const ctx: BuiltInContext = {
     workspaceId: W,
     areas: workspaceAreas(W, permissions),
     permissions,
@@ -48,7 +48,8 @@ function context(
     },
     actions,
     ...more,
-  } as BuiltInContext & { actions: typeof actions };
+  };
+  return { ...ctx, actions };
 }
 
 const ids = (ctx: BuiltInContext) => builtInCommands(ctx).map((c) => c.id);

@@ -200,7 +200,7 @@ export async function loadNamedThings(
   ): Promise<NamedThings[K]> => {
     if (!allowed) return [] as NamedThings[K];
     try {
-      return await fetchers[key](workspaceId);
+      return (await fetchers[key](workspaceId)) as NamedThings[K];
     } catch (cause) {
       if (!(cause instanceof ApiError && cause.status === 403)) failed = true;
       return [] as NamedThings[K];

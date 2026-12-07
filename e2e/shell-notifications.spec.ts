@@ -270,7 +270,7 @@ test("Cmd/Ctrl+K and the magnifier open search while a notice shows", async ({
     page,
     testInfo.project.name as Locale,
   );
-  const palette = page.getByTestId("palette-placeholder");
+  const palette = page.getByTestId("command-palette");
   // At rest, a press on the pill opens it.
   await pill.click();
   await expect(palette).toBeVisible();
@@ -282,7 +282,7 @@ test("Cmd/Ctrl+K and the magnifier open search while a notice shows", async ({
   await expectShowing(pill, t.syncingTitle, "progress");
   await page.keyboard.press("ControlOrMeta+k");
   await expect(palette).toBeVisible();
-  await expect(palette.getByRole("searchbox")).toBeFocused();
+  await expect(palette.getByRole("combobox")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(palette).toHaveCount(0);
   await expect(pill).toHaveAttribute("data-state", "notice");
@@ -454,7 +454,7 @@ test.describe("in the real top bar", () => {
     // Search still opens, by key and by the magnifier. The focus rests in
     // the pill, which holds the notice meanwhile (as hover does).
     await page.getByTestId("search-open").focus();
-    const palette = page.getByTestId("palette-placeholder");
+    const palette = page.getByTestId("command-palette");
     await page.keyboard.press("ControlOrMeta+k");
     await expect(palette).toBeVisible();
     await page.keyboard.press("Escape");
