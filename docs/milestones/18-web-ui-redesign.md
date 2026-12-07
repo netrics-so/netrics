@@ -89,7 +89,9 @@ Plan:
 
 Stage 1 ends with every check green on `redesign/web-ui`: unit tests,
 the web build check, every e2e journey and the full visual matrix in
-Chromium, WebKit and Firefox. `main` had nothing new to merge at the
+Chromium, WebKit and Firefox. The close-out's full visual run had three
+Firefox crashes in the notifications check, caused by its own new wait;
+after the fix that check passed 48 times in a row in Firefox. `main` had nothing new to merge at the
 close-out.
 
 **Expected failures:** none. No journey is marked `test.fixme`. The
@@ -143,51 +145,72 @@ buttons on the sources catalogue). That is expected until their stage.
 
 ### Known gaps
 
-Small things found during stage 1 and left for the stage that owns them.
+Every deferred item from the stage 1 reviews, one line each, with the
+stage that owns it. "Studio" is the separate Studio editor project.
 
-- **Stage 2 (Data area):** page header `actions` accept any node, but only
-  `PageAction` elements become items of the phone overflow menu, and the
-  menu has no link items yet; disabled controls cannot say why they are
-  disabled (needed for restricted roles).
-- **Stage 3 (Build area):** the Overview is only wrapped in the page
-  frame; its quick actions use the old CSS.
-- **Stage 4 (Admin, login, onboarding, account):** tokens apply only under
-  `<html data-theme>`, so pages outside the root layout (the global error
-  page) get none; the account page's sign-out error is tested through its
-  hook only.
-- **Studio editor (separate project):** the Studio page keeps the old
-  tokens through `tv.css` and a 14 px stage padding (the canvas is 12 px
-  narrower between 900 and 1279 px); leaving during a save that is still
-  running asks to discard; the negative Cmd/Ctrl+B check in the Studio is
-  weak.
-- **Stage 5 (cleanup), components:** read-only Select still opens its
-  popup, a read-only unchecked Checkbox is hard to tell apart, the off
-  Switch thumb has low contrast in dark, a Field label click opens a
-  Select; equal-width segments widen with the longest label; the tabs'
-  edge fade knows only the tabs present at mount, does not reveal a
-  focused tab and is left-to-right only; a disabled `asChild` Button
-  passes some attributes through and drops the child's ref; a Spinner
-  present at first render may not be announced; a few raw px sizes remain
-  in the shell (menu row padding, logo text) and `eyebrow` (11 px).
-- **Stage 5, layers and palette:** focus containment stops at the
-  document; the layer stack registers a child before its parent when both
-  open in one render; the one-press-one-layer rule depends on listener
-  order; the palette reads the phone size once per render, rebuilds its
-  commands on each shell render, and asks twice when two leave guards are
-  dirty; focus after "Stay" from the palette is untested; the shortcut
-  mark is on or off, not counted.
-- **Stage 5, notifications:** keyboard focus on a notice that is replaced
-  loses its hold on the timer.
-- **Stage 5, lint and build:** the raw-colour rule has false positives on
-  strings like `"#add"`, misses named colours and does not read `.css`;
-  `tsc -b` still writes an unused `dist` for `packages/ui`.
-- **Stage 5, tests:** a few waits by time (two 300 ms waits before
-  negative checks, 50 ms settles in a unit test); `app-shell.test.tsx`
-  reads attributes in a fixed order; the flyout footer check measures
-  height only; the open-menu baselines show the popover without the page;
-  the TV safety net does not cover every widget type and its baselines
-  are named `-light`; the gallery's laptop and wide baselines are
-  identical.
+- Stage 2: data tables do not drop secondary columns below 1020 px yet (#1066).
+- Stage 2: page header `actions` accept any node, but only `PageAction` elements become items of the phone overflow menu.
+- Stage 2: the page header's overflow menu has no link items yet.
+- Stage 2: disabled controls cannot say why they are disabled (Base UI's `focusableWhenDisabled` is not exposed); needed for restricted roles.
+- Stage 2: browser autofill in the dark theme has never been looked at; check it on the first real form.
+- Stage 2: Textarea has a minimum height of 96 px, a deviation from the mockup not yet confirmed.
+- Stage 3: the Overview is only wrapped in the page frame; its quick actions use the old CSS and are unreadable in dark.
+- Stage 4: tokens apply only under `<html data-theme>`, so pages outside the root layout (the global error page) get none.
+- Stage 4: the account page's sign-out error is tested through its hook only, not rendered.
+- Studio: the Studio page keeps the old tokens through `tv.css`; its stage padding is 14 px, so the canvas is 12 px narrower between 900 and 1279 px.
+- Studio: leaving during a save that is still running asks to discard although the save lands a moment later.
+- Studio: the negative Cmd/Ctrl+B check in the Studio journey is weak.
+- Stage 5: read-only Select hides its chevron but still opens its popup.
+- Stage 5: a read-only unchecked Checkbox is hard to tell from an enabled one.
+- Stage 5: the off Switch thumb has low contrast in dark.
+- Stage 5: a click on a Field's label opens a Select's popup.
+- Stage 5: equal-width segments of SegmentedControl widen with the longest label.
+- Stage 5: form components have no unit-level interaction tests (static markup only; behaviour is covered by e2e).
+- Stage 5: Tabs' keyboard behaviour has no unit test (e2e only).
+- Stage 5: the tabs' edge fade observes only the tabs present at mount.
+- Stage 5: the tabs' edge fade does not reveal a focused, unselected tab under it.
+- Stage 5: the tab list may jump after hydration on phones.
+- Stage 5: the tabs' edge fade is left-to-right only.
+- Stage 5: a disabled `asChild` Button's inert span passes `tabIndex`, `type`, `form`, `name` and `value` through and drops the child's `target`, `rel`, `data-*` and ref.
+- Stage 5: a Spinner present at first render may not be announced.
+- Stage 5: raw px sizes remain in the shell (menu row padding, area switcher, edge toggle, logo text) and in `eyebrow` (11 px, no type token).
+- Stage 5: focus containment stops at the document, so a document-level key listener would hear keys from inside a layer (none exists).
+- Stage 5: the layer stack registers a child before its parent when both open in one render with `defaultOpen`.
+- Stage 5: one press dismissing one layer depends on the stack's press listener registering before Base UI's.
+- Stage 5: after a press that closed a layer, the stack ignores outside presses until the next pointerdown, so a synthetic click in between (keyboard or script) would be ignored once.
+- Stage 5: the gallery's axe runs exclude Base UI's focus guards for every check, not only for layers.
+- Stage 5: the palette reads the phone size once per render.
+- Stage 5: the palette rebuilds its commands on every shell render.
+- Stage 5: the palette asks twice when two leave guards are dirty (connection page).
+- Stage 5: the project-switch lock is per instance, so the palette and the switcher can switch at once.
+- Stage 5: focus after "Stay" from the palette is untested and may land on the body.
+- Stage 5: the shortcut marks on `<html>` are on or off, not counted, so two providers would clear each other's.
+- Stage 5: a notice replaced while it has keyboard focus loses its hold on the timer.
+- Stage 5: a synthetic pointermove may hold a notice's timer.
+- Stage 5: the raw-colour lint rule has false positives on strings like `"#add"`.
+- Stage 5: the raw-colour lint rule misses named colours and does not read `.css`.
+- Stage 5: the shell's lint blocks repeat the shared restrictions, and the `.ts` block for shell files has no test.
+- Stage 5: an import that names a test file with its extension (`…/button.test.tsx`) still resolves in bundlers; only extensionless test imports are blocked.
+- Stage 5: `tsc -b` still writes an unused `dist` for `packages/ui`.
+- Stage 5: two 300 ms waits before negative checks in `shell-navigation.spec.ts`, 50 ms settles in `workspace-switcher.test.tsx`.
+- Stage 5: `app-shell.test.tsx` reads SSR attributes in a fixed order.
+- Stage 5: the flyout footer journey checks button height only, not width.
+- Stage 5: the open-menu baselines show the popover alone; its placement is checked only by e2e bounds.
+- Stage 5: the gallery's tokens labels wrap in Firefox and WebKit, and the px values in the gallery's tokens section repeat `tokens.css`.
+- Stage 5: gallery sections stretch to their grid-row neighbour.
+- Stage 5: the gallery's laptop and wide baselines are identical.
+- Stage 5: one regeneration once drew the old paper-coloured 1 px edge row in dark gallery baselines; not reproduced since.
+- Stage 5: the TV safety net does not cover every widget type (items, connection metrics, review, gauge, image, clock, countdown); `tv.css` was checked on its six pages only; its baselines are named `-light`.
+- Stage 5: `values-dashboard.ts` hard-codes `data_generations.created_at`; its held-request handler does not abort when the fetch throws.
+
+Closed at the close-out, no action:
+
+- Fixed here: the `notice-rest` flake; `confirmIn` without a description; the label test checking truthiness only, and a menu key missing from the model being caught only by the shape test (now one test compares the whole menu with the spec's table); the `styles.css` header; ADR 0033's line wraps; a duplicated comment in `gallery.visual.spec.ts`; `shell-palette.spec.ts` waits with the shared hydration helper; Firefox page crashes in the notifications check's axe run, caused by the close-out's own `toBeVisible` wait (now a count), and its clock pause failing under load (now read again).
+- Fixed by earlier tasks: shadcn aliases verified (Task 2); react in `packages/ui` (Task 4); image pinned by digest, `visual.sh` readiness loop and no `npx` outside the lockfile, `visual` in the CI list (Task 3); bare-element rules and `revert-layer` overrides gone, TV notices styled by `tv.css` (Task 8); Escape with a Select open in a flyout, flyout and modal touch targets, modal inline styles (Task 6); sign-out and the minimized menu's empty room (Task 9); German mid-word breaks and one focus ring (Task 5).
+- Intended: Tailwind's default radius and ease names removed; Tailwind's theme writing `--x: var(--x)` (tokens.css wins, styles.css says why); axe also checks WCAG 2.1; `snap`'s extra mask argument; menus as popovers, not `role=menu` (Task 9 review).
+- Not a defect today: numeric `duration-*` and `animate-*` are unused (motion uses the tokens or `motion-safe:`); the "could not switch to" notice with an empty project name is unreachable (the name comes from the list the row came from); the 27 ms timer jitter in the TV checks is inside a 500 ms margin and CI is green.
+- Information only: visual run time and baseline size; `@babel/runtime`'s age at install (now old enough); WebKit axe timeouts under load (`test.slow`); the unrelated `developer-products` and `workspace-gone-routes` flakes (not seen in the close-out runs); Firefox in the container crashing on role queries (tests use CSS and test-id locators); `pnpm visual:update` keeping sub-threshold changes (documented in `CLAUDE.md`); pairing a screen from the palette needs `devices:manage` (permission rule).
+- Filed: unordered per-connection notices (#1054).
 
 ### Open for the owner
 

@@ -262,9 +262,24 @@ forEachVariant({}, (v) => {
     );
     expect(response?.status()).toBe(200);
     await expect(page.locator("html")).toHaveAttribute("data-theme", v.theme);
-    /** Stops the page's time (a second ahead, firing what is due). */
-    const pause = async () =>
-      page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+    /**
+     * Stops the page's time (a second ahead, firing what is due). Under
+     * load more than that second can pass between reading the time and
+     * pausing, which Playwright refuses; then it reads the time again.
+     */
+    const pause = async () => {
+      for (let attempt = 0; ; attempt += 1) {
+        const at = (await page.evaluate(() => Date.now())) + 1000;
+        try {
+          await page.clock.pauseAt(at);
+          return;
+        } catch (error) {
+          if (attempt >= 2 || !String(error).includes("to the past")) {
+            throw error;
+          }
+        }
+      }
+    };
     const strip = page.getByTestId("gallery-notifications-bar");
     await strip.scrollIntoViewIfNeeded();
     const pill = page.getByTestId("search-pill");
@@ -274,7 +289,9 @@ forEachVariant({}, (v) => {
     if (wide) {
       // The shortcut hint (⌘K or Ctrl+K) is written only after hydration
       // (useShortcutLabel); under load the picture was once taken first.
-      await expect(pill.locator('[data-slot="kbd"]')).toBeVisible();
+      // A count, not toBeVisible: in the container's Firefox the
+      // visibility check here made the later axe run crash the page.
+      await expect(pill.locator('[data-slot="kbd"]')).toHaveCount(1);
       await rest(page, v);
       await snap(page, "notice-rest", v, strip);
     }

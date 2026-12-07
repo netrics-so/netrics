@@ -175,10 +175,6 @@ forEachVariant({}, (v) => {
       await expect(checked).toHaveText(text.form.every15);
     }
 
-    // Behaviour of the choice controls, once (after the snapshots, which
-    // they change): a click on the control or on its text toggles exactly
-    // once (the row is a <label> around Base UI's span and hidden input),
-    // and the arrow keys move a segmented control's choice.
     await expectNoA11yViolations(page);
 
     await page.setViewportSize({ width: 320, height: v.size.height });

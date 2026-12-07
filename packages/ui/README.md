@@ -32,9 +32,12 @@ canvas do not use this package.
   Tailwind's colour palette and radius scale are switched off, so
   `bg-blue-500` and `rounded-md` do not exist; its spacing and type
   scales stay.
-- Motion uses `duration-fast|base|slow` and `ease-standard`, or the
-  `animate-*` names below. With `prefers-reduced-motion` the durations
-  are 0, so nothing moves. Any other animation needs `motion-safe:`.
+- Motion uses `duration-fast|base|slow` and `ease-standard`, or
+  `animate-rise-in`, `animate-pop-in` and `animate-bump`, which run on the
+  same durations. With `prefers-reduced-motion` the durations are 0, so
+  these do not move. `animate-shimmer` (1.3 s, endless) and any other
+  animation are not on the tokens: use them only with `motion-safe:`
+  (`motion-safe:animate-shimmer`, as Skeleton does).
 
 ## Tokens
 
@@ -43,18 +46,18 @@ the only file with raw colour values. `src/styles/styles.css` turns them
 into Tailwind names. The theme comes from `data-theme` on `<html>`; tokens
 apply only under it.
 
-| Kind        | Tokens (CSS variable → Tailwind name)                                                                                                                                                  |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Surfaces    | `--background`, `--surface`, `--subtle`, `--fill`                                                                                                                                      |
-| Text        | `--ink`, `--ink-muted`, `--ink-faint` (placeholders and decoration only: 3:1), `--on-ink`                                                                                              |
-| Lines       | `--line`, `--line-soft`, `--line-strong`                                                                                                                                               |
-| Accent      | `--accent`, `--on-accent` (the accent equals ink until it is chosen)                                                                                                                   |
-| Status      | `--ok`, `--ok-tint`, `--warn`, `--warn-tint`, `--warn-ink`, `--bad`, `--bad-tint`, `--ok-on-ink`, `--bad-on-ink`                                                                       |
-| Layers      | `--scrim` (`bg-scrim`), `--shadow-layer`, `--shadow-menu`, `--shadow-pill` (`shadow-layer`, `shadow-menu`, `shadow-pill`), `--z-layer`, `--z-popup` (`z-(--z-layer)`, `z-(--z-popup)`) |
-| Type        | `--font-sans` (`font-sans`; Manrope for now)                                                                                                                                           |
-| Radius      | `--radius-small` 8 px, `--radius-control` 12 px, `--radius-card` 16 px, `--radius-layer` 22 px, `--radius-frame` 24 px (`rounded-small` … `rounded-frame`; pills are `rounded-full`)   |
-| Motion      | `--ease` (`ease-standard`), `--dur-fast` 150 ms, `--dur-base` 250 ms, `--dur-slow` 400 ms (`duration-fast` …); `animate-rise-in`, `animate-pop-in`, `animate-bump`, `animate-shimmer`  |
-| Breakpoints | `phone` 720 px, `compact` 900 px, `narrow` 1020 px, `wide` 1280 px (`phone:` from 720 px up, `max-phone:` below; `src/lib/breakpoints.ts`)                                             |
+| Kind        | Tokens (CSS variable → Tailwind name)                                                                                                                                                                          |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Surfaces    | `--background`, `--surface`, `--subtle`, `--fill`                                                                                                                                                              |
+| Text        | `--ink`, `--ink-muted`, `--ink-faint` (placeholders and decoration only: 3:1), `--on-ink`                                                                                                                      |
+| Lines       | `--line`, `--line-soft`, `--line-strong`                                                                                                                                                                       |
+| Accent      | `--accent`, `--on-accent` (the accent equals ink until it is chosen)                                                                                                                                           |
+| Status      | `--ok`, `--ok-tint`, `--warn`, `--warn-tint`, `--warn-ink`, `--bad`, `--bad-tint`, `--ok-on-ink`, `--bad-on-ink`                                                                                               |
+| Layers      | `--scrim` (`bg-scrim`), `--shadow-layer`, `--shadow-menu`, `--shadow-pill` (`shadow-layer`, `shadow-menu`, `shadow-pill`), `--z-layer`, `--z-popup` (`z-(--z-layer)`, `z-(--z-popup)`)                         |
+| Type        | `--font-sans` (`font-sans`; Manrope for now)                                                                                                                                                                   |
+| Radius      | `--radius-small` 8 px, `--radius-control` 12 px, `--radius-card` 16 px, `--radius-layer` 22 px, `--radius-frame` 24 px (`rounded-small` … `rounded-frame`; pills are `rounded-full`)                           |
+| Motion      | `--ease` (`ease-standard`), `--dur-fast` 150 ms, `--dur-base` 250 ms, `--dur-slow` 400 ms (`duration-fast` …); `animate-rise-in`, `animate-pop-in`, `animate-bump`; `animate-shimmer` only with `motion-safe:` |
+| Breakpoints | `phone` 720 px, `compact` 900 px, `narrow` 1020 px, `wide` 1280 px (`phone:` from 720 px up, `max-phone:` below; `src/lib/breakpoints.ts`)                                                                     |
 
 Every colour token is a Tailwind colour: `bg-surface`, `text-ink-muted`,
 `border-line`, `bg-ok-tint` and so on. Utilities of our own:
@@ -76,7 +79,7 @@ cd apps/web && pnpm dlx shadcn@<version> add <component> --yes
 ```
 
 Use a pinned shadcn version that is at least a few days old. The file
-lands in `src/components/`. Then, by hand:
+lands in `packages/ui/src/components/`. Then, by hand:
 
 1. Import `cn` from `#lib/cn` (lint fails until you do).
 2. Add the component's dependencies to `package.json`, pinned exactly,
@@ -87,7 +90,7 @@ lands in `src/components/`. Then, by hand:
 4. Revert anything the CLI added to `src/styles/styles.css`.
 5. Run `pnpm format`.
 
-By hand: a new file in `src/components/`, built on Base UI primitives
+By hand: a new file in `packages/ui/src/components/`, built on Base UI primitives
 where focus, layers or keyboard handling are involved. Inside the package,
 import other components as `#components/<name>` and helpers as
 `#lib/<name>`.

@@ -14,6 +14,7 @@ import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
+import { hydrated } from "./support/hydrated.ts";
 import { shortcutReady } from "./support/shortcuts.ts";
 import { installWithConnections, ownerUrl } from "./support/store-template.ts";
 import { becomeViewer } from "./support/viewer.ts";
@@ -119,6 +120,8 @@ async function start(page: Page, locale: Locale) {
   const { workspaceId } = await startWorkspace(page, locale);
   await page.goto(`/workspaces/${workspaceId}`);
   await expect(page.getByTestId("shell")).toBeVisible();
+  // Its tests click the magnifier first: wait for its handlers.
+  await hydrated(page.getByTestId("search-open"));
   return workspaceId;
 }
 

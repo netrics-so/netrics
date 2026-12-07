@@ -10,7 +10,8 @@
  * rounded-control,
  * rounded-card, rounded-layer, rounded-frame (the app's content
  * container; rounded-full for pills); font-sans;
- * bg-scrim, shadow-layer and shadow-menu for layers, z-(--z-layer) and
+ * bg-scrim, shadow-layer and shadow-menu for layers, shadow-pill for the
+ * search pill's notice, z-(--z-layer) and
  * z-(--z-popup) for their stacking;
  * ease-standard and duration-fast, duration-base, duration-slow. Screens
  * are phone, compact, narrow and wide (BREAKPOINTS in lib/breakpoints.ts).
