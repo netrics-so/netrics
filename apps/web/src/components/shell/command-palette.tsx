@@ -25,13 +25,7 @@ import {
   type BuiltInLabels,
 } from "@/lib/commands/built-in";
 import { filterCommands, limitGroups } from "@/lib/commands/filter";
-import {
-  loadNamedThings,
-  namedCommands,
-  NO_NAMED_THINGS,
-  type NamedLabels,
-  type NamedThings,
-} from "@/lib/commands/named";
+import { namedCommands, type NamedLabels } from "@/lib/commands/named";
 import {
   recentCommands,
   recentIds,
@@ -42,6 +36,7 @@ import {
   type Command,
   type CommandGroup as Group,
 } from "@/lib/commands/registry";
+import { useNamedThings } from "@/lib/commands/use-named-things";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { confirmLeave } from "@/lib/leave-check";
 import { useNotify } from "@/lib/notify/notify-provider";
@@ -50,7 +45,7 @@ import { useSignOut } from "@/lib/use-sign-out";
 import { usePalette } from "./palette";
 import { applyTheme, useShownTheme } from "./theme-setting";
 import { saveLanguage } from "./language-setting";
-import { useProjectSwitch } from "./use-project-switch";
+import type { ProjectSwitch } from "./use-project-switch";
 import { useShortcutLabel } from "./use-shortcut-label";
 
 /*
@@ -64,8 +59,8 @@ import { useShortcutLabel } from "./use-shortcut-label";
  * commands it is given plus those pages register, remembers what was
  * opened (recent.ts), runs the chosen one after closing. ShellPalette
  * makes the shell's commands: the built-in pages and actions under the
- * member's permissions, and the named things, loaded once when the
- * palette first opens.
+ * member's permissions, and the named things, read again each time the
+ * palette opens.
  *
  * Long lists: each group renders its first MAX_ROWS rows and says how
  * many more there are (typing narrows them), so a workspace with a few
@@ -271,6 +266,8 @@ export interface ShellPaletteProps {
   workspaces: readonly Named[];
   projects: readonly Named[];
   activeProjectId: string | null;
+  /** The active project's switch: AppShell's one instance. */
+  projectSwitch: ProjectSwitch;
   /** The stored language; null is Auto. */
   language: Locale | null;
   permissions: NavPermissions;
@@ -285,6 +282,7 @@ export function ShellPalette({
   workspaces,
   projects,
   activeProjectId,
+  projectSwitch,
   language,
   permissions,
   menu,
@@ -297,31 +295,14 @@ export function ShellPalette({
   const { open } = usePalette();
   const { signOut } = useSignOut();
   const locale = useLocale();
-  const projectSwitch = useProjectSwitch(workspaceId, activeProjectId);
   const theme = useShownTheme();
   const menuShortcut = useShortcutLabel("B");
   const navigate = useNavigate();
   const labels = useBuiltInLabels();
 
-  // The named things: once, when the palette first opens.
-  const [named, setNamed] = useState<{
-    things: NamedThings;
-    loading: boolean;
-    failed: boolean;
-  }>({ things: NO_NAMED_THINGS, loading: false, failed: false });
-  const load = useRef<"idle" | "loading" | "done">("idle");
-  const viewDevices = permissions.viewDevices;
-  useEffect(() => {
-    if (!open || load.current !== "idle") return;
-    load.current = "loading";
-    setNamed((state) => ({ ...state, loading: true }));
-    void loadNamedThings(workspaceId, { viewDevices }).then(
-      ({ things, failed }) => {
-        load.current = "done";
-        setNamed({ things, loading: false, failed });
-      },
-    );
-  }, [open, workspaceId, viewDevices]);
+  // The named things: read again on every opening, the previous lists
+  // shown meanwhile (use-named-things.ts).
+  const named = useNamedThings(open, workspaceId, permissions.viewDevices);
 
   // Phones have the menu as a drawer: nothing to minimize.
   const phone =

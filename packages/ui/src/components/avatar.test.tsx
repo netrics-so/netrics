@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { Avatar, initials } from "./avatar";
 
@@ -17,6 +17,18 @@ describe("initials", () => {
   it("keeps letters outside the basic plane whole", () => {
     expect(initials("Émile Zola")).toBe("ÉZ");
     expect(initials("𝒜da")).toBe("𝒜D");
+  });
+
+  it("upper-cases without the locale, the same on the server and in every browser", () => {
+    // A Turkish browser upper-cases "i" to "İ": the initials would not
+    // match the server's and hydration would fail.
+    const local = vi.spyOn(String.prototype, "toLocaleUpperCase");
+    try {
+      expect(initials("ida ivy")).toBe("II");
+      expect(local).not.toHaveBeenCalled();
+    } finally {
+      local.mockRestore();
+    }
   });
 });
 

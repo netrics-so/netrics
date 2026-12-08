@@ -24,7 +24,7 @@ import {
 } from "./inspector";
 import { SlideRail, rotationSeconds, rotationText } from "./slide-rail";
 import { SlideSettings } from "./slide-settings";
-import { leavesPage } from "./use-leave-guard";
+import { leavesPage } from "@/lib/leave-guard";
 import { renderI18n } from "@/lib/i18n/test-render";
 
 const ID = (n: number) =>

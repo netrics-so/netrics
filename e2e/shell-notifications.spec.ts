@@ -9,11 +9,12 @@ import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
 import { shortcutReady } from "./support/shortcuts.ts";
+import { gotoReady } from "./support/ready.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 
 /**
- * Notifications in the search pill (spec "Search and notifications",
- * plan Task 10): the gallery's notification section mounts the provider,
+ * Notifications in the search pill (spec "Search and notifications"):
+ * the gallery's notification section mounts the provider,
  * the pill and the bottom bar with trigger buttons; one test proves the
  * pill in the real top bar with a real caller (a project switch refused
  * after its popover closed). Time runs on Playwright's clock: the 5 s
@@ -41,7 +42,7 @@ test.afterEach(() => {
 /** The gallery in the test's language, on Playwright's clock. */
 async function openGallery(page: Page, locale: Locale) {
   await page.clock.install();
-  await page.goto(`/gallery?locale=${locale}`);
+  await gotoReady(page, `/gallery?locale=${locale}`);
   const section = page.getByTestId("gallery-notifications");
   await section.scrollIntoViewIfNeeded();
   const pill = page.getByTestId("search-pill");
@@ -252,15 +253,20 @@ test("a handle used after its notice timed out, or after its page is gone, does 
   // script keeps running): its update arrives after the provider is gone.
   await trigger("sync").click();
   await expectShowing(pill, t.syncingTitle, "progress");
-  await page.evaluate(() =>
-    (
-      window as unknown as { next: { router: { push(href: string): void } } }
-    ).next.router.push("/login"),
-  );
-  await expect(page).toHaveURL(/\/login/);
+  // A marker that only survives a client-side navigation.
+  await page.evaluate(() => {
+    (window as unknown as { stayed?: boolean }).stayed = true;
+  });
+  await page.getByTestId("gallery-page-frame-link").click();
+  await expect(page).toHaveURL(/\/gallery\/page-frame/);
   await expect(page.getByTestId("search-pill")).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { stayed?: boolean }).stayed,
+    ),
+  ).toBe(true);
   await page.clock.fastForward(10_000);
-  await expect(page).toHaveURL(/\/login/);
+  await expect(page).toHaveURL(/\/gallery\/page-frame/);
   // afterEach: no page errors.
 });
 
@@ -432,7 +438,7 @@ test.describe("in the real top bar", () => {
     const t = shellText(locale);
     const { workspaceId } = await startWorkspace(page, locale);
     await createProject(page, workspaceId, "Marketing");
-    await page.goto(`/workspaces/${workspaceId}`);
+    await gotoReady(page, `/workspaces/${workspaceId}`);
     const pill = page.getByTestId("search-pill");
     await expect(pill).toHaveAttribute("data-state", "rest");
     await expect(pill).toBeVisible();
@@ -478,7 +484,7 @@ test.describe("in the real top bar", () => {
     }, testInfo) => {
       const locale = testInfo.project.name as Locale;
       const { workspaceId } = await startWorkspace(page, locale);
-      await page.goto(`/workspaces/${workspaceId}`);
+      await gotoReady(page, `/workspaces/${workspaceId}`);
       await expect(page.getByTestId("shell")).toHaveAttribute(
         "data-menu",
         "full",
@@ -503,7 +509,7 @@ test.describe("in the real top bar", () => {
       const t = shellText(locale);
       const { workspaceId } = await startWorkspace(page, locale);
       await createProject(page, workspaceId, "Marketing");
-      await page.goto(`/workspaces/${workspaceId}`);
+      await gotoReady(page, `/workspaces/${workspaceId}`);
       const pill = page.getByTestId("search-pill");
       await expect(pill).toBeVisible();
       // The top bar's first row (menu button, logo, search, bell, account).

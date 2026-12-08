@@ -44,9 +44,9 @@ Constraints that stay:
 
 ### 1. Tailwind and owned components in `packages/ui`
 
-**[owner]** `packages/ui` becomes the component package. It holds the tokens, the
-Tailwind theme, primitives and composed components, with their source in
-the repository, shadcn-style, restyled to our tokens. Dialogs, menus,
+**[owner]** `packages/ui` becomes the component package. It holds the
+tokens, the Tailwind theme, primitives and composed components, with their
+source in the repository, shadcn-style, restyled to our tokens. Dialogs, menus,
 popovers, the command palette and focus handling come from proven
 accessible primitives. `apps/web` composes them and owns navigation, the
 command registry, the notification provider, text and data loading.
@@ -63,8 +63,10 @@ Rules that go with it:
 - Components never use raw colour values. **[call]** Lint enforces this in
   new code.
 - One easing curve and three durations are tokens. Motion explains a change
-  of state and is removed by `prefers-reduced-motion`. **[call]** The
-  Motion library is used, pinned.
+  of state and is removed by `prefers-reduced-motion`. **[call]** Stage 1
+  uses CSS transitions and animations on these tokens; the Motion library
+  the spec names is not added, pending the owner's answer (milestone 18,
+  "Open for the owner").
 - **[call]** Icons are Lucide, one set everywhere in the shell.
 
 ### 2. Why not the alternatives
@@ -127,10 +129,10 @@ fetched when the palette first opens and filtered on the client: there is
 no new server search endpoint. Pages can add commands through a registry
 while mounted. An action the user may not perform is not listed.
 
-**[owner]** The same control reports the result of actions. The search pill itself
-turns dark, resizes to its message and shows it for about five seconds,
-as one object transforming in place. Floating toasts, a second button
-beside the search, and shrink-then-expand variants were tried and
+**[owner]** The same control reports the result of actions. The search
+pill itself turns dark, resizes to its message and shows it for about five
+seconds, as one object transforming in place. Floating toasts, a second
+button beside the search, and shrink-then-expand variants were tried and
 rejected. Below 900 px the message is a bar at the bottom of the screen.
 
 **[call]** The bell lists failing sources from existing data until the
@@ -144,8 +146,9 @@ stay open until the logo exists.
 
 **[call]** The theme follows the system by default and can be set to light,
 dark or system in the account menu, remembered per browser and applied
-before first paint. The defaults are Manrope and no accent. This replaces the single light palette and teal accent of ADR
-0018 §2 for the admin. TV and kiosk keep their dashboard themes.
+before first paint. The defaults are Manrope and no accent. This replaces
+the single light palette and teal accent of ADR 0018 §2 for the admin. TV
+and kiosk keep their dashboard themes.
 
 ### 6. Testing
 
@@ -201,10 +204,11 @@ CSS of the pages it rebuilds.
   record; its TV sections remain the reference for TV.
 - Pages on the integration branch that are not yet rebuilt look wrong until
   their stage. That is accepted and never reaches `main`.
-- A new set of pinned dependencies (Tailwind, accessible primitives, Lucide,
-  Motion) enters `apps/web` and `packages/ui`.
-- CI and the local instructions install and run WebKit and Firefox next to
-  Chromium.
+- A new set of pinned dependencies (Tailwind, accessible primitives,
+  Lucide) enters `apps/web` and `packages/ui`.
+- The visual checks run WebKit, Firefox and Chromium in the pinned
+  Playwright container (`scripts/visual.sh`), in CI and locally; nothing
+  installs WebKit or Firefox on the machine itself.
 - Out of scope here: the Studio editor panels, the activity feed behind the
   bell, search inside data, and the final logo, typeface and accent.
 - Plan and issues: [milestone 18](../milestones/18-web-ui-redesign.md).

@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { cn } from "#lib/cn";
+import type { NativeAttributes } from "#lib/native";
 import { containEvents } from "#lib/contain-events";
 import { finalFocus } from "#lib/final-focus";
 import { useLayer } from "#lib/layer-stack";
@@ -32,7 +33,8 @@ import { SpinnerMark } from "./spinner";
  * what it moves over, and it is announced (aria-activedescendant). Its
  * own filtering and sorting are off: the caller renders exactly the rows
  * to show (apps/web lib/commands/filter.ts), so what is tested is what is
- * seen. Its Ctrl+K/J/N/P bindings are off too: Ctrl+K closes the palette.
+ * seen. Its Ctrl+K/J/N/P bindings are off too: the shortcut that opened
+ * the palette closes it.
  *
  * The dialog is Base UI's, as the Modal: focus moves in and is trapped,
  * the page behind is inert, Escape and a press on the backdrop close it,
@@ -57,8 +59,7 @@ export type CommandDialogProps = {
   children: ReactNode;
   /** Where focus starts; the search field by default. */
   initialFocus?: RefObject<HTMLElement | null>;
-  "data-testid"?: string;
-};
+} & NativeAttributes;
 
 export function CommandDialog({
   open,
@@ -69,7 +70,7 @@ export function CommandDialog({
   onValueChange,
   children,
   initialFocus,
-  "data-testid": testId,
+  ...native
 }: CommandDialogProps) {
   const ignores = useLayer(open);
   const popup = useRef<HTMLDivElement>(null);
@@ -81,9 +82,10 @@ export function CommandDialog({
         onOpenChange(next);
       }}
     >
-      <Dialog.Portal data-layer="palette">
+      <Dialog.Portal>
         <Dialog.Backdrop
-          // Also over a flyout or a menu it opened above: they dim too.
+          // Also over a flyout or a menu it opened above: it opened later,
+          // so its portal comes later and they dim too (tokens.css).
           forceRender
           className={cn(
             "fixed inset-0 z-(--z-layer) bg-scrim backdrop-blur-[3px]",
@@ -99,8 +101,8 @@ export function CommandDialog({
           )}
         >
           <Dialog.Popup
+            {...native}
             data-slot="command-dialog"
-            data-testid={testId}
             ref={popup}
             // The field, however it was opened (a tap too: it is a search).
             initialFocus={
@@ -186,7 +188,7 @@ export function CommandInput({
         spellCheck={false}
         className={cn(
           // 16 px: also keeps iOS from zooming in on focus.
-          "h-11 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-faint",
+          "h-11 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-muted",
           className,
         )}
         {...props}
@@ -260,8 +262,7 @@ export type CommandItemProps = {
   /** Quieter text at the end (an area, a kind, a shortcut). */
   hint?: string;
   onSelect: () => void;
-  "data-testid"?: string;
-};
+} & NativeAttributes;
 
 export function CommandItem({
   value,
@@ -269,12 +270,12 @@ export function CommandItem({
   icon,
   hint,
   onSelect,
-  "data-testid": testId,
+  ...native
 }: CommandItemProps) {
   return (
     <CommandPrimitive.Item
+      {...native}
       data-slot="command-item"
-      data-testid={testId}
       value={value}
       onSelect={onSelect}
       className={cn(

@@ -1,3 +1,6 @@
+import { readdirSync } from "node:fs";
+import { sep } from "node:path";
+
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
@@ -235,14 +238,16 @@ describe("secure-context-only browser APIs (#993)", () => {
   );
 });
 
-// New admin components use the tokens of @netrics/ui, not raw colours
-// (ADR 0033).
-describe("raw colours in token-only files", () => {
-  async function colorErrors(filePath: string, source: string) {
+// New admin code uses the tokens of @netrics/ui (ADR 0033): the package
+// and all of apps/web/src but its legacy and dashboard-surface parts
+// (LEGACY_WEB, DASHBOARD_SURFACES_WEB in eslint.config.mjs), which each
+// stage of the redesign shrinks.
+describe("tokens only, outside the legacy parts", () => {
+  async function tokenErrors(filePath: string, source: string) {
     const [result] = await eslint.lintText(source, { filePath });
-    return (result?.messages ?? []).filter((message) =>
-      message.message.includes("colour token"),
-    );
+    return (result?.messages ?? [])
+      .filter((message) => message.message.includes("token"))
+      .map((message) => message.message);
   }
 
   it.each([
@@ -251,37 +256,76 @@ describe("raw colours in token-only files", () => {
     'export const a = "color: rgb(0 0 0)";\n',
     "export const a = `fill-[oklch(0.5_0.1_200)]`;\n",
     'export const a = "hsla(0, 0%, 0%, .5)";\n',
-  ])("rejects %s in packages/ui components", async (source) => {
-    expect(
-      await colorErrors("packages/ui/src/components/x.tsx", source),
-    ).toHaveLength(1);
+    'export const a = "p-2 bg-[red]";\n',
+    'export const a = "hover:text-[color:var(--x)]";\n',
+    'export const a = "border-[papayawhip]";\n',
+  ])("rejects the colour in %s", async (source) => {
+    for (const file of [
+      "packages/ui/src/components/x.tsx",
+      "packages/ui/src/lib/x.ts",
+      "apps/web/src/components/shell/x.tsx",
+      "apps/web/src/components/shell/x.ts",
+      "apps/web/src/app/gallery/sections/x.tsx",
+      // A folder that did not exist when the list was made: covered.
+      "apps/web/src/app/reports/page.tsx",
+      "apps/web/src/components/reports/x.tsx",
+    ])
+      expect(await tokenErrors(file, source), file).toEqual([
+        expect.stringContaining("colour token"),
+      ]);
   });
 
-  it("rejects raw colours in the shell and keeps its other rules", async () => {
-    const shell = "apps/web/src/components/shell/x.tsx";
-    expect(
-      await colorErrors(shell, 'export const a = "#17181a";\n'),
-    ).toHaveLength(1);
-    const [result] = await eslint.lintText(
-      "export function A() {\n  return <p>Hello there</p>;\n}\n",
-      { filePath: shell },
+  it("rejects a colour in an inline style, but not a token", async () => {
+    const file = "apps/web/src/components/reports/x.tsx";
+    for (const value of ['"red"', '"white"', '"hotpink"'])
+      expect(
+        await tokenErrors(
+          file,
+          `export const A = () => <p style={{ color: ${value} }} />;\n`,
+        ),
+        value,
+      ).toHaveLength(1);
+    for (const value of ['"var(--ink)"', '"transparent"', '"currentColor"'])
+      expect(
+        await tokenErrors(
+          file,
+          `export const A = () => <p style={{ backgroundColor: ${value} }} />;\n`,
+        ),
+        value,
+      ).toEqual([]);
+  });
+
+  it.each([
+    ['export const a = "min-[800px]:grid";\n', "breakpoint token"],
+    ['export const a = "p-2 max-[1100px]:hidden";\n', "breakpoint token"],
+    ['export const a = "transition duration-150";\n', "motion token"],
+    ['export const a = "duration-[320ms]";\n', "motion token"],
+  ])("rejects %s", async (source, token) => {
+    for (const file of [
+      "packages/ui/src/components/x.tsx",
+      "apps/web/src/app/reports/page.tsx",
+    ])
+      expect(await tokenErrors(file, source), file).toEqual([
+        expect.stringContaining(token),
+      ]);
+  });
+
+  it("keeps the other rules of the files it reaches (.tsx and .ts)", async () => {
+    const [tsx] = await eslint.lintText(
+      'export function A() {\n  return <p className="bg-[red]">Hello there</p>;\n}\n',
+      { filePath: "apps/web/src/components/shell/x.tsx" },
     );
-    expect(result?.messages.map((message) => message.message)).toEqual([
+    expect(tsx?.messages.map((message) => message.message).sort()).toEqual([
+      expect.stringContaining("colour token"),
       expect.stringContaining("message catalog"),
     ]);
-  });
-
-  it("rejects raw colours in the gallery and keeps its text rule", async () => {
-    const gallery = "apps/web/src/app/gallery/sections/x.tsx";
-    expect(
-      await colorErrors(gallery, 'export const a = "#2f6bff";\n'),
-    ).toHaveLength(1);
-    const [result] = await eslint.lintText(
-      "export function A() {\n  return <p>Hello there</p>;\n}\n",
-      { filePath: gallery },
+    const [ts] = await eslint.lintText(
+      'export const a = "#fff";\nexport const r = fetch("http://api:3001/v1/me");\n',
+      { filePath: "apps/web/src/components/shell/x.ts" },
     );
-    expect(result?.messages.map((message) => message.message)).toEqual([
-      expect.stringContaining("message catalog"),
+    expect(ts?.messages.map((message) => message.message).sort()).toEqual([
+      expect.stringContaining("apiFetch"),
+      expect.stringContaining("colour token"),
     ]);
   });
 
@@ -290,17 +334,87 @@ describe("raw colours in token-only files", () => {
     'export const a = "var(--ink)";\n',
     'export const a = "#main";\n',
     'export const a = "item #12";\n',
+    'export const a = "phone:grid max-phone:hidden duration-fast";\n',
+    'export const a = "text-[13px] border-[1.5px] bg-transparent";\n',
+    'export const a = "max-w-[min(20rem,100%)] min-h-[38px]";\n',
   ])("allows %s", async (source) => {
     expect(
-      await colorErrors("packages/ui/src/components/x.tsx", source),
+      await tokenErrors("packages/ui/src/components/x.tsx", source),
     ).toEqual([]);
   });
 
-  it("does not reach other web components", async () => {
+  it.each([
+    "apps/web/src/app/workspaces/x.tsx",
+    "apps/web/src/components/studio/x.ts",
+    "apps/web/src/messages/settings/en.ts",
+  ])("leaves the legacy, dashboard and catalog file %s alone", async (file) => {
+    expect(await tokenErrors(file, 'export const a = "#fff";\n')).toEqual([]);
+  });
+
+  it("knows every stylesheet in apps/web: no new page CSS", () => {
+    const sheets = (
+      readdirSync("apps/web/src", { recursive: true }) as string[]
+    )
+      .filter((file) => file.endsWith(".css"))
+      .map((file) => file.split(sep).join("/"))
+      .sort();
+    // The old CSS shrinks page by page (milestone 18); nothing is added.
+    expect(sheets).toEqual(
+      [
+        "app/admin.css",
+        "app/gallery/gallery.css",
+        "app/globals.css",
+        "app/styles/auth.css",
+        "app/styles/custom-api.css",
+        "app/styles/dashboards.css",
+        "app/styles/data.css",
+        "app/styles/goals.css",
+        "app/styles/screens.css",
+        "app/styles/sources.css",
+        "app/styles/studio.css",
+        "app/tv.css",
+      ].sort(),
+    );
+  });
+});
+
+describe("@netrics/ui holds no app", () => {
+  it.each([
+    ['import Link from "next/link";', "Next.js"],
+    ['import { useRouter } from "next/navigation";', "Next.js"],
+    [
+      'import { shellEn } from "../../../../apps/web/src/messages/shell/en";',
+      "catalogs",
+    ],
+    ['import { useT } from "@/lib/i18n/client";', "catalogs"],
+  ])("rejects %s", async (source, about) => {
+    const errors = await layeringErrors(
+      "packages/ui/src/components/x.tsx",
+      `${source}\nexport {};\n`,
+    );
+    expect(errors).toEqual([
+      expect.objectContaining({ message: expect.stringContaining(about) }),
+    ]);
+  });
+});
+
+describe("flyouts in apps/web", () => {
+  const source =
+    'import { Flyout } from "@netrics/ui/components/flyout";\nexport { Flyout };\n';
+  it("come from GuardedFlyout, which registers the leave guard", async () => {
+    const errors = await layeringErrors(
+      "apps/web/src/app/reports/page.tsx",
+      source,
+    );
+    expect(errors).toEqual([
+      expect.objectContaining({
+        message: expect.stringContaining("GuardedFlyout"),
+      }),
+    ]);
     expect(
-      await colorErrors(
-        "apps/web/src/components/studio/x.ts",
-        'export const a = "#fff";\n',
+      await layeringErrors(
+        "apps/web/src/components/guarded-flyout.tsx",
+        source,
       ),
     ).toEqual([]);
   });
@@ -324,22 +438,21 @@ describe("cn", () => {
     ["packages/ui/src/lib/cn.ts", 'import { cn } from "cn";'],
     ["packages/ui/src/components/x.tsx", 'import { cn } from "#lib/cn";'],
     ["apps/web/src/x.tsx", 'import { cn } from "@netrics/ui/lib/cn";'],
-    [
-      "packages/ui/src/components/x.tsx",
-      'import { x } from "@netrics/domain";',
-    ],
   ])("allows %s: %s", async (filePath, source) => {
     expect(await layeringErrors(filePath, `${source}\nexport {};\n`)).toEqual(
       [],
     );
   });
 
-  it("keeps the layering of @netrics/ui", async () => {
-    const errors = await layeringErrors(
-      "packages/ui/src/components/x.tsx",
-      'import * as dep from "@netrics/database";\nexport { dep };\n',
-    );
-    expect(errors).toHaveLength(1);
-    expect(errors[0]!.message).toContain("PACKAGE_LAYERS");
-  });
+  it.each(["@netrics/database", "@netrics/domain"])(
+    "keeps @netrics/ui free of %s",
+    async (module) => {
+      const errors = await layeringErrors(
+        "packages/ui/src/components/x.tsx",
+        `import * as dep from "${module}";\nexport { dep };\n`,
+      );
+      expect(errors).toHaveLength(1);
+      expect(errors[0]!.message).toContain("PACKAGE_LAYERS");
+    },
+  );
 });

@@ -192,7 +192,10 @@ export default async function SourcesPage({
         />
       </section>
 
-      <div className="card sources-table">
+      {/* The sync table: the menu's Sync health and the bell link here
+          (sources#sync) until it has a page of its own (spec "Information
+          architecture"). */}
+      <div id="sync" className="card sources-table">
         <h2>{s("allConnections")}</h2>
         {connections.length === 0 ? (
           <p className="muted">{t("noConnections")}</p>

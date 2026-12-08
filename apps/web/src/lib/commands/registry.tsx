@@ -72,12 +72,31 @@ export interface CommandRegistry {
   snapshot(): readonly Command[];
 }
 
+/**
+ * The id prefix of every command a page registers, so none can take the
+ * id of a built-in one (`page:<key>`, built-in.ts) or of a named thing.
+ */
+export const REGISTERED_PREFIX = "registered:";
+
 export function createCommandRegistry(): CommandRegistry {
   const owners = new Map<object, readonly Command[]>();
   const listeners = new Set<() => void>();
   let snapshot: readonly Command[] = [];
   const changed = () => {
-    snapshot = [...owners.values()].flat();
+    // Ids are unique: a second command with an id already taken is left
+    // out (the first one stays), with a warning while developing.
+    const seen = new Set<string>();
+    snapshot = [...owners.values()].flat().filter((command) => {
+      if (!seen.has(command.id)) {
+        seen.add(command.id);
+        return true;
+      }
+      if (process.env.NODE_ENV !== "production")
+        console.warn(
+          `Palette command "${command.id}" is registered twice; the first one is kept.`,
+        );
+      return false;
+    });
     for (const listener of listeners) listener();
   };
   return {
@@ -108,19 +127,52 @@ export function CommandRegistryProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** What the palette shows of a command: a change here re-registers. */
+const shown = (commands: readonly Command[]) =>
+  JSON.stringify(
+    commands.map(({ id, group, label, hint, icon, keywords }) => [
+      id,
+      group,
+      label,
+      hint,
+      icon,
+      keywords,
+    ]),
+  );
+
 /**
- * Adds `commands` to the palette while the calling component is mounted;
- * the latest ones count (pass the current labels and handlers; memoize
- * the array). Leave a command out while it cannot run (its page is busy),
- * as its button would be disabled. See Command.run for how outcomes are
- * reported. Outside a registry (no shell) it does nothing.
+ * Adds `commands` to the palette while the calling component is mounted.
+ * The contract:
+ * - ids are the page's own: they get REGISTERED_PREFIX, so they never
+ *   clash with the built-in ones; an id registered twice keeps the first;
+ * - the latest commands count, but the palette is told only when what it
+ *   shows changes (ids, groups, labels, hints, icons, keywords): a new
+ *   array or a new handler on every render costs nothing, and `run`
+ *   always calls the latest handler;
+ * - leave a command out while it cannot run (its page is busy), as its
+ *   button would be disabled.
+ * See Command.run for how outcomes are reported. Outside a registry (no
+ * shell) it does nothing.
  */
-export function useRegisterCommands(commands: Command[]): void {
+export function useRegisterCommands(commands: readonly Command[]): void {
   const registry = useContext(RegistryContext);
   const owner = useRef<object>({});
+  const latest = useRef(commands);
+  latest.current = commands;
+  const signature = shown(commands);
   useEffect(() => {
-    registry?.set(owner.current, commands);
-  }, [registry, commands]);
+    registry?.set(
+      owner.current,
+      latest.current.map((command) => ({
+        ...command,
+        id: REGISTERED_PREFIX + command.id,
+        run: () =>
+          (
+            latest.current.find((next) => next.id === command.id) ?? command
+          ).run(),
+      })),
+    );
+  }, [registry, signature]);
   useEffect(() => {
     const own = owner.current;
     return () => registry?.remove(own);

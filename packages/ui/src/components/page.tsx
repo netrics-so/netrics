@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { cn } from "#lib/cn";
+import type { NativeAttributes } from "#lib/native";
 
 /*
  * The page frame (spec "Page frame", mockup ".page"): Page holds one admin
@@ -36,7 +37,7 @@ export type PageProps = {
   children: ReactNode;
   /** default: at most 1180 px wide, left-aligned (mockup); full: no cap. */
   width?: PageWidth;
-};
+} & NativeAttributes;
 
 /**
  * One page: a column of its header and sections, 24 px apart, rising into
@@ -44,9 +45,10 @@ export type PageProps = {
  * PageHeader goes first and directly inside, so its pinned bar can stay
  * at the top for the whole page.
  */
-export function Page({ children, width = "default" }: PageProps) {
+export function Page({ children, width = "default", ...native }: PageProps) {
   return (
     <div
+      {...native}
       data-slot="page"
       data-width={width}
       className={cn(

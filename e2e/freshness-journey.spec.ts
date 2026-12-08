@@ -11,6 +11,7 @@ import postgres from "postgres";
 import { createModel } from "./support/api.ts";
 import { type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
+import { gotoReady } from "./support/ready.ts";
 import { startWorkspace } from "./support/session.ts";
 import { ownerUrl } from "./support/store-template.ts";
 
@@ -772,8 +773,19 @@ async function journey(
     fontSizes: { standard: 32, fixed: 26 },
   });
   await page.setViewportSize({ width: 320, height: 800 });
-  await page.goto(`/workspaces/${workspaceId}/dashboards/${dashboardId}`);
-  await page.getByRole("button", { name: w.scrollView, exact: true }).click();
+  // The view switch is a client control: a click before hydration is
+  // lost and the page stays in the view it was rendered in.
+  const scrollView = page.getByRole("button", {
+    name: w.scrollView,
+    exact: true,
+  });
+  await gotoReady(
+    page,
+    `/workspaces/${workspaceId}/dashboards/${dashboardId}`,
+    scrollView,
+  );
+  await scrollView.click();
+  await expect(scrollView).toHaveAttribute("aria-pressed", "true");
   // The three measure cards with a line (two periodic, one continuous)
   // and the metric card's footer.
   const cardLines = page.locator(".sw-measure-freshness");
@@ -834,9 +846,22 @@ async function journey(
     const tab = await context.newPage();
     await tab.clock.setFixedTime(CLOCK);
     expect(await tab.evaluate(resolvedZone)).toBe(timezoneId);
-    await tab.goto(`/workspaces/${workspaceId}/dashboards/${dashboardId}`);
     // The scroll view was chosen above and is remembered: back to slides.
-    await tab.getByRole("button", { name: w.screenView, exact: true }).click();
+    // After hydration, and checked: a click lost before it left the tab
+    // in the scroll view, whose cards wrap the line (in CI, -67.6 px:
+    // three lines where the slide has one, on dates whose wording is
+    // longer, so only at some times of day).
+    const screenView = tab.getByRole("button", {
+      name: w.screenView,
+      exact: true,
+    });
+    await gotoReady(
+      tab,
+      `/workspaces/${workspaceId}/dashboards/${dashboardId}`,
+      screenView,
+    );
+    await screenView.click();
+    await expect(screenView).toHaveAttribute("aria-pressed", "true");
     const tile = (title: string) =>
       tab
         .locator("article.sw-measure")
@@ -848,20 +873,28 @@ async function journey(
         parseFloat(getComputedStyle(element).fontSize),
       ),
     ).toBe(26);
+    // One line of text is whole at the font size in use, top to bottom.
+    // Polled, not read once: the tile fits its line again whenever its
+    // room or its font changes, and right after the switch to slides the
+    // canvas is still scaling into the shell's content container while the
+    // web font arrives. Read once, it was caught between two fits in CI
+    // (below: -67.6, the box of the earlier fit).
+    await expect
+      .poll(() =>
+        tile("Narrow").evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          const day = element.children[0]!.getBoundingClientRect();
+          return {
+            // + 0: -0.4 rounds to -0, which is not 0 to toEqual.
+            above: Math.round(box.top - day.top) + 0,
+            below: Math.round(day.bottom - box.bottom) + 0,
+          };
+        }),
+      )
+      .toEqual({ above: 0, below: 0 });
     const narrow = await visibleParts(tile("Narrow"), w);
     expectNothingLost(narrow, "Narrow at a minimum font size");
-    // One line of text is whole at the font size in use, top to bottom.
     expect(narrow.shown[0], JSON.stringify(narrow)).toBe(true);
-    expect(
-      await tile("Narrow").evaluate((element) => {
-        const box = element.getBoundingClientRect();
-        const day = element.children[0]!.getBoundingClientRect();
-        return {
-          above: box.top - day.top,
-          below: day.bottom - box.bottom,
-        };
-      }),
-    ).toEqual({ above: expect.closeTo(0, 0), below: expect.closeTo(0, 0) });
     // The case itself: the plain day is whole, the named one would not be.
     expect(narrow.isNamed, JSON.stringify(narrow)).toBe(false);
     expect(narrow.first).toBe(w.plainDay + w.sept30);

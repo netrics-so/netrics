@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
  * For tests in a DOM (files that start with `// @vitest-environment
  * jsdom`): Base UI renders popups, menus and dialogs into a portal on the
  * client only, so their static markup is empty. Not part of the package
- * (outside components, lib and hooks).
+ * (outside components and lib).
  */
 
 (

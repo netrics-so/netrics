@@ -6,7 +6,7 @@ import type {
   StoreTemplateProducts,
   StoreTemplateScope,
 } from "@netrics/contracts";
-import { useLeaveGuard } from "@/components/studio-editor/use-leave-guard";
+import { useLeaveGuard } from "@/lib/leave-guard";
 import { useT } from "@/lib/i18n/client";
 import { storeUpdatePath } from "@/lib/store-updates";
 import {

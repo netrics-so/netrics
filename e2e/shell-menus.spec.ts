@@ -11,11 +11,12 @@ import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
 import { ownerUrl } from "./support/store-template.ts";
+import { gotoReady } from "./support/ready.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 
 /**
- * The shell's three menus (spec "Workspace switcher", "Bell", "Themes";
- * plan Task 9): the workspace switcher at the bottom of the menu, the
+ * The shell's three menus (spec "Workspace switcher", "Bell", "Themes"):
+ * the workspace switcher at the bottom of the menu, the
  * account menu behind the avatar, and the bell with the sources that need
  * attention. Also the theme without a flash (Review Focus 5) and a long
  * workspace name (Review Focus 1).
@@ -145,7 +146,7 @@ test("the switcher changes the workspace", async ({ page }, testInfo) => {
     { name: "Second studio" },
   ).then((body) => body.workspace.id);
 
-  await page.goto(`/workspaces/${workspaceId}`);
+  await gotoReady(page, `/workspaces/${workspaceId}`);
   const trigger = page.getByTestId("workspace-switcher");
   await expect(trigger).toContainText(`Journey ${locale}`);
   const popover = await openSwitcher(page);
@@ -182,7 +183,7 @@ test("the switcher changes the project and back to all projects", async ({
   const t = text(locale);
   const { workspaceId } = await startWorkspace(page, locale);
   const projectId = await createProject(page, workspaceId, "Marketing");
-  await page.goto(`/workspaces/${workspaceId}`);
+  await gotoReady(page, `/workspaces/${workspaceId}`);
   const trigger = page.getByTestId("workspace-switcher");
   await expect(trigger).toContainText(t.allProjects);
 
@@ -215,7 +216,7 @@ test("choosing a project archived meanwhile says so", async ({
   const { workspaceId } = await startWorkspace(page, locale);
   const projectId = await createProject(page, workspaceId, "Archived soon");
   await createProject(page, workspaceId, "Staying");
-  await page.goto(`/workspaces/${workspaceId}`);
+  await gotoReady(page, `/workspaces/${workspaceId}`);
 
   const popover = await openSwitcher(page);
   const archived = popover.getByRole("button", { name: "Archived soon" });
@@ -245,7 +246,7 @@ test("the only project, archived meanwhile, still says why", async ({
   const t = text(locale);
   const { workspaceId } = await startWorkspace(page, locale);
   const projectId = await createProject(page, workspaceId, "Only one");
-  await page.goto(`/workspaces/${workspaceId}`);
+  await gotoReady(page, `/workspaces/${workspaceId}`);
 
   const popover = await openSwitcher(page);
   const only = popover.getByRole("button", { name: "Only one" });
@@ -314,7 +315,7 @@ for (const size of [
       }
       for (let i = 1; i <= 30; i += 1)
         await seedFailingSource(workspaceId, `Source ${i}`);
-      await page.goto(`/workspaces/${workspaceId}`);
+      await gotoReady(page, `/workspaces/${workspaceId}`);
 
       const phone = size.name === "phone";
       if (phone) await page.getByTestId("menu-button").click();
@@ -399,7 +400,7 @@ test("a garbage theme cookie gives the system theme, which follows the system li
     { name: THEME_COOKIE, value: "purple<script>", url: ORIGIN },
   ]);
   await page.emulateMedia({ colorScheme: "light" });
-  await page.goto(`/workspaces/${workspaceId}`);
+  await gotoReady(page, `/workspaces/${workspaceId}`);
   const html = page.locator("html");
   await expect(html).toHaveAttribute("data-theme", "system");
   const popover = await openAccount(page);
@@ -428,7 +429,7 @@ test("the account menu: links, language, keyboard and sign out", async ({
   const locale = testInfo.project.name as Locale;
   const t = text(locale);
   const { workspaceId } = await startWorkspace(page, locale);
-  await page.goto(`/workspaces/${workspaceId}`);
+  await gotoReady(page, `/workspaces/${workspaceId}`);
   const trigger = page.getByTestId("account-menu");
   await expect(trigger).toHaveAccessibleName(
     fill(t.account.label, { name: `Journey ${locale}` }),
@@ -486,7 +487,7 @@ test("the bell lists the sources that need attention", async ({
   const t = text(locale);
   const health = healthText(locale);
   const { workspaceId } = await startWorkspace(page, locale);
-  await page.goto(`/workspaces/${workspaceId}`);
+  await gotoReady(page, `/workspaces/${workspaceId}`);
 
   // Nothing failing: no dot, and the list says so.
   const bell = page.getByTestId("bell");
@@ -525,6 +526,66 @@ test("the bell lists the sources that need attention", async ({
   await expect(popover).toHaveCount(0);
 });
 
+test("Sync health and the bell open the sources page at its sync table", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await seedFailingSource(workspaceId, "Railway apps");
+  // Low enough that the connector catalogue pushes the table out of view.
+  await page.setViewportSize({ width: 1280, height: 600 });
+  const content = page.getByTestId("content");
+  /**
+   * Where the sync table is in the content container: its top relative to
+   * the container's top, and whether all of it is in view.
+   */
+  const table = () =>
+    page.evaluate(() => {
+      const element = document.getElementById("sync");
+      const container = document.querySelector('[data-testid="content"]');
+      if (!element || !container) return null;
+      const box = element.getBoundingClientRect();
+      const frame = container.getBoundingClientRect();
+      return {
+        top: Math.round(box.top - frame.top),
+        inView: box.top >= frame.top && box.bottom <= frame.bottom + 1,
+      };
+    });
+
+  await gotoReady(page, `/workspaces/${workspaceId}/sources`);
+  // Without the fragment the page opens at the top, the table far below.
+  await expect.poll(table).toEqual({
+    top: expect.any(Number),
+    inView: false,
+  });
+  expect((await table())!.top).toBeGreaterThan(600);
+
+  // From the Overview, the Data area's Sync health item.
+  await gotoReady(page, `/workspaces/${workspaceId}`);
+  await page.getByTestId("area-data").click();
+  await expect(page).toHaveURL(`${ORIGIN}/workspaces/${workspaceId}/sources`);
+  await page.getByTestId("nav-syncHealth").click();
+  await expect(page).toHaveURL(
+    `${ORIGIN}/workspaces/${workspaceId}/sources#sync`,
+  );
+  await expect.poll(async () => (await table())?.inView).toBe(true);
+  // The window itself does not scroll; the content container does.
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(
+    await content.evaluate((element) => element.scrollTop),
+  ).toBeGreaterThan(0);
+
+  // From the bell, on another page.
+  await gotoReady(page, `/workspaces/${workspaceId}/team`);
+  const popover = await openBell(page);
+  await popover.getByRole("link", { name: t.bell.syncHealth }).click();
+  await expect(page).toHaveURL(
+    `${ORIGIN}/workspaces/${workspaceId}/sources#sync`,
+  );
+  await expect.poll(async () => (await table())?.inView).toBe(true);
+});
+
 test("minimized, the switcher shows the initial and still opens", async ({
   page,
 }, testInfo) => {
@@ -532,7 +593,7 @@ test("minimized, the switcher shows the initial and still opens", async ({
   const t = text(locale);
   const { workspaceId } = await startWorkspace(page, locale);
   await createProject(page, workspaceId, "Marketing");
-  await page.goto(`/workspaces/${workspaceId}`);
+  await gotoReady(page, `/workspaces/${workspaceId}`);
   await page.getByTestId("logo-toggle").click();
   await expect(page.getByTestId("shell")).toHaveAttribute(
     "data-menu",
@@ -568,7 +629,7 @@ test("a 60-character workspace name is cut, with the full name in a tooltip", as
   const name = "Ausgesprochen langer Workspace-Name für Überlaufprüfungen 60";
   expect(name).toHaveLength(60);
   await renameWorkspace(page, workspaceId, name);
-  await page.goto(`/workspaces/${workspaceId}`);
+  await gotoReady(page, `/workspaces/${workspaceId}`);
   const trigger = page.getByTestId("workspace-switcher");
   const shown = trigger.getByTestId("workspace-switcher-name");
   await expect(shown).toHaveText(name);
@@ -595,7 +656,7 @@ test.describe("on a phone", () => {
     const t = text(locale);
     const { workspaceId } = await startWorkspace(page, locale);
     const projectId = await createProject(page, workspaceId, "Marketing");
-    await page.goto(`/workspaces/${workspaceId}`);
+    await gotoReady(page, `/workspaces/${workspaceId}`);
 
     await page.getByTestId("menu-button").click();
     const drawer = page.locator('[data-slot="drawer"]');
@@ -652,7 +713,7 @@ test.describe("at 320 px", () => {
     await renameWorkspace(page, workspaceId, name);
     await createProject(page, workspaceId, name);
     await seedFailingSource(workspaceId, name);
-    await page.goto(`/workspaces/${workspaceId}`);
+    await gotoReady(page, `/workspaces/${workspaceId}`);
 
     for (const open of [openAccount, openBell] as const) {
       const popover = await open(page);

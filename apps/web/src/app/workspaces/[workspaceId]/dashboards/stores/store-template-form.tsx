@@ -16,7 +16,7 @@ import {
   listStoreTemplateOptions,
 } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { useLeaveGuard } from "@/components/studio-editor/use-leave-guard";
+import { useLeaveGuard } from "@/lib/leave-guard";
 import { linkSuggestions } from "@/lib/product-links";
 import { randomUuid } from "@/lib/uuid";
 import {

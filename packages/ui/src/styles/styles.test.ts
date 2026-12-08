@@ -23,6 +23,7 @@ describe("styles.css", () => {
   it("drops Tailwind's default colours, radii and breakpoints", () => {
     expect(styles).toContain("--color-*: initial;");
     expect(styles).toContain("--radius-*: initial;");
+    expect(styles).toContain("--shadow-*: initial;");
     expect(styles).toContain("--breakpoint-*: initial;");
   });
 
@@ -41,8 +42,8 @@ describe("styles.css", () => {
     expect(styles).toContain("--font-sans: var(--font-sans);");
   });
 
-  it("maps the layer shadows", () => {
-    for (const shadow of ["layer", "menu"])
+  it("maps every shadow token", () => {
+    for (const shadow of ["layer", "menu", "pill", "raised"])
       expect(styles).toContain(`--shadow-${shadow}: var(--shadow-${shadow});`);
   });
 

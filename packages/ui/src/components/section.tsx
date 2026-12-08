@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react";
 
 import { cn } from "#lib/cn";
+import type { NativeAttributes } from "#lib/native";
 
 export type SectionProps = {
   /** A second-level heading that also names the section. */
@@ -11,7 +12,7 @@ export type SectionProps = {
   actions?: ReactNode;
   children: ReactNode;
   className?: string;
-};
+} & NativeAttributes;
 
 /**
  * A group of a page under a small uppercase heading (mockup's group
@@ -24,6 +25,7 @@ export function Section({
   actions,
   children,
   className,
+  ...native
 }: SectionProps) {
   const headingId = useId();
   const head =
@@ -34,7 +36,7 @@ export function Section({
             {title ? (
               <h2
                 id={headingId}
-                className="m-0 text-xs leading-4 font-semibold tracking-[0.06em] break-words text-ink-muted uppercase"
+                className="eyebrow m-0 leading-4 break-words text-ink-muted"
               >
                 {title}
               </h2>
@@ -57,6 +59,7 @@ export function Section({
 
   return title ? (
     <section
+      {...native}
       data-slot="section"
       aria-labelledby={headingId}
       className={classes}
@@ -65,7 +68,7 @@ export function Section({
       {children}
     </section>
   ) : (
-    <div data-slot="section" className={classes}>
+    <div {...native} data-slot="section" className={classes}>
       {head}
       {children}
     </div>

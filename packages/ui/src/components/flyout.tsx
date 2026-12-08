@@ -4,7 +4,9 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useRef, type ReactNode } from "react";
 
 import { cn } from "#lib/cn";
+import type { NativeAttributes } from "#lib/native";
 import { containEvents } from "#lib/contain-events";
+import { FOCUSABLE, FOOTER_TOUCH_TARGETS } from "#lib/focusable";
 import { finalFocus } from "#lib/final-focus";
 import { useLayer } from "#lib/layer-stack";
 
@@ -46,15 +48,20 @@ export type FlyoutProps = {
   /** An action on the left of the footer, such as Delete when editing. */
   footerStart?: ReactNode;
   children: ReactNode;
-  /** Unsaved changes: closing asks first (onDiscardRequest). */
-  dirty?: boolean;
-  onDiscardRequest?: () => void;
   /** The close button's accessible name and tooltip. */
   closeLabel: string;
-};
-
-const FOCUSABLE =
-  'input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled), [href], [tabindex]:not([tabindex="-1"])';
+} & NativeAttributes &
+  (
+    | { dirty?: false; onDiscardRequest?: undefined }
+    | {
+        /**
+         * Unsaved changes: closing asks first (onDiscardRequest). Required
+         * together: a dirty flyout without the handler could not close.
+         */
+        dirty: boolean;
+        onDiscardRequest: () => void;
+      }
+  );
 
 export function Flyout({
   open,
@@ -68,12 +75,13 @@ export function Flyout({
   dirty = false,
   onDiscardRequest,
   closeLabel,
+  ...native
 }: FlyoutProps) {
   const ignores = useLayer(open);
   const body = useRef<HTMLDivElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const requestClose = () => {
-    if (dirty) onDiscardRequest?.();
+    if (dirty && onDiscardRequest) onDiscardRequest();
     else onOpenChange(false);
   };
   return (
@@ -82,15 +90,15 @@ export function Flyout({
       onOpenChange={(next, details) => {
         if (next) return onOpenChange(true);
         if (ignores(details)) return;
-        if (dirty) {
+        if (dirty && onDiscardRequest) {
           details.cancel();
-          onDiscardRequest?.();
+          onDiscardRequest();
           return;
         }
         onOpenChange(false);
       }}
     >
-      <Dialog.Portal data-layer="flyout">
+      <Dialog.Portal>
         <Dialog.Backdrop
           forceRender
           className={cn(
@@ -100,6 +108,7 @@ export function Flyout({
           )}
         />
         <Dialog.Popup
+          {...native}
           data-slot="flyout"
           ref={popup}
           finalFocus={finalFocus(popup)}
@@ -117,8 +126,9 @@ export function Flyout({
             "transition-[translate] duration-slow ease-standard",
             "data-ending-style:translate-x-[calc(100%+24px)] data-starting-style:translate-x-[calc(100%+24px)]",
             // Phone: a bottom sheet, as tall as its content, at most the
-            // dynamic viewport (on-screen keyboard and browser bars
-            // included) less 48 px of page.
+            // dynamic viewport less 48 px of page. dvh follows the
+            // browser's bars, not the on-screen keyboard (iOS Safari
+            // overlays it): checked on the first real form (milestone 18).
             "max-phone:inset-x-0 max-phone:top-auto max-phone:bottom-0 max-phone:max-h-[calc(100dvh-48px)] max-phone:w-auto max-phone:rounded-b-none",
             "max-phone:data-ending-style:translate-x-0 max-phone:data-ending-style:translate-y-full",
             "max-phone:data-starting-style:translate-x-0 max-phone:data-starting-style:translate-y-full",
@@ -169,7 +179,8 @@ export function Flyout({
             className={cn(
               "flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line-soft bg-subtle px-[22px] pt-3.5",
               // Phones: 44 px buttons (touch targets), footerStart's included.
-              "pb-[max(0.875rem,env(safe-area-inset-bottom))] max-phone:*:grow max-phone:[&_button]:min-h-11",
+              "pb-[max(0.875rem,env(safe-area-inset-bottom))] max-phone:*:grow",
+              FOOTER_TOUCH_TARGETS,
             )}
           >
             {footerStart ? (

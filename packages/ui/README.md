@@ -1,0 +1,158 @@
+# @netrics/ui
+
+The components of the admin web app (ADR 0033): design tokens, the
+Tailwind theme, and the components every admin page is built from. The
+component gallery at `/gallery` shows each of them in every state.
+
+The package holds no data fetching, no message catalogs and nothing about
+workspaces. Components take their text as props or children, so the
+calling page passes it from its catalog. TV mode, kiosks and the Studio
+canvas do not use this package.
+
+## Using it
+
+- Components: `import { Button } from "@netrics/ui/components/button";`
+- Class names: `import { cn } from "@netrics/ui/lib/cn";` (never from the
+  `cn` package: ours knows the theme's names, lint enforces this).
+- Styles: `apps/web/src/app/admin.css` imports `@netrics/ui/styles.css`
+  after Tailwind.
+
+## Rules
+
+- New admin UI is built only from these components. When one is missing,
+  add it here, not on the page.
+- Pages never restyle a component locally: no `className` that changes its
+  colour, radius, size or type, no wrapper that overrides it, no page CSS
+  for it. A new look is a new variant or prop of the component, shown in
+  the gallery.
+- Colours only through the tokens. Lint rejects hex values, `rgb()`,
+  `hsl()` and other colour functions, arbitrary colour classes
+  (`bg-[red]`) and colours in inline styles, ad-hoc breakpoints
+  (`min-[800px]:`) and numeric durations (`duration-150`) in
+  `packages/ui/src` and in all of `apps/web/src` but the legacy folders
+  (`LEGACY_WEB` in `eslint.config.mjs`, the pages not rebuilt yet) and
+  the dashboard surfaces. Each stage of milestone 18 removes the folders
+  it rebuilds from `LEGACY_WEB`; nothing new is added to it. No new
+  stylesheet either: a test lists the CSS files of `apps/web`.
+- No Next.js and no message catalogs in this package (lint).
+- Radii, durations, easing and breakpoints only through their tokens.
+  Tailwind's colour palette, radius and shadow scales are switched off,
+  so `bg-blue-500`, `rounded-md` and `shadow-sm` do not exist; its
+  spacing and type scales stay.
+- Native attributes pass through: every component passes `data-*`
+  (test ids), `aria-*` and `id` to its interactive element (a trigger,
+  a radiogroup, a dialog's popup, a row) or, without one, to its root
+  (`NativeAttributes` in `src/lib/native.ts`). TypeScript cannot catch
+  a dropped one in JSX, so each component family's unit test checks it
+  (`native-attributes.test.tsx`).
+- Motion uses `duration-fast|base|slow` and `ease-standard`, or
+  `animate-rise-in`, `animate-pop-in` and `animate-bump`, which run on the
+  same durations. With `prefers-reduced-motion` the durations are 0, so
+  these do not move. `animate-shimmer` (1.3 s, endless) and any other
+  animation are not on the tokens: use them only with `motion-safe:`
+  (`motion-safe:animate-shimmer`, as Skeleton does).
+
+## Tokens
+
+Defined in `src/styles/tokens.css` (light, dark, and the system setting),
+the only file with raw colour values. `src/styles/styles.css` turns them
+into Tailwind names. The theme comes from `data-theme` on `<html>`; tokens
+apply only under it. Two more attributes on `<html>` belong to the
+contract: `data-accent-buttons` makes primary buttons use `--accent`
+instead of ink (the gallery's look switcher sets it; off until the
+accent is chosen), and the gallery's look switcher may set `--accent`,
+`--on-accent` and `--font-sans` inline to try a colour or typeface.
+
+| Kind        | Tokens (CSS variable → Tailwind name)                                                                                                                                                                                                                                                          |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Surfaces    | `--background`, `--surface`, `--subtle`, `--fill`                                                                                                                                                                                                                                              |
+| Text        | `--ink`, `--ink-muted`, `--ink-faint` (decoration only: 3:1; placeholders use `--ink-muted`), `--on-ink`                                                                                                                                                                                       |
+| Lines       | `--line`, `--line-soft`, `--line-strong`                                                                                                                                                                                                                                                       |
+| Accent      | `--accent`, `--on-accent` (the accent equals ink until it is chosen)                                                                                                                                                                                                                           |
+| Status      | `--ok`, `--ok-tint`, `--warn`, `--warn-tint`, `--warn-ink`, `--bad`, `--bad-tint`, `--ok-on-ink`, `--bad-on-ink`                                                                                                                                                                               |
+| Layers      | `--scrim` (`bg-scrim`), `--shadow-layer`, `--shadow-menu`, `--shadow-pill`, `--shadow-raised` (`shadow-layer`, `shadow-menu`, `shadow-pill`, `shadow-raised`), `--z-layer` (`z-(--z-layer)`: every layer and popup, the later-opened above), `--z-notice` (the phone's notice bar, under them) |
+| Type        | `--font-sans` (`font-sans`; Manrope for now)                                                                                                                                                                                                                                                   |
+| Radius      | `--radius-small` 8 px, `--radius-control` 12 px, `--radius-card` 16 px, `--radius-layer` 22 px, `--radius-frame` 24 px (`rounded-small` … `rounded-frame`; pills are `rounded-full`)                                                                                                           |
+| Motion      | `--ease` (`ease-standard`), `--dur-fast` 150 ms, `--dur-base` 250 ms, `--dur-slow` 400 ms (`duration-fast` …); `animate-rise-in`, `animate-pop-in`, `animate-bump`; `animate-shimmer` only with `motion-safe:`                                                                                 |
+| Breakpoints | `phone` 720 px, `compact` 900 px, `narrow` 1020 px, `wide` 1280 px (`phone:` from 720 px up, `max-phone:` below; `src/lib/breakpoints.ts`)                                                                                                                                                     |
+
+Every colour token is a Tailwind colour: `bg-surface`, `text-ink-muted`,
+`border-line`, `bg-ok-tint` and so on. Utilities of our own:
+`focus-visible:focus-ring` (the focus ring of every control),
+`field-focus` and `field-invalid` (form control borders), `eyebrow` (small
+uppercase group headings), and the `dark:` variant, which follows
+`data-theme`.
+
+Text contrast is at least 4.5:1 in both themes; `tokens.test.ts` checks
+the pairs. A token change is a change to every screen: run the visual
+checks.
+
+## Adding a component
+
+From the shadcn registry (style `base-nova`, primitives from Base UI):
+
+```sh
+cd apps/web && pnpm dlx shadcn@<version> add <component> --yes
+```
+
+Use a pinned shadcn version that is at least a few days old. The file
+lands in `packages/ui/src/components/`. Then, by hand:
+
+1. Import `cn` from `#lib/cn` (lint fails until you do).
+2. Add the component's dependencies to `package.json`, pinned exactly,
+   and run `pnpm install`. The CLI installs none.
+3. Replace shadcn's colour and radius names (`bg-primary`,
+   `text-muted-foreground`, `border-input`, `rounded-lg`, …) with our
+   tokens.
+4. Revert anything the CLI added to `src/styles/styles.css`.
+5. Run `pnpm format`.
+
+By hand: a new file in `packages/ui/src/components/`, built on Base UI primitives
+where focus, layers or keyboard handling are involved. Inside the package,
+import other components as `#components/<name>` and helpers as
+`#lib/<name>`.
+
+Either way:
+
+- Text as props or children, never in the component.
+- A unit test next to it (`<name>.test.tsx`). Popups render only in a
+  DOM: start such a test with `// @vitest-environment jsdom` and use
+  `src/test/dom.tsx`.
+- A gallery section that shows every state (below), with long English and
+  German text and both themes in mind.
+
+## Gallery and visual checks
+
+The gallery is `apps/web/src/app/gallery`. To add a component:
+
+1. A section in `apps/web/src/app/gallery/sections/`: a `GallerySection`
+   with its own `name`, its text in `apps/web/src/messages/gallery/`
+   (English and German).
+2. List it in `apps/web/src/app/gallery/page.tsx`.
+3. Add the name to `SECTIONS` in `e2e/visual/gallery.visual.spec.ts`
+   (snapshots `<name>-<size>-<language>-<theme>-<browser>`). Layers and
+   open states get their own steps in that file.
+4. `pnpm build`, then `pnpm visual:update gallery`, and look at every new
+   image before committing it.
+
+`pnpm visual` runs the checks: the gallery and the shell at four sizes, in
+both languages and themes, in Chromium, WebKit and Firefox, with axe on
+each state. See "Visual checks" in the repository's `CLAUDE.md` for the
+container and how baselines are made.
+
+## Locating components in journeys
+
+Prefer roles and labels; otherwise the test ids you pass (they reach the
+element, see "Rules"), and `data-slot` for parts the package renders
+itself (`[data-slot="flyout"]`, `[data-slot="select-trigger"]`). Two test
+ids are fixed by the package: PageHeader's pinned bar is `page-bar` and
+its phone overflow button `page-more`. The primary action exists twice
+(header and bar), and only one copy is reachable at a time: find it
+inside `[data-slot="page-header"]` or inside `getByTestId("page-bar")`.
+
+## Leave guards
+
+Every dirty editor, a Flyout with unsaved changes included, registers a
+leave guard (`useLeaveGuard`, `apps/web/src/lib/leave-guard.ts`), so a
+navigation from the palette, the menu or a link asks before it drops the
+changes. The app's `GuardedFlyout` registers one for its `dirty` flyout.

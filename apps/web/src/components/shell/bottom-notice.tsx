@@ -13,6 +13,7 @@ import {
   focusSearch,
   NoticeAction,
   NoticeMark,
+  useNoticeAction,
   useNoticeDisplay,
   useNoticeHolds,
 } from "./notice-parts";
@@ -44,6 +45,7 @@ export function BottomNotice() {
     showing && entry ? entry.id : null,
   );
   const notice = entry?.notice;
+  const runAction = useNoticeAction();
 
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -67,7 +69,7 @@ export function BottomNotice() {
     <div
       ref={root}
       data-testid="bottom-notice"
-      className="pointer-events-none fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-(--z-popup) font-sans text-sm compact:hidden"
+      className="pointer-events-none fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-(--z-notice) font-sans text-sm compact:hidden"
     >
       <div
         data-testid="notice"
@@ -114,10 +116,7 @@ export function BottomNotice() {
             {notice.action ? (
               <NoticeAction
                 className="pointer-events-auto h-8"
-                onClick={() => {
-                  notice.action!.onAction();
-                  close();
-                }}
+                onClick={() => runAction(entry, showing, close)}
               >
                 {notice.action.label}
               </NoticeAction>

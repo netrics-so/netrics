@@ -14,13 +14,14 @@ import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
+import { gotoReady } from "./support/ready.ts";
 import { shortcutReady } from "./support/shortcuts.ts";
 import { installWithConnections, ownerUrl } from "./support/store-template.ts";
 import { becomeViewer } from "./support/viewer.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 
 /**
- * The command palette (spec "Command palette", plan Task 11): Cmd/Ctrl+K
+ * The command palette (spec "Command palette"): Cmd/Ctrl+K
  * and the search pill open it; typing filters pages, actions and the
  * workspace's named things; arrows and Enter open one; ">" keeps the
  * actions; what was opened comes back under Recent; actions run; it opens
@@ -117,8 +118,12 @@ async function seedSource(workspaceId: string, name: string): Promise<string> {
 
 async function start(page: Page, locale: Locale) {
   const { workspaceId } = await startWorkspace(page, locale);
-  await page.goto(`/workspaces/${workspaceId}`);
-  await expect(page.getByTestId("shell")).toBeVisible();
+  // Its tests click the magnifier first: wait for its handlers.
+  await gotoReady(
+    page,
+    `/workspaces/${workspaceId}`,
+    page.getByTestId("search-open"),
+  );
   return workspaceId;
 }
 
@@ -214,9 +219,9 @@ test("a dashboard and a source are found by name and open; then they are recent"
   );
   const dashboardId = await createDashboard(page, workspaceId, "Revenue board");
   const sourceId = await seedSource(workspaceId, "Railway apps");
-  await page.goto(`/workspaces/${workspaceId}`);
+  await gotoReady(page, `/workspaces/${workspaceId}`);
 
-  // The lists are read once, on the first opening.
+  // The lists are read on every opening (two here), the screens' too.
   const lists: string[] = [];
   page.on("request", (request) => {
     if (
@@ -242,15 +247,16 @@ test("a dashboard and a source are found by name and open; then they are recent"
   await expect(page).toHaveURL(
     `/workspaces/${workspaceId}/connections/${sourceId}`,
   );
-  expect(lists.toSorted()).toEqual(
-    [
-      `/v1/workspaces/${workspaceId}/connections`,
-      `/v1/workspaces/${workspaceId}/dashboards`,
-      `/v1/workspaces/${workspaceId}/devices`,
-      `/v1/workspaces/${workspaceId}/goals`,
-      `/v1/workspaces/${workspaceId}/members`,
-    ].toSorted(),
-  );
+  const each = [
+    `/v1/workspaces/${workspaceId}/connections`,
+    `/v1/workspaces/${workspaceId}/dashboards`,
+    `/v1/workspaces/${workspaceId}/devices`,
+    `/v1/workspaces/${workspaceId}/goals`,
+    `/v1/workspaces/${workspaceId}/members`,
+  ];
+  await expect
+    .poll(() => lists.toSorted())
+    .toEqual([...each, ...each].toSorted());
 
   // Recent, newest first, before the pages; and after a reload too
   // (named ones once the lists are in: they are read on opening).
@@ -310,7 +316,18 @@ test("above an open menu: Cmd/Ctrl+K opens the palette, Escape returns to the me
   await expect(menu).toBeVisible();
   const row = menu.getByRole("link").first();
   await row.focus();
+  const menuBox = (await menu.boundingBox())!;
   await openByKey(page);
+  // Opened later, the palette paints above the menu: where the menu is,
+  // the pointer meets the palette's backdrop or card, not the menu.
+  const menuOnTop = await page.evaluate(
+    ([x, y]) =>
+      document
+        .elementFromPoint(x!, y!)
+        ?.closest('[data-testid="account-menu-popover"]') != null,
+    [menuBox.x + menuBox.width / 2, menuBox.y + menuBox.height / 2],
+  );
+  expect(menuOnTop, "the menu stays under the palette").toBe(false);
   await page.keyboard.press("Escape");
   await expect(palette(page)).toHaveCount(0);
   await expect(menu).toBeVisible();
@@ -323,7 +340,7 @@ test("above an open flyout: Cmd/Ctrl+K opens the palette above it, Escape return
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
-  await page.goto(`/gallery?theme=light&locale=${locale}`);
+  await gotoReady(page, `/gallery?theme=light&locale=${locale}`);
   await page.getByTestId("gallery-layers-edit").click();
   const sheet = page.locator('[data-slot="flyout"]');
   await expect(sheet).toBeVisible();
@@ -354,11 +371,71 @@ test("above an open flyout: Cmd/Ctrl+K opens the palette above it, Escape return
   await expect(sheet).toHaveCount(0);
 });
 
+test("named things are read again on every opening: a new dashboard is found", async ({
+  page,
+}, testInfo) => {
+  const t = text(testInfo.project.name as Locale);
+  const workspaceId = await start(page, testInfo.project.name as Locale);
+  const name = "Quarter review board";
+  await openByKey(page);
+  await field(page).fill(name);
+  await expect(
+    palette(page).locator('[data-slot="command-empty"]'),
+  ).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(palette(page)).toHaveCount(0);
+
+  // Created elsewhere (another tab, a teammate) while this page stays.
+  await createDashboard(page, workspaceId, name);
+  const reread = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname ===
+      `/v1/workspaces/${workspaceId}/dashboards`,
+  );
+  await openByKey(page);
+  await reread;
+  await field(page).fill(name);
+  await expect(option(page, name)).toBeVisible();
+  await expect(group(page, t.palette.groups.dashboards)).toBeVisible();
+});
+
+test("a dirty flyout asks before the palette leaves the page", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const common = commonText(locale);
+  await gotoReady(page, `/gallery?theme=light&locale=${locale}`);
+  await page.getByTestId("gallery-layers-create").click();
+  const sheet = page.locator('[data-slot="flyout"]');
+  await expect(sheet).toBeVisible();
+  await expect(sheet).not.toHaveAttribute("data-starting-style");
+  const name = sheet.locator('input[data-slot="input"]').first();
+  await name.fill("Stripe EU");
+
+  // Cmd/Ctrl+K above the flyout, then a page: the leave question.
+  await openByKey(page);
+  await field(page).fill(t.items.goals);
+  await expect(option(page, t.items.goals)).toBeVisible();
+  await page.keyboard.press("Enter");
+  const question = page.locator('[data-slot="modal"]', {
+    hasText: common.leaveUnsaved,
+  });
+  await expect(question).toHaveCount(1);
+  await question
+    .locator("button", { hasText: new RegExp(`^${escape(common.stay)}$`) })
+    .click();
+  await expect(question).toHaveCount(0);
+  // Stayed: nothing ran, the flyout and what was typed are still there.
+  await expect(sheet).toBeVisible();
+  await expect(name).toHaveValue("Stripe EU");
+});
+
 test("Cmd/Ctrl+K inside a text field opens the palette", async ({
   page,
 }, testInfo) => {
   const workspaceId = await start(page, testInfo.project.name as Locale);
-  await page.goto(`/workspaces/${workspaceId}/team`);
+  await gotoReady(page, `/workspaces/${workspaceId}/team`);
   const email = page.locator("#invite-email");
   await email.fill("someone@example.com");
   await email.focus();
@@ -381,8 +458,14 @@ test("a restricted member does not see what they may not do", async ({
   page.on("request", (request) => {
     if (request.url().includes("/devices")) devices.push(request.url());
   });
-  await page.goto(`/workspaces/${workspaceId}`);
+  await gotoReady(page, `/workspaces/${workspaceId}`);
+  // The palette reads its lists when it opens: the last of them answered,
+  // a request for screens would have been sent by then.
+  const listsRead = page.waitForResponse((response) =>
+    /\/v1\/workspaces\/[^/]+\/members$/.test(new URL(response.url()).pathname),
+  );
   await openByKey(page);
+  await listsRead;
   await field(page).fill(">");
   await expect(option(page, t.palette.actions.signOut)).toBeVisible();
   for (const forbidden of [
@@ -430,7 +513,7 @@ test("a page's own command appears only on that page", async ({
   const label = fill(actionsText(locale).paletteSyncNow, {
     name: "Railway apps",
   });
-  await page.goto(`/workspaces/${workspaceId}/connections/${sourceId}`);
+  await gotoReady(page, `/workspaces/${workspaceId}/connections/${sourceId}`);
   await openByKey(page);
   await field(page).fill(">");
   await expect(option(page, label)).toBeVisible();
@@ -478,7 +561,7 @@ async function dirtyStudio(page: Page, locale: Locale) {
   const { workspaceId } = await startWorkspace(page, locale);
   const dashboardId = await createDashboard(page, workspaceId, "Sales board");
   const url = `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`;
-  await page.goto(url);
+  await gotoReady(page, url);
   await page
     .getByRole("button", { name: studio.rail.add, exact: true })
     .click();
@@ -563,7 +646,7 @@ test.describe("leaving from the palette with unsaved changes", () => {
     const { workspaceId } = await startWorkspace(page, locale);
     const { requestId } = await installWithConnections(page, workspaceId);
     const url = `/workspaces/${workspaceId}/dashboards/stores?install=${requestId}`;
-    await page.goto(url);
+    await gotoReady(page, url);
     const scope = page.getByRole("checkbox", { name: /Second Play/ });
     await scope.check();
     const question = page.getByRole("alertdialog", { name: s.unsaved });
@@ -592,7 +675,8 @@ test.describe("leaving from the palette with unsaved changes", () => {
     const t = text(locale);
     const { workspaceId } = await startWorkspace(page, locale);
     const dashboardId = await createDashboard(page, workspaceId, "Sales board");
-    await page.goto(
+    await gotoReady(
+      page,
       `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
     );
     await openByKey(page);

@@ -46,8 +46,8 @@ const MenuContext = createContext<MenuContext>({
 });
 
 /**
- * How the menu around a slot is shown, for the workspace slot (Task 9's
- * switcher shows only the initial when minimized).
+ * How the menu around a slot is shown, for the workspace slot (the
+ * workspace switcher shows only the initial when minimized).
  */
 export function useMenuContext(): MenuContext {
   return useContext(MenuContext);
@@ -62,7 +62,7 @@ export interface SideNavProps {
   placement: MenuPlacement;
   /** Sources needing attention: the badge on Sync health. */
   attention: number;
-  /** The bottom of the menu (Task 9: the workspace switcher). */
+  /** The bottom of the menu: the workspace switcher. */
   workspaceSlot?: ReactNode;
   /** Called when an item is chosen (the drawer closes). */
   onNavigate?: () => void;

@@ -9,6 +9,8 @@ export const commonDe: Catalog<typeof commonEn> = {
     cancel: "Abbrechen",
     leave: "Verlassen",
     stay: "Bleiben",
+    leaveUnsaved:
+      "Es gibt ungespeicherte Änderungen. Verlassen und sie verwerfen?",
     close: "Schließen",
     back: "Zurück",
     continue: "Weiter",

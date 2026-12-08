@@ -30,6 +30,8 @@ const servers = [e2e.webServer ?? []].flat();
 export default defineConfig({
   testDir: "e2e/visual",
   testMatch: "**/*.visual.spec.ts",
+  // Refuses a browser outside the pinned container (global-setup.ts).
+  globalSetup: "./e2e/visual/global-setup.ts",
   workers: Number(process.env.NETRICS_VISUAL_WORKERS ?? 4),
   forbidOnly: !!process.env.CI,
   retries: 0,

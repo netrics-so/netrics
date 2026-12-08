@@ -114,16 +114,103 @@ export async function expectNoA11yViolations(
   expect(violations, "axe violations").toEqual([]);
 }
 
-/** Nothing is wider than the viewport: no sideways scrolling. */
+/**
+ * Nothing is wider than the viewport: no sideways scrolling. The window
+ * alone proves little in the shell, whose root clips (overflow hidden)
+ * and whose content container scrolls on its own: so also the shell, its
+ * top bar and the content container must not overflow sideways, and
+ * every visible control must lie inside the viewport (except in a list
+ * that scrolls sideways on purpose, such as the tabs).
+ */
 export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
-  const widths = await page.evaluate(() => ({
-    content: document.documentElement.scrollWidth,
-    viewport: document.documentElement.clientWidth,
-  }));
-  expect(
-    widths.content,
-    `content is ${widths.content}px wide in a ${widths.viewport}px viewport`,
-  ).toBeLessThanOrEqual(widths.viewport);
+  // Polled from here (not by waiting for the page's animations: a test
+  // on Playwright's clock never ends them): the layout settles a moment
+  // after a resize or a page change (the shell's columns move with a
+  // transition; Firefox measured German pages mid-way); a real overflow
+  // stays.
+  const problems = () =>
+    page.evaluate(() => {
+      const viewport = document.documentElement.clientWidth;
+      const problems: string[] = [];
+      const name = (element: Element) =>
+        element.getAttribute("data-testid") ??
+        element.getAttribute("data-slot") ??
+        element.tagName.toLowerCase();
+      const root = document.documentElement;
+      if (root.scrollWidth > viewport)
+        problems.push(
+          `the page is ${root.scrollWidth}px wide in a ${viewport}px viewport`,
+        );
+      for (const selector of [
+        '[data-testid="shell"]',
+        '[data-testid="shell"] > header',
+        '[data-testid="content"]',
+      ]) {
+        const element = document.querySelector(selector);
+        if (element && element.scrollWidth > element.clientWidth + 1) {
+          problems.push(
+            `${selector} holds ${element.scrollWidth}px in ${element.clientWidth}px`,
+          );
+          // What sticks out, for the failure message.
+          const edge = element.getBoundingClientRect().right;
+          const out = [...element.querySelectorAll("*")]
+            .filter((child) => child.getBoundingClientRect().right > edge + 1)
+            .slice(0, 3)
+            .map(
+              (child) =>
+                `${name(child)}.${String(child.className).slice(0, 40)} "${(child.textContent ?? "").slice(0, 30)}"`,
+            );
+          if (out.length > 0)
+            problems.push(`  sticking out: ${out.join(" | ")}`);
+        }
+      }
+      // A sideways scroller on purpose: its own content may lie outside.
+      const scrolledAside = (element: Element) => {
+        for (
+          let node = element.parentElement;
+          node && node !== document.body;
+          node = node.parentElement
+        ) {
+          if (node.matches('[data-testid="content"], [data-testid="shell"]'))
+            continue;
+          const { overflowX } = getComputedStyle(node);
+          if (overflowX === "auto" || overflowX === "scroll") return true;
+        }
+        return false;
+      };
+      for (const control of document.querySelectorAll(
+        'a[href], button, input:not([type="hidden"]), select, textarea, [role="button"], [role="tab"], [tabindex]:not([tabindex="-1"])',
+      )) {
+        const box = control.getBoundingClientRect();
+        const style = getComputedStyle(control);
+        if (
+          box.width === 0 ||
+          box.height === 0 ||
+          style.visibility === "hidden" ||
+          control.closest('[aria-hidden="true"], [inert]') ||
+          scrolledAside(control)
+        )
+          continue;
+        if (box.left < -1 || box.right > viewport + 1)
+          problems.push(
+            `${name(control)} reaches ${Math.round(box.left)}..${Math.round(box.right)} in a ${viewport}px viewport`,
+          );
+      }
+      return problems;
+    });
+  await expect.poll(problems, { message: "sideways overflow" }).toEqual([]);
+}
+
+/**
+ * Waits until a layer or popup is open and its enter transition is over:
+ * Base UI marks it data-open, and data-starting-style while it enters.
+ * A count, not toBeVisible: in the container's Firefox a visibility
+ * check on a layer just put in its portal crashed the page (once before
+ * an axe run, once on the gallery's menu); attribute waits never did.
+ */
+export async function expectLayerOpen(layer: Locator): Promise<void> {
+  await expect(layer.and(layer.page().locator("[data-open]"))).toHaveCount(1);
+  await expect(layer).not.toHaveAttribute("data-starting-style");
 }
 
 /** The viewport for a variant, before the page opens. */

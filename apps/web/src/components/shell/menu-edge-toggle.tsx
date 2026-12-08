@@ -60,7 +60,7 @@ export function MenuEdgeToggle({
         <span
           aria-hidden="true"
           className={cn(
-            "grid size-[18px] scale-80 place-items-center rounded-full bg-surface text-ink-muted opacity-0 shadow-sm ring-1 ring-line",
+            "grid size-[18px] scale-80 place-items-center rounded-full bg-surface text-ink-muted opacity-0 shadow-raised ring-1 ring-line",
             "transition-[opacity,scale,color] duration-fast ease-standard",
             "group-hover:scale-100 group-hover:text-ink group-hover:opacity-100",
             "group-focus-visible:scale-100 group-focus-visible:text-ink group-focus-visible:opacity-100 group-focus-visible:focus-ring",

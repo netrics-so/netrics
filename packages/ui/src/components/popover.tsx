@@ -4,6 +4,7 @@ import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { cn } from "#lib/cn";
+import type { NativeAttributes } from "#lib/native";
 import { useLayer } from "#lib/layer-stack";
 import { moveItemFocus } from "#lib/menu-row";
 
@@ -46,33 +47,29 @@ export type PopoverContentProps = {
   children: ReactNode;
   side?: "top" | "bottom" | "left" | "right";
   align?: "start" | "center" | "end";
-  /** Names the popup (it is a dialog) when its content has no heading. */
-  "aria-label"?: string;
   className?: string;
-  "data-testid"?: string;
-};
+  /** aria-label names the popup (it is a dialog) when it has no heading. */
+} & NativeAttributes;
 
 export function PopoverContent({
   children,
   side = "bottom",
   align = "center",
-  "aria-label": ariaLabel,
   className,
-  "data-testid": testId,
+  ...native
 }: PopoverContentProps) {
   return (
-    <PopoverPrimitive.Portal data-layer="popover">
+    <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner
         side={side}
         align={align}
         sideOffset={8}
         collisionPadding={8}
-        className="z-(--z-popup)"
+        className="z-(--z-layer)"
       >
         <PopoverPrimitive.Popup
+          {...native}
           data-slot="popover-content"
-          data-testid={testId}
-          aria-label={ariaLabel}
           onKeyDown={(event: KeyboardEvent<HTMLDivElement>) =>
             moveItemFocus(event)
           }

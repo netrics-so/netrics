@@ -11,6 +11,8 @@ import {
 } from "react";
 
 import { cn } from "#lib/cn";
+import { focusables } from "#lib/focusable";
+import type { NativeAttributes } from "#lib/native";
 
 import { Button } from "./button";
 import {
@@ -32,9 +34,12 @@ import { IconButton } from "./icon-button";
  * the title and the primary action pins to the container's top (spec
  * "Layers": long pages). It is there from the first paint, hidden, and
  * takes no room, so nothing shifts when it shows; it fades and slides in
- * with the motion tokens (not at all with reduced motion). An
- * IntersectionObserver on the title, rooted in the nearest scroll
- * container, decides; nothing listens to scrolling. That container is
+ * with the motion tokens (not at all with reduced motion). It pins once
+ * the title and the header's primary action have both scrolled out of
+ * the top: when the actions wrap under the title, the action leaves
+ * later, and until then it stays the one to use. An IntersectionObserver
+ * on both, rooted in the nearest scroll container, decides; nothing
+ * listens to scrolling. That container is
  * found once, at mount: a PageHeader moved into another scroll container
  * keeps observing the first.
  *
@@ -60,8 +65,7 @@ export type PageActionProps = {
   icon?: IconName;
   onClick?: () => void;
   disabled?: boolean;
-  "data-testid"?: string;
-};
+} & NativeAttributes;
 
 /**
  * A secondary action of a page, for PageHeader's `actions`: a secondary
@@ -72,25 +76,25 @@ export function PageAction({
   icon,
   onClick,
   disabled,
-  "data-testid": testId,
+  ...native
 }: PageActionProps) {
   const placement = useContext(PlacementContext);
   return placement === "menu" ? (
     <DropdownMenuItem
+      {...native}
       icon={icon}
       onClick={onClick}
       disabled={disabled}
-      data-testid={testId}
     >
       {children}
     </DropdownMenuItem>
   ) : (
     <Button
+      {...native}
       variant="secondary"
       icon={icon}
       onClick={onClick}
       disabled={disabled}
-      data-testid={testId}
     >
       {children}
     </Button>
@@ -154,13 +158,6 @@ export type PageHeaderProps = {
     }
 );
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-function focusables(root: HTMLElement | null): HTMLElement[] {
-  return root ? [...root.querySelectorAll<HTMLElement>(FOCUSABLE)] : [];
-}
-
 /** The nearest ancestor that scrolls, or null for the viewport. */
 function scrollContainer(element: Element): Element | null {
   for (
@@ -193,13 +190,22 @@ export function PageHeader({
   useEffect(() => {
     const heading = titleRef.current;
     if (!heading || typeof IntersectionObserver === "undefined") return;
+    // What has scrolled out above the container's top edge (not below its
+    // end): the title and, when there is one, the header's primary action.
+    const watched: Element[] = headerPrimary.current
+      ? [heading, headerPrimary.current]
+      : [heading];
+    const gone = new Map<Element, boolean>();
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry) return;
-        // Gone means above the container's top edge, not below its end.
-        const top = entry.rootBounds?.top ?? 0;
-        const next =
-          !entry.isIntersecting && entry.boundingClientRect.top < top;
+      (entries) => {
+        for (const entry of entries) {
+          const top = entry.rootBounds?.top ?? 0;
+          gone.set(
+            entry.target,
+            !entry.isIntersecting && entry.boundingClientRect.top < top,
+          );
+        }
+        const next = watched.every((element) => gone.get(element) === true);
         if (next === pinnedRef.current) return;
         const leaving = next ? headerPrimary.current : barPrimary.current;
         const index = focusables(leaving).indexOf(
@@ -211,7 +217,7 @@ export function PageHeader({
       },
       { root: scrollContainer(heading) },
     );
-    observer.observe(heading);
+    for (const element of watched) observer.observe(element);
     return () => observer.disconnect();
   }, []);
 

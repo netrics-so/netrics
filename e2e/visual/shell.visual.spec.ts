@@ -7,6 +7,7 @@ import { ORIGIN } from "../support/origin.ts";
 import { startWorkspace } from "../support/session.ts";
 import { ownerUrl } from "../support/store-template.ts";
 import {
+  expectLayerOpen,
   expectNoA11yViolations,
   expectNoHorizontalOverflow,
   forEachVariant,
@@ -93,8 +94,7 @@ async function snapMenu(
 ) {
   await trigger.click();
   const popover = page.getByTestId(popoverId);
-  await expect(popover).toBeVisible();
-  await expect(popover).not.toHaveAttribute("data-starting-style");
+  await expectLayerOpen(popover);
   await expect
     .poll(() => popover.evaluate((element) => getComputedStyle(element).scale))
     .toMatch(/^(1|none)$/);
@@ -118,8 +118,7 @@ async function snapPalette(page: Page, v: Variant) {
   const opener = page.getByTestId("search-open");
   await opener.click();
   const palette = page.getByTestId("command-palette");
-  await expect(palette).toBeVisible();
-  await expect(palette).not.toHaveAttribute("data-starting-style");
+  await expectLayerOpen(palette);
   await expect
     .poll(() => palette.evaluate((element) => getComputedStyle(element).scale))
     .toMatch(/^(1|none)$/);
@@ -138,9 +137,9 @@ async function snapPalette(page: Page, v: Variant) {
       0,
     );
     if (query === "qqqq") {
-      await expect(
-        palette.locator('[data-slot="command-empty"]'),
-      ).toBeVisible();
+      await expect(palette.locator('[data-slot="command-empty"]')).toHaveCount(
+        1,
+      );
     } else {
       await expect(
         palette.locator('[role="option"][aria-selected="true"]'),
@@ -230,8 +229,7 @@ forEachVariant({}, (v) => {
     if (phone) {
       await page.getByTestId("menu-button").click();
       const drawer = page.locator('[data-slot="drawer"]');
-      await expect(drawer).toBeVisible();
-      await expect(drawer).not.toHaveAttribute("data-starting-style");
+      await expectLayerOpen(drawer);
       await rest(page, v);
       await snap(page, "shell-drawer", v, drawer);
       await expectNoA11yViolations(page, [CONTENT]);
@@ -262,9 +260,24 @@ forEachVariant({}, (v) => {
     );
     expect(response?.status()).toBe(200);
     await expect(page.locator("html")).toHaveAttribute("data-theme", v.theme);
-    /** Stops the page's time (a second ahead, firing what is due). */
-    const pause = async () =>
-      page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+    /**
+     * Stops the page's time (a second ahead, firing what is due). Under
+     * load more than that second can pass between reading the time and
+     * pausing, which Playwright refuses; then it reads the time again.
+     */
+    const pause = async () => {
+      for (let attempt = 0; ; attempt += 1) {
+        const at = (await page.evaluate(() => Date.now())) + 1000;
+        try {
+          await page.clock.pauseAt(at);
+          return;
+        } catch (error) {
+          if (attempt >= 2 || !String(error).includes("to the past")) {
+            throw error;
+          }
+        }
+      }
+    };
     const strip = page.getByTestId("gallery-notifications-bar");
     await strip.scrollIntoViewIfNeeded();
     const pill = page.getByTestId("search-pill");
@@ -272,6 +285,11 @@ forEachVariant({}, (v) => {
     await expect(pill).toHaveAttribute("data-state", "rest");
 
     if (wide) {
+      // The shortcut hint (⌘K or Ctrl+K) is written only after hydration
+      // (useShortcutLabel); under load the picture was once taken first.
+      // A count, not toBeVisible: in the container's Firefox the
+      // visibility check here made the later axe run crash the page.
+      await expect(pill.locator('[data-slot="kbd"]')).toHaveCount(1);
       await rest(page, v);
       await snap(page, "notice-rest", v, strip);
     }

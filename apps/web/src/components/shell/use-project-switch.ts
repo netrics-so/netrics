@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ApiError, setActiveProject } from "@/lib/api";
 
@@ -55,7 +55,9 @@ export interface ProjectSwitch {
  * The active project of the workspace switcher. The choice is stored
  * first: the switcher marks the new project once the API accepted it
  * (the row shows a spinner meanwhile), and keeps the stored one when the
- * switch is refused. One switch at a time.
+ * switch is refused. One switch at a time: AppShell holds the one
+ * instance and hands it to the switchers (rail and drawer) and the
+ * palette, and a lock refuses a second call even in the same tick.
  */
 export function useProjectSwitch(
   workspaceId: string,
@@ -65,23 +67,35 @@ export function useProjectSwitch(
   const [activeId, setActiveId] = useState(storedId);
   const [pending, setPending] = useState<string | null>(null);
   const [failed, setFailed] = useState<ProjectSwitch["failed"]>(null);
+  // Set before the first await: two calls in one tick see it.
+  const running = useRef(false);
   // The stored choice, after a refresh or a change elsewhere.
   useEffect(() => {
     setActiveId(storedId);
   }, [storedId]);
+  // Another workspace: nothing of the last one's switch is left.
+  useEffect(() => {
+    setFailed(null);
+  }, [workspaceId]);
 
   return {
     activeId,
     pending,
     failed,
     async choose(projectId) {
-      if (pending !== null) return "busy";
+      if (running.current) return "busy";
+      running.current = true;
       setPending(projectId ?? "");
       setFailed(null);
-      const outcome = await switchProject(workspaceId, projectId, () =>
-        router.refresh(),
-      );
-      setPending(null);
+      let outcome: ProjectSwitchOutcome;
+      try {
+        outcome = await switchProject(workspaceId, projectId, () =>
+          router.refresh(),
+        );
+      } finally {
+        running.current = false;
+        setPending(null);
+      }
       if (outcome === "switched") {
         setActiveId(projectId);
         return outcome;

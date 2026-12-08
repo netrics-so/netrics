@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 
 /*
- * The workspace switcher at the bottom of the menu (Task 9): its trigger
+ * The workspace switcher at the bottom of the menu: its trigger
  * names the workspace and, under it, the active project ("All projects",
  * or the workspace kind when there are no projects); its popover lists
  * the workspaces and projects.

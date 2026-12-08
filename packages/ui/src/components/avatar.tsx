@@ -22,7 +22,9 @@ export function initials(name: string): string {
     words.length > 1
       ? [first[0], Array.from(words[words.length - 1]!)[0]]
       : first.slice(0, 2);
-  return letters.join("").toLocaleUpperCase();
+  // Not toLocaleUpperCase: the server and a Turkish browser would differ
+  // ("i" → "I" or "İ") and the hydration would not match.
+  return letters.join("").toUpperCase();
 }
 
 export type AvatarSize = "small" | "default";

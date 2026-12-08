@@ -2,14 +2,14 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { galleryDe } from "../apps/web/src/messages/gallery/de.ts";
 import { galleryEn } from "../apps/web/src/messages/gallery/en.ts";
-import { hydrated } from "./support/hydrated.ts";
+import { gotoReady } from "./support/ready.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { startWorkspace } from "./support/session.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 
 /**
- * The page frame (spec "Page frame" and "Layers": long pages; plan Task
- * 12): on the gallery's long page, inside a stand-in for the shell's
+ * The page frame (spec "Page frame" and "Layers": long pages): on the
+ * gallery's long page, inside a stand-in for the shell's
  * content container, scrolling the container past the title pins a
  * compact bar with the title and the primary action to its top, and
  * scrolling back hides it; the window itself never scrolls. One <h1>, one
@@ -35,13 +35,15 @@ test.afterEach(() => {
 const bar = (page: Page) => page.getByTestId("page-bar");
 
 async function openDemo(page: Page, locale: Locale, query = "") {
-  await page.goto(`/gallery/page-frame?locale=${locale}${query}`);
   const container = page.getByTestId("page-frame-demo");
   const heading = container.getByRole("heading", { level: 1 });
-  await expect(heading).toBeVisible();
   // The header is hydrated (its observer and handlers are attached)
   // before any click, key or scroll that relies on them.
-  await hydrated(heading);
+  await gotoReady(
+    page,
+    `/gallery/page-frame?locale=${locale}${query}`,
+    heading,
+  );
   return container;
 }
 
@@ -152,6 +154,50 @@ test("scrolling past the title pins the bar with the primary action; back up hid
       .locator('[data-slot="page-header"]')
       .getByRole("button", { name: t.addSource }),
   ).toBeVisible();
+});
+
+test("with the actions wrapped under the title, the header's primary action stays live until it leaves", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  // Wide enough for the actions row (not the phone menu), too narrow for
+  // the title and the actions side by side.
+  await page.setViewportSize({ width: 760, height: 700 });
+  const container = await openDemo(page, locale);
+  const header = container.locator('[data-slot="page-header"]');
+  const title = header.getByRole("heading", { level: 1 });
+  const primary = header.getByRole("button", { name: t.addSource });
+  const titleBox = (await title.boundingBox())!;
+  const primaryBox = (await primary.boundingBox())!;
+  expect(
+    primaryBox.y,
+    "the actions wrap under the title at this width",
+  ).toBeGreaterThan(titleBox.y + titleBox.height);
+
+  // The title just above the container's top, the action still in view.
+  const top = (await container.boundingBox())!.y;
+  await container.evaluate(
+    (element, by) => {
+      element.scrollTop += by;
+    },
+    titleBox.y + titleBox.height - top + 2,
+  );
+  await expect
+    .poll(async () => (await title.boundingBox())!.y + titleBox.height)
+    .toBeLessThan(top);
+  expect((await primary.boundingBox())!.y).toBeGreaterThan(top);
+  await expectHidden(page);
+  expect(await reachable(page, t.addSource)).toBe(1);
+  await primary.click();
+  await expect(page.getByTestId("page-frame-log")).toHaveText(
+    fill(t.lastAction, { action: t.addSource }),
+  );
+
+  // Once it has left too, the bar takes over.
+  await scrollContainer(container, "end");
+  await expectPinned(page, t.title);
+  expect(await reachable(page, t.addSource)).toBe(1);
 });
 
 test("anchor targets and focused elements land below the pinned bar, not under it", async ({
@@ -300,12 +346,10 @@ test("the Overview pins its title in the shell's content container", async ({
   const locale = testInfo.project.name as Locale;
   await page.setViewportSize({ width: 375, height: 560 });
   const { workspaceId } = await startWorkspace(page, locale);
-  await page.goto(`/workspaces/${workspaceId}`);
   const content = page.getByTestId("content");
   const name = `Journey ${locale}`;
   const heading = content.getByRole("heading", { level: 1, name });
-  await expect(heading).toBeVisible();
-  await hydrated(heading);
+  await gotoReady(page, `/workspaces/${workspaceId}`, heading);
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expectHidden(page);
 

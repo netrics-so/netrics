@@ -7,6 +7,7 @@ import {
 } from "react";
 
 import { cn } from "#lib/cn";
+import type { NativeAttributes } from "#lib/native";
 
 import { useFieldMessages } from "./field-message";
 
@@ -29,7 +30,7 @@ export type FieldProps = {
   /** The single control: Input, Textarea, Select or anything taking id. */
   children: ReactElement<ControlProps>;
   className?: string;
-};
+} & NativeAttributes;
 
 /**
  * A labelled form control (mockup .field): label, optional marker, the
@@ -62,6 +63,7 @@ export function Field({
   error,
   children,
   className,
+  ...native
 }: FieldProps) {
   const base = useId();
   const child = Children.only(children);
@@ -83,6 +85,7 @@ export function Field({
 
   return (
     <div
+      {...native}
       data-slot="field"
       data-invalid={invalid || undefined}
       data-disabled={disabled || undefined}

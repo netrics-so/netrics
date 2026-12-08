@@ -27,7 +27,7 @@ import { dataErrorKey, newDataId } from "@/lib/data-editing";
 import { ApiError } from "@/lib/api";
 import { useConfirmation } from "@/components/confirm-dialog";
 import { useT, useLocale } from "@/lib/i18n/client";
-import { useLeaveGuard } from "@/components/studio-editor/use-leave-guard";
+import { useLeaveGuard } from "@/lib/leave-guard";
 import { DataTable } from "./data-table";
 import { PreparationEditor } from "./preparation-editor";
 import { ModelEditor } from "./model-editor";

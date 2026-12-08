@@ -20,14 +20,6 @@
         "./src/lib/*.ts"
       ],
       "default": "./src/lib/*"
-    },
-    "#hooks/*.test": null,
-    "#hooks/*": {
-      "types": [
-        "./src/hooks/*.tsx",
-        "./src/hooks/*.ts"
-      ],
-      "default": "./src/hooks/*"
     }
   },
   "exports": {
@@ -47,14 +39,6 @@
         "./src/lib/*.ts"
       ],
       "default": "./src/lib/*"
-    },
-    "./hooks/*.test": null,
-    "./hooks/*": {
-      "types": [
-        "./src/hooks/*.tsx",
-        "./src/hooks/*.ts"
-      ],
-      "default": "./src/hooks/*"
     }
   },
   "scripts": {

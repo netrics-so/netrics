@@ -87,7 +87,7 @@ export function ConnectionActions({
         canSyncNow
           ? [
               {
-                id: "page:sync-connection",
+                id: "sync-connection",
                 group: "actions" as const,
                 label: syncLabel,
                 icon: "refresh" as const,

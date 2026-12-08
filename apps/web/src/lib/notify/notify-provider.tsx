@@ -38,6 +38,21 @@ import {
  * reduced motion that token is 0 and the next one follows at once.
  */
 
+/**
+ * A shown notice, to change or take back. A progress notice never times
+ * out: whoever shows one settles it (an update to success or error, or
+ * dismiss) in a `finally`, so a failure or an exception on the way can
+ * never leave it spinning:
+ *
+ *   const notice = notify({ kind: "progress", title: syncing });
+ *   let outcome: Notice = { kind: "error", title: failed };
+ *   try {
+ *     await work();
+ *     outcome = { kind: "success", title: done };
+ *   } finally {
+ *     notice.update(outcome);
+ *   }
+ */
 export interface NoticeHandle {
   update(notice: Notice): void;
   dismiss(): void;

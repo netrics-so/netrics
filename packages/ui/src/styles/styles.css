@@ -1,19 +1,24 @@
 /*
  * The Tailwind theme of @netrics/ui (ADR 0033): our tokens instead of
  * Tailwind's defaults. Imported by the app's Tailwind entry after
- * `@import "tailwindcss"`; it holds no utilities or base styles itself.
+ * `@import "tailwindcss"`. It holds no base styles; its own utilities
+ * (focus-ring, eyebrow, field-focus, field-invalid, the duration names)
+ * and the dark variant are below.
  *
  * Utilities: bg-background, bg-surface, text-ink, text-ink-muted,
  * border-line, bg-ok-tint, … for every colour token; rounded-small,
  * rounded-control,
  * rounded-card, rounded-layer, rounded-frame (the app's content
  * container; rounded-full for pills); font-sans;
- * bg-scrim, shadow-layer and shadow-menu for layers, z-(--z-layer) and
- * z-(--z-popup) for their stacking;
+ * bg-scrim, shadow-layer and shadow-menu for layers, shadow-pill for the
+ * search pill's notice, shadow-raised for a chosen segment or a thumb, z-(--z-layer) for every layer and popup (they
+ * stack in the order they open) and z-(--z-notice) for the phone's
+ * notice bar under them;
  * ease-standard and duration-fast, duration-base, duration-slow. Screens
  * are phone, compact, narrow and wide (BREAKPOINTS in lib/breakpoints.ts).
- * Tailwind's colour palette and radius scale are removed, so bg-blue-500 or
- * rounded-md do not exist; its spacing and type scales stay.
+ * Tailwind's colour palette, radius and shadow scales are removed, so
+ * bg-blue-500, rounded-md or shadow-sm do not exist; its spacing and type
+ * scales stay.
  */
 
 @import "./tokens.css";
@@ -21,6 +26,7 @@
 @theme {
   --color-*: initial;
   --radius-*: initial;
+  --shadow-*: initial;
   --ease-*: initial;
   --breakpoint-*: initial;
 
@@ -65,6 +71,7 @@
   --shadow-layer: var(--shadow-layer);
   --shadow-menu: var(--shadow-menu);
   --shadow-pill: var(--shadow-pill);
+  --shadow-raised: var(--shadow-raised);
 
   --radius-small: var(--radius-small);
   --radius-control: var(--radius-control);

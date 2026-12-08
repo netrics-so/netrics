@@ -1,8 +1,8 @@
 /*
  * Leaving the page from code (the command palette's navigation, signing
  * out): the pages with unsaved changes ask first, the same question they
- * ask for a link (components/studio-editor/use-leave-guard.ts, which
- * registers here while it is mounted). Links are guarded by that hook's
+ * ask for a link (lib/leave-guard.ts, which registers here while it is
+ * mounted and asks while it is dirty). Links are guarded by that hook's
  * own click listener; code that navigates calls `confirmLeave()` and goes
  * on only when it resolves true.
  */

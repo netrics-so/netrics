@@ -15,6 +15,7 @@ import {
 import { SHORTCUT_MARKS } from "@/lib/shortcut-marks";
 
 import { nativeModalOpen } from "./use-menu-state";
+import { isApple } from "./use-shortcut-label";
 
 /*
  * The command palette's open state (spec "Command palette"): the search
@@ -44,10 +45,20 @@ export function usePalette(): PaletteState {
   return useContext(PaletteContext);
 }
 
-/** Cmd+K on a Mac, Ctrl+K elsewhere; either is taken on every system. */
-export function isPaletteShortcut(event: KeyboardEvent): boolean {
+/**
+ * Cmd+K on Apple systems, Ctrl+K (or Cmd/Win+K) elsewhere. On Apple
+ * systems Ctrl+K is the text fields' "delete to the end of the line"
+ * (Emacs keys), so it is left to them; the labels say ⌘K there
+ * (use-shortcut-label.ts).
+ */
+export function isPaletteShortcut(
+  event: KeyboardEvent,
+  apple: boolean = isApple(),
+): boolean {
   return (
-    (event.metaKey || event.ctrlKey) &&
+    (apple
+      ? event.metaKey && !event.ctrlKey
+      : event.metaKey || event.ctrlKey) &&
     !event.altKey &&
     !event.shiftKey &&
     event.key.toLowerCase() === "k"

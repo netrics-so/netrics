@@ -9,6 +9,7 @@ export const commonEn = {
     cancel: "Cancel",
     leave: "Leave",
     stay: "Stay",
+    leaveUnsaved: "You have unsaved changes. Leave and lose them?",
     close: "Close",
     back: "Back",
     continue: "Continue",

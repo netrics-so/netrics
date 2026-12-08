@@ -6,7 +6,7 @@ import { mountI18n } from "@/lib/i18n/test-render";
 import { confirmLeave } from "@/lib/leave-check";
 import { studioEn } from "@/messages/studio/en";
 
-import { useLeaveGuard } from "./use-leave-guard";
+import { useLeaveGuard } from "./leave-guard";
 
 let setDirty: (dirty: boolean) => void = () => {};
 function Page() {

@@ -54,6 +54,21 @@ describe("AppShell", () => {
     expect(html).toContain("<p>Page</p>");
   });
 
+  it("opens with a skip link to the content, in both languages", () => {
+    const html = render();
+    const shell = html.slice(html.indexOf('data-testid="shell"'));
+    // The first link or button inside the shell.
+    const first = /<(a|button)\b[^>]*>/.exec(shell)![0];
+    expect(first).toContain('data-testid="skip-link"');
+    expect(first).toContain('href="#main"');
+    expect(html).toMatch(/data-testid="skip-link"[^>]*>Skip to content</);
+    expect(render({}, "de")).toMatch(
+      /data-testid="skip-link"[^>]*>Zum Inhalt springen</,
+    );
+    // Not focusable on its own: a click in the page does not focus it.
+    expect(tag(html, "content")).not.toContain("tabindex");
+  });
+
   it("marks the area and the item of the path", () => {
     pathname = `/workspaces/${W}/sources`;
     const html = render();

@@ -31,9 +31,25 @@ Tests need a PostgreSQL server they can create databases on:
 (`pnpm db:up` starts one on 5433).
 
 Browser journeys (Playwright, `e2e/`) run against a migrated database:
-`pnpm exec playwright install chromium webkit firefox` once, then `pnpm e2e`
-(the journeys use Chromium). It reuses a running `pnpm dev`, or starts the
-built API and web app (`pnpm build`) itself.
+`pnpm exec playwright install chromium` once, then `pnpm e2e` (the
+journeys use Chromium; the visual checks bring their own browsers in a
+container). It reuses a running `pnpm dev`, or starts the built API and
+web app (`pnpm build`) itself.
+
+### Web UI
+
+New admin UI is built only from `@netrics/ui` (`packages/ui`, ADR 0033):
+its components, tokens and Tailwind theme. Pages do not restyle components
+locally and add no page CSS; a missing component or variant is added to
+the package and its gallery first. `packages/ui/README.md` has the rules,
+the token list and how to add a component. The old CSS in
+`apps/web/src/app/styles/` and `globals.css` is removed page by page
+(milestone 18); TV mode, kiosks and the Studio canvas keep `tv.css` and
+are not touched. Lint holds all of `apps/web/src` to the tokens except
+the folders listed in `LEGACY_WEB` (pages not rebuilt yet; each stage
+removes its own) and `DASHBOARD_SURFACES_WEB` (`eslint.config.mjs`).
+Every dirty editor registers a leave guard (`lib/leave-guard.ts`); a
+flyout does it through `GuardedFlyout`.
 
 ### Visual checks
 
@@ -48,14 +64,26 @@ mode, a kiosk and the Studio canvas (Chromium) with the baselines in
   WebKit, Firefox and Chromium in the official Playwright image of the
   installed Playwright version (linux/amd64, also on a Mac, pinned by
   digest, running the installed `playwright-core`), and the tests and
-  servers on the host. Never make baselines with a local browser; the
-  config refuses to run without the container.
+  servers on the host. Never make baselines with a local browser: the
+  config's global setup refuses a browser that does not report Linux
+  x86_64 (`e2e/visual/global-setup.ts`).
 - Upgrading Playwright: set `image_version` in `scripts/visual.sh` to the
   new version and `image_digest` to the linux/amd64 digest that
   `docker buildx imagetools inspect mcr.microsoft.com/playwright:v<version>-noble`
   lists, then `pnpm visual:update` and review every changed image.
-- After an intended change: `pnpm visual:update`, look at every changed
-  image, commit them with the change. A missing baseline fails `pnpm visual`.
+- After an intended change: `pnpm build`, then `pnpm visual:update`, look
+  at every changed image, commit them with the change. A missing baseline
+  fails `pnpm visual`. A filter keeps a run short
+  (`pnpm visual:update gallery -g "phone-de"`).
+- `pnpm visual:update` rewrites only images that fail the comparison; a
+  change below the threshold (a faint colour change) stays in the old
+  baseline. Delete those images and run it again to take them.
+- Like `pnpm e2e`, it uses `DATABASE_URL` and moves its ports with
+  `NETRICS_E2E_WEB_PORT`, `NETRICS_E2E_API_PORT` and
+  `NETRICS_VISUAL_PORT`; `NETRICS_VISUAL_WORKERS` sets the parallel
+  workers (default 4). CI runs one job per engine, WebKit in two
+  shards, three workers each; the required check `visual` passes when
+  all of them do.
 - The dashboard surfaces' baselines (`tv-safety.visual.spec`) must not
   change during the web UI redesign.
 - `pnpm e2e` does not run the visual specs (`testIgnore` in

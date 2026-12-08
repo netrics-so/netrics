@@ -4,6 +4,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useRef, type ReactElement, type ReactNode } from "react";
 
 import { cn } from "#lib/cn";
+import type { NativeAttributes } from "#lib/native";
 import { containEvents } from "#lib/contain-events";
 import { finalFocus } from "#lib/final-focus";
 import { useLayer } from "#lib/layer-stack";
@@ -32,7 +33,7 @@ export type DrawerProps = {
   trigger: ReactElement<Record<string, unknown>>;
   children: ReactNode;
   className?: string;
-};
+} & NativeAttributes;
 
 export function Drawer({
   open,
@@ -41,6 +42,7 @@ export function Drawer({
   trigger,
   children,
   className,
+  ...native
 }: DrawerProps) {
   const ignores = useLayer(open);
   const popup = useRef<HTMLDivElement>(null);
@@ -53,7 +55,7 @@ export function Drawer({
       }}
     >
       <Dialog.Trigger render={trigger} />
-      <Dialog.Portal data-layer="drawer">
+      <Dialog.Portal>
         <Dialog.Backdrop
           className={cn(
             "fixed inset-0 z-(--z-layer) bg-scrim",
@@ -62,6 +64,7 @@ export function Drawer({
           )}
         />
         <Dialog.Popup
+          {...native}
           data-slot="drawer"
           ref={popup}
           aria-label={label}

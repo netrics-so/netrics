@@ -2,9 +2,15 @@
 
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { useId, type ReactElement, type ReactNode } from "react";
+import {
+  useId,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 
 import { cn } from "#lib/cn";
+import type { NativeAttributes } from "#lib/native";
 import { MENU_ROW, POPOVER_ITEM } from "#lib/menu-row";
 
 import { Icon, type IconName } from "./icon";
@@ -76,10 +82,13 @@ export type PopoverItemProps = {
    */
   render?: ReactElement<Record<string, unknown>>;
   onClick?: () => void;
+  /**
+   * Cannot be used. A button is disabled; a rendered element (a link)
+   * gets aria-disabled, looks the same and ignores clicks.
+   */
   disabled?: boolean;
   className?: string;
-  "data-testid"?: string;
-};
+} & NativeAttributes;
 
 export function PopoverItem({
   children,
@@ -93,22 +102,25 @@ export function PopoverItem({
   onClick,
   disabled,
   className,
-  "data-testid": testId,
+  ...native
 }: PopoverItemProps) {
+  // A link cannot be disabled: it says so and swallows the click.
+  const inert = Boolean(render && disabled);
   const own = {
+    ...native,
     "data-slot": POPOVER_ITEM,
     "data-tone": tone,
-    "data-testid": testId,
     "aria-current": current ? "true" : undefined,
     "aria-busy": pending || undefined,
-    onClick,
+    "aria-disabled": inert || undefined,
+    onClick: inert ? (event: MouseEvent) => event.preventDefault() : onClick,
     className: cn(
       MENU_ROW,
       tone === "danger"
         ? "text-bad hover:bg-bad-tint focus-visible:bg-bad-tint"
         : "text-ink hover:bg-fill focus-visible:bg-fill",
       "focus-visible:focus-ring focus-visible:outline-offset-0",
-      "disabled:cursor-not-allowed disabled:opacity-45",
+      "disabled:cursor-not-allowed disabled:opacity-45 aria-disabled:cursor-not-allowed aria-disabled:opacity-45",
       className,
     ),
     children: (

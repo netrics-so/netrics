@@ -8,6 +8,7 @@ import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import type { Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
+import { gotoReady } from "./support/ready.ts";
 
 /**
  * The layers of @netrics/ui (flyout, modal, dropdown menu, popover) in the
@@ -24,7 +25,7 @@ function text(locale: Locale) {
 }
 
 async function openGallery(page: Page, locale: Locale) {
-  await page.goto(`/gallery?theme=light&locale=${locale}`);
+  await gotoReady(page, `/gallery?theme=light&locale=${locale}`);
   await expect(page.getByTestId("gallery-layers")).toBeVisible();
 }
 
@@ -428,7 +429,8 @@ test("Studio shortcuts do not save behind an open confirmation", async ({
   expect(created.status(), await created.text()).toBe(200);
   const dashboardId = ((await created.json()) as { dashboard: { id: string } })
     .dashboard.id;
-  await page.goto(
+  await gotoReady(
+    page,
     `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
   );
 
