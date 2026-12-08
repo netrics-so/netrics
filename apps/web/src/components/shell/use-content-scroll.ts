@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
 /** How long a restore waits for the page to be tall enough, in frames. */
@@ -7,15 +8,17 @@ const RESTORE_FRAMES = 120;
 
 const url = () => window.location.pathname + window.location.search;
 
+type Navigation = EventTarget & { currentEntry?: { key?: string } | null };
+
+/** The Navigation API, where the browser has it. */
+const navigation = () => (window as { navigation?: Navigation }).navigation;
+
 /**
  * The history entry shown: the Navigation API's key (one per entry, the
  * same when it is gone back to), where the browser has it.
  */
 function entryKey(): string | null {
-  const navigation = (
-    window as { navigation?: { currentEntry?: { key?: string } | null } }
-  ).navigation;
-  return navigation?.currentEntry?.key ?? null;
+  return navigation()?.currentEntry?.key ?? null;
 }
 
 /**
@@ -41,7 +44,8 @@ function restore(element: HTMLElement, top: number) {
  * the container would keep its position from page to page. Here:
  *
  * - a new navigation starts at the top, unless its URL has an anchor
- *   (`#sync`): the router scrolls to that, and it wins;
+ *   (`#sync`): the router scrolls to that, and it wins. One that changes
+ *   only the query (a tab, a filter) is a new entry too;
  * - Back and Forward bring the container back to where it was when that
  *   entry was left, once the page is tall enough again;
  * - the first page keeps whatever the browser did.
@@ -54,8 +58,9 @@ function restore(element: HTMLElement, top: number) {
  */
 export function useContentScroll(
   container: RefObject<HTMLElement | null>,
-  pathname: string,
 ): void {
+  const pathname = usePathname();
+  const address = `${pathname}?${useSearchParams().toString()}`;
   const positions = useRef(new Map<string, number>());
   // The entry shown in the container now; null before the first page.
   const shown = useRef<string | null>(null);
@@ -70,12 +75,19 @@ export function useContentScroll(
         positions.current.set(shown.current, element.scrollTop);
     };
     const onPopState = () => {
+      onScroll();
       traversedTo.current = url();
     };
+    const entries = navigation();
     element.addEventListener("scroll", onScroll, { passive: true });
+    // Also when a navigation starts (navigate, popstate), while the
+    // container still shows the entry it leaves: a scroll of the last
+    // frame has no event yet.
+    entries?.addEventListener("navigate", onScroll);
     window.addEventListener("popstate", onPopState, true);
     return () => {
       element.removeEventListener("scroll", onScroll);
+      entries?.removeEventListener("navigate", onScroll);
       window.removeEventListener("popstate", onPopState, true);
     };
     // Again per page: the container exists only on pages in the shell.
@@ -97,5 +109,5 @@ export function useContentScroll(
     if (first) return;
     if (traversal) restore(element, positions.current.get(entry) ?? 0);
     else if (!window.location.hash) element.scrollTop = 0;
-  }, [container, pathname]);
+  }, [container, address]);
 }

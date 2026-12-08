@@ -106,12 +106,12 @@ export type BreadcrumbProps = {
   label: string;
   /** From the top down: text, or links (the app's own Link). */
   items: ReactNode[];
-};
+} & NativeAttributes;
 
 /** Where the page sits, for PageHeader's `breadcrumb`. */
-export function Breadcrumb({ label, items }: BreadcrumbProps) {
+export function Breadcrumb({ label, items, ...native }: BreadcrumbProps) {
   return (
-    <nav aria-label={label} data-slot="breadcrumb">
+    <nav {...native} aria-label={label} data-slot="breadcrumb">
       <ol className="m-0 flex list-none flex-wrap items-center gap-x-1.5 p-0 text-[13px] text-ink-muted">
         {items.map((item, index) => (
           <li key={index} className="flex min-w-0 items-center gap-1.5">
@@ -130,7 +130,7 @@ export function Breadcrumb({ label, items }: BreadcrumbProps) {
   );
 }
 
-export type PageHeaderProps = {
+export type PageHeaderProps = NativeAttributes & {
   /** Above the title: a Breadcrumb. */
   breadcrumb?: ReactNode;
   /** The page's name: its one <h1>, and the pinned bar's title. */
@@ -145,18 +145,18 @@ export type PageHeaderProps = {
    */
   primaryAction?: ReactNode;
 } & (
-  | { actions?: undefined; moreLabel?: undefined }
-  | {
-      /**
-       * The other actions. Only PageAction elements become items of the
-       * phone's overflow menu; anything else would be rendered inside the
-       * menu as it is, so pass PageActions only.
-       */
-      actions: ReactNode;
-      /** The name of the phone's overflow menu button ("More actions"). */
-      moreLabel: string;
-    }
-);
+    | { actions?: undefined; moreLabel?: undefined }
+    | {
+        /**
+         * The other actions. Only PageAction elements become items of the
+         * phone's overflow menu; anything else would be rendered inside the
+         * menu as it is, so pass PageActions only.
+         */
+        actions: ReactNode;
+        /** The name of the phone's overflow menu button ("More actions"). */
+        moreLabel: string;
+      }
+  );
 
 /** The nearest ancestor that scrolls, or null for the viewport. */
 function scrollContainer(element: Element): Element | null {
@@ -178,6 +178,7 @@ export function PageHeader({
   actions,
   moreLabel,
   primaryAction,
+  ...native
 }: PageHeaderProps) {
   const [pinned, setPinned] = useState(false);
   const pinnedRef = useRef(false);
@@ -277,6 +278,7 @@ export function PageHeader({
         </div>
       </div>
       <header
+        {...native}
         data-slot="page-header"
         className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3"
       >

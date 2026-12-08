@@ -236,11 +236,16 @@ export type CommandGroupProps = {
   /** Its small uppercase heading. */
   heading: string;
   children: ReactNode;
-};
+} & NativeAttributes;
 
-export function CommandGroup({ heading, children }: CommandGroupProps) {
+export function CommandGroup({
+  heading,
+  children,
+  ...native
+}: CommandGroupProps) {
   return (
     <CommandPrimitive.Group
+      {...native}
       data-slot="command-group"
       heading={heading}
       className={cn(
@@ -299,10 +304,14 @@ export function CommandItem({
   );
 }
 
+/** The text of a line of the palette that is not a row. */
+export type CommandTextProps = { children: ReactNode } & NativeAttributes;
+
 /** A quiet line in a group that is not a row ("12 more: keep typing"). */
-export function CommandMore({ children }: { children: ReactNode }) {
+export function CommandMore({ children, ...native }: CommandTextProps) {
   return (
     <p
+      {...native}
       data-slot="command-more"
       className="m-0 px-2.5 py-1.5 text-xs text-ink-muted"
     >
@@ -312,9 +321,10 @@ export function CommandMore({ children }: { children: ReactNode }) {
 }
 
 /** What shows when no row matches; after the (hidden) list. */
-export function CommandEmpty({ children }: { children: ReactNode }) {
+export function CommandEmpty({ children, ...native }: CommandTextProps) {
   return (
     <p
+      {...native}
       data-slot="command-empty"
       className="m-0 px-4 py-7 text-center break-words text-ink-muted"
     >
@@ -327,9 +337,10 @@ export function CommandEmpty({ children }: { children: ReactNode }) {
  * Something is still loading (the named things): a spinner and what;
  * after the list, aligned with its rows.
  */
-export function CommandLoading({ children }: { children: ReactNode }) {
+export function CommandLoading({ children, ...native }: CommandTextProps) {
   return (
     <p
+      {...native}
       role="status"
       data-slot="command-loading"
       className="m-0 flex items-center gap-3 px-4.5 py-2.5 text-ink-muted"
@@ -341,9 +352,10 @@ export function CommandLoading({ children }: { children: ReactNode }) {
 }
 
 /** A one-line note under the results (some of them could not be loaded). */
-export function CommandNote({ children }: { children: ReactNode }) {
+export function CommandNote({ children, ...native }: CommandTextProps) {
   return (
     <p
+      {...native}
       role="status"
       data-slot="command-note"
       className="m-0 flex min-w-0 items-center gap-2 border-t border-line-soft px-4.5 py-2 text-xs text-ink-muted"
@@ -357,16 +369,17 @@ export function CommandNote({ children }: { children: ReactNode }) {
 export type CommandFooterProps = {
   /** Each a key and what it does: [["↑↓", "move"], …]. */
   hints: readonly (readonly [key: string, action: string])[];
-};
+} & NativeAttributes;
 
 /**
  * The key hints at the bottom (mockup ".pal-foot"). Not on phones: they
  * are for a keyboard, and there they would only take room above the
  * on-screen one.
  */
-export function CommandFooter({ hints }: CommandFooterProps) {
+export function CommandFooter({ hints, ...native }: CommandFooterProps) {
   return (
     <div
+      {...native}
       data-slot="command-footer"
       aria-hidden="true"
       className="flex flex-wrap gap-x-4 gap-y-1 border-t border-line-soft px-4.5 py-2.5 text-xs text-ink-muted max-phone:hidden"

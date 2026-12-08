@@ -138,9 +138,13 @@ export function DropdownMenuItem({
   );
 }
 
-export function DropdownMenuSeparator({ className }: { className?: string }) {
+export function DropdownMenuSeparator({
+  className,
+  ...native
+}: { className?: string } & NativeAttributes) {
   return (
     <Menu.Separator
+      {...native}
       data-slot="dropdown-menu-separator"
       className={cn("mx-1 my-1.5 h-px shrink-0 bg-line-soft", className)}
     />

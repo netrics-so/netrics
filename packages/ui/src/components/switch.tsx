@@ -4,6 +4,7 @@ import { Switch as SwitchPrimitive } from "@base-ui/react/switch";
 import { useId } from "react";
 
 import { cn } from "#lib/cn";
+import type { NativeAttributes } from "#lib/native";
 
 /*
  * Registry item (shadcn base-nova "switch", Base UI), rebuilt as the
@@ -47,7 +48,7 @@ export type SwitchProps = CheckedProps & {
   name?: string;
   id?: string;
   className?: string;
-};
+} & NativeAttributes;
 
 export function Switch({
   checked,
@@ -60,6 +61,7 @@ export function Switch({
   name,
   id,
   className,
+  "aria-describedby": ownDescribedBy,
   ...rest
 }: SwitchProps) {
   const base = useId();
@@ -101,7 +103,9 @@ export function Switch({
         disabled={disabled}
         readOnly={readOnly}
         aria-labelledby={labelId}
-        aria-describedby={descriptionId}
+        aria-describedby={
+          [ownDescribedBy, descriptionId].filter(Boolean).join(" ") || undefined
+        }
         data-slot="switch"
         className={cn(
           "relative inline-flex h-6 w-10 shrink-0 items-center rounded-full bg-ink-faint p-[3px]",

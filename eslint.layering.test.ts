@@ -1,8 +1,10 @@
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { sep } from "node:path";
 
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
+
+import { SHADOW_TOKENS } from "./eslint.config.mjs";
 
 // The package layering rule in eslint.config.mjs (#39), exercised on source
 // text placed in each package.
@@ -266,7 +268,11 @@ describe("tokens only, outside the legacy parts", () => {
       "apps/web/src/components/shell/x.tsx",
       "apps/web/src/components/shell/x.ts",
       "apps/web/src/app/gallery/sections/x.tsx",
+      // Rebuilt on @netrics/ui: the workspace layout and the Overview.
+      "apps/web/src/app/workspaces/[workspaceId]/layout.tsx",
+      "apps/web/src/app/workspaces/[workspaceId]/page.tsx",
       // A folder that did not exist when the list was made: covered.
+      "apps/web/src/app/workspaces/[workspaceId]/reports/page.tsx",
       "apps/web/src/app/reports/page.tsx",
       "apps/web/src/components/reports/x.tsx",
     ])
@@ -310,6 +316,52 @@ describe("tokens only, outside the legacy parts", () => {
       ]);
   });
 
+  it.each([
+    'export const a = "aria-[current]:shadow-xs";\n',
+    'export const a = "p-2 shadow-sm";\n',
+    'export const a = "hover:shadow-lg!";\n',
+    'export const a = "rounded-card shadow";\n',
+    'export const a = "hover:shadow p-2";\n',
+    'export const a = "shadow!";\n',
+    'export const a = "shadow-layer shadow-ink/20";\n',
+  ])("rejects the shadow that is not a token in %s", async (source) => {
+    for (const file of [
+      "packages/ui/src/components/x.tsx",
+      "apps/web/src/components/shell/x.tsx",
+    ])
+      expect(await tokenErrors(file, source), file).toEqual([
+        expect.stringContaining("shadow token"),
+      ]);
+  });
+
+  it("says that a shadow colour is not one", async () => {
+    expect(
+      await tokenErrors(
+        "apps/web/src/components/shell/x.tsx",
+        'export const a = "shadow-ink/20";\n',
+      ),
+    ).toEqual([expect.stringContaining("no shadow colour")]);
+  });
+
+  it("allows the shadow tokens, none and an arbitrary shadow", async () => {
+    const source = `export const a = "${[
+      ...SHADOW_TOKENS.map((name) => `aria-[current]:shadow-${name}`),
+      "shadow-none",
+      "shadow-[inset_0_0_0_1px_var(--line)]",
+      "drop-shadow-none",
+    ].join(" ")}";\n`;
+    expect(
+      await tokenErrors("apps/web/src/components/shell/x.tsx", source),
+    ).toEqual([]);
+  });
+
+  it("knows the shadow tokens of the theme", () => {
+    const theme = readFileSync("packages/ui/src/styles/styles.css", "utf8");
+    expect(
+      [...theme.matchAll(/^\s*--shadow-([a-z]+):/gm)].map((match) => match[1]),
+    ).toEqual(SHADOW_TOKENS);
+  });
+
   it("keeps the other rules of the files it reaches (.tsx and .ts)", async () => {
     const [tsx] = await eslint.lintText(
       'export function A() {\n  return <p className="bg-[red]">Hello there</p>;\n}\n',
@@ -344,7 +396,9 @@ describe("tokens only, outside the legacy parts", () => {
   });
 
   it.each([
-    "apps/web/src/app/workspaces/x.tsx",
+    "apps/web/src/app/workspaces/[workspaceId]/sources/page.tsx",
+    "apps/web/src/app/workspaces/[workspaceId]/connections/[connectionId]/page.tsx",
+    "apps/web/src/app/workspaces/[workspaceId]/device-controls.tsx",
     "apps/web/src/components/studio/x.ts",
     "apps/web/src/messages/settings/en.ts",
   ])("leaves the legacy, dashboard and catalog file %s alone", async (file) => {

@@ -237,7 +237,25 @@ export const LEGACY_WEB = [
   "apps/web/src/app/(onboarding)/**",
   "apps/web/src/app/(site)/**",
   "apps/web/src/app/oauth/**",
-  "apps/web/src/app/workspaces/**",
+  // The legacy parts of a workspace, so that its layout, its Overview and
+  // every new folder under it are covered. A glob reads `[workspaceId]` as
+  // a character class unless the brackets are escaped.
+  ...[
+    "connections/**",
+    "custom-apis/**",
+    "dashboards/**",
+    "data/**",
+    "goals/**",
+    "screens/**",
+    "settings/**",
+    "sources/**",
+    "team/**",
+    "create-dashboard-form.tsx",
+    "create-project-form.tsx",
+    "device-controls.tsx",
+    "device-scope.tsx",
+    "health-badge.tsx",
+  ].map((path) => `apps/web/src/app/workspaces/\\[workspaceId\\]/${path}`),
   "apps/web/src/components/custom-api/**",
   "apps/web/src/components/data/**",
   "apps/web/src/components/goals/**",
@@ -290,6 +308,9 @@ const TOKEN_ONLY_IGNORES = [
   "**/*.test.{ts,tsx}",
 ];
 
+/** The shadows of the theme (`--shadow-*` in @netrics/ui styles.css). */
+export const SHADOW_TOKENS = ["layer", "menu", "pill", "raised"];
+
 /** A string or template part that matches `pattern`. */
 const inStrings = (pattern, message) => [
   { selector: `Literal[value=${pattern}]`, message },
@@ -303,7 +324,9 @@ const inStrings = (pattern, message) => [
  * token (`var(--…)`). No ad-hoc breakpoint (`min-[800px]:`): the
  * breakpoints are tokens (phone, compact, narrow, wide). No numeric
  * duration (`duration-150`): the motion tokens (duration-fast, -base,
- * -slow).
+ * -slow). No shadow but a shadow token, and no shadow colour:
+ * Tailwind's scale is removed (styles.css), so `shadow` and `shadow-xs`
+ * would draw nothing.
  */
 function tokenRestrictions() {
   const colour =
@@ -326,6 +349,10 @@ function tokenRestrictions() {
     ...inStrings(
       String.raw`/(?:^|[\s:!])(?:min|max)-\[[^\]]*\]:/`,
       "Use a breakpoint token (phone:, compact:, narrow:, wide:, max-phone:, … from @netrics/ui, lib/breakpoints.ts), not an ad-hoc one (ADR 0033).",
+    ),
+    ...inStrings(
+      String.raw`/(?:^|[\s:!])shadow(?:!?(?:$|\s)|-(?!(?:${[...SHADOW_TOKENS, "none"].join("|")})(?![\w-])|\[|\())/`,
+      `Use a shadow token (${SHADOW_TOKENS.map((name) => `shadow-${name}`).join(", ")} from @netrics/ui), an arbitrary shadow or shadow-none, and no shadow colour (shadow-ink/20): Tailwind's shadow scale is removed, so a bare shadow draws nothing (ADR 0033).`,
     ),
     ...inStrings(
       String.raw`/(?:^|[\s:!])duration-(?:\d|\[)/`,

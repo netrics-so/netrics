@@ -66,6 +66,13 @@ test("each area shows its menu and opens its first item", async ({
     "aria-current",
     "page",
   );
+  // The current item is raised (shadow-raised: 0 1px 3px 0 and
+  // 0 1px 2px -1px), beside its ring.
+  expect(
+    await page
+      .getByTestId("nav-overview")
+      .evaluate((item) => getComputedStyle(item).boxShadow),
+  ).toContain("0px 1px 3px 0px");
 
   for (const [area, first, path] of [
     ["data", "sources", "/sources"],

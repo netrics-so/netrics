@@ -35,10 +35,11 @@ canvas do not use this package.
   it rebuilds from `LEGACY_WEB`; nothing new is added to it. No new
   stylesheet either: a test lists the CSS files of `apps/web`.
 - No Next.js and no message catalogs in this package (lint).
-- Radii, durations, easing and breakpoints only through their tokens.
-  Tailwind's colour palette, radius and shadow scales are switched off,
-  so `bg-blue-500`, `rounded-md` and `shadow-sm` do not exist; its
-  spacing and type scales stay.
+- Radii, durations, easing, shadows and breakpoints only through their
+  tokens. Tailwind's colour palette, radius and shadow scales are
+  switched off, so `bg-blue-500`, `rounded-md` and `shadow-sm` do not
+  exist (lint refuses a shadow that is not a token); its spacing and
+  type scales stay.
 - Native attributes pass through: every component passes `data-*`
   (test ids), `aria-*` and `id` to its interactive element (a trigger,
   a radiogroup, a dialog's popup, a row) or, without one, to its root

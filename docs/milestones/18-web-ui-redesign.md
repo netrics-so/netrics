@@ -64,6 +64,11 @@ branch takes `main` at least at every stage boundary.
 
 Issues for stages 2 to 5 are filed when each stage is designed.
 
+Lint holds every page to the tokens of `@netrics/ui` except the legacy
+folders and files listed one by one in `LEGACY_WEB` (`eslint.config.mjs`).
+Each stage removes the folders it rebuilds from that list; stage 5 ends
+with it empty. A new folder is covered without being added anywhere.
+
 ## Issues, stage 1
 
 Plan:
@@ -161,10 +166,11 @@ stage that owns it. "Studio" is the separate Studio editor project.
   minutes, so CI now runs one job per engine, WebKit (the slowest) in two
   shards, three workers each; the required check `visual` aggregates
   them. Expected from local timings: Chromium and Firefox about 12
-  minutes each, each WebKit shard about 12 minutes, setup included. Budget per stage: each
-  engine's job under 20 minutes and at most about 400 new baselines; a
-  page adds the reduced set (English, both themes, Chromium and WebKit).
-  Past that, shard within an engine (`--shard`) or drop a size.
+  minutes each, each WebKit shard about 12 minutes, setup included.
+  Budget per stage: each engine's job under 20 minutes and at most about
+  400 new baselines; a page adds the reduced set (English, both themes,
+  Chromium and WebKit). Past that, shard within an engine (`--shard`) or
+  drop a size.
 - Stage 2, before the first table: focus return when a menu item opens a
   Modal or Flyout is untested; add a gallery state and a journey then.
 - Stage 2: a cut label (truncation) has no `title` or tooltip to read it in
@@ -251,6 +257,14 @@ Closed at the close-out, no action:
 - Not a defect today: numeric `duration-*` and `animate-*` are unused (motion uses the tokens or `motion-safe:`); the "could not switch to" notice with an empty project name is unreachable (the name comes from the list the row came from); the 27 ms timer jitter in the TV checks is inside a 500 ms margin and CI is green.
 - Information only: `@babel/runtime`'s age at install (now old enough); WebKit axe timeouts under load (`test.slow`); the unrelated `developer-products` and `workspace-gone-routes` flakes (not seen in the close-out runs); Firefox in the container crashing on role queries (tests use CSS and test-id locators); `pnpm visual:update` keeping sub-threshold changes (documented in `CLAUDE.md`); pairing a screen from the palette needs `devices:manage` (permission rule).
 - Filed: unordered per-connection notices (#1054).
+- Fixed after the final review (#1069), before any stage 2 page: the
+  lint allow list names the legacy workspace folders one by one, so the
+  workspace layout, the Overview and new folders are covered; native
+  attributes on PageHeader, Breadcrumb, Tooltip, the Command parts,
+  PopoverGroup and the separators; the current menu item's shadow
+  (`shadow-raised`; lint now refuses a shadow that is not a token);
+  content scroll on a navigation that changes only the query; the
+  freshness journey's comments on the lost click.
 
 ### Open for the owner
 

@@ -4,6 +4,7 @@ import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
 import { useId } from "react";
 
 import { cn } from "#lib/cn";
+import type { NativeAttributes } from "#lib/native";
 
 import { Icon } from "./icon";
 import type { CheckedProps } from "./switch";
@@ -29,7 +30,7 @@ export type CheckboxProps = CheckedProps & {
   name?: string;
   id?: string;
   className?: string;
-};
+} & NativeAttributes;
 
 export function Checkbox({
   checked,
@@ -42,6 +43,7 @@ export function Checkbox({
   name,
   id,
   className,
+  "aria-describedby": ownDescribedBy,
   ...rest
 }: CheckboxProps) {
   const base = useId();
@@ -66,7 +68,9 @@ export function Checkbox({
         disabled={disabled}
         readOnly={readOnly}
         aria-labelledby={labelId}
-        aria-describedby={descriptionId}
+        aria-describedby={
+          [ownDescribedBy, descriptionId].filter(Boolean).join(" ") || undefined
+        }
         data-slot="checkbox"
         className={cn(
           "flex size-5 shrink-0 items-center justify-center rounded-small bg-surface text-on-accent shadow-[inset_0_0_0_1.5px_var(--ink-faint)]",
