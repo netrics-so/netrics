@@ -847,10 +847,11 @@ async function journey(
     await tab.clock.setFixedTime(CLOCK);
     expect(await tab.evaluate(resolvedZone)).toBe(timezoneId);
     // The scroll view was chosen above and is remembered: back to slides.
-    // After hydration, and checked: a click lost before it left the tab
-    // in the scroll view, whose cards wrap the line (in CI, -67.6 px:
-    // three lines where the slide has one, on dates whose wording is
-    // longer, so only at some times of day).
+    // Clicked after hydration, and checked. In CI a click on "Screen
+    // view" before hydration was lost: the tile stayed in the scroll
+    // view, whose card wraps the line to three (-67.6 px below). That it
+    // happened only at some times of day (dates with longer wording) is
+    // a guess, not proven.
     const screenView = tab.getByRole("button", {
       name: w.screenView,
       exact: true,
@@ -877,8 +878,8 @@ async function journey(
     // Polled, not read once: the tile fits its line again whenever its
     // room or its font changes, and right after the switch to slides the
     // canvas is still scaling into the shell's content container while the
-    // web font arrives. Read once, it was caught between two fits in CI
-    // (below: -67.6, the box of the earlier fit).
+    // web font arrives. The -67.6 px seen in CI was not such a fit but the
+    // lost click above: three lines in the scroll view.
     await expect
       .poll(() =>
         tile("Narrow").evaluate((element) => {
