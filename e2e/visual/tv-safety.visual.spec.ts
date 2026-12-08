@@ -7,7 +7,14 @@ import { labels } from "../support/labels.ts";
 import { ORIGIN } from "../support/origin.ts";
 import { startWorkspace } from "../support/session.ts";
 import { installWithConnections, ownerUrl } from "../support/store-template.ts";
-import { seedValuesDashboard } from "./values-dashboard.ts";
+import { WIDGET_TYPES } from "@netrics/domain";
+
+import {
+  SEEDED_WIDGET_TYPES,
+  seedValuesDashboard,
+  WIDGETS_SCREEN,
+  widgetsDashboard,
+} from "./values-dashboard.ts";
 import { snap } from "./variants.ts";
 
 /**
@@ -16,13 +23,20 @@ import { snap } from "./variants.ts";
  * touches globals.css. These baselines must not change in later tasks; a
  * diff here means the redesign reached a dashboard surface.
  *
- * Two dashboards, each on all three surfaces:
+ * Three dashboards, each on all three surfaces:
  * - "empty": the store template as the TV mode journey seeds it, its
  *   connections not yet synced (pending notices, no data, loading history);
  * - "values": values-dashboard.ts, fixed data in measure widgets (value,
- *   line, bar, table), a rows, a state and a text widget.
+ *   line, bar, table), a rows, a state and a text widget;
+ * - "widgets": the other widget types (items, review, gauge, image, clock,
+ *   countdown and the connection metrics metric, line, bar, table, compare
+ *   and status), so a CSS change that moves any widget shows here. Its
+ *   screen is 2520 × 1080 (the 21x9 format): all twelve do not fit the
+ *   grid of 1920 × 1080 at their minimum sizes. The test "seeds every
+ *   widget type" fails when a new type is added and not seeded.
  *
- * Chromium only (playwright.visual.config.ts), 1920 × 1080, English. The
+ * Chromium only (playwright.visual.config.ts), 1920 × 1080 (the widgets board
+ * 2520 × 1080), English. The
  * browser clock is paused at 10:00:31 UTC on 16 November 2026, so
  * countdowns and refreshes stand still and relative times ("3 days ago")
  * read the same in every run. TV mode and the Studio render their header
@@ -136,7 +150,9 @@ async function settle(tick: Tick, loaded: Locator[]) {
 }
 
 interface Board {
-  name: "empty" | "values";
+  name: "empty" | "values" | "widgets";
+  /** The screen it is shown on; WALL when absent. */
+  screen?: { width: number; height: number };
   /** Seeds the dashboard in a new signed-in workspace. */
   seed: (page: Page) => Promise<{ workspaceId: string; dashboardId: string }>;
   /** What shows once its data is in, on a screen or in the Studio. */
@@ -188,7 +204,28 @@ const BOARDS: Board[] = [
       page.getByText("Sync").first(),
     ],
   },
+  {
+    name: "widgets",
+    screen: WIDGETS_SCREEN,
+    seed: async (page) => {
+      const { workspaceId } = await startWorkspace(page, "en");
+      const dashboardId = await widgetsDashboard(page, workspaceId, "Wall");
+      return { workspaceId, dashboardId };
+    },
+    // Values of the line's connection (the table lists its sites), the
+    // review, the state of the status board and the items.
+    loaded: (page) => [
+      page.getByText("Atlas").first(),
+      page.getByText("Calm and clear").first(),
+      page.getByText("Demo sites").first(),
+      page.getByText("Echo").first(),
+    ],
+  },
 ];
+
+test("seeds every widget type", () => {
+  expect([...SEEDED_WIDGET_TYPES].sort()).toEqual([...WIDGET_TYPES].sort());
+});
 
 async function sql(run: (db: postgres.Sql) => Promise<unknown>): Promise<void> {
   const db = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
@@ -202,6 +239,7 @@ async function sql(run: (db: postgres.Sql) => Promise<unknown>): Promise<void> {
 for (const board of BOARDS) {
   test(`TV mode, ${board.name}`, async ({ page }) => {
     const { workspaceId, dashboardId } = await board.seed(page);
+    await page.setViewportSize(board.screen ?? WALL);
     const tick = await stopClock(page);
     await page.goto(`/workspaces/${workspaceId}/dashboards/${dashboardId}/tv`);
     await settle(tick, board.loaded(page, "screen"));
@@ -212,6 +250,7 @@ for (const board of BOARDS) {
 
   test(`Studio canvas, ${board.name}`, async ({ page }) => {
     const { workspaceId, dashboardId } = await board.seed(page);
+    await page.setViewportSize(board.screen ?? WALL);
     const tick = await stopClock(page);
     await page.goto(
       `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
@@ -238,7 +277,7 @@ for (const board of BOARDS) {
     const context = await browser.newContext({
       locale: "en-US",
       timezoneId: "UTC",
-      viewport: WALL,
+      viewport: board.screen ?? WALL,
     });
     try {
       const kiosk = await context.newPage();
