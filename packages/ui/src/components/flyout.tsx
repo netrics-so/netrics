@@ -40,7 +40,7 @@ export type FlyoutProps = {
   onOpenChange: (open: boolean) => void;
   title: string;
   /** One line under the title: what is created or edited, and where. */
-  context?: string;
+  description?: string;
   /** A 40 px tile left of the title: a provider's initials or an icon. */
   icon?: ReactNode;
   /** The actions on the right: Cancel, then the primary action. */
@@ -67,7 +67,7 @@ export function Flyout({
   open,
   onOpenChange,
   title,
-  context,
+  description,
   icon,
   footer,
   footerStart,
@@ -151,9 +151,9 @@ export function Flyout({
               <Dialog.Title className="m-0 text-[19px] leading-snug font-semibold tracking-[-0.015em] break-words hyphens-auto">
                 {title}
               </Dialog.Title>
-              {context ? (
+              {description ? (
                 <Dialog.Description className="m-0 text-[13px] leading-snug break-words text-ink-muted">
-                  {context}
+                  {description}
                 </Dialog.Description>
               ) : null}
             </div>

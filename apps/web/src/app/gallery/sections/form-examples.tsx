@@ -82,7 +82,7 @@ export function SourceForm({
       <Field
         label={t("project")}
         optionalLabel={t("optional")}
-        help={t("projectHelp")}
+        description={t("projectHelp")}
       >
         <Select
           options={[
@@ -230,7 +230,7 @@ export function ChoiceStates() {
         ]}
         value={access}
         onValueChange={setAccess}
-        help={t("accessHelp")}
+        description={t("accessHelp")}
       />
       <div className="flex min-w-0 flex-col gap-2">
         <Switch
@@ -368,7 +368,11 @@ export function LongText() {
   const [checked, setChecked] = useState(false);
   return (
     <GalleryNarrow label={s("narrow")}>
-      <Field label={t("longLabel")} help={t("longHelp")} className="w-full">
+      <Field
+        label={t("longLabel")}
+        description={t("longHelp")}
+        className="w-full"
+      >
         <Input defaultValue={t("nameValue")} autoComplete="off" />
       </Field>
       <Field
@@ -438,7 +442,7 @@ export function TimeZoneSelect() {
   const [zone, setZone] = useState<string | null>("Europe/Berlin");
   return (
     <div className="w-full max-w-80">
-      <Field label={t("timeZone")} help={t("timeZoneHelp")}>
+      <Field label={t("timeZone")} description={t("timeZoneHelp")}>
         <Select
           options={TIME_ZONES.map((value) => ({
             value,

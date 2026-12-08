@@ -14,12 +14,12 @@ export async function StatTilesSection() {
         <StatTile
           label={t("sources")}
           value={t("sourcesValue")}
-          note={t("sourcesNote")}
+          description={t("sourcesNote")}
         />
         <StatTile
           label={t("revenue")}
           value={t("revenueValue")}
-          note={t("revenueNote")}
+          description={t("revenueNote")}
           trend={
             <span className="font-semibold text-ok">{t("revenueTrend")}</span>
           }

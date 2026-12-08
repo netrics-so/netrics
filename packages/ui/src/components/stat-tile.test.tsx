@@ -9,7 +9,7 @@ describe("StatTile", () => {
       <StatTile
         label="Revenue"
         value="€12,480"
-        note="last 30 days"
+        description="last 30 days"
         trend={<span>+12%</span>}
       />,
     );

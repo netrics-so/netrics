@@ -21,22 +21,17 @@ export function DrawerSection() {
     <GallerySection name="drawer" heading={t("heading")}>
       <p className="m-0 text-ink-muted">{t("hint")}</p>
       <div>
-        <Drawer
-          open={open}
-          onOpenChange={setOpen}
-          label={t("label")}
-          trigger={
-            <Button
-              variant="secondary"
-              icon="menu"
-              data-testid="gallery-drawer-open"
-            >
-              {t("open")}
-            </Button>
-          }
+        <Button
+          variant="secondary"
+          icon="menu"
+          data-testid="gallery-drawer-open"
+          onClick={() => setOpen(true)}
         >
+          {t("open")}
+        </Button>
+        <Drawer open={open} onOpenChange={setOpen} label={t("label")}>
           <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3">
-            <PopoverGroup label={t("group")}>
+            <PopoverGroup title={t("group")}>
               <PopoverItem
                 icon="dashboard"
                 current

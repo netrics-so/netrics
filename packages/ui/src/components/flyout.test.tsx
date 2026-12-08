@@ -16,7 +16,7 @@ function props(overrides: Partial<FlyoutProps> = {}): FlyoutProps {
     open: true,
     onOpenChange: () => {},
     title: "Add source",
-    context: "Connect a provider to this workspace",
+    description: "Connect a provider to this workspace",
     closeLabel: "Close",
     footer: (
       <>

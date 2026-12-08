@@ -98,7 +98,7 @@ describe("form controls pass native attributes on", () => {
           label="Interval"
           options={OPTIONS}
           defaultValue="a"
-          help="How often."
+          description="How often."
           data-testid="radios"
           aria-describedby="note"
           aria-required="true"
@@ -251,13 +251,7 @@ describe("layers pass native attributes on to their popup", () => {
         >
           <p>Body</p>
         </Flyout>
-        <Drawer
-          open
-          onOpenChange={noop}
-          label="Menu"
-          trigger={<button type="button">Open</button>}
-          data-testid="menu-drawer"
-        >
+        <Drawer open onOpenChange={noop} label="Menu" data-testid="menu-drawer">
           <p>Links</p>
         </Drawer>
       </>,
@@ -309,7 +303,7 @@ describe("layers pass native attributes on to their popup", () => {
         onValueChange={noop}
       >
         <CommandList>
-          <CommandGroup heading="Pages" data-testid="pages" data-kind="page">
+          <CommandGroup title="Pages" data-testid="pages" data-kind="page">
             <CommandItem value="one" onSelect={noop}>
               One
             </CommandItem>
@@ -365,7 +359,7 @@ describe("popups pass native attributes on", () => {
         <Popover open>
           <PopoverTrigger>Info</PopoverTrigger>
           <PopoverContent data-testid="info" aria-label="About">
-            <PopoverGroup label="Sources" data-testid="info-group">
+            <PopoverGroup title="Sources" data-testid="info-group">
               <PopoverItem data-testid="info-row" aria-describedby="hint">
                 Sync
               </PopoverItem>

@@ -51,7 +51,7 @@ export type RadioGroupProps = ValueProps &
     /** The visible group label; it names the radiogroup. */
     label: string;
     /** One line under the options saying what the choice is for. */
-    help?: string;
+    description?: string;
     /** What is wrong; replaces the help line while set. */
     error?: string;
     disabled?: boolean;
@@ -67,7 +67,7 @@ export function RadioGroup({
   defaultValue,
   onValueChange,
   label,
-  help,
+  description,
   error,
   disabled,
   readOnly,
@@ -79,7 +79,7 @@ export function RadioGroup({
   const base = useId();
   const groupLabelId = `${base}group`;
   const { describedBy, invalid, messages } = useFieldMessages(
-    { help, error },
+    { description, error },
     ownDescribedBy,
   );
   return (

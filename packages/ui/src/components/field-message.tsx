@@ -20,7 +20,7 @@ import { Icon } from "./icon";
 
 export type FieldMessageProps = {
   /** One line saying what the value is for. */
-  help?: string;
+  description?: string;
   /** What is wrong and how to fix it; replaces the help line while set. */
   error?: string;
 };
@@ -35,7 +35,7 @@ export type FieldMessages = {
 };
 
 export function useFieldMessages(
-  { help, error }: FieldMessageProps,
+  { description, error }: FieldMessageProps,
   ownDescribedBy?: string,
 ): FieldMessages {
   const base = useId();
@@ -43,18 +43,18 @@ export function useFieldMessages(
   const errorId = `${base}error`;
   const invalid = Boolean(error);
   const describedBy =
-    [ownDescribedBy, invalid ? errorId : help ? helpId : null]
+    [ownDescribedBy, invalid ? errorId : description ? helpId : null]
       .filter(Boolean)
       .join(" ") || undefined;
   const messages = (
     <>
-      {help && !invalid ? (
+      {description && !invalid ? (
         <p
           id={helpId}
           data-slot="field-help"
           className="m-0 text-xs leading-4 break-words hyphens-auto text-ink-muted"
         >
-          {help}
+          {description}
         </p>
       ) : null}
       <p

@@ -132,7 +132,7 @@ describe("RadioGroup", () => {
         options={OPTIONS}
         value="all"
         onValueChange={noop}
-        help="Who may change it."
+        description="Who may change it."
       />,
     );
     const group = (html: string) =>
@@ -147,7 +147,7 @@ describe("RadioGroup", () => {
         options={OPTIONS}
         value="all"
         onValueChange={noop}
-        help="Who may change it."
+        description="Who may change it."
         error="Choose who can edit."
       />,
     );

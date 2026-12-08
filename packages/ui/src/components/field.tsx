@@ -24,7 +24,7 @@ export type FieldProps = {
   /** A quiet marker after the label, e.g. "optional". */
   optionalLabel?: string;
   /** One line under the control saying what the value is for. */
-  help?: string;
+  description?: string;
   /** What is wrong and how to fix it; replaces the help text while set. */
   error?: string;
   /** The single control: Input, Textarea, Select or anything taking id. */
@@ -59,7 +59,7 @@ export type FieldProps = {
 export function Field({
   label,
   optionalLabel,
-  help,
+  description,
   error,
   children,
   className,
@@ -72,7 +72,7 @@ export function Field({
 
   const id = child.props.id ?? `${base}control`;
   const { describedBy, invalid, messages } = useFieldMessages(
-    { help, error },
+    { description, error },
     child.props["aria-describedby"],
   );
   const disabled = Boolean(child.props.disabled);

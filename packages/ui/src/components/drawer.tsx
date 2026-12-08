@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
-import { useRef, type ReactElement, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
@@ -11,12 +11,14 @@ import { useLayer } from "#lib/layer-stack";
 
 /*
  * A panel that slides in from the left edge over a dimmed page (Base UI
- * Dialog): the app's left menu on phones (spec "Responsive behaviour").
+ * Dialog): the app's left menu on phones (spec "Responsive behaviour"). The caller
+ * renders its own button and passes open and onOpenChange (as for Modal and
+ * Flyout).
  * min(300 px, 85 % of the width), full height, on the app background.
  *
  * Modal: focus moves in and is trapped, the page behind is inert and does
  * not scroll; Escape and a press on the backdrop close it, and so does
- * the caller when an entry is chosen. Focus returns to the trigger.
+ * the caller when an entry is chosen. Focus returns to the element that had it when it opened.
  * lib/layer-stack makes Escape close only the topmost layer, and
  * lib/contain-events keeps its keys from the page's shortcuts.
  *
@@ -29,8 +31,6 @@ export type DrawerProps = {
   onOpenChange: (open: boolean) => void;
   /** The accessible name of the panel. */
   label: string;
-  /** The button that opens it: one element that takes a ref and props. */
-  trigger: ReactElement<Record<string, unknown>>;
   children: ReactNode;
   className?: string;
 } & NativeAttributes;
@@ -39,7 +39,6 @@ export function Drawer({
   open,
   onOpenChange,
   label,
-  trigger,
   children,
   className,
   ...native
@@ -54,7 +53,6 @@ export function Drawer({
         onOpenChange(next);
       }}
     >
-      <Dialog.Trigger render={trigger} />
       <Dialog.Portal>
         <Dialog.Backdrop
           className={cn(

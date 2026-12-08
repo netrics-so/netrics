@@ -58,7 +58,7 @@ function Palette({
       />
       <CommandList>
         {rows.length > 0 ? (
-          <CommandGroup heading="Go to">
+          <CommandGroup title="Go to">
             {rows.map((row) => (
               <CommandItem
                 key={row}

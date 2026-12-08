@@ -49,7 +49,7 @@ export function CommandSection() {
             onClose={nothing}
           />
           <CommandList>
-            <CommandGroup heading={t("pages")}>
+            <CommandGroup title={t("pages")}>
               <CommandItem
                 value="pages:dashboards"
                 icon="dashboard"
@@ -67,7 +67,7 @@ export function CommandSection() {
                 {t("data")}
               </CommandItem>
             </CommandGroup>
-            <CommandGroup heading={t("actions")}>
+            <CommandGroup title={t("actions")}>
               <CommandItem
                 value="actions:create"
                 icon="plus"

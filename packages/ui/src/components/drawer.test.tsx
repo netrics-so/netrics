@@ -17,16 +17,10 @@ function Harness({ onKey }: { onKey?: () => void }) {
   const [open, setOpen] = useState(false);
   return (
     <div onKeyDown={onKey}>
-      <Drawer
-        open={open}
-        onOpenChange={setOpen}
-        label="Build menu"
-        trigger={
-          <button type="button" data-testid="open">
-            Menu
-          </button>
-        }
-      >
+      <button type="button" data-testid="open" onClick={() => setOpen(true)}>
+        Menu
+      </button>
+      <Drawer open={open} onOpenChange={setOpen} label="Build menu">
         <a href="#one">One</a>
         <a href="#two">Two</a>
       </Drawer>
@@ -35,7 +29,7 @@ function Harness({ onKey }: { onKey?: () => void }) {
 }
 
 describe("Drawer", () => {
-  it("opens from its trigger as a dialog named by its label", async () => {
+  it("opens from the caller's button as a dialog named by its label", async () => {
     await mount(<Harness />);
     expect(popup()).toBeNull();
     await click(trigger());
@@ -45,7 +39,7 @@ describe("Drawer", () => {
     expect(dialog.contains(document.activeElement)).toBe(true);
   });
 
-  it("closes on Escape and gives the focus back to the trigger", async () => {
+  it("closes on Escape and gives the focus back to the element that had it", async () => {
     await mount(<Harness />);
     trigger().focus();
     await click(trigger());
@@ -68,12 +62,7 @@ describe("Drawer", () => {
       const [modal, setModal] = useState(true);
       return (
         <>
-          <Drawer
-            open
-            onOpenChange={() => {}}
-            label="Menu"
-            trigger={<button type="button">Menu</button>}
-          >
+          <Drawer open onOpenChange={() => {}} label="Menu">
             <a href="#one">One</a>
           </Drawer>
           <Modal

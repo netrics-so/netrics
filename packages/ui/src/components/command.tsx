@@ -234,12 +234,12 @@ export function CommandList({ className, ...props }: CommandListProps) {
 
 export type CommandGroupProps = {
   /** Its small uppercase heading. */
-  heading: string;
+  title: string;
   children: ReactNode;
 } & NativeAttributes;
 
 export function CommandGroup({
-  heading,
+  title,
   children,
   ...native
 }: CommandGroupProps) {
@@ -247,7 +247,7 @@ export function CommandGroup({
     <CommandPrimitive.Group
       {...native}
       data-slot="command-group"
-      heading={heading}
+      heading={title}
       className={cn(
         "not-first:mt-1",
         "**:[[cmdk-group-heading]]:eyebrow **:[[cmdk-group-heading]]:mx-2.5 **:[[cmdk-group-heading]]:mt-2.5 **:[[cmdk-group-heading]]:mb-1 **:[[cmdk-group-heading]]:leading-4 **:[[cmdk-group-heading]]:text-ink-muted",

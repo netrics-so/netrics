@@ -97,7 +97,7 @@ function Example({ onExport = () => {} }: { onExport?: () => void }) {
           <Breadcrumb label="Breadcrumb" items={["Data", "Sources"]} />
         }
         title="Connected sources"
-        meta="12 sources feeding 9 dashboards"
+        description="12 sources feeding 9 dashboards"
         actions={
           <>
             <PageAction icon="refresh">Sync all</PageAction>

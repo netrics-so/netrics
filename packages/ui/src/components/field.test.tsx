@@ -38,7 +38,7 @@ describe("Field", () => {
     const html = render(
       <Field
         label="API key"
-        help="Find it under Developers."
+        description="Find it under Developers."
         error="This key was revoked."
       >
         <Input defaultValue="sk_live_4eC3" />
@@ -79,7 +79,7 @@ describe("Field", () => {
     const html = render(
       <Field
         label="Project"
-        help="Limits which dashboards can use this source."
+        description="Limits which dashboards can use this source."
       >
         <Input />
       </Field>,
@@ -104,7 +104,7 @@ describe("Field", () => {
 
   it("keeps the child's own id and merges its aria-describedby", () => {
     const html = render(
-      <Field label="Name" help="Shown on screens.">
+      <Field label="Name" description="Shown on screens.">
         <Input id="source-name" aria-describedby="name-counter" />
       </Field>,
     );
@@ -119,10 +119,10 @@ describe("Field", () => {
   it("gives each field its own ids", () => {
     const html = render(
       <>
-        <Field label="A" help="a">
+        <Field label="A" description="a">
           <Input />
         </Field>
-        <Field label="B" help="b">
+        <Field label="B" description="b">
           <Input />
         </Field>
       </>,
