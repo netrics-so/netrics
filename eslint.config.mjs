@@ -237,7 +237,25 @@ export const LEGACY_WEB = [
   "apps/web/src/app/(onboarding)/**",
   "apps/web/src/app/(site)/**",
   "apps/web/src/app/oauth/**",
-  "apps/web/src/app/workspaces/**",
+  // The legacy parts of a workspace, so that its layout, its Overview and
+  // every new folder under it are covered. A glob reads `[workspaceId]` as
+  // a character class unless the brackets are escaped.
+  ...[
+    "connections/**",
+    "custom-apis/**",
+    "dashboards/**",
+    "data/**",
+    "goals/**",
+    "screens/**",
+    "settings/**",
+    "sources/**",
+    "team/**",
+    "create-dashboard-form.tsx",
+    "create-project-form.tsx",
+    "device-controls.tsx",
+    "device-scope.tsx",
+    "health-badge.tsx",
+  ].map((path) => `apps/web/src/app/workspaces/\\[workspaceId\\]/${path}`),
   "apps/web/src/components/custom-api/**",
   "apps/web/src/components/data/**",
   "apps/web/src/components/goals/**",

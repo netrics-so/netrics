@@ -266,7 +266,11 @@ describe("tokens only, outside the legacy parts", () => {
       "apps/web/src/components/shell/x.tsx",
       "apps/web/src/components/shell/x.ts",
       "apps/web/src/app/gallery/sections/x.tsx",
+      // Rebuilt on @netrics/ui: the workspace layout and the Overview.
+      "apps/web/src/app/workspaces/[workspaceId]/layout.tsx",
+      "apps/web/src/app/workspaces/[workspaceId]/page.tsx",
       // A folder that did not exist when the list was made: covered.
+      "apps/web/src/app/workspaces/[workspaceId]/reports/page.tsx",
       "apps/web/src/app/reports/page.tsx",
       "apps/web/src/components/reports/x.tsx",
     ])
@@ -344,7 +348,9 @@ describe("tokens only, outside the legacy parts", () => {
   });
 
   it.each([
-    "apps/web/src/app/workspaces/x.tsx",
+    "apps/web/src/app/workspaces/[workspaceId]/sources/page.tsx",
+    "apps/web/src/app/workspaces/[workspaceId]/connections/[connectionId]/page.tsx",
+    "apps/web/src/app/workspaces/[workspaceId]/device-controls.tsx",
     "apps/web/src/components/studio/x.ts",
     "apps/web/src/messages/settings/en.ts",
   ])("leaves the legacy, dashboard and catalog file %s alone", async (file) => {
