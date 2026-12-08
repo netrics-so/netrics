@@ -65,8 +65,8 @@ describe("AppShell", () => {
     expect(render({}, "de")).toMatch(
       /data-testid="skip-link"[^>]*>Zum Inhalt springen</,
     );
-    // The content takes the focus from code, not from Tab.
-    expect(tag(html, "content")).toContain('tabindex="-1"');
+    // Not focusable on its own: a click in the page does not focus it.
+    expect(tag(html, "content")).not.toContain("tabindex");
   });
 
   it("marks the area and the item of the path", () => {

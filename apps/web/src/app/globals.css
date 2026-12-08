@@ -138,12 +138,23 @@
 
 .row {
   display: flex;
+  /* Its value (a select and a button on the team page) goes under the
+     label at 320 px instead of out of the screen (until the page is
+     rebuilt, milestone 18). */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 10px 0;
   border-bottom: 1px solid var(--border);
   font-size: var(--size-14);
+}
+
+/* A long name or email (no break points) wraps instead of widening the
+   page at 320 px. */
+.row > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .row:last-child {

@@ -5,6 +5,8 @@ import { getT } from "@/lib/i18n/server";
 import { AvatarsSection } from "./sections/avatars";
 import { BannersSection } from "./sections/banners";
 import { ButtonsSection } from "./sections/buttons";
+import { CommandSection } from "./sections/command";
+import { DrawerSection } from "./sections/drawer";
 import { EmptyStateSection } from "./sections/empty-state";
 import { FormSection, SelectOpenSection } from "./sections/form";
 import { IconButtonsSection } from "./sections/icon-buttons";
@@ -61,6 +63,7 @@ export default async function GalleryPage() {
         <TooltipSection />
         <StatusChipsSection />
         <KbdSection />
+        <DrawerSection />
         <BannersSection />
         <TabsSection />
         <div className="narrow:col-span-2">
@@ -79,6 +82,7 @@ export default async function GalleryPage() {
           <FormSection />
         </div>
         <SelectOpenSection />
+        <CommandSection />
         <div className="narrow:col-span-2">
           <LayersSection />
         </div>

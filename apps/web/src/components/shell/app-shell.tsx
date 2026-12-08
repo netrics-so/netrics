@@ -59,6 +59,20 @@ export interface AppShellProps {
 const MENU_ID = "shell-menu";
 
 /**
+ * Moves the focus to the content (the skip link). Focusable only for that
+ * moment: a lasting tabindex would make every click in the page focus the
+ * container instead of leaving the focus where the page puts it.
+ */
+function focusContent(element: HTMLElement | null) {
+  if (!element) return;
+  element.tabIndex = -1;
+  element.addEventListener("blur", () => element.removeAttribute("tabindex"), {
+    once: true,
+  });
+  element.focus();
+}
+
+/**
  * The workspace app shell (spec "Shell", ADR 0033): the whole window, no
  * outer margin. A top bar, the left menu of the current area, and the
  * content container with a rounded top-left corner, the only part that
@@ -158,7 +172,7 @@ export function AppShell({
               data-testid="skip-link"
               onClick={(event) => {
                 event.preventDefault();
-                document.getElementById("main")?.focus();
+                focusContent(content.current);
               }}
               className={cn(
                 "fixed top-2 left-2 z-(--z-layer) -translate-y-16 rounded-full bg-ink px-4 py-2.5 font-medium text-on-ink no-underline opacity-0",
@@ -200,8 +214,6 @@ export function AppShell({
                 ref={content}
                 id="main"
                 data-testid="content"
-                // Focusable from code (the skip link), not by Tab.
-                tabIndex={-1}
                 className={cn(
                   "min-w-0 overflow-auto overscroll-contain rounded-tl-frame bg-surface outline-none max-phone:rounded-t-frame",
                   // The page padding and the pinned bar's room (Page); none

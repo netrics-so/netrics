@@ -7,6 +7,7 @@ import { ORIGIN } from "../support/origin.ts";
 import { startWorkspace } from "../support/session.ts";
 import { ownerUrl } from "../support/store-template.ts";
 import {
+  expectLayerOpen,
   expectNoA11yViolations,
   expectNoHorizontalOverflow,
   forEachVariant,
@@ -93,8 +94,7 @@ async function snapMenu(
 ) {
   await trigger.click();
   const popover = page.getByTestId(popoverId);
-  await expect(popover).toBeVisible();
-  await expect(popover).not.toHaveAttribute("data-starting-style");
+  await expectLayerOpen(popover);
   await expect
     .poll(() => popover.evaluate((element) => getComputedStyle(element).scale))
     .toMatch(/^(1|none)$/);
@@ -118,8 +118,7 @@ async function snapPalette(page: Page, v: Variant) {
   const opener = page.getByTestId("search-open");
   await opener.click();
   const palette = page.getByTestId("command-palette");
-  await expect(palette).toBeVisible();
-  await expect(palette).not.toHaveAttribute("data-starting-style");
+  await expectLayerOpen(palette);
   await expect
     .poll(() => palette.evaluate((element) => getComputedStyle(element).scale))
     .toMatch(/^(1|none)$/);
@@ -138,9 +137,9 @@ async function snapPalette(page: Page, v: Variant) {
       0,
     );
     if (query === "qqqq") {
-      await expect(
-        palette.locator('[data-slot="command-empty"]'),
-      ).toBeVisible();
+      await expect(palette.locator('[data-slot="command-empty"]')).toHaveCount(
+        1,
+      );
     } else {
       await expect(
         palette.locator('[role="option"][aria-selected="true"]'),
@@ -230,8 +229,7 @@ forEachVariant({}, (v) => {
     if (phone) {
       await page.getByTestId("menu-button").click();
       const drawer = page.locator('[data-slot="drawer"]');
-      await expect(drawer).toBeVisible();
-      await expect(drawer).not.toHaveAttribute("data-starting-style");
+      await expectLayerOpen(drawer);
       await rest(page, v);
       await snap(page, "shell-drawer", v, drawer);
       await expectNoA11yViolations(page, [CONTENT]);
