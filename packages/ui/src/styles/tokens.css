@@ -60,7 +60,7 @@
   /* The search pill while it shows a notification: it lifts a little. */
   --shadow-pill: 0 10px 28px -10px rgb(0 0 0 / 0.5);
   /* A part raised a hair off its control: the chosen segment, a switch's
-     thumb (mockup .seg, .switch). */
+     thumb, the current menu item (mockup .seg, .switch, .nav). */
   --shadow-raised:
     0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
 

@@ -184,7 +184,7 @@ function MenuItem({
         "text-ink-muted transition-[background-color,color] duration-fast ease-standard",
         "hover:bg-fill hover:text-ink",
         "outline-none focus-visible:focus-ring",
-        "aria-[current]:bg-surface aria-[current]:text-ink aria-[current]:shadow-xs aria-[current]:ring-1 aria-[current]:ring-line-soft",
+        "aria-[current]:bg-surface aria-[current]:text-ink aria-[current]:shadow-raised aria-[current]:ring-1 aria-[current]:ring-line-soft",
         drawer && "h-11",
       )}
     >

@@ -1,8 +1,10 @@
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { sep } from "node:path";
 
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
+
+import { SHADOW_TOKENS } from "./eslint.config.mjs";
 
 // The package layering rule in eslint.config.mjs (#39), exercised on source
 // text placed in each package.
@@ -312,6 +314,39 @@ describe("tokens only, outside the legacy parts", () => {
       expect(await tokenErrors(file, source), file).toEqual([
         expect.stringContaining(token),
       ]);
+  });
+
+  it.each([
+    'export const a = "aria-[current]:shadow-xs";\n',
+    'export const a = "p-2 shadow-sm";\n',
+    'export const a = "hover:shadow-lg!";\n',
+  ])("rejects the shadow that is not a token in %s", async (source) => {
+    for (const file of [
+      "packages/ui/src/components/x.tsx",
+      "apps/web/src/components/shell/x.tsx",
+    ])
+      expect(await tokenErrors(file, source), file).toEqual([
+        expect.stringContaining("shadow token"),
+      ]);
+  });
+
+  it("allows the shadow tokens, none and an arbitrary shadow", async () => {
+    const source = `export const a = "${[
+      ...SHADOW_TOKENS.map((name) => `aria-[current]:shadow-${name}`),
+      "shadow-none",
+      "shadow-[inset_0_0_0_1px_var(--line)]",
+      "drop-shadow-none",
+    ].join(" ")}";\n`;
+    expect(
+      await tokenErrors("apps/web/src/components/shell/x.tsx", source),
+    ).toEqual([]);
+  });
+
+  it("knows the shadow tokens of the theme", () => {
+    const theme = readFileSync("packages/ui/src/styles/styles.css", "utf8");
+    expect(
+      [...theme.matchAll(/^\s*--shadow-([a-z]+):/gm)].map((match) => match[1]),
+    ).toEqual(SHADOW_TOKENS);
   });
 
   it("keeps the other rules of the files it reaches (.tsx and .ts)", async () => {
