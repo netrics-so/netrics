@@ -1,14 +1,27 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { cleanup, mount } from "../test/dom";
+import { act } from "react";
 
-import { CommandDialog, CommandItem, CommandList } from "./command";
+import { cleanup, mount, settle } from "../test/dom";
+
+import {
+  CommandDialog,
+  CommandEmpty,
+  CommandFooter,
+  CommandGroup,
+  CommandItem,
+  CommandList,
+  CommandLoading,
+  CommandMore,
+  CommandNote,
+} from "./command";
 import { Drawer } from "./drawer";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./dropdown-menu";
 import { Field } from "./field";
@@ -16,13 +29,14 @@ import { Flyout } from "./flyout";
 import { Input } from "./input";
 import { Modal } from "./modal";
 import { Page } from "./page";
-import { PageAction } from "./page-header";
+import { Breadcrumb, PageAction, PageHeader } from "./page-header";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
-import { PopoverItem } from "./popover-list";
+import { PopoverGroup, PopoverItem, PopoverSeparator } from "./popover-list";
 import { RadioGroup } from "./radio-group";
 import { Section } from "./section";
 import { SegmentedControl } from "./segmented-control";
 import { Select } from "./select";
+import { Tooltip } from "./tooltip";
 
 /*
  * README "Rules": every component passes `data-*`, `aria-*` and `id` to
@@ -138,6 +152,30 @@ describe("the page frame passes native attributes on", () => {
     );
   });
 
+  it("PageHeader: to its header; Breadcrumb: to its navigation", async () => {
+    await mount(
+      <PageHeader
+        title="Sources"
+        data-testid="head"
+        aria-describedby="intro"
+        breadcrumb={
+          <Breadcrumb
+            label="Breadcrumb"
+            items={["Data", "Sources"]}
+            data-testid="crumbs"
+            data-depth="2"
+          />
+        }
+      />,
+    );
+    expect(
+      byTestId("head", "page-header").getAttribute("aria-describedby"),
+    ).toBe("intro");
+    const crumbs = byTestId("crumbs", "breadcrumb");
+    expect(crumbs.getAttribute("aria-label")).toBe("Breadcrumb");
+    expect(crumbs.getAttribute("data-depth")).toBe("2");
+  });
+
   it("PageAction: to its button", async () => {
     await mount(
       <PageAction data-testid="export" aria-describedby="why">
@@ -218,6 +256,58 @@ describe("layers pass native attributes on to their popup", () => {
       "page",
     );
   });
+
+  it("the palette's other parts: to their root", async () => {
+    await mount(
+      <CommandDialog
+        open
+        onOpenChange={noop}
+        title="Search"
+        label="Search"
+        value="one"
+        onValueChange={noop}
+      >
+        <CommandList>
+          <CommandGroup heading="Pages" data-testid="pages" data-kind="page">
+            <CommandItem value="one" onSelect={noop}>
+              One
+            </CommandItem>
+            <CommandMore data-testid="more" aria-live="polite">
+              12 more
+            </CommandMore>
+          </CommandGroup>
+        </CommandList>
+        <CommandEmpty data-testid="empty" aria-live="polite">
+          Nothing found
+        </CommandEmpty>
+        <CommandLoading data-testid="loading" aria-label="Loading">
+          Loading
+        </CommandLoading>
+        <CommandNote data-testid="note" aria-atomic="true">
+          Some could not load
+        </CommandNote>
+        <CommandFooter hints={[["esc", "close"]]} data-testid="keys" />
+      </CommandDialog>,
+    );
+    expect(byTestId("pages", "command-group").getAttribute("data-kind")).toBe(
+      "page",
+    );
+    expect(byTestId("more", "command-more").getAttribute("aria-live")).toBe(
+      "polite",
+    );
+    expect(byTestId("empty", "command-empty").getAttribute("aria-live")).toBe(
+      "polite",
+    );
+    expect(
+      byTestId("loading", "command-loading").getAttribute("aria-label"),
+    ).toBe("Loading");
+    expect(byTestId("note", "command-note").getAttribute("aria-atomic")).toBe(
+      "true",
+    );
+    expect(byTestId("keys", "command-footer").getAttribute("aria-hidden")).toBe(
+      "true",
+    );
+  });
 });
 
 describe("popups pass native attributes on", () => {
@@ -228,14 +318,18 @@ describe("popups pass native attributes on", () => {
           <DropdownMenuTrigger>More</DropdownMenuTrigger>
           <DropdownMenuContent data-testid="row-menu" aria-label="Row actions">
             <DropdownMenuItem>Edit</DropdownMenuItem>
+            <DropdownMenuSeparator data-testid="row-menu-line" />
           </DropdownMenuContent>
         </DropdownMenu>
         <Popover open>
           <PopoverTrigger>Info</PopoverTrigger>
           <PopoverContent data-testid="info" aria-label="About">
-            <PopoverItem data-testid="info-row" aria-describedby="hint">
-              Sync
-            </PopoverItem>
+            <PopoverGroup label="Sources" data-testid="info-group">
+              <PopoverItem data-testid="info-row" aria-describedby="hint">
+                Sync
+              </PopoverItem>
+            </PopoverGroup>
+            <PopoverSeparator data-testid="info-line" />
           </PopoverContent>
         </Popover>
       </>,
@@ -249,5 +343,29 @@ describe("popups pass native attributes on", () => {
     expect(
       byTestId("info-row", "popover-item").getAttribute("aria-describedby"),
     ).toBe("hint");
+    expect(
+      byTestId("info-group", "popover-group").getAttribute("aria-labelledby"),
+    ).toBeTruthy();
+    byTestId("row-menu-line", "dropdown-menu-separator");
+    byTestId("info-line", "popover-separator");
+  });
+
+  it("Tooltip: to its popup, leaving the trigger its own", async () => {
+    await mount(
+      <Tooltip content="Edit source" data-testid="tip" data-kind="hint">
+        <button type="button" aria-label="Edit" data-testid="edit">
+          e
+        </button>
+      </Tooltip>,
+    );
+    const trigger = document.querySelector<HTMLElement>(
+      '[data-testid="edit"]',
+    )!;
+    await act(async () => trigger.focus());
+    await settle();
+    expect(byTestId("tip", "tooltip-content").getAttribute("data-kind")).toBe(
+      "hint",
+    );
+    expect(trigger.getAttribute("data-kind")).toBeNull();
   });
 });

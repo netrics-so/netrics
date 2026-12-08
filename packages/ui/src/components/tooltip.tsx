@@ -3,6 +3,8 @@
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
 import type { ReactElement, ReactNode } from "react";
 
+import type { NativeAttributes } from "#lib/native";
+
 /*
  * Registry item (shadcn base-nova "tooltip", Base UI), restyled: an ink
  * label above the trigger (or on the side asked for), as in the mockup,
@@ -22,7 +24,7 @@ export type TooltipProps = {
    * tree, so toggling it never remounts the trigger (focus stays on it).
    */
   disabled?: boolean;
-};
+} & NativeAttributes;
 
 /**
  * A short label for a control, shown on hover and on keyboard focus. Never
@@ -34,6 +36,7 @@ export function Tooltip({
   children,
   side = "top",
   disabled = false,
+  ...native
 }: TooltipProps) {
   return (
     <TooltipPrimitive.Root disabled={disabled}>
@@ -45,6 +48,7 @@ export function Tooltip({
           className="z-(--z-layer)"
         >
           <TooltipPrimitive.Popup
+            {...native}
             data-slot="tooltip-content"
             className="inline-flex max-w-xs origin-(--transform-origin) items-center gap-1.5 rounded-small bg-ink px-[9px] py-1.5 text-xs leading-4 font-medium text-on-ink transition-[opacity,translate] duration-fast ease-standard data-ending-style:opacity-0 data-instant:transition-none data-starting-style:opacity-0 data-[side=top]:data-starting-style:translate-y-1 data-[side=top]:data-ending-style:translate-y-1 data-[side=bottom]:data-starting-style:-translate-y-1 data-[side=bottom]:data-ending-style:-translate-y-1 data-[side=right]:data-starting-style:-translate-x-1 data-[side=right]:data-ending-style:-translate-x-1 data-[side=left]:data-starting-style:translate-x-1 data-[side=left]:data-ending-style:translate-x-1"
           >

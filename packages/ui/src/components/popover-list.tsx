@@ -34,16 +34,18 @@ export type PopoverGroupProps = {
   label?: string;
   children: ReactNode;
   className?: string;
-};
+} & NativeAttributes;
 
 export function PopoverGroup({
   label,
   children,
   className,
+  ...native
 }: PopoverGroupProps) {
   const id = useId();
   return (
     <div
+      {...native}
       role="group"
       aria-labelledby={label ? id : undefined}
       data-slot="popover-group"
@@ -148,9 +150,13 @@ export function PopoverItem({
   });
 }
 
-export function PopoverSeparator({ className }: { className?: string }) {
+export function PopoverSeparator({
+  className,
+  ...native
+}: { className?: string } & NativeAttributes) {
   return (
     <div
+      {...native}
       role="separator"
       data-slot="popover-separator"
       className={cn("mx-1 my-1 h-px shrink-0 bg-line-soft", className)}
