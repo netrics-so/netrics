@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 
 # Base pinned by digest; bump deliberately (Renovate proposes updates).
-FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS base
-RUN npm install -g pnpm@10.34.5
+FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS base
+RUN npm install -g pnpm@10.34.9
 # The runtime stage copies only the Node binary, so ship its license (with
 # the notices of everything Node bundles) next to it. The upstream arm64
 # image builds Node from source and has no LICENSE file, so fetch the one of
