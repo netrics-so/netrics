@@ -47,7 +47,7 @@ export function PopoverGroup({
     <div
       {...native}
       role="group"
-      aria-labelledby={label ? id : undefined}
+      aria-labelledby={label ? id : native["aria-labelledby"]}
       data-slot="popover-group"
       className={cn("flex min-w-0 flex-col gap-px", className)}
     >

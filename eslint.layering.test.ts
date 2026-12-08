@@ -320,6 +320,10 @@ describe("tokens only, outside the legacy parts", () => {
     'export const a = "aria-[current]:shadow-xs";\n',
     'export const a = "p-2 shadow-sm";\n',
     'export const a = "hover:shadow-lg!";\n',
+    'export const a = "rounded-card shadow";\n',
+    'export const a = "hover:shadow p-2";\n',
+    'export const a = "shadow!";\n',
+    'export const a = "shadow-layer shadow-ink/20";\n',
   ])("rejects the shadow that is not a token in %s", async (source) => {
     for (const file of [
       "packages/ui/src/components/x.tsx",
@@ -328,6 +332,15 @@ describe("tokens only, outside the legacy parts", () => {
       expect(await tokenErrors(file, source), file).toEqual([
         expect.stringContaining("shadow token"),
       ]);
+  });
+
+  it("says that a shadow colour is not one", async () => {
+    expect(
+      await tokenErrors(
+        "apps/web/src/components/shell/x.tsx",
+        'export const a = "shadow-ink/20";\n',
+      ),
+    ).toEqual([expect.stringContaining("no shadow colour")]);
   });
 
   it("allows the shadow tokens, none and an arbitrary shadow", async () => {

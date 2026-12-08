@@ -60,7 +60,7 @@ export function useContentScroll(
   container: RefObject<HTMLElement | null>,
 ): void {
   const pathname = usePathname();
-  const location = `${pathname}?${useSearchParams()?.toString() ?? ""}`;
+  const address = `${pathname}?${useSearchParams().toString()}`;
   const positions = useRef(new Map<string, number>());
   // The entry shown in the container now; null before the first page.
   const shown = useRef<string | null>(null);
@@ -70,8 +70,6 @@ export function useContentScroll(
   useEffect(() => {
     const element = container.current;
     if (!element) return;
-    // Also when a navigation starts, while the container still shows the
-    // entry it leaves: a scroll of the last frame has no event yet.
     const onScroll = () => {
       if (shown.current !== null)
         positions.current.set(shown.current, element.scrollTop);
@@ -80,13 +78,16 @@ export function useContentScroll(
       onScroll();
       traversedTo.current = url();
     };
-    const history = navigation();
+    const entries = navigation();
     element.addEventListener("scroll", onScroll, { passive: true });
-    history?.addEventListener("navigate", onScroll);
+    // Also when a navigation starts (navigate, popstate), while the
+    // container still shows the entry it leaves: a scroll of the last
+    // frame has no event yet.
+    entries?.addEventListener("navigate", onScroll);
     window.addEventListener("popstate", onPopState, true);
     return () => {
       element.removeEventListener("scroll", onScroll);
-      history?.removeEventListener("navigate", onScroll);
+      entries?.removeEventListener("navigate", onScroll);
       window.removeEventListener("popstate", onPopState, true);
     };
     // Again per page: the container exists only on pages in the shell.
@@ -108,5 +109,5 @@ export function useContentScroll(
     if (first) return;
     if (traversal) restore(element, positions.current.get(entry) ?? 0);
     else if (!window.location.hash) element.scrollTop = 0;
-  }, [container, location]);
+  }, [container, address]);
 }

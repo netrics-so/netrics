@@ -324,8 +324,9 @@ const inStrings = (pattern, message) => [
  * token (`var(--…)`). No ad-hoc breakpoint (`min-[800px]:`): the
  * breakpoints are tokens (phone, compact, narrow, wide). No numeric
  * duration (`duration-150`): the motion tokens (duration-fast, -base,
- * -slow). No shadow but a shadow token: Tailwind's scale is removed
- * (styles.css), so `shadow-xs` would draw nothing.
+ * -slow). No shadow but a shadow token, and no shadow colour:
+ * Tailwind's scale is removed (styles.css), so `shadow` and `shadow-xs`
+ * would draw nothing.
  */
 function tokenRestrictions() {
   const colour =
@@ -350,8 +351,8 @@ function tokenRestrictions() {
       "Use a breakpoint token (phone:, compact:, narrow:, wide:, max-phone:, … from @netrics/ui, lib/breakpoints.ts), not an ad-hoc one (ADR 0033).",
     ),
     ...inStrings(
-      String.raw`/(?:^|[\s:!])shadow-(?!(?:${[...SHADOW_TOKENS, "none"].join("|")})(?![\w-])|\[|\()/`,
-      `Use a shadow token (${SHADOW_TOKENS.map((name) => `shadow-${name}`).join(", ")} from @netrics/ui), an arbitrary shadow or shadow-none: Tailwind's shadow scale is removed (ADR 0033).`,
+      String.raw`/(?:^|[\s:!])shadow(?:!?(?:$|\s)|-(?!(?:${[...SHADOW_TOKENS, "none"].join("|")})(?![\w-])|\[|\())/`,
+      `Use a shadow token (${SHADOW_TOKENS.map((name) => `shadow-${name}`).join(", ")} from @netrics/ui), an arbitrary shadow or shadow-none, and no shadow colour (shadow-ink/20): Tailwind's shadow scale is removed, so a bare shadow draws nothing (ADR 0033).`,
     ),
     ...inStrings(
       String.raw`/(?:^|[\s:!])duration-(?:\d|\[)/`,

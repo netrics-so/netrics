@@ -29,6 +29,7 @@ import { Flyout } from "./flyout";
 import { Input } from "./input";
 import { Modal } from "./modal";
 import { Page } from "./page";
+import { Checkbox } from "./checkbox";
 import { Breadcrumb, PageAction, PageHeader } from "./page-header";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 import { PopoverGroup, PopoverItem, PopoverSeparator } from "./popover-list";
@@ -36,6 +37,8 @@ import { RadioGroup } from "./radio-group";
 import { Section } from "./section";
 import { SegmentedControl } from "./segmented-control";
 import { Select } from "./select";
+import { SpinnerMark } from "./spinner";
+import { Switch } from "./switch";
 import { Tooltip } from "./tooltip";
 
 /*
@@ -117,6 +120,44 @@ describe("form controls pass native attributes on", () => {
     expect(described).toHaveLength(2);
     const segments = byTestId("segments", "segmented-control");
     expect(segments.getAttribute("aria-describedby")).toBe("note");
+  });
+
+  it("Checkbox and Switch: to the control, keeping a description the caller names", async () => {
+    await mount(
+      <>
+        <p id="note">Applies to new syncs.</p>
+        <Checkbox
+          label="Alerts"
+          description="By email."
+          data-testid="described-box"
+          aria-describedby="note"
+        />
+        <Checkbox label="Digest" data-testid="box" aria-describedby="note" />
+        <Switch
+          label="Alerts"
+          description="By email."
+          data-testid="described-switch"
+          aria-describedby="note"
+        />
+        <Switch label="Digest" data-testid="switch" aria-describedby="note" />
+      </>,
+    );
+    for (const [id, slot] of [
+      ["described-box", "checkbox"],
+      ["described-switch", "switch"],
+    ] as const) {
+      const described = byTestId(id, slot)
+        .getAttribute("aria-describedby")!
+        .split(" ");
+      expect(described[0], id).toBe("note");
+      expect(described, id).toHaveLength(2);
+    }
+    expect(byTestId("box", "checkbox").getAttribute("aria-describedby")).toBe(
+      "note",
+    );
+    expect(byTestId("switch", "switch").getAttribute("aria-describedby")).toBe(
+      "note",
+    );
   });
 
   it("Field: to its root (the control keeps its own)", async () => {
@@ -330,6 +371,13 @@ describe("popups pass native attributes on", () => {
               </PopoverItem>
             </PopoverGroup>
             <PopoverSeparator data-testid="info-line" />
+            <p id="info-heading">Projects</p>
+            <PopoverGroup
+              data-testid="named-group"
+              aria-labelledby="info-heading"
+            >
+              <PopoverItem>Web</PopoverItem>
+            </PopoverGroup>
           </PopoverContent>
         </Popover>
       </>,
@@ -347,6 +395,9 @@ describe("popups pass native attributes on", () => {
       byTestId("info-group", "popover-group").getAttribute("aria-labelledby"),
     ).toBeTruthy();
     byTestId("row-menu-line", "dropdown-menu-separator");
+    expect(
+      byTestId("named-group", "popover-group").getAttribute("aria-labelledby"),
+    ).toBe("info-heading");
     byTestId("info-line", "popover-separator");
   });
 
@@ -367,5 +418,14 @@ describe("popups pass native attributes on", () => {
       "hint",
     );
     expect(trigger.getAttribute("data-kind")).toBeNull();
+  });
+});
+
+describe("display parts pass native attributes on", () => {
+  it("SpinnerMark: to its ring, which stays hidden", async () => {
+    await mount(<SpinnerMark data-testid="ring" data-size="small" />);
+    const ring = byTestId("ring", "spinner-mark");
+    expect(ring.getAttribute("data-size")).toBe("small");
+    expect(ring.getAttribute("aria-hidden")).toBe("true");
   });
 });

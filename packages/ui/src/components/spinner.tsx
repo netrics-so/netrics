@@ -1,14 +1,19 @@
 import type { ComponentProps } from "react";
 
 import { cn } from "#lib/cn";
+import type { NativeAttributes } from "#lib/native";
 
 /**
  * The spinning ring alone, decorative: for controls that say what is busy
  * themselves (a loading Button). Stands still under reduced motion.
  */
-export function SpinnerMark({ className }: { className?: string }) {
+export function SpinnerMark({
+  className,
+  ...native
+}: { className?: string } & NativeAttributes) {
   return (
     <span
+      {...native}
       aria-hidden="true"
       data-slot="spinner-mark"
       className={cn(
