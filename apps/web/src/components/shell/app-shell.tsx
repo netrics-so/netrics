@@ -117,7 +117,7 @@ export function AppShell({
   // Back and Forward restore the content's position; new pages start at
   // the top (only the content container scrolls, not the window).
   const content = useRef<HTMLElement>(null);
-  useContentScroll(content, pathname);
+  useContentScroll(content);
 
   if (variant === "none") {
     return <>{children}</>;
