@@ -31,7 +31,7 @@ function StateBox({ children }: { children: ReactNode }) {
 
 /**
  * PageState's three kinds as a Data page shows them: an error with
- * "Try again", a second way on and a reference; no access with who can
+ * "Try again", a second way on and a labelled reference; no access with who can
  * grant it and the way back; not found with a long unbroken name in its
  * description. Each sits in a stand-in for the page's content area. The
  * gallery has its own <h1>, so the examples' titles are h4s (under the
@@ -66,6 +66,7 @@ export async function PageStateSection({ query }: { query: GalleryQuery }) {
                 </Link>
               </Button>
             }
+            detailLabel={t("errorDetailLabel")}
             detail={t("errorDetail")}
             headingLevel={4}
             data-testid="gallery-page-state-error"

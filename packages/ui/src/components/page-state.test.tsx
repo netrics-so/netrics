@@ -23,12 +23,34 @@ describe("PageState", () => {
     },
   );
 
-  it("error is an alert; no-access and not-found are not", () => {
-    const html = (kind: PageStateKind) =>
-      renderToStaticMarkup(<PageState kind={kind} title="T" />);
-    expect(root(html("error"))).toContain('role="alert"');
-    expect(html("no-access")).not.toContain("role=");
-    expect(html("not-found")).not.toContain("role=");
+  it("error: title and description are the alert; actions and detail are not", () => {
+    const html = renderToStaticMarkup(
+      <PageState
+        kind="error"
+        title="Failed"
+        description="Why"
+        action={<button type="button">Try again</button>}
+        detail="abc"
+      />,
+    );
+    expect(root(html)).not.toContain("role=");
+    expect(html.match(/role="alert"/g)).toHaveLength(1);
+    const alert = html.match(/<div[^>]*role="alert"[^>]*>(.*?)<\/div>/);
+    expect(alert).not.toBeNull();
+    expect(alert![0]).toContain('data-slot="page-state-message"');
+    expect(alert![1]).toMatch(/^<h1[^>]*>Failed<\/h1><p[^>]*>Why<\/p>$/);
+    expect(alert![1]).not.toContain("Try again");
+    expect(alert![1]).not.toContain("abc");
+  });
+
+  it("no-access and not-found are not alerts", () => {
+    for (const kind of ["no-access", "not-found"] as const) {
+      const html = renderToStaticMarkup(
+        <PageState kind={kind} title="T" description="D" />,
+      );
+      expect(html).not.toContain("role=");
+      expect(html).toContain('data-slot="page-state-message"');
+    }
   });
 
   it("shows description, both actions and the detail, in that order", () => {
@@ -39,7 +61,8 @@ describe("PageState", () => {
         description="The server did not answer."
         action={<button type="button">Try again</button>}
         secondaryAction={<a href="/data">Go to Data</a>}
-        detail="Error ID 3141592653"
+        detailLabel="Error ID"
+        detail="3141592653"
       />,
     );
     const at = (text: string) => html.indexOf(text);
@@ -50,7 +73,8 @@ describe("PageState", () => {
       at("The server did not answer."),
     );
     expect(at(">Go to Data</a>")).toBeGreaterThan(at(">Try again</button>"));
-    expect(at("Error ID 3141592653")).toBeGreaterThan(at(">Go to Data</a>"));
+    expect(at("Error ID")).toBeGreaterThan(at(">Go to Data</a>"));
+    expect(at("3141592653")).toBeGreaterThan(at("Error ID"));
   });
 
   it("renders the detail only when given: small, monospace, selectable", () => {
@@ -62,15 +86,45 @@ describe("PageState", () => {
     const html = renderToStaticMarkup(
       <PageState kind="error" title="T" detail="digest-1a2b3c" />,
     );
-    const detail = html.match(
-      /<p[^>]*data-slot="page-state-detail"[^>]*>digest-1a2b3c<\/p>/,
+    const line = html.match(
+      /<p[^>]*data-slot="page-state-detail"[^>]*>(.*?)<\/p>/,
     );
-    expect(detail).not.toBeNull();
-    expect(detail![0]).toMatch(/\bfont-mono\b/);
-    expect(detail![0]).toMatch(/\btext-xs\b/);
-    expect(detail![0]).toMatch(/\bselect-all\b/);
+    expect(line).not.toBeNull();
+    expect(line![0]).toMatch(/\btext-xs\b/);
+    const value = line![1]!.match(
+      /^<code[^>]*data-slot="page-state-detail-value"[^>]*>digest-1a2b3c<\/code>$/,
+    );
+    expect(value).not.toBeNull();
+    expect(value![0]).toMatch(/\bfont-mono\b/);
+    expect(value![0]).toMatch(/\bselect-all\b/);
     // A digest has no spaces: it breaks anywhere instead of widening.
-    expect(detail![0]).toMatch(/\bbreak-all\b/);
+    expect(value![0]).toMatch(/\bbreak-all\b/);
+  });
+
+  it("keeps the detail's label out of the copyable value", () => {
+    const html = renderToStaticMarkup(
+      <PageState
+        kind="error"
+        title="T"
+        detailLabel="Reference"
+        detail="7f3a9c2e41b8d065"
+      />,
+    );
+    const line = html.match(
+      /<p[^>]*data-slot="page-state-detail"[^>]*>(.*?)<\/p>/,
+    )![1]!;
+    // The label is plain text before the value, never inside it.
+    const label = line.match(/^<span[^>]*>Reference<\/span> <code/);
+    expect(label).not.toBeNull();
+    expect(label![0]).not.toMatch(/select-all|break-all/);
+    expect(line).toMatch(/<code[^>]*select-all[^>]*>7f3a9c2e41b8d065<\/code>$/);
+  });
+
+  it("shows no label without a detail", () => {
+    const html = renderToStaticMarkup(
+      <PageState kind="error" title="T" detailLabel="Reference" />,
+    );
+    expect(html).not.toContain("Reference");
   });
 
   it("wraps a 200-character title instead of widening the page", () => {
@@ -78,7 +132,7 @@ describe("PageState", () => {
     const html = renderToStaticMarkup(
       <PageState kind="not-found" title={long} />,
     );
-    const heading = html.match(/<h1 class="([^"]*)"[^>]*>x{200}<\/h1>/);
+    const heading = html.match(/<h1[^>]*class="([^"]*)"[^>]*>x{200}<\/h1>/);
     expect(heading).not.toBeNull();
     expect(heading![1]).toMatch(/\bbreak-words\b/);
     // A definite width (the container's, at most 36 rem), so it wraps
@@ -108,6 +162,21 @@ describe("PageState", () => {
       return html.match(/<svg[^>]*class="([^"]*)"/)![1];
     });
     expect(new Set(icons).size).toBe(3);
+  });
+
+  it("lets error.tsx focus the title after a retry (tabIndex -1, no ring)", () => {
+    const html = renderToStaticMarkup(
+      <PageState kind="error" title="Failed" />,
+    );
+    const heading = html.match(/<h1[^>]*>Failed<\/h1>/)![0];
+    expect(heading).toContain('data-slot="page-state-title"');
+    expect(heading).toContain('tabindex="-1"');
+    expect(heading).toMatch(/\boutline-none\b/);
+  });
+
+  it("shows a lock for no access", () => {
+    const html = renderToStaticMarkup(<PageState kind="no-access" title="T" />);
+    expect(html).toMatch(/<svg[^>]*class="[^"]*\blucide-lock\b/);
   });
 
   it("makes the actions 44 px high on phones", () => {

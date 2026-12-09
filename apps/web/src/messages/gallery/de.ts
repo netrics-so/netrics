@@ -645,7 +645,8 @@ export const galleryDe: Catalog<typeof galleryEn> = {
         "Der Server hat nicht rechtzeitig geantwortet. Nichts wurde geändert; versuch es gleich noch einmal.",
       retry: "Erneut versuchen",
       errorHome: "Zu Daten",
-      errorDetail: "Referenz 7f3a9c2e41b8d065",
+      errorDetailLabel: "Referenz",
+      errorDetail: "7f3a9c2e41b8d065",
       noAccess: "Kein Zugriff",
       noAccessTitle: "Du kannst diese Seite nicht öffnen",
       noAccessDescription:

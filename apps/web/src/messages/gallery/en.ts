@@ -634,7 +634,8 @@ export const galleryEn = {
         "The server did not answer in time. Nothing was changed; try again in a moment.",
       retry: "Try again",
       errorHome: "Go to Data",
-      errorDetail: "Reference 7f3a9c2e41b8d065",
+      errorDetailLabel: "Reference",
+      errorDetail: "7f3a9c2e41b8d065",
       noAccess: "No access",
       noAccessTitle: "You cannot open this page",
       noAccessDescription:

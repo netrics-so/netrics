@@ -7,9 +7,10 @@ import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 
 /**
  * PageState in the gallery (the "page-state" section): each kind names
- * itself with its title as a heading, only the error is an alert, the
- * caller's retry and back actions are reachable by keyboard (Review
- * Focus 3: a direct URL without access gets a way back), and the long
+ * itself with its title as a heading, only the error's title and
+ * description are an alert, the caller's retry and back actions are
+ * reachable by keyboard (Review Focus 3: a direct URL without access
+ * gets a way back), and the long
  * German texts and unbroken names wrap on a phone instead of widening
  * the page (Review Focus 1).
  */
@@ -51,10 +52,24 @@ test.describe("page states", () => {
       notFound.getByRole("heading", { name: t.notFoundTitle }),
     ).toBeVisible();
 
+    // The alert is what failed (title and description), not the
+    // actions or the reference.
     const alerts = section.getByRole("alert");
     await expect(alerts).toHaveCount(1);
     await expect(alerts).toContainText(t.errorTitle);
-    await expect(alerts).toContainText(t.errorDetail);
+    await expect(alerts).toContainText(t.errorDescription);
+    await expect(alerts).not.toContainText(t.retry);
+    await expect(alerts).not.toContainText(t.errorDetail);
+    await expect(alerts.getByRole("button")).toHaveCount(0);
+
+    // The reference: its label beside it, the bare value alone in the
+    // element a click selects whole.
+    await expect(error.locator('[data-slot="page-state-detail"]')).toHaveText(
+      `${t.errorDetailLabel} ${t.errorDetail}`,
+    );
+    await expect(
+      error.locator('[data-slot="page-state-detail-value"]'),
+    ).toHaveText(t.errorDetail);
   });
 
   test("the keyboard reaches retry, the second way on and each way back", async ({

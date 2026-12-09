@@ -346,12 +346,24 @@ changes. The app's `GuardedFlyout` registers one for its `dirty` flyout.
   `kind` `error` (what failed; `action` is "Try again"), `no-access`
   (the `description` says who can grant it; `action` is the way back)
   or `not-found` (`action` is the way back). `secondaryAction` is a
-  quieter second way on; `detail` a reference such as an error digest,
-  small, monospace and selectable. It fills its container (a flex
-  item, or a box of definite height) and centres its icon, the page's
-  one `<h1>` (`title`; `headingLevel` lower only where the page around
-  it already has one), description and actions; on phones the buttons
-  are 44 px high. `error` is an alert (`role="alert"`), read out once
-  when it replaces a page; the others are quiet. `data-kind` names the
-  kind on the root. Next.js `error.tsx` and `not-found.tsx` render it;
-  loading is not a kind (a loading page shows its own skeleton).
+  quieter second way on. `detail` is a bare reference such as an error
+  digest: small, monospace, selected whole with one click and broken
+  anywhere; `detailLabel` ("Reference") stands before it as plain
+  text, so it is never copied with the value. It fills its container
+  (a flex item, or a box of definite height) and centres its icon, the
+  page's one `<h1>` (`title`), description and actions; on phones the
+  buttons are 44 px high. For `error`, title and description are an
+  alert (`role="alert"` on their wrapper, without the actions and the
+  detail), read out once when it replaces a page; the other kinds are
+  quiet. `data-kind` names the kind on the root. Loading is not a
+  kind: a loading page shows its own skeleton.
+- Wiring it in Next.js: `not-found.tsx` and a page's no-access branch
+  render it as they are. `error.tsx` is a client component that passes
+  `reset` to its "Try again" button. A retry re-renders the segment,
+  and a retry that fails again swaps the state in anew, so the focused
+  button is gone and the focus falls to the page's body: after
+  `reset()`, move the focus to the state's title once it shows again
+  (`[data-slot="page-state-title"]`, focusable by script with
+  `tabIndex` -1 and no ring) or back to the retry button. A route
+  whose page header already holds the `<h1>` (a `PageHeader` above a
+  tab's content) passes `headingLevel={2}`.

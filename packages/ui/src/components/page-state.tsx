@@ -21,8 +21,16 @@ export type PageStateProps = {
   action?: ReactNode;
   /** A second, quieter way on, after `action`. */
   secondaryAction?: ReactNode;
-  /** A reference for support (an error digest): small, monospace, selectable. */
+  /**
+   * A reference for support (an error digest), the bare value: small,
+   * monospace, selected whole with one click, broken anywhere.
+   */
   detail?: string;
+  /**
+   * The detail's label ("Reference"), shown before it as plain text, so
+   * it is never copied with the value or broken mid-word.
+   */
+  detailLabel?: string;
   /**
    * The title's heading level: 1 (default), as the state stands for the
    * page. Lower only where the page around it already has its <h1>.
@@ -32,7 +40,7 @@ export type PageStateProps = {
 
 const LOOK: Record<PageStateKind, { icon: IconName; tile: string }> = {
   error: { icon: "error", tile: "bg-bad-tint text-bad" },
-  "no-access": { icon: "shield", tile: "bg-subtle text-ink-muted" },
+  "no-access": { icon: "lock", tile: "bg-subtle text-ink-muted" },
   "not-found": { icon: "search", tile: "bg-subtle text-ink-muted" },
 };
 
@@ -47,10 +55,14 @@ const TOUCH = "max-phone:[&_[data-slot=button]]:min-h-11";
  * an icon tile, the page's one <h1>, a description, the actions and an
  * optional detail such as an error digest.
  *
- * An error is an alert (role="alert"): when error.tsx swaps it in after
- * a client navigation, screen readers read it out once; the other kinds
- * are quiet, as a page that loaded is. Nothing moves the focus: the
- * caller's action (a button or link) is the next Tab stop.
+ * An error's title and description are an alert (role="alert" on their
+ * wrapper, not on the actions or the detail): when error.tsx swaps it in
+ * after a client navigation, screen readers read what failed once; the
+ * other kinds are quiet, as a page that loaded is. Nothing moves the
+ * focus here: the caller's action (a button or link) is the next Tab
+ * stop, and error.tsx moves the focus after a retry (README): the
+ * title takes it (tabIndex -1, no ring: a reading position, as in
+ * WizardFrame).
  *
  * Loading is not a kind: a loading page shows its own skeleton.
  */
@@ -61,6 +73,7 @@ export function PageState({
   action,
   secondaryAction,
   detail,
+  detailLabel,
   headingLevel = 1,
   ...native
 }: PageStateProps) {
@@ -71,7 +84,6 @@ export function PageState({
       {...native}
       data-slot="page-state"
       data-kind={kind}
-      role={kind === "error" ? "alert" : undefined}
       className="flex min-h-full w-full min-w-0 flex-1 flex-col items-center justify-center px-4 py-12 text-center"
     >
       <span
@@ -83,14 +95,24 @@ export function PageState({
       >
         <Icon name={look.icon} size={20} />
       </span>
-      <Heading className="m-0 w-full max-w-xl text-2xl leading-[1.25] font-semibold tracking-[-0.02em] text-balance break-words hyphens-auto text-ink">
-        {title}
-      </Heading>
-      {description ? (
-        <p className="m-0 mt-2 w-full max-w-prose text-sm leading-5 break-words hyphens-auto text-ink-muted">
-          {description}
-        </p>
-      ) : null}
+      <div
+        data-slot="page-state-message"
+        role={kind === "error" ? "alert" : undefined}
+        className="flex w-full min-w-0 flex-col items-center"
+      >
+        <Heading
+          data-slot="page-state-title"
+          tabIndex={-1}
+          className="m-0 w-full max-w-xl text-2xl leading-[1.25] font-semibold tracking-[-0.02em] text-balance break-words hyphens-auto text-ink outline-none"
+        >
+          {title}
+        </Heading>
+        {description ? (
+          <p className="m-0 mt-2 w-full max-w-prose text-sm leading-5 break-words hyphens-auto text-ink-muted">
+            {description}
+          </p>
+        ) : null}
+      </div>
       {action || secondaryAction ? (
         <div
           data-slot="page-state-actions"
@@ -106,9 +128,16 @@ export function PageState({
       {detail ? (
         <p
           data-slot="page-state-detail"
-          className="m-0 mt-6 max-w-full font-mono text-xs leading-4 break-all text-ink-muted select-all"
+          className="m-0 mt-6 w-full max-w-xl text-xs leading-4 break-words text-ink-muted"
         >
-          {detail}
+          {detailLabel ? <span>{detailLabel}</span> : null}
+          {detailLabel ? " " : null}
+          <code
+            data-slot="page-state-detail-value"
+            className="font-mono break-all select-all"
+          >
+            {detail}
+          </code>
         </p>
       ) : null}
     </div>
