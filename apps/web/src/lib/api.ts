@@ -128,6 +128,9 @@ import {
   type EnableAppStoreAnalyticsRequest,
   type EnableAppStoreAnalyticsResponse,
   connectionDetailResponseSchema,
+  workspaceSyncRunsResponseSchema,
+  type WorkspaceSyncRunsResponse,
+  type SyncRunResult,
   connectionListResponseSchema,
   connectionPreviewResponseSchema,
   connectionConfigOptionsRequestSchema,
@@ -656,6 +659,34 @@ export async function getConnection(
     return null;
   }
   return parseResponse(connectionDetailResponseSchema, response);
+}
+
+/**
+ * The workspace's sync runs, newest first, paged, with the last 24 hours as
+ * a summary. `connectionId` narrows to one connection.
+ */
+export async function listWorkspaceSyncRuns(
+  forwarded: Headers,
+  workspaceId: string,
+  query: {
+    page?: number;
+    pageSize?: number;
+    result?: SyncRunResult;
+    connectionId?: string;
+  } = {},
+): Promise<WorkspaceSyncRunsResponse> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined) {
+      params.set(key, String(value));
+    }
+  }
+  const search = params.size > 0 ? `?${params.toString()}` : "";
+  const response = await apiFetch(
+    `/v1/workspaces/${workspaceId}/sync-runs${search}`,
+    { headers: forwarded },
+  );
+  return parseResponse(workspaceSyncRunsResponseSchema, response);
 }
 
 /** A connection's dataset retention (#492); null when it does not exist. */

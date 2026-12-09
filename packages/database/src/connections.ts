@@ -1,4 +1,16 @@
-import { and, desc, eq, gte, inArray, lte, max, ne, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  countDistinct,
+  desc,
+  eq,
+  gte,
+  inArray,
+  lte,
+  max,
+  ne,
+  sql,
+} from "drizzle-orm";
 
 import {
   nextDueAfterIntervalChange,
@@ -770,6 +782,135 @@ export async function listRecentSyncRuns(
     )
     .orderBy(desc(schema.syncRuns.startedAt))
     .limit(limit);
+}
+
+export interface WorkspaceSyncRunFilter {
+  connectionId?: string;
+  /** Raw run statuses; leave out for every status. */
+  statuses?: readonly string[];
+  limit: number;
+  offset: number;
+}
+
+export type WorkspaceSyncRunRow = SyncRunRow & {
+  connectionName: string;
+  connectorId: string;
+  /** The pin of a custom-api connection, for its connector's display name. */
+  customApi: ConnectionCustomApi | null;
+};
+
+/**
+ * The workspace's sync runs, newest first (started_at desc, id desc), with
+ * the connection's name and connector. The workspace is named on the runs
+ * and on the joined connection in addition to the RLS context.
+ */
+export async function listWorkspaceSyncRuns(
+  tx: Transaction,
+  workspaceId: string,
+  filter: WorkspaceSyncRunFilter,
+): Promise<{ rows: WorkspaceSyncRunRow[]; total: number }> {
+  const where = and(
+    eq(schema.syncRuns.workspaceId, workspaceId),
+    // Like the connection list and detail: a builder's draft is not shown.
+    notDraftConnection(),
+    filter.connectionId
+      ? eq(schema.syncRuns.connectionId, filter.connectionId)
+      : undefined,
+    filter.statuses
+      ? inArray(schema.syncRuns.status, [...filter.statuses])
+      : undefined,
+  );
+  const joined = and(
+    eq(schema.connections.id, schema.syncRuns.connectionId),
+    eq(schema.connections.workspaceId, schema.syncRuns.workspaceId),
+  );
+  const [totalRow] = await tx
+    .select({ total: count() })
+    .from(schema.syncRuns)
+    .innerJoin(schema.connections, joined)
+    .where(where);
+  const found = await tx
+    .select({
+      run: schema.syncRuns,
+      connectionName: schema.connections.name,
+      connectorId: schema.connections.connectorId,
+      environmentId: schema.connections.customApiEnvironmentId,
+      pin: customApiPinColumns,
+    })
+    .from(schema.syncRuns)
+    .innerJoin(schema.connections, joined)
+    .leftJoin(schema.customApiDefinitionVersions, customApiPinJoin(workspaceId))
+    .where(where)
+    .orderBy(desc(schema.syncRuns.startedAt), desc(schema.syncRuns.id))
+    .limit(filter.limit)
+    .offset(filter.offset);
+  return {
+    rows: found.map((f) => ({
+      ...f.run,
+      connectionName: f.connectionName,
+      connectorId: f.connectorId,
+      customApi: connectionCustomApi(f.environmentId, f.pin),
+    })),
+    total: totalRow?.total ?? 0,
+  };
+}
+
+export interface SyncRunSummaryCounts {
+  runs: number;
+  succeeded: number;
+  failed: number;
+  running: number;
+  /** Connections with at least one failed run since the given time. */
+  failingConnections: number;
+}
+
+/** Counts of the workspace's runs started at or after `since`. */
+export async function summarizeSyncRuns(
+  tx: Transaction,
+  workspaceId: string,
+  since: Date,
+): Promise<SyncRunSummaryCounts> {
+  const status = schema.syncRuns.status;
+  const [row] = await tx
+    .select({
+      runs: count(),
+      succeeded:
+        sql<number>`count(*) filter (where ${status} in ('succeeded', 'continued'))`.mapWith(
+          Number,
+        ),
+      failed: sql<number>`count(*) filter (where ${status} = 'failed')`.mapWith(
+        Number,
+      ),
+      running:
+        sql<number>`count(*) filter (where ${status} = 'running')`.mapWith(
+          Number,
+        ),
+      failingConnections: countDistinct(
+        sql`case when ${status} = 'failed' then ${schema.syncRuns.connectionId} end`,
+      ),
+    })
+    .from(schema.syncRuns)
+    .innerJoin(
+      schema.connections,
+      and(
+        eq(schema.connections.id, schema.syncRuns.connectionId),
+        eq(schema.connections.workspaceId, schema.syncRuns.workspaceId),
+      ),
+    )
+    .where(
+      and(
+        eq(schema.syncRuns.workspaceId, workspaceId),
+        notDraftConnection(),
+        gte(schema.syncRuns.startedAt, since),
+      ),
+    );
+  return {
+    runs: row?.runs ?? 0,
+    succeeded: row?.succeeded ?? 0,
+    failed: row?.failed ?? 0,
+    running: row?.running ?? 0,
+    failingConnections: row?.failingConnections ?? 0,
+  };
 }
 
 export interface ObservationFilter {

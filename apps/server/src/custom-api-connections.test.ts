@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
   connectionListResponseSchema,
+  workspaceSyncRunsResponseSchema,
   connectionResponseSchema,
   customApiDefinitionResponseSchema,
   customApiErrorResponseSchema,
@@ -337,6 +338,27 @@ describe("connections from a custom API definition", () => {
     expect(new Set(ours.map((c) => c.connectorName))).toEqual(
       new Set(["Fixture api_key_header"]),
     );
+    // The sync runs list names the connector as the connection list does.
+    await admin`
+      insert into sync_runs
+        (workspace_id, connection_id, mode, requested_from, requested_to,
+         attempt, status, started_at)
+      values (${workspaceId}, ${created.id}, 'incremental', now(), now(),
+         1, 'succeeded', now())`;
+    const runs = workspaceSyncRunsResponseSchema.parse(
+      (
+        await call(
+          "GET",
+          `/v1/workspaces/${workspaceId}/sync-runs?connectionId=${created.id}`,
+          owner,
+        )
+      ).json(),
+    );
+    expect(runs.runs).toHaveLength(1);
+    expect(runs.runs[0]).toMatchObject({
+      connectorId: "custom-api",
+      connectorName: created.connectorName,
+    });
     // The envelope: bound to the environment host, secret variables in it.
     const [row] = await admin<
       { credentials_encrypted: Buffer; poll_interval_seconds: number }[]

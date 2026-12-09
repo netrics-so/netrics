@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createWorkspace, withWorkspace } from "./context.js";
 import { runMigrations } from "./index.js";
+import { listWorkspaceSyncRuns, summarizeSyncRuns } from "./connections.js";
 import * as authSchema from "./auth-schema.js";
 import * as schema from "./schema.js";
 import {
@@ -344,4 +345,214 @@ describe("migration idempotency", () => {
     },
     TEST_DATABASE_SETUP_TIMEOUT_MS,
   );
+});
+
+describe("workspace sync runs", () => {
+  const base = new Date("2030-03-01T12:00:00Z");
+  const at = (minutes: number) => new Date(base.getTime() + minutes * 60_000);
+  let secondConnectionA: string;
+
+  function run(
+    workspaceId: string,
+    connectionId: string,
+    status: string,
+    startedAt: Date,
+    id?: string,
+  ) {
+    return {
+      ...(id ? { id } : {}),
+      workspaceId,
+      connectionId,
+      mode: "incremental",
+      requestedFrom: startedAt,
+      requestedTo: startedAt,
+      attempt: 1,
+      status,
+      startedAt,
+    };
+  }
+
+  beforeAll(async () => {
+    secondConnectionA = await withWorkspace(
+      db,
+      { workspaceId: workspaceA },
+      (tx) =>
+        tx
+          .insert(schema.connections)
+          .values({
+            workspaceId: workspaceA,
+            connectorId: "demo",
+            name: "A second",
+          })
+          .returning({ id: schema.connections.id })
+          .then((rows) => rows[0]!.id),
+    );
+    await withWorkspace(db, { workspaceId: workspaceA }, (tx) =>
+      tx.insert(schema.syncRuns).values([
+        run(workspaceA, connectionA, "succeeded", at(0)),
+        run(workspaceA, connectionA, "failed", at(10)),
+        run(workspaceA, connectionA, "failed", at(20)),
+        run(workspaceA, secondConnectionA, "continued", at(30)),
+        run(workspaceA, secondConnectionA, "running", at(40)),
+        // Same start time: ordered by id, newest first.
+        run(
+          workspaceA,
+          secondConnectionA,
+          "succeeded",
+          at(50),
+          "00000000-0000-4000-8000-0000000000aa",
+        ),
+        run(
+          workspaceA,
+          secondConnectionA,
+          "succeeded",
+          at(50),
+          "00000000-0000-4000-8000-0000000000bb",
+        ),
+      ]),
+    );
+    await withWorkspace(db, { workspaceId: workspaceB }, (tx) =>
+      tx
+        .insert(schema.syncRuns)
+        .values([
+          run(workspaceB, connectionB, "failed", at(5)),
+          run(workspaceB, connectionB, "succeeded", at(55)),
+        ]),
+    );
+  });
+
+  const page = { limit: 100, offset: 0 };
+
+  it("returns only the workspace's runs under netrics_app, also when called with another workspace's id in the same transaction context", async () => {
+    await withWorkspace(db, { workspaceId: workspaceA }, async (tx) => {
+      const own = await listWorkspaceSyncRuns(tx, workspaceA, page);
+      expect(own.rows.length).toBeGreaterThan(0);
+      expect(own.rows.every((r) => r.workspaceId === workspaceA)).toBe(true);
+      const foreign = await listWorkspaceSyncRuns(tx, workspaceB, page);
+      expect(foreign).toEqual({ rows: [], total: 0 });
+      const foreignFilter = await listWorkspaceSyncRuns(tx, workspaceA, {
+        ...page,
+        connectionId: connectionB,
+      });
+      expect(foreignFilter).toEqual({ rows: [], total: 0 });
+      const summary = await summarizeSyncRuns(tx, workspaceB, at(-60));
+      expect(summary.runs).toBe(0);
+    });
+  });
+
+  it("orders by startedAt desc, then id, and names the connection", async () => {
+    await withWorkspace(db, { workspaceId: workspaceA }, async (tx) => {
+      const { rows } = await listWorkspaceSyncRuns(tx, workspaceA, {
+        ...page,
+        statuses: ["succeeded"],
+      });
+      const recent = rows.filter((r) => r.startedAt >= at(0));
+      expect(recent[0]!.id.endsWith("bb")).toBe(true);
+      expect(recent[1]!.id.endsWith("aa")).toBe(true);
+      expect(recent[0]!.connectionName).toBe("A second");
+      expect(recent[0]!.connectorId).toBe("demo");
+      const times = rows.map((r) => r.startedAt.getTime());
+      expect([...times].sort((x, y) => y - x)).toEqual(times);
+    });
+  });
+
+  it("offset past the end returns no rows and the full total", async () => {
+    await withWorkspace(db, { workspaceId: workspaceA }, async (tx) => {
+      const all = await listWorkspaceSyncRuns(tx, workspaceA, page);
+      const past = await listWorkspaceSyncRuns(tx, workspaceA, {
+        limit: 25,
+        offset: 1000,
+      });
+      expect(past.rows).toEqual([]);
+      expect(past.total).toBe(all.total);
+      const firstPage = await listWorkspaceSyncRuns(tx, workspaceA, {
+        limit: 2,
+        offset: 0,
+      });
+      expect(firstPage.rows).toHaveLength(2);
+      expect(firstPage.total).toBe(all.total);
+    });
+  });
+
+  it("statuses and connectionId filter together", async () => {
+    await withWorkspace(db, { workspaceId: workspaceA }, async (tx) => {
+      const failed = await listWorkspaceSyncRuns(tx, workspaceA, {
+        ...page,
+        connectionId: connectionA,
+        statuses: ["failed"],
+      });
+      expect(failed.total).toBe(2);
+      expect(failed.rows.every((r) => r.status === "failed")).toBe(true);
+      const both = await listWorkspaceSyncRuns(tx, workspaceA, {
+        ...page,
+        connectionId: secondConnectionA,
+        statuses: ["succeeded", "continued"],
+      });
+      expect(both.total).toBe(3);
+      const none = await listWorkspaceSyncRuns(tx, workspaceA, {
+        ...page,
+        connectionId: secondConnectionA,
+        statuses: ["failed"],
+      });
+      expect(none).toEqual({ rows: [], total: 0 });
+    });
+  });
+
+  it("summarizeSyncRuns counts only runs started since the given time and counts a connection once in failingConnections", async () => {
+    await withWorkspace(db, { workspaceId: workspaceA }, async (tx) => {
+      const summary = await summarizeSyncRuns(tx, workspaceA, at(0));
+      expect(summary).toEqual({
+        runs: 7,
+        succeeded: 4,
+        failed: 2,
+        running: 1,
+        failingConnections: 1,
+      });
+      const later = await summarizeSyncRuns(tx, workspaceA, at(25));
+      expect(later).toEqual({
+        runs: 4,
+        succeeded: 3,
+        failed: 0,
+        running: 1,
+        failingConnections: 0,
+      });
+    });
+  });
+
+  it("does not list or count a run of a draft connection", async () => {
+    const ownerClient = postgres(testDb.adminUrl, { max: 1 });
+    let draftId: string;
+    try {
+      await ownerClient`
+        insert into connectors (id, version, manifest)
+        values ('custom-api', '1.0.0', '{"id":"custom-api"}')
+        on conflict (id) do nothing`;
+      const [draft] = await ownerClient`
+        insert into connections (workspace_id, connector_id, name, status)
+        values (${workspaceA}, 'custom-api', 'Builder draft', 'draft')
+        returning id`;
+      draftId = draft!.id as string;
+      await ownerClient`
+        insert into sync_runs
+          (workspace_id, connection_id, mode, requested_from, requested_to,
+           attempt, status, started_at)
+        values (${workspaceA}, ${draftId}, 'incremental', ${at(60)}, ${at(60)},
+           1, 'failed', ${at(60)})`;
+    } finally {
+      await ownerClient.end({ timeout: 5 });
+    }
+    await withWorkspace(db, { workspaceId: workspaceA }, async (tx) => {
+      const listed = await listWorkspaceSyncRuns(tx, workspaceA, page);
+      expect(listed.rows.some((r) => r.connectionId === draftId)).toBe(false);
+      expect(listed.total).toBe(7 + 1);
+      const byDraft = await listWorkspaceSyncRuns(tx, workspaceA, {
+        ...page,
+        connectionId: draftId,
+      });
+      expect(byDraft).toEqual({ rows: [], total: 0 });
+      const summary = await summarizeSyncRuns(tx, workspaceA, at(55));
+      expect(summary.runs).toBe(0);
+      expect(summary.failed).toBe(0);
+    });
+  });
 });

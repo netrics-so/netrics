@@ -1045,3 +1045,76 @@ describe("OAuth records (ADR 0012)", () => {
     expect(w1Detail.body).toContain("w1-marker@example.com");
   });
 });
+
+describe("sync runs", () => {
+  it("a member of workspace A gets 404 for B's sync runs, and A's list never contains a run of B", async () => {
+    const w1Conn = await call(world.app, {
+      method: "POST",
+      url: `/v1/workspaces/${w1Id}/connections`,
+      cookie: cookies.a,
+      payload: {
+        connectorId: "demo",
+        name: "Runs W1",
+        config: { seed: 1, resources: 1 },
+      },
+    });
+    expect(w1Conn.statusCode, w1Conn.body).toBe(200);
+    const w1ConnId = (w1Conn.json() as { connection: { id: string } })
+      .connection.id;
+    const w2Conn = await call(world.app, {
+      method: "POST",
+      url: `/v1/workspaces/${w2Id}/connections`,
+      cookie: cookies.c,
+      payload: {
+        connectorId: "demo",
+        name: "Runs W2",
+        config: { seed: 1, resources: 1 },
+      },
+    });
+    expect(w2Conn.statusCode, w2Conn.body).toBe(200);
+    const w2ConnId = (w2Conn.json() as { connection: { id: string } })
+      .connection.id;
+    for (const [workspace, connection] of [
+      [w1Id, w1ConnId],
+      [w2Id, w2ConnId],
+    ] as const) {
+      await world.admin`
+        insert into sync_runs
+          (workspace_id, connection_id, mode, requested_from, requested_to,
+           attempt, status, started_at)
+        values (${workspace}, ${connection}, 'incremental', now(), now(),
+           1, 'failed', now())`;
+    }
+
+    expectError(
+      await call(world.app, {
+        method: "GET",
+        url: `/v1/workspaces/${w2Id}/sync-runs`,
+        cookie: cookies.a,
+      }),
+      404,
+      "workspace_not_found",
+    );
+
+    for (const query of ["", `?connectionId=${w2ConnId}`]) {
+      const listed = await call(world.app, {
+        method: "GET",
+        url: `/v1/workspaces/${w1Id}/sync-runs${query}`,
+        cookie: cookies.a,
+      });
+      expect(listed.statusCode).toBe(200);
+      expect(listed.body).not.toContain(w2ConnId);
+      expect(listed.body).not.toContain("Runs W2");
+      const parsed = listed.json() as {
+        runs: { connectionId: string }[];
+        total: number;
+      };
+      if (query === "") {
+        expect(parsed.runs.map((r) => r.connectionId)).toEqual([w1ConnId]);
+      } else {
+        expect(parsed.runs).toEqual([]);
+        expect(parsed.total).toBe(0);
+      }
+    }
+  });
+});

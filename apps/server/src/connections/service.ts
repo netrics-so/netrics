@@ -27,6 +27,7 @@ import type {
   UpdateConnectionRequest,
   StoredConnectionPreviewRequest,
   StoredConnectionPreviewResponse,
+  WorkspaceSyncRunsQuery,
 } from "@netrics/contracts";
 import {
   connectorDatasetRetention,
@@ -99,6 +100,8 @@ import {
   listStreamImages,
   listStreamRecords,
   listRecentSyncRuns,
+  listWorkspaceSyncRuns,
+  summarizeSyncRuns,
   releaseOAuthGrant,
   latestBackfillFailed,
   requestConnectionBackfill,
@@ -2853,6 +2856,53 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
       return rows.map((loaded) =>
         presentConnection(registry, loaded, actor.locale),
       );
+    },
+
+    /**
+     * The workspace's sync runs, newest first, paged, with a summary of the
+     * last 24 hours. A connection of another workspace matches nothing.
+     */
+    async listSyncRuns(actor: Actor, query: WorkspaceSyncRunsQuery) {
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const { listed, summary } = await inWorkspace(actor, async (tx) => ({
+        listed: await listWorkspaceSyncRuns(tx, actor.workspaceId, {
+          ...(query.connectionId ? { connectionId: query.connectionId } : {}),
+          ...(query.result
+            ? {
+                statuses:
+                  query.result === "succeeded"
+                    ? ["succeeded", "continued"]
+                    : [query.result],
+              }
+            : {}),
+          limit: query.pageSize,
+          offset: (query.page - 1) * query.pageSize,
+        }),
+        summary: await summarizeSyncRuns(tx, actor.workspaceId, since),
+      }));
+      return {
+        runs: listed.rows.map((row) => {
+          // The same resolution as the connection list and detail, so a
+          // custom API connection shows its definition's name.
+          const manifest = connectorFor(registry, {
+            row,
+            customApi: row.customApi,
+          })?.manifest;
+          return {
+            ...presentSyncRun(row),
+            connectionId: row.connectionId,
+            connectionName: row.connectionName,
+            connectorId: row.connectorId,
+            connectorName: manifest
+              ? localizedManifest(manifest, actor.locale ?? DEFAULT_LOCALE).name
+              : row.connectorId,
+          };
+        }),
+        total: listed.total,
+        page: query.page,
+        pageSize: query.pageSize,
+        summary: { since: since.toISOString(), ...summary },
+      };
     },
 
     /** The connection with its 20 most recent sync runs. */
