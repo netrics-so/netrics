@@ -578,7 +578,7 @@ test.describe("on a phone, by touch", () => {
     // Its action did not run: the log still says Save.
     await expect(log).toHaveText(saved);
     // A tap elsewhere closes it.
-    await page.getByRole("heading", { level: 1 }).tap();
+    await page.getByRole("heading", { level: 1, name: g.title }).tap();
     await expect(tip).toHaveCount(0);
 
     // The row's log updates: a tap on Edit writes into it.
