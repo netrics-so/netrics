@@ -136,7 +136,7 @@ export type PageHeaderProps = NativeAttributes & {
   /** The page's name: its one <h1>, and the pinned bar's title. */
   title: string;
   /** One line under the title (counts, state, role). */
-  meta?: ReactNode;
+  description?: ReactNode;
   /**
    * The page's main action, last at the right, and in the pinned bar. It
    * is rendered twice (header and bar): pass a stateless trigger (a
@@ -174,7 +174,7 @@ function scrollContainer(element: Element): Element | null {
 export function PageHeader({
   breadcrumb,
   title,
-  meta,
+  description,
   actions,
   moreLabel,
   primaryAction,
@@ -290,8 +290,8 @@ export function PageHeader({
           >
             {title}
           </h1>
-          {meta ? (
-            <div className="mt-1 break-words text-ink-muted">{meta}</div>
+          {description ? (
+            <div className="mt-1 break-words text-ink-muted">{description}</div>
           ) : null}
         </div>
         {actions || primaryAction ? (

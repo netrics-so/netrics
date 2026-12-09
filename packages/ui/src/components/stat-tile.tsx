@@ -7,7 +7,7 @@ export type StatTileProps = Omit<ComponentProps<"dl">, "children"> & {
   /** Already formatted for the locale. */
   value: string;
   /** Context for the value, such as the period. */
-  note?: string;
+  description?: string;
   /** A change against before, such as a StatusChip or "+12%". */
   trend?: ReactNode;
 };
@@ -16,7 +16,7 @@ export type StatTileProps = Omit<ComponentProps<"dl">, "children"> & {
 export function StatTile({
   label,
   value,
-  note,
+  description,
   trend,
   className,
   ...props
@@ -37,10 +37,10 @@ export function StatTile({
       >
         {value}
       </dd>
-      {note || trend ? (
+      {description || trend ? (
         <dd className="m-0 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
           {trend}
-          {note ? <span>{note}</span> : null}
+          {description ? <span>{description}</span> : null}
         </dd>
       ) : null}
     </dl>

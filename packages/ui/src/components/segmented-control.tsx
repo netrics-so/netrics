@@ -55,8 +55,8 @@ export type SegmentedControlProps = ValueProps &
     /** The visible label above the control; it names the radiogroup. */
     label: string;
     /** One line under the control saying what the choice is for. */
-    help?: string;
-    /** What is wrong; replaces the help line while set. */
+    description?: string;
+    /** What is wrong; replaces the description while set. */
     error?: string;
     disabled?: boolean;
     readOnly?: boolean;
@@ -71,7 +71,7 @@ export function SegmentedControl({
   defaultValue,
   onValueChange,
   label,
-  help,
+  description,
   error,
   disabled,
   readOnly,
@@ -83,7 +83,7 @@ export function SegmentedControl({
   const base = useId();
   const labelId = `${base}label`;
   const { describedBy, invalid, messages } = useFieldMessages(
-    { help, error },
+    { description, error },
     ownDescribedBy,
   );
   return (

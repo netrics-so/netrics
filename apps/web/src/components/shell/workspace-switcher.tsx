@@ -205,7 +205,7 @@ export function WorkspaceSwitcher({
         data-testid="workspace-switcher-popover"
         className="w-[min(18rem,var(--available-width))] gap-0 p-1.5"
       >
-        <PopoverGroup label={t("switcher.workspaces")}>
+        <PopoverGroup title={t("switcher.workspaces")}>
           {workspaces.map((workspace) => (
             <PopoverItem
               key={workspace.id}
@@ -227,7 +227,7 @@ export function WorkspaceSwitcher({
         </PopoverGroup>
         <PopoverSeparator />
         {projects.length > 0 ? (
-          <PopoverGroup label={t("switcher.projects")}>
+          <PopoverGroup title={t("switcher.projects")}>
             <PopoverItem
               current={project.activeId === null}
               pending={project.pending === ""}

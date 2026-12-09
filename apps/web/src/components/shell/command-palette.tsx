@@ -182,7 +182,7 @@ export function CommandPalette({
         {groups.map(({ group, commands: rows }) => {
           const more = hidden.get(group) ?? 0;
           return (
-            <CommandGroup key={group} heading={t(`groups.${group}`)}>
+            <CommandGroup key={group} title={t(`groups.${group}`)}>
               {rows.map((command) => (
                 <CommandItem
                   key={valueOf(command)}

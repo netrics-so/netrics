@@ -46,6 +46,13 @@ canvas do not use this package.
   (`NativeAttributes` in `src/lib/native.ts`). TypeScript cannot catch
   a dropped one in JSX, so each component family's unit test checks it
   (`native-attributes.test.tsx`).
+- One prop naming: `title` for a heading (a group's, a section's, a
+  dialog's), `label` for a control's accessible name, `description` for
+  the line under either (a Field's hint, a stat tile's note, a page's
+  subline, a flyout's context). Not `help`, `context`, `note`, `heading`,
+  `meta`, `subtitle`, `caption` or `hint`; `prop-naming.test.ts` fails on
+  them. A layer that opens from a button (Modal, Flyout, Drawer) takes
+  `open` and `onOpenChange`; the caller renders the button.
 - Motion uses `duration-fast|base|slow` and `ease-standard`, or
   `animate-rise-in`, `animate-pop-in` and `animate-bump`, which run on the
   same durations. With `prefers-reduced-motion` the durations are 0, so

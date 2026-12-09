@@ -102,7 +102,7 @@ describe("SegmentedControl", () => {
     );
   });
 
-  it("links help, or the error instead", () => {
+  it("links the description, or the error instead", () => {
     const html = renderToStaticMarkup(
       <SegmentedControl
         label="Sync interval"

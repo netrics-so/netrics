@@ -5,7 +5,7 @@ import { getT } from "@/lib/i18n/server";
 
 import { GallerySection } from "../section";
 
-/** StatTile with a note, with a trend, and bare, as a summary row. */
+/** StatTile with a description, with a trend, and bare, as a summary row. */
 export async function StatTilesSection() {
   const t = await getT("gallery.statTiles");
   return (
@@ -14,12 +14,12 @@ export async function StatTilesSection() {
         <StatTile
           label={t("sources")}
           value={t("sourcesValue")}
-          note={t("sourcesNote")}
+          description={t("sourcesNote")}
         />
         <StatTile
           label={t("revenue")}
           value={t("revenueValue")}
-          note={t("revenueNote")}
+          description={t("revenueNote")}
           trend={
             <span className="font-semibold text-ok">{t("revenueTrend")}</span>
           }

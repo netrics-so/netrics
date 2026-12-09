@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
-import { useRef, type ReactElement, type ReactNode } from "react";
+import { useRef, type ReactNode, type RefObject } from "react";
 
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
@@ -14,11 +14,18 @@ import { useLayer } from "#lib/layer-stack";
  * Dialog): the app's left menu on phones (spec "Responsive behaviour").
  * min(300 px, 85 % of the width), full height, on the app background.
  *
+ * Like Modal and Flyout it has no trigger: the caller renders its own
+ * button and passes open and onOpenChange, and returnFocusTo, the ref of
+ * that button.
+ *
  * Modal: focus moves in and is trapped, the page behind is inert and does
- * not scroll; Escape and a press on the backdrop close it, and so does
- * the caller when an entry is chosen. Focus returns to the trigger.
- * lib/layer-stack makes Escape close only the topmost layer, and
- * lib/contain-events keeps its keys from the page's shortcuts.
+ * not scroll. Escape and a press on the backdrop close it, and so does
+ * the caller when an entry is chosen. Focus returns to returnFocusTo
+ * (Safari and Firefox on macOS do not focus a button on click, so the
+ * element that had the focus is not enough), unless the app has put it
+ * somewhere else by then. lib/layer-stack makes Escape close only the
+ * topmost layer, and lib/contain-events keeps its keys from the page's
+ * shortcuts.
  *
  * Motion: slides in with the slow duration and the standard easing, the
  * backdrop fades; nothing moves with reduced motion.
@@ -29,8 +36,12 @@ export type DrawerProps = {
   onOpenChange: (open: boolean) => void;
   /** The accessible name of the panel. */
   label: string;
-  /** The button that opens it: one element that takes a ref and props. */
-  trigger: ReactElement<Record<string, unknown>>;
+  /**
+   * The button that opens it: where the focus goes back to on close.
+   * Required: Safari and Firefox on macOS do not focus a button on click,
+   * so without it the focus would be lost.
+   */
+  returnFocusTo: RefObject<HTMLElement | null>;
   children: ReactNode;
   className?: string;
 } & NativeAttributes;
@@ -39,13 +50,14 @@ export function Drawer({
   open,
   onOpenChange,
   label,
-  trigger,
+  returnFocusTo,
   children,
   className,
   ...native
 }: DrawerProps) {
   const ignores = useLayer(open);
   const popup = useRef<HTMLDivElement>(null);
+  const keepFocus = finalFocus(popup);
   return (
     <Dialog.Root
       open={open}
@@ -54,7 +66,6 @@ export function Drawer({
         onOpenChange(next);
       }}
     >
-      <Dialog.Trigger render={trigger} />
       <Dialog.Portal>
         <Dialog.Backdrop
           className={cn(
@@ -67,8 +78,17 @@ export function Drawer({
           {...native}
           data-slot="drawer"
           ref={popup}
+          // The panel takes the focus, not its first button. In WebKit the
+          // close button took it and showed its tooltip, and that tooltip
+          // used up the first Escape, so the drawer did not close.
+          initialFocus={popup}
           aria-label={label}
-          finalFocus={finalFocus(popup)}
+          finalFocus={() => {
+            const stays = keepFocus();
+            return stays && returnFocusTo.current
+              ? returnFocusTo.current
+              : stays;
+          }}
           {...containEvents}
           className={cn(
             "fixed inset-y-0 left-0 z-(--z-layer) flex w-[min(300px,85vw)] flex-col overflow-hidden",

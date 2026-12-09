@@ -125,21 +125,23 @@ describe("RadioGroup", () => {
     expect(radios[1]).toContain('aria-disabled="true"');
   });
 
-  it("links help, or the error instead, to the group", () => {
-    const help = renderToStaticMarkup(
+  it("links the description, or the error instead, to the group", () => {
+    const withDescription = renderToStaticMarkup(
       <RadioGroup
         label="Access"
         options={OPTIONS}
         value="all"
         onValueChange={noop}
-        help="Who may change it."
+        description="Who may change it."
       />,
     );
     const group = (html: string) =>
       html.match(/<[a-z]+[^>]*role="radiogroup"[^>]*>/)?.[0] ?? "";
-    const helpId = group(help).match(/aria-describedby="([^"]*)"/)?.[1];
-    expect(help).toMatch(
-      new RegExp(`id="${helpId}"[^>]*>Who may change it\\.<`),
+    const descriptionId = group(withDescription).match(
+      /aria-describedby="([^"]*)"/,
+    )?.[1];
+    expect(withDescription).toMatch(
+      new RegExp(`id="${descriptionId}"[^>]*>Who may change it\\.<`),
     );
     const error = renderToStaticMarkup(
       <RadioGroup
@@ -147,7 +149,7 @@ describe("RadioGroup", () => {
         options={OPTIONS}
         value="all"
         onValueChange={noop}
-        help="Who may change it."
+        description="Who may change it."
         error="Choose who can edit."
       />,
     );

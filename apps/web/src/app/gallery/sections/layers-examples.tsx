@@ -160,7 +160,7 @@ export function LayersExamples() {
         onDiscardRequest={() => setDiscarding(true)}
         closeLabel={t("close")}
         title={editing ? t("editTitle") : t("createTitle")}
-        context={editing ? t("editContext") : t("createContext")}
+        description={editing ? t("editContext") : t("createContext")}
         icon={editing ? "ST" : <Icon name="plus" size={18} />}
         footerStart={
           editing ? (

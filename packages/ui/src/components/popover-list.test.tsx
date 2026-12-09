@@ -70,7 +70,7 @@ describe("PopoverItem", () => {
 describe("PopoverGroup", () => {
   it("is a group named by its heading", () => {
     const html = renderToStaticMarkup(
-      <PopoverGroup label="Projects">
+      <PopoverGroup title="Projects">
         <PopoverItem>All</PopoverItem>
       </PopoverGroup>,
     );
@@ -88,7 +88,7 @@ describe("the rows in a popover", () => {
       <Popover>
         <PopoverTrigger data-testid="trigger">Open</PopoverTrigger>
         <PopoverContent aria-label="Workspaces">
-          <PopoverGroup label="Workspaces">
+          <PopoverGroup title="Workspaces">
             <PopoverItem current>Acme</PopoverItem>
             <PopoverItem>Beta</PopoverItem>
           </PopoverGroup>

@@ -31,13 +31,13 @@ import { SpinnerMark } from "./spinner";
 
 export type PopoverGroupProps = {
   /** A small uppercase heading that names the group. */
-  label?: string;
+  title?: string;
   children: ReactNode;
   className?: string;
 } & NativeAttributes;
 
 export function PopoverGroup({
-  label,
+  title,
   children,
   className,
   ...native
@@ -47,16 +47,16 @@ export function PopoverGroup({
     <div
       {...native}
       role="group"
-      aria-labelledby={label ? id : native["aria-labelledby"]}
+      aria-labelledby={title ? id : native["aria-labelledby"]}
       data-slot="popover-group"
       className={cn("flex min-w-0 flex-col gap-px", className)}
     >
-      {label ? (
+      {title ? (
         <p
           id={id}
           className="eyebrow mx-2.5 mt-1.5 mb-1 leading-4 break-words text-ink-muted"
         >
-          {label}
+          {title}
         </p>
       ) : null}
       {children}

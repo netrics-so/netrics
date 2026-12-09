@@ -24,8 +24,8 @@ export type FieldProps = {
   /** A quiet marker after the label, e.g. "optional". */
   optionalLabel?: string;
   /** One line under the control saying what the value is for. */
-  help?: string;
-  /** What is wrong and how to fix it; replaces the help text while set. */
+  description?: string;
+  /** What is wrong and how to fix it; replaces the description while set. */
   error?: string;
   /** The single control: Input, Textarea, Select or anything taking id. */
   children: ReactElement<ControlProps>;
@@ -34,18 +34,18 @@ export type FieldProps = {
 
 /**
  * A labelled form control (mockup .field): label, optional marker, the
- * control, and a help or error line under it. It wires the control:
+ * control, and a description or error line under it. It wires the control:
  *
  * - `id`: the child's own id if it has one, otherwise a generated one
  *   (useId, the same on server and client). The <label for> points at it,
  *   so clicking the label focuses the control and names it.
- * - `aria-describedby`: the child's own ids first, then the help text, or
- *   the error while there is one. With both help and error, only the error
- *   is shown and linked (the mockup puts the error in the help line); the
+ * - `aria-describedby`: the child's own ids first, then the description, or
+ *   the error while there is one. With both description and error, only the error
+ *   is shown and linked (the mockup puts the error in the description); the
  *   error text should say how to fix the value.
  * - `aria-invalid="true"` while there is an error, else the child's own.
  *
- * The help and error lines come from useFieldMessages (field-message.tsx,
+ * The description and error lines come from useFieldMessages (field-message.tsx,
  * shared with RadioGroup and SegmentedControl): the error line is a polite
  * live region that is always in the accessibility tree, with an icon so
  * the error does not rely on colour. A disabled control dims its label.
@@ -59,7 +59,7 @@ export type FieldProps = {
 export function Field({
   label,
   optionalLabel,
-  help,
+  description,
   error,
   children,
   className,
@@ -72,7 +72,7 @@ export function Field({
 
   const id = child.props.id ?? `${base}control`;
   const { describedBy, invalid, messages } = useFieldMessages(
-    { help, error },
+    { description, error },
     child.props["aria-describedby"],
   );
   const disabled = Boolean(child.props.disabled);

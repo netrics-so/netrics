@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Drawer } from "@netrics/ui/components/drawer";
 import { Icon } from "@netrics/ui/components/icon";
@@ -32,6 +32,7 @@ export function MobileDrawer({
   children: (close: () => void) => ReactNode;
 }) {
   const t = useT("shell");
+  const menuButton = useRef<HTMLButtonElement>(null);
   // Open on the page it was opened on: another page (an entry chosen, back
   // or forward) closes it without waiting for an effect.
   const [openOn, setOpenOn] = useState<string | null>(null);
@@ -52,36 +53,40 @@ export function MobileDrawer({
   }, [open]);
 
   return (
-    <Drawer
-      open={open}
-      onOpenChange={setOpen}
-      label={label}
-      trigger={
-        <button
-          type="button"
-          data-testid="menu-button"
-          aria-label={t("openMenu")}
-          aria-expanded={open}
-          className={cn(ROUND_BUTTON, "phone:hidden")}
-        >
-          <Icon name="menu" size={20} />
-        </button>
-      }
-    >
-      <div className="flex shrink-0 items-center gap-2.5 pr-2 pb-2 pl-5">
-        <LogoMark />
-        <Wordmark className="flex-1">{t("brand")}</Wordmark>
-        <IconButton
-          icon="close"
-          label={t("closeMenu")}
-          variant="ghost"
-          className="size-11"
-          onClick={() => setOpen(false)}
-        />
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col px-3">
-        {children(() => setOpen(false))}
-      </div>
-    </Drawer>
+    <>
+      <button
+        type="button"
+        ref={menuButton}
+        data-testid="menu-button"
+        aria-label={t("openMenu")}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        className={cn(ROUND_BUTTON, "phone:hidden")}
+        onClick={() => setOpen(true)}
+      >
+        <Icon name="menu" size={20} />
+      </button>
+      <Drawer
+        open={open}
+        onOpenChange={setOpen}
+        label={label}
+        returnFocusTo={menuButton}
+      >
+        <div className="flex shrink-0 items-center gap-2.5 pr-2 pb-2 pl-5">
+          <LogoMark />
+          <Wordmark className="flex-1">{t("brand")}</Wordmark>
+          <IconButton
+            icon="close"
+            label={t("closeMenu")}
+            variant="ghost"
+            className="size-11"
+            onClick={() => setOpen(false)}
+          />
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col px-3">
+          {children(() => setOpen(false))}
+        </div>
+      </Drawer>
+    </>
   );
 }

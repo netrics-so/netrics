@@ -43,7 +43,7 @@ export function PageFrameDemo({ longTitle }: { longTitle: boolean }) {
           />
         }
         title={longTitle ? t("longTitle") : t("title")}
-        meta={t("meta")}
+        description={t("meta")}
         actions={
           <>
             <PageAction

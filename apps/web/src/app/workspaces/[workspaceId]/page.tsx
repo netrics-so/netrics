@@ -106,7 +106,7 @@ export default async function WorkspaceHomePage({
     <Page>
       <PageHeader
         title={workspaceResult.workspace.name}
-        meta={
+        description={
           <>
             {t("yourRole")} <span className="role-badge">{roles(role)}</span>
           </>

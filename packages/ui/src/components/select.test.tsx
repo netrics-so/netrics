@@ -54,14 +54,14 @@ describe("Select", () => {
         value="daily"
         onValueChange={noop}
         id="interval"
-        aria-describedby="interval-help"
+        aria-describedby="interval-description"
         aria-invalid
       />,
     );
     const trigger =
       html.match(/<button[^>]*data-slot="select-trigger"[^>]*>/)?.[0] ?? "";
     expect(trigger).toContain('id="interval"');
-    expect(trigger).toContain('aria-describedby="interval-help"');
+    expect(trigger).toContain('aria-describedby="interval-description"');
     expect(trigger).toContain('aria-invalid="true"');
   });
 
