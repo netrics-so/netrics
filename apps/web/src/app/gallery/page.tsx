@@ -23,18 +23,25 @@ import { StatusChipsSection } from "./sections/status-chips";
 import { TabsSection } from "./sections/tabs";
 import { TokensSection } from "./sections/tokens";
 import { TooltipSection } from "./sections/tooltip";
+import { WizardSection, type GalleryQuery } from "./sections/wizard";
 
 /**
  * The component gallery (ADR 0033, spec "Gallery"): every component of
  * @netrics/ui in every state, in the request's language and theme. No
  * session needed and linked from nowhere; ?theme and ?locale force the
- * look for the visual checks (lib/gallery-request).
+ * look for the visual checks (lib/gallery-request), ?wizardStep picks
+ * the wizard example's step.
  *
  * A new section: a component in ./sections/ that renders a GallerySection
  * with its own name, listed here, and a snapshot of
  * `gallery-<name>` in e2e/visual/gallery.visual.spec.ts.
  */
-export default async function GalleryPage() {
+export default async function GalleryPage({
+  searchParams,
+}: {
+  searchParams: Promise<GalleryQuery>;
+}) {
+  const query = await searchParams;
   const t = await getT("gallery");
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 pt-8 pb-40 phone:px-8 phone:pt-12">
@@ -96,6 +103,9 @@ export default async function GalleryPage() {
         </div>
         <div className="narrow:col-span-2">
           <NotificationsSection />
+        </div>
+        <div className="narrow:col-span-2">
+          <WizardSection query={query} />
         </div>
       </div>
     </main>

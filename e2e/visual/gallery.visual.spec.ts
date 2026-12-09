@@ -30,6 +30,7 @@ const SECTIONS = [
   "icons",
   "form",
   "command",
+  "wizard",
 ] as const;
 
 /**
@@ -109,7 +110,8 @@ forEachVariant({}, (v) => {
     // CSS locators and count or attribute waits throughout: in the
     // container's Firefox, role queries and visibility checks crashed the
     // page (expectLayerOpen).
-    await expect(page.locator("h1")).toHaveText(text.title);
+    // The gallery's own <h1> (the wizard example has one of its own).
+    await expect(page.locator("main > header > h1")).toHaveText(text.title);
 
     // Client-side state the snapshots depend on: the sample avatar picture
     // has loaded, and each tab list's edge fade matches its scroll state
