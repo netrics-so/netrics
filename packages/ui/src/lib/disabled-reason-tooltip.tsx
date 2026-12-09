@@ -2,11 +2,14 @@
 
 import {
   cloneElement,
+  useEffect,
   useState,
   type KeyboardEvent,
   type ReactElement,
   type SyntheticEvent,
 } from "react";
+
+import { createPortal } from "react-dom";
 
 import { Tooltip } from "#components/tooltip";
 
@@ -18,8 +21,10 @@ import { Tooltip } from "#components/tooltip";
  *
  * - a tooltip on hover and keyboard focus, as any tooltip;
  * - on touch, where there is neither: a tap (or Enter, or Space) opens
- *   the same tooltip, and announces the reason in a polite live region.
- *   A tap elsewhere, Escape, blur or moving away closes it;
+ *   the same tooltip, and announces the reason in a polite live region,
+ *   again on every activation. The region is portalled to the body, so a
+ *   menu's roles and focus handling never see it. A tap elsewhere,
+ *   Escape, blur or moving away closes the tooltip;
  * - its accessible description: a hidden element with the reason, which
  *   the control's aria-describedby names (the tooltip exists only while
  *   it shows).
@@ -37,12 +42,6 @@ export type DisabledReasonProps = {
   side?: "top" | "left";
   /** The tooltip's content; the reason by default. */
   content?: ReactElement | string;
-  /**
-   * Announce the reason in a live region when it is opened by a tap or a
-   * key. Off inside a menu, whose children are its items only; there the
-   * focused item's description says it.
-   */
-  live?: boolean;
   /** The control: one element that takes a ref and props. */
   children: ReactElement<Record<string, unknown>>;
 };
@@ -52,16 +51,21 @@ export function DisabledReason({
   id,
   side = "top",
   content,
-  live = true,
   children,
 }: DisabledReasonProps) {
   const [open, setOpen] = useState(false);
-  const [announced, setAnnounced] = useState(false);
+  // How often it was activated: each activation inserts a new node into
+  // the live region, so it is announced again. 0: nothing to announce.
+  const [announced, setAnnounced] = useState(0);
+  // The live region is portalled to the body, which exists on the client
+  // only.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const show = (event: SyntheticEvent) => {
     event.preventDefault();
     event.stopPropagation();
     setOpen(true);
-    setAnnounced(true);
+    setAnnounced((count) => count + 1);
   };
   const stop = (event: SyntheticEvent) => event.stopPropagation();
   const control = cloneElement(children, {
@@ -75,6 +79,10 @@ export function DisabledReason({
     onKeyUp: (event: KeyboardEvent) => {
       if (event.key === " ") event.preventDefault();
     },
+    onBlur: () => {
+      setOpen(false);
+      setAnnounced(0);
+    },
   });
   return (
     <>
@@ -84,7 +92,7 @@ export function DisabledReason({
         open={open}
         onOpenChange={(next) => {
           setOpen(next);
-          if (!next) setAnnounced(false);
+          if (!next) setAnnounced(0);
         }}
         closeOnClick={false}
       >
@@ -93,15 +101,19 @@ export function DisabledReason({
       <span id={id} hidden>
         {reason}
       </span>
-      {live ? (
-        <span
-          data-slot="disabled-reason-live"
-          aria-live="polite"
-          className="sr-only"
-        >
-          {announced ? reason : ""}
-        </span>
-      ) : null}
+      {mounted
+        ? createPortal(
+            <span
+              data-slot="disabled-reason-live"
+              data-for={id}
+              aria-live="polite"
+              className="sr-only"
+            >
+              {announced ? <span key={announced}>{reason}</span> : null}
+            </span>,
+            document.body,
+          )
+        : null}
     </>
   );
 }

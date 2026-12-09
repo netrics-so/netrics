@@ -111,6 +111,44 @@ async function open(
 }
 
 describe("WorkspaceSwitcher", () => {
+  it("a cut context line shows in the one tooltip, never as a native title", async () => {
+    // jsdom has no layout: the context line reports itself cut.
+    const scroll = vi
+      .spyOn(HTMLElement.prototype, "scrollWidth", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return this.dataset.testid === "workspace-switcher-context" ? 400 : 0;
+      });
+    const client = vi
+      .spyOn(HTMLElement.prototype, "clientWidth", "get")
+      .mockReturnValue(120);
+    try {
+      ({ unmount } = await mountI18n(
+        <WorkspaceSwitcher {...props} activeProjectId="p1" />,
+      ));
+      await settle();
+      const lines = ["workspace-switcher-name", "workspace-switcher-context"];
+      for (const id of lines) {
+        const line = document.querySelector(`[data-testid="${id}"]`)!;
+        await act(async () => {
+          line.dispatchEvent(new MouseEvent("pointerover", { bubbles: true }));
+        });
+        expect(line.hasAttribute("title"), id).toBe(false);
+      }
+      await act(async () => {
+        trigger().focus();
+        trigger().dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      });
+      await settle();
+      const tip = document.querySelector(
+        '[data-testid="workspace-switcher-tooltip"]',
+      );
+      expect(tip?.textContent).toBe("Acme StudioMarketing");
+    } finally {
+      scroll.mockRestore();
+      client.mockRestore();
+    }
+  });
+
   it("shows the workspace, its initial and the active project", () => {
     const html = renderI18n(
       <WorkspaceSwitcher {...props} activeProjectId="p1" />,

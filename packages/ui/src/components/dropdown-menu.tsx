@@ -165,8 +165,10 @@ export type DropdownMenuItemProps = Omit<
    */
   render?: ReactElement;
   /**
-   * Why it is disabled, with disabled: the item stays focusable, the
-   * reason shows as a tooltip on hover and focus and describes it.
+   * Why it is disabled, with disabled: the item stays focusable and the
+   * menu open; the reason shows as a tooltip on hover, focus and when the
+   * item is activated (tap, click, Enter, Space), is announced then, and
+   * describes it.
    */
   disabledReason?: string;
   className?: string;
@@ -229,7 +231,7 @@ export function DropdownMenuItem({
     // reason: aria-disabled, the menu stays open, DisabledReason
     // neutralises the item and shows the reason on the left.
     return (
-      <DisabledReason reason={reason} id={reasonId} side="left" live={false}>
+      <DisabledReason reason={reason} id={reasonId} side="left">
         <Menu.Item
           {...(withoutHandlers(props) as Menu.Item.Props)}
           {...shared}

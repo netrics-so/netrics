@@ -47,6 +47,8 @@ export const galleryEn = {
       disabledReason: "Disabled, with a reason",
       ownersOnly: "Only workspace owners can delete sources",
       adminsOnly: "Ask an admin for access to the settings",
+      lastAction: "Last action: {action}",
+      noAction: "No action yet",
     },
     iconButtons: {
       heading: "Icon buttons",
@@ -354,6 +356,8 @@ export const galleryEn = {
       rowMenuLabel: "Actions for Stripe EU",
       rowLink: "Open the page frame",
       rowMoveReason: "Only workspace owners can move sources",
+      lastAction: "Last action: {action}",
+      noAction: "No action yet",
     },
     notifications: {
       heading: "Notifications",

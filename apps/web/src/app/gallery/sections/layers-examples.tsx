@@ -59,6 +59,8 @@ export function LayersExamples() {
   const [discarding, setDiscarding] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [long, setLong] = useState(false);
+  // What the row's items ran (visually hidden): the disabled one, never.
+  const [last, setLast] = useState<string | null>(null);
   const keepEditing = useRef<HTMLButtonElement>(null);
   const cancelDelete = useRef<HTMLButtonElement>(null);
   const cancelLong = useRef<HTMLButtonElement>(null);
@@ -198,6 +200,7 @@ export function LayersExamples() {
               icon="copy"
               disabled
               disabledReason={t("rowMoveReason")}
+              onClick={() => setLast(t("move"))}
             >
               {t("move")}
             </DropdownMenuItem>
@@ -211,6 +214,9 @@ export function LayersExamples() {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        <p className="sr-only" data-testid="gallery-layers-log">
+          {last ? t("lastAction", { action: last }) : t("noAction")}
+        </p>
       </div>
 
       <GuardedFlyout

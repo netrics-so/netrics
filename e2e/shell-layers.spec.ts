@@ -462,7 +462,9 @@ test.describe("layers in the gallery", () => {
     // Activating it does nothing: no layer, the focus stays.
     await page.keyboard.press("Enter");
     await page.keyboard.press(" ");
-    await expect(page.locator('[data-slot="modal"]')).toHaveCount(0);
+    await expect(page.getByTestId("gallery-disabled-reason-log")).toHaveText(
+      g.buttons.noAction,
+    );
     await expect(button).toBeFocused();
 
     // A menu item: reached with the arrow keys, its reason shows.
@@ -481,6 +483,7 @@ test.describe("layers in the gallery", () => {
     await page.keyboard.press("Enter");
     await expect(menu).toBeVisible();
     await expect(tip).toHaveText(t.rowMoveReason);
+    await expect(page.getByTestId("gallery-layers-log")).toHaveText(t.noAction);
     // Escape closes the topmost first: the reason, then the menu.
     await page.keyboard.press("Escape");
     await expect(tip).toHaveCount(0);
@@ -542,7 +545,10 @@ test.describe("on a phone, by touch", () => {
     // a person can tap it all the same.
     await button.tap({ force: true });
     await expect(tip).toHaveText(g.buttons.ownersOnly);
-    await expect(page.locator('[data-slot="modal"]')).toHaveCount(0);
+    // Its action did not run.
+    await expect(page.getByTestId("gallery-disabled-reason-log")).toHaveText(
+      g.buttons.noAction,
+    );
     // A tap elsewhere closes it.
     await page.getByRole("heading", { level: 1 }).tap();
     await expect(tip).toHaveCount(0);
@@ -558,6 +564,7 @@ test.describe("on a phone, by touch", () => {
       .tap({ force: true });
     await expect(tip).toHaveText(t.rowMoveReason);
     await expect(menu).toBeVisible();
+    await expect(page.getByTestId("gallery-layers-log")).toHaveText(t.noAction);
   });
 });
 

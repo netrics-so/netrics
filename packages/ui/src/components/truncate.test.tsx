@@ -78,4 +78,21 @@ describe("Truncate", () => {
     expect(html).toMatch(/^<div/);
     expect(html).toMatch(/class="[^"]*\bfont-semibold\b/);
   });
+
+  it("passes its element to a caller's ref, and runs a returned cleanup once", async () => {
+    const calls: (string | null)[] = [];
+    const ref = (element: HTMLElement | null) => {
+      calls.push(element ? element.textContent : null);
+      return () => {
+        calls.push("cleanup");
+      };
+    };
+    const { rerender, unmount } = await mount(
+      <Truncate ref={ref}>Revenue</Truncate>,
+    );
+    // A re-render with the same ref does not detach and attach again.
+    await rerender(<Truncate ref={ref}>Revenue</Truncate>);
+    await unmount();
+    expect(calls).toEqual(["Revenue", "cleanup"]);
+  });
 });

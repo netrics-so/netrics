@@ -45,6 +45,8 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       disabledReason: "Deaktiviert, mit Grund",
       ownersOnly: "Nur Workspace-Inhaber können Quellen löschen",
       adminsOnly: "Bitte einen Admin um Zugriff auf die Einstellungen",
+      lastAction: "Letzte Aktion: {action}",
+      noAction: "Noch keine Aktion",
     },
     iconButtons: {
       heading: "Symbolschaltflächen",
@@ -363,6 +365,8 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       rowMenuLabel: "Aktionen für Stripe EU",
       rowLink: "Seitenrahmen öffnen",
       rowMoveReason: "Nur Workspace-Inhaber können Quellen verschieben",
+      lastAction: "Letzte Aktion: {action}",
+      noAction: "Noch keine Aktion",
     },
     notifications: {
       heading: "Benachrichtigungen",

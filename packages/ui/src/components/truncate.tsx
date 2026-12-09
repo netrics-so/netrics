@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type Ref } from "react";
+import { useCallback, useRef, useState, type Ref } from "react";
 
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
@@ -44,6 +44,23 @@ export function Truncate({
 }: TruncateProps) {
   const own = useRef<HTMLElement | null>(null);
   const [cut, setCut] = useState(false);
+  // Stable, and React 19 aware: a caller's ref callback may return its
+  // cleanup, which then runs instead of the callback with null.
+  const merged = useCallback(
+    (element: HTMLDivElement & HTMLSpanElement) => {
+      own.current = element;
+      const cleanup = typeof ref === "function" ? ref(element) : undefined;
+      if (ref && typeof ref !== "function") ref.current = element;
+      return () => {
+        own.current = null;
+        if (typeof ref === "function") {
+          if (typeof cleanup === "function") cleanup();
+          else ref(null);
+        } else if (ref) ref.current = null;
+      };
+    },
+    [ref],
+  );
   const measure = () => {
     const element = own.current;
     if (element) setCut(element.scrollWidth > element.clientWidth);
@@ -51,11 +68,7 @@ export function Truncate({
   return (
     <Element
       {...native}
-      ref={(element: HTMLDivElement & HTMLSpanElement) => {
-        own.current = element;
-        if (typeof ref === "function") return ref(element);
-        if (ref) ref.current = element;
-      }}
+      ref={merged}
       data-slot="truncate"
       title={withTitle && cut ? children : undefined}
       onPointerEnter={withTitle ? measure : undefined}

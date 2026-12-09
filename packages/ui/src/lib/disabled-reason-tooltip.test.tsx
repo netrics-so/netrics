@@ -157,8 +157,42 @@ describe("a control disabled with a reason, on touch", () => {
     await waitFor(() => tip()?.textContent === "Only owners can archive");
     expect(document.querySelector('[role="menu"]')).not.toBeNull();
     expect(onArchive).not.toHaveBeenCalled();
-    // Inside the menu the focused item's description says it: no live
-    // region among the menu's items.
-    expect(live()).toBeNull();
+    // Announced from a region outside the menu popup: the menu's roles
+    // and focus handling never see it.
+    await waitFor(() => live()?.textContent === "Only owners can archive");
+    expect(live()!.closest('[role="menu"]')).toBeNull();
+    expect(document.querySelector('[role="menu"]')!.contains(live())).toBe(
+      false,
+    );
+  });
+
+  it("announces again on every activation and closes on blur", async () => {
+    await mount(
+      <>
+        <Button disabled disabledReason="Ask an admin" data-testid="b">
+          Save
+        </Button>
+        <input aria-label="Elsewhere" data-testid="elsewhere" />
+      </>,
+    );
+    const button = document.querySelector<HTMLElement>('[data-testid="b"]')!;
+    await tap(button);
+    await waitFor(() => live()?.textContent === "Ask an admin");
+    const first = live()!.firstElementChild;
+    await tap(button);
+    await waitFor(() => live()!.firstElementChild !== first);
+    // A new node with the same text: screen readers announce it again.
+    expect(live()!.textContent).toBe("Ask an admin");
+
+    // Blur after an activation closes it.
+    await act(async () => {
+      button.focus();
+    });
+    await waitFor(() => tip() !== null);
+    await act(async () => {
+      document.querySelector<HTMLElement>('[data-testid="elsewhere"]')!.focus();
+    });
+    await waitFor(() => tip() === null);
+    expect(live()!.textContent).toBe("");
   });
 });

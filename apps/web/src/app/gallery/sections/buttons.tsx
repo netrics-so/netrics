@@ -1,9 +1,9 @@
 import { Button } from "@netrics/ui/components/button";
-import { IconButton } from "@netrics/ui/components/icon-button";
 import Link from "next/link";
 
 import { getT } from "@/lib/i18n/server";
 
+import { DisabledReasonStates } from "./buttons-examples";
 import {
   GalleryGroup,
   GalleryNarrow,
@@ -78,41 +78,7 @@ export async function ButtonsSection() {
         </div>
       </GalleryGroup>
       <GalleryGroup label={t("disabledReason")}>
-        <div
-          className="flex flex-wrap items-start gap-x-4 gap-y-3"
-          data-testid="gallery-disabled-reason"
-        >
-          <GalleryState caption={s("disabledReason")}>
-            <Button
-              variant="danger"
-              icon="trash"
-              disabled
-              disabledReason={t("ownersOnly")}
-              data-testid="gallery-disabled-reason-button"
-            >
-              {t("danger")}
-            </Button>
-          </GalleryState>
-          <GalleryState caption={s("disabledReason")}>
-            <IconButton
-              icon="trash"
-              label={t("danger")}
-              disabled
-              disabledReason={t("ownersOnly")}
-            />
-          </GalleryState>
-          <GalleryState caption={s("disabledReason")}>
-            <Button
-              asChild
-              variant="secondary"
-              icon="settings"
-              disabled
-              disabledReason={t("adminsOnly")}
-            >
-              <Link href="/gallery">{t("restricted")}</Link>
-            </Button>
-          </GalleryState>
-        </div>
+        <DisabledReasonStates />
       </GalleryGroup>
       <GalleryGroup label={t("link")}>
         <GalleryRow>

@@ -105,7 +105,9 @@ export function WorkspaceSwitcher({
 
   // The tooltip only when it adds something: the name is cut, or hidden.
   const nameRef = useRef<HTMLElement>(null);
+  const contextRef = useRef<HTMLElement>(null);
   const cut = useIsCut(nameRef, name);
+  const contextCut = useIsCut(contextRef, context);
 
   const notify = useNotify();
   // Whether the popover is open now, for an answer that arrives later;
@@ -140,7 +142,21 @@ export function WorkspaceSwitcher({
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
-      <Tooltip content={name} side="right" disabled={!minimized && !cut}>
+      {/* The one place a cut or hidden name or context line shows whole:
+          both lines, no native title on either. */}
+      <Tooltip
+        content={
+          <span
+            data-testid="workspace-switcher-tooltip"
+            className="flex flex-col"
+          >
+            <span>{name}</span>
+            <span className="font-normal">{context}</span>
+          </span>
+        }
+        side="right"
+        disabled={!minimized && !cut && !contextCut}
+      >
         <PopoverTrigger
           data-testid="workspace-switcher"
           className={cn(
@@ -169,8 +185,7 @@ export function WorkspaceSwitcher({
               data-testid="workspace-switcher-initial"
             />
             <span className="flex min-w-0 flex-1 flex-col leading-tight">
-              {/* A cut or hidden name shows in the Tooltip above, so no
-                  native title on top of it; a cut context line has one. */}
+              {/* Cut or hidden, both lines show in the Tooltip above. */}
               <Truncate
                 ref={nameRef}
                 withTitle={false}
@@ -183,6 +198,9 @@ export function WorkspaceSwitcher({
                 {name}
               </Truncate>
               <Truncate
+                ref={contextRef}
+                withTitle={false}
+                data-testid="workspace-switcher-context"
                 className={cn(
                   "text-xs text-ink-muted transition-opacity duration-fast ease-standard",
                   minimized && "opacity-0",
