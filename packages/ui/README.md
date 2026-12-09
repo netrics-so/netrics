@@ -339,3 +339,19 @@ Every dirty editor, a Flyout with unsaved changes included, registers a
 leave guard (`useLeaveGuard`, `apps/web/src/lib/leave-guard.ts`), so a
 navigation from the palette, the menu or a link asks before it drops the
 changes. The app's `GuardedFlyout` registers one for its `dirty` flyout.
+
+## Page states
+
+- `PageState` stands in for a page that cannot show its content:
+  `kind` `error` (what failed; `action` is "Try again"), `no-access`
+  (the `description` says who can grant it; `action` is the way back)
+  or `not-found` (`action` is the way back). `secondaryAction` is a
+  quieter second way on; `detail` a reference such as an error digest,
+  small, monospace and selectable. It fills its container (a flex
+  item, or a box of definite height) and centres its icon, the page's
+  one `<h1>` (`title`; `headingLevel` lower only where the page around
+  it already has one), description and actions; on phones the buttons
+  are 44 px high. `error` is an alert (`role="alert"`), read out once
+  when it replaces a page; the others are quiet. `data-kind` names the
+  kind on the root. Next.js `error.tsx` and `not-found.tsx` render it;
+  loading is not a kind (a loading page shows its own skeleton).

@@ -45,6 +45,7 @@ import { Switch } from "./switch";
 import { Tooltip } from "./tooltip";
 import { Stepper } from "./stepper";
 import { WizardFrame } from "./wizard-frame";
+import { PageState } from "./page-state";
 
 /*
  * README "Rules": every component passes `data-*`, `aria-*` and `id` to
@@ -542,5 +543,23 @@ describe("the wizard passes native attributes on", () => {
     const wizard = byTestId("wizard", "wizard-frame");
     expect(wizard.getAttribute("aria-busy")).toBe("true");
     expect(wizard.id).toBe("wizard");
+  });
+});
+
+describe("the page states pass native attributes on", () => {
+  it("PageState: to its root", async () => {
+    await mount(
+      <PageState
+        kind="not-found"
+        title="Not found"
+        data-testid="state"
+        aria-describedby="why"
+        id="state"
+      />,
+    );
+    const state = byTestId("state", "page-state");
+    expect(state.getAttribute("aria-describedby")).toBe("why");
+    expect(state.getAttribute("data-kind")).toBe("not-found");
+    expect(state.id).toBe("state");
   });
 });
