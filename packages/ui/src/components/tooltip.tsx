@@ -26,7 +26,8 @@ export type TooltipProps = {
   disabled?: boolean;
   /** Controlled: shown while true (hover and focus still ask through onOpenChange). */
   open?: boolean;
-  onOpenChange?: (open: boolean) => void;
+  /** `reason`: Base UI's, such as "trigger-hover" or "escape-key". */
+  onOpenChange?: (open: boolean, reason: string) => void;
   /** Whether a press on the trigger closes it (default true). */
   closeOnClick?: boolean;
 } & NativeAttributes;
@@ -50,7 +51,11 @@ export function Tooltip({
     <TooltipPrimitive.Root
       disabled={disabled}
       open={open}
-      onOpenChange={onOpenChange ? (next) => onOpenChange(next) : undefined}
+      onOpenChange={
+        onOpenChange
+          ? (next, details) => onOpenChange(next, details.reason)
+          : undefined
+      }
     >
       <TooltipPrimitive.Trigger
         delay={300}

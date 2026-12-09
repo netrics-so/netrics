@@ -11,7 +11,7 @@ import {
 } from "#components/dropdown-menu";
 import { IconButton } from "#components/icon-button";
 
-import { cleanup, click, mount, press, waitFor } from "../test/dom";
+import { cleanup, click, mount, press, settle, waitFor } from "../test/dom";
 
 import { describedBy, withoutHandlers } from "./disabled-reason";
 
@@ -194,5 +194,63 @@ describe("a control disabled with a reason, on touch", () => {
     });
     await waitFor(() => tip() === null);
     expect(live()!.textContent).toBe("");
+  });
+
+  it("a tap keeps the reason open through the mouse events touch emulates", async () => {
+    await mount(
+      <Button disabled disabledReason="Ask an admin" data-testid="b">
+        Save
+      </Button>,
+    );
+    const button = document.querySelector<HTMLElement>('[data-testid="b"]')!;
+    await act(async () => {
+      button.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          cancelable: true,
+          pointerType: "touch",
+        }),
+      );
+      button.click();
+    });
+    await waitFor(() => tip() !== null);
+    // Chromium follows a tap with a compatibility mouseleave on the
+    // control (seen in CI's Linux Chromium): not a hover that ends.
+    await act(async () => {
+      button.dispatchEvent(
+        new MouseEvent("mouseleave", { relatedTarget: document.body }),
+      );
+    });
+    await settle(50);
+    expect(tip()?.textContent).toBe("Ask an admin");
+  });
+
+  it("opened by a mouse click, it still closes when the mouse moves away", async () => {
+    await mount(
+      <Button disabled disabledReason="Ask an admin" data-testid="b">
+        Save
+      </Button>,
+    );
+    const button = document.querySelector<HTMLElement>('[data-testid="b"]')!;
+    await act(async () => {
+      button.dispatchEvent(
+        new PointerEvent("pointerenter", { pointerType: "mouse" }),
+      );
+      button.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          cancelable: true,
+          pointerType: "mouse",
+        }),
+      );
+      button.click();
+    });
+    await waitFor(() => tip() !== null);
+    await act(async () => {
+      button.dispatchEvent(
+        new MouseEvent("mouseleave", { relatedTarget: document.body }),
+      );
+    });
+    await waitFor(() => tip() === null);
   });
 });

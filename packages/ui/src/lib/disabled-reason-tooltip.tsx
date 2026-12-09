@@ -3,8 +3,10 @@
 import {
   cloneElement,
   useEffect,
+  useRef,
   useState,
   type KeyboardEvent,
+  type PointerEvent,
   type ReactElement,
   type SyntheticEvent,
 } from "react";
@@ -61,28 +63,42 @@ export function DisabledReason({
   // only.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  // The pointer of the last press, and whether a touch opened the reason:
+  // Chromium follows a tap with compatibility mouse events, a mouseleave
+  // among them, which Base UI reads as a hover ending. That closes only a
+  // reason a hover or a mouse opened.
+  const pointer = useRef<string | null>(null);
+  const byTouch = useRef(false);
   const show = (event: SyntheticEvent) => {
     event.preventDefault();
     event.stopPropagation();
+    byTouch.current = pointer.current === "touch";
     setOpen(true);
     setAnnounced((count) => count + 1);
   };
   const stop = (event: SyntheticEvent) => event.stopPropagation();
+  const close = () => {
+    byTouch.current = false;
+    setOpen(false);
+    setAnnounced(0);
+  };
   const control = cloneElement(children, {
     onClick: show,
-    onPointerDown: stop,
+    onPointerDown: (event: PointerEvent) => {
+      pointer.current = event.pointerType;
+      stop(event);
+    },
     onMouseDown: stop,
     onKeyDown: (event: KeyboardEvent) => {
-      if (event.key === "Enter" || event.key === " ") show(event);
+      if (event.key !== "Enter" && event.key !== " ") return;
+      pointer.current = null;
+      show(event);
     },
     // A native button clicks on Space's keyup.
     onKeyUp: (event: KeyboardEvent) => {
       if (event.key === " ") event.preventDefault();
     },
-    onBlur: () => {
-      setOpen(false);
-      setAnnounced(0);
-    },
+    onBlur: close,
   });
   return (
     <>
@@ -90,9 +106,10 @@ export function DisabledReason({
         content={content ?? reason}
         side={side}
         open={open}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (!next) setAnnounced(0);
+        onOpenChange={(next, reason) => {
+          if (next) return setOpen(true);
+          if (reason === "trigger-hover" && byTouch.current) return;
+          close();
         }}
         closeOnClick={false}
       >
