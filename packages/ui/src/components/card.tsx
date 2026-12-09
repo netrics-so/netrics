@@ -1,0 +1,408 @@
+"use client";
+
+import { Radio as RadioPrimitive } from "@base-ui/react/radio";
+import { RadioGroup as RadioGroupPrimitive } from "@base-ui/react/radio-group";
+import { cloneElement, useId, type ReactElement, type ReactNode } from "react";
+
+import { cn } from "#lib/cn";
+import type { NativeAttributes } from "#lib/native";
+
+import { mergeChildProps } from "./button";
+import { Icon } from "./icon";
+
+/*
+ * Cards: a bordered surface on the page's white (spec "Visual language":
+ * hairline borders, no shadow, 16 px radius). Three forms share one look:
+ *
+ * - Card: a panel with an optional head (title, description, actions) and
+ *   footer, such as a settings panel or the danger zone.
+ * - CardLink: the whole card is one link (the connector grid of "Add
+ *   source"); hover lifts the border, pressing scales it a hair.
+ * - CardOptionGroup / CardOption: a radiogroup of cards in a form, the
+ *   chosen one outlined in the accent with a filled circle.
+ *
+ * The border is an inset ring, so the selected state can thicken it
+ * without moving the content (Card draws its ring on a layer above the
+ * content, so the footer's band cannot cover it).
+ */
+
+/** The card surface every form shares. */
+const SURFACE = "min-w-0 rounded-card bg-surface ring-1 ring-line ring-inset";
+
+/** The icon tile of a link or option card (as EmptyState's, 40 px). */
+function IconTile({ children }: { children: ReactNode }) {
+  return (
+    <span
+      data-slot="card-icon"
+      className="grid size-10 shrink-0 place-items-center rounded-control bg-subtle text-ink ring-1 ring-line-soft ring-inset"
+    >
+      {children}
+    </span>
+  );
+}
+
+export type CardTone = "default" | "danger";
+
+export type CardProps = {
+  /** A heading that also names the card (a <section>). */
+  title?: string;
+  /** One or two lines under the title. */
+  description?: string;
+  /** Controls for the whole card, at the right of its head. */
+  actions?: ReactNode;
+  /** A row of buttons under the body, on a quieter band. */
+  footer?: ReactNode;
+  children?: ReactNode;
+  /** "danger": the danger zone (destructive actions of a settings page). */
+  tone?: CardTone;
+  /** "div" keeps a titled card out of the region list (a card in a card). */
+  as?: "section" | "div";
+  /** Layout only (grid placement, width), never the look. */
+  className?: string;
+} & NativeAttributes;
+
+/**
+ * A panel: bordered surface with an optional head and footer. With a
+ * title it is a region named by it (an h3: cards sit under a page's or a
+ * Section's heading).
+ */
+export function Card({
+  title,
+  description,
+  actions,
+  footer,
+  children,
+  tone = "default",
+  as,
+  className,
+  ...native
+}: CardProps) {
+  const headingId = useId();
+  const region = (as ?? (title ? "section" : "div")) === "section" && !!title;
+  const danger = tone === "danger";
+  const head =
+    title || description || actions ? (
+      <div
+        data-slot="card-head"
+        className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3"
+      >
+        {title || description ? (
+          <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
+            {title ? (
+              <h3
+                id={headingId}
+                className={cn(
+                  "m-0 text-[15px] leading-6 font-semibold tracking-[-0.005em] break-words hyphens-auto",
+                  danger ? "text-bad" : "text-ink",
+                )}
+              >
+                {title}
+              </h3>
+            ) : null}
+            {description ? (
+              <p className="m-0 max-w-prose text-[13px] leading-5 break-words hyphens-auto text-ink-muted">
+                {description}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+        {actions ? (
+          <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
+            {actions}
+          </div>
+        ) : null}
+      </div>
+    ) : null;
+  const body = (
+    <>
+      <div className="flex min-w-0 flex-col gap-4 p-5">
+        {head}
+        {children}
+      </div>
+      {footer ? (
+        <div
+          data-slot="card-footer"
+          className={cn(
+            "flex flex-wrap items-center justify-end gap-2 rounded-b-card border-t bg-subtle px-5 py-3",
+            danger
+              ? "border-[color-mix(in_srgb,var(--bad)_28%,var(--line))]"
+              : "border-line-soft",
+          )}
+        >
+          {footer}
+        </div>
+      ) : null}
+    </>
+  );
+  const props = {
+    ...native,
+    "data-slot": "card",
+    "data-tone": tone,
+    // The border is drawn by a layer over the content: an inset ring on
+    // the card itself would sit under the footer's band and vanish there.
+    className: cn(
+      "relative flex min-w-0 flex-col rounded-card bg-surface",
+      "after:pointer-events-none after:absolute after:inset-0 after:rounded-card after:ring-1 after:ring-inset",
+      danger
+        ? "after:ring-[color-mix(in_srgb,var(--bad)_40%,var(--line))]"
+        : "after:ring-line",
+      className,
+    ),
+  };
+  return region ? (
+    <section {...props} aria-labelledby={headingId}>
+      {body}
+    </section>
+  ) : (
+    <div {...props}>{body}</div>
+  );
+}
+
+export type CardLinkProps = {
+  /**
+   * The link element, without children: `<Link href="…" />` or
+   * `<a href="…" />`. The card's content is rendered inside it.
+   */
+  render: ReactElement;
+  /** A glyph or logo, shown in a tile at the start. */
+  icon?: ReactNode;
+  title: string;
+  description?: string;
+  /** Content at the card's trailing edge, such as a StatusChip. */
+  trailing?: ReactNode;
+  /**
+   * Why the card cannot be followed. Set, the card is no link at all
+   * (nothing to click or tab to) and shows this text inside itself.
+   */
+  disabledReason?: string;
+  /** Layout only (grid placement), never the look. */
+  className?: string;
+} & NativeAttributes;
+
+/** A card that is one link as a whole, such as a connector to add. */
+export function CardLink({
+  render,
+  icon,
+  title,
+  description,
+  trailing,
+  disabledReason,
+  className,
+  "aria-describedby": ownDescribedBy,
+  ...native
+}: CardLinkProps) {
+  const base = useId();
+  const reasonId = `${base}reason`;
+  const disabled = !!disabledReason;
+  const content = (
+    <>
+      {icon ? <IconTile>{icon}</IconTile> : null}
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        {/* Title and trailing share a line and wrap as a pair, so the
+            description below keeps the card's full width on a phone. */}
+        <span className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-1">
+          <span
+            className={cn(
+              "min-w-0 text-sm leading-5 font-semibold break-words hyphens-auto",
+              disabled ? "text-ink-muted" : "text-ink",
+            )}
+          >
+            {title}
+          </span>
+          {trailing ? (
+            <span className="flex max-w-full min-w-0 items-center">
+              {trailing}
+            </span>
+          ) : null}
+        </span>
+        {description ? (
+          <span className="text-[13px] leading-[18px] break-words hyphens-auto text-ink-muted">
+            {description}
+          </span>
+        ) : null}
+        {disabled ? (
+          <span className="mt-1.5 flex items-start gap-1.5 text-[13px] leading-[18px] break-words hyphens-auto text-ink">
+            <Icon name="info" size={14} className="mt-0.5 text-ink-muted" />
+            <span id={reasonId} className="min-w-0">
+              {disabledReason}
+            </span>
+          </span>
+        ) : null}
+      </span>
+    </>
+  );
+  const classes = "flex h-full items-start gap-3.5 p-4 text-start no-underline";
+
+  if (disabled) {
+    return (
+      <div
+        {...native}
+        data-slot="card-link"
+        aria-disabled="true"
+        aria-describedby={[ownDescribedBy, reasonId].filter(Boolean).join(" ")}
+        className={cn(
+          SURFACE,
+          classes,
+          "cursor-not-allowed bg-subtle",
+          className,
+        )}
+      >
+        {content}
+      </div>
+    );
+  }
+
+  const element = render as ReactElement<Record<string, unknown>>;
+  const merged = mergeChildProps(
+    {
+      ...native,
+      "aria-describedby": ownDescribedBy,
+      "data-slot": "card-link",
+    },
+    element.props,
+  );
+  merged.className = cn(
+    SURFACE,
+    classes,
+    "cursor-pointer outline-none",
+    "transition-[box-shadow,background-color,scale] duration-fast ease-standard",
+    "hover:bg-subtle hover:ring-line-strong",
+    "motion-safe:active:scale-[0.99]",
+    "focus-visible:focus-ring",
+    className,
+    element.props.className as string | undefined,
+  );
+  return cloneElement(element, merged, content);
+}
+
+const COLUMNS = {
+  1: "grid-cols-1",
+  2: "grid-cols-1 phone:grid-cols-2",
+  3: "grid-cols-1 phone:grid-cols-2 narrow:grid-cols-3",
+} as const;
+
+export type CardOptionGroupProps = {
+  /** The visible label above the cards; it names the radiogroup. */
+  label: string;
+  /** The chosen value; null while nothing is chosen. */
+  value: string | null;
+  onValueChange: (value: string) => void;
+  /** CardOptions. */
+  children: ReactNode;
+  /** Columns from the phone breakpoint up (3: from narrow); one on phones. */
+  columns?: 1 | 2 | 3;
+  /** Layout only, never the look. */
+  className?: string;
+} & NativeAttributes;
+
+/**
+ * A choice among a few options that each need a title, a line and maybe
+ * an icon: a radiogroup of cards. Base UI gives the keyboard: Tab enters
+ * at the chosen card, the arrow keys move and choose, skipping disabled
+ * ones.
+ */
+export function CardOptionGroup({
+  label,
+  value,
+  onValueChange,
+  children,
+  columns = 2,
+  className,
+  ...native
+}: CardOptionGroupProps) {
+  const base = useId();
+  const labelId = `${base}label`;
+  return (
+    <div
+      data-slot="card-option-field"
+      className={cn("flex min-w-0 flex-col gap-1.5", className)}
+    >
+      <div
+        id={labelId}
+        className="text-[13px] leading-5 font-[560] break-words hyphens-auto text-ink"
+      >
+        {label}
+      </div>
+      <RadioGroupPrimitive
+        aria-labelledby={labelId}
+        {...native}
+        value={value}
+        onValueChange={(next) => onValueChange(next as string)}
+        data-slot="card-option-group"
+        className={cn("grid gap-3", COLUMNS[columns])}
+      >
+        {children}
+      </RadioGroupPrimitive>
+    </div>
+  );
+}
+
+export type CardOptionProps = {
+  value: string;
+  /** A glyph or logo, shown in a tile at the start. */
+  icon?: ReactNode;
+  title: string;
+  description?: string;
+  disabled?: boolean;
+};
+
+/** One card of a CardOptionGroup: a radio named by its title. */
+export function CardOption({
+  value,
+  icon,
+  title,
+  description,
+  disabled,
+}: CardOptionProps) {
+  const base = useId();
+  const titleId = `${base}title`;
+  const descriptionId = description ? `${base}description` : undefined;
+  return (
+    <RadioPrimitive.Root
+      value={value}
+      disabled={disabled}
+      aria-labelledby={titleId}
+      aria-describedby={descriptionId}
+      render={<div />}
+      data-slot="card-option"
+      className={cn(
+        SURFACE,
+        "group flex cursor-pointer items-start gap-3.5 p-4 text-start select-none",
+        "transition-[box-shadow,background-color,scale] duration-fast ease-standard",
+        "hover:bg-subtle hover:ring-line-strong motion-safe:active:scale-[0.99]",
+        "data-checked:bg-surface data-checked:ring-[1.5px] data-checked:ring-accent data-checked:hover:bg-surface",
+        "data-disabled:cursor-not-allowed data-disabled:opacity-45 data-disabled:hover:bg-surface data-disabled:hover:ring-line data-disabled:active:scale-100",
+        "outline-none focus-visible:focus-ring",
+      )}
+    >
+      {icon ? <IconTile>{icon}</IconTile> : null}
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span
+          id={titleId}
+          className="text-sm leading-5 font-semibold break-words hyphens-auto text-ink"
+        >
+          {title}
+        </span>
+        {description ? (
+          <span
+            id={descriptionId}
+            className="text-[13px] leading-[18px] break-words hyphens-auto text-ink-muted"
+          >
+            {description}
+          </span>
+        ) : null}
+      </span>
+      {/* The radio circle, as RadioGroup draws it; the card is the radio. */}
+      <span
+        aria-hidden="true"
+        className={cn(
+          "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-surface shadow-[inset_0_0_0_1.5px_var(--ink-faint)]",
+          "transition-[background-color,box-shadow] duration-fast ease-standard",
+          "group-data-checked:bg-accent group-data-checked:shadow-none",
+        )}
+      >
+        <span className="size-2 scale-0 rounded-full bg-on-accent transition-[scale] duration-fast ease-standard group-data-checked:scale-100" />
+      </span>
+    </RadioPrimitive.Root>
+  );
+}

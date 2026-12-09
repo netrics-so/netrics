@@ -5,6 +5,7 @@ import { getT } from "@/lib/i18n/server";
 import { AvatarsSection } from "./sections/avatars";
 import { BannersSection } from "./sections/banners";
 import { ButtonsSection } from "./sections/buttons";
+import { CardsSection } from "./sections/cards";
 import { CommandSection } from "./sections/command";
 import { DrawerSection } from "./sections/drawer";
 import { EmptyStateSection } from "./sections/empty-state";
@@ -68,6 +69,9 @@ export default async function GalleryPage() {
         <TabsSection />
         <div className="narrow:col-span-2">
           <StatTilesSection />
+        </div>
+        <div className="narrow:col-span-2">
+          <CardsSection />
         </div>
         <EmptyStateSection />
         <div className="flex flex-col gap-4">
