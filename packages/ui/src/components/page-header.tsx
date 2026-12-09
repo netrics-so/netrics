@@ -1,12 +1,14 @@
 "use client";
 
 import {
+  cloneElement,
   createContext,
   useContext,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
+  type ReactElement,
   type ReactNode,
 } from "react";
 
@@ -19,6 +21,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./dropdown-menu";
 import type { IconName } from "./icon";
@@ -26,9 +29,11 @@ import { IconButton } from "./icon-button";
 
 /*
  * The head of a page (spec "Page frame", mockup ".crumbs", ".head", "h1",
- * ".meta", ".actions"): breadcrumb, the page's one <h1>, a meta line, and
- * the actions at the right, the primary one last. On phones the other
- * actions fold into an overflow menu; the primary one stays.
+ * ".meta", ".actions"): breadcrumb, the page's one <h1> (with an icon
+ * before it and a status after it on a detail page), a meta line, and
+ * the actions at the right, the primary one last. menuActions live in an
+ * overflow menu at every size. On phones the other actions fold into
+ * that menu too, before the menu actions; the primary one stays.
  *
  * When the title scrolls out of the scroll container, a compact bar with
  * the title and the primary action pins to the container's top (spec
@@ -65,39 +70,97 @@ export type PageActionProps = {
   icon?: IconName;
   onClick?: () => void;
   disabled?: boolean;
+  /**
+   * Why it is disabled, with disabled: it stays focusable and the reason
+   * shows as a tooltip and describes it, in the row and in the menu.
+   */
+  disabledReason?: string;
+  /**
+   * A link action: the link element, such as `<Link href="/sync" />`
+   * (its children are the action's). A link-styled button in the row, a
+   * link item in the overflow menu.
+   */
+  render?: ReactElement;
 } & NativeAttributes;
 
 /**
- * A secondary action of a page, for PageHeader's `actions`: a secondary
- * button in the header, an item of the overflow menu on phones.
+ * A secondary action of a page, for PageHeader's `actions` and
+ * `menuActions`: a secondary button in the header, an item of the
+ * overflow menu.
  */
 export function PageAction({
   children,
   icon,
   onClick,
   disabled,
+  disabledReason,
+  render,
   ...native
 }: PageActionProps) {
   const placement = useContext(PlacementContext);
-  return placement === "menu" ? (
-    <DropdownMenuItem
-      {...native}
-      icon={icon}
-      onClick={onClick}
-      disabled={disabled}
-    >
-      {children}
-    </DropdownMenuItem>
-  ) : (
-    <Button
-      {...native}
-      variant="secondary"
-      icon={icon}
-      onClick={onClick}
-      disabled={disabled}
-    >
-      {children}
+  if (placement === "menu")
+    return (
+      <DropdownMenuItem
+        {...native}
+        icon={icon}
+        onClick={onClick}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        render={render}
+      >
+        {children}
+      </DropdownMenuItem>
+    );
+  const shared = {
+    ...native,
+    variant: "secondary" as const,
+    icon,
+    onClick,
+    disabled,
+    disabledReason,
+  };
+  return render ? (
+    <Button {...shared} asChild>
+      {cloneElement(render, undefined, children)}
     </Button>
+  ) : (
+    <Button {...shared}>{children}</Button>
+  );
+}
+
+/** An overflow menu of PageActions, behind a "more" icon button. */
+function MoreMenu({
+  label,
+  shownFrom,
+  children,
+}: {
+  label: string;
+  /** wide: from the phone breakpoint up; phone: below it. */
+  shownFrom: "wide" | "phone";
+  children: ReactNode;
+}) {
+  return (
+    <div
+      data-more={shownFrom}
+      className={shownFrom === "wide" ? "max-phone:hidden" : "phone:hidden"}
+    >
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <IconButton
+              icon="more"
+              label={label}
+              data-testid={shownFrom === "phone" ? "page-more" : undefined}
+            />
+          }
+        />
+        <DropdownMenuContent>
+          <PlacementContext.Provider value="menu">
+            {children}
+          </PlacementContext.Provider>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   );
 }
 
@@ -133,8 +196,12 @@ export function Breadcrumb({ label, items, ...native }: BreadcrumbProps) {
 export type PageHeaderProps = NativeAttributes & {
   /** Above the title: a Breadcrumb. */
   breadcrumb?: ReactNode;
+  /** Before the title: what the page is about (a provider's mark). */
+  icon?: ReactNode;
   /** The page's name: its one <h1>, and the pinned bar's title. */
   title: string;
+  /** After the title: its state, a StatusChip. */
+  status?: ReactNode;
   /** One line under the title (counts, state, role). */
   description?: ReactNode;
   /**
@@ -145,15 +212,25 @@ export type PageHeaderProps = NativeAttributes & {
    */
   primaryAction?: ReactNode;
 } & (
-    | { actions?: undefined; moreLabel?: undefined }
+    | { actions?: undefined; menuActions?: undefined; moreLabel?: undefined }
     | {
         /**
-         * The other actions. Only PageAction elements become items of the
-         * phone's overflow menu; anything else would be rendered inside the
-         * menu as it is, so pass PageActions only.
+         * The other actions, as buttons; on phones items of the overflow
+         * menu. PageActions only: anything else would be rendered inside
+         * the menu as it is.
          */
         actions: ReactNode;
-        /** The name of the phone's overflow menu button ("More actions"). */
+        /**
+         * Actions that live in the overflow menu at every size (rarely
+         * used, or many): PageActions only.
+         */
+        menuActions?: ReactNode;
+        /** The name of the overflow menu button ("More actions"). */
+        moreLabel: string;
+      }
+    | {
+        actions?: ReactNode;
+        menuActions: ReactNode;
         moreLabel: string;
       }
   );
@@ -173,9 +250,12 @@ function scrollContainer(element: Element): Element | null {
 
 export function PageHeader({
   breadcrumb,
+  icon,
   title,
+  status,
   description,
   actions,
+  menuActions,
   moreLabel,
   primaryAction,
   ...native
@@ -284,45 +364,51 @@ export function PageHeader({
       >
         <div className="flex max-w-full min-w-0 flex-col">
           {breadcrumb ? <div className="mb-1.5">{breadcrumb}</div> : null}
-          <h1
-            ref={titleRef}
-            className="m-0 text-[28px] leading-[1.2] font-semibold tracking-[-0.025em] text-balance break-words hyphens-auto text-ink max-phone:text-2xl"
-          >
-            {title}
-          </h1>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+            {icon ? (
+              <div data-slot="page-header-icon" className="flex shrink-0">
+                {icon}
+              </div>
+            ) : null}
+            <h1
+              ref={titleRef}
+              className="m-0 max-w-full min-w-0 text-[28px] leading-[1.2] font-semibold tracking-[-0.025em] text-balance break-words hyphens-auto text-ink max-phone:text-2xl"
+            >
+              {title}
+            </h1>
+            {status ? (
+              <div data-slot="page-header-status" className="flex shrink-0">
+                {status}
+              </div>
+            ) : null}
+          </div>
           {description ? (
             <div className="mt-1 break-words text-ink-muted">{description}</div>
           ) : null}
         </div>
-        {actions || primaryAction ? (
+        {actions || menuActions || primaryAction ? (
           <div
             data-slot="page-actions"
             className="flex max-w-full min-w-0 flex-wrap items-center gap-2"
           >
             {actions ? (
-              <>
-                <div className="flex min-w-0 flex-wrap items-center gap-2 max-phone:hidden">
-                  {actions}
-                </div>
-                <div className="phone:hidden">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={
-                        <IconButton
-                          icon="more"
-                          label={moreLabel ?? ""}
-                          data-testid="page-more"
-                        />
-                      }
-                    />
-                    <DropdownMenuContent>
-                      <PlacementContext.Provider value="menu">
-                        {actions}
-                      </PlacementContext.Provider>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </>
+              <div className="flex min-w-0 flex-wrap items-center gap-2 max-phone:hidden">
+                {actions}
+              </div>
+            ) : null}
+            {menuActions ? (
+              <MoreMenu label={moreLabel ?? ""} shownFrom="wide">
+                {menuActions}
+              </MoreMenu>
+            ) : null}
+            {/* Phones: one menu, the actions first. Only one of the two
+                menus is ever shown (and in the accessibility tree). */}
+            {actions || menuActions ? (
+              <MoreMenu label={moreLabel ?? ""} shownFrom="phone">
+                {actions}
+                {actions && menuActions ? <DropdownMenuSeparator /> : null}
+                {menuActions}
+              </MoreMenu>
             ) : null}
             {primaryAction ? (
               <div

@@ -3,7 +3,7 @@ import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { cleanup, click, mount } from "../test/dom";
+import { cleanup, click, expectDisabledWithReason, mount } from "../test/dom";
 
 import { Page } from "./page";
 import { Breadcrumb, PageAction, PageHeader } from "./page-header";
@@ -255,5 +255,133 @@ describe("PageHeader in the browser", () => {
     await mount(<Example />);
     expect(bar().hasAttribute("data-pinned")).toBe(false);
     expect(document.querySelectorAll("h1")).toHaveLength(1);
+  });
+});
+
+function Detail({ onArchive = () => {} }: { onArchive?: () => void }) {
+  return (
+    <Page>
+      <PageHeader
+        icon={<span data-testid="mark">ST</span>}
+        title="Stripe production"
+        status={<span data-testid="status">Healthy</span>}
+        description="Revenue · last sync 2 min ago"
+        actions={
+          <PageAction icon="refresh" data-testid="sync">
+            Sync now
+          </PageAction>
+        }
+        menuActions={
+          <>
+            <PageAction
+              icon="external-link"
+              render={<a href="/docs/stripe" />}
+              data-testid="guide"
+            >
+              Open the guide
+            </PageAction>
+            <PageAction
+              icon="folder"
+              onClick={onArchive}
+              disabled
+              disabledReason="Only owners can archive"
+            >
+              Archive
+            </PageAction>
+          </>
+        }
+        moreLabel="More actions"
+        primaryAction={<button type="button">Edit</button>}
+      />
+    </Page>
+  );
+}
+
+/** The overflow menu buttons; `scope` "wide" or "phone" by their wrapper. */
+const moreButtons = () => [
+  ...document.querySelectorAll<HTMLElement>('[aria-label="More actions"]'),
+];
+const shownFrom = (element: Element) =>
+  element.closest("[data-more]")?.getAttribute("data-more");
+
+describe("PageHeader with an icon, a status and menu actions", () => {
+  it("puts the icon before the title and the status after it, one h1", () => {
+    const html = renderToStaticMarkup(<Detail />);
+    expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+    const icon = html.indexOf('data-testid="mark"');
+    const title = html.indexOf("<h1");
+    const status = html.indexOf('data-testid="status"');
+    expect(icon).toBeGreaterThan(-1);
+    expect(icon).toBeLessThan(title);
+    expect(status).toBeGreaterThan(title);
+    expect(html).toMatch(/<h1[^>]*>Stripe production<\/h1>/);
+  });
+
+  it("renders a more button at desktop width that holds only the menu actions", async () => {
+    await mount(<Detail />);
+    const wide = moreButtons().find((b) => shownFrom(b) === "wide")!;
+    expect(wide).toBeDefined();
+    // Shown from the phone breakpoint up, hidden below it.
+    expect(wide.closest("[data-more]")!.className).toContain(
+      "max-phone:hidden",
+    );
+    await click(wide);
+    const items = [
+      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    ];
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Open the guide",
+      "Archive",
+    ]);
+    // The link action is a link in the menu.
+    expect(items[0]!.tagName).toBe("A");
+    expect(items[0]!.getAttribute("href")).toBe("/docs/stripe");
+    expect(document.querySelectorAll("h1")).toHaveLength(1);
+  });
+
+  it("on phones, the actions join the menu actions in one menu", async () => {
+    await mount(<Detail />);
+    const phone = moreButtons().find((b) => shownFrom(b) === "phone")!;
+    expect(phone.closest("[data-more]")!.className).toContain("phone:hidden");
+    await click(phone);
+    expect(
+      [...document.querySelectorAll('[role="menuitem"]')].map(
+        (item) => item.textContent,
+      ),
+    ).toEqual(["Sync now", "Open the guide", "Archive"]);
+  });
+
+  it("keeps a disabled menu action with its reason and does not run it", async () => {
+    const onArchive = vi.fn();
+    await mount(<Detail onArchive={onArchive} />);
+    await click(moreButtons().find((b) => shownFrom(b) === "wide")!);
+    const archive = [
+      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    ].find((item) => item.textContent === "Archive")!;
+    await expectDisabledWithReason(archive, "Only owners can archive");
+    await click(archive);
+    expect(onArchive).not.toHaveBeenCalled();
+  });
+
+  it("renders a link action as a link in the row", () => {
+    const html = renderToStaticMarkup(
+      <PageHeader
+        title="Sources"
+        actions={
+          <PageAction icon="external-link" render={<a href="/docs" />}>
+            Open the guide
+          </PageAction>
+        }
+        moreLabel="More actions"
+      />,
+    );
+    expect(html).toMatch(
+      /<a [^>]*href="\/docs"[^>]*data-variant="secondary"|<a [^>]*data-variant="secondary"[^>]*href="\/docs"/,
+    );
+  });
+
+  it("without menu actions keeps one overflow button, for phones only", () => {
+    const html = renderToStaticMarkup(<Example />);
+    expect(html.match(/aria-label="More actions"/g)).toHaveLength(1);
   });
 });

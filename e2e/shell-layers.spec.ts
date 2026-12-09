@@ -382,6 +382,108 @@ test.describe("layers in the gallery", () => {
     await opened(flyout(page));
   });
 
+  test("row menu → modal → cancel returns focus to the row's more button", async ({
+    page,
+  }, testInfo) => {
+    const t = text(testInfo.project.name as Locale);
+    await openGallery(page, testInfo.project.name as Locale);
+    const more = page.getByTestId("gallery-layers-row-menu");
+    // Pointer clicks throughout: in Safari and Firefox on macOS a click
+    // does not focus the button, so nothing but the menu knows the way back.
+    await more.click();
+    const menu = page.getByRole("menu");
+    await opened(menu);
+    await menu.getByRole("menuitem", { name: t.delete, exact: true }).click();
+    const question = page.getByRole("alertdialog", { name: t.deleteTitle });
+    await opened(question);
+    await expect(menu).toHaveCount(0);
+    await question.getByRole("button", { name: t.cancel, exact: true }).click();
+    await expect(question).toHaveCount(0);
+    await expect(more).toBeFocused();
+
+    // By keyboard as well: Enter on the item, Escape in the modal.
+    await page.keyboard.press("Enter");
+    await opened(menu);
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await opened(question);
+    await page.keyboard.press("Escape");
+    await expect(question).toHaveCount(0);
+    await expect(more).toBeFocused();
+  });
+
+  test("row menu → flyout → close returns focus to the more button", async ({
+    page,
+  }, testInfo) => {
+    const t = text(testInfo.project.name as Locale);
+    await openGallery(page, testInfo.project.name as Locale);
+    const more = page.getByTestId("gallery-layers-row-menu");
+    await more.click();
+    const menu = page.getByRole("menu");
+    await opened(menu);
+    await menu.getByRole("menuitem", { name: t.edit, exact: true }).click();
+    const sheet = flyout(page);
+    await opened(sheet);
+    await expect.poll(() => focusIn(sheet)).toBe(true);
+    await sheet.getByRole("button", { name: t.close, exact: true }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(more).toBeFocused();
+
+    // Escape closes it the same way.
+    await more.click();
+    await opened(menu);
+    await menu.getByRole("menuitem", { name: t.edit, exact: true }).click();
+    await opened(sheet);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await expect(more).toBeFocused();
+  });
+
+  test("a control with a disabled reason shows it on keyboard focus", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    const g = (locale === "de" ? galleryDe : galleryEn)
+      .gallery as typeof galleryEn.gallery;
+    await openGallery(page, locale);
+    const tip = page.locator('[data-slot="tooltip-content"]');
+
+    // A button: Shift+Tab onto it from the icon button after it.
+    const group = page.getByTestId("gallery-disabled-reason");
+    const button = page.getByTestId("gallery-disabled-reason-button");
+    await group.locator('[data-slot="icon-button"]').focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+    await expect(button).not.toHaveAttribute("disabled");
+    await expect(button).toHaveAccessibleDescription(g.buttons.ownersOnly);
+    await expect(tip).toHaveText(g.buttons.ownersOnly);
+    // Activating it does nothing: no layer, the focus stays.
+    await page.keyboard.press("Enter");
+    await page.keyboard.press(" ");
+    await expect(page.locator('[data-slot="modal"]')).toHaveCount(0);
+    await expect(button).toBeFocused();
+
+    // A menu item: reached with the arrow keys, its reason shows.
+    const more = page.getByTestId("gallery-layers-row-menu");
+    await more.focus();
+    await page.keyboard.press("Enter");
+    const menu = page.getByRole("menu");
+    await opened(menu);
+    const move = menu.getByRole("menuitem", { name: t.move, exact: true });
+    await expect(move).toHaveAttribute("aria-disabled", "true");
+    while (!(await move.evaluate((el) => el === document.activeElement)))
+      await page.keyboard.press("ArrowDown");
+    await expect(move).toHaveAccessibleDescription(t.rowMoveReason);
+    await expect(tip).toHaveText(t.rowMoveReason);
+    await page.keyboard.press("Enter");
+    await expect(menu).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(more).toBeFocused();
+  });
+
   test("layers open and close without motion when motion is reduced", async ({
     page,
   }, testInfo) => {

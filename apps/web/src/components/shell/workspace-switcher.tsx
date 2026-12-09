@@ -15,6 +15,7 @@ import {
   PopoverSeparator,
 } from "@netrics/ui/components/popover-list";
 import { Tooltip } from "@netrics/ui/components/tooltip";
+import { Truncate } from "@netrics/ui/components/truncate";
 import { cn } from "@netrics/ui/lib/cn";
 
 import { workspacePath } from "@/lib/app-nav";
@@ -168,24 +169,25 @@ export function WorkspaceSwitcher({
               data-testid="workspace-switcher-initial"
             />
             <span className="flex min-w-0 flex-1 flex-col leading-tight">
-              <strong
+              {/* Cut names keep their whole text in the title. */}
+              <Truncate
                 ref={nameRef}
                 data-testid="workspace-switcher-name"
                 className={cn(
-                  "truncate font-semibold transition-opacity duration-fast ease-standard",
+                  "font-semibold transition-opacity duration-fast ease-standard",
                   minimized && "opacity-0",
                 )}
               >
                 {name}
-              </strong>
-              <small
+              </Truncate>
+              <Truncate
                 className={cn(
-                  "truncate text-xs text-ink-muted transition-opacity duration-fast ease-standard",
+                  "text-xs text-ink-muted transition-opacity duration-fast ease-standard",
                   minimized && "opacity-0",
                 )}
               >
                 {context}
-              </small>
+              </Truncate>
             </span>
             <Icon
               name="chevrons-up-down"

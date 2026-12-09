@@ -299,6 +299,88 @@ test("on a phone the secondary actions are in the overflow menu and run", async 
   await expectNoHorizontalOverflow(page);
 });
 
+test("menu actions are in the overflow menu at 1280 px", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const container = await openDemo(page, locale, "&header=detail");
+  const header = container.locator('[data-slot="page-header"]');
+
+  // A detail page's head: icon, the one h1, its status after it.
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(header.locator('[data-slot="page-header-icon"]')).toBeVisible();
+  await expect(header.locator('[data-slot="page-header-status"]')).toHaveText(
+    t.healthy,
+  );
+  // The actions are buttons in the row; the menu actions are not.
+  for (const id of ["page-frame-sync", "page-frame-export"])
+    await expect(header.getByTestId(id)).toBeVisible();
+  await expect(header.getByRole("link", { name: t.openGallery })).toHaveCount(
+    0,
+  );
+  const more = header.getByRole("button", { name: t.moreActions });
+  await expect(more).toHaveCount(1);
+  await expect(more).toBeVisible();
+
+  await more.click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    t.openGallery,
+    t.remove,
+  ]);
+  // The disabled one says why and does not run.
+  const remove = menu.getByRole("menuitem", { name: t.remove });
+  await expect(remove).toHaveAttribute("aria-disabled", "true");
+  await expect(remove).toHaveAccessibleDescription(t.removeReason);
+  await remove.hover();
+  await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText(
+    t.removeReason,
+  );
+  await remove.click({ force: true });
+  await expect(page.getByTestId("page-frame-log")).toHaveText(t.noAction);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(more).toBeFocused();
+
+  // On a phone the actions join them, first, in the one menu.
+  await page.setViewportSize({ width: 375, height: 812 });
+  const phoneMore = header.getByRole("button", { name: t.moreActions });
+  await expect(phoneMore).toHaveCount(1);
+  await phoneMore.click();
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    t.syncAll,
+    t.export,
+    t.history,
+    t.openGallery,
+    t.remove,
+  ]);
+  await expectNoHorizontalOverflow(page);
+});
+
+test("an overflow link item navigates", async ({ page }, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const container = await openDemo(page, locale, "&header=detail");
+  await container
+    .locator('[data-slot="page-header"]')
+    .getByRole("button", { name: t.moreActions })
+    .click();
+  const link = page
+    .getByRole("menu")
+    .getByRole("menuitem", { name: t.openGallery });
+  await expect(link).toHaveAttribute("href", "/gallery");
+  // By keyboard: the arrow keys reach it, Enter follows it.
+  await page.keyboard.press("Home");
+  await expect(link).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/gallery(\?|$)/);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+});
+
 test("a 200-character title wraps in the header and is cut in the bar at 320 px", async ({
   page,
 }, testInfo) => {

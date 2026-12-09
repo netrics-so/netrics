@@ -6,7 +6,7 @@ import { useRef, type ReactNode, type RefObject } from "react";
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 import { containEvents } from "#lib/contain-events";
-import { finalFocus } from "#lib/final-focus";
+import { useFinalFocus } from "#lib/final-focus";
 import { useLayer } from "#lib/layer-stack";
 
 /*
@@ -57,7 +57,7 @@ export function Drawer({
 }: DrawerProps) {
   const ignores = useLayer(open);
   const popup = useRef<HTMLDivElement>(null);
-  const keepFocus = finalFocus(popup);
+  const finalFocus = useFinalFocus(popup, open, returnFocusTo);
   return (
     <Dialog.Root
       open={open}
@@ -83,12 +83,7 @@ export function Drawer({
           // used up the first Escape, so the drawer did not close.
           initialFocus={popup}
           aria-label={label}
-          finalFocus={() => {
-            const stays = keepFocus();
-            return stays && returnFocusTo.current
-              ? returnFocusTo.current
-              : stays;
-          }}
+          finalFocus={finalFocus}
           {...containEvents}
           className={cn(
             "fixed inset-y-0 left-0 z-(--z-layer) flex w-[min(300px,85vw)] flex-col overflow-hidden",

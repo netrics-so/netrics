@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { createRef, useState } from "react";
+import { createRef, useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { cleanup, click, mount, press, settle } from "../test/dom";
+import { cleanup, click, mount, press, settle, waitFor } from "../test/dom";
 
 import { Modal, type ModalProps } from "./modal";
 
@@ -201,5 +201,78 @@ describe("Modal", () => {
     await settle(20);
     await press("Escape");
     expect(closed).toEqual(["second", "first"]);
+  });
+});
+
+describe("Modal gives the focus back", () => {
+  function Harness({
+    explicit = true,
+    focusOnClose = false,
+  }: {
+    explicit?: boolean;
+    focusOnClose?: boolean;
+  }) {
+    const [open, setOpen] = useState(false);
+    const target = useRef<HTMLButtonElement>(null);
+    const elsewhere = useRef<HTMLInputElement>(null);
+    return (
+      <>
+        <button type="button" data-testid="target" ref={target}>
+          Row actions
+        </button>
+        <button
+          type="button"
+          data-testid="opener"
+          onClick={() => setOpen(true)}
+        >
+          Open
+        </button>
+        <input aria-label="Elsewhere" data-testid="elsewhere" ref={elsewhere} />
+        <Modal
+          {...props({
+            open,
+            onOpenChange: (next: boolean) => {
+              setOpen(next);
+              if (!next && focusOnClose) elsewhere.current?.focus();
+            },
+            returnFocusTo: explicit ? target : undefined,
+          })}
+        />
+      </>
+    );
+  }
+  const layer = () => document.querySelector('[data-slot="modal"]');
+  const byTestId = (id: string) =>
+    document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+
+  it("to returnFocusTo, opened by a click that did not focus anything (Safari, Firefox on macOS)", async () => {
+    await mount(<Harness />);
+    expect(document.activeElement).toBe(document.body);
+    await click(byTestId("opener"));
+    await waitFor(() => layer() !== null);
+    // The focus moved in, so the layer has something to give back.
+    await waitFor(() => !!layer()?.contains(document.activeElement));
+    await press("Escape");
+    await waitFor(() => layer() === null);
+    expect(document.activeElement).toBe(byTestId("target"));
+  });
+
+  it("without returnFocusTo, to the element that had the focus", async () => {
+    await mount(<Harness explicit={false} />);
+    byTestId("opener").focus();
+    await click(byTestId("opener"));
+    await waitFor(() => layer() !== null);
+    await press("Escape");
+    await waitFor(() => layer() === null);
+    expect(document.activeElement).toBe(byTestId("opener"));
+  });
+
+  it("not when the app put the focus somewhere else as it closed", async () => {
+    await mount(<Harness focusOnClose />);
+    await click(byTestId("opener"));
+    await waitFor(() => layer() !== null);
+    await press("Escape");
+    await waitFor(() => layer() === null);
+    expect(document.activeElement).toBe(byTestId("elsewhere"));
   });
 });

@@ -3,7 +3,15 @@ import { useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { cleanup, click, mount, press, settle } from "../test/dom";
+import {
+  cleanup,
+  click,
+  expectDisabledWithReason,
+  mount,
+  press,
+  settle,
+  waitFor,
+} from "../test/dom";
 
 import {
   DropdownMenu,
@@ -13,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from "./dropdown-menu";
 import { Flyout } from "./flyout";
+import { Modal } from "./modal";
 
 afterEach(cleanup);
 
@@ -103,5 +112,122 @@ describe("DropdownMenu", () => {
     expect(onOpenChange).not.toHaveBeenCalled();
     await press("Escape", {}, trigger());
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("renders a link item as an <a> with the menu item role", async () => {
+    await mount(
+      <DropdownMenu>
+        <DropdownMenuTrigger data-testid="trigger">Actions</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem icon="external-link" render={<a href="/docs" />}>
+            Open the guide
+          </DropdownMenuItem>
+          <DropdownMenuItem icon="refresh">Sync now</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+    await click(trigger());
+    const link = item("Open the guide");
+    expect(link.tagName).toBe("A");
+    expect(link.getAttribute("href")).toBe("/docs");
+    expect(link.getAttribute("role")).toBe("menuitem");
+    expect(link.dataset.slot).toBe("dropdown-menu-item");
+  });
+
+  it("an item disabled with a reason is focusable, described, shows the reason and does nothing", async () => {
+    const onDelete = vi.fn();
+    await mount(
+      <DropdownMenu>
+        <DropdownMenuTrigger data-testid="trigger">Actions</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem icon="pencil">Edit</DropdownMenuItem>
+          <DropdownMenuItem
+            icon="trash"
+            tone="danger"
+            disabled
+            disabledReason="Only owners can delete"
+            onClick={onDelete}
+          >
+            Delete
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+    await click(trigger());
+    const remove = item("Delete");
+    await expectDisabledWithReason(remove, "Only owners can delete");
+    await click(remove);
+    await press("Enter", {}, remove);
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(menu()).not.toBeNull();
+  });
+
+  it("an item that opens a modal gives the focus back to the menu's trigger when it closes", async () => {
+    function RowWithConfirm() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <RowMenu onDelete={() => setOpen(true)} />
+          <Modal
+            open={open}
+            onOpenChange={setOpen}
+            title="Delete Stripe?"
+            footer={
+              <button type="button" onClick={() => setOpen(false)}>
+                Cancel
+              </button>
+            }
+          />
+        </>
+      );
+    }
+    await mount(<RowWithConfirm />);
+    // A click that does not focus the trigger (Safari, Firefox on macOS).
+    expect(document.activeElement).toBe(document.body);
+    await click(trigger());
+    await click(item("Delete"));
+    const modal = () => document.querySelector('[data-slot="modal"]');
+    await waitFor(() => modal() !== null);
+    await press("Escape", {}, modal());
+    await waitFor(() => modal() === null);
+    await waitFor(() => document.activeElement === trigger());
+  });
+
+  it("an item that opens a flyout gives the focus back to the menu's trigger when it closes", async () => {
+    function RowWithEditor() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <DropdownMenu>
+            <DropdownMenuTrigger data-testid="trigger">
+              Actions
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuItem icon="pencil" onClick={() => setOpen(true)}>
+                Edit
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Flyout
+            open={open}
+            onOpenChange={setOpen}
+            title="Edit Stripe"
+            closeLabel="Close"
+            footer={null}
+          >
+            <input aria-label="Name" />
+          </Flyout>
+        </>
+      );
+    }
+    await mount(<RowWithEditor />);
+    expect(document.activeElement).toBe(document.body);
+    await click(trigger());
+    await click(item("Edit"));
+    const flyout = () => document.querySelector('[data-slot="flyout"]');
+    await waitFor(() => flyout() !== null);
+    await press("Escape", {}, flyout());
+    await waitFor(() => flyout() === null);
+    await waitFor(() => document.activeElement === trigger());
   });
 });

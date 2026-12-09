@@ -1,4 +1,5 @@
 import { Button } from "@netrics/ui/components/button";
+import { IconButton } from "@netrics/ui/components/icon-button";
 import Link from "next/link";
 
 import { getT } from "@/lib/i18n/server";
@@ -14,6 +15,8 @@ import {
 /*
  * Button in every variant, size and state. data-force-focus draws the
  * focus ring without focus (gallery.css), so the snapshot shows it.
+ * Disabled with a reason: a button, an icon button and a link that stay
+ * focusable and show why on hover and keyboard focus.
  */
 export async function ButtonsSection() {
   const t = await getT("gallery.buttons");
@@ -70,6 +73,43 @@ export async function ButtonsSection() {
           <GalleryState caption={s("loading")}>
             <Button variant="secondary" size="small" loading>
               {t("save")}
+            </Button>
+          </GalleryState>
+        </div>
+      </GalleryGroup>
+      <GalleryGroup label={t("disabledReason")}>
+        <div
+          className="flex flex-wrap items-start gap-x-4 gap-y-3"
+          data-testid="gallery-disabled-reason"
+        >
+          <GalleryState caption={s("disabled")}>
+            <Button
+              variant="danger"
+              icon="trash"
+              disabled
+              disabledReason={t("ownersOnly")}
+              data-testid="gallery-disabled-reason-button"
+            >
+              {t("danger")}
+            </Button>
+          </GalleryState>
+          <GalleryState caption={s("disabled")}>
+            <IconButton
+              icon="trash"
+              label={t("danger")}
+              disabled
+              disabledReason={t("ownersOnly")}
+            />
+          </GalleryState>
+          <GalleryState caption={s("disabled")}>
+            <Button
+              asChild
+              variant="secondary"
+              icon="settings"
+              disabled
+              disabledReason={t("adminsOnly")}
+            >
+              <Link href="/gallery">{t("restricted")}</Link>
             </Button>
           </GalleryState>
         </div>

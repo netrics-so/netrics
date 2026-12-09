@@ -3,6 +3,7 @@ import {
   Children,
   cloneElement,
   isValidElement,
+  useId,
   type ComponentProps,
   type ReactElement,
   type ReactNode,
@@ -12,6 +13,7 @@ import { cn } from "#lib/cn";
 
 import { Icon, type IconName } from "./icon";
 import { SpinnerMark } from "./spinner";
+import { Tooltip } from "./tooltip";
 
 type ChildProps = Record<string, unknown> & {
   className?: string;
@@ -63,24 +65,26 @@ export type ButtonSize = "default" | "small";
  * buttons (<html data-accent-buttons>, the gallery's look switcher).
  * Hover darkens toward the surface with color-mix, so it works for every
  * token value; the press scale is motion and stays off under reduced
- * motion.
+ * motion. Disabled (the attribute) it takes no pointer events; disabled
+ * with a reason (aria-disabled) it keeps them, for the reason's tooltip,
+ * but neither hovers nor presses.
  */
 const BASE =
   "inline-flex max-w-full min-w-0 cursor-pointer items-center justify-center gap-2 rounded-full font-[560] whitespace-nowrap select-none " +
   "transition-[background-color,color,box-shadow,scale] duration-fast ease-standard " +
-  "outline-none focus-visible:focus-ring motion-safe:active:scale-[0.97] " +
-  "disabled:pointer-events-none not-aria-busy:disabled:opacity-45 aria-disabled:pointer-events-none not-aria-busy:aria-disabled:opacity-45";
+  "outline-none focus-visible:focus-ring motion-safe:not-aria-disabled:active:scale-[0.97] " +
+  "disabled:pointer-events-none not-aria-busy:disabled:opacity-45 aria-disabled:cursor-not-allowed not-aria-busy:aria-disabled:opacity-45";
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    "bg-ink text-on-ink hover:bg-[color-mix(in_srgb,var(--ink)_86%,var(--surface))] " +
+    "bg-ink text-on-ink not-aria-disabled:hover:bg-[color-mix(in_srgb,var(--ink)_86%,var(--surface))] " +
     "in-data-accent-buttons:bg-accent in-data-accent-buttons:text-on-accent " +
-    "in-data-accent-buttons:hover:bg-[color-mix(in_srgb,var(--accent)_86%,var(--surface))]",
+    "in-data-accent-buttons:not-aria-disabled:hover:bg-[color-mix(in_srgb,var(--accent)_86%,var(--surface))]",
   secondary:
-    "bg-surface text-ink ring-1 ring-line ring-inset hover:bg-background",
-  ghost: "bg-transparent text-ink hover:bg-fill",
+    "bg-surface text-ink ring-1 ring-line ring-inset not-aria-disabled:hover:bg-background",
+  ghost: "bg-transparent text-ink not-aria-disabled:hover:bg-fill",
   danger:
-    "bg-bad text-on-ink hover:bg-[color-mix(in_srgb,var(--bad)_86%,var(--ink))]",
+    "bg-bad text-on-ink not-aria-disabled:hover:bg-[color-mix(in_srgb,var(--bad)_86%,var(--ink))]",
 };
 
 const SIZES: Record<ButtonSize, string> = {
@@ -102,7 +106,49 @@ export type ButtonProps = ComponentProps<"button"> & {
    * aria-disabled, so no child type (next/link included) can navigate.
    */
   asChild?: boolean;
+  /**
+   * Why it is disabled, with disabled: the control stays focusable
+   * (aria-disabled instead of the disabled attribute), activating it does
+   * nothing, and the reason shows as a tooltip on hover and keyboard
+   * focus and describes it (aria-describedby). Without disabled, ignored.
+   */
+  disabledReason?: string;
 };
+
+/**
+ * A disabled control's reason: a tooltip on the control, and the same
+ * text, hidden, for its aria-describedby (the tooltip exists only while
+ * it shows).
+ */
+export function withReason(
+  control: ReactElement<Record<string, unknown>>,
+  reason: string,
+  id: string,
+  side: "top" | "left" = "top",
+) {
+  return (
+    <>
+      <Tooltip content={reason} side={side}>
+        {control}
+      </Tooltip>
+      <span id={id} hidden>
+        {reason}
+      </span>
+    </>
+  );
+}
+
+/** The caller's own description first, then the reason's. */
+export function describedBy(
+  own: unknown,
+  reasonId: string | undefined,
+): string | undefined {
+  return (
+    [typeof own === "string" ? own : undefined, reasonId]
+      .filter(Boolean)
+      .join(" ") || undefined
+  );
+}
 
 export function buttonClassName({
   variant = "primary",
@@ -123,10 +169,15 @@ export function Button({
   loading = false,
   asChild = false,
   disabled,
+  disabledReason,
   className,
   children,
   ...props
 }: ButtonProps) {
+  const reasonId = useId();
+  // Disabled with a reason (not while loading: that is a wait, not a rule).
+  const reason =
+    disabled && !loading && disabledReason ? disabledReason : undefined;
   const glyph = loading ? (
     <SpinnerMark />
   ) : icon ? (
@@ -161,34 +212,48 @@ export function Button({
         if (!/^on[A-Z]/.test(key)) inert[key] = value;
       for (const key of ["aria-label", "title", "id"])
         if (element.props[key] !== undefined) inert[key] = element.props[key];
-      return (
+      const span = (
         <span
           {...inert}
           {...shared}
           role="link"
           aria-disabled="true"
+          // With a reason, it can be focused to read it.
+          tabIndex={reason ? 0 : undefined}
+          aria-describedby={describedBy(
+            inert["aria-describedby"],
+            reason ? reasonId : undefined,
+          )}
           className={classes}
         >
           {glyph}
           {label(element.props.children)}
         </span>
       );
+      return reason ? withReason(span, reason, reasonId) : span;
     }
     const merged = mergeChildProps({ ...props, ...shared }, element.props);
     merged.className = classes;
     return cloneElement(element, merged, glyph, label(element.props.children));
   }
 
-  return (
+  const button = (
     <ButtonPrimitive
       type="button"
       {...props}
       {...shared}
       disabled={disabled || loading}
+      // Base UI: aria-disabled instead of the attribute, events ignored.
+      focusableWhenDisabled={reason ? true : undefined}
+      aria-describedby={describedBy(
+        props["aria-describedby"],
+        reason ? reasonId : undefined,
+      )}
       className={buttonClassName({ variant, size, className })}
     >
       {glyph}
       {label(children)}
     </ButtonPrimitive>
   );
+  return reason ? withReason(button, reason, reasonId) : button;
 }

@@ -633,6 +633,8 @@ test("a 60-character workspace name is cut, with the full name in a tooltip", as
   const trigger = page.getByTestId("workspace-switcher");
   const shown = trigger.getByTestId("workspace-switcher-name");
   await expect(shown).toHaveText(name);
+  // Cut, its whole text is in the title too.
+  await expect(shown).toHaveAttribute("title", name);
   expect(
     await shown.evaluate(
       (element) => element.scrollWidth > element.clientWidth,

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useRef, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { mountI18n } from "@/lib/i18n/test-render";
@@ -64,5 +64,53 @@ describe("GuardedFlyout", () => {
     ({ unmount } = await mountI18n(<Editor dirty open={false} />));
     expect(await confirmLeave()).toBe(true);
     expect(leaveQuestion()).toBeNull();
+  });
+
+  it("passes returnFocusTo on: the focus goes back to it on close", async () => {
+    function Row() {
+      const [open, setOpen] = useState(false);
+      const more = useRef<HTMLButtonElement>(null);
+      return (
+        <>
+          <button type="button" ref={more} data-testid="more">
+            More
+          </button>
+          <button
+            type="button"
+            data-testid="open"
+            onClick={() => setOpen(true)}
+          >
+            Edit
+          </button>
+          <GuardedFlyout
+            open={open}
+            onOpenChange={setOpen}
+            title="Edit source"
+            closeLabel="Close"
+            footer={null}
+            returnFocusTo={more}
+          >
+            <input aria-label="Name" />
+          </GuardedFlyout>
+        </>
+      );
+    }
+    ({ unmount } = await mountI18n(<Row />));
+    const byTestId = (id: string) =>
+      document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+    // Opened by a click that focused nothing (Safari, Firefox on macOS).
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => byTestId("open").click());
+    await settle();
+    expect(document.querySelector('[data-slot="flyout"]')).not.toBeNull();
+    await act(async () => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    await settle();
+    await settle();
+    expect(document.querySelector('[data-slot="flyout"]')).toBeNull();
+    expect(document.activeElement).toBe(byTestId("more"));
   });
 });

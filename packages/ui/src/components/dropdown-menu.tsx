@@ -1,14 +1,27 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import { useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useId,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from "react";
 
 import { cn } from "#lib/cn";
+import { rememberOpener } from "#lib/final-focus";
 import type { NativeAttributes } from "#lib/native";
 import { useLayer } from "#lib/layer-stack";
 import { MENU_ROW } from "#lib/menu-row";
 
 import { Icon, type IconName } from "./icon";
+import { Tooltip } from "./tooltip";
 
 /*
  * Registry item (shadcn base-nova "dropdown-menu", Base UI Menu), reduced
@@ -24,6 +37,11 @@ import { Icon, type IconName } from "./icon";
  * focus goes back to the trigger. The popup flips and shifts to stay in
  * the viewport (collision padding 8 px) and is never wider than it.
  *
+ * An item that opens a Modal or Flyout hands the menu's trigger to it
+ * (lib/final-focus): when that layer closes, the focus goes back to the
+ * trigger, as it does when the menu itself closes. The item is gone by
+ * then, and Safari and Firefox on macOS never focused the trigger.
+ *
  * Motion: it pops from the trigger's corner (--transform-origin), scaling
  * up from 94 % and moving 4 px (mockup), with the fast duration; it closes
  * the same way backwards. Nothing moves with reduced motion.
@@ -31,18 +49,26 @@ import { Icon, type IconName } from "./icon";
 
 export type DropdownMenuProps = Menu.Root.Props;
 
+/** The menu's trigger element, for the layer an item opens. */
+const TriggerContext = createContext<RefObject<HTMLElement | null> | null>(
+  null,
+);
+
 export function DropdownMenu({ onOpenChange, ...props }: DropdownMenuProps) {
   const [shown, setShown] = useState(props.defaultOpen ?? false);
   const ignores = useLayer(props.open ?? shown);
+  const trigger = useRef<HTMLElement | null>(null);
   return (
-    <Menu.Root
-      {...props}
-      onOpenChange={(next, details) => {
-        if (!next && ignores(details)) return;
-        setShown(next);
-        onOpenChange?.(next, details);
-      }}
-    />
+    <TriggerContext.Provider value={trigger}>
+      <Menu.Root
+        {...props}
+        onOpenChange={(next, details) => {
+          if (!next && ignores(details)) return;
+          setShown(next);
+          onOpenChange?.(next, details);
+        }}
+      />
+    </TriggerContext.Provider>
   );
 }
 
@@ -50,8 +76,22 @@ export function DropdownMenu({ onOpenChange, ...props }: DropdownMenuProps) {
  * The control that opens the menu: a <button> by default, or the element
  * given as `render` (an IconButton, a Button), which keeps its look.
  */
-export function DropdownMenuTrigger(props: Menu.Trigger.Props) {
-  return <Menu.Trigger data-slot="dropdown-menu-trigger" {...props} />;
+export function DropdownMenuTrigger({
+  ref,
+  ...props
+}: Menu.Trigger.Props & { ref?: Ref<HTMLButtonElement> }) {
+  const trigger = useContext(TriggerContext);
+  return (
+    <Menu.Trigger
+      data-slot="dropdown-menu-trigger"
+      {...props}
+      ref={(element: HTMLButtonElement | null) => {
+        if (trigger) trigger.current = element;
+        if (typeof ref === "function") return ref(element);
+        if (ref) ref.current = element;
+      }}
+    />
+  );
 }
 
 export type DropdownMenuContentProps = {
@@ -100,12 +140,24 @@ export function DropdownMenuContent({
 
 export type DropdownMenuItemProps = Omit<
   Menu.Item.Props,
-  "className" | "children"
+  "className" | "children" | "render"
 > & {
   children: ReactNode;
   icon?: IconName;
   /** danger: a destructive action, in the danger colour. */
   tone?: "default" | "danger";
+  /**
+   * A link item: the link element to render, such as
+   * `<Link href="/sources" />` (its children are the item's). It keeps the
+   * menu item role and closes the menu when followed. Disabled, it is a
+   * plain disabled item, with no link to follow.
+   */
+  render?: ReactElement;
+  /**
+   * Why it is disabled, with disabled: the item stays focusable, the
+   * reason shows as a tooltip on hover and focus and describes it.
+   */
+  disabledReason?: string;
   className?: string;
 };
 
@@ -113,28 +165,77 @@ export function DropdownMenuItem({
   children,
   icon,
   tone = "default",
+  render,
+  disabledReason,
   className,
+  onClick,
+  disabled,
+  "aria-describedby": ownDescribedBy,
   ...props
 }: DropdownMenuItemProps) {
-  return (
-    <Menu.Item
-      data-slot="dropdown-menu-item"
-      data-tone={tone}
-      {...props}
-      className={cn(
-        MENU_ROW,
-        "data-disabled:cursor-not-allowed data-disabled:opacity-45",
-        tone === "danger"
-          ? "text-bad data-highlighted:bg-bad-tint"
-          : "text-ink data-highlighted:bg-fill",
-        className,
-      )}
-    >
+  const trigger = useContext(TriggerContext);
+  const reasonId = useId();
+  const reason = disabled && disabledReason ? disabledReason : undefined;
+  const shared = {
+    "data-slot": "dropdown-menu-item",
+    "data-tone": tone,
+    "aria-describedby":
+      [ownDescribedBy, reason ? reasonId : undefined]
+        .filter(Boolean)
+        .join(" ") || undefined,
+    className: cn(
+      MENU_ROW,
+      "data-disabled:cursor-not-allowed data-disabled:opacity-45",
+      tone === "danger"
+        ? "text-bad data-highlighted:bg-bad-tint"
+        : "text-ink data-highlighted:bg-fill",
+      className,
+    ),
+  };
+  const content = (
+    <>
       {icon ? <Icon name={icon} size={16} /> : null}
       <span className="min-w-0 flex-1 break-words hyphens-auto">
         {children}
       </span>
+    </>
+  );
+  if (render && !disabled)
+    return (
+      <Menu.LinkItem
+        {...(props as Menu.LinkItem.Props)}
+        {...shared}
+        closeOnClick
+        render={render}
+        onClick={onClick as Menu.LinkItem.Props["onClick"]}
+      >
+        {content}
+      </Menu.LinkItem>
+    );
+  const item = (
+    <Menu.Item
+      {...props}
+      {...shared}
+      disabled={disabled}
+      onClick={(event: MouseEvent<HTMLDivElement>) => {
+        // Whatever this item opens gives the focus back to the trigger.
+        rememberOpener(trigger?.current ?? null);
+        onClick?.(event as Parameters<NonNullable<typeof onClick>>[0]);
+      }}
+    >
+      {content}
     </Menu.Item>
+  );
+  if (!reason) return item;
+  return (
+    <>
+      <Tooltip content={reason} side="left">
+        {item}
+      </Tooltip>
+      <span id={reasonId} hidden>
+        {reason}
+      </span>
+    </>
   );
 }
 

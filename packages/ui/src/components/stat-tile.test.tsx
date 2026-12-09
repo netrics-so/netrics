@@ -15,9 +15,13 @@ describe("StatTile", () => {
     );
     expect(html).toMatch(/^<dl/);
     expect(html).toMatch(/<dt[^>]*>Revenue<\/dt>/);
-    expect(html).toMatch(/<dd[^>]*tabular-nums[^>]*>€12,480<\/dd>/);
-    // Truncated values can still be read in full.
-    expect(html).toMatch(/<dd[^>]*title="€12,480"[^>]*>€12,480<\/dd>/);
+    expect(html).toMatch(
+      /<dd[^>]*tabular-nums[^>]*><span[^>]*>€12,480<\/span><\/dd>/,
+    );
+    // Truncated values can still be read in full (Truncate).
+    expect(html).toMatch(
+      /<span[^>]*data-slot="truncate"[^>]*title="€12,480"[^>]*>€12,480<\/span>/,
+    );
     expect(html).toContain("last 30 days");
     expect(html).toContain("<span>+12%</span>");
   });

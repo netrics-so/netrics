@@ -1,7 +1,12 @@
+// @vitest-environment jsdom
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { cleanup, click, mount } from "../test/dom";
 
 import { Checkbox } from "./checkbox";
+
+afterEach(cleanup);
 
 const noop = () => {};
 const control = (html: string) =>
@@ -58,5 +63,47 @@ describe("Checkbox", () => {
     );
     expect(control(html)).toContain('aria-checked="true"');
     expect(html).toMatch(/<input[^>]*name="archived"[^>]*checked=""/);
+  });
+
+  it("read-only and unticked: a muted box, distinct from an enabled one", () => {
+    const classes = (html: string) =>
+      /class="([^"]*)"/.exec(control(html))?.[1]?.split(/\s+/) ?? [];
+    const enabled = classes(
+      renderToStaticMarkup(
+        <Checkbox checked={false} onCheckedChange={noop} label="x" />,
+      ),
+    );
+    const readOnly = classes(
+      renderToStaticMarkup(
+        <Checkbox checked={false} onCheckedChange={noop} label="x" readOnly />,
+      ),
+    );
+    // The same classes (the state comes from data-readonly); among them a
+    // muted ground and a softer border that only read-only applies.
+    expect(readOnly).toEqual(enabled);
+    expect(readOnly).toContain("data-readonly:not-data-checked:bg-fill");
+    expect(
+      readOnly.some((c) =>
+        /^data-readonly:not-data-checked:shadow-\[.*var\(--line\)\]$/.test(c),
+      ),
+    ).toBe(true);
+  });
+
+  it("read-only: a click on the box or its text changes nothing", async () => {
+    const onCheckedChange = vi.fn();
+    await mount(
+      <Checkbox
+        checked={false}
+        onCheckedChange={onCheckedChange}
+        label="Weekly digest"
+        readOnly
+      />,
+    );
+    const box = document.querySelector<HTMLElement>('[role="checkbox"]')!;
+    expect(box.getAttribute("aria-readonly")).toBe("true");
+    await click(box);
+    await click(document.querySelector("label")!);
+    expect(onCheckedChange).not.toHaveBeenCalled();
+    expect(box.getAttribute("aria-checked")).toBe("false");
   });
 });

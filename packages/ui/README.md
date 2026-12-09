@@ -53,6 +53,16 @@ canvas do not use this package.
   `meta`, `subtitle`, `caption` or `hint`; `prop-naming.test.ts` fails on
   them. A layer that opens from a button (Modal, Flyout, Drawer) takes
   `open` and `onOpenChange`; the caller renders the button.
+- Focus return: a layer gives the focus back to `returnFocusTo` (the
+  opener's ref; required on Drawer, optional on Modal and Flyout, which
+  pass it whenever a button opens them: Safari and Firefox on macOS do
+  not focus a clicked button). A layer opened by a `DropdownMenuItem`
+  returns to the menu's trigger without a ref (`lib/final-focus.ts`).
+- A control a user may not use stays visible and says why:
+  `disabled` with `disabledReason` (Button, IconButton, PageAction,
+  DropdownMenuItem) keeps it focusable, shows the reason as a tooltip
+  and describes the control with it. Cut text is a `Truncate`, whose
+  title holds the whole text.
 - Motion uses `duration-fast|base|slow` and `ease-standard`, or
   `animate-rise-in`, `animate-pop-in` and `animate-bump`, which run on the
   same durations. With `prefers-reduced-motion` the durations are 0, so

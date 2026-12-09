@@ -1,8 +1,19 @@
+// @vitest-environment jsdom
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import {
+  cleanup,
+  click,
+  expectDisabledWithReason,
+  mount,
+  press,
+} from "../test/dom";
 
 import { Button, mergeChildProps } from "./button";
+
+afterEach(cleanup);
 
 const render = (node: React.ReactNode) => renderToStaticMarkup(node);
 
@@ -185,6 +196,60 @@ describe("Button", () => {
       </Button>,
     );
     expect(html).toContain('aria-disabled="true"');
+  });
+});
+
+describe("Button disabled with a reason", () => {
+  it("stays focusable, is described by the reason and shows it on focus", async () => {
+    const onClick = vi.fn();
+    await mount(
+      <Button
+        disabled
+        disabledReason="Only owners can delete sources"
+        onClick={onClick}
+        aria-describedby="own"
+        data-testid="delete"
+      >
+        Delete
+      </Button>,
+    );
+    const button = document.querySelector<HTMLElement>(
+      '[data-testid="delete"]',
+    )!;
+    expect(button.tagName).toBe("BUTTON");
+    await expectDisabledWithReason(button, "Only owners can delete sources");
+    // The caller's own description stays first.
+    expect(button.getAttribute("aria-describedby")!.split(" ")[0]).toBe("own");
+    await click(button);
+    await press("Enter", {}, button);
+    await press(" ", {}, button);
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it("does nothing special without disabled: the reason is ignored", () => {
+    const html = render(<Button disabledReason="x">Save</Button>);
+    expect(html).not.toContain("aria-disabled=");
+    expect(html).not.toContain("aria-describedby=");
+    expect(html).not.toContain(">x<");
+  });
+
+  it("keeps the disabled attribute when disabled without a reason", () => {
+    const html = render(<Button disabled>Save</Button>);
+    expect(html).toMatch(/<button[^>]* disabled=""/);
+  });
+
+  it("as a link: a focusable inert span described by the reason", async () => {
+    await mount(
+      <Button asChild disabled disabledReason="Ask an admin">
+        <a href="/settings" data-testid="settings">
+          Settings
+        </a>
+      </Button>,
+    );
+    const span = document.querySelector<HTMLElement>('[role="link"]')!;
+    expect(span.tagName).toBe("SPAN");
+    expect(span.hasAttribute("href")).toBe(false);
+    await expectDisabledWithReason(span, "Ask an admin");
   });
 });
 

@@ -15,8 +15,8 @@ import type { CheckedProps } from "./switch";
  * the accent and an on-accent tick when checked. The row is a <label>
  * at least 44 px tall, so clicking the text toggles; the box is named by
  * the label and described by the optional description. Disabled fades
- * the row; read-only keeps it fully legible (an unticked box on the
- * read-only ground), focusable but not changeable.
+ * the row; read-only keeps it fully legible (an unticked box is muted,
+ * on a softer border), focusable but not changeable (aria-readonly).
  *
  * In a form, a hidden checkbox input named `name` submits "on" while
  * ticked and nothing while unticked (native checkbox behaviour).
@@ -75,7 +75,9 @@ export function Checkbox({
         className={cn(
           "flex size-5 shrink-0 items-center justify-center rounded-small bg-surface text-on-accent shadow-[inset_0_0_0_1.5px_var(--ink-faint)]",
           "transition-[background-color,box-shadow] duration-fast ease-standard",
-          "data-readonly:not-data-checked:bg-subtle",
+          // Read-only and unticked: a muted box on a softer border, so it
+          // does not read as one to tick.
+          "data-readonly:not-data-checked:bg-fill data-readonly:not-data-checked:shadow-[inset_0_0_0_1.5px_var(--line)]",
           "data-checked:bg-accent data-checked:shadow-none",
           "outline-none focus-visible:focus-ring",
         )}

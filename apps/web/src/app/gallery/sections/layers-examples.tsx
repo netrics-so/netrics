@@ -22,6 +22,8 @@ import {
   PopoverSeparator,
 } from "@netrics/ui/components/popover-list";
 import { StatusChip } from "@netrics/ui/components/status-chip";
+import { Truncate } from "@netrics/ui/components/truncate";
+import Link from "next/link";
 import { useRef, useState } from "react";
 
 import { GuardedFlyout } from "@/components/guarded-flyout";
@@ -38,6 +40,12 @@ import { SourceForm } from "./form-examples";
  * shell's menus have them) and a modal with long text. The modals are rendered beside the flyouts, not inside them,
  * as useConfirmation's dialog is on real pages: the layer stack still
  * closes the top one first.
+ *
+ * Below the buttons, a list row as on a table page: its more menu opens
+ * the edit flyout and the delete confirmation, follows a link, and holds
+ * an item disabled with a reason. When the flyout or the modal closes,
+ * the focus is back on the row's more button (the menu hands its trigger
+ * to the layer; no ref is wired here).
  */
 
 type FlyoutKind = "create" | "edit";
@@ -152,6 +160,56 @@ export function LayersExamples() {
           </DropdownMenuContent>
         </DropdownMenu>
       </GalleryRow>
+
+      <div
+        data-testid="gallery-layers-row"
+        className="flex max-w-xl min-w-0 items-center justify-between gap-3 rounded-card py-2 pr-2 pl-3.5 ring-1 ring-line-soft ring-inset"
+      >
+        <div className="flex min-w-0 flex-col">
+          <Truncate className="font-medium">{t("rowTitle")}</Truncate>
+          <Truncate className="text-[13px] text-ink-muted">
+            {t("rowContext")}
+          </Truncate>
+        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <IconButton
+                icon="more"
+                variant="ghost"
+                label={t("rowMenuLabel")}
+                data-testid="gallery-layers-row-menu"
+              />
+            }
+          />
+          <DropdownMenuContent>
+            <DropdownMenuItem icon="pencil" onClick={() => open("edit")}>
+              {t("edit")}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              icon="external-link"
+              render={<Link href="/gallery/page-frame" />}
+            >
+              {t("rowLink")}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              icon="copy"
+              disabled
+              disabledReason={t("rowMoveReason")}
+            >
+              {t("move")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              icon="trash"
+              tone="danger"
+              onClick={() => setDeleting(true)}
+            >
+              {t("delete")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
 
       <GuardedFlyout
         open={flyout !== null}

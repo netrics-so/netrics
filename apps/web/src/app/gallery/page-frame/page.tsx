@@ -18,7 +18,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * and a content container that scrolls while the window does not, with
  * the shell's corner and padding (PAGE_SCROLL_CONTAINER). The pinned bar
  * behaves here as it does in the app. ?title=long puts a 200-character
- * title in. Checked by e2e/shell-page-header.spec.ts and the visual
+ * title in; ?header=detail shows a detail page's head (icon, status, menu
+ * actions). Checked by e2e/shell-page-header.spec.ts and the visual
  * checks (gallery.visual.spec.ts, "page frame").
  */
 export default async function PageFrameGalleryPage({
@@ -26,7 +27,7 @@ export default async function PageFrameGalleryPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { title } = await searchParams;
+  const { title, header } = await searchParams;
   const t = await getT("gallery.pageFrame");
   return (
     <div className="grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
@@ -51,7 +52,10 @@ export default async function PageFrameGalleryPage({
             PAGE_SCROLL_CONTAINER,
           )}
         >
-          <PageFrameDemo longTitle={title === "long"} />
+          <PageFrameDemo
+            longTitle={title === "long"}
+            detail={header === "detail"}
+          />
         </main>
       </div>
     </div>

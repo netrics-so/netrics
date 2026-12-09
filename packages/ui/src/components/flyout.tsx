@@ -1,13 +1,13 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
-import { useRef, type ReactNode } from "react";
+import { useRef, type ReactNode, type RefObject } from "react";
 
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 import { containEvents } from "#lib/contain-events";
 import { FOCUSABLE, FOOTER_TOUCH_TARGETS } from "#lib/focusable";
-import { finalFocus } from "#lib/final-focus";
+import { useFinalFocus } from "#lib/final-focus";
 import { useLayer } from "#lib/layer-stack";
 
 import { IconButton } from "./icon-button";
@@ -24,7 +24,8 @@ import { IconButton } from "./icon-button";
  *
  * Modal: focus moves into the body (the first field, not the close
  * button) and is trapped; the page behind is inert and does not scroll;
- * focus returns to the trigger on close. With unsaved changes (dirty),
+ * on close focus returns to returnFocusTo, the trigger of the menu whose
+ * item opened it, or where it was (lib/final-focus). With unsaved changes (dirty),
  * Escape, a press on the backdrop and the close button call
  * onDiscardRequest instead of closing: the caller asks (a Modal) and
  * closes itself. lib/layer-stack makes Escape close only the topmost
@@ -50,6 +51,13 @@ export type FlyoutProps = {
   children: ReactNode;
   /** The close button's accessible name and tooltip. */
   closeLabel: string;
+  /**
+   * Where the focus goes back to on close: the control that opened it.
+   * By default the element that had the focus, or the trigger of the menu
+   * whose item opened it (lib/final-focus). Pass it when a button opens
+   * the flyout: Safari and Firefox on macOS do not focus a clicked button.
+   */
+  returnFocusTo?: RefObject<HTMLElement | null>;
 } & NativeAttributes &
   (
     | { dirty?: false; onDiscardRequest?: undefined }
@@ -75,11 +83,13 @@ export function Flyout({
   dirty = false,
   onDiscardRequest,
   closeLabel,
+  returnFocusTo,
   ...native
 }: FlyoutProps) {
   const ignores = useLayer(open);
   const body = useRef<HTMLDivElement>(null);
   const popup = useRef<HTMLDivElement>(null);
+  const finalFocus = useFinalFocus(popup, open, returnFocusTo);
   const requestClose = () => {
     if (dirty && onDiscardRequest) onDiscardRequest();
     else onOpenChange(false);
@@ -111,7 +121,7 @@ export function Flyout({
           {...native}
           data-slot="flyout"
           ref={popup}
-          finalFocus={finalFocus(popup)}
+          finalFocus={finalFocus}
           // The first field of the body; on touch the flyout itself, so the
           // on-screen keyboard does not cover it as it opens.
           initialFocus={(type) =>

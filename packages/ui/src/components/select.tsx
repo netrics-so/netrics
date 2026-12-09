@@ -50,7 +50,11 @@ export type SelectProps = ValueProps &
     /** Shown while nothing is chosen. */
     placeholder?: string;
     disabled?: boolean;
-    /** Shows the value fully legible but cannot be changed (no chevron). */
+    /**
+     * Shows the value fully legible but cannot be changed: no chevron, and
+     * the popup does not open. Still focusable, marked aria-readonly, the
+     * value read with the name.
+     */
     readOnly?: boolean;
     /** For form submission (a hidden input carries the value). */
     name?: string;
@@ -86,7 +90,11 @@ export function Select({
   const ignores = useLayer(open);
   return (
     <SelectPrimitive.Root
+      // Base UI lets a read-only select open and be browsed; here it
+      // stays shut, as a read-only field has nothing to choose.
+      open={open && !readOnly}
       onOpenChange={(next, details) => {
+        if (next && readOnly) return;
         if (!next && ignores(details)) return;
         setOpen(next);
       }}
