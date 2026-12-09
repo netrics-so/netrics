@@ -3,6 +3,7 @@ import { galleryDe } from "../apps/web/src/messages/gallery/de.ts";
 import { galleryEn } from "../apps/web/src/messages/gallery/en.ts";
 import type { Locale } from "./support/labels.ts";
 import { gotoReady } from "./support/ready.ts";
+import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 
 /**
  * SplitPane in the gallery (the first example, an even split): the
@@ -79,6 +80,32 @@ test.describe("split pane", () => {
       panes(handle).first().getByRole("textbox", { name: t.notes }),
     ).toBeFocused();
     expect(await page.evaluate(() => window.scrollX)).toBe(0);
+  });
+
+  test("a long unbroken value scrolls inside its pane and never widens the page", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    // Side by side at 1280 px, at the even and the narrowest split.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const section = await openGallery(page, locale);
+    const start = panes(divider(page)).first();
+    await expect(start).toContainText("invoice_line_item_amount_paid");
+    expect(
+      await start.evaluate((pane) => pane.scrollWidth > pane.clientWidth),
+    ).toBe(true);
+    await expectNoHorizontalOverflow(page);
+    await divider(page).focus();
+    await page.keyboard.press("Home");
+    await expectNoHorizontalOverflow(page);
+
+    // Stacked at 900 px, where the gallery's column sizes to its content.
+    await page.setViewportSize({ width: 900, height: 800 });
+    const edit = section
+      .getByRole("tabpanel", { name: text(locale).edit })
+      .first();
+    await expect(edit).toContainText("invoice_line_item_amount_paid");
+    await expectNoHorizontalOverflow(page);
   });
 
   test("dragging past the limit stops at 75 %", async ({ page }, testInfo) => {

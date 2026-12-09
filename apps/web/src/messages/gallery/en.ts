@@ -249,6 +249,7 @@ export const galleryEn = {
       notes: "Notes",
       notesValue:
         "Counts paid invoices only. Refunds are subtracted in the month they happen, not in the month of the original payment.",
+      column: "Source column:",
       previewTitle: "Preview of the first rows",
       rows: "Rows",
       rowsValue: "1,284",

@@ -22,6 +22,56 @@ function pane(props: Partial<Parameters<typeof SplitPane>[0]> = {}) {
 
 const separator = (root: ParentNode = document) =>
   root.querySelector<HTMLElement>('[role="separator"]')!;
+const body = (root: ParentNode = document) =>
+  root.querySelector<HTMLElement>('[data-slot="split-pane-body"]')!;
+
+/**
+ * jsdom lays nothing out: a body 1016 px wide at x 0 and a 16 px divider
+ * where the ratio puts it (1000 px share between the panes), so a
+ * pointer at x moves the split to (x - 8) / 1000.
+ */
+function layout(root: ParentNode) {
+  const handle = separator(root);
+  Object.defineProperty(handle, "offsetWidth", { value: 16 });
+  handle.setPointerCapture = vi.fn();
+  handle.releasePointerCapture = vi.fn();
+  const rect = (left: number, width: number) =>
+    ({
+      left,
+      width,
+      x: left,
+      top: 0,
+      y: 0,
+      height: 400,
+      right: left + width,
+      bottom: 400,
+    }) as DOMRect;
+  body(root).getBoundingClientRect = () => rect(0, 1016);
+  handle.getBoundingClientRect = () =>
+    rect(Number(handle.getAttribute("aria-valuenow")) * 10, 16);
+  return handle;
+}
+
+/** A pointer event (jsdom may lack PointerEvent), bubbling like React needs. */
+async function pointer(
+  target: Element,
+  type: string,
+  clientX: number,
+  init: { button?: number; isPrimary?: boolean } = {},
+) {
+  const event = new MouseEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    clientX,
+    button: init.button ?? 0,
+  });
+  Object.defineProperty(event, "pointerId", { value: 1 });
+  Object.defineProperty(event, "isPrimary", { value: init.isPrimary ?? true });
+  Object.defineProperty(event, "pointerType", { value: "mouse" });
+  await act(async () => {
+    target.dispatchEvent(event);
+  });
+}
 
 beforeAll(() => {
   // jsdom has no matchMedia: the side-by-side form.
@@ -90,7 +140,7 @@ describe("SplitPane", () => {
     expect(onRatioChange.mock.calls).toEqual([[0.75], [0.25]]);
   });
 
-  it("follows a controlled ratio and reports without moving on its own", async () => {
+  it("follows a controlled ratio and holds a reported change until the parent renders again", async () => {
     const onRatioChange = vi.fn();
     const { container, rerender } = await mount(
       pane({ ratio: 0.4, onRatioChange }),
@@ -99,9 +149,24 @@ describe("SplitPane", () => {
     handle.focus();
     await press("ArrowRight");
     expect(onRatioChange).toHaveBeenCalledWith(0.42);
-    expect(handle.getAttribute("aria-valuenow")).toBe("40");
+    // An asynchronous parent: the new value stays on screen meanwhile.
+    expect(handle.getAttribute("aria-valuenow")).toBe("42");
     await rerender(pane({ ratio: 0.42, onRatioChange }));
     expect(handle.getAttribute("aria-valuenow")).toBe("42");
+  });
+
+  it("snaps back when a controlled parent renders again without taking the change", async () => {
+    const onRatioChange = vi.fn();
+    const { container, rerender } = await mount(
+      pane({ ratio: 0.4, onRatioChange }),
+    );
+    const handle = separator(container);
+    handle.focus();
+    await press("ArrowRight");
+    expect(handle.getAttribute("aria-valuenow")).toBe("42");
+    await rerender(pane({ ratio: 0.4, onRatioChange }));
+    expect(handle.getAttribute("aria-valuenow")).toBe("40");
+    expect(body(container).style.getPropertyValue("--split-start")).toBe("0.4");
   });
 
   it("a double click resets to an even split", async () => {
@@ -142,6 +207,114 @@ describe("SplitPane", () => {
     expect(panes[1]!.hasAttribute("data-inactive")).toBe(false);
     // The hidden pane keeps its content (and with it, its state).
     expect(panes[0]!.textContent).toBe("Form");
+  });
+
+  it("names the start pane as what the separator controls", async () => {
+    const { container } = await mount(pane());
+    const start = container.querySelector('[data-slot="split-pane-pane"]')!;
+    expect(start.id).not.toBe("");
+    expect(separator(container).getAttribute("aria-controls")).toBe(start.id);
+  });
+
+  describe("drag", () => {
+    it("reports once, on release, never per move", async () => {
+      const onRatioChange = vi.fn();
+      const { container } = await mount(pane({ onRatioChange }));
+      const handle = layout(container);
+      await pointer(handle, "pointerdown", 508);
+      expect(handle.setPointerCapture).toHaveBeenCalledWith(1);
+      expect(body(container).hasAttribute("data-dragging")).toBe(true);
+      await pointer(handle, "pointermove", 558);
+      await pointer(handle, "pointermove", 608);
+      expect(onRatioChange).not.toHaveBeenCalled();
+      // Shown at once, through the variables and the value.
+      expect(body(container).style.getPropertyValue("--split-start")).toBe(
+        "0.6",
+      );
+      expect(handle.getAttribute("aria-valuenow")).toBe("60");
+      await pointer(handle, "pointerup", 608);
+      expect(onRatioChange.mock.calls).toEqual([[0.6]]);
+      expect(body(container).hasAttribute("data-dragging")).toBe(false);
+      expect(handle.getAttribute("aria-valuenow")).toBe("60");
+      // A lost capture after the release reports nothing more.
+      await pointer(handle, "lostpointercapture", 608);
+      expect(onRatioChange).toHaveBeenCalledTimes(1);
+    });
+
+    it("stops at the limits however far the pointer goes", async () => {
+      const onRatioChange = vi.fn();
+      const { container } = await mount(pane({ onRatioChange }));
+      const handle = layout(container);
+      await pointer(handle, "pointerdown", 508);
+      await pointer(handle, "pointermove", 5000);
+      await pointer(handle, "pointerup", 5000);
+      expect(onRatioChange).toHaveBeenLastCalledWith(0.75);
+    });
+
+    it("reverts to the split before the drag on pointercancel", async () => {
+      const onRatioChange = vi.fn();
+      const { container } = await mount(
+        pane({ defaultRatio: 0.4, onRatioChange }),
+      );
+      const handle = layout(container);
+      await pointer(handle, "pointerdown", 408);
+      await pointer(handle, "pointermove", 608);
+      expect(handle.getAttribute("aria-valuenow")).toBe("60");
+      await pointer(handle, "pointercancel", 608);
+      expect(onRatioChange).not.toHaveBeenCalled();
+      expect(handle.getAttribute("aria-valuenow")).toBe("40");
+      expect(body(container).style.getPropertyValue("--split-start")).toBe(
+        "0.4",
+      );
+      expect(body(container).hasAttribute("data-dragging")).toBe(false);
+    });
+
+    it("ignores a second pointer and the right button", async () => {
+      const onRatioChange = vi.fn();
+      const { container } = await mount(pane({ onRatioChange }));
+      const handle = layout(container);
+      for (const init of [{ isPrimary: false }, { button: 2 }]) {
+        await pointer(handle, "pointerdown", 508, init);
+        await pointer(handle, "pointermove", 608, init);
+        await pointer(handle, "pointerup", 608, init);
+      }
+      expect(handle.setPointerCapture).not.toHaveBeenCalled();
+      expect(onRatioChange).not.toHaveBeenCalled();
+      expect(handle.getAttribute("aria-valuenow")).toBe("50");
+    });
+
+    it("commits nothing for a click without movement", async () => {
+      const onRatioChange = vi.fn();
+      const { container } = await mount(pane({ onRatioChange }));
+      const handle = layout(container);
+      await pointer(handle, "pointerdown", 512);
+      await pointer(handle, "pointerup", 512);
+      expect(onRatioChange).not.toHaveBeenCalled();
+      expect(handle.getAttribute("aria-valuenow")).toBe("50");
+    });
+
+    it("holds the dragged split for a controlled parent until it renders again", async () => {
+      const onRatioChange = vi.fn();
+      const { container, rerender } = await mount(
+        pane({ ratio: 0.5, onRatioChange }),
+      );
+      const handle = layout(container);
+      await pointer(handle, "pointerdown", 508);
+      await pointer(handle, "pointermove", 608);
+      await pointer(handle, "pointerup", 608);
+      expect(onRatioChange).toHaveBeenCalledWith(0.6);
+      // Not yet taken: no step back to 50 % in between.
+      expect(handle.getAttribute("aria-valuenow")).toBe("60");
+      expect(body(container).style.getPropertyValue("--split-start")).toBe(
+        "0.6",
+      );
+      // The parent ignores it: back to its value.
+      await rerender(pane({ ratio: 0.5, onRatioChange }));
+      expect(handle.getAttribute("aria-valuenow")).toBe("50");
+      expect(body(container).style.getPropertyValue("--split-start")).toBe(
+        "0.5",
+      );
+    });
   });
 
   it("passes native attributes to the separator", async () => {

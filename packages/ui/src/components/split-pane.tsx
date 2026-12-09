@@ -74,18 +74,35 @@ const isStacked = () =>
  * roles follow the width after hydration: tab panels when stacked,
  * named groups side by side.
  */
-export function SplitPane({
-  label,
-  start,
-  end,
-  ratio,
-  defaultRatio = 0.5,
-  onRatioChange,
-  stacked: text,
-  ...native
-}: SplitPaneProps) {
+export function SplitPane(props: SplitPaneProps) {
+  const {
+    label,
+    start,
+    end,
+    ratio,
+    defaultRatio = 0.5,
+    onRatioChange,
+    stacked: text,
+    ...native
+  } = props;
   const [own, setOwn] = useState(() => clampRatio(defaultRatio));
-  const current = ratio === undefined ? own : clampRatio(ratio);
+  /*
+   * Controlled: a reported split stays on screen until the parent renders
+   * again (React hands a component re-rendering for its own state the
+   * same props object, and a parent's render a new one). A parent that
+   * stores the split later (asynchronously) never shows the old split in
+   * between; one that renders without taking it snaps back.
+   */
+  const [held, setHeld] = useState<{
+    ratio: number;
+    props: SplitPaneProps;
+  } | null>(null);
+  const current =
+    ratio === undefined
+      ? own
+      : held && held.props === props
+        ? held.ratio
+        : clampRatio(ratio);
   const [tab, setTab] = useState<"start" | "end">("start");
   const stacked = useSyncExternalStore(subscribeNarrow, isStacked, () => false);
   const id = useId();
@@ -97,9 +114,10 @@ export function SplitPane({
     (next: number) => {
       if (next === current) return;
       if (ratio === undefined) setOwn(next);
+      else setHeld({ ratio: next, props });
       onRatioChange?.(next);
     },
-    [current, ratio, onRatioChange],
+    [current, ratio, onRatioChange, props],
   );
 
   /** The split on screen without a render (during a drag). */
@@ -179,9 +197,17 @@ export function SplitPane({
         tabIndex={stacked && !inactive ? 0 : undefined}
         inert={stacked && inactive}
         className={cn(
-          // p-1: room for the focus rings and halos of the controls at its
-          // edges, which the scrolling pane would otherwise cut off.
-          "min-h-0 min-w-0 overflow-auto rounded-small p-1 outline-none focus-visible:focus-ring",
+          // Its content never widens the page: a long unbroken value
+          // scrolls inside the pane (inline-size containment, so the
+          // pane's width comes from the layout alone, even in a grid or
+          // flex item without min-w-0).
+          "min-h-0 min-w-0 overflow-auto contain-inline-size",
+          // p-1 gives the focus rings and halos of controls at the edges
+          // room the scrolling pane would otherwise cut off; -m-1 keeps the
+          // content flush with the layout around it. Side by side, the
+          // edge at the divider keeps the room inside instead.
+          "-m-1 rounded-small p-1 outline-none focus-visible:focus-ring",
+          side === "start" ? "narrow:me-0" : "narrow:ms-0",
           // Stacked: the chosen pane fills the body, the other stays
           // laid out underneath it, invisible (keeps its scroll).
           "max-narrow:flex-1 max-narrow:data-inactive:invisible max-narrow:data-inactive:absolute max-narrow:data-inactive:inset-0",
@@ -246,6 +272,7 @@ export function SplitPane({
           aria-valuemax={percent(SPLIT_MAX)}
           aria-valuenow={percent(current)}
           aria-valuetext={`${percent(current)} %`}
+          aria-controls={paneId("start")}
           tabIndex={0}
           data-slot="split-pane-handle"
           {...native}
@@ -267,6 +294,7 @@ export function SplitPane({
           {/* The hairline, and a quiet grip in the middle of it. */}
           <span
             aria-hidden="true"
+            data-slot="split-pane-line"
             className={cn(
               "absolute inset-y-0 w-px bg-line transition-colors duration-fast ease-standard",
               "group-hover/handle:bg-line-strong group-focus-visible/handle:bg-line-strong group-data-dragging/handle:bg-accent",
@@ -274,8 +302,10 @@ export function SplitPane({
           />
           <span
             aria-hidden="true"
+            data-slot="split-pane-grip"
             className={cn(
-              "relative h-8 w-1 self-center rounded-full bg-line-strong transition-colors duration-fast ease-standard",
+              // --ink-faint: at least 3:1 on the surface in both themes.
+              "relative h-8 w-1 self-center rounded-full bg-ink-faint transition-colors duration-fast ease-standard",
               "group-hover/handle:bg-ink-muted group-focus-visible/handle:bg-ink-muted group-data-dragging/handle:bg-accent",
             )}
           />

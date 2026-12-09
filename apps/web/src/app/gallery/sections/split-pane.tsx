@@ -10,10 +10,17 @@ import { getT } from "@/lib/i18n/server";
 import { GalleryGroup, GallerySection } from "../section";
 
 /**
+ * Sample data, not text: a column key without a break opportunity, so
+ * the pane proves it scrolls instead of widening the page (Review Focus 1).
+ */
+const COLUMN = `invoice_line_item_${"amount_paid_in_cents_".repeat(12)}total`;
+
+/**
  * SplitPane as the Data editors use it: a form at the left, a live
  * preview at the right, the divider between them. The first at an even
  * split with a form taller than its pane (it scrolls on its own); the
- * second at 35 % with the divider drawn focused. Below 1020 px both stack
+ * second at 35 % with the divider drawn focused. The form ends with a
+ * long unbroken column key that scrolls inside its pane. Below 1020 px both stack
  * behind Edit | Preview tabs. The journeys in e2e/shell-split-pane.spec.ts
  * drag and key the first one.
  */
@@ -38,6 +45,9 @@ export async function SplitPaneSection() {
       <Field label={t("notes")}>
         <Textarea defaultValue={t("notesValue")} rows={3} />
       </Field>
+      <p className="m-0 text-xs text-ink-muted">
+        {t("column")} <span className="text-ink">{COLUMN}</span>
+      </p>
     </div>
   );
   const preview = (

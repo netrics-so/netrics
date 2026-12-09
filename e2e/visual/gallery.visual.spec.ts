@@ -32,18 +32,26 @@ const SECTIONS = [
   "command",
 ] as const;
 
+/**
+ * Layers opened from the gallery after the sections (name, trigger's
+ * test id, the layer's selector), each snapped open.
+ */
+const LAYER_STEPS = [
+  ["flyout", "gallery-layers-edit", '[data-slot="flyout"]'],
+  ["modal", "gallery-layers-confirm", '[data-slot="modal"]'],
+  ["modal-long", "gallery-layers-long", '[data-slot="modal"]'],
+  ["menu", "gallery-layers-menu", '[data-slot="dropdown-menu-content"]'],
+  ["popover", "gallery-layers-popover", '[data-slot="popover-content"]'],
+  ["drawer", "gallery-drawer-open", '[data-slot="drawer"]'],
+] as const;
+
 /** Snapped after the sections, each in its open or focused state. */
 const LAYERS = [
   "tooltip",
   "disabled-reason-open",
   "select-open",
-  "flyout",
-  "modal",
-  "modal-long",
-  "menu",
-  "popover",
-  "drawer",
-] as const;
+  ...LAYER_STEPS.map(([name]) => name),
+];
 
 /**
  * NETRICS_VISUAL_SECTIONS=split-pane,cards: a local run that snaps and
@@ -115,16 +123,21 @@ forEachVariant({}, (v) => {
     const tabLists = page.locator('[data-slot="tabs-list"]');
     await expect
       .poll(() =>
-        tabLists.evaluateAll((lists) =>
-          lists.every((list) => {
-            const start = list.scrollLeft > 1;
-            const end =
-              list.scrollWidth - list.clientWidth - list.scrollLeft > 1;
-            return (
-              start === list.hasAttribute("data-fade-start") &&
-              end === list.hasAttribute("data-fade-end")
-            );
-          }),
+        tabLists.evaluateAll(
+          (lists) =>
+            // The Tabs section's list at least, as before.
+            lists.some((list) =>
+              list.closest('[data-testid="gallery-tabs"]'),
+            ) &&
+            lists.every((list) => {
+              const start = list.scrollLeft > 1;
+              const end =
+                list.scrollWidth - list.clientWidth - list.scrollLeft > 1;
+              return (
+                start === list.hasAttribute("data-fade-start") &&
+                end === list.hasAttribute("data-fade-end")
+              );
+            }),
         ),
       )
       .toBe(true);
@@ -190,15 +203,7 @@ forEachVariant({}, (v) => {
     // against its baseline, axe with it open, then Escape closes it and
     // the focus is back on its trigger. CSS and test-id locators only (see
     // the Firefox note below).
-    const layers = [
-      ["flyout", "gallery-layers-edit", '[data-slot="flyout"]'],
-      ["modal", "gallery-layers-confirm", '[data-slot="modal"]'],
-      ["modal-long", "gallery-layers-long", '[data-slot="modal"]'],
-      ["menu", "gallery-layers-menu", '[data-slot="dropdown-menu-content"]'],
-      ["popover", "gallery-layers-popover", '[data-slot="popover-content"]'],
-      ["drawer", "gallery-drawer-open", '[data-slot="drawer"]'],
-    ] as const;
-    for (const [name, trigger, selector] of layers) {
+    for (const [name, trigger, selector] of LAYER_STEPS) {
       if (!wanted(name)) continue;
       const opener = page.getByTestId(trigger);
       await opener.click();

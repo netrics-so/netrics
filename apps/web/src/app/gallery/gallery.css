@@ -19,6 +19,19 @@
   outline-offset: -2px;
 }
 
+/* The divider's focus look: its hairline and grip as under focus-visible. */
+[data-gallery]
+  [data-slot="split-pane-handle"][data-force-focus]
+  [data-slot="split-pane-line"] {
+  @apply bg-line-strong;
+}
+
+[data-gallery]
+  [data-slot="split-pane-handle"][data-force-focus]
+  [data-slot="split-pane-grip"] {
+  @apply bg-ink-muted;
+}
+
 /* Fields show focus as an accent border with a halo, not an outline. */
 [data-gallery]
   :is(

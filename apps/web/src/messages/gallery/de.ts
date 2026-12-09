@@ -255,6 +255,7 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       notes: "Notizen",
       notesValue:
         "Zählt nur bezahlte Rechnungen. Erstattungen werden im Monat abgezogen, in dem sie anfallen, nicht im Monat der ursprünglichen Zahlung.",
+      column: "Quellspalte:",
       previewTitle: "Vorschau der ersten Zeilen",
       rows: "Zeilen",
       rowsValue: "1.284",
