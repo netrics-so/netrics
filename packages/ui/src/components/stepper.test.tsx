@@ -35,6 +35,29 @@ const GERMAN: StepperStep[] = [
 /** The list's items, in order. */
 const items = () => [...document.querySelectorAll("ol > li")];
 
+/**
+ * The text assistive technology reads for `element`: its text without
+ * aria-hidden parts (the markers), whitespace collapsed. jsdom computes
+ * no accessible names; the journeys check the browser's.
+ */
+function spoken(element: Element): string {
+  const parts: string[] = [];
+  const walk = (node: Node) => {
+    if (node instanceof Element && node.getAttribute("aria-hidden") === "true")
+      return;
+    if (node.nodeType === Node.TEXT_NODE) parts.push(node.textContent ?? "");
+    else for (const child of node.childNodes) walk(child);
+  };
+  walk(element);
+  return parts.join(" ").replace(/\s+/g, " ").replace(/ ,/g, ",").trim();
+}
+
+const STATE_LABELS = {
+  done: "completed",
+  current: "current step",
+  upcoming: "not yet available",
+};
+
 describe("Stepper", () => {
   it('a done step with render is a link, the current one has aria-current="step", an upcoming one is neither link nor button', async () => {
     await mount(
@@ -60,11 +83,62 @@ describe("Stepper", () => {
       expect(item.querySelector("a, button, [role=link], [role=button]")).toBe(
         null,
       );
-      expect(item.querySelector('[aria-disabled="true"]')).not.toBeNull();
+      // No aria-disabled on a generic span (assistive technology ignores
+      // it there): an upcoming step says so in words (stateLabels).
+      expect(item.querySelector("[aria-disabled]")).toBeNull();
+      expect(
+        item.querySelector('[data-slot="stepper-upcoming"]'),
+      ).not.toBeNull();
       expect(item.querySelector("[tabindex]")).toBeNull();
     }
     // Only the done step can be followed.
     expect(document.querySelectorAll("a")).toHaveLength(1);
+  });
+
+  it("with stateLabels each step says its state in its name: done in the link's name, upcoming in words", async () => {
+    await mount(
+      <Stepper
+        label="Steps"
+        steps={STEPS}
+        compactText="Step 2 of 4"
+        stateLabels={STATE_LABELS}
+      />,
+    );
+    const [done, current, upcoming, last] = items();
+    expect(spoken(done!.querySelector("a")!)).toBe("Choose source, completed");
+    expect(spoken(current!.querySelector('[aria-current="step"]')!)).toBe(
+      "Set up sign-in, current step",
+    );
+    expect(spoken(upcoming!)).toBe("Choose data, not yet available");
+    expect(spoken(last!)).toBe("Done, not yet available");
+    // Hidden from sight, not from assistive technology.
+    for (const text of document.querySelectorAll(
+      '[data-slot="stepper-state"]',
+    )) {
+      expect(text.className).toMatch(/\bsr-only\b/);
+      expect(text.getAttribute("aria-hidden")).toBeNull();
+    }
+  });
+
+  it("without stateLabels, or without a current one, adds no state text", async () => {
+    await mount(
+      <Stepper
+        label="Steps"
+        steps={STEPS}
+        compactText="Step 2 of 4"
+        stateLabels={{ done: "completed", upcoming: "not yet available" }}
+      />,
+    );
+    // aria-current already says it: no words unless asked for.
+    expect(spoken(document.querySelector('[aria-current="step"]')!)).toBe(
+      "Set up sign-in",
+    );
+    await cleanup();
+    await mount(
+      <Stepper label="Steps" steps={STEPS} compactText="Step 2 of 4" />,
+    );
+    expect(document.querySelector('[data-slot="stepper-state"]')).toBeNull();
+    expect(spoken(document.querySelector("a")!)).toBe("Choose source");
   });
 
   it("a done step without render is plain text", () => {

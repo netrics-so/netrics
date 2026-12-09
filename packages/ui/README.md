@@ -246,13 +246,19 @@ container and how baselines are made.
   step sits in a column of at most 720 px (`width="column"`, default)
   or uses the whole width (`width="full"`, a grid of cards); header,
   Stepper and footer actions keep to the column in both. On phones the
-  buttons in the back slot and the footer are 44 px high.
+  buttons in the back slot and the footer are 44 px high. Pass the
+  step's key as `step`: when it changes, the focus moves to the title
+  (`tabIndex` -1, no ring), so a followed step link never leaves it
+  on the page's body; not on the first render.
 - `Stepper` is a navigation (`label`) around an ordered list of
   `steps` (`id`, `label`, `state`: `done`, `current` or `upcoming`). A
   done step with `render` is that link (`render={<Link href="?step=connect" />}`,
   without children); the current step has `aria-current="step"`; an
-  upcoming step is plain text with `aria-disabled`, never a link or a
-  button, so Tab skips it. Names are cut with `Truncate`. Below 720 px
+  upcoming step is plain text, never a link or a button, so Tab skips
+  it. `stateLabels` (`done`, `upcoming`, optional `current`) says each
+  state in words for assistive technology, hidden from sight: "Choose
+  source, completed" is the done link's name. Names are cut with
+  `Truncate`. Below 720 px
   the list goes and `compactText` ("Step 2 of 4") shows with the
   current step's name over a bar of one segment per step.
 - The step lives in the URL (`?step=`), owned by the page: the

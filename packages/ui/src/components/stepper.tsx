@@ -23,6 +23,18 @@ export type StepperStep = {
   render?: ReactElement;
 };
 
+/**
+ * Words for a step's state, read by assistive technology only (the
+ * marker shows it to the eye): "completed", "not yet available". The
+ * current step is marked aria-current="step" already; give `current`
+ * only where that is not announced well enough.
+ */
+export type StepperStateLabels = {
+  done: string;
+  current?: string;
+  upcoming: string;
+};
+
 export type StepperProps = {
   /** The navigation's accessible name ("Steps"). */
   label: string;
@@ -32,6 +44,8 @@ export type StepperProps = {
    * gives way to this line and the current step's name.
    */
   compactText: string;
+  /** The steps' states in words, for assistive technology. */
+  stateLabels?: StepperStateLabels;
 } & NativeAttributes;
 
 /** The round marker: a check when done, else the step's number. */
@@ -59,8 +73,12 @@ function Marker({ state, number }: { state: StepState; number: number }) {
  * The steps of a wizard (spec "Wizard"): an ordered list in a navigation
  * landmark. Done steps the caller can return to are links (their
  * `render`); the current step is marked aria-current="step"; later steps
- * are plain text with aria-disabled, never a link or a button, so Tab
- * skips them. Router-agnostic: the caller passes the link element.
+ * are plain text, never a link or a button, so Tab skips them. With
+ * `stateLabels` each step also says its state in words, hidden from
+ * sight: in a done step's link name ("Choose source, completed") and
+ * after an upcoming step's name ("not yet available"); aria-disabled
+ * would say nothing on a plain span. Router-agnostic: the caller passes
+ * the link element.
  *
  * From the phone breakpoint up the steps sit in a row, each a marker with
  * a hairline to the next and its name under it, cut with an ellipsis
@@ -74,6 +92,7 @@ export function Stepper({
   label,
   steps,
   compactText,
+  stateLabels,
   ...native
 }: StepperProps) {
   const current = steps.find((step) => step.state === "current");
@@ -97,6 +116,13 @@ export function Stepper({
               >
                 {step.label}
               </Truncate>
+              {stateLabels?.[step.state] ? (
+                // Part of the step's name (the link's, for a done one),
+                // after a comma: "Choose source, completed".
+                <span data-slot="stepper-state" className="sr-only">
+                  {`, ${stateLabels[step.state]}`}
+                </span>
+              ) : null}
             </>
           );
           const shared =
@@ -130,11 +156,7 @@ export function Stepper({
             );
           } else if (step.state === "upcoming") {
             body = (
-              <span
-                aria-disabled="true"
-                data-slot="stepper-upcoming"
-                className={shared}
-              >
+              <span data-slot="stepper-upcoming" className={shared}>
                 {content}
               </span>
             );

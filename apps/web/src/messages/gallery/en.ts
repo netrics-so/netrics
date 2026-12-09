@@ -483,6 +483,8 @@ export const galleryEn = {
       cancel: "Cancel",
       steps: "Steps",
       compact: "Step {current} of {total}",
+      stateDone: "completed",
+      stateUpcoming: "not yet available",
       choose: "Choose source",
       connect: "Set up sign-in",
       data: "Choose data",

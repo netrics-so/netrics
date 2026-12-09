@@ -46,9 +46,24 @@ test.describe("wizard", () => {
     const nav = page.getByRole("navigation", { name: t.steps });
     const links = nav.getByRole("link");
     await expect(links).toHaveCount(2);
-    await expect(nav.locator('[aria-disabled="true"]')).toHaveCount(1);
-    await expect(nav.locator('[aria-disabled="true"]')).toContainText(t.done);
+    const upcoming = nav.locator('[data-slot="stepper-upcoming"]');
+    await expect(upcoming).toHaveCount(1);
+    await expect(upcoming).toContainText(t.done);
     await expect(nav.getByRole("button")).toHaveCount(0);
+
+    // Each state in words for assistive technology: a done step's link is
+    // named with it, an upcoming step says it after its name.
+    const escape = (value: string) =>
+      value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const named = (label: string, state: string) =>
+      new RegExp(`^${escape(label)}\\s*,\\s*${escape(state)}$`);
+    await expect(
+      nav.getByRole("link", { name: t.choose }),
+    ).toHaveAccessibleName(named(t.choose, t.stateDone));
+    await expect(
+      nav.getByRole("link", { name: t.connect }),
+    ).toHaveAccessibleName(named(t.connect, t.stateDone));
+    await expect(upcoming).toContainText(t.stateUpcoming);
 
     // From the cancel link, Tab walks the done steps in order, then leaves
     // the Stepper: neither the current nor the upcoming step is a stop.
@@ -70,6 +85,17 @@ test.describe("wizard", () => {
     await expect(page).toHaveURL(/[?&]wizardStep=2\b/);
     await expect(current(page)).toContainText(t.connect);
     await expect(links).toHaveCount(1);
+    // The followed link is gone with its step: the focus is on the
+    // wizard's title, never on the page's body, and Tab goes on from there
+    // (the one done step's link is next).
+    await expect(
+      page.getByRole("heading", { level: 1, name: t.title }),
+    ).toBeFocused();
+    expect(
+      await page.evaluate(() => document.activeElement === document.body),
+    ).toBe(false);
+    await page.keyboard.press("Tab");
+    await expect(nav.getByRole("link", { name: t.choose })).toBeFocused();
     // The theme and language stay with the URL.
     expect(new URL(page.url()).searchParams.get("locale")).toBe(locale);
     expect(new URL(page.url()).searchParams.get("theme")).toBe("light");
@@ -93,11 +119,15 @@ test.describe("wizard", () => {
     await expect(page.getByRole("link", { name: t.choose })).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
 
-    // The footer's buttons are touch targets.
-    const footer = page
-      .getByTestId("gallery-wizard-frame")
-      .locator('[data-slot="wizard-footer"]');
-    for (const button of await footer.locator('[data-slot="button"]').all()) {
+    // The buttons of the back slot (a small one: 32 px elsewhere) and of
+    // the footer are touch targets.
+    const frame = page.getByTestId("gallery-wizard-frame");
+    const touch = frame.locator(
+      '[data-slot="wizard-back"] [data-slot="button"], [data-slot="wizard-footer"] [data-slot="button"]',
+    );
+    // Cancel, Save draft, Back, Continue.
+    await expect(touch).toHaveCount(4);
+    for (const button of await touch.all()) {
       const box = await button.boundingBox();
       expect(box!.height).toBeGreaterThanOrEqual(44);
     }

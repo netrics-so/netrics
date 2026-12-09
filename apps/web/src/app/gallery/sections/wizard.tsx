@@ -88,6 +88,7 @@ export async function WizardSection({ query }: { query: GalleryQuery }) {
     <Stepper
       label={t("steps")}
       compactText={t("compact", { current: step, total: STEPS.length })}
+      stateLabels={{ done: t("stateDone"), upcoming: t("stateUpcoming") }}
       steps={STEPS.map((id, index) => ({
         id,
         label: t(id),
@@ -213,6 +214,7 @@ export async function WizardSection({ query }: { query: GalleryQuery }) {
             stepper={stepper}
             footer={footer}
             footerStart={footerStart}
+            step={step}
             data-testid="gallery-wizard-frame"
             data-step={step}
           >

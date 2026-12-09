@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { useEffect, useRef, type ReactNode } from "react";
 
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
@@ -25,6 +27,14 @@ export type WizardFrameProps = {
    * full: the whole width (a grid of cards, a builder).
    */
   width?: WizardWidth;
+  /**
+   * The current step's key (its `?step=` value). When it changes after
+   * the first render, the focus moves to the title, so a followed step
+   * link (gone with its step) leaves the focus at the top of the new
+   * step instead of on the page's body. Without it the focus is left
+   * alone.
+   */
+  step?: string | number;
 } & NativeAttributes;
 
 /** The readable column: 720 px. */
@@ -52,6 +62,13 @@ const TOUCH = "max-phone:[&_[data-slot=button]]:min-h-11";
  * On phones, the buttons in the back slot and the footer are 44 px high
  * (touch targets), 40 px elsewhere as everywhere.
  *
+ * Focus: when `step` changes after the first render, the <h1>
+ * (tabIndex -1, no ring: a reading position, not a control) takes the
+ * focus, which scrolls only as far as it needs; screen readers read the
+ * title, and the next Tab lands in the step's header. Not on arrival:
+ * a page that just loaded keeps its own focus. "use client" for this
+ * one effect.
+ *
  * Header, Stepper and footer actions keep to the 720 px column in both
  * widths, so they line up with a form; `full` only widens the content.
  */
@@ -64,8 +81,16 @@ export function WizardFrame({
   footer,
   footerStart,
   width = "column",
+  step,
   ...native
 }: WizardFrameProps) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const shown = useRef(step);
+  useEffect(() => {
+    if (Object.is(shown.current, step)) return;
+    shown.current = step;
+    heading.current?.focus();
+  }, [step]);
   return (
     <div
       {...native}
@@ -84,7 +109,11 @@ export function WizardFrame({
           >
             {back}
           </div>
-          <h1 className="m-0 max-w-full min-w-0 text-[28px] leading-[1.2] font-semibold tracking-[-0.025em] text-balance break-words hyphens-auto text-ink max-phone:text-2xl">
+          <h1
+            ref={heading}
+            tabIndex={-1}
+            className="m-0 max-w-full min-w-0 text-[28px] leading-[1.2] font-semibold tracking-[-0.025em] text-balance break-words hyphens-auto text-ink outline-none max-phone:text-2xl"
+          >
             {title}
           </h1>
           {description ? (

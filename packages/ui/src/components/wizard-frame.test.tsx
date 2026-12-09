@@ -10,7 +10,7 @@ afterEach(cleanup);
 const follows = (a: Element, b: Element) =>
   !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
-function frame(width?: "column" | "full") {
+function frame(width?: "column" | "full", step?: string) {
   return (
     <WizardFrame
       title="Add source"
@@ -25,6 +25,7 @@ function frame(width?: "column" | "full") {
       }
       footerStart={<button type="button">Save draft</button>}
       width={width}
+      step={step}
     >
       <p>Step content</p>
     </WizardFrame>
@@ -98,5 +99,37 @@ describe("WizardFrame", () => {
     expect(document.querySelector('[data-slot="wizard-footer-start"]')).toBe(
       null,
     );
+  });
+});
+
+describe("WizardFrame focus", () => {
+  it("moves the focus to the h1 when the step changes, not on the first render", async () => {
+    const { rerender } = await mount(frame("column", "connect"));
+    const heading = document.querySelector("h1")!;
+    expect(heading.tabIndex).toBe(-1);
+    // Nothing is taken from the page on arrival.
+    expect(document.activeElement).not.toBe(heading);
+
+    // A step link was followed (its link is gone with the old step).
+    document.querySelector<HTMLAnchorElement>("a")!.focus();
+    await rerender(frame("column", "data"));
+    expect(document.activeElement).toBe(document.querySelector("h1"));
+
+    // The same step again (a re-render, typing in the step): no move.
+    document.querySelector<HTMLAnchorElement>("a")!.focus();
+    await rerender(frame("column", "data"));
+    expect(document.activeElement?.tagName).toBe("A");
+  });
+
+  it("without step never moves the focus", async () => {
+    const { rerender } = await mount(frame());
+    document.querySelector<HTMLAnchorElement>("a")!.focus();
+    await rerender(frame("full"));
+    expect(document.activeElement?.tagName).toBe("A");
+  });
+
+  it("draws no focus ring on the heading (a reading position, not a control)", async () => {
+    await mount(frame("column", "connect"));
+    expect(document.querySelector("h1")!.className).toMatch(/\boutline-none\b/);
   });
 });

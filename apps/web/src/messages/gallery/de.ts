@@ -491,6 +491,8 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       cancel: "Abbrechen",
       steps: "Schritte",
       compact: "Schritt {current} von {total}",
+      stateDone: "abgeschlossen",
+      stateUpcoming: "noch nicht verfügbar",
       choose: "Quelle wählen",
       connect: "Anmeldung einrichten",
       data: "Daten auswählen",
