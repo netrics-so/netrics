@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { getT } from "@/lib/i18n/server";
 
-import { DisabledReasonStates } from "./buttons-examples";
+import { ButtonStates } from "./buttons-examples";
 import {
   GalleryGroup,
   GalleryNarrow,
@@ -49,37 +49,7 @@ export async function ButtonsSection() {
           </Button>
         </GalleryRow>
       </GalleryGroup>
-      <GalleryGroup label={t("states")}>
-        <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
-          <GalleryState caption={s("focused")}>
-            <Button data-force-focus>{t("save")}</Button>
-          </GalleryState>
-          <GalleryState caption={s("focused")}>
-            <Button variant="secondary" data-force-focus>
-              {t("secondary")}
-            </Button>
-          </GalleryState>
-          <GalleryState caption={s("disabled")}>
-            <Button disabled>{t("save")}</Button>
-          </GalleryState>
-          <GalleryState caption={s("disabled")}>
-            <Button variant="secondary" disabled>
-              {t("secondary")}
-            </Button>
-          </GalleryState>
-          <GalleryState caption={s("loading")}>
-            <Button loading>{t("save")}</Button>
-          </GalleryState>
-          <GalleryState caption={s("loading")}>
-            <Button variant="secondary" size="small" loading>
-              {t("save")}
-            </Button>
-          </GalleryState>
-        </div>
-      </GalleryGroup>
-      <GalleryGroup label={t("disabledReason")}>
-        <DisabledReasonStates />
-      </GalleryGroup>
+      <ButtonStates />
       <GalleryGroup label={t("link")}>
         <GalleryRow>
           <Button asChild variant="secondary" icon="external-link">

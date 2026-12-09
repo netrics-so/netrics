@@ -59,7 +59,8 @@ export function LayersExamples() {
   const [discarding, setDiscarding] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [long, setLong] = useState(false);
-  // What the row's items ran (visually hidden): the disabled one, never.
+  // What the row's items ran (visually hidden): Edit proves it updates;
+  // the item disabled with a reason never writes.
   const [last, setLast] = useState<string | null>(null);
   const keepEditing = useRef<HTMLButtonElement>(null);
   const cancelDelete = useRef<HTMLButtonElement>(null);
@@ -187,7 +188,13 @@ export function LayersExamples() {
             }
           />
           <DropdownMenuContent>
-            <DropdownMenuItem icon="pencil" onClick={() => open("edit")}>
+            <DropdownMenuItem
+              icon="pencil"
+              onClick={() => {
+                setLast(t("edit"));
+                open("edit");
+              }}
+            >
               {t("edit")}
             </DropdownMenuItem>
             <DropdownMenuItem
