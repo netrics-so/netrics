@@ -976,6 +976,11 @@ export const syncRuns = pgTable(
       table.connectionId,
       table.startedAt.desc(),
     ),
+    // The workspace-wide run list and its 24-hour summary (stage 2).
+    index("sync_runs_workspace_started_idx").on(
+      table.workspaceId,
+      table.startedAt.desc(),
+    ),
   ],
 );
 

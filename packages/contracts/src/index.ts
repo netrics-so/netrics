@@ -1320,6 +1320,50 @@ export const syncRunSchema = z.object({
 });
 export type SyncRun = z.infer<typeof syncRunSchema>;
 
+/** What a member sees of a run: "succeeded" also covers a "continued" run. */
+export const syncRunResultSchema = z.enum(["succeeded", "failed", "running"]);
+export type SyncRunResult = z.infer<typeof syncRunResultSchema>;
+
+/** Query of the workspace's sync runs; every input is checked, none trusted. */
+export const workspaceSyncRunsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+  result: syncRunResultSchema.optional(),
+  connectionId: z.uuid().optional(),
+});
+export type WorkspaceSyncRunsQuery = z.infer<
+  typeof workspaceSyncRunsQuerySchema
+>;
+
+export const workspaceSyncRunSchema = syncRunSchema.extend({
+  connectionId: z.uuid(),
+  connectionName: z.string(),
+  connectorId: z.string(),
+  connectorName: z.string(),
+});
+export type WorkspaceSyncRun = z.infer<typeof workspaceSyncRunSchema>;
+
+export const workspaceSyncRunsResponseSchema = z.object({
+  /** Newest first (startedAt desc, id desc). */
+  runs: z.array(workspaceSyncRunSchema),
+  /** Rows matching the filters, not only this page. */
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  pageSize: z.number().int().positive(),
+  /** The last 24 hours of the whole workspace; the filters do not apply. */
+  summary: z.object({
+    since: z.iso.datetime(),
+    runs: z.number().int().nonnegative(),
+    succeeded: z.number().int().nonnegative(),
+    failed: z.number().int().nonnegative(),
+    running: z.number().int().nonnegative(),
+    failingConnections: z.number().int().nonnegative(),
+  }),
+});
+export type WorkspaceSyncRunsResponse = z.infer<
+  typeof workspaceSyncRunsResponseSchema
+>;
+
 /**
  * How long a member waits between two "Reload history" requests of one
  * connection (#617): a reload reads the connector's whole backfill window

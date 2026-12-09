@@ -328,6 +328,8 @@ export {
   notDraftConnection,
   listObservations,
   listRecentSyncRuns,
+  listWorkspaceSyncRuns,
+  summarizeSyncRuns,
   resetConnectionAuth,
   setConnectionDisabledDatasets,
   removeConnectionDatasetData,
@@ -434,6 +436,9 @@ export type {
   ObservationFilter,
   ObservationRow,
   SyncRunRow,
+  SyncRunSummaryCounts,
+  WorkspaceSyncRunFilter,
+  WorkspaceSyncRunRow,
 } from "./connections.js";
 export {
   findUserByAuthUserId,

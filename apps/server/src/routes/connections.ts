@@ -24,6 +24,8 @@ import {
   createConnectionsRequestSchema,
   createSharedKeyConnectionsRequestSchema,
   connectionsResponseSchema,
+  workspaceSyncRunsQuerySchema,
+  workspaceSyncRunsResponseSchema,
   deleteConnectionResponseSchema,
   enableAppStoreAnalyticsRequestSchema,
   enableAppStoreAnalyticsResponseSchema,
@@ -380,6 +382,35 @@ export function registerConnectionRoutes(
           return connectionListResponseSchema.parse({
             connections: await connections.list(access, filter.data),
           });
+        },
+      );
+
+      scope.get(
+        "/workspaces/:workspaceId/sync-runs",
+        {
+          schema: routeSchema({
+            summary: "List the workspace's sync runs",
+            tags: ["connections"],
+            querystring: workspaceSyncRunsQuerySchema,
+            response: workspaceSyncRunsResponseSchema,
+            errors: [400, 403, 404],
+          }),
+        },
+        async (request, reply) => {
+          const access = await resolveAccess(deps.db, request, reply);
+          if (!access) {
+            return;
+          }
+          if (!can(access.role, "connections:view")) {
+            return sendError(reply, 403, "forbidden");
+          }
+          const query = workspaceSyncRunsQuerySchema.safeParse(request.query);
+          if (!query.success) {
+            return sendError(reply, 400, "invalid_request");
+          }
+          return workspaceSyncRunsResponseSchema.parse(
+            await connections.listSyncRuns(access, query.data),
+          );
         },
       );
 
