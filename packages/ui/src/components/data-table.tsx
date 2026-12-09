@@ -1,0 +1,368 @@
+"use client";
+
+import {
+  cloneElement,
+  useMemo,
+  useState,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+
+import { cn } from "#lib/cn";
+import type { NativeAttributes } from "#lib/native";
+import { sortRows, type SortDirection } from "#lib/sort-rows";
+
+import {
+  cellClasses,
+  CELL,
+  HeaderCell,
+  LoadingRow,
+  ROW_GRID,
+  type Column,
+} from "./data-table-parts";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "./dropdown-menu";
+import { IconButton } from "./icon-button";
+import { Truncate } from "./truncate";
+
+/*
+ * The list of every list page (spec "Data table"): a real <table> in a
+ * quiet frame (one hairline, the card radius, no stripes, no vertical
+ * rules), the header on --subtle, rows split by --line-soft.
+ *
+ * - The whole row is the link: the primary cell's anchor (rowLink) draws
+ *   a stretched ::after over its row, which also carries the focus ring,
+ *   inset so the frame's rounded corners never clip it. The menu cell
+ *   sits above it, a tab stop of its own; row actions live only there.
+ * - Columns hide by CSS alone (priority: "normal" below 720 px, "low"
+ *   below 1020 px), so the server render is right at every width.
+ * - Below 720 px a row is a two-line grid: primary, status, menu, then
+ *   phoneDetail. Rows, cells and headers carry their roles explicitly,
+ *   because a browser drops table semantics when `display` changes.
+ * - Sorting: sortable headers are buttons in a <th aria-sort>. Without
+ *   `sort` the table sorts its rows itself (sortRows: stable, null last);
+ *   with `sort` it only reports onSortChange and shows rows as given.
+ * - Nothing scrolls sideways: cells that may be long are cut (truncate),
+ *   with the whole text as their title while cut.
+ *
+ * Text selection: the row link covers the row, so most cells are not
+ * selectable. Cut cells (truncate) sit above the link, so their title
+ * shows on hover and their text can be selected; a plain click on them
+ * still follows the row's link.
+ */
+
+export type { SortDirection };
+export { DataTableName, type DataTableNameProps } from "./data-table-parts";
+export type SortState = { columnId: string; direction: SortDirection };
+
+export type DataTableColumn<Row> = {
+  id: string;
+  header: string;
+  cell: (row: Row) => ReactNode;
+  /** "always": every width. "normal" (default): from 720 px. "low": from 1020 px. */
+  priority?: "always" | "normal" | "low";
+  /** primary: first cell, holds the row link, first line on phones. status: beside it on phones. */
+  role?: "primary" | "status";
+  /** "end" also sets tabular numerals. */
+  align?: "start" | "end";
+  /** Makes the header a sort button; null sorts last in both directions. */
+  sortValue?: (row: Row) => string | number | null;
+  /** Cut to one line with a title: pass the text for the title. */
+  truncate?: (row: Row) => string;
+};
+
+export type DataTableProps<Row> = {
+  /** The table's accessible name (its caption, for assistive technology). */
+  label: string;
+  /** Exactly one with role "primary". */
+  columns: DataTableColumn<Row>[];
+  rows: Row[];
+  rowKey: (row: Row) => string;
+  /** Wraps the primary cell's content in the app's link; the table stretches it over the row. */
+  rowLink?: (row: Row, content: ReactNode) => ReactElement;
+  /** DropdownMenuItems. */
+  rowMenu?: (row: Row) => ReactNode;
+  /** Required with rowMenu: "Actions for <name>". */
+  rowMenuLabel?: (row: Row) => string;
+  /** Second line of a row below 720 px. */
+  phoneDetail?: (row: Row) => ReactNode;
+  sort?: SortState;
+  defaultSort?: SortState;
+  onSortChange?: (sort: SortState) => void;
+  /** Collation of string sort values. */
+  locale?: string;
+  loading?: boolean;
+  /** Skeleton rows while loading (default 5). */
+  loadingRows?: number;
+  /** An EmptyState, shown inside the frame when rows is []. */
+  empty: ReactNode;
+  /** A Pagination. */
+  footer?: ReactNode;
+} & NativeAttributes;
+
+/** The anchor of the row link: stretched over the row, ringed on focus. */
+const LINK = cn(
+  "flex min-w-0 items-center text-inherit no-underline outline-none",
+  "after:absolute after:inset-0 after:rounded-small after:content-['']",
+  "focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent focus-visible:after:outline-solid",
+);
+
+export function DataTable<Row>({
+  label,
+  columns,
+  rows,
+  rowKey,
+  rowLink,
+  rowMenu,
+  rowMenuLabel,
+  phoneDetail,
+  sort,
+  defaultSort,
+  onSortChange,
+  locale,
+  loading = false,
+  loadingRows = 5,
+  empty,
+  footer,
+  ...native
+}: DataTableProps<Row>): ReactElement {
+  const [own, setOwn] = useState<SortState | null>(defaultSort ?? null);
+  const controlled = sort !== undefined;
+  const current = controlled ? sort : own;
+  const ordered = useMemo(() => {
+    if (controlled || !current) return rows;
+    const column = columns.find((c) => c.id === current.columnId);
+    return column?.sortValue
+      ? sortRows(rows, column.sortValue, current.direction, locale)
+      : rows;
+  }, [controlled, current, columns, rows, locale]);
+
+  const toggle = (column: Column) => {
+    const next: SortState = {
+      columnId: column.id,
+      direction:
+        current?.columnId === column.id && current.direction === "asc"
+          ? "desc"
+          : "asc",
+    };
+    if (!controlled) setOwn(next);
+    onSortChange?.(next);
+  };
+
+  const menu = !!rowMenu;
+  const showEmpty = !loading && rows.length === 0;
+
+  return (
+    <div
+      data-slot="data-table"
+      className="min-w-0 overflow-hidden rounded-card border border-line bg-surface"
+    >
+      <table
+        {...native}
+        role="table"
+        aria-busy={loading || undefined}
+        className="w-full border-collapse text-sm text-ink max-phone:block"
+      >
+        <caption className="sr-only">{label}</caption>
+        <thead role="rowgroup" className="bg-subtle max-phone:block">
+          <tr
+            role="row"
+            className={cn(
+              "border-b border-line-soft",
+              ROW_GRID,
+              "max-phone:py-2",
+            )}
+          >
+            {columns.map((column) => (
+              <HeaderCell
+                key={column.id}
+                column={column}
+                sorted={
+                  current?.columnId === column.id ? current.direction : null
+                }
+                onSort={() => toggle(column)}
+              />
+            ))}
+            {menu ? (
+              <td
+                role="cell"
+                className={cn(
+                  CELL,
+                  "w-14 max-phone:col-start-3 max-phone:row-start-1 max-phone:w-11",
+                )}
+              />
+            ) : null}
+          </tr>
+        </thead>
+        <tbody role="rowgroup" className="max-phone:block">
+          {loading
+            ? Array.from({ length: loadingRows }, (_, index) => (
+                <LoadingRow
+                  key={index}
+                  columns={columns}
+                  menu={menu}
+                  detail={!!phoneDetail}
+                />
+              ))
+            : ordered.map((row, index) => (
+                <DataRow
+                  key={rowKey(row)}
+                  row={row}
+                  columns={columns}
+                  rowLink={rowLink}
+                  rowMenu={rowMenu}
+                  rowMenuLabel={rowMenuLabel}
+                  phoneDetail={phoneDetail}
+                  corner={index === ordered.length - 1 && !footer}
+                />
+              ))}
+        </tbody>
+      </table>
+      {showEmpty ? (
+        <div data-slot="data-table-empty" className="p-3 phone:p-5">
+          {empty}
+        </div>
+      ) : null}
+      {footer}
+    </div>
+  );
+}
+
+function DataRow<Row>({
+  row,
+  columns,
+  rowLink,
+  rowMenu,
+  rowMenuLabel,
+  phoneDetail,
+  corner,
+}: {
+  row: Row;
+  columns: DataTableColumn<Row>[];
+  rowLink?: (row: Row, content: ReactNode) => ReactElement;
+  rowMenu?: (row: Row) => ReactNode;
+  rowMenuLabel?: (row: Row) => string;
+  phoneDetail?: (row: Row) => ReactNode;
+  /** The last row with no footer under it: its ring follows the frame's corners. */
+  corner: boolean;
+}) {
+  // A plain click on a cell above the link (a cut cell) follows it, unless
+  // the click ended a text selection.
+  const follow = (event: MouseEvent<HTMLElement>) => {
+    if (window.getSelection()?.toString()) return;
+    event.currentTarget
+      .closest("tr")
+      ?.querySelector<HTMLElement>('[data-slot="data-table-link"]')
+      ?.click();
+  };
+  return (
+    <tr
+      role="row"
+      data-slot="data-table-row"
+      className={cn(
+        "group/row relative isolate border-b border-line-soft last:border-b-0",
+        "transition-colors duration-fast ease-standard hover:bg-subtle",
+        rowLink && "cursor-pointer",
+        ROW_GRID,
+        "max-phone:py-3",
+      )}
+    >
+      {columns.map((column) => {
+        const content = column.cell(row);
+        if (column.role === "primary") {
+          const inner = (
+            <span className="relative z-[1] flex w-full min-w-0 items-center gap-3">
+              {column.truncate ? (
+                <Truncate text={column.truncate(row)}>{content}</Truncate>
+              ) : (
+                content
+              )}
+            </span>
+          );
+          const link = rowLink?.(row, inner);
+          return (
+            <td key={column.id} role="cell" className={cellClasses(column)}>
+              {link
+                ? cloneElement(
+                    link as ReactElement<{ className?: string }>,
+                    {
+                      "data-slot": "data-table-link",
+                      className: cn(
+                        LINK,
+                        corner && "after:rounded-b-card",
+                        (link.props as { className?: string }).className,
+                      ),
+                    } as { className: string },
+                  )
+                : inner}
+            </td>
+          );
+        }
+        if (column.truncate)
+          return (
+            <td
+              key={column.id}
+              role="cell"
+              className={cn(cellClasses(column), rowLink && "relative z-[1]")}
+              onClick={rowLink ? follow : undefined}
+            >
+              <Truncate text={column.truncate(row)}>{content}</Truncate>
+            </td>
+          );
+        return (
+          <td key={column.id} role="cell" className={cellClasses(column)}>
+            {content}
+          </td>
+        );
+      })}
+      {rowMenu ? (
+        <td
+          role="cell"
+          data-slot="data-table-menu"
+          className={cn(
+            CELL,
+            "relative z-[1] w-14 cursor-default text-end phone:py-1 phone:pr-3 max-phone:w-11",
+            "max-phone:col-start-3 max-phone:row-start-1 max-phone:pr-0",
+          )}
+        >
+          <div
+            className={cn(
+              "inline-flex transition-opacity duration-fast ease-standard",
+              // Quiet until the row is pointed at or focused, where a
+              // pointer can hover; always shown on touch screens.
+              "[@media(hover:hover)]:opacity-0 group-hover/row:opacity-100",
+              "group-focus-within/row:opacity-100 has-[[aria-expanded=true]]:opacity-100",
+            )}
+          >
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <IconButton
+                    icon="more"
+                    variant="ghost"
+                    label={rowMenuLabel?.(row) ?? ""}
+                    className="max-phone:size-11"
+                  />
+                }
+              />
+              <DropdownMenuContent>{rowMenu(row)}</DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </td>
+      ) : null}
+      {phoneDetail ? (
+        <td
+          role="cell"
+          data-slot="data-table-detail"
+          className="col-span-full min-w-0 text-[13px] leading-5 break-words text-ink-muted phone:hidden"
+        >
+          {phoneDetail(row)}
+        </td>
+      ) : null}
+    </tr>
+  );
+}

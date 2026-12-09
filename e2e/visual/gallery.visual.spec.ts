@@ -31,6 +31,7 @@ const SECTIONS = [
   "form",
   "command",
   "wizard",
+  "tables",
 ] as const;
 
 /**
@@ -146,6 +147,17 @@ forEachVariant({}, (v) => {
 
     for (const section of SECTIONS.filter(wanted))
       await snap(page, section, v, page.getByTestId(`gallery-${section}`));
+
+    // The tables' loading example shimmers without end: once it is
+    // snapped, stop it. Its endless repaints on the long 1920 px page
+    // made WebKit's web process (WPE, in the container) hang in a later
+    // step, more often on a busy machine.
+    await page.getByTestId("gallery-table-loading").evaluate((table) => {
+      for (const bone of table.querySelectorAll<HTMLElement>(
+        '[data-slot="skeleton"]',
+      ))
+        bone.style.animation = "none";
+    });
 
     // The tooltip opens on keyboard focus (and shows its Kbd).
     if (wanted("tooltip")) {

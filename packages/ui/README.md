@@ -265,6 +265,55 @@ container and how baselines are made.
   components know no router. The page never lets `?step=` resolve
   ahead of what is filled in, and a wizard ends on a "done" step.
 
+## Tables
+
+Every list page is a `DataTable` (`components/data-table`), with a
+`Toolbar` above it and a `Pagination` as its `footer`. Columns hold
+functions, so a table is always declared in a client component beside
+the page, which turns serialisable rows and catalog text into columns.
+
+- A real `<table>` in a quiet frame (one hairline, the card radius, the
+  header on `--subtle`, rows split by `--line-soft`), named by `label`
+  (its caption). Native attributes reach the `<table>`.
+- `columns`: exactly one `role: "primary"` (the first cell, holding the
+  row link; `DataTableName` gives it an icon tile, the name and a muted
+  second line), at most one `role: "status"` (a StatusChip, beside the
+  name on phones). `priority` hides a column by CSS alone: `"normal"`
+  below 720 px, `"low"` below 1020 px, `"always"` never. `align: "end"`
+  for figures (tabular numerals). `truncate` cuts a cell to one line with
+  the whole text as its title while cut; nothing ever scrolls sideways.
+- `rowLink` wraps the primary cell's content in the app's link
+  (`(row, content) => <Link href={…}>{content}</Link>`); the table
+  stretches it over the row and rings the row on keyboard focus. Row
+  actions live only in `rowMenu` (DropdownMenuItems) with
+  `rowMenuLabel` ("Actions for …"): a separate tab stop above the link,
+  quiet until the row is hovered or focused where a pointer can hover,
+  always shown on touch screens.
+- Sorting: a column with `sortValue` gets a sort button in its header
+  (`aria-sort` on the `th`). Without `sort` the table sorts by itself
+  (`sortRows` from `lib/sort-rows`: stable, numbers numerically, strings
+  by `Intl.Collator` in `locale`, null last both ways); with `sort` and
+  `onSortChange` the caller orders the rows (URL state, a server query).
+- Below 720 px a row is a two-line grid: primary, status and menu, then
+  `phoneDetail`. Rows, cells and headers keep their roles.
+- `loading` shows `loadingRows` skeleton rows shaped like the columns
+  (`aria-busy`); `rows=[]` shows `empty` (an EmptyState: the first-use one,
+  or a filtered-empty one with "Clear filters") inside the frame.
+- Locate rows in journeys by role: `getByRole("table", { name })`, then
+  `getByRole("row")`, the row's link and its menu button by name.
+
+`Pagination` is a `<nav>` named by `label`: the range text at the start
+(built by the caller), previous and next, and from 720 px at most seven
+page entries (`1 … 9 10 11 … 20`). Pages are links from the caller's
+`link(page, props)` (URL state, `?page=`); `page` is clamped, so
+`?page=99` of 4 shows page 4 and `0`, `-1` page 1.
+
+`Toolbar` is a search landmark named by `label`: the search field
+(`search`: value, label, clear button while filled, Escape clears),
+`filters` (Selects, SegmentedControls), the `count` ("12 of 40", a polite
+live region) and `actions` at the end. It wraps instead of cutting long
+labels; nothing in it has a fixed width.
+
 ## Locating components in journeys
 
 Prefer roles and labels; otherwise the test ids you pass (they reach the
