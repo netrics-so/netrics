@@ -192,16 +192,14 @@ export function SplitPane(props: SplitPaneProps) {
   const paneId = (side: "start" | "end") => `${id}-${side}`;
 
   /*
-   * A pane is two boxes. The outer one is the flex item: no padding or
-   * margin, so its width is exactly its share of the ratio, and
-   * inline-size containment, so its content never widens it (a long
-   * unbroken value scrolls instead, even when SplitPane sits in a grid or
-   * flex item without min-w-0). The inner one scrolls: p-1 gives the
-   * focus rings and halos of controls at its edges room the scroll area
-   * would otherwise cut off, and -m-1 lets it reach 4 px past the item so
-   * the content stays flush with the layout around it. At the divider
-   * the room stays inside (the scroll bar never slides under the
-   * divider's hit area).
+   * A pane is two boxes. The outer one is the flex item, its width
+   * exactly its share of the ratio, with inline-size containment, so its
+   * content never widens it (a long unbroken value scrolls instead, even
+   * when SplitPane sits in a grid or flex item without min-w-0). The
+   * inner one scrolls. Neither has padding or margin and nothing paints
+   * outside SplitPane's own box: a focused pane draws its ring inside
+   * itself, and the content gives the focus rings of controls at its
+   * edges their room (padding of its own), so it can sit flush.
    */
   const pane = (side: "start" | "end", content: ReactNode) => {
     const inactive = tab !== side;
@@ -233,10 +231,7 @@ export function SplitPane(props: SplitPaneProps) {
           // (a preview table, a long value).
           tabIndex={stacked && inactive ? undefined : 0}
           inert={stacked && inactive}
-          className={cn(
-            "-m-1 min-h-0 flex-1 overflow-auto rounded-small p-1 outline-none focus-visible:focus-ring",
-            side === "start" ? "narrow:me-0" : "narrow:ms-0",
-          )}
+          className="min-h-0 flex-1 overflow-auto rounded-small outline-none focus-visible:focus-ring-inset"
         >
           {content}
         </div>

@@ -108,7 +108,9 @@ accent is chosen), and the gallery's look switcher may set `--accent`,
 
 Every colour token is a Tailwind colour: `bg-surface`, `text-ink-muted`,
 `border-line`, `bg-ok-tint` and so on. Utilities of our own:
-`focus-visible:focus-ring` (the focus ring of every control),
+`focus-visible:focus-ring` (the focus ring of every control,
+`--focus-ring-width` wide), `focus-visible:focus-ring-inset` (the same
+ring inside a box that must not paint beyond itself),
 `field-focus` and `field-invalid` (form control borders), `eyebrow` (small
 uppercase group headings), and the `dark:` variant, which follows
 `data-theme`.
@@ -218,6 +220,11 @@ container and how baselines are made.
   two tabs (`stacked`: the tab list's `label`, `startLabel`,
   `endLabel`). Both panes stay mounted in both forms, so the hidden one
   keeps its input and scroll position.
+- Panes have no padding or margin and nothing of SplitPane paints
+  outside its own box (a focused pane draws its ring inside itself), so
+  it can sit flush with a page's edges. Content that has controls at
+  its edges brings its own padding (`p-1` is room for their focus
+  rings and halos).
 - It fills its container, which needs a definite width and height (a
   page body, a grid cell, a box with a height). In a shrink-to-fit
   parent (inline-block, a float, an absolute box or flex item sized by

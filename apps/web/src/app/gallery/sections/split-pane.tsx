@@ -33,7 +33,9 @@ export async function SplitPaneSection() {
     endLabel: t("preview"),
   };
   const form = (
-    <div className="flex flex-col gap-4">
+    // p-1: room for the inputs' focus halos, which the pane would cut
+    // off (SplitPane's panes have no padding of their own).
+    <div className="flex flex-col gap-4 p-1">
       <Field label={t("name")}>
         <Input defaultValue={t("nameValue")} />
       </Field>
@@ -89,18 +91,19 @@ export async function SplitPaneSection() {
       </GalleryGroup>
       <GalleryGroup label={t("unbroken")}>
         {/* A flex item without min-w-0, as a page might hold it: the
-            long key scrolls in its pane and the page keeps its width. */}
-        <div className="flex h-32">
+            long key scrolls in its pane and the page keeps its width.
+            Its form pane is drawn focused: the ring inside the pane. */}
+        <div className="flex h-32" data-force-pane-focus>
           <div className="flex-1">
             <SplitPane
               label={t("divider")}
               start={
-                <p className="m-0 text-sm text-ink-muted">
+                <p className="m-0 p-1 text-sm text-ink-muted">
                   {t("column")} <span className="text-ink">{COLUMN}</span>
                 </p>
               }
               end={
-                <p className="m-0 text-sm text-ink-muted">
+                <p className="m-0 p-1 text-sm text-ink-muted">
                   {t("unbrokenPreview")}
                 </p>
               }

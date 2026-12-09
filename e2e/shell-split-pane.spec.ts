@@ -109,11 +109,84 @@ test.describe("split pane", () => {
 
     // Stacked at 900 px, where the gallery's column sizes to its content.
     await page.setViewportSize({ width: 900, height: 800 });
-    const edit = section
-      .getByRole("tabpanel", { name: text(locale).edit })
-      .first();
-    await expect(edit).toContainText("invoice_line_item_amount_paid");
+    const edits = section.getByRole("tabpanel", { name: text(locale).edit });
+    await expect(edits).toHaveCount(3);
+    for (const edit of await edits.all())
+      await expect(edit).toContainText(
+        /Monthly|Monatlich|invoice_line_item_amount_paid/,
+      );
+    await expect(edits.first()).toContainText("invoice_line_item_amount_paid");
+    await expect(edits.last()).toContainText("invoice_line_item_amount_paid");
     await expectNoHorizontalOverflow(page);
+  });
+
+  for (const width of [1280, 900]) {
+    test(`nothing of a split pane lies outside its own box at ${width} px`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 800 });
+      const section = await openGallery(page, testInfo.project.name as Locale);
+      const roots = section.locator('[data-slot="split-pane"]');
+      await expect(roots).toHaveCount(3);
+      const problems = await roots.evaluateAll((elements) =>
+        elements.flatMap((root, index) => {
+          const box = root.getBoundingClientRect();
+          const out: string[] = [];
+          if (
+            root.scrollWidth > root.clientWidth ||
+            root.scrollHeight > root.clientHeight
+          )
+            out.push(
+              `#${index} holds ${root.scrollWidth}x${root.scrollHeight} in ${root.clientWidth}x${root.clientHeight}`,
+            );
+          for (const part of root.querySelectorAll<HTMLElement>(
+            '[data-slot="split-pane-pane"], [data-slot="split-pane-scroll"], [data-slot="split-pane-handle"]',
+          )) {
+            const inner = part.getBoundingClientRect();
+            if (inner.width === 0) continue;
+            if (
+              inner.left < box.left - 0.5 ||
+              inner.top < box.top - 0.5 ||
+              inner.right > box.right + 0.5 ||
+              inner.bottom > box.bottom + 0.5
+            )
+              out.push(
+                `#${index} ${part.dataset.slot} at ${Math.round(inner.left)},${Math.round(inner.top)}..${Math.round(inner.right)},${Math.round(inner.bottom)} outside ${Math.round(box.left)},${Math.round(box.top)}..${Math.round(box.right)},${Math.round(box.bottom)}`,
+              );
+          }
+          return out;
+        }),
+      );
+      expect(problems).toEqual([]);
+    });
+  }
+
+  test("a pane focused by keyboard shows its ring inside its own box", async ({
+    page,
+  }, testInfo) => {
+    await openGallery(page, testInfo.project.name as Locale);
+    const handle = divider(page);
+    await handle.focus();
+    // Tab from the divider: the preview pane, a scroll area.
+    await page.keyboard.press("Tab");
+    const preview = panes(handle)
+      .last()
+      .locator('[data-slot="split-pane-scroll"]');
+    await expect(preview).toBeFocused();
+    const ring = await preview.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        visible: element.matches(":focus-visible"),
+        style: style.outlineStyle,
+        width: parseFloat(style.outlineWidth),
+        offset: parseFloat(style.outlineOffset),
+      };
+    });
+    expect(ring.visible).toBe(true);
+    expect(ring.style).toBe("solid");
+    expect(ring.width).toBeGreaterThan(0);
+    // Inside: the offset takes the whole width back in.
+    expect(ring.offset).toBeLessThanOrEqual(-ring.width);
   });
 
   test("at 1024 px the panes' widths are exactly the ratio at 25, 50 and 75 %", async ({

@@ -55,6 +55,7 @@ const SHARED_TOKENS = [
   "--dur-slow",
   "--z-notice",
   "--z-layer",
+  "--focus-ring-width",
 ] as const;
 
 interface Rule {
@@ -200,6 +201,7 @@ describe("tokens.css", () => {
     expect(light.get("--dur-fast")).toBe("150ms");
     expect(light.get("--dur-base")).toBe("250ms");
     expect(light.get("--dur-slow")).toBe("400ms");
+    expect(light.get("--focus-ring-width")).toBe("2px");
     expect(light.get("--font-sans")).toMatch(/^var\(--font-manrope\)/);
     // No accent until the logo exists: accent is ink in both themes.
     expect(light.get("--accent")).toBe("var(--ink)");

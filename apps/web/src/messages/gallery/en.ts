@@ -234,7 +234,8 @@ export const galleryEn = {
       heading: "Split pane",
       editor: "Editor and live preview",
       focused: "Divider focused, form at 35 %",
-      unbroken: "In a plain flex item, a value without breaks",
+      unbroken:
+        "In a plain flex item, a value without breaks, form pane focused",
       unbrokenPreview: "Sample rows from the source, before any preparation.",
       divider: "Resize panes",
       tabs: "Editor view",

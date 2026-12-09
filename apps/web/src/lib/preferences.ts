@@ -6,12 +6,12 @@
 
 import { clampRatio } from "@netrics/ui/lib/split-ratio";
 
+import { MENU_COOKIE, SPLIT_COOKIE, THEME_COOKIE } from "./preference-cookies";
+
+export { MENU_COOKIE, SPLIT_COOKIE, THEME_COOKIE };
+
 export type ThemePreference = "system" | "light" | "dark";
 export type MenuPreference = "full" | "minimized";
-
-export const THEME_COOKIE = "netrics_theme";
-export const MENU_COOKIE = "netrics_menu";
-export const SPLIT_COOKIE = "netrics_split";
 
 /** The editors with a SplitPane (form beside a live preview). */
 export type SplitKey = "preparation" | "model" | "reference";

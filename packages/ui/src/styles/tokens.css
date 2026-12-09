@@ -78,6 +78,9 @@
   --dur-fast: 150ms;
   --dur-base: 250ms;
   --dur-slow: 400ms;
+  /* The focus ring's width: outside a control (focus-ring), or inside a
+     box that must not paint beyond itself (focus-ring-inset). */
+  --focus-ring-width: 2px;
   /* Stacking: one level for every layer and popup (flyouts, modals, the
      palette, the drawer, menus, selects, popovers, tooltips). Among them
      the later-opened paints above the earlier-opened: each opens in a new

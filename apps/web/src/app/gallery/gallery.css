@@ -32,6 +32,14 @@
   @apply bg-ink-muted;
 }
 
+/* A SplitPane pane's focus look: the ring inside the pane. */
+[data-gallery]
+  [data-force-pane-focus]
+  [data-slot="split-pane-pane"]:first-child
+  [data-slot="split-pane-scroll"] {
+  @apply focus-ring-inset;
+}
+
 /* Fields show focus as an accent border with a halo, not an outline. */
 [data-gallery]
   :is(

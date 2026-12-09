@@ -29,7 +29,8 @@ describe("styles.css", () => {
 
   it("maps every colour token to a colour utility", () => {
     const colors = themedTokens.filter(
-      (token) => !/^--(font-|radius-|dur-|ease$|shadow-|z-)/.test(token),
+      (token) =>
+        !/^--(font-|radius-|dur-|ease$|shadow-|z-|focus-ring-)/.test(token),
     );
     expect(colors.length).toBeGreaterThan(15);
     for (const token of colors)

@@ -6,7 +6,7 @@ import { shellDe } from "../apps/web/src/messages/shell/de.ts";
 import { shellEn } from "../apps/web/src/messages/shell/en.ts";
 import { studioDe } from "../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../apps/web/src/messages/studio/en.ts";
-import { MENU_COOKIE } from "../apps/web/src/lib/preferences.ts";
+import { MENU_COOKIE } from "../apps/web/src/lib/preference-cookies.ts";
 import { salesEu } from "./fixtures/journey.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";

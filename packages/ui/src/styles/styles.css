@@ -2,7 +2,7 @@
  * The Tailwind theme of @netrics/ui (ADR 0033): our tokens instead of
  * Tailwind's defaults. Imported by the app's Tailwind entry after
  * `@import "tailwindcss"`. It holds no base styles; its own utilities
- * (focus-ring, eyebrow, field-focus, field-invalid, the duration names)
+ * (focus-ring, focus-ring-inset, eyebrow, field-focus, field-invalid, the duration names)
  * and the dark variant are below.
  *
  * Utilities: bg-background, bg-surface, text-ink, text-ink-muted,
@@ -109,8 +109,18 @@
  * touch the box shadow (rings) a control may use for its border.
  */
 @utility focus-ring {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: var(--focus-ring-width) solid var(--accent);
+  outline-offset: var(--focus-ring-width);
+}
+
+/*
+ * `focus-visible:focus-ring-inset`: the same ring drawn inside the box,
+ * for a box that must not paint outside itself (a SplitPane's scrolling
+ * pane, whose ancestors may clip).
+ */
+@utility focus-ring-inset {
+  outline: var(--focus-ring-width) solid var(--accent);
+  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 /*

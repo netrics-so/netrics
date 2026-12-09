@@ -236,6 +236,25 @@ describe("SplitPane", () => {
     expect(start.tabIndex).toBe(0);
     const end = container.querySelectorAll('[role="tabpanel"]')[1]!;
     expect(end.hasAttribute("inert")).toBe(true);
+    // The hidden pane is no Tab stop.
+    expect(end.hasAttribute("tabindex")).toBe(false);
+    // Each tab controls its pane.
+    const tabs = container.querySelectorAll('[role="tab"]');
+    expect(tabs[0]!.getAttribute("aria-controls")).toBe(start.id);
+    expect(tabs[1]!.getAttribute("aria-controls")).toBe(end.id);
+  });
+
+  it("draws a focused pane's ring inside it and gives it no padding or margin", async () => {
+    const { container } = await mount(pane());
+    for (const scroll of container.querySelectorAll(
+      '[data-slot="split-pane-scroll"]',
+    )) {
+      const classes = scroll.className.split(" ");
+      expect(classes).toContain("focus-visible:focus-ring-inset");
+      expect(
+        classes.filter((c) => /^-?(narrow:)?-?[pm][xytrblse]?-/.test(c)),
+      ).toEqual([]);
+    }
   });
 
   it("is two named groups side by side", async () => {
