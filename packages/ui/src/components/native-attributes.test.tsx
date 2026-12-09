@@ -27,9 +27,12 @@ import {
 import { Field } from "./field";
 import { Flyout } from "./flyout";
 import { Input } from "./input";
+import { KeyValueList } from "./key-value-list";
 import { Modal } from "./modal";
 import { Page } from "./page";
+import { Card, CardLink, CardOption, CardOptionGroup } from "./card";
 import { Checkbox } from "./checkbox";
+import { CodeBlock } from "./code-block";
 import { Breadcrumb, PageAction, PageHeader } from "./page-header";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 import { PopoverGroup, PopoverItem, PopoverSeparator } from "./popover-list";
@@ -427,5 +430,82 @@ describe("display parts pass native attributes on", () => {
     const ring = byTestId("ring", "spinner-mark");
     expect(ring.getAttribute("data-size")).toBe("small");
     expect(ring.getAttribute("aria-hidden")).toBe("true");
+  });
+});
+
+describe("cards, lists and code pass native attributes on", () => {
+  it("Card, CardLink and KeyValueList: to their root; CardOptionGroup: to the radiogroup; CodeBlock: to its root", async () => {
+    await mount(
+      <>
+        <Card title="Account" data-testid="card" aria-describedby="why">
+          <p>Body</p>
+        </Card>
+        <CardLink
+          render={<a href="/x" />}
+          title="Stripe"
+          data-testid="card-link"
+          aria-describedby="why"
+        />
+        <CardLink
+          render={<a href="/x" />}
+          title="Stripe"
+          disabledReason="Ask an admin."
+          data-testid="card-link-off"
+          aria-describedby="why"
+        />
+        <CardOptionGroup
+          label="Plan"
+          value="a"
+          onValueChange={noop}
+          data-testid="options"
+          aria-describedby="why"
+        >
+          <CardOption
+            value="a"
+            title="A"
+            data-testid="option"
+            data-kind="plan"
+            aria-describedby="why"
+          />
+        </CardOptionGroup>
+        <KeyValueList
+          items={[{ id: "a", term: "Account", value: "1" }]}
+          data-testid="facts"
+          aria-label="Facts"
+        />
+        <CodeBlock
+          code="{}"
+          label="JSON"
+          copyLabel="Copy"
+          copiedLabel="Copied"
+          copyFailedLabel="Could not copy"
+          data-testid="code"
+          aria-describedby="why"
+        />
+      </>,
+    );
+    expect(byTestId("card", "card").getAttribute("aria-describedby")).toBe(
+      "why",
+    );
+    const link = byTestId("card-link", "card-link");
+    expect(link.tagName).toBe("A");
+    expect(link.getAttribute("aria-describedby")).toBe("why");
+    // Its own reason is added to the caller's description.
+    const off = byTestId("card-link-off", "card-link");
+    expect(off.getAttribute("aria-describedby")!.split(" ")[0]).toBe("why");
+    expect(off.getAttribute("aria-describedby")!.split(" ")).toHaveLength(2);
+    const options = byTestId("options", "card-option-group");
+    expect(options.getAttribute("role")).toBe("radiogroup");
+    expect(options.getAttribute("aria-describedby")).toBe("why");
+    const option = byTestId("option", "card-option");
+    expect(option.getAttribute("role")).toBe("radio");
+    expect(option.getAttribute("data-kind")).toBe("plan");
+    expect(option.getAttribute("aria-describedby")).toBe("why");
+    expect(byTestId("facts", "key-value-list").getAttribute("aria-label")).toBe(
+      "Facts",
+    );
+    expect(
+      byTestId("code", "code-block").getAttribute("aria-describedby"),
+    ).toBe("why");
   });
 });

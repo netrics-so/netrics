@@ -21,6 +21,7 @@ const SECTIONS = [
   "banners",
   "tabs",
   "stat-tiles",
+  "cards",
   "empty-state",
   "skeleton",
   "spinner",
