@@ -165,7 +165,9 @@ export function LayersExamples() {
         data-testid="gallery-layers-row"
         className="flex max-w-xl min-w-0 items-center justify-between gap-3 rounded-card py-2 pr-2 pl-3.5 ring-1 ring-line-soft ring-inset"
       >
-        <div className="flex min-w-0 flex-col">
+        {/* w-0 and flex-1: the row's text takes the room left and never
+            widens the page (its one-line text has no smaller width). */}
+        <div className="flex w-0 min-w-0 flex-1 flex-col">
           <Truncate className="font-medium">{t("rowTitle")}</Truncate>
           <Truncate className="text-[13px] text-ink-muted">
             {t("rowContext")}
