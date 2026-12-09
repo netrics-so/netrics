@@ -14,8 +14,30 @@
   @apply focus-ring;
 }
 
-[data-gallery] [data-slot="tabs-trigger"][data-force-focus] {
+[data-gallery] [data-slot="tabs-trigger"][data-force-focus],
+[data-gallery] [data-slot="split-pane-handle"][data-force-focus] {
   outline-offset: -2px;
+}
+
+/* The divider's focus look: its hairline and grip as under focus-visible. */
+[data-gallery]
+  [data-slot="split-pane-handle"][data-force-focus]
+  [data-slot="split-pane-line"] {
+  @apply bg-line-strong;
+}
+
+[data-gallery]
+  [data-slot="split-pane-handle"][data-force-focus]
+  [data-slot="split-pane-grip"] {
+  @apply bg-ink-muted;
+}
+
+/* A SplitPane pane's focus look: the ring inside the pane. */
+[data-gallery]
+  [data-force-pane-focus]
+  [data-slot="split-pane-pane"]:first-child
+  [data-slot="split-pane-scroll"] {
+  @apply focus-ring-inset;
 }
 
 /* Fields show focus as an accent border with a halo, not an outline. */

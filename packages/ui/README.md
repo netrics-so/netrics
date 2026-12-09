@@ -108,7 +108,9 @@ accent is chosen), and the gallery's look switcher may set `--accent`,
 
 Every colour token is a Tailwind colour: `bg-surface`, `text-ink-muted`,
 `border-line`, `bg-ok-tint` and so on. Utilities of our own:
-`focus-visible:focus-ring` (the focus ring of every control),
+`focus-visible:focus-ring` (the focus ring of every control,
+`--focus-ring-width` wide), `focus-visible:focus-ring-inset` (the same
+ring inside a box that must not paint beyond itself),
 `field-focus` and `field-invalid` (form control borders), `eyebrow` (small
 uppercase group headings), and the `dark:` variant, which follows
 `data-theme`.
@@ -201,6 +203,34 @@ container and how baselines are made.
   label and says `copiedLabel` for two seconds only when the clipboard
   took the text; otherwise it selects the code for the system's copy
   shortcut and announces `copyFailedLabel`.
+
+## Split pane
+
+- `SplitPane` puts `start` (an editor's form) beside `end` (its live
+  preview) with a divider between them; each pane scrolls on its own.
+  The divider (`role="separator"`, named by `label`, value in percent)
+  moves by pointer (drag, double click for an even split) and by
+  keyboard (arrow keys by 2 %, Home and End to the limits). The start
+  pane's share stays within 25 to 75 % (`#lib/split-ratio`). Pass
+  `ratio` and `onRatioChange` to control it (the app keeps it per
+  browser in a cookie, `preferences.ts`), or `defaultRatio`.
+  `onRatioChange` fires once per key, double click or finished drag,
+  never per pointer move. Native attributes reach the divider.
+- Below 1020 px (`narrow`) the divider goes and the panes stack behind
+  two tabs (`stacked`: the tab list's `label`, `startLabel`,
+  `endLabel`). Both panes stay mounted in both forms, so the hidden one
+  keeps its input and scroll position.
+- Panes have no padding or margin and nothing of SplitPane paints
+  outside its own box (a focused pane draws its ring inside itself), so
+  it can sit flush with a page's edges. Content that has controls at
+  its edges brings its own padding (`p-1` is room for their focus
+  rings and halos).
+- It fills its container, which needs a definite width and height (a
+  page body, a grid cell, a box with a height). In a shrink-to-fit
+  parent (inline-block, a float, an absolute box or flex item sized by
+  its content) the panes collapse: their content never sizes them, so
+  a long unbroken value scrolls inside its pane instead of widening
+  the page.
 
 ## Locating components in journeys
 

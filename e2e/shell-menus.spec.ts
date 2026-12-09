@@ -6,7 +6,7 @@ import { shellDe } from "../apps/web/src/messages/shell/de.ts";
 import { shellEn } from "../apps/web/src/messages/shell/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
-import { THEME_COOKIE } from "../apps/web/src/lib/preferences.ts";
+import { THEME_COOKIE } from "../apps/web/src/lib/preference-cookies.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";

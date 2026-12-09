@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import postgres from "postgres";
 
 import { BREAKPOINTS } from "../../packages/ui/src/lib/breakpoints.ts";
-import { THEME_COOKIE } from "../../apps/web/src/lib/preferences.ts";
+import { THEME_COOKIE } from "../../apps/web/src/lib/preference-cookies.ts";
 import { ORIGIN } from "../support/origin.ts";
 import { startWorkspace } from "../support/session.ts";
 import { ownerUrl } from "../support/store-template.ts";

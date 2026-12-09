@@ -75,6 +75,11 @@ mode, a kiosk and the Studio canvas (Chromium) with the baselines in
   at every changed image, commit them with the change. A missing baseline
   fails `pnpm visual`. A filter keeps a run short
   (`pnpm visual:update gallery -g "phone-de"`).
+- `NETRICS_VISUAL_SECTIONS=split-pane,cards pnpm visual:update gallery`
+  snaps and checks only those gallery sections or layers (ids as in
+  `SECTIONS` and `LAYERS` of `gallery.visual.spec.ts`, `page-frame` for
+  the page frame), with the final axe run on them only: minutes instead
+  of half an hour. Local runs only; the global setup refuses it in CI.
 - `pnpm visual:update` rewrites only images that fail the comparison; a
   change below the threshold (a faint colour change) stays in the old
   baseline. Delete those images and run it again to take them.

@@ -22,6 +22,7 @@ const SECTIONS = [
   "tabs",
   "stat-tiles",
   "cards",
+  "split-pane",
   "empty-state",
   "skeleton",
   "spinner",
@@ -30,6 +31,56 @@ const SECTIONS = [
   "form",
   "command",
 ] as const;
+
+/**
+ * Layers opened from the gallery after the sections (name, trigger's
+ * test id, the layer's selector), each snapped open.
+ */
+const LAYER_STEPS = [
+  ["flyout", "gallery-layers-edit", '[data-slot="flyout"]'],
+  ["modal", "gallery-layers-confirm", '[data-slot="modal"]'],
+  ["modal-long", "gallery-layers-long", '[data-slot="modal"]'],
+  ["menu", "gallery-layers-menu", '[data-slot="dropdown-menu-content"]'],
+  ["popover", "gallery-layers-popover", '[data-slot="popover-content"]'],
+  ["drawer", "gallery-drawer-open", '[data-slot="drawer"]'],
+] as const;
+
+/** Snapped after the sections, each in its open or focused state. */
+const LAYERS = [
+  "tooltip",
+  "disabled-reason-open",
+  "select-open",
+  ...LAYER_STEPS.map(([name]) => name),
+];
+
+/**
+ * NETRICS_VISUAL_SECTIONS=split-pane,cards: a local run that snaps and
+ * checks only these sections and layers (ids as in SECTIONS and LAYERS),
+ * with the final axe run on those sections only, and the page frame only
+ * when "page-frame" is listed; the 320 px overflow check still covers the
+ * whole page. An unknown id fails the run. Unset: everything. global-setup.ts refuses
+ * it in CI, so CI never skips a section.
+ */
+const ONLY = (() => {
+  const value = process.env.NETRICS_VISUAL_SECTIONS;
+  if (value === undefined) return null;
+  const names = value
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean);
+  const known = new Set<string>([...SECTIONS, ...LAYERS, "page-frame"]);
+  const unknown = names.filter((name) => !known.has(name));
+  if (names.length === 0 || unknown.length > 0)
+    throw new Error(
+      `NETRICS_VISUAL_SECTIONS: unknown section(s) "${unknown.join(", ") || value}"; known: ${[...known].join(", ")}.`,
+    );
+  return new Set(names);
+})();
+const wanted = (name: string) =>
+  !ONLY ||
+  ONLY.has(name) ||
+  // The disabled reason's open tooltip belongs to the buttons section.
+  (name === "disabled-reason-open" && ONLY.has("buttons"));
 
 /**
  * The gallery (/gallery) in every size, language and theme: each section
@@ -61,39 +112,55 @@ forEachVariant({}, (v) => {
     await expect(page.locator("h1")).toHaveText(text.title);
 
     // Client-side state the snapshots depend on: the sample avatar picture
-    // has loaded, and the tab list's edge fade matches its scroll state.
+    // has loaded, and each tab list's edge fade matches its scroll state
+    // (the Tabs section's and the split panes' stacked ones).
     const pictures = page.getByTestId("gallery-avatars").locator("img");
     await expect(pictures).toHaveCount(2);
     for (const picture of await pictures.all())
       await expect
         .poll(() => picture.evaluate((img: HTMLImageElement) => img.complete))
         .toBe(true);
-    const tabList = page.locator('[data-slot="tabs-list"]');
+    const tabLists = page.locator('[data-slot="tabs-list"]');
     await expect
       .poll(() =>
-        tabList.evaluate((list) => {
-          const start = list.scrollLeft > 1;
-          const end = list.scrollWidth - list.clientWidth - list.scrollLeft > 1;
-          return (
-            start === list.hasAttribute("data-fade-start") &&
-            end === list.hasAttribute("data-fade-end")
-          );
-        }),
+        tabLists.evaluateAll(
+          (lists) =>
+            // The Tabs section's list at least, as before.
+            lists.some((list) =>
+              list.closest('[data-testid="gallery-tabs"]'),
+            ) &&
+            lists.every((list) => {
+              const start = list.scrollLeft > 1;
+              const end =
+                list.scrollWidth - list.clientWidth - list.scrollLeft > 1;
+              return (
+                start === list.hasAttribute("data-fade-start") &&
+                end === list.hasAttribute("data-fade-end")
+              );
+            }),
+        ),
       )
       .toBe(true);
 
-    for (const section of SECTIONS)
+    for (const section of SECTIONS.filter(wanted))
       await snap(page, section, v, page.getByTestId(`gallery-${section}`));
 
     // The tooltip opens on keyboard focus (and shows its Kbd).
-    await page.getByTestId("gallery-tooltip-trigger").focus();
-    await expectLayerOpen(page.locator('[data-slot="tooltip-content"]'));
-    await snap(page, "tooltip", v, page.getByTestId("gallery-tooltip"));
-    await page.getByTestId("gallery-tooltip-trigger").blur();
+    if (wanted("tooltip")) {
+      await page.getByTestId("gallery-tooltip-trigger").focus();
+      await expectLayerOpen(page.locator('[data-slot="tooltip-content"]'));
+      await snap(page, "tooltip", v, page.getByTestId("gallery-tooltip"));
+      await page.getByTestId("gallery-tooltip-trigger").blur();
+    }
 
     // A control disabled with a reason shows it on keyboard focus: once
     // per theme and language, laptop, Chromium (the reason's tooltip).
-    if (testInfo.project.name === "chromium" && v.size.name === "laptop") {
+    // Part of the buttons section under NETRICS_VISUAL_SECTIONS.
+    if (
+      wanted("disabled-reason-open") &&
+      testInfo.project.name === "chromium" &&
+      v.size.name === "laptop"
+    ) {
       const reasoned = page.getByTestId("gallery-disabled-reason-button");
       await reasoned.focus();
       const reason = page.locator('[data-slot="tooltip-content"]');
@@ -103,39 +170,41 @@ forEachVariant({}, (v) => {
       await expect(reason).toHaveCount(0);
     }
 
-    // The Select opens by keyboard, over the page (a portal), with its
-    // options scrolling inside; Escape closes it and focus returns.
-    const zone = page
-      .getByTestId("gallery-select-open")
-      .locator('[data-slot="select-trigger"]');
-    // Section at the top of the viewport, so the popup opens downwards.
-    await page
-      .getByTestId("gallery-select-open")
-      .evaluate((section) => section.scrollIntoView({ block: "start" }));
-    await zone.evaluate((el: HTMLElement) => el.focus({ preventScroll: true }));
-    await page.keyboard.press("Enter");
-    const popup = page.locator('[data-slot="select-content"][data-open]');
-    await expectLayerOpen(popup);
-    await snap(page, "select-open", v, page.getByTestId("gallery-select-open"));
-    await expectNoA11yViolations(page);
-    await page.keyboard.press("Escape");
-    await expect(popup).toHaveCount(0);
-    await expect(zone).toBeFocused();
-    await zone.blur();
+    if (wanted("select-open")) {
+      // The Select opens by keyboard, over the page (a portal), with its
+      // options scrolling inside; Escape closes it and focus returns.
+      const zone = page
+        .getByTestId("gallery-select-open")
+        .locator('[data-slot="select-trigger"]');
+      // Section at the top of the viewport, so the popup opens downwards.
+      await page
+        .getByTestId("gallery-select-open")
+        .evaluate((section) => section.scrollIntoView({ block: "start" }));
+      await zone.evaluate((el: HTMLElement) =>
+        el.focus({ preventScroll: true }),
+      );
+      await page.keyboard.press("Enter");
+      const popup = page.locator('[data-slot="select-content"][data-open]');
+      await expectLayerOpen(popup);
+      await snap(
+        page,
+        "select-open",
+        v,
+        page.getByTestId("gallery-select-open"),
+      );
+      await expectNoA11yViolations(page);
+      await page.keyboard.press("Escape");
+      await expect(popup).toHaveCount(0);
+      await expect(zone).toBeFocused();
+      await zone.blur();
+    }
 
     // Each layer open (flyout, modals, menu, popover): the layer itself
     // against its baseline, axe with it open, then Escape closes it and
     // the focus is back on its trigger. CSS and test-id locators only (see
     // the Firefox note below).
-    const layers = [
-      ["flyout", "gallery-layers-edit", '[data-slot="flyout"]'],
-      ["modal", "gallery-layers-confirm", '[data-slot="modal"]'],
-      ["modal-long", "gallery-layers-long", '[data-slot="modal"]'],
-      ["menu", "gallery-layers-menu", '[data-slot="dropdown-menu-content"]'],
-      ["popover", "gallery-layers-popover", '[data-slot="popover-content"]'],
-      ["drawer", "gallery-drawer-open", '[data-slot="drawer"]'],
-    ] as const;
-    for (const [name, trigger, selector] of layers) {
+    for (const [name, trigger, selector] of LAYER_STEPS) {
+      if (!wanted(name)) continue;
       const opener = page.getByTestId(trigger);
       await opener.click();
       const layer = page.locator(selector);
@@ -156,7 +225,7 @@ forEachVariant({}, (v) => {
     // and the arrow keys move a segmented control's choice. CSS locators,
     // not getByRole: in this page Firefox's content process crashed after
     // Playwright's role queries (reproducible, only in the container).
-    if (v.id === "wide-en-light") {
+    if (v.id === "wide-en-light" && wanted("form")) {
       const form = page.getByTestId("gallery-form");
       const row = (slot: string, label: string) =>
         form
@@ -194,7 +263,18 @@ forEachVariant({}, (v) => {
       await expect(checked).toHaveText(text.form.every15);
     }
 
-    await expectNoA11yViolations(page);
+    // Narrowed: axe on the chosen sections only (the chosen layers had
+    // theirs, on the whole page, while open).
+    if (!ONLY) await expectNoA11yViolations(page);
+    else {
+      const chosen = SECTIONS.filter(wanted);
+      if (chosen.length > 0)
+        await expectNoA11yViolations(
+          page,
+          [],
+          chosen.map((name) => `[data-testid="gallery-${name}"]`),
+        );
+    }
 
     await page.setViewportSize({ width: 320, height: v.size.height });
     await expectNoHorizontalOverflow(page);
@@ -211,6 +291,7 @@ forEachVariant({}, (v) => {
  */
 forEachVariant({}, (v) => {
   test(`page frame ${v.id}`, async ({ page }, testInfo) => {
+    test.skip(!wanted("page-frame"), "not in NETRICS_VISUAL_SECTIONS");
     // Two whole-page axe runs on a long page: slow in WebKit on a busy
     // machine, as the gallery's are.
     test.slow(

@@ -236,6 +236,37 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       copyFailed:
         "Kopieren nicht möglich. Der Code ist markiert: Strg+C oder ⌘C drücken.",
     },
+    splitPane: {
+      heading: "Geteilte Ansicht",
+      editor: "Editor mit Live-Vorschau",
+      focused: "Trenner fokussiert, Formular bei 35 %",
+      unbroken:
+        "In einem einfachen Flex-Element, ein Wert ohne Umbruch, Formularbereich fokussiert",
+      unbrokenPreview: "Beispielzeilen aus der Quelle, vor jeder Aufbereitung.",
+      divider: "Bereichsgröße ändern",
+      tabs: "Editor-Ansicht",
+      edit: "Bearbeiten",
+      preview: "Vorschau",
+      name: "Name",
+      nameValue: "Monatlich wiederkehrender Umsatz",
+      expression: "Ausdruck",
+      expressionValue: "sum(amount_paid) / 100",
+      expressionDescription:
+        "Läuft für jede synchronisierte Rechnung. Die Vorschau aktualisiert sich beim Tippen.",
+      grain: "Zeiteinheit",
+      grainValue: "Monat",
+      notes: "Notizen",
+      notesValue:
+        "Zählt nur bezahlte Rechnungen. Erstattungen werden im Monat abgezogen, in dem sie anfallen, nicht im Monat der ursprünglichen Zahlung.",
+      column: "Quellspalte:",
+      previewTitle: "Vorschau der ersten Zeilen",
+      rows: "Zeilen",
+      rowsValue: "1.284",
+      latest: "Letzter Wert",
+      latestValue: "48.920 €",
+      checked: "Geprüft",
+      checkedValue: "vor 2 Minuten",
+    },
     tabs: {
       heading: "Tabs",
       label: "Quelle",
