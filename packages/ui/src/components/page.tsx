@@ -29,6 +29,8 @@ export const PAGE_SCROLL_CONTAINER = cn(
   "max-phone:[--page-pad-x:1rem] max-phone:[--page-pad-y:1.25rem]",
   "px-(--page-pad-x) py-(--page-pad-y)",
   "has-[[data-slot=page-bar]]:scroll-pt-16",
+  // A WizardFrame's pinned footer (64 px and a little air) at the bottom.
+  "has-[[data-slot=wizard-footer]]:scroll-pb-20",
 );
 
 export type PageWidth = "default" | "full";

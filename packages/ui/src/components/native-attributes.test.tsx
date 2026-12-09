@@ -43,6 +43,8 @@ import { Select } from "./select";
 import { SpinnerMark } from "./spinner";
 import { Switch } from "./switch";
 import { Tooltip } from "./tooltip";
+import { Stepper } from "./stepper";
+import { WizardFrame } from "./wizard-frame";
 
 /*
  * README "Rules": every component passes `data-*`, `aria-*` and `id` to
@@ -507,5 +509,38 @@ describe("cards, lists and code pass native attributes on", () => {
     expect(
       byTestId("code", "code-block").getAttribute("aria-describedby"),
     ).toBe("why");
+  });
+});
+
+describe("the wizard passes native attributes on", () => {
+  it("Stepper and WizardFrame: to their root", async () => {
+    await mount(
+      <WizardFrame
+        title="Add source"
+        back={<a href="/sources">Cancel</a>}
+        stepper={
+          <Stepper
+            label="Steps"
+            steps={[{ id: "a", label: "Choose", state: "current" }]}
+            compactText="Step 1 of 1"
+            data-testid="steps"
+            aria-describedby="why"
+          />
+        }
+        footer={<button type="button">Continue</button>}
+        data-testid="wizard"
+        aria-busy="true"
+        id="wizard"
+      >
+        <p>Step</p>
+      </WizardFrame>,
+    );
+    const steps = byTestId("steps", "stepper");
+    expect(steps.tagName).toBe("NAV");
+    expect(steps.getAttribute("aria-label")).toBe("Steps");
+    expect(steps.getAttribute("aria-describedby")).toBe("why");
+    const wizard = byTestId("wizard", "wizard-frame");
+    expect(wizard.getAttribute("aria-busy")).toBe("true");
+    expect(wizard.id).toBe("wizard");
   });
 });
