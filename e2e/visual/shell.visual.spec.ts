@@ -278,6 +278,14 @@ forEachVariant({}, (v) => {
         }
       }
     };
+    // The gallery's sections after this one (Tables, checked in
+    // gallery.visual.spec.ts) are hidden, without moving anything: the
+    // phone's bar is fixed over the page and its rounded edges show what
+    // lies behind it, which must stay the empty page, as when this was
+    // the last section.
+    await page
+      .getByTestId("gallery-tables")
+      .evaluate((section) => (section.style.visibility = "hidden"));
     const strip = page.getByTestId("gallery-notifications-bar");
     await strip.scrollIntoViewIfNeeded();
     const pill = page.getByTestId("search-pill");
@@ -314,7 +322,16 @@ forEachVariant({}, (v) => {
       // Axe needs the page's timers.
       await page.clock.resume();
       await expectNoA11yViolations(page);
-      await shown.click();
+      // Dismiss it, if it is still there. The hover hold lasts only while
+      // the pointer is on the notice, and axe scrolls the page under the
+      // pointer (the pill here sits in the page, not fixed): on a long
+      // page the notice can run out during the axe run, and a press on
+      // the pill at rest opens the command palette instead. The clock
+      // stands still between looking and pressing.
+      await pause();
+      if ((await shown.getAttribute("data-state")) !== "rest")
+        await shown.click();
+      await page.clock.resume();
       await expect(shown).toHaveAttribute("data-state", "rest");
     }
   });
