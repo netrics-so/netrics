@@ -7,6 +7,12 @@ import { chromium } from "@playwright/test";
  * also on a Mac.
  */
 export default async function containerOnly(): Promise<void> {
+  // A local shortcut only (gallery.visual.spec.ts): CI checks every
+  // section, so it may never be narrowed there.
+  if (process.env.CI && process.env.NETRICS_VISUAL_SECTIONS !== undefined)
+    throw new Error(
+      "NETRICS_VISUAL_SECTIONS narrows the gallery checks for local runs; it is refused in CI.",
+    );
   const endpoint = process.env.NETRICS_VISUAL_WS_ENDPOINT;
   if (!endpoint)
     throw new Error("Visual checks run through scripts/visual.sh.");

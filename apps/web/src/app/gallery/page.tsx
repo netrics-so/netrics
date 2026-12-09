@@ -17,6 +17,7 @@ import { LayersSection } from "./sections/layers";
 import { NotificationsSection } from "./sections/notifications";
 import { SkeletonSection } from "./sections/skeleton";
 import { SpinnerSection } from "./sections/spinner";
+import { SplitPaneSection } from "./sections/split-pane";
 import { StatTilesSection } from "./sections/stat-tiles";
 import { StatusChipsSection } from "./sections/status-chips";
 import { TabsSection } from "./sections/tabs";
@@ -72,6 +73,9 @@ export default async function GalleryPage() {
         </div>
         <div className="narrow:col-span-2">
           <CardsSection />
+        </div>
+        <div className="narrow:col-span-2">
+          <SplitPaneSection />
         </div>
         <EmptyStateSection />
         <div className="flex flex-col gap-4">

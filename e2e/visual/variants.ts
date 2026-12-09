@@ -100,11 +100,14 @@ export async function expectNoA11yViolations(
   page: Page,
   /** Parts of the page under test elsewhere (CSS selectors). */
   exclude: string[] = [],
+  /** Only these parts (CSS selectors); the whole page when empty. */
+  include: string[] = [],
 ): Promise<void> {
   let builder = new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .exclude("[data-base-ui-focus-guard]");
   for (const selector of exclude) builder = builder.exclude(selector);
+  for (const selector of include) builder = builder.include(selector);
   const results = await builder.analyze();
   const violations = results.violations.map((violation) => ({
     rule: violation.id,

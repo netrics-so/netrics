@@ -202,6 +202,25 @@ container and how baselines are made.
   took the text; otherwise it selects the code for the system's copy
   shortcut and announces `copyFailedLabel`.
 
+## Split pane
+
+- `SplitPane` puts `start` (an editor's form) beside `end` (its live
+  preview) with a divider between them; each pane scrolls on its own.
+  The divider (`role="separator"`, named by `label`, value in percent)
+  moves by pointer (drag, double click for an even split) and by
+  keyboard (arrow keys by 2 %, Home and End to the limits). The start
+  pane's share stays within 25 to 75 % (`#lib/split-ratio`). Pass
+  `ratio` and `onRatioChange` to control it (the app keeps it per
+  browser in a cookie, `preferences.ts`), or `defaultRatio`.
+  `onRatioChange` fires once per key, double click or finished drag,
+  never per pointer move. Native attributes reach the divider.
+- Below 1020 px (`narrow`) the divider goes and the panes stack behind
+  two tabs (`stacked`: the tab list's `label`, `startLabel`,
+  `endLabel`). Both panes stay mounted in both forms, so the hidden one
+  keeps its input and scroll position.
+- Give it a height (its parent's, `h-full`); without one the panes grow
+  with their content.
+
 ## Locating components in journeys
 
 Prefer roles and labels; otherwise the test ids you pass (they reach the

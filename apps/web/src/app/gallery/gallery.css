@@ -14,7 +14,8 @@
   @apply focus-ring;
 }
 
-[data-gallery] [data-slot="tabs-trigger"][data-force-focus] {
+[data-gallery] [data-slot="tabs-trigger"][data-force-focus],
+[data-gallery] [data-slot="split-pane-handle"][data-force-focus] {
   outline-offset: -2px;
 }
 
