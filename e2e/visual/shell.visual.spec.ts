@@ -278,14 +278,24 @@ forEachVariant({}, (v) => {
         }
       }
     };
-    // The gallery's sections after this one (Tables, checked in
-    // gallery.visual.spec.ts) are hidden, without moving anything: the
+    // Every gallery section after this one (checked in
+    // gallery.visual.spec.ts) is hidden, without moving anything: the
     // phone's bar is fixed over the page and its rounded edges show what
     // lies behind it, which must stay the empty page, as when this was
-    // the last section.
-    await page
-      .getByTestId("gallery-tables")
-      .evaluate((section) => (section.style.visibility = "hidden"));
+    // the last section; and the axe runs here stay short. Any section
+    // added below Notifications is covered without listing it here.
+    await page.getByTestId("gallery-notifications").evaluate((own) => {
+      const sections = document.querySelectorAll<HTMLElement>(
+        'section[data-testid^="gallery-"]',
+      );
+      for (const section of sections)
+        if (
+          own.compareDocumentPosition(section) &
+            Node.DOCUMENT_POSITION_FOLLOWING &&
+          !own.contains(section)
+        )
+          section.style.visibility = "hidden";
+    });
     const strip = page.getByTestId("gallery-notifications-bar");
     await strip.scrollIntoViewIfNeeded();
     const pill = page.getByTestId("search-pill");
