@@ -288,7 +288,8 @@ the page, which turns serialisable rows and catalog text into columns.
   actions live only in `rowMenu` (DropdownMenuItems) with
   `rowMenuLabel` ("Actions for …"): a separate tab stop above the link,
   quiet until the row is hovered or focused where a pointer can hover,
-  always shown on touch screens.
+  always shown on touch screens. Each row's menu mounts on first use
+  (pointer or focus in the row), so long tables stay cheap.
 - Sorting: a column with `sortValue` gets a sort button in its header
   (`aria-sort` on the `th`). Without `sort` the table sorts by itself
   (`sortRows` from `lib/sort-rows`: stable, numbers numerically, strings

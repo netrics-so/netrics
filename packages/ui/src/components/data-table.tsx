@@ -9,6 +9,8 @@ import {
   type ReactNode,
 } from "react";
 
+import { flushSync } from "react-dom";
+
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 import { sortRows, type SortDirection } from "#lib/sort-rows";
@@ -21,12 +23,7 @@ import {
   ROW_GRID,
   type Column,
 } from "./data-table-parts";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "./dropdown-menu";
-import { IconButton } from "./icon-button";
+import { RowMenu } from "./data-table-menu";
 import { Truncate } from "./truncate";
 
 /*
@@ -259,10 +256,18 @@ function DataRow<Row>({
       ?.querySelector<HTMLElement>('[data-slot="data-table-link"]')
       ?.click();
   };
+  // The row's menu mounts on first use (lib: RowMenu); pointing at the
+  // row or moving the focus into it is first use.
+  const [menuLive, setMenuLive] = useState(false);
+  const wake = rowMenu && !menuLive ? () => setMenuLive(true) : undefined;
+  // Synchronously: the press that follows must land on the real button.
+  const wakeNow = wake ? () => flushSync(wake) : undefined;
   return (
     <tr
       role="row"
       data-slot="data-table-row"
+      onPointerEnter={wakeNow}
+      onFocus={wake}
       className={cn(
         "group/row relative isolate border-b border-line-soft last:border-b-0",
         "transition-colors duration-fast ease-standard hover:bg-subtle",
@@ -338,19 +343,13 @@ function DataRow<Row>({
               "group-focus-within/row:opacity-100 has-[[aria-expanded=true]]:opacity-100",
             )}
           >
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <IconButton
-                    icon="more"
-                    variant="ghost"
-                    label={rowMenuLabel?.(row) ?? ""}
-                    className="max-phone:size-11"
-                  />
-                }
-              />
-              <DropdownMenuContent>{rowMenu(row)}</DropdownMenuContent>
-            </DropdownMenu>
+            <RowMenu
+              live={menuLive}
+              onLive={() => setMenuLive(true)}
+              label={rowMenuLabel?.(row) ?? ""}
+            >
+              {() => rowMenu(row)}
+            </RowMenu>
           </div>
         </td>
       ) : null}

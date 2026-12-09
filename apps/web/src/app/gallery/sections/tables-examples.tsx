@@ -240,6 +240,7 @@ export function SourcesTable() {
       {
         id: "sync",
         header: t("lastSync"),
+        priority: "low",
         cell: (source) => ago(source.minutes),
         sortValue: (source) => source.minutes,
       },

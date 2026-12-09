@@ -99,7 +99,7 @@ export function HeaderCell({
         CELL,
         hidden(column),
         phonePlace(column),
-        "text-xs leading-4 font-medium whitespace-nowrap text-ink-muted phone:h-10 phone:py-0",
+        "text-xs leading-4 font-medium text-ink-muted phone:h-10 phone:py-1.5",
         // Columns beside the primary one have no header line on phones.
         !column.role && "max-phone:sr-only",
         end ? "text-end" : "text-start",
@@ -111,10 +111,10 @@ export function HeaderCell({
           data-slot="data-table-sort"
           onClick={onSort}
           className={cn(
-            "group/sort -mx-1.5 inline-flex h-7 cursor-pointer items-center gap-1 rounded-small px-1.5",
+            "group/sort -mx-1.5 inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-small px-1.5",
             "font-medium outline-none hover:text-ink focus-visible:focus-ring focus-visible:outline-offset-0",
-            "transition-colors duration-fast ease-standard max-phone:h-9",
-            end && "flex-row-reverse",
+            "transition-colors duration-fast ease-standard max-phone:min-h-9",
+            end ? "flex-row-reverse text-end" : "text-start",
             sorted && "text-ink",
           )}
         >

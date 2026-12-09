@@ -35,6 +35,21 @@ export type IconButtonProps = Omit<
   disabledReason?: string;
 };
 
+/** The classes of an IconButton (for a stand-in with the same look). */
+export function iconButtonClasses(
+  variant: IconButtonVariant = "surface",
+  className?: string,
+): string {
+  return cn(
+    "grid size-10 shrink-0 cursor-pointer place-items-center rounded-full",
+    "transition-[background-color,color,scale] duration-fast ease-standard",
+    "outline-none focus-visible:focus-ring motion-safe:not-aria-disabled:active:scale-[0.94]",
+    "disabled:pointer-events-none disabled:opacity-45 aria-disabled:cursor-not-allowed aria-disabled:opacity-45",
+    VARIANTS[variant],
+    className,
+  );
+}
+
 /** A round 40 px button with only an icon, named by its label. */
 export function IconButton({
   icon,
@@ -50,14 +65,7 @@ export function IconButton({
 }: IconButtonProps) {
   const reasonId = useId();
   const reason = disabled && disabledReason ? disabledReason : undefined;
-  const classes = cn(
-    "grid size-10 shrink-0 cursor-pointer place-items-center rounded-full",
-    "transition-[background-color,color,scale] duration-fast ease-standard",
-    "outline-none focus-visible:focus-ring motion-safe:not-aria-disabled:active:scale-[0.94]",
-    "disabled:pointer-events-none disabled:opacity-45 aria-disabled:cursor-not-allowed aria-disabled:opacity-45",
-    VARIANTS[variant],
-    className,
-  );
+  const classes = iconButtonClasses(variant, className);
   if (reason)
     return (
       <DisabledReason

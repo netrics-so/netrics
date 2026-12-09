@@ -2,7 +2,7 @@
 import { act, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { cleanup, click, mount } from "../test/dom";
+import { cleanup, click, mount, settle, waitFor } from "../test/dom";
 
 import {
   DataTable,
@@ -331,5 +331,47 @@ describe("DataTable", () => {
         (line) => line.textContent,
       ),
     ).toEqual(["Billing", "Core"]);
+  });
+
+  it("mounts a row's menu on first use: focus on its button keeps the focus on the real one", async () => {
+    await mount(<Table />);
+    const button = () =>
+      bodyRows()[1]!.querySelector<HTMLButtonElement>(
+        '[data-slot="data-table-menu"] button',
+      )!;
+    const standIn = button();
+    expect(standIn.getAttribute("aria-label")).toBe("Actions for Analytics");
+    await act(async () => standIn.focus());
+    await settle();
+    expect(button()).not.toBe(standIn);
+    expect(document.activeElement).toBe(button());
+    expect(button().getAttribute("aria-label")).toBe("Actions for Analytics");
+    // Other rows keep their stand-in.
+    expect(document.querySelectorAll('[role="menu"]')).toHaveLength(0);
+  });
+
+  it("a click on a row's menu button opens its menu, also before first use", async () => {
+    await mount(<Table />);
+    await click(
+      bodyRows()[2]!.querySelector('[data-slot="data-table-menu"] button')!,
+    );
+    await waitFor(() => document.querySelector('[role="menu"]') !== null);
+    expect(document.querySelector('[role="menuitem"]')?.textContent).toBe(
+      "Edit",
+    );
+  });
+
+  it("pointing at a row mounts its menu", async () => {
+    await mount(<Table />);
+    const row = bodyRows()[0]!;
+    const before = row.querySelector('[data-slot="data-table-menu"] button');
+    await act(async () => {
+      row.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+      row.dispatchEvent(new PointerEvent("pointerenter"));
+    });
+    await settle();
+    const after = row.querySelector('[data-slot="data-table-menu"] button');
+    expect(after).not.toBe(before);
+    expect(after?.getAttribute("aria-haspopup")).toBe("menu");
   });
 });

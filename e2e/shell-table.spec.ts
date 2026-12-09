@@ -116,11 +116,10 @@ test.describe("data table", () => {
     await page.setViewportSize({ width: 1000, height: 900 });
     let table = await openTables(page, locale);
     await expect(
-      table.getByRole("columnheader", { name: t.lastSync }),
+      table.getByRole("columnheader", { name: t.rows }),
     ).toBeVisible();
-    await expect(
-      table.getByRole("columnheader", { name: t.project }),
-    ).toBeHidden();
+    for (const low of [t.lastSync, t.project])
+      await expect(table.getByRole("columnheader", { name: low })).toBeHidden();
     await expect(
       table.getByText(t.projects.revenue, { exact: true }),
     ).toBeHidden();

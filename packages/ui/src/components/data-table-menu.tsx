@@ -1,0 +1,90 @@
+"use client";
+
+import { useLayoutEffect, useRef, type ReactNode } from "react";
+
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "./dropdown-menu";
+import { Icon } from "./icon";
+import { IconButton, iconButtonClasses } from "./icon-button";
+
+/** 40 px, 44 px on phones (touch target). */
+const SIZE = "max-phone:size-11";
+
+/**
+ * A row's menu button. A long table would mount a menu and a tooltip per
+ * row up front; instead each row starts with a plain button of the same
+ * look, name and menu role, and the real menu mounts on first use: when
+ * the pointer enters the row or the focus moves into it (DataRow sets
+ * `live`), or when the stand-in itself takes the focus or a click. The
+ * focus, if the stand-in had it, moves to the real button; a press on the
+ * stand-in opens the menu as it mounts. The row wakes it synchronously on
+ * pointer enter, so a mouse press always lands on the real button.
+ */
+export function RowMenu({
+  live,
+  onLive,
+  label,
+  children,
+}: {
+  live: boolean;
+  onLive: () => void;
+  label: string;
+  /** The menu's items, rendered once it opens. */
+  children: () => ReactNode;
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  const openOnMount = useRef(false);
+  useLayoutEffect(() => {
+    if (!live || !refocus.current) return;
+    refocus.current = false;
+    trigger.current?.focus();
+  }, [live]);
+  if (!live)
+    return (
+      <button
+        type="button"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={false}
+        data-slot="icon-button"
+        data-variant="ghost"
+        className={iconButtonClasses("ghost", SIZE)}
+        onFocus={() => {
+          refocus.current = true;
+          onLive();
+        }}
+        // A press before the row woke it (a tap on a touch screen): the
+        // menu mounts open.
+        onPointerDown={() => {
+          openOnMount.current = true;
+          onLive();
+        }}
+        onClick={() => {
+          openOnMount.current = true;
+          onLive();
+        }}
+      >
+        <Icon name="more" size={18} />
+      </button>
+    );
+  return (
+    <DropdownMenu defaultOpen={openOnMount.current}>
+      <DropdownMenuTrigger
+        ref={trigger}
+        render={
+          <IconButton
+            icon="more"
+            variant="ghost"
+            label={label}
+            className={SIZE}
+          />
+        }
+      />
+      <DropdownMenuContent>{children()}</DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
