@@ -48,7 +48,7 @@ describe("Field", () => {
     const described = attr(html, "input", "aria-describedby") ?? "";
     expect(described.split(" ")).toHaveLength(1);
     expect(byId(html, described)).toContain("This key was revoked.");
-    // The error takes the help text's place (mockup): help is not shown.
+    // The error takes the description's place (mockup): it is not shown.
     expect(html).not.toContain("Find it under Developers.");
   });
 
@@ -75,7 +75,7 @@ describe("Field", () => {
     expect(attr(empty, "input", "aria-invalid")).toBeUndefined();
   });
 
-  it("with help and no error, links the help text", () => {
+  it("with a description and no error, links the description", () => {
     const html = render(
       <Field
         label="Project"

@@ -56,7 +56,7 @@ export type SegmentedControlProps = ValueProps &
     label: string;
     /** One line under the control saying what the choice is for. */
     description?: string;
-    /** What is wrong; replaces the help line while set. */
+    /** What is wrong; replaces the description while set. */
     error?: string;
     disabled?: boolean;
     readOnly?: boolean;

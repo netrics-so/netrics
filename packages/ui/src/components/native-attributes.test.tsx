@@ -251,7 +251,13 @@ describe("layers pass native attributes on to their popup", () => {
         >
           <p>Body</p>
         </Flyout>
-        <Drawer open onOpenChange={noop} label="Menu" data-testid="menu-drawer">
+        <Drawer
+          open
+          onOpenChange={noop}
+          label="Menu"
+          returnFocusTo={{ current: null }}
+          data-testid="menu-drawer"
+        >
           <p>Links</p>
         </Drawer>
       </>,

@@ -3,12 +3,12 @@ import { useId, type ReactNode } from "react";
 import { Icon } from "./icon";
 
 /*
- * The help and error lines under a form control, shared by Field and the
+ * The description and error lines under a form control, shared by Field and the
  * group controls that cannot sit in a Field (RadioGroup,
  * SegmentedControl). Server-safe: useId only.
  *
- * - With an error, the error takes the help line's place (mockup) and is
- *   the only description; the error text should say how to fix the value.
+ * - With an error, the error takes the description's place (mockup) and is
+ *   shown and linked in its place; the error text should say how to fix the value.
  * - The error line is a polite live region that is always in the DOM and
  *   in the accessibility tree, also while empty: an error that appears
  *   later is then a text change inside an existing region, which screen
@@ -21,16 +21,16 @@ import { Icon } from "./icon";
 export type FieldMessageProps = {
   /** One line saying what the value is for. */
   description?: string;
-  /** What is wrong and how to fix it; replaces the help line while set. */
+  /** What is wrong and how to fix it; replaces the description while set. */
   error?: string;
 };
 
 export type FieldMessages = {
-  /** The control's aria-describedby: its own ids, then help or error. */
+  /** The control's aria-describedby: its own ids, then description or error. */
   describedBy: string | undefined;
   /** True while there is an error (aria-invalid). */
   invalid: boolean;
-  /** The help and error lines, to render under the control. */
+  /** The description and error lines, to render under the control. */
   messages: ReactNode;
 };
 
@@ -39,19 +39,19 @@ export function useFieldMessages(
   ownDescribedBy?: string,
 ): FieldMessages {
   const base = useId();
-  const helpId = `${base}help`;
+  const descriptionId = `${base}description`;
   const errorId = `${base}error`;
   const invalid = Boolean(error);
   const describedBy =
-    [ownDescribedBy, invalid ? errorId : description ? helpId : null]
+    [ownDescribedBy, invalid ? errorId : description ? descriptionId : null]
       .filter(Boolean)
       .join(" ") || undefined;
   const messages = (
     <>
       {description && !invalid ? (
         <p
-          id={helpId}
-          data-slot="field-help"
+          id={descriptionId}
+          data-slot="field-description"
           className="m-0 text-xs leading-4 break-words hyphens-auto text-ink-muted"
         >
           {description}
