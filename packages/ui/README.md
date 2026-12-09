@@ -282,9 +282,17 @@ the page, which turns serialisable rows and catalog text into columns.
   below 720 px, `"low"` below 1020 px, `"always"` never. `align: "end"`
   for figures (tabular numerals). `truncate` cuts a cell to one line with
   the whole text as its title while cut; nothing ever scrolls sideways.
+  A truncate column holds text only, no links or buttons: with a
+  `rowLink`, its content sits inside a hidden copy of the row link (so
+  Cmd/Ctrl and middle clicks work there too), and a control in it would
+  be nested in a link and hidden from assistive technology.
 - `rowLink` wraps the primary cell's content in the app's link
   (`(row, content) => <Link href={…}>{content}</Link>`); the table
-  stretches it over the row and rings the row on keyboard focus. Row
+  stretches it over the row and rings the row on keyboard focus. The
+  link element must pass on the props it is given (`tabIndex`,
+  `aria-hidden`, `className`, `data-slot`): the table reuses it, out of
+  the tab order and hidden, for each truncate cell. Next.js `Link`
+  does. Row
   actions live only in `rowMenu` (DropdownMenuItems) with
   `rowMenuLabel` ("Actions for …"): a separate tab stop above the link,
   quiet until the row is hovered or focused where a pointer can hover,

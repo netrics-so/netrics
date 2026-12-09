@@ -70,7 +70,11 @@ export type DataTableColumn<Row> = {
   align?: "start" | "end";
   /** Makes the header a sort button; null sorts last in both directions. */
   sortValue?: (row: Row) => string | number | null;
-  /** Cut to one line with a title: pass the text for the title. */
+  /**
+   * Cut to one line with a title: pass the text for the title. Text only
+   * (no links or buttons in `cell`): with a rowLink the content sits in a
+   * hidden copy of the row link.
+   */
   truncate?: (row: Row) => string;
 };
 
@@ -91,7 +95,12 @@ export type DataTableProps<Row> = RowMenuProps<Row> & {
   columns: DataTableColumn<Row>[];
   rows: Row[];
   rowKey: (row: Row) => string;
-  /** Wraps the primary cell's content in the app's link; the table stretches it over the row. */
+  /**
+   * Wraps the primary cell's content in the app's link; the table
+   * stretches it over the row. Also called for each truncate cell, whose
+   * copy gets tabIndex -1 and aria-hidden: the element must forward
+   * tabIndex, aria-hidden, className and data-* to its anchor.
+   */
   rowLink?: (row: Row, content: ReactNode) => ReactElement;
   /** Second line of a row below 720 px. */
   phoneDetail?: (row: Row) => ReactNode;

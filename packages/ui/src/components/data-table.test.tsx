@@ -467,6 +467,45 @@ describe("DataTable", () => {
     );
   });
 
+  it("Enter on a never-used row menu button opens the menu with the focus in it; Escape returns it to the button", async () => {
+    await mount(<Table />);
+    const button = () =>
+      bodyRows()[2]!.querySelector<HTMLButtonElement>(
+        '[data-slot="data-table-menu"] button',
+      )!;
+    // Tab lands on the stand-in: the real button takes its place and the
+    // focus.
+    await act(async () => button().focus());
+    await settle();
+    expect(document.activeElement).toBe(button());
+    expect(button().getAttribute("aria-label")).toBe("Actions for Crashes");
+    // Enter as a browser delivers it to a <button>: the key, then the
+    // click it activates (jsdom only dispatches the key). The journey
+    // "Enter on the row link navigates, Enter on the menu button opens
+    // the menu…" does the same with a real key on an untouched row.
+    const enter = await press("Enter");
+    if (!enter.defaultPrevented)
+      await act(async () => {
+        button().dispatchEvent(
+          new MouseEvent("click", {
+            bubbles: true,
+            cancelable: true,
+            detail: 0,
+          }),
+        );
+      });
+    await waitFor(() => document.querySelector('[role="menu"]') !== null);
+    await waitFor(
+      () =>
+        document
+          .querySelector('[role="menu"]')!
+          .contains(document.activeElement) === true,
+    );
+    await press("Escape");
+    await waitFor(() => document.querySelector('[role="menu"]') === null);
+    await waitFor(() => document.activeElement === button());
+  });
+
   it("the type asks for rowMenuLabel with rowMenu", () => {
     // @ts-expect-error rowMenu without rowMenuLabel leaves the button unnamed.
     const props: DataTableProps<Source> = {
