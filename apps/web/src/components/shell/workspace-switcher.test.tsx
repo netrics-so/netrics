@@ -110,6 +110,82 @@ async function open(
   await settle();
 }
 
+describe("WorkspaceSwitcher's one tooltip", () => {
+  /** jsdom has no layout: the lines named in `cut` report themselves cut. */
+  async function render(
+    cut: string[],
+    overrides: Partial<WorkspaceSwitcherProps> = {},
+  ) {
+    const scroll = vi
+      .spyOn(HTMLElement.prototype, "scrollWidth", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return cut.includes(this.dataset.testid ?? "") ? 400 : 0;
+      });
+    const client = vi
+      .spyOn(HTMLElement.prototype, "clientWidth", "get")
+      .mockReturnValue(120);
+    try {
+      ({ unmount } = await mountI18n(
+        <WorkspaceSwitcher {...props} activeProjectId="p1" {...overrides} />,
+      ));
+      await settle();
+      // Hover both lines (a native title would appear now), then focus
+      // the trigger (its Tooltip would open now).
+      for (const id of [
+        "workspace-switcher-name",
+        "workspace-switcher-context",
+      ]) {
+        const line = document.querySelector(`[data-testid="${id}"]`)!;
+        await act(async () => {
+          line.dispatchEvent(new MouseEvent("pointerover", { bubbles: true }));
+        });
+        expect(line.hasAttribute("title"), `${id} has no title`).toBe(false);
+      }
+      await act(async () => {
+        trigger().focus();
+        trigger().dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      });
+      await settle();
+    } finally {
+      scroll.mockRestore();
+      client.mockRestore();
+    }
+    // Its accessible name stays its text, whether a tooltip shows or not:
+    // the tooltip adds no name and no description.
+    expect(trigger().textContent).toContain(
+      "Acme Studio, Marketing: switch workspace or project",
+    );
+    for (const attribute of [
+      "aria-label",
+      "aria-labelledby",
+      "aria-describedby",
+    ])
+      expect(trigger().hasAttribute(attribute), attribute).toBe(false);
+    return document.querySelector('[data-testid="workspace-switcher-tooltip"]')
+      ?.textContent;
+  }
+
+  it("nothing cut, menu expanded: no tooltip", async () => {
+    expect(await render([])).toBeUndefined();
+  });
+
+  it("minimized: the tooltip shows the name and the context line", async () => {
+    expect(await render([], { minimized: true })).toBe("Acme StudioMarketing");
+  });
+
+  it("the name cut: the tooltip shows both lines", async () => {
+    expect(await render(["workspace-switcher-name"])).toBe(
+      "Acme StudioMarketing",
+    );
+  });
+
+  it("the context line cut: the tooltip shows both lines, no native title", async () => {
+    expect(await render(["workspace-switcher-context"])).toBe(
+      "Acme StudioMarketing",
+    );
+  });
+});
+
 describe("WorkspaceSwitcher", () => {
   it("shows the workspace, its initial and the active project", () => {
     const html = renderI18n(

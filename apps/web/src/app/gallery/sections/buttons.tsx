@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { getT } from "@/lib/i18n/server";
 
+import { ButtonStates } from "./buttons-examples";
 import {
   GalleryGroup,
   GalleryNarrow,
@@ -14,6 +15,8 @@ import {
 /*
  * Button in every variant, size and state. data-force-focus draws the
  * focus ring without focus (gallery.css), so the snapshot shows it.
+ * Disabled with a reason: a button, an icon button and a link that stay
+ * focusable and show why on hover and keyboard focus.
  */
 export async function ButtonsSection() {
   const t = await getT("gallery.buttons");
@@ -46,34 +49,7 @@ export async function ButtonsSection() {
           </Button>
         </GalleryRow>
       </GalleryGroup>
-      <GalleryGroup label={t("states")}>
-        <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
-          <GalleryState caption={s("focused")}>
-            <Button data-force-focus>{t("save")}</Button>
-          </GalleryState>
-          <GalleryState caption={s("focused")}>
-            <Button variant="secondary" data-force-focus>
-              {t("secondary")}
-            </Button>
-          </GalleryState>
-          <GalleryState caption={s("disabled")}>
-            <Button disabled>{t("save")}</Button>
-          </GalleryState>
-          <GalleryState caption={s("disabled")}>
-            <Button variant="secondary" disabled>
-              {t("secondary")}
-            </Button>
-          </GalleryState>
-          <GalleryState caption={s("loading")}>
-            <Button loading>{t("save")}</Button>
-          </GalleryState>
-          <GalleryState caption={s("loading")}>
-            <Button variant="secondary" size="small" loading>
-              {t("save")}
-            </Button>
-          </GalleryState>
-        </div>
-      </GalleryGroup>
+      <ButtonStates />
       <GalleryGroup label={t("link")}>
         <GalleryRow>
           <Button asChild variant="secondary" icon="external-link">

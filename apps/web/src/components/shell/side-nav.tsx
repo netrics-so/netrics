@@ -12,6 +12,7 @@ import {
 
 import { Icon } from "@netrics/ui/components/icon";
 import { Tooltip } from "@netrics/ui/components/tooltip";
+import { Truncate } from "@netrics/ui/components/truncate";
 import { cn } from "@netrics/ui/lib/cn";
 
 import type { AreaKey, NavArea, NavItem, NavKey } from "@/lib/app-nav";
@@ -193,14 +194,17 @@ function MenuItem({
         size={18}
         className="group-aria-[current]/item:text-accent"
       />
-      <span
+      {/* A label cut in a narrow menu keeps its whole text in the title;
+          minimized, the Tooltip shows it instead (one at a time). */}
+      <Truncate
+        withTitle={!minimized}
         className={cn(
-          "min-w-0 flex-1 truncate transition-opacity duration-fast ease-standard",
+          "flex-1 transition-opacity duration-fast ease-standard",
           minimized && "opacity-0",
         )}
       >
         {label}
-      </span>
+      </Truncate>
       {badge ? (
         <span
           className={cn(

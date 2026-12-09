@@ -2,6 +2,8 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "#lib/cn";
 
+import { Truncate } from "./truncate";
+
 export type StatTileProps = Omit<ComponentProps<"dl">, "children"> & {
   label: string;
   /** Already formatted for the locale. */
@@ -31,11 +33,8 @@ export function StatTile({
       {...props}
     >
       <dt className="text-[13px] break-words text-ink-muted">{label}</dt>
-      <dd
-        title={value}
-        className="m-0 mt-1.5 truncate text-[26px] leading-8 font-semibold tracking-[-0.02em] text-ink tabular-nums"
-      >
-        {value}
+      <dd className="m-0 mt-1.5 min-w-0 text-[26px] leading-8 font-semibold tracking-[-0.02em] text-ink tabular-nums">
+        <Truncate>{value}</Truncate>
       </dd>
       {description || trend ? (
         <dd className="m-0 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">

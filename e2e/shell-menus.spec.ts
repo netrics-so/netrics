@@ -639,7 +639,13 @@ test("a 60-character workspace name is cut, with the full name in a tooltip", as
     ),
   ).toBe(true);
   await trigger.hover();
-  await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText(name);
+  const tooltip = page.getByTestId("workspace-switcher-tooltip");
+  await expect(tooltip).toContainText(name);
+  // One tooltip at a time: no native title on either line.
+  await expect(shown).not.toHaveAttribute("title");
+  await expect(
+    trigger.getByTestId("workspace-switcher-context"),
+  ).not.toHaveAttribute("title");
   // In the popover the name wraps instead: all of it can be read.
   const popover = await openSwitcher(page);
   await expect(popover.getByRole("link", { name })).toBeVisible();

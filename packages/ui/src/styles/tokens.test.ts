@@ -276,6 +276,12 @@ describe("tokens.css", () => {
       ...["--background", "--surface"].map(
         (surface): [string, string, number] => ["--accent", surface, 3],
       ),
+      // A read-only ticked checkbox: the muted ink box on the surfaces,
+      // and the tick on it (its unticked box keeps the --ink-faint border).
+      ...["--background", "--surface", "--subtle"].map(
+        (surface): [string, string, number] => ["--ink-muted", surface, 3],
+      ),
+      ["--on-ink", "--ink-muted", 3],
     ];
 
     it.each(pairs)("%s on %s reaches %s:1", (foreground, background, min) => {

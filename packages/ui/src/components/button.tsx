@@ -3,12 +3,15 @@ import {
   Children,
   cloneElement,
   isValidElement,
+  useId,
   type ComponentProps,
   type ReactElement,
   type ReactNode,
 } from "react";
 
 import { cn } from "#lib/cn";
+import { describedBy, withoutHandlers } from "#lib/disabled-reason";
+import { DisabledReason } from "#lib/disabled-reason-tooltip";
 
 import { Icon, type IconName } from "./icon";
 import { SpinnerMark } from "./spinner";
@@ -63,24 +66,26 @@ export type ButtonSize = "default" | "small";
  * buttons (<html data-accent-buttons>, the gallery's look switcher).
  * Hover darkens toward the surface with color-mix, so it works for every
  * token value; the press scale is motion and stays off under reduced
- * motion.
+ * motion. Disabled (the attribute) it takes no pointer events; disabled
+ * with a reason (aria-disabled) it keeps them, for the reason's tooltip,
+ * but neither hovers nor presses.
  */
 const BASE =
   "inline-flex max-w-full min-w-0 cursor-pointer items-center justify-center gap-2 rounded-full font-[560] whitespace-nowrap select-none " +
   "transition-[background-color,color,box-shadow,scale] duration-fast ease-standard " +
-  "outline-none focus-visible:focus-ring motion-safe:active:scale-[0.97] " +
-  "disabled:pointer-events-none not-aria-busy:disabled:opacity-45 aria-disabled:pointer-events-none not-aria-busy:aria-disabled:opacity-45";
+  "outline-none focus-visible:focus-ring motion-safe:not-aria-disabled:active:scale-[0.97] " +
+  "disabled:pointer-events-none not-aria-busy:disabled:opacity-45 aria-disabled:cursor-not-allowed not-aria-busy:aria-disabled:opacity-45";
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    "bg-ink text-on-ink hover:bg-[color-mix(in_srgb,var(--ink)_86%,var(--surface))] " +
+    "bg-ink text-on-ink not-aria-disabled:hover:bg-[color-mix(in_srgb,var(--ink)_86%,var(--surface))] " +
     "in-data-accent-buttons:bg-accent in-data-accent-buttons:text-on-accent " +
-    "in-data-accent-buttons:hover:bg-[color-mix(in_srgb,var(--accent)_86%,var(--surface))]",
+    "in-data-accent-buttons:not-aria-disabled:hover:bg-[color-mix(in_srgb,var(--accent)_86%,var(--surface))]",
   secondary:
-    "bg-surface text-ink ring-1 ring-line ring-inset hover:bg-background",
-  ghost: "bg-transparent text-ink hover:bg-fill",
+    "bg-surface text-ink ring-1 ring-line ring-inset not-aria-disabled:hover:bg-background",
+  ghost: "bg-transparent text-ink not-aria-disabled:hover:bg-fill",
   danger:
-    "bg-bad text-on-ink hover:bg-[color-mix(in_srgb,var(--bad)_86%,var(--ink))]",
+    "bg-bad text-on-ink not-aria-disabled:hover:bg-[color-mix(in_srgb,var(--bad)_86%,var(--ink))]",
 };
 
 const SIZES: Record<ButtonSize, string> = {
@@ -102,6 +107,14 @@ export type ButtonProps = ComponentProps<"button"> & {
    * aria-disabled, so no child type (next/link included) can navigate.
    */
   asChild?: boolean;
+  /**
+   * Why it is disabled, with disabled: the control stays focusable
+   * (aria-disabled instead of the disabled attribute), activating it runs
+   * nothing (nor submits) but shows the reason, which is also a tooltip on
+   * hover and keyboard focus and the control's description
+   * (lib/disabled-reason). Without disabled, ignored.
+   */
+  disabledReason?: string;
 };
 
 export function buttonClassName({
@@ -123,10 +136,15 @@ export function Button({
   loading = false,
   asChild = false,
   disabled,
+  disabledReason,
   className,
   children,
   ...props
 }: ButtonProps) {
+  const reasonId = useId();
+  // Disabled with a reason (not while loading: that is a wait, not a rule).
+  const reason =
+    disabled && !loading && disabledReason ? disabledReason : undefined;
   const glyph = loading ? (
     <SpinnerMark />
   ) : icon ? (
@@ -156,22 +174,33 @@ export function Button({
       // span that looks the same and tells assistive technology it is a
       // disabled link. The Button's own non-handler attributes carry
       // over; of the child, its classes, text and name.
-      const inert: Record<string, unknown> = {};
-      for (const [key, value] of Object.entries(props))
-        if (!/^on[A-Z]/.test(key)) inert[key] = value;
+      const inert = withoutHandlers(props);
       for (const key of ["aria-label", "title", "id"])
         if (element.props[key] !== undefined) inert[key] = element.props[key];
-      return (
+      const span = (
         <span
           {...inert}
           {...shared}
           role="link"
           aria-disabled="true"
+          // With a reason, it can be focused to read it.
+          tabIndex={reason ? 0 : undefined}
+          aria-describedby={describedBy(
+            inert["aria-describedby"],
+            reason ? reasonId : undefined,
+          )}
           className={classes}
         >
           {glyph}
           {label(element.props.children)}
         </span>
+      );
+      return reason ? (
+        <DisabledReason reason={reason} id={reasonId}>
+          {span}
+        </DisabledReason>
+      ) : (
+        span
       );
     }
     const merged = mergeChildProps({ ...props, ...shared }, element.props);
@@ -179,6 +208,24 @@ export function Button({
     return cloneElement(element, merged, glyph, label(element.props.children));
   }
 
+  if (reason)
+    return (
+      <DisabledReason reason={reason} id={reasonId}>
+        <ButtonPrimitive
+          type="button"
+          {...withoutHandlers(props)}
+          {...shared}
+          // Not Base UI's disabled: it would swallow the press that shows
+          // the reason. aria-disabled, and DisabledReason neutralises it.
+          aria-disabled="true"
+          aria-describedby={describedBy(props["aria-describedby"], reasonId)}
+          className={buttonClassName({ variant, size, className })}
+        >
+          {glyph}
+          {label(children)}
+        </ButtonPrimitive>
+      </DisabledReason>
+    );
   return (
     <ButtonPrimitive
       type="button"

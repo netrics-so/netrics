@@ -24,6 +24,12 @@ export type TooltipProps = {
    * tree, so toggling it never remounts the trigger (focus stays on it).
    */
   disabled?: boolean;
+  /** Controlled: shown while true (hover and focus still ask through onOpenChange). */
+  open?: boolean;
+  /** `reason`: Base UI's, such as "trigger-hover" or "escape-key". */
+  onOpenChange?: (open: boolean, reason: string) => void;
+  /** Whether a press on the trigger closes it (default true). */
+  closeOnClick?: boolean;
 } & NativeAttributes;
 
 /**
@@ -36,11 +42,26 @@ export function Tooltip({
   children,
   side = "top",
   disabled = false,
+  open,
+  onOpenChange,
+  closeOnClick,
   ...native
 }: TooltipProps) {
   return (
-    <TooltipPrimitive.Root disabled={disabled}>
-      <TooltipPrimitive.Trigger delay={300} render={children} />
+    <TooltipPrimitive.Root
+      disabled={disabled}
+      open={open}
+      onOpenChange={
+        onOpenChange
+          ? (next, details) => onOpenChange(next, details.reason)
+          : undefined
+      }
+    >
+      <TooltipPrimitive.Trigger
+        delay={300}
+        closeOnClick={closeOnClick}
+        render={children}
+      />
       <TooltipPrimitive.Portal>
         <TooltipPrimitive.Positioner
           side={side}

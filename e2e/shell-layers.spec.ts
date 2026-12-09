@@ -5,7 +5,7 @@ import { galleryDe } from "../apps/web/src/messages/gallery/de.ts";
 import { galleryEn } from "../apps/web/src/messages/gallery/en.ts";
 import { studioDe } from "../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../apps/web/src/messages/studio/en.ts";
-import type { Locale } from "./support/labels.ts";
+import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
 import { gotoReady } from "./support/ready.ts";
@@ -382,6 +382,139 @@ test.describe("layers in the gallery", () => {
     await opened(flyout(page));
   });
 
+  test("row menu → modal → cancel returns focus to the row's more button", async ({
+    page,
+  }, testInfo) => {
+    const t = text(testInfo.project.name as Locale);
+    await openGallery(page, testInfo.project.name as Locale);
+    const more = page.getByTestId("gallery-layers-row-menu");
+    // Pointer clicks throughout: in Safari and Firefox on macOS a click
+    // does not focus the button, so nothing but the menu knows the way back.
+    await more.click();
+    const menu = page.getByRole("menu");
+    await opened(menu);
+    await menu.getByRole("menuitem", { name: t.delete, exact: true }).click();
+    const question = page.getByRole("alertdialog", { name: t.deleteTitle });
+    await opened(question);
+    await expect(menu).toHaveCount(0);
+    await question.getByRole("button", { name: t.cancel, exact: true }).click();
+    await expect(question).toHaveCount(0);
+    await expect(more).toBeFocused();
+
+    // By keyboard as well: Enter on the item, Escape in the modal.
+    await page.keyboard.press("Enter");
+    await opened(menu);
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await opened(question);
+    await page.keyboard.press("Escape");
+    await expect(question).toHaveCount(0);
+    await expect(more).toBeFocused();
+  });
+
+  test("row menu → flyout → close returns focus to the more button", async ({
+    page,
+  }, testInfo) => {
+    const t = text(testInfo.project.name as Locale);
+    await openGallery(page, testInfo.project.name as Locale);
+    const more = page.getByTestId("gallery-layers-row-menu");
+    await more.click();
+    const menu = page.getByRole("menu");
+    await opened(menu);
+    await menu.getByRole("menuitem", { name: t.edit, exact: true }).click();
+    const sheet = flyout(page);
+    await opened(sheet);
+    await expect.poll(() => focusIn(sheet)).toBe(true);
+    await sheet.getByRole("button", { name: t.close, exact: true }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(more).toBeFocused();
+
+    // Escape closes it the same way.
+    await more.click();
+    await opened(menu);
+    await menu.getByRole("menuitem", { name: t.edit, exact: true }).click();
+    await opened(sheet);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await expect(more).toBeFocused();
+  });
+
+  test("a control with a disabled reason shows it on keyboard focus", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    const g = (locale === "de" ? galleryDe : galleryEn)
+      .gallery as typeof galleryEn.gallery;
+    await openGallery(page, locale);
+    const tip = page.locator('[data-slot="tooltip-content"]');
+
+    // The log does update: the enabled Save writes into it.
+    const log = page.getByTestId("gallery-disabled-reason-log");
+    await expect(log).toHaveText(g.buttons.noAction);
+    await page.getByTestId("gallery-states-save").focus();
+    await page.keyboard.press("Enter");
+    const saved = fill(g.buttons.lastAction, { action: g.buttons.save });
+    await expect(log).toHaveText(saved);
+
+    // A button: Shift+Tab onto it from the icon button after it.
+    const group = page.getByTestId("gallery-disabled-reason");
+    const button = page.getByTestId("gallery-disabled-reason-button");
+    await group.locator('[data-slot="icon-button"]').focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+    await expect(button).not.toHaveAttribute("disabled");
+    await expect(button).toHaveAccessibleDescription(g.buttons.ownersOnly);
+    await expect(tip).toHaveText(g.buttons.ownersOnly);
+    // Activating it runs nothing: the log keeps Save, the focus stays.
+    await page.keyboard.press("Enter");
+    await page.keyboard.press(" ");
+    await expect(log).toHaveText(saved);
+    await expect(button).toBeFocused();
+
+    // The row's log updates too: Edit writes into it (and opens the
+    // flyout, which Escape closes again).
+    const rowLog = page.getByTestId("gallery-layers-log");
+    const edited = fill(t.lastAction, { action: t.edit });
+    const more = page.getByTestId("gallery-layers-row-menu");
+    await more.focus();
+    await page.keyboard.press("Enter");
+    const menu = page.getByRole("menu");
+    await opened(menu);
+    await expect(
+      menu.locator('[role="menuitem"][data-highlighted]'),
+    ).toHaveText(t.edit);
+    await page.keyboard.press("Enter");
+    await opened(flyout(page));
+    await expect(rowLog).toHaveText(edited);
+    await page.keyboard.press("Escape");
+    await expect(flyout(page)).toHaveCount(0);
+    await expect(more).toBeFocused();
+
+    // A menu item: reached with the arrow keys, its reason shows.
+    await page.keyboard.press("Enter");
+    await opened(menu);
+    const move = menu.getByRole("menuitem", { name: t.move, exact: true });
+    await expect(move).toHaveAttribute("aria-disabled", "true");
+    while (!(await move.evaluate((el) => el === document.activeElement)))
+      await page.keyboard.press("ArrowDown");
+    await expect(move).toHaveAccessibleDescription(t.rowMoveReason);
+    await expect(tip).toHaveText(t.rowMoveReason);
+    // Enter shows the reason and leaves the menu open.
+    await page.keyboard.press("Enter");
+    await expect(menu).toBeVisible();
+    await expect(tip).toHaveText(t.rowMoveReason);
+    await expect(rowLog).toHaveText(edited);
+    // Escape closes the topmost first: the reason, then the menu.
+    await page.keyboard.press("Escape");
+    await expect(tip).toHaveCount(0);
+    await expect(menu).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(more).toBeFocused();
+  });
+
   test("layers open and close without motion when motion is reduced", async ({
     page,
   }, testInfo) => {
@@ -411,6 +544,68 @@ test.describe("layers in the gallery", () => {
     await expect(page.getByRole("menu")).toBeVisible(quick);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0, quick);
+  });
+});
+
+test.describe("on a phone, by touch", () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
+
+  test("tapping a control with a disabled reason shows it", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    const g = (locale === "de" ? galleryDe : galleryEn)
+      .gallery as typeof galleryEn.gallery;
+    await openGallery(page, locale);
+    const tip = page.locator('[data-slot="tooltip-content"]');
+
+    // The log does update: a tap on the enabled Save writes into it.
+    const log = page.getByTestId("gallery-disabled-reason-log");
+    const save = page.getByTestId("gallery-states-save");
+    await save.scrollIntoViewIfNeeded();
+    await save.tap();
+    const saved = fill(g.buttons.lastAction, { action: g.buttons.save });
+    await expect(log).toHaveText(saved);
+
+    // A button: the tap shows the reason and runs nothing.
+    const button = page.getByTestId("gallery-disabled-reason-button");
+    await button.scrollIntoViewIfNeeded();
+    // force: Playwright waits for an aria-disabled control to be enabled;
+    // a person can tap it all the same.
+    await button.tap({ force: true });
+    await expect(tip).toHaveText(g.buttons.ownersOnly);
+    // Its action did not run: the log still says Save.
+    await expect(log).toHaveText(saved);
+    // A tap elsewhere closes it.
+    await page.getByRole("heading", { level: 1 }).tap();
+    await expect(tip).toHaveCount(0);
+
+    // The row's log updates: a tap on Edit writes into it.
+    const rowLog = page.getByTestId("gallery-layers-log");
+    const edited = fill(t.lastAction, { action: t.edit });
+    const more = page.getByTestId("gallery-layers-row-menu");
+    await more.scrollIntoViewIfNeeded();
+    await more.tap();
+    const menu = page.getByRole("menu");
+    await opened(menu);
+    await menu.getByRole("menuitem", { name: t.edit, exact: true }).tap();
+    const sheet = flyout(page);
+    await opened(sheet);
+    await expect(rowLog).toHaveText(edited);
+    await sheet.getByRole("button", { name: t.close, exact: true }).tap();
+    await expect(sheet).toHaveCount(0);
+
+    // A menu item: the menu stays open and the reason shows.
+    await more.tap();
+    await opened(menu);
+    await menu
+      .getByRole("menuitem", { name: t.move, exact: true })
+      .tap({ force: true });
+    await expect(tip).toHaveText(t.rowMoveReason);
+    await expect(menu).toBeVisible();
+    // Its action did not run: the log still says Edit.
+    await expect(rowLog).toHaveText(edited);
   });
 });
 

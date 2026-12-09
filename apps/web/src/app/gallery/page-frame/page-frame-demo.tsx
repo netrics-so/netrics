@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@netrics/ui/components/button";
+import { Icon } from "@netrics/ui/components/icon";
 import { Page } from "@netrics/ui/components/page";
 import {
   Breadcrumb,
@@ -22,8 +23,17 @@ const ROWS = Array.from({ length: 24 }, (_, index) => index + 1);
  * A long page in the frame, as later pages are built: breadcrumb, title,
  * meta, secondary actions and a primary one, then sections. The actions
  * write what they did into the notes, so a journey can tell they ran.
+ * `detail`: the head of a detail page instead, with an icon before the
+ * title, a status after it and menu actions in the overflow menu at every
+ * size (a link, and one disabled with a reason).
  */
-export function PageFrameDemo({ longTitle }: { longTitle: boolean }) {
+export function PageFrameDemo({
+  longTitle,
+  detail = false,
+}: {
+  longTitle: boolean;
+  detail?: boolean;
+}) {
   const t = useT("gallery.pageFrame");
   const [last, setLast] = useState<string | null>(null);
   const run = (label: string) => () => setLast(label);
@@ -42,7 +52,17 @@ export function PageFrameDemo({ longTitle }: { longTitle: boolean }) {
             ]}
           />
         }
+        icon={
+          detail ? (
+            <span className="grid size-10 place-items-center rounded-control bg-fill text-ink-muted">
+              <Icon name="database" size={20} />
+            </span>
+          ) : undefined
+        }
         title={longTitle ? t("longTitle") : t("title")}
+        status={
+          detail ? <StatusChip tone="ok">{t("healthy")}</StatusChip> : undefined
+        }
         description={t("meta")}
         actions={
           <>
@@ -64,6 +84,27 @@ export function PageFrameDemo({ longTitle }: { longTitle: boolean }) {
               {t("history")}
             </PageAction>
           </>
+        }
+        menuActions={
+          detail ? (
+            <>
+              <PageAction
+                icon="external-link"
+                render={<Link href="/gallery" />}
+                data-testid="page-frame-gallery-link"
+              >
+                {t("openGallery")}
+              </PageAction>
+              <PageAction
+                icon="trash"
+                onClick={run(t("remove"))}
+                disabled
+                disabledReason={t("removeReason")}
+              >
+                {t("remove")}
+              </PageAction>
+            </>
+          ) : undefined
         }
         moreLabel={t("moreActions")}
         primaryAction={

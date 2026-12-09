@@ -1,7 +1,12 @@
+// @vitest-environment jsdom
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { cleanup, click, mount, press, settle } from "../test/dom";
 
 import { Select } from "./select";
+
+afterEach(cleanup);
 
 const OPTIONS = [
   { value: "hourly", label: "Hourly" },
@@ -98,5 +103,38 @@ describe("Select", () => {
     );
     expect(html).toMatch(/<input[^>]*name="interval"[^>]*value="hourly"/);
     expect(html).toMatch(/data-slot="select-value"[^>]*>Hourly</);
+  });
+
+  it("read-only: a click or a key does not open the popup; it stays focusable", async () => {
+    await mount(
+      <Select
+        options={OPTIONS}
+        value="daily"
+        onValueChange={noop}
+        readOnly
+        aria-label="Interval"
+      />,
+    );
+    const trigger = document.querySelector<HTMLElement>(
+      '[data-slot="select-trigger"]',
+    )!;
+    trigger.focus();
+    expect(document.activeElement).toBe(trigger);
+    await click(trigger);
+    for (const key of ["Enter", " ", "ArrowDown", "ArrowUp", "h"])
+      await press(key, {}, trigger);
+    await settle(20);
+    // Base UI mounts the popup closed once the trigger has the focus
+    // (for type-ahead); it never opens.
+    expect(
+      document.querySelector('[data-slot="select-content"][data-open]'),
+    ).toBeNull();
+    expect(
+      document.querySelector('[data-slot="select-content"]:not([data-closed])'),
+    ).toBeNull();
+    expect(trigger.getAttribute("aria-expanded")).not.toBe("true");
+    expect(trigger.getAttribute("aria-readonly")).toBe("true");
+    // The value is the trigger's text, read with its name.
+    expect(trigger.textContent).toContain("Daily");
   });
 });

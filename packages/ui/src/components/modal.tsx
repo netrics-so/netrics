@@ -7,7 +7,7 @@ import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 import { containEvents } from "#lib/contain-events";
 import { FOOTER_TOUCH_TARGETS } from "#lib/focusable";
-import { finalFocus } from "#lib/final-focus";
+import { useFinalFocus } from "#lib/final-focus";
 import { useLayer } from "#lib/layer-stack";
 
 import { Icon, type IconName } from "./icon";
@@ -22,7 +22,9 @@ import { Icon, type IconName } from "./icon";
  *
  * Base UI gives the modal behaviour: focus moves in and is trapped, the
  * page behind is inert and does not scroll, Escape and a press on the
- * backdrop ask to close, focus returns to where it was. lib/layer-stack
+ * backdrop ask to close. Focus returns to returnFocusTo, the trigger of
+ * the menu whose item opened it, or where it was (lib/final-focus).
+ * lib/layer-stack
  * makes Escape close only the topmost layer, and lib/contain-events keeps
  * its keys from the page's shortcuts.
  *
@@ -50,6 +52,13 @@ export type ModalProps = {
   children?: ReactNode;
   /** Where focus starts; by default the first focusable element. */
   initialFocus?: RefObject<HTMLElement | null>;
+  /**
+   * Where the focus goes back to on close: the control that opened it.
+   * By default the element that had the focus, or the trigger of the menu
+   * whose item opened it (lib/final-focus). Pass it when a button opens
+   * the modal: Safari and Firefox on macOS do not focus a clicked button.
+   */
+  returnFocusTo?: RefObject<HTMLElement | null>;
 } & NativeAttributes;
 
 export function Modal({
@@ -62,10 +71,12 @@ export function Modal({
   footer,
   children,
   initialFocus,
+  returnFocusTo,
   ...native
 }: ModalProps) {
   const ignores = useLayer(open);
   const popup = useRef<HTMLDivElement>(null);
+  const finalFocus = useFinalFocus(popup, open, returnFocusTo);
   return (
     <Dialog.Root
       open={open}
@@ -98,7 +109,7 @@ export function Modal({
             role={tone === "danger" ? "alertdialog" : "dialog"}
             ref={popup}
             initialFocus={initialFocus}
-            finalFocus={finalFocus(popup)}
+            finalFocus={finalFocus}
             {...containEvents}
             className={cn(
               "flex w-[min(420px,100%)] min-w-0 flex-col rounded-layer bg-surface p-6 font-sans text-sm text-ink antialiased shadow-layer outline-none",

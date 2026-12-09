@@ -2,7 +2,9 @@
 import { useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { cleanup, click, mount, press, settle } from "../test/dom";
+import { focusables } from "#lib/focusable";
+
+import { cleanup, click, mount, press, waitFor } from "../test/dom";
 
 import { Drawer } from "./drawer";
 import { Modal } from "./modal";
@@ -83,18 +85,16 @@ describe("Drawer", () => {
     expect(document.activeElement).toBe(trigger());
   });
 
-  it("takes the focus itself on open, with its first control next in the tab order", async () => {
+  it("takes the focus itself on open, not its first control", async () => {
     await mount(<Harness />);
     await click(trigger());
-    await settle(50);
-    const panel = document.querySelector<HTMLElement>(
-      '[role="dialog"][aria-label="Build menu"]',
-    )!;
-    expect(document.activeElement).toBe(panel);
-    // jsdom does not move the focus on Tab: the first control is the one
-    // the browser's Tab goes to next (a link in the panel, not tabindex -1).
-    const first = panel.querySelector<HTMLElement>("a")!;
-    expect(first.tabIndex).toBeGreaterThanOrEqual(0);
+    const panel = () =>
+      document.querySelector<HTMLElement>(
+        '[role="dialog"][aria-label="Build menu"]',
+      );
+    await waitFor(() => !!panel() && document.activeElement === panel());
+    // The first stop of Tab from the panel is its first link.
+    expect(focusables(panel())[0]?.textContent).toBe("One");
   });
 
   it("leaves the focus where the app put it as it closes", async () => {
