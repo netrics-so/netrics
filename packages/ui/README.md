@@ -152,26 +152,33 @@ container and how baselines are made.
 
 - `Card` is a panel: a hairline-bordered surface with an optional head
   (`title`, `description`, `actions`) and `footer` band. With a title it
-  is a `<section>` named by its h3 (`as="div"` for a card inside a
-  card); `tone="danger"` is the danger zone of a settings page.
+  is a `<section>` named by its heading (`headingLevel` 2, 3 or 4,
+  default 3; a caller's `aria-labelledby` names it instead). `as="div"`
+  for a card inside a card; `tone="danger"` is the danger zone of a
+  settings page.
 - `CardLink` makes the whole card one link: pass the link element
   without children as `render` (`render={<Link href="…" />}`); `icon`
-  sits in a tile at the start, `trailing` (a StatusChip, say) at the
-  end. With `disabledReason` it is no link at all: the reason shows
-  inside the card and describes it (`aria-describedby`).
+  sits in a tile at the start, `trailing` at the end. `trailing` takes
+  non-interactive content only (a StatusChip, say): it sits inside the
+  link. With `disabledReason` it cannot be followed or tabbed to: a
+  dimmed link (`role="link"`, `aria-disabled`, no href) that shows the
+  reason inside the card and is described by it.
 - `CardOptionGroup` with `CardOption`s is a radiogroup of cards for a
   choice that needs a title and a line per option (`columns` 1 to 3,
   one on phones). The arrow keys move and choose, skipping disabled
-  options.
+  options. Native attributes on a `CardOption` reach its radio; a
+  caller's `aria-describedby` and `aria-labelledby` are joined with the
+  option's own.
 - `KeyValueList` is a `<dl>` of facts (`items` with `term`, `value`,
   `description`), term beside value from the phone breakpoint up,
   `columns={2}` from 900 px. Values wrap anywhere instead of widening
   the page.
 - `CodeBlock` shows read-only code or JSON: never wrapped, it scrolls
   inside itself (a focusable region named by `label`); `maxHeight`
-  small, large (default) or none. Its copy button says `copiedLabel`
-  for two seconds only when the clipboard took the text; otherwise it
-  selects the code for the system's copy shortcut.
+  small, large (default) or none. Its copy button is described by the
+  label and says `copiedLabel` for two seconds only when the clipboard
+  took the text; otherwise it selects the code for the system's copy
+  shortcut and announces `copyFailedLabel`.
 
 ## Locating components in journeys
 

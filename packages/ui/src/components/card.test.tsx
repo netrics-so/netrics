@@ -45,6 +45,29 @@ describe("Card", () => {
     expect(html).not.toContain("aria-labelledby");
   });
 
+  it("renders the title at the heading level asked for", () => {
+    for (const level of [2, 3, 4] as const) {
+      const html = renderToStaticMarkup(
+        <Card title="Account" headingLevel={level}>
+          a
+        </Card>,
+      );
+      expect(html).toMatch(new RegExp(`<h${level}[^>]*>Account</h${level}>`));
+    }
+    expect(renderToStaticMarkup(<Card title="Account">a</Card>)).toMatch(
+      /<h3[^>]*>Account<\/h3>/,
+    );
+  });
+
+  it("keeps a caller's aria-labelledby", () => {
+    const html = renderToStaticMarkup(
+      <Card title="Account" aria-labelledby="page-title">
+        a
+      </Card>,
+    );
+    expect(html).toMatch(/^<section[^>]*aria-labelledby="page-title"/);
+  });
+
   it("wraps a long title instead of overflowing", () => {
     const html = renderToStaticMarkup(<Card title={"x".repeat(80)}>a</Card>);
     expect(html).toMatch(/<h3[^>]*class="[^"]*\bbreak-words\b/);
@@ -81,7 +104,7 @@ describe("CardLink", () => {
     );
     expect(html).not.toMatch(/<a\b/);
     expect(html).not.toContain("href");
-    expect(html).toMatch(/^<div[^>]*aria-disabled="true"/);
+    expect(html).toMatch(/^<div[^>]*role="link"[^>]*aria-disabled="true"/);
     const describedBy = html.match(/aria-describedby="([^"]*)"/)?.[1];
     expect(describedBy).toBeTruthy();
     expect(html).toMatch(
@@ -110,6 +133,26 @@ function Options({ onChange }: { onChange?: (value: string) => void }) {
     </CardOptionGroup>
   );
 }
+
+describe("CardLink in a DOM", () => {
+  it("disabled, it is a dimmed link (by role) described by its reason", async () => {
+    await mount(
+      <CardLink
+        render={<a href="/x" />}
+        title="Stripe"
+        disabledReason="Ask an admin to connect sources."
+      />,
+    );
+    const link = document.querySelector<HTMLElement>('[role="link"]')!;
+    expect(link.getAttribute("aria-disabled")).toBe("true");
+    expect(link.hasAttribute("href")).toBe(false);
+    expect(link.tabIndex).toBe(-1);
+    expect(
+      document.getElementById(link.getAttribute("aria-describedby")!)
+        ?.textContent,
+    ).toBe("Ask an admin to connect sources.");
+  });
+});
 
 describe("CardOptionGroup", () => {
   it("one radio checked, ArrowRight moves the selection, a disabled option is skipped", async () => {
@@ -146,6 +189,32 @@ describe("CardOptionGroup", () => {
       ["false", "false", "true"],
     );
     expect(document.activeElement).toBe(radios()[2]);
+  });
+
+  it("CardOption joins a caller's description and name with its own", async () => {
+    await mount(
+      <>
+        <p id="extra">Applies to new syncs.</p>
+        <CardOptionGroup label="Plan" value="a" onValueChange={() => {}}>
+          <CardOption
+            value="a"
+            title="Hourly"
+            description="Every hour"
+            aria-describedby="extra"
+            aria-labelledby="extra"
+          />
+        </CardOptionGroup>
+      </>,
+    );
+    const radio = document.querySelector('[role="radio"]')!;
+    const described = radio.getAttribute("aria-describedby")!.split(" ");
+    expect(described[0]).toBe("extra");
+    expect(document.getElementById(described[1]!)?.textContent).toBe(
+      "Every hour",
+    );
+    const labelled = radio.getAttribute("aria-labelledby")!.split(" ");
+    expect(labelled).toHaveLength(2);
+    expect(labelled).toContain("extra");
   });
 
   it("checks nothing while the value is null", () => {

@@ -460,7 +460,13 @@ describe("cards, lists and code pass native attributes on", () => {
           data-testid="options"
           aria-describedby="why"
         >
-          <CardOption value="a" title="A" />
+          <CardOption
+            value="a"
+            title="A"
+            data-testid="option"
+            data-kind="plan"
+            aria-describedby="why"
+          />
         </CardOptionGroup>
         <KeyValueList
           items={[{ id: "a", term: "Account", value: "1" }]}
@@ -472,6 +478,7 @@ describe("cards, lists and code pass native attributes on", () => {
           label="JSON"
           copyLabel="Copy"
           copiedLabel="Copied"
+          copyFailedLabel="Could not copy"
           data-testid="code"
           aria-describedby="why"
         />
@@ -490,6 +497,10 @@ describe("cards, lists and code pass native attributes on", () => {
     const options = byTestId("options", "card-option-group");
     expect(options.getAttribute("role")).toBe("radiogroup");
     expect(options.getAttribute("aria-describedby")).toBe("why");
+    const option = byTestId("option", "card-option");
+    expect(option.getAttribute("role")).toBe("radio");
+    expect(option.getAttribute("data-kind")).toBe("plan");
+    expect(option.getAttribute("aria-describedby")).toBe("why");
     expect(byTestId("facts", "key-value-list").getAttribute("aria-label")).toBe(
       "Facts",
     );

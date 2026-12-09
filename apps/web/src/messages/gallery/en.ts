@@ -222,6 +222,7 @@ export const galleryEn = {
       keyLabel: "Public key",
       copy: "Copy",
       copied: "Copied",
+      copyFailed: "Could not copy. The code is selected: press Ctrl+C or ⌘C.",
     },
     tabs: {
       heading: "Tabs",

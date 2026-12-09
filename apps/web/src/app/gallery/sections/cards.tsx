@@ -67,12 +67,13 @@ export async function CardsSection() {
       term: t("factsConnected"),
       value: t("factsConnectedValue"),
     },
+    // In two columns the last row's left cell (the secret) is the taller.
+    { id: "secret", term: t("factsToken"), value: SECRET },
     {
       id: "currency",
       term: t("factsCurrency"),
       value: t("factsCurrencyValue"),
     },
-    { id: "secret", term: t("factsToken"), value: SECRET },
   ];
   return (
     <GallerySection name="cards" heading={t("heading")}>
@@ -191,6 +192,7 @@ export async function CardsSection() {
             label={t("codeLabel")}
             copyLabel={t("copy")}
             copiedLabel={t("copied")}
+            copyFailedLabel={t("copyFailed")}
             maxHeight="small"
           />
           <CodeBlock
@@ -198,6 +200,7 @@ export async function CardsSection() {
             label={t("keyLabel")}
             copyLabel={t("copy")}
             copiedLabel={t("copied")}
+            copyFailedLabel={t("copyFailed")}
             maxHeight="none"
           />
         </div>

@@ -29,6 +29,12 @@ import { Icon } from "./icon";
 /** The card surface every form shares. */
 const SURFACE = "min-w-0 rounded-card bg-surface ring-1 ring-line ring-inset";
 
+/** Space-separated ids, the caller's first; undefined when none. */
+function joinIds(...ids: (string | undefined)[]): string | undefined {
+  const joined = ids.filter(Boolean).join(" ");
+  return joined || undefined;
+}
+
 /** The icon tile of a link or option card (as EmptyState's, 40 px). */
 function IconTile({ children }: { children: ReactNode }) {
   return (
@@ -57,14 +63,17 @@ export type CardProps = {
   tone?: CardTone;
   /** "div" keeps a titled card out of the region list (a card in a card). */
   as?: "section" | "div";
+  /** The title's heading level: 3 under a page's or a Section's heading. */
+  headingLevel?: 2 | 3 | 4;
   /** Layout only (grid placement, width), never the look. */
   className?: string;
 } & NativeAttributes;
 
 /**
  * A panel: bordered surface with an optional head and footer. With a
- * title it is a region named by it (an h3: cards sit under a page's or a
- * Section's heading).
+ * title it is a region named by it (an h3 by default: cards sit under a
+ * page's or a Section's heading). A caller's aria-labelledby names it
+ * instead.
  */
 export function Card({
   title,
@@ -74,10 +83,13 @@ export function Card({
   children,
   tone = "default",
   as,
+  headingLevel = 3,
   className,
+  "aria-labelledby": ownLabelledBy,
   ...native
 }: CardProps) {
   const headingId = useId();
+  const Heading = `h${headingLevel}` as const;
   const region = (as ?? (title ? "section" : "div")) === "section" && !!title;
   const danger = tone === "danger";
   const head =
@@ -89,7 +101,7 @@ export function Card({
         {title || description ? (
           <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
             {title ? (
-              <h3
+              <Heading
                 id={headingId}
                 className={cn(
                   "m-0 text-[15px] leading-6 font-semibold tracking-[-0.005em] break-words hyphens-auto",
@@ -97,7 +109,7 @@ export function Card({
                 )}
               >
                 {title}
-              </h3>
+              </Heading>
             ) : null}
             {description ? (
               <p className="m-0 max-w-prose text-[13px] leading-5 break-words hyphens-auto text-ink-muted">
@@ -150,11 +162,13 @@ export function Card({
     ),
   };
   return region ? (
-    <section {...props} aria-labelledby={headingId}>
+    <section {...props} aria-labelledby={ownLabelledBy ?? headingId}>
       {body}
     </section>
   ) : (
-    <div {...props}>{body}</div>
+    <div {...props} aria-labelledby={ownLabelledBy}>
+      {body}
+    </div>
   );
 }
 
@@ -168,11 +182,15 @@ export type CardLinkProps = {
   icon?: ReactNode;
   title: string;
   description?: string;
-  /** Content at the card's trailing edge, such as a StatusChip. */
+  /**
+   * Content at the card's trailing edge, such as a StatusChip. Not
+   * interactive: it sits inside the link (no button or link in it).
+   */
   trailing?: ReactNode;
   /**
-   * Why the card cannot be followed. Set, the card is no link at all
-   * (nothing to click or tab to) and shows this text inside itself.
+   * Why the card cannot be followed. Set, the card cannot be followed or
+   * tabbed to: a dimmed link (role="link", aria-disabled) without href
+   * that shows this text inside itself and is described by it.
    */
   disabledReason?: string;
   /** Layout only (grid placement), never the look. */
@@ -238,8 +256,9 @@ export function CardLink({
       <div
         {...native}
         data-slot="card-link"
+        role="link"
         aria-disabled="true"
-        aria-describedby={[ownDescribedBy, reasonId].filter(Boolean).join(" ")}
+        aria-describedby={joinIds(ownDescribedBy, reasonId)}
         className={cn(
           SURFACE,
           classes,
@@ -344,7 +363,7 @@ export type CardOptionProps = {
   title: string;
   description?: string;
   disabled?: boolean;
-};
+} & NativeAttributes;
 
 /** One card of a CardOptionGroup: a radio named by its title. */
 export function CardOption({
@@ -353,16 +372,20 @@ export function CardOption({
   title,
   description,
   disabled,
+  "aria-labelledby": ownLabelledBy,
+  "aria-describedby": ownDescribedBy,
+  ...native
 }: CardOptionProps) {
   const base = useId();
   const titleId = `${base}title`;
   const descriptionId = description ? `${base}description` : undefined;
   return (
     <RadioPrimitive.Root
+      {...native}
       value={value}
       disabled={disabled}
-      aria-labelledby={titleId}
-      aria-describedby={descriptionId}
+      aria-labelledby={joinIds(ownLabelledBy, titleId)}
+      aria-describedby={joinIds(ownDescribedBy, descriptionId)}
       render={<div />}
       data-slot="card-option"
       className={cn(

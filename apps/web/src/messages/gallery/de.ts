@@ -227,6 +227,8 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       keyLabel: "Öffentlicher Schlüssel",
       copy: "Kopieren",
       copied: "Kopiert",
+      copyFailed:
+        "Kopieren nicht möglich. Der Code ist markiert: Strg+C oder ⌘C drücken.",
     },
     tabs: {
       heading: "Tabs",

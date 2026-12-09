@@ -52,4 +52,25 @@ describe("KeyValueList", () => {
     expect(root(one)).not.toContain("compact:grid-cols-2");
     expect(root(two)).toContain("compact:grid-cols-2");
   });
+
+  it("pads every row alike, so the last row ends the same whichever cell is taller", () => {
+    for (const items of [ITEMS, ITEMS.slice(0, 2)]) {
+      const html = renderToStaticMarkup(
+        <KeyValueList items={items} columns={2} />,
+      );
+      const rows = [
+        ...html.matchAll(/<div[^>]*data-slot="key-value-row"[^>]*>/g),
+      ].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
+      expect(rows).toHaveLength(items.length);
+      // No row is padded differently by its position (last:, nth-last-…):
+      // the list cancels the outer rows' padding at its own edges.
+      for (const row of rows) {
+        expect(row).toMatch(/\bpy-2\.5\b/);
+        expect(row).not.toMatch(/\b(?:last|nth-last-\d|first):p[bt]-/);
+      }
+      expect(html.match(/^<dl[^>]*>/)?.[0]).toMatch(
+        /(?:^|\s|")-my-2\.5(?:\s|")/,
+      );
+    }
+  });
 });

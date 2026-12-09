@@ -41,7 +41,10 @@ export function KeyValueList({
       {...native}
       data-slot="key-value-list"
       className={cn(
-        "m-0 grid min-w-0 grid-cols-1",
+        // Every row is padded alike; the list cancels the padding of its
+        // first and last rows at its own edges, so the end is the same
+        // whichever cell of a two-column last row is taller.
+        "-my-2.5 grid min-w-0 grid-cols-1",
         columns === 2 && "compact:grid-cols-2 compact:gap-x-8",
         className,
       )}
@@ -51,9 +54,9 @@ export function KeyValueList({
           key={item.id}
           data-slot="key-value-row"
           className={cn(
-            "grid min-w-0 grid-cols-1 gap-x-4 gap-y-0.5 border-t border-line-soft py-2.5 first:border-t-0 first:pt-0 last:pb-0",
+            "grid min-w-0 grid-cols-1 gap-x-4 gap-y-0.5 border-t border-line-soft py-2.5 first:border-t-0",
             "phone:grid-cols-[minmax(0,min(14rem,40%))_minmax(0,1fr)]",
-            columns === 2 && "compact:nth-2:border-t-0 compact:nth-2:pt-0",
+            columns === 2 && "compact:nth-2:border-t-0",
           )}
         >
           <dt className="min-w-0 text-[13px] leading-5 break-words hyphens-auto text-ink-muted">

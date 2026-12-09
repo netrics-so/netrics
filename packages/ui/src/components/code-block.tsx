@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
@@ -25,6 +25,11 @@ export type CodeBlockProps = {
   copyLabel: string;
   /** The button's text, and the announcement, after a copy. */
   copiedLabel: string;
+  /**
+   * Announced when the clipboard refused or is missing; the code is then
+   * selected, so it says how to copy ("Copy failed: the code is selected").
+   */
+  copyFailedLabel: string;
   /** Height before it scrolls: small 12 rem, large 24 rem (default), none. */
   maxHeight?: "small" | "large" | "none";
   /** After the code reached the clipboard. */
@@ -43,19 +48,24 @@ export type CodeBlockProps = {
  * Copy: navigator.clipboard.writeText. Only when it succeeds does the
  * button say copiedLabel (announced politely), for two seconds. Refused
  * or missing (an insecure context, an old browser), the code is selected
- * instead, so the system's copy shortcut works, and nothing claims a copy.
+ * instead, so the system's copy shortcut works, nothing claims a copy and
+ * copyFailedLabel is announced. The button is described by the label, so
+ * several Copy buttons on a page can be told apart.
  */
 export function CodeBlock({
   code,
   label,
   copyLabel,
   copiedLabel,
+  copyFailedLabel,
   maxHeight = "large",
   onCopy,
   className,
   ...native
 }: CodeBlockProps) {
-  const [copied, setCopied] = useState(false);
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const copied = state === "copied";
+  const labelId = useId();
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const codeRef = useRef<HTMLElement>(null);
   const preRef = useRef<HTMLPreElement>(null);
@@ -72,17 +82,18 @@ export function CodeBlock({
 
   async function copy() {
     clearTimeout(timer.current);
-    setCopied(false);
+    setState("idle");
     try {
       if (!navigator.clipboard?.writeText) throw new Error("no clipboard");
       await navigator.clipboard.writeText(code);
     } catch {
       selectCode();
+      setState("failed");
       return;
     }
-    setCopied(true);
+    setState("copied");
     onCopy?.();
-    timer.current = setTimeout(() => setCopied(false), COPIED_MS);
+    timer.current = setTimeout(() => setState("idle"), COPIED_MS);
   }
 
   return (
@@ -94,8 +105,11 @@ export function CodeBlock({
         className,
       )}
     >
-      <div className="flex min-w-0 items-center justify-between gap-3 border-b border-line-soft py-1 ps-4 pe-1">
-        <span className="min-w-0 truncate text-[13px] leading-5 font-[560] text-ink-muted">
+      <div className="flex min-w-0 items-start justify-between gap-3 border-b border-line-soft py-1 ps-4 pe-1">
+        <span
+          id={labelId}
+          className="min-w-0 py-1.5 text-[13px] leading-5 font-[560] break-words text-ink-muted"
+        >
           {label}
         </span>
         <Button
@@ -103,6 +117,7 @@ export function CodeBlock({
           size="small"
           icon={copied ? "check" : "copy"}
           onClick={copy}
+          aria-describedby={labelId}
           className="shrink-0"
         >
           {copied ? copiedLabel : copyLabel}
@@ -123,7 +138,7 @@ export function CodeBlock({
         <code ref={codeRef}>{code}</code>
       </pre>
       <span aria-live="polite" className="sr-only">
-        {copied ? copiedLabel : ""}
+        {copied ? copiedLabel : state === "failed" ? copyFailedLabel : ""}
       </span>
     </div>
   );
