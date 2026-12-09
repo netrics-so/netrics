@@ -73,6 +73,12 @@ const isStacked = () =>
  * Layout is CSS only, so the first paint is right at every width; the
  * roles follow the width after hydration: tab panels when stacked,
  * named groups side by side.
+ *
+ * It fills its container, which needs a definite width and height (a
+ * page body, a grid cell, a box with a height): in a shrink-to-fit
+ * parent (inline-block, a float, an auto-sized absolute box or flex
+ * item without a width) the panes collapse, as their content does not
+ * size them.
  */
 export function SplitPane(props: SplitPaneProps) {
   const {
@@ -185,29 +191,26 @@ export function SplitPane(props: SplitPaneProps) {
   const tabId = (side: "start" | "end") => `${id}-${side}-tab`;
   const paneId = (side: "start" | "end") => `${id}-${side}`;
 
+  /*
+   * A pane is two boxes. The outer one is the flex item: no padding or
+   * margin, so its width is exactly its share of the ratio, and
+   * inline-size containment, so its content never widens it (a long
+   * unbroken value scrolls instead, even when SplitPane sits in a grid or
+   * flex item without min-w-0). The inner one scrolls: p-1 gives the
+   * focus rings and halos of controls at its edges room the scroll area
+   * would otherwise cut off, and -m-1 lets it reach 4 px past the item so
+   * the content stays flush with the layout around it. At the divider
+   * the room stays inside (the scroll bar never slides under the
+   * divider's hit area).
+   */
   const pane = (side: "start" | "end", content: ReactNode) => {
     const inactive = tab !== side;
     return (
       <div
-        id={paneId(side)}
         data-slot="split-pane-pane"
         data-inactive={inactive || undefined}
-        role={stacked ? "tabpanel" : "group"}
-        aria-labelledby={tabId(side)}
-        tabIndex={stacked && !inactive ? 0 : undefined}
-        inert={stacked && inactive}
         className={cn(
-          // Its content never widens the page: a long unbroken value
-          // scrolls inside the pane (inline-size containment, so the
-          // pane's width comes from the layout alone, even in a grid or
-          // flex item without min-w-0).
-          "min-h-0 min-w-0 overflow-auto contain-inline-size",
-          // p-1 gives the focus rings and halos of controls at the edges
-          // room the scrolling pane would otherwise cut off; -m-1 keeps the
-          // content flush with the layout around it. Side by side, the
-          // edge at the divider keeps the room inside instead.
-          "-m-1 rounded-small p-1 outline-none focus-visible:focus-ring",
-          side === "start" ? "narrow:me-0" : "narrow:ms-0",
+          "flex min-h-0 min-w-0 flex-col contain-inline-size",
           // Stacked: the chosen pane fills the body, the other stays
           // laid out underneath it, invisible (keeps its scroll).
           "max-narrow:flex-1 max-narrow:data-inactive:invisible max-narrow:data-inactive:absolute max-narrow:data-inactive:inset-0",
@@ -220,7 +223,23 @@ export function SplitPane(props: SplitPaneProps) {
           "group-data-dragging/split:pointer-events-none",
         )}
       >
-        {content}
+        <div
+          id={paneId(side)}
+          data-slot="split-pane-scroll"
+          role={stacked ? "tabpanel" : "group"}
+          aria-labelledby={tabId(side)}
+          // A tab stop in both forms: a pane that scrolls must scroll by
+          // keyboard too, also when nothing inside it takes the focus
+          // (a preview table, a long value).
+          tabIndex={stacked && inactive ? undefined : 0}
+          inert={stacked && inactive}
+          className={cn(
+            "-m-1 min-h-0 flex-1 overflow-auto rounded-small p-1 outline-none focus-visible:focus-ring",
+            side === "start" ? "narrow:me-0" : "narrow:ms-0",
+          )}
+        >
+          {content}
+        </div>
       </div>
     );
   };

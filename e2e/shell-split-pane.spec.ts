@@ -86,14 +86,22 @@ test.describe("split pane", () => {
     page,
   }, testInfo) => {
     const locale = testInfo.project.name as Locale;
-    // Side by side at 1280 px, at the even and the narrowest split.
+    // Side by side at 1280 px: the editor example, and the one in a plain
+    // flex item without min-w-0 (whose content alone would size it).
     await page.setViewportSize({ width: 1280, height: 800 });
     const section = await openGallery(page, locale);
-    const start = panes(divider(page)).first();
-    await expect(start).toContainText("invoice_line_item_amount_paid");
-    expect(
-      await start.evaluate((pane) => pane.scrollWidth > pane.clientWidth),
-    ).toBe(true);
+    for (const id of [
+      "gallery-split-pane-divider",
+      "gallery-split-pane-unbroken",
+    ]) {
+      const scroll = panes(page.getByTestId(id))
+        .first()
+        .locator('[data-slot="split-pane-scroll"]');
+      await expect(scroll).toContainText("invoice_line_item_amount_paid");
+      expect(
+        await scroll.evaluate((pane) => pane.scrollWidth > pane.clientWidth),
+      ).toBe(true);
+    }
     await expectNoHorizontalOverflow(page);
     await divider(page).focus();
     await page.keyboard.press("Home");
@@ -106,6 +114,27 @@ test.describe("split pane", () => {
       .first();
     await expect(edit).toContainText("invoice_line_item_amount_paid");
     await expectNoHorizontalOverflow(page);
+  });
+
+  test("at 1024 px the panes' widths are exactly the ratio at 25, 50 and 75 %", async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await openGallery(page, testInfo.project.name as Locale);
+    const handle = divider(page);
+    await expect(handle).toBeVisible();
+    // Exact to a twentieth of a percent: the panes' boxes are their
+    // shares, nothing added (no padding or margin on the flex items).
+    await handle.focus();
+    await page.keyboard.press("Home");
+    await expect(handle).toHaveAttribute("aria-valuenow", "25");
+    await expect.poll(() => share(handle)).toBeCloseTo(0.25, 3);
+    await handle.dblclick();
+    await expect(handle).toHaveAttribute("aria-valuenow", "50");
+    await expect.poll(() => share(handle)).toBeCloseTo(0.5, 3);
+    await page.keyboard.press("End");
+    await expect(handle).toHaveAttribute("aria-valuenow", "75");
+    await expect.poll(() => share(handle)).toBeCloseTo(0.75, 3);
   });
 
   test("dragging past the limit stops at 75 %", async ({ page }, testInfo) => {

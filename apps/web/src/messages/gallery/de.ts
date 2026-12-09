@@ -240,6 +240,8 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       heading: "Geteilte Ansicht",
       editor: "Editor mit Live-Vorschau",
       focused: "Trenner fokussiert, Formular bei 35 %",
+      unbroken: "In einem einfachen Flex-Element, ein Wert ohne Umbruch",
+      unbrokenPreview: "Beispielzeilen aus der Quelle, vor jeder Aufbereitung.",
       divider: "Bereichsgröße ändern",
       tabs: "Editor-Ansicht",
       edit: "Bearbeiten",

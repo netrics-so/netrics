@@ -20,7 +20,8 @@ const COLUMN = `invoice_line_item_${"amount_paid_in_cents_".repeat(12)}total`;
  * preview at the right, the divider between them. The first at an even
  * split with a form taller than its pane (it scrolls on its own); the
  * second at 35 % with the divider drawn focused. The form ends with a
- * long unbroken column key that scrolls inside its pane. Below 1020 px both stack
+ * long unbroken column key that scrolls inside its pane; the third holds
+ * the same key in a plain flex item without min-w-0. Below 1020 px both stack
  * behind Edit | Preview tabs. The journeys in e2e/shell-split-pane.spec.ts
  * drag and key the first one.
  */
@@ -84,6 +85,29 @@ export async function SplitPaneSection() {
             defaultRatio={0.35}
             data-force-focus
           />
+        </div>
+      </GalleryGroup>
+      <GalleryGroup label={t("unbroken")}>
+        {/* A flex item without min-w-0, as a page might hold it: the
+            long key scrolls in its pane and the page keeps its width. */}
+        <div className="flex h-32">
+          <div className="flex-1">
+            <SplitPane
+              label={t("divider")}
+              start={
+                <p className="m-0 text-sm text-ink-muted">
+                  {t("column")} <span className="text-ink">{COLUMN}</span>
+                </p>
+              }
+              end={
+                <p className="m-0 text-sm text-ink-muted">
+                  {t("unbrokenPreview")}
+                </p>
+              }
+              stacked={stacked}
+              data-testid="gallery-split-pane-unbroken"
+            />
+          </div>
         </div>
       </GalleryGroup>
     </GallerySection>

@@ -218,8 +218,12 @@ container and how baselines are made.
   two tabs (`stacked`: the tab list's `label`, `startLabel`,
   `endLabel`). Both panes stay mounted in both forms, so the hidden one
   keeps its input and scroll position.
-- Give it a height (its parent's, `h-full`); without one the panes grow
-  with their content.
+- It fills its container, which needs a definite width and height (a
+  page body, a grid cell, a box with a height). In a shrink-to-fit
+  parent (inline-block, a float, an absolute box or flex item sized by
+  its content) the panes collapse: their content never sizes them, so
+  a long unbroken value scrolls inside its pane instead of widening
+  the page.
 
 ## Locating components in journeys
 

@@ -73,10 +73,13 @@ async function pointer(
   });
 }
 
+/** The window's width class: side by side (true) or stacked (false). */
+let wide = true;
+
 beforeAll(() => {
-  // jsdom has no matchMedia: the side-by-side form.
-  window.matchMedia ??= ((query: string) => ({
-    matches: false,
+  // jsdom has no matchMedia: `(min-width: 1020px)` follows `wide`.
+  window.matchMedia = ((query: string) => ({
+    matches: wide,
     media: query,
     onchange: null,
     addEventListener() {},
@@ -92,7 +95,10 @@ beforeAll(() => {
   };
 });
 
-afterEach(cleanup);
+afterEach(async () => {
+  wide = true;
+  await cleanup();
+});
 
 describe("SplitPane", () => {
   it("renders both panes and a vertical separator at 50 %", async () => {
@@ -199,8 +205,11 @@ describe("SplitPane", () => {
     expect(tabs.map((tab) => tab.textContent)).toEqual(["Edit", "Preview"]);
     const panes = container.querySelectorAll('[data-slot="split-pane-pane"]');
     expect(panes).toHaveLength(2);
-    expect(tabs[0]!.getAttribute("aria-controls")).toBe(panes[0]!.id);
-    expect(tabs[1]!.getAttribute("aria-controls")).toBe(panes[1]!.id);
+    const scrolls = container.querySelectorAll(
+      '[data-slot="split-pane-scroll"]',
+    );
+    expect(tabs[0]!.getAttribute("aria-controls")).toBe(scrolls[0]!.id);
+    expect(tabs[1]!.getAttribute("aria-controls")).toBe(scrolls[1]!.id);
     expect(panes[1]!.hasAttribute("data-inactive")).toBe(true);
     await act(async () => (tabs[1] as HTMLElement).click());
     expect(panes[0]!.hasAttribute("data-inactive")).toBe(true);
@@ -211,12 +220,71 @@ describe("SplitPane", () => {
 
   it("names the start pane as what the separator controls", async () => {
     const { container } = await mount(pane());
-    const start = container.querySelector('[data-slot="split-pane-pane"]')!;
-    expect(start.id).not.toBe("");
-    expect(separator(container).getAttribute("aria-controls")).toBe(start.id);
+    const controls = separator(container).getAttribute("aria-controls")!;
+    const start = document.getElementById(controls)!;
+    expect(start.getAttribute("role")).toBe("group");
+    expect(start.textContent).toBe("Form");
+  });
+
+  it("is a pair of tab panels when stacked, the separator still naming the start pane", async () => {
+    wide = false;
+    const { container } = await mount(pane());
+    const controls = separator(container).getAttribute("aria-controls")!;
+    const start = document.getElementById(controls)!;
+    expect(start.getAttribute("role")).toBe("tabpanel");
+    expect(start.textContent).toBe("Form");
+    expect(start.tabIndex).toBe(0);
+    const end = container.querySelectorAll('[role="tabpanel"]')[1]!;
+    expect(end.hasAttribute("inert")).toBe(true);
+  });
+
+  it("is two named groups side by side", async () => {
+    const { container } = await mount(pane());
+    expect(container.querySelectorAll('[role="tabpanel"]')).toHaveLength(0);
+    const groups = container.querySelectorAll('[role="group"]');
+    expect(groups).toHaveLength(2);
+    for (const group of groups) {
+      // Scrollable by keyboard, even without a control inside.
+      expect((group as HTMLElement).tabIndex).toBe(0);
+      const tab = document.getElementById(
+        group.getAttribute("aria-labelledby")!,
+      );
+      expect(tab?.getAttribute("role")).toBe("tab");
+    }
+  });
+
+  it("shows a new controlled ratio over a held value (a reset after a key press)", async () => {
+    const onRatioChange = vi.fn();
+    const { container, rerender } = await mount(
+      pane({ ratio: 0.5, onRatioChange }),
+    );
+    const handle = separator(container);
+    handle.focus();
+    await press("End");
+    expect(handle.getAttribute("aria-valuenow")).toBe("75");
+    await rerender(pane({ ratio: 0.3, onRatioChange }));
+    expect(handle.getAttribute("aria-valuenow")).toBe("30");
+    expect(body(container).style.getPropertyValue("--split-start")).toBe("0.3");
   });
 
   describe("drag", () => {
+    it("shows a new controlled ratio over a held value (a reset after a drag)", async () => {
+      const onRatioChange = vi.fn();
+      const { container, rerender } = await mount(
+        pane({ ratio: 0.5, onRatioChange }),
+      );
+      const handle = layout(container);
+      await pointer(handle, "pointerdown", 508);
+      await pointer(handle, "pointermove", 608);
+      await pointer(handle, "pointerup", 608);
+      expect(handle.getAttribute("aria-valuenow")).toBe("60");
+      await rerender(pane({ ratio: 0.3, onRatioChange }));
+      expect(handle.getAttribute("aria-valuenow")).toBe("30");
+      expect(body(container).style.getPropertyValue("--split-start")).toBe(
+        "0.3",
+      );
+    });
+
     it("reports once, on release, never per move", async () => {
       const onRatioChange = vi.fn();
       const { container } = await mount(pane({ onRatioChange }));
