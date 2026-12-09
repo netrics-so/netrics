@@ -15,6 +15,7 @@ import { IconsSection } from "./sections/icons";
 import { KbdSection } from "./sections/kbd";
 import { LayersSection } from "./sections/layers";
 import { NotificationsSection } from "./sections/notifications";
+import { PageStateSection } from "./sections/page-state";
 import { SkeletonSection } from "./sections/skeleton";
 import { SpinnerSection } from "./sections/spinner";
 import { SplitPaneSection } from "./sections/split-pane";
@@ -110,6 +111,9 @@ export default async function GalleryPage({
         </div>
         <div className="narrow:col-span-2">
           <TablesSection />
+        </div>
+        <div className="narrow:col-span-2">
+          <PageStateSection query={query} />
         </div>
       </div>
     </main>

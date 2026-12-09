@@ -626,5 +626,25 @@ export const galleryEn = {
       firstSync: "First sync",
       firstSyncValue: "Running",
     },
+    pageState: {
+      heading: "Page states",
+      error: "Error",
+      errorTitle: "This page could not be loaded",
+      errorDescription:
+        "The server did not answer in time. Nothing was changed; try again in a moment.",
+      retry: "Try again",
+      errorHome: "Go to Data",
+      errorDetail: "Reference 7f3a9c2e41b8d065",
+      noAccess: "No access",
+      noAccessTitle: "You cannot open this page",
+      noAccessDescription:
+        "Editing a source needs the permission to edit connections. Workspace owners and admins can grant it under Team.",
+      noAccessBack: "Back to Connected",
+      notFound: "Not found",
+      notFoundTitle: "This source does not exist",
+      notFoundDescription:
+        "It may have been deleted, or the link is incomplete: stripe-production-eu-west-subscriptions-invoices-archive-2026",
+      notFoundBack: "Back to Connected",
+    },
   },
 } as const;

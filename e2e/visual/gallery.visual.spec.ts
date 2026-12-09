@@ -32,6 +32,7 @@ const SECTIONS = [
   "command",
   "wizard",
   "tables",
+  "page-state",
 ] as const;
 
 /**

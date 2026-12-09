@@ -637,5 +637,25 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       firstSync: "Erste Synchronisierung",
       firstSyncValue: "Läuft",
     },
+    pageState: {
+      heading: "Seitenzustände",
+      error: "Fehler",
+      errorTitle: "Diese Seite konnte nicht geladen werden",
+      errorDescription:
+        "Der Server hat nicht rechtzeitig geantwortet. Nichts wurde geändert; versuch es gleich noch einmal.",
+      retry: "Erneut versuchen",
+      errorHome: "Zu Daten",
+      errorDetail: "Referenz 7f3a9c2e41b8d065",
+      noAccess: "Kein Zugriff",
+      noAccessTitle: "Du kannst diese Seite nicht öffnen",
+      noAccessDescription:
+        "Zum Bearbeiten einer Quelle brauchst du die Berechtigung, Verbindungen zu bearbeiten. Inhaber und Admins des Workspaces vergeben sie unter Team.",
+      noAccessBack: "Zurück zu Verbunden",
+      notFound: "Nicht gefunden",
+      notFoundTitle: "Diese Quelle gibt es nicht",
+      notFoundDescription:
+        "Vielleicht wurde sie gelöscht oder der Link ist unvollständig: stripe-production-eu-west-subscriptions-invoices-archive-2026",
+      notFoundBack: "Zurück zu Verbunden",
+    },
   },
 };
