@@ -370,7 +370,7 @@ export function CardOption({
         "group flex cursor-pointer items-start gap-3.5 p-4 text-start select-none",
         "transition-[box-shadow,background-color,scale] duration-fast ease-standard",
         "hover:bg-subtle hover:ring-line-strong motion-safe:active:scale-[0.99]",
-        "data-checked:bg-surface data-checked:ring-[1.5px] data-checked:ring-accent data-checked:hover:bg-surface",
+        "data-checked:bg-surface data-checked:ring-[1.5px] data-checked:ring-accent data-checked:hover:bg-surface data-checked:hover:ring-accent",
         "data-disabled:cursor-not-allowed data-disabled:opacity-45 data-disabled:hover:bg-surface data-disabled:hover:ring-line data-disabled:active:scale-100",
         "outline-none focus-visible:focus-ring",
       )}
