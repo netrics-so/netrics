@@ -119,4 +119,9 @@ describe("Pagination", () => {
     expect(nav.getAttribute("data-testid")).toBe("pages");
     expect(nav.getAttribute("aria-describedby")).toBe("note");
   });
+
+  it("the page list keeps its list role without bullets (Safari)", () => {
+    const list = render({ page: 2, pageCount: 4 }).querySelector("ul")!;
+    expect(list.getAttribute("role")).toBe("list");
+  });
 });

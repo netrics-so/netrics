@@ -129,7 +129,10 @@ export function Pagination({
       {count > 1 ? (
         <div className="flex items-center gap-1">
           {step(current - 1, previousLabel, "chevron-left")}
-          <ul className="m-0 flex list-none items-center gap-0.5 p-0 max-phone:hidden">
+          <ul
+            role="list"
+            className="m-0 flex list-none items-center gap-0.5 p-0 max-phone:hidden"
+          >
             {pageEntries(current, count).map((entry, index) =>
               entry === "gap" ? (
                 <li

@@ -20,7 +20,9 @@ const SIZE = "max-phone:size-11";
  * the pointer enters the row or the focus moves into it (DataRow sets
  * `live`), or when the stand-in itself takes the focus or a click. The
  * focus, if the stand-in had it, moves to the real button; a press on the
- * stand-in opens the menu as it mounts. The row wakes it synchronously on
+ * stand-in (a tap, or a screen reader's click without focus) focuses the
+ * real button and clicks it, so the menu opens with the focus in it and
+ * gives it back to the button on Escape. The row wakes it synchronously on
  * pointer enter, so a mouse press always lands on the real button.
  */
 export function RowMenu({
@@ -39,9 +41,14 @@ export function RowMenu({
   const refocus = useRef(false);
   const openOnMount = useRef(false);
   useLayoutEffect(() => {
-    if (!live || !refocus.current) return;
+    if (!live) return;
+    const button = trigger.current;
+    if (refocus.current || openOnMount.current) button?.focus();
+    // Opened by the real button, so the menu knows where the focus goes
+    // back to when it closes.
+    if (openOnMount.current) button?.click();
     refocus.current = false;
-    trigger.current?.focus();
+    openOnMount.current = false;
   }, [live]);
   if (!live)
     return (
@@ -72,7 +79,7 @@ export function RowMenu({
       </button>
     );
   return (
-    <DropdownMenu defaultOpen={openOnMount.current}>
+    <DropdownMenu>
       <DropdownMenuTrigger
         ref={trigger}
         render={

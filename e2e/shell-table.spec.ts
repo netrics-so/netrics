@@ -99,12 +99,21 @@ test.describe("data table", () => {
     await page.mouse.click(cell.x + cell.width / 2, cell.y + cell.height / 2);
     await expect(page).toHaveURL(/\/gallery\/page-frame\?source=crashes$/);
 
-    // A cut cell (project), above the link: the click still follows it.
+    // A cut cell (project), above the link: a Cmd/Ctrl click opens the
+    // row's page in a new tab, as anywhere else on the row, and a plain
+    // click follows it.
     table = await openTables(page, locale);
-    await bodyRows(table)
+    const project = bodyRows(table)
       .filter({ hasText: t.sources.uptime })
-      .getByRole("cell", { name: t.projects.infrastructure, exact: true })
-      .click();
+      .getByRole("cell", { name: t.projects.infrastructure, exact: true });
+    const [opened] = await Promise.all([
+      page.context().waitForEvent("page"),
+      project.click({ modifiers: ["ControlOrMeta"] }),
+    ]);
+    await expect(opened).toHaveURL(/\/gallery\/page-frame\?source=uptime$/);
+    await opened.close();
+    await expect(page).toHaveURL(/\/gallery\?/);
+    await project.click();
     await expect(page).toHaveURL(/\/gallery\/page-frame\?source=uptime$/);
   });
 
@@ -121,7 +130,7 @@ test.describe("data table", () => {
     for (const low of [t.lastSync, t.project])
       await expect(table.getByRole("columnheader", { name: low })).toBeHidden();
     await expect(
-      table.getByText(t.projects.revenue, { exact: true }),
+      table.getByRole("cell", { name: t.projects.revenue, exact: true }),
     ).toBeHidden();
 
     await page.setViewportSize({ width: 375, height: 812 });
@@ -137,6 +146,17 @@ test.describe("data table", () => {
     await expect(
       table.getByRole("columnheader", { name: t.lastSync }),
     ).toBeHidden();
+    // Sort buttons are 44 px touch targets on phones.
+    for (const name of [t.name, t.status]) {
+      const sort = table
+        .getByRole("columnheader", { name })
+        .getByRole("button");
+      if ((await sort.count()) === 0) continue;
+      const box = (await sort.boundingBox())!;
+      expect(box.height, `${name} sort button height`).toBeGreaterThanOrEqual(
+        44,
+      );
+    }
     // The row's table semantics survive its grid layout.
     await expect(row.getByRole("cell").first()).toBeVisible();
     const overflow = await page.evaluate(
@@ -183,5 +203,46 @@ test.describe("data table", () => {
     await expect(bodyRows(table).first()).toContainText(t.sources.web);
     // No rows (null) stay last.
     await expect(bodyRows(table).last()).toContainText(t.sources.support);
+  });
+
+  test("a never-used row menu opens by keyboard or click with the focus in it, and Escape returns the focus to its button", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    const table = await openTables(page, locale);
+    const menu = page.getByRole("menu");
+    const button = (source: keyof typeof t.sources) =>
+      table.getByRole("button", {
+        name: t.menuLabel.replace("{name}", t.sources[source]),
+      });
+    const focusedLabel = () =>
+      page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+
+    // Focus straight onto a row's button (the pointer never visited the
+    // row): it stays on that row's button, never on <body>.
+    await button("crashes").focus();
+    expect(await focusedLabel()).toBe(
+      t.menuLabel.replace("{name}", t.sources.crashes),
+    );
+    await page.keyboard.press("Space");
+    await expect(menu).toBeVisible();
+    await expect
+      .poll(() => menu.evaluate((m) => m.contains(document.activeElement)))
+      .toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(button("crashes")).toBeFocused();
+
+    // A click that arrives without focus or pointer first (a screen
+    // reader's browse mode) on another untouched row.
+    await button("support").dispatchEvent("click");
+    await expect(menu).toBeVisible();
+    await expect
+      .poll(() => menu.evaluate((m) => m.contains(document.activeElement)))
+      .toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(button("support")).toBeFocused();
   });
 });

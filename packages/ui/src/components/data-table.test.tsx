@@ -2,7 +2,7 @@
 import { act, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { cleanup, click, mount, settle, waitFor } from "../test/dom";
+import { cleanup, click, mount, press, settle, waitFor } from "../test/dom";
 
 import {
   DataTable,
@@ -135,7 +135,9 @@ describe("DataTable", () => {
     });
     expect(cut.getAttribute("title")).toBe(long);
     const td = cut.closest("td")!;
-    expect(td.className).toMatch(/\bmax-w-0\b/);
+    // The cell takes no width from its text from 720 px (on phones the
+    // row grid sizes it): exactly this token.
+    expect(td.className.split(/\s+/)).toContain("phone:max-w-0");
     expect(cut.className).toMatch(/\bmin-w-0\b/);
     expect(cut.className).toMatch(/\btruncate\b/);
     const frame = document.querySelector<HTMLElement>(
@@ -210,7 +212,9 @@ describe("DataTable", () => {
   it("the primary cell holds the only anchor of the row; the menu button is not inside it", async () => {
     await mount(<Table />);
     for (const row of bodyRows()) {
-      const anchors = row.querySelectorAll("a");
+      // Cut cells hold a hidden copy of the row link (out of the tab
+      // order and the accessibility tree); the row has one real link.
+      const anchors = row.querySelectorAll('a:not([aria-hidden="true"])');
       expect(anchors).toHaveLength(1);
       const cell = anchors[0]!.closest("td")!;
       expect(cell.cellIndex).toBe(0);
@@ -274,7 +278,8 @@ describe("DataTable", () => {
     expect(table().getAttribute("role")).toBe("table");
     for (const row of document.querySelectorAll("tr"))
       expect(row.getAttribute("role")).toBe("row");
-    for (const th of document.querySelectorAll("th"))
+    // The menu column's empty header is hidden from assistive technology.
+    for (const th of document.querySelectorAll('th:not([aria-hidden="true"])'))
       expect(th.getAttribute("role")).toBe("columnheader");
     for (const td of document.querySelectorAll("tbody td"))
       expect(td.getAttribute("role")).toBe("cell");
@@ -373,5 +378,105 @@ describe("DataTable", () => {
     const after = row.querySelector('[data-slot="data-table-menu"] button');
     expect(after).not.toBe(before);
     expect(after?.getAttribute("aria-haspopup")).toBe("menu");
+  });
+
+  it("a cut cell is a hidden copy of the row link, so modified and middle clicks work as on a link", async () => {
+    await mount(<Table />);
+    const cell = bodyRows()[0]!.cells[3]!;
+    const link = cell.querySelector("a")!;
+    expect(link.getAttribute("href")).toBe("/sources/b");
+    expect(link.getAttribute("tabindex")).toBe("-1");
+    expect(link.getAttribute("aria-hidden")).toBe("true");
+    expect(link.querySelector('[data-slot="truncate"]')?.textContent).toBe(
+      "Core",
+    );
+    // Its text stays readable for assistive technology.
+    expect(cell.querySelector(".sr-only")?.textContent).toBe("Core");
+    // No script forwards the click: the browser follows the link itself.
+    const forwarded = vi.fn((event: MouseEvent) => event.preventDefault());
+    bodyRows()[0]!
+      .cells[0]!.querySelector("a")!
+      .addEventListener("click", forwarded);
+    link.dispatchEvent(
+      new MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
+        metaKey: true,
+      }),
+    );
+    expect(forwarded).not.toHaveBeenCalled();
+  });
+
+  it("sort buttons are 44 px tall on phones", async () => {
+    await mount(<Table />);
+    const button = header("Name").querySelector("button")!;
+    expect(button.className.split(/\s+/)).toContain("max-phone:min-h-11");
+  });
+
+  it("the menu column's header is an empty header hidden from assistive technology", async () => {
+    await mount(<Table />);
+    const headRow = document.querySelector("thead tr")!;
+    const last = headRow.lastElementChild!;
+    expect(last.tagName).toBe("TH");
+    expect(last.getAttribute("aria-hidden")).toBe("true");
+    expect(last.textContent).toBe("");
+    expect(headRow.querySelectorAll('[role="cell"]')).toHaveLength(0);
+  });
+
+  it("DataTableName passes native attributes to its root", async () => {
+    await mount(
+      <DataTableName
+        title="Billing"
+        description="Core"
+        data-testid="name"
+        aria-describedby="note"
+        id="n1"
+      />,
+    );
+    const root = document.querySelector('[data-testid="name"]')!;
+    expect(root.getAttribute("data-slot")).toBe("data-table-name");
+    expect(root.getAttribute("aria-describedby")).toBe("note");
+    expect(root.id).toBe("n1");
+  });
+
+  it("a click on a never-used row menu button opens the menu with the focus in it; Escape returns it to the button", async () => {
+    await mount(<Table />);
+    const cell = () =>
+      bodyRows()[1]!.querySelector('[data-slot="data-table-menu"]')!;
+    const standIn = cell().querySelector("button")!;
+    // A screen reader's browse mode clicks without moving the focus.
+    await act(async () => {
+      standIn.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true }),
+      );
+    });
+    await waitFor(() => document.querySelector('[role="menu"]') !== null);
+    await waitFor(
+      () =>
+        document
+          .querySelector('[role="menu"]')!
+          .contains(document.activeElement) === true,
+    );
+    await press("Escape");
+    await waitFor(() => document.querySelector('[role="menu"]') === null);
+    await waitFor(
+      () => document.activeElement === cell().querySelector("button"),
+    );
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      "Actions for Analytics",
+    );
+  });
+
+  it("the type asks for rowMenuLabel with rowMenu", () => {
+    // @ts-expect-error rowMenu without rowMenuLabel leaves the button unnamed.
+    const props: DataTableProps<Source> = {
+      label: "t",
+      columns: COLUMNS,
+      rows: [],
+      rowKey: (row) => row.id,
+      empty: null,
+      rowMenu: () => null,
+    };
+    expect(props.rowMenu).toBeDefined();
   });
 });

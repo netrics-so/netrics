@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 
 import { cn } from "#lib/cn";
+import type { NativeAttributes } from "#lib/native";
 import type { SortDirection } from "#lib/sort-rows";
 
 import { Icon } from "./icon";
@@ -113,7 +114,7 @@ export function HeaderCell({
           className={cn(
             "group/sort -mx-1.5 inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-small px-1.5",
             "font-medium outline-none hover:text-ink focus-visible:focus-ring focus-visible:outline-offset-0",
-            "transition-colors duration-fast ease-standard max-phone:min-h-9",
+            "transition-colors duration-fast ease-standard max-phone:min-h-11",
             end ? "flex-row-reverse text-end" : "text-start",
             sorted && "text-ink",
           )}
@@ -194,7 +195,7 @@ export function LoadingRow({
   );
 }
 
-export type DataTableNameProps = {
+export type DataTableNameProps = NativeAttributes & {
   /** A glyph or logo, shown in a small tile at the start. */
   icon?: ReactNode;
   /** The row's name, its first line. */
@@ -212,9 +213,11 @@ export function DataTableName({
   icon,
   title,
   description,
+  ...native
 }: DataTableNameProps) {
   return (
     <span
+      {...native}
       data-slot="data-table-name"
       className="flex w-0 min-w-0 flex-1 items-center gap-3"
     >

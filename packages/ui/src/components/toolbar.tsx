@@ -137,7 +137,7 @@ function SearchField({
           aria-label={clearLabel}
           onClick={clear}
           className={cn(
-            "absolute end-1.5 top-1/2 grid size-8 -translate-y-1/2 max-phone:end-0.5 max-phone:size-10 cursor-pointer place-items-center rounded-full text-ink-muted",
+            "absolute end-1.5 top-1/2 grid size-8 -translate-y-1/2 max-phone:end-0 max-phone:size-11 cursor-pointer place-items-center rounded-full text-ink-muted",
             "transition-colors duration-fast ease-standard outline-none hover:bg-fill hover:text-ink focus-visible:focus-ring focus-visible:outline-offset-0",
           )}
         >

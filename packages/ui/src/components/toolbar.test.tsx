@@ -60,6 +60,8 @@ describe("Toolbar", () => {
     await cleanup();
     await mount(<Searchable initial="bill" />);
     expect(input().value).toBe("bill");
+    // A 44 px touch target on phones.
+    expect(clear()!.className.split(/\s+/)).toContain("max-phone:size-11");
     await click(clear()!);
     expect(input().value).toBe("");
     expect(clear()).toBeNull();

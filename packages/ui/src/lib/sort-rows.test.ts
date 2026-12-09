@@ -62,4 +62,17 @@ describe("sortRows", () => {
     expect(ids(sortRows(items, count, "asc"))).toEqual(["one", "two", "none"]);
     expect(ids(sortRows(items, count, "desc"))).toEqual(["two", "one", "none"]);
   });
+
+  it("puts numbers before strings in both directions", () => {
+    const mixed = [
+      { id: "b", key: "b" },
+      { id: "2", key: 2 },
+      { id: "a", key: "a" },
+      { id: "1", key: 1 },
+    ];
+    const key = (item: { key: string | number }) => item.key;
+    const order = (rows: { id: string }[]) => rows.map((row) => row.id);
+    expect(order(sortRows(mixed, key, "asc"))).toEqual(["1", "2", "a", "b"]);
+    expect(order(sortRows(mixed, key, "desc"))).toEqual(["2", "1", "b", "a"]);
+  });
 });

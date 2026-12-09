@@ -4,7 +4,6 @@ import {
   cloneElement,
   useMemo,
   useState,
-  type MouseEvent,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -46,10 +45,13 @@ import { Truncate } from "./truncate";
  * - Nothing scrolls sideways: cells that may be long are cut (truncate),
  *   with the whole text as their title while cut.
  *
- * Text selection: the row link covers the row, so most cells are not
- * selectable. Cut cells (truncate) sit above the link, so their title
- * shows on hover and their text can be selected; a plain click on them
- * still follows the row's link.
+ * Cut cells (truncate) sit above the stretched link, so their title shows
+ * on hover; each holds its own copy of the row link (rowLink again, out of
+ * the tab order and hidden from assistive technology, which reads the
+ * text from a visually hidden copy). A click there is a click on a real
+ * link: Cmd/Ctrl/Shift and middle clicks open the page as anywhere else
+ * on the row. The row link covers the cells, so cell text is not
+ * selectable.
  */
 
 export type { SortDirection };
@@ -72,7 +74,17 @@ export type DataTableColumn<Row> = {
   truncate?: (row: Row) => string;
 };
 
-export type DataTableProps<Row> = {
+/** A row menu needs its button's name: both or neither. */
+type RowMenuProps<Row> =
+  | {
+      /** DropdownMenuItems. */
+      rowMenu: (row: Row) => ReactNode;
+      /** The menu button's name: "Actions for <name>". */
+      rowMenuLabel: (row: Row) => string;
+    }
+  | { rowMenu?: never; rowMenuLabel?: never };
+
+export type DataTableProps<Row> = RowMenuProps<Row> & {
   /** The table's accessible name (its caption, for assistive technology). */
   label: string;
   /** Exactly one with role "primary". */
@@ -81,10 +93,6 @@ export type DataTableProps<Row> = {
   rowKey: (row: Row) => string;
   /** Wraps the primary cell's content in the app's link; the table stretches it over the row. */
   rowLink?: (row: Row, content: ReactNode) => ReactElement;
-  /** DropdownMenuItems. */
-  rowMenu?: (row: Row) => ReactNode;
-  /** Required with rowMenu: "Actions for <name>". */
-  rowMenuLabel?: (row: Row) => string;
   /** Second line of a row below 720 px. */
   phoneDetail?: (row: Row) => ReactNode;
   sort?: SortState;
@@ -185,8 +193,9 @@ export function DataTable<Row>({
               />
             ))}
             {menu ? (
-              <td
-                role="cell"
+              // The menu column has no heading: each button is named.
+              <th
+                aria-hidden="true"
                 className={cn(
                   CELL,
                   "w-14 max-phone:col-start-3 max-phone:row-start-1 max-phone:w-11",
@@ -247,15 +256,6 @@ function DataRow<Row>({
   /** The last row with no footer under it: its ring follows the frame's corners. */
   corner: boolean;
 }) {
-  // A plain click on a cell above the link (a cut cell) follows it, unless
-  // the click ended a text selection.
-  const follow = (event: MouseEvent<HTMLElement>) => {
-    if (window.getSelection()?.toString()) return;
-    event.currentTarget
-      .closest("tr")
-      ?.querySelector<HTMLElement>('[data-slot="data-table-link"]')
-      ?.click();
-  };
   // The row's menu mounts on first use (lib: RowMenu); pointing at the
   // row or moving the focus into it is first use.
   const [menuLive, setMenuLive] = useState(false);
@@ -307,24 +307,41 @@ function DataRow<Row>({
             </td>
           );
         }
-        if (column.truncate)
+        if (column.truncate) {
+          const text = column.truncate(row);
+          const cut = <Truncate text={text}>{content}</Truncate>;
+          const copy = rowLink?.(row, cut);
           return (
-            <td
-              key={column.id}
-              role="cell"
-              className={cn(cellClasses(column), rowLink && "relative z-[1]")}
-              onClick={rowLink ? follow : undefined}
-            >
-              <Truncate text={column.truncate(row)}>{content}</Truncate>
+            <td key={column.id} role="cell" className={cellClasses(column)}>
+              {copy ? (
+                <>
+                  {cloneElement(
+                    copy as ReactElement<{ className?: string }>,
+                    {
+                      "data-slot": "data-table-cell-link",
+                      tabIndex: -1,
+                      "aria-hidden": true,
+                      className: cn(
+                        "relative z-[1] block min-w-0 text-inherit no-underline outline-none",
+                        (copy.props as { className?: string }).className,
+                      ),
+                    } as { className: string },
+                  )}
+                  <span className="sr-only">{text}</span>
+                </>
+              ) : (
+                cut
+              )}
             </td>
           );
+        }
         return (
           <td key={column.id} role="cell" className={cellClasses(column)}>
             {content}
           </td>
         );
       })}
-      {rowMenu ? (
+      {rowMenu && rowMenuLabel ? (
         <td
           role="cell"
           data-slot="data-table-menu"
@@ -346,7 +363,7 @@ function DataRow<Row>({
             <RowMenu
               live={menuLive}
               onLive={() => setMenuLive(true)}
-              label={rowMenuLabel?.(row) ?? ""}
+              label={rowMenuLabel(row)}
             >
               {() => rowMenu(row)}
             </RowMenu>
