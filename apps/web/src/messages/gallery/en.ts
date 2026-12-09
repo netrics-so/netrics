@@ -27,6 +27,7 @@ export const galleryEn = {
       focused: "Focused",
       disabled: "Disabled",
       loading: "Loading",
+      disabledReason: "Disabled, with a reason",
       narrow: "Long text in a narrow box",
     },
     buttons: {

@@ -339,8 +339,15 @@ test("menu actions are in the overflow menu at 1280 px", async ({
   await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText(
     t.removeReason,
   );
+  // A click shows the reason again and runs nothing.
   await remove.click({ force: true });
+  await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText(
+    t.removeReason,
+  );
   await expect(page.getByTestId("page-frame-log")).toHaveText(t.noAction);
+  // Escape closes the reason, then the menu.
+  await page.keyboard.press("Escape");
+  await expect(page.locator('[data-slot="tooltip-content"]')).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
   await expect(more).toBeFocused();

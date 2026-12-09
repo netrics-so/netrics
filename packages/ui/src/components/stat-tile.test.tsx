@@ -18,10 +18,8 @@ describe("StatTile", () => {
     expect(html).toMatch(
       /<dd[^>]*tabular-nums[^>]*><span[^>]*>€12,480<\/span><\/dd>/,
     );
-    // Truncated values can still be read in full (Truncate).
-    expect(html).toMatch(
-      /<span[^>]*data-slot="truncate"[^>]*title="€12,480"[^>]*>€12,480<\/span>/,
-    );
+    // A cut value can still be read in full (Truncate's title).
+    expect(html).toMatch(/<span[^>]*data-slot="truncate"[^>]*>€12,480<\/span>/);
     expect(html).toContain("last 30 days");
     expect(html).toContain("<span>+12%</span>");
   });

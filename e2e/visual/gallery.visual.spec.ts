@@ -91,6 +91,18 @@ forEachVariant({}, (v) => {
     await snap(page, "tooltip", v, page.getByTestId("gallery-tooltip"));
     await page.getByTestId("gallery-tooltip-trigger").blur();
 
+    // A control disabled with a reason shows it on keyboard focus: once
+    // per theme and language, laptop, Chromium (the reason's tooltip).
+    if (testInfo.project.name === "chromium" && v.size.name === "laptop") {
+      const reasoned = page.getByTestId("gallery-disabled-reason-button");
+      await reasoned.focus();
+      const reason = page.locator('[data-slot="tooltip-content"]');
+      await expectLayerOpen(reason);
+      await snap(page, "disabled-reason-open", v, reason);
+      await reasoned.blur();
+      await expect(reason).toHaveCount(0);
+    }
+
     // The Select opens by keyboard, over the page (a portal), with its
     // options scrolling inside; Escape closes it and focus returns.
     const zone = page

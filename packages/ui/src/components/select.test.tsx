@@ -121,8 +121,8 @@ describe("Select", () => {
     trigger.focus();
     expect(document.activeElement).toBe(trigger);
     await click(trigger);
-    await press("Enter", {}, trigger);
-    await press("ArrowDown", {}, trigger);
+    for (const key of ["Enter", " ", "ArrowDown", "ArrowUp", "h"])
+      await press(key, {}, trigger);
     await settle(20);
     // Base UI mounts the popup closed once the trigger has the focus
     // (for type-ahead); it never opens.

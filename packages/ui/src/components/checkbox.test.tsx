@@ -65,7 +65,7 @@ describe("Checkbox", () => {
     expect(html).toMatch(/<input[^>]*name="archived"[^>]*checked=""/);
   });
 
-  it("read-only and unticked: a muted box, distinct from an enabled one", () => {
+  it("read-only: a muted box that keeps its 3:1 border, ticked in the muted ink", () => {
     const classes = (html: string) =>
       /class="([^"]*)"/.exec(control(html))?.[1]?.split(/\s+/) ?? [];
     const enabled = classes(
@@ -78,15 +78,16 @@ describe("Checkbox", () => {
         <Checkbox checked={false} onCheckedChange={noop} label="x" readOnly />,
       ),
     );
-    // The same classes (the state comes from data-readonly); among them a
-    // muted ground and a softer border that only read-only applies.
+    // The same classes (the state comes from data-readonly): a muted fill
+    // only read-only applies, and no read-only border that would replace
+    // the --ink-faint one (3:1 on the surfaces, tokens.test.ts).
     expect(readOnly).toEqual(enabled);
+    expect(readOnly).toContain("shadow-[inset_0_0_0_1.5px_var(--ink-faint)]");
     expect(readOnly).toContain("data-readonly:not-data-checked:bg-fill");
-    expect(
-      readOnly.some((c) =>
-        /^data-readonly:not-data-checked:shadow-\[.*var\(--line\)\]$/.test(c),
-      ),
-    ).toBe(true);
+    expect(readOnly.filter((c) => /^data-readonly:.*shadow/.test(c))).toEqual(
+      [],
+    );
+    expect(readOnly).toContain("data-readonly:data-checked:bg-ink-muted");
   });
 
   it("read-only: a click on the box or its text changes nothing", async () => {

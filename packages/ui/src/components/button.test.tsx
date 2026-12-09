@@ -226,6 +226,33 @@ describe("Button disabled with a reason", () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
+  it("type=submit with a reason does not submit its form: click, or Enter in a field", async () => {
+    const onSubmit = vi.fn((event: Event) => event.preventDefault());
+    await mount(
+      <form onSubmit={(event) => onSubmit(event.nativeEvent)}>
+        <input aria-label="Name" data-testid="name" />
+        <Button
+          type="submit"
+          disabled
+          disabledReason="Fill in the name first"
+          data-testid="save"
+        >
+          Save
+        </Button>
+      </form>,
+    );
+    const save = document.querySelector<HTMLElement>('[data-testid="save"]')!;
+    await click(save);
+    await press("Enter", {}, save);
+    // Enter in a text field submits implicitly: the browser clicks the
+    // form's default button (HTML "implicit submission"). jsdom does not,
+    // so the test does what the browser does after the key.
+    const name = document.querySelector<HTMLElement>('[data-testid="name"]')!;
+    await press("Enter", {}, name);
+    await click(save);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it("does nothing special without disabled: the reason is ignored", () => {
     const html = render(<Button disabledReason="x">Save</Button>);
     expect(html).not.toContain("aria-disabled=");

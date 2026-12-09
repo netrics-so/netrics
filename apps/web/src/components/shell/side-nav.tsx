@@ -194,8 +194,10 @@ function MenuItem({
         size={18}
         className="group-aria-[current]/item:text-accent"
       />
-      {/* A label cut in a narrow menu keeps its whole text in the title. */}
+      {/* A label cut in a narrow menu keeps its whole text in the title;
+          minimized, the Tooltip shows it instead (one at a time). */}
       <Truncate
+        withTitle={!minimized}
         className={cn(
           "flex-1 transition-opacity duration-fast ease-standard",
           minimized && "opacity-0",

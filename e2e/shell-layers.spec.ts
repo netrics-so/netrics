@@ -477,7 +477,13 @@ test.describe("layers in the gallery", () => {
       await page.keyboard.press("ArrowDown");
     await expect(move).toHaveAccessibleDescription(t.rowMoveReason);
     await expect(tip).toHaveText(t.rowMoveReason);
+    // Enter shows the reason and leaves the menu open.
     await page.keyboard.press("Enter");
+    await expect(menu).toBeVisible();
+    await expect(tip).toHaveText(t.rowMoveReason);
+    // Escape closes the topmost first: the reason, then the menu.
+    await page.keyboard.press("Escape");
+    await expect(tip).toHaveCount(0);
     await expect(menu).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
@@ -513,6 +519,45 @@ test.describe("layers in the gallery", () => {
     await expect(page.getByRole("menu")).toBeVisible(quick);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0, quick);
+  });
+});
+
+test.describe("on a phone, by touch", () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
+
+  test("tapping a control with a disabled reason shows it", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    const g = (locale === "de" ? galleryDe : galleryEn)
+      .gallery as typeof galleryEn.gallery;
+    await openGallery(page, locale);
+    const tip = page.locator('[data-slot="tooltip-content"]');
+
+    // A button: the tap shows the reason and runs nothing.
+    const button = page.getByTestId("gallery-disabled-reason-button");
+    await button.scrollIntoViewIfNeeded();
+    // force: Playwright waits for an aria-disabled control to be enabled;
+    // a person can tap it all the same.
+    await button.tap({ force: true });
+    await expect(tip).toHaveText(g.buttons.ownersOnly);
+    await expect(page.locator('[data-slot="modal"]')).toHaveCount(0);
+    // A tap elsewhere closes it.
+    await page.getByRole("heading", { level: 1 }).tap();
+    await expect(tip).toHaveCount(0);
+
+    // A menu item: the menu stays open and the reason shows.
+    const more = page.getByTestId("gallery-layers-row-menu");
+    await more.scrollIntoViewIfNeeded();
+    await more.tap();
+    const menu = page.getByRole("menu");
+    await opened(menu);
+    await menu
+      .getByRole("menuitem", { name: t.move, exact: true })
+      .tap({ force: true });
+    await expect(tip).toHaveText(t.rowMoveReason);
+    await expect(menu).toBeVisible();
   });
 });
 

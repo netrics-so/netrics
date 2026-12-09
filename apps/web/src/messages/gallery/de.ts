@@ -25,6 +25,7 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       focused: "Fokussiert",
       disabled: "Deaktiviert",
       loading: "Lädt",
+      disabledReason: "Deaktiviert, mit Grund",
       narrow: "Langer Text in schmaler Box",
     },
     buttons: {

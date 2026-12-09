@@ -58,11 +58,23 @@ canvas do not use this package.
   pass it whenever a button opens them: Safari and Firefox on macOS do
   not focus a clicked button). A layer opened by a `DropdownMenuItem`
   returns to the menu's trigger without a ref (`lib/final-focus.ts`).
+  The handover lasts until the next task: an item that opens its layer
+  after an `await` passes the trigger's ref itself:
+
+  ```tsx
+  const more = useRef<HTMLButtonElement>(null);
+  <DropdownMenuTrigger ref={more} render={<IconButton icon="more" label={…} />} />
+  <DropdownMenuItem onClick={async () => { await load(); setEditing(true); }}>…
+  <Flyout open={editing} returnFocusTo={more} …>
+  ```
+
 - A control a user may not use stays visible and says why:
   `disabled` with `disabledReason` (Button, IconButton, PageAction,
-  DropdownMenuItem) keeps it focusable, shows the reason as a tooltip
-  and describes the control with it. Cut text is a `Truncate`, whose
-  title holds the whole text.
+  DropdownMenuItem) keeps it focusable, shows the reason as a tooltip on
+  hover, keyboard focus and when tapped or activated, and describes the
+  control with it (`lib/disabled-reason.ts` and `-tooltip.tsx`). Cut text is a `Truncate`,
+  whose title holds the whole text while it is cut (`withTitle={false}`
+  where a Tooltip already shows it).
 - Motion uses `duration-fast|base|slow` and `ease-standard`, or
   `animate-rise-in`, `animate-pop-in` and `animate-bump`, which run on the
   same durations. With `prefers-reduced-motion` the durations are 0, so

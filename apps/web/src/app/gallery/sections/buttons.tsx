@@ -82,7 +82,7 @@ export async function ButtonsSection() {
           className="flex flex-wrap items-start gap-x-4 gap-y-3"
           data-testid="gallery-disabled-reason"
         >
-          <GalleryState caption={s("disabled")}>
+          <GalleryState caption={s("disabledReason")}>
             <Button
               variant="danger"
               icon="trash"
@@ -93,7 +93,7 @@ export async function ButtonsSection() {
               {t("danger")}
             </Button>
           </GalleryState>
-          <GalleryState caption={s("disabled")}>
+          <GalleryState caption={s("disabledReason")}>
             <IconButton
               icon="trash"
               label={t("danger")}
@@ -101,7 +101,7 @@ export async function ButtonsSection() {
               disabledReason={t("ownersOnly")}
             />
           </GalleryState>
-          <GalleryState caption={s("disabled")}>
+          <GalleryState caption={s("disabledReason")}>
             <Button
               asChild
               variant="secondary"

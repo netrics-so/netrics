@@ -3,6 +3,7 @@
 import { Menu } from "@base-ui/react/menu";
 import {
   createContext,
+  useCallback,
   useContext,
   useId,
   useRef,
@@ -15,13 +16,14 @@ import {
 } from "react";
 
 import { cn } from "#lib/cn";
+import { describedBy, withoutHandlers } from "#lib/disabled-reason";
+import { DisabledReason } from "#lib/disabled-reason-tooltip";
 import { rememberOpener } from "#lib/final-focus";
 import type { NativeAttributes } from "#lib/native";
 import { useLayer } from "#lib/layer-stack";
 import { MENU_ROW } from "#lib/menu-row";
 
 import { Icon, type IconName } from "./icon";
-import { Tooltip } from "./tooltip";
 
 /*
  * Registry item (shadcn base-nova "dropdown-menu", Base UI Menu), reduced
@@ -81,16 +83,25 @@ export function DropdownMenuTrigger({
   ...props
 }: Menu.Trigger.Props & { ref?: Ref<HTMLButtonElement> }) {
   const trigger = useContext(TriggerContext);
+  const merged = useCallback(
+    (element: HTMLButtonElement | null) => {
+      if (trigger) trigger.current = element;
+      // React 19: a ref callback may return its cleanup, which React then
+      // calls instead of the callback with null.
+      const cleanup = typeof ref === "function" ? ref(element) : undefined;
+      if (ref && typeof ref !== "function") ref.current = element;
+      return () => {
+        if (trigger?.current === element) trigger.current = null;
+        if (typeof ref === "function") {
+          if (typeof cleanup === "function") cleanup();
+          else ref(null);
+        } else if (ref) ref.current = null;
+      };
+    },
+    [ref, trigger],
+  );
   return (
-    <Menu.Trigger
-      data-slot="dropdown-menu-trigger"
-      {...props}
-      ref={(element: HTMLButtonElement | null) => {
-        if (trigger) trigger.current = element;
-        if (typeof ref === "function") return ref(element);
-        if (ref) ref.current = element;
-      }}
-    />
+    <Menu.Trigger data-slot="dropdown-menu-trigger" {...props} ref={merged} />
   );
 }
 
@@ -179,13 +190,14 @@ export function DropdownMenuItem({
   const shared = {
     "data-slot": "dropdown-menu-item",
     "data-tone": tone,
-    "aria-describedby":
-      [ownDescribedBy, reason ? reasonId : undefined]
-        .filter(Boolean)
-        .join(" ") || undefined,
+    "aria-describedby": describedBy(
+      ownDescribedBy,
+      reason ? reasonId : undefined,
+    ),
     className: cn(
       MENU_ROW,
       "data-disabled:cursor-not-allowed data-disabled:opacity-45",
+      "aria-disabled:cursor-not-allowed aria-disabled:opacity-45",
       tone === "danger"
         ? "text-bad data-highlighted:bg-bad-tint"
         : "text-ink data-highlighted:bg-fill",
@@ -212,7 +224,23 @@ export function DropdownMenuItem({
         {content}
       </Menu.LinkItem>
     );
-  const item = (
+  if (reason)
+    // Not Base UI's disabled, which would swallow the tap that shows the
+    // reason: aria-disabled, the menu stays open, DisabledReason
+    // neutralises the item and shows the reason on the left.
+    return (
+      <DisabledReason reason={reason} id={reasonId} side="left" live={false}>
+        <Menu.Item
+          {...(withoutHandlers(props) as Menu.Item.Props)}
+          {...shared}
+          aria-disabled="true"
+          closeOnClick={false}
+        >
+          {content}
+        </Menu.Item>
+      </DisabledReason>
+    );
+  return (
     <Menu.Item
       {...props}
       {...shared}
@@ -225,17 +253,6 @@ export function DropdownMenuItem({
     >
       {content}
     </Menu.Item>
-  );
-  if (!reason) return item;
-  return (
-    <>
-      <Tooltip content={reason} side="left">
-        {item}
-      </Tooltip>
-      <span id={reasonId} hidden>
-        {reason}
-      </span>
-    </>
   );
 }
 

@@ -169,9 +169,11 @@ export function WorkspaceSwitcher({
               data-testid="workspace-switcher-initial"
             />
             <span className="flex min-w-0 flex-1 flex-col leading-tight">
-              {/* Cut names keep their whole text in the title. */}
+              {/* A cut or hidden name shows in the Tooltip above, so no
+                  native title on top of it; a cut context line has one. */}
               <Truncate
                 ref={nameRef}
+                withTitle={false}
                 data-testid="workspace-switcher-name"
                 className={cn(
                   "font-semibold transition-opacity duration-fast ease-standard",

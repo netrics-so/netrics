@@ -66,16 +66,30 @@ export function useFinalFocus(
   returnFocusTo?: RefObject<HTMLElement | null>,
 ): () => boolean | HTMLElement {
   const opener = useRef<HTMLElement | null>(null);
+  const wasOpen = useRef(false);
   // Before paint and before any timer: the menu item's handover is
-  // still there when the layer it opened commits.
+  // still there when the layer it opened commits. A fresh opening with
+  // nothing handed over forgets the last opener; a second run of the same
+  // opening (React's strict mode) keeps it.
   useLayoutEffect(() => {
-    if (!open) return;
-    opener.current = pending;
-    pending = null;
+    if (!open) {
+      wasOpen.current = false;
+      return;
+    }
+    if (pending) {
+      opener.current = pending;
+      pending = null;
+    } else if (!wasOpen.current) {
+      opener.current = null;
+    }
+    wasOpen.current = true;
   }, [open]);
   return () => {
     if (movedOut(popup)) return false;
-    const target = returnFocusTo?.current ?? opener.current;
-    return target?.isConnected ? target : true;
+    // The first target still in the document; else Base UI's default.
+    const target = [returnFocusTo?.current, opener.current].find(
+      (element) => element?.isConnected,
+    );
+    return target ?? true;
   };
 }

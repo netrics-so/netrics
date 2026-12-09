@@ -10,10 +10,11 @@ import {
 } from "react";
 
 import { cn } from "#lib/cn";
+import { describedBy, withoutHandlers } from "#lib/disabled-reason";
+import { DisabledReason } from "#lib/disabled-reason-tooltip";
 
 import { Icon, type IconName } from "./icon";
 import { SpinnerMark } from "./spinner";
-import { Tooltip } from "./tooltip";
 
 type ChildProps = Record<string, unknown> & {
   className?: string;
@@ -108,47 +109,13 @@ export type ButtonProps = ComponentProps<"button"> & {
   asChild?: boolean;
   /**
    * Why it is disabled, with disabled: the control stays focusable
-   * (aria-disabled instead of the disabled attribute), activating it does
-   * nothing, and the reason shows as a tooltip on hover and keyboard
-   * focus and describes it (aria-describedby). Without disabled, ignored.
+   * (aria-disabled instead of the disabled attribute), activating it runs
+   * nothing (nor submits) but shows the reason, which is also a tooltip on
+   * hover and keyboard focus and the control's description
+   * (lib/disabled-reason). Without disabled, ignored.
    */
   disabledReason?: string;
 };
-
-/**
- * A disabled control's reason: a tooltip on the control, and the same
- * text, hidden, for its aria-describedby (the tooltip exists only while
- * it shows).
- */
-export function withReason(
-  control: ReactElement<Record<string, unknown>>,
-  reason: string,
-  id: string,
-  side: "top" | "left" = "top",
-) {
-  return (
-    <>
-      <Tooltip content={reason} side={side}>
-        {control}
-      </Tooltip>
-      <span id={id} hidden>
-        {reason}
-      </span>
-    </>
-  );
-}
-
-/** The caller's own description first, then the reason's. */
-export function describedBy(
-  own: unknown,
-  reasonId: string | undefined,
-): string | undefined {
-  return (
-    [typeof own === "string" ? own : undefined, reasonId]
-      .filter(Boolean)
-      .join(" ") || undefined
-  );
-}
 
 export function buttonClassName({
   variant = "primary",
@@ -207,9 +174,7 @@ export function Button({
       // span that looks the same and tells assistive technology it is a
       // disabled link. The Button's own non-handler attributes carry
       // over; of the child, its classes, text and name.
-      const inert: Record<string, unknown> = {};
-      for (const [key, value] of Object.entries(props))
-        if (!/^on[A-Z]/.test(key)) inert[key] = value;
+      const inert = withoutHandlers(props);
       for (const key of ["aria-label", "title", "id"])
         if (element.props[key] !== undefined) inert[key] = element.props[key];
       const span = (
@@ -230,30 +195,47 @@ export function Button({
           {label(element.props.children)}
         </span>
       );
-      return reason ? withReason(span, reason, reasonId) : span;
+      return reason ? (
+        <DisabledReason reason={reason} id={reasonId}>
+          {span}
+        </DisabledReason>
+      ) : (
+        span
+      );
     }
     const merged = mergeChildProps({ ...props, ...shared }, element.props);
     merged.className = classes;
     return cloneElement(element, merged, glyph, label(element.props.children));
   }
 
-  const button = (
+  if (reason)
+    return (
+      <DisabledReason reason={reason} id={reasonId}>
+        <ButtonPrimitive
+          type="button"
+          {...withoutHandlers(props)}
+          {...shared}
+          // Not Base UI's disabled: it would swallow the press that shows
+          // the reason. aria-disabled, and DisabledReason neutralises it.
+          aria-disabled="true"
+          aria-describedby={describedBy(props["aria-describedby"], reasonId)}
+          className={buttonClassName({ variant, size, className })}
+        >
+          {glyph}
+          {label(children)}
+        </ButtonPrimitive>
+      </DisabledReason>
+    );
+  return (
     <ButtonPrimitive
       type="button"
       {...props}
       {...shared}
       disabled={disabled || loading}
-      // Base UI: aria-disabled instead of the attribute, events ignored.
-      focusableWhenDisabled={reason ? true : undefined}
-      aria-describedby={describedBy(
-        props["aria-describedby"],
-        reason ? reasonId : undefined,
-      )}
       className={buttonClassName({ variant, size, className })}
     >
       {glyph}
       {label(children)}
     </ButtonPrimitive>
   );
-  return reason ? withReason(button, reason, reasonId) : button;
 }

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { useState } from "react";
+import { StrictMode, useRef, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -228,6 +228,67 @@ describe("DropdownMenu", () => {
     await waitFor(() => flyout() !== null);
     await press("Escape", {}, flyout());
     await waitFor(() => flyout() === null);
+    await waitFor(() => document.activeElement === trigger());
+  });
+
+  it("in strict mode, a modal mounted open by an item still returns to the trigger", async () => {
+    function MountsOpen() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <RowMenu onDelete={() => setOpen(true)} />
+          {open ? (
+            <Modal
+              open
+              onOpenChange={setOpen}
+              title="Delete Stripe?"
+              footer={<button type="button">Cancel</button>}
+            />
+          ) : null}
+        </>
+      );
+    }
+    await mount(
+      <StrictMode>
+        <MountsOpen />
+      </StrictMode>,
+    );
+    await click(trigger());
+    await click(item("Delete"));
+    const modal = () => document.querySelector('[data-slot="modal"]');
+    await waitFor(() => modal() !== null);
+    (document.activeElement as HTMLElement | null)?.blur();
+    await press("Escape", {}, modal());
+    await waitFor(() => modal() === null);
+    await waitFor(() => document.activeElement === trigger());
+  });
+
+  it("a returnFocusTo no longer in the document falls back to the menu's trigger", async () => {
+    function GoneTarget() {
+      const [open, setOpen] = useState(false);
+      // A ref still holding a row that was removed from the page.
+      const gone = useRef<HTMLButtonElement>(document.createElement("button"));
+      return (
+        <>
+          <RowMenu onDelete={() => setOpen(true)} />
+          <Modal
+            open={open}
+            onOpenChange={setOpen}
+            title="Delete Stripe?"
+            returnFocusTo={gone}
+            footer={<button type="button">Cancel</button>}
+          />
+        </>
+      );
+    }
+    await mount(<GoneTarget />);
+    await click(trigger());
+    await click(item("Delete"));
+    const modal = () => document.querySelector('[data-slot="modal"]');
+    await waitFor(() => modal() !== null);
+    (document.activeElement as HTMLElement | null)?.blur();
+    await press("Escape", {}, modal());
+    await waitFor(() => modal() === null);
     await waitFor(() => document.activeElement === trigger());
   });
 });
