@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import postgres from "postgres";
 
 import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
 import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
@@ -6,6 +7,7 @@ import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { gotoReady } from "./support/ready.ts";
+import { ownerUrl } from "./support/owner-db.ts";
 import { becomeViewer } from "./support/viewer.ts";
 import { seedDataWorkspace } from "./visual/data-seed.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
@@ -265,6 +267,50 @@ test("a failing source shows one banner with its fix button and no second alert"
   await f.banners.getByRole("link", { name: t.problems.setupAction }).click();
   await expect(page).toHaveURL(/\?tab=settings#finish-setup$/);
   await expect(page.locator("#finish-setup")).toBeInViewport();
+});
+
+test("a failed reconnect attempt shows its reason inside the one reconnect banner, until dismissed", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const ws = (
+    locale === "de" ? workspaceDe : workspaceEn
+  ) as typeof workspaceEn;
+  const list = (locale === "de" ? sourcesDe : sourcesEn).sources
+    .connectedList as typeof sourcesEn.sources.connectedList;
+  const seed = await seedDataWorkspace(page, { locale });
+  // The failing source's grant needs reconnecting (as after a refused
+  // token refresh).
+  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+  try {
+    await sql`
+      update connection_state set auth_state = 'needs_reauthorization'
+      where connection_id = ${seed.connectionIds!.failing}`;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  const base = `/workspaces/${seed.workspaceId}/connections/${seed.connectionIds!.failing}`;
+  await gotoReady(page, `${base}?oauth=denied`);
+  const f = frame(page, locale);
+  const reason = ws.connections.oauth.outcome.denied.replace(
+    "{name}",
+    "Google",
+  );
+  await expect(f.banners).toHaveCount(1);
+  await expect(f.banners).toContainText(
+    list.banners.oauthFailed.replace("{name}", "Google"),
+  );
+  await expect(f.banners).toContainText(reason);
+  // Still there a while later: not a passing notice.
+  await page.waitForTimeout(6000);
+  await expect(f.banners).toContainText(reason);
+  await f.banners.getByRole("button", { name: list.banners.dismiss }).click();
+  await expect(f.banners).toHaveCount(1);
+  await expect(f.banners).not.toContainText(reason);
+  await expect(page).toHaveURL(base);
+  await page.reload();
+  await expect(f.banners).toHaveCount(1);
+  await expect(f.banners).not.toContainText(reason);
 });
 
 test("a viewer sees Overview without latest values and no forms in Settings", async ({

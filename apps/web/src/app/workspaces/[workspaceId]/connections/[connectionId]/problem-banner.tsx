@@ -10,6 +10,8 @@ import { ConnectOAuthButton } from "../connect-oauth-button";
 import { connectionTabHref, type ConnectionTab } from "./anchor-tabs";
 import type { ConnectionPageData } from "./load-connection";
 import { connectionProblem } from "./problem";
+import type { ReconnectFailure } from "./query-results";
+import { ReconnectFailureDetail } from "./reconnect-failure";
 
 /** A fix button: a link to the tab and panel where it is fixed. */
 function Fix({
@@ -42,10 +44,16 @@ function Fix({
 export async function ProblemBanner({
   data,
   tab,
+  reconnectFailure = null,
 }: {
   data: ConnectionPageData;
   /** The tab shown: Sync has the history note above the history itself. */
   tab: ConnectionTab;
+  /**
+   * A failed OAuth return to show inside the reconnect banner (one error
+   * banner, the reason readable until dismissed).
+   */
+  reconnectFailure?: ReconnectFailure | null;
 }) {
   const { connection, canUpdate, locale } = data;
   const customApi = connection.customApi;
@@ -111,6 +119,9 @@ export async function ProblemBanner({
           }
         >
           {canUpdate ? null : detail("askUpdateCredentials")}
+          {reconnectFailure ? (
+            <ReconnectFailureDetail failure={reconnectFailure} />
+          ) : null}
         </Banner>
       );
     if (!connection.oauth)
@@ -119,6 +130,9 @@ export async function ProblemBanner({
       return (
         <Banner tone="error" title={detail("pausedCredentials")}>
           {canUpdate ? null : detail("askUpdateCredentials")}
+          {reconnectFailure ? (
+            <ReconnectFailureDetail failure={reconnectFailure} />
+          ) : null}
         </Banner>
       );
     const copy = reauthorizationCopy(
@@ -143,6 +157,9 @@ export async function ProblemBanner({
         ) : (
           <p className="m-0">{oauth("askToReconnect")}</p>
         )}
+        {reconnectFailure ? (
+          <ReconnectFailureDetail failure={reconnectFailure} />
+        ) : null}
       </Banner>
     );
   }

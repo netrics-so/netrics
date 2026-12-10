@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { headerReasons } from "./header-reasons";
+import { canReloadHistory, headerReasons } from "./header-reasons";
 
 const editor = {
   canUpdate: true,
@@ -114,5 +114,24 @@ describe("headerReasons", () => {
     expect(viewer.remove).toBe(
       "Your role cannot remove sources. Ask a workspace owner or admin.",
     );
+  });
+
+  it("decides whether Reload history can run: no reason exactly when an editor may reload", () => {
+    for (const canUpdate of [true, false])
+      for (const setupPending of [true, false])
+        for (const needsReconnect of [true, false])
+          for (const customApi of [true, false]) {
+            const input = {
+              ...editor,
+              canUpdate,
+              setupPending,
+              needsReconnect,
+              customApi,
+            };
+            expect(headerReasons(input, "en").reloadHistory === null).toBe(
+              canReloadHistory(input, true),
+            );
+            expect(canReloadHistory(input, false)).toBe(false);
+          }
   });
 });

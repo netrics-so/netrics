@@ -9,6 +9,8 @@ import { ProblemBanner } from "./problem-banner";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
+  usePathname: () => "/workspaces/w/connections/c",
+  useSearchParams: () => new URLSearchParams("oauth=denied"),
 }));
 vi.mock("@/lib/i18n/server", () => ({
   getT: async (namespace: string) => webTranslator("en", namespace as never),
@@ -68,8 +70,11 @@ function data(
 async function render(
   page: ConnectionPageData,
   tab: "overview" | "sync" = "overview",
+  reconnectFailure: Parameters<
+    typeof ProblemBanner
+  >[0]["reconnectFailure"] = null,
 ) {
-  const element = await ProblemBanner({ data: page, tab });
+  const element = await ProblemBanner({ data: page, tab, reconnectFailure });
   const box = document.createElement("div");
   box.innerHTML = element ? renderI18n(element) : "";
   return box;
@@ -255,5 +260,31 @@ describe("ProblemBanner", () => {
     expect(banners(box)).toHaveLength(1);
     expect(links(box)).toEqual([]);
     expect(box.querySelector('a[href*="custom-api-login"]')).toBeNull();
+  });
+
+  it("a failed reconnect attempt: its reason inside the one reconnect banner", async () => {
+    const box = await render(
+      data({
+        connection: {
+          connectorId: "google-search-console",
+          oauth: { provider: "google", accountEmail: null },
+        },
+        state: { authState: "needs_reauthorization" },
+      }),
+      "overview",
+      {
+        param: "oauth",
+        title: "Not connected to Google",
+        detail: "You cancelled at Google, so nothing was changed.",
+        dismissLabel: "Dismiss",
+      },
+    );
+    expect(banners(box)).toHaveLength(1);
+    const banner = banners(box)[0]!;
+    expect(banner.textContent).toContain("Not connected to Google");
+    expect(banner.textContent).toContain(
+      "You cancelled at Google, so nothing was changed.",
+    );
+    expect(banner.querySelector('button[aria-label="Dismiss"]')).not.toBeNull();
   });
 });

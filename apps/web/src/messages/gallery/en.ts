@@ -165,7 +165,7 @@ export const galleryEn = {
       long: "Average order value across all storefronts",
       longValue: "€1,234,567,890.12",
       lastSync: "Last successful sync",
-      lastSyncValue: "Tuesday, 9 December 2026, 14:05 UTC",
+      lastSyncValue: "Wednesday, 9 December 2026, 14:05 UTC",
       summary: "Summary",
       filters: "Filter tiles",
       filtersLabel: "Filter sources",

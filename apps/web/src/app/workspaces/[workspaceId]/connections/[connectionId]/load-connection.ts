@@ -28,6 +28,7 @@ import {
   type SignedKeyStrategy,
 } from "@/lib/signed-key";
 
+import { canReloadHistory } from "./header-reasons";
 import { historyNotice, type HistoryNotice } from "./history-notice";
 
 /*
@@ -138,11 +139,18 @@ export const loadConnection = cache(async function loadConnection(
     : undefined;
   const keyStrategy = connection.oauth ? null : signedKeyStrategyOf(connector);
   const appStore = connection.connectorId === APP_STORE_CONNECT_CONNECTOR_ID;
-  const canReloadHistory =
-    canUpdate &&
-    history.supportsBackfill &&
-    !connection.setupPending &&
-    !needsReconnect;
+  // The one rule for Reload history (header-reasons.ts).
+  const canReload = canReloadHistory(
+    {
+      canUpdate,
+      canDelete: can(role, "connections:delete"),
+      setupPending: connection.setupPending,
+      needsReconnect,
+      oauthProvider: connection.oauth?.provider ?? null,
+      customApi: customApi !== null,
+    },
+    history.supportsBackfill,
+  );
   return {
     workspaceId,
     basePath: `/workspaces/${workspaceId}/connections/${connection.id}`,
@@ -166,11 +174,11 @@ export const loadConnection = cache(async function loadConnection(
     searchConsole: connection.connectorId === SEARCH_CONSOLE_CONNECTOR_ID,
     storeConnection:
       appStore || connection.connectorId === GOOGLE_PLAY_CONNECTOR_ID,
-    canReloadHistory,
+    canReloadHistory: canReload,
     // History status (#617, #787): see historyNotice.
     historyNote: historyNotice(history, {
       setupPending: connection.setupPending,
-      canReload: canReloadHistory,
+      canReload,
     }),
   };
 });

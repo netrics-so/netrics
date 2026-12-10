@@ -112,7 +112,7 @@ export default async function ConnectionPage({
   const { connection, connector, detail, basePath, locale } = data;
   const tab = tabFromParam(query.tab, CONNECTION_TABS, DEFAULT_CONNECTION_TAB);
   const Content = TAB_CONTENT[tab];
-  const { notices, banners } = connectionQueryResults(
+  const { notices, banners, reconnectFailure } = connectionQueryResults(
     query,
     {
       oauthProvider: connection.oauth?.provider ?? null,
@@ -142,9 +142,9 @@ export default async function ConnectionPage({
     },
     locale,
   );
-  const historyReason = data.canReloadHistory
-    ? undefined
-    : (reasons.reloadHistory ?? undefined);
+  // From the same rule as data.canReloadHistory (header-reasons.ts):
+  // no reason exactly when it can run.
+  const historyReason = reasons.reloadHistory ?? undefined;
   const menuActions = (
     <>
       {detail.history.supportsBackfill ? (
@@ -231,7 +231,11 @@ export default async function ConnectionPage({
         {banners.map((banner) => (
           <QueryBanner key={banner.param} {...banner} />
         ))}
-        <ProblemBanner data={data} tab={tab} />
+        <ProblemBanner
+          data={data}
+          tab={tab}
+          reconnectFailure={reconnectFailure}
+        />
         <ConnectionTabs
           label={t("tabsLabel")}
           current={tab}

@@ -13,6 +13,7 @@ describe("connectionQueryResults", () => {
     expect(connectionQueryResults({}, plain, "en")).toEqual({
       notices: [],
       banners: [],
+      reconnectFailure: null,
     });
   });
 
@@ -43,6 +44,7 @@ describe("connectionQueryResults", () => {
     expect(connectionQueryResults({ oauth: "<script>" }, plain, "en")).toEqual({
       notices: [],
       banners: [],
+      reconnectFailure: null,
     });
   });
 
@@ -83,20 +85,24 @@ describe("connectionQueryResults", () => {
     ).toEqual([]);
   });
 
-  it("with the reconnect banner showing, a failed return is told once, not a second banner", () => {
+  it("with the reconnect banner showing, a failed return goes into that banner: no notice, no second banner", () => {
     const result = connectionQueryResults(
       { oauth: "denied" },
       { ...plain, reconnectBanner: true },
       "en",
     );
     expect(result.banners).toEqual([]);
-    expect(result.notices).toEqual([
-      expect.objectContaining({
-        param: "oauth",
-        value: "denied",
-        kind: "error",
-        title: "Not connected to Google",
-      }),
-    ]);
+    expect(result.notices).toEqual([]);
+    expect(result.reconnectFailure).toEqual({
+      param: "oauth",
+      title: "Not connected to Google",
+      detail:
+        "You cancelled at Google, so nothing was changed. Start again whenever you are ready.",
+      dismissLabel: "Dismiss",
+    });
+    // Without the reconnect banner, it stays its own banner.
+    expect(
+      connectionQueryResults({ oauth: "denied" }, plain, "en").reconnectFailure,
+    ).toBeNull();
   });
 });

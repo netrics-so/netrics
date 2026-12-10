@@ -17,6 +17,15 @@ import {
  * comes from the catalogs and the connection, never from the URL: the
  * query only chooses.
  */
+/** A failed OAuth return shown inside the reconnect banner until dismissed. */
+export type ReconnectFailure = {
+  /** The query parameter that carries it, cleared on dismiss. */
+  param: string;
+  title: string;
+  detail: string;
+  dismissLabel: string;
+};
+
 export function connectionQueryResults(
   query: Record<string, string | string[] | undefined>,
   connection: {
@@ -26,13 +35,18 @@ export function connectionQueryResults(
     customApiVersion: number | null;
     setupPending: boolean;
     /**
-     * The page shows the reconnect banner: a failed return is told once
-     * then (an error notice), so the page has one error banner, not two.
+     * The page shows the reconnect banner: a failed return is shown inside
+     * it (reconnectFailure), so the page has one error banner, not two.
      */
     reconnectBanner?: boolean;
   },
   locale: Locale,
-): { notices: QueryNoticeEntry[]; banners: QueryBannerProps[] } {
+): {
+  notices: QueryNoticeEntry[];
+  banners: QueryBannerProps[];
+  /** A failed OAuth return for the reconnect banner to show, or null. */
+  reconnectFailure: ReconnectFailure | null;
+} {
   const list = webTranslator(locale, "sources.connectedList");
   const t = webTranslator(locale, "sources.connectionPage.notices");
   const detail = webTranslator(locale, "connections.detail");
@@ -51,14 +65,14 @@ export function connectionQueryResults(
       title: list("notices.reauthorized", { name: providerName(provider) }),
       detail: list("notices.reauthorizedDetail"),
     });
-  else if (message?.tone === "error" && connection.reconnectBanner)
-    notices.push({
+  let reconnectFailure: ReconnectFailure | null = null;
+  if (message?.tone === "error" && connection.reconnectBanner)
+    reconnectFailure = {
       param: "oauth",
-      value: outcome ?? undefined,
-      kind: "error",
       title: list("banners.oauthFailed", { name: providerName(provider) }),
       detail: message.text,
-    });
+      dismissLabel: list("banners.dismiss"),
+    };
   else if (message?.tone === "error")
     banners.push({
       param: "oauth",
@@ -85,5 +99,5 @@ export function connectionQueryResults(
       detail: update("done", { version: connection.customApiVersion }),
     });
 
-  return { notices, banners };
+  return { notices, banners, reconnectFailure };
 }
