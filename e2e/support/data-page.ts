@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
+import { hydrated } from "./hydrated.ts";
 import { fill, type labels } from "./labels.ts";
 
 /*
@@ -91,8 +92,12 @@ export async function rowAction(
   name: string,
   action: string,
 ) {
-  await dataTable(page, t, section)
-    .getByRole("button", { name: fill(t.list.menuLabel, { name }) })
-    .click();
+  const button = dataTable(page, t, section).getByRole("button", {
+    name: fill(t.list.menuLabel, { name }),
+  });
+  // A click before React hydrated the row reaches no listener (the page
+  // shows its server markup first).
+  await hydrated(button);
+  await button.click();
   await page.getByRole("menuitem", { name: action, exact: true }).click();
 }

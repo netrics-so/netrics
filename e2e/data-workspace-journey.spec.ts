@@ -135,7 +135,10 @@ test("a table opens a read-only preview; preparing it is explicit", async ({
   await expect(
     page.getByRole("textbox", { name: t.preparationName }),
   ).toBeVisible();
-  // A new preparation counts as unsaved: Back asks, Leave returns.
+  // Changed, it asks at Back; Leave returns to the preview.
+  await page
+    .getByRole("textbox", { name: t.preparationName })
+    .fill("From the preview");
   await page.goBack();
   const leave = page.getByRole("alertdialog", { name: t.unsaved });
   await leave.getByRole("button", { name: common(locale).leave }).click();
@@ -594,9 +597,9 @@ test("a preview reached again by Back after a deep link closes onto the tables",
   await page.goto(`/workspaces/${workspaceId}/dashboards`);
   await gotoReady(page, `${base}?table=${encodeURIComponent(tableId)}`);
   await page.getByRole("link", { name: t.list.preview.prepare }).click();
-  await expect(
-    page.getByRole("textbox", { name: t.preparationName }),
-  ).toBeVisible();
+  await page
+    .getByRole("textbox", { name: t.preparationName })
+    .fill("From the preview");
   await page.goBack();
   await page
     .getByRole("alertdialog", { name: t.unsaved })

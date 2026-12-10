@@ -301,9 +301,9 @@ function Workspace({
 
   // Back or Forward to another tab: a focus on the tabs (or nowhere)
   // follows to the tab now current.
-  // Null on mount: a Back to the page's first entry may mount it anew,
-  // and the focus is followed then too.
-  const shownSection = useRef<DataSection | null>(null);
+  // Only a change of list moves the focus (never the first render: the
+  // user may already be tabbing through the page).
+  const shownSection = useRef(section);
   useEffect(() => {
     const track = (event: FocusEvent) => {
       focusOnTabs = !!(event.target as Element | null)?.closest?.(
