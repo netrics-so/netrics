@@ -75,6 +75,66 @@ export const sourcesEn = {
       buildName: "Build a custom API",
       connectExistingName: "Connect an existing custom API",
     },
+    /**
+     * The Sync health page (spec "Sync health"): every sync run of the
+     * workspace, newest first, with the last 24 hours as tiles.
+     */
+    syncHealth: {
+      description: "Every sync of this workspace's sources, newest first.",
+      tilesLabel: "Last 24 hours",
+      tiles: {
+        runs: "Runs",
+        succeeded: "Succeeded",
+        failed: "Failed",
+        sourcesFailing: "Sources failing",
+        last24Hours: "Last 24 hours",
+        sourcesFailingDescription: "With a failed run in 24 hours",
+      },
+      toolbarLabel: "Filter runs",
+      resultFilter: "Result",
+      sourceFilter: "Source",
+      allResults: "All results",
+      allSources: "All sources",
+      count: "{count, plural, one {# run} other {# runs}}",
+      tableLabel: "Sync runs",
+      columns: {
+        source: "Source",
+        result: "Result",
+        mode: "Mode",
+        started: "Started",
+        duration: "Duration",
+        rows: "Rows written",
+        error: "Error",
+      },
+      results: {
+        succeeded: "Succeeded",
+        failed: "Failed",
+        running: "Running",
+      },
+      modes: {
+        incremental: "Incremental",
+        backfill: "Backfill",
+      },
+      duration: {
+        seconds: "{s} s",
+        minutes: "{m} min {s} s",
+        hours: "{h} h {m} min",
+      },
+      pagesLabel: "Pages of runs",
+      range: "{from}–{to} of {total}",
+      previous: "Previous",
+      next: "Next",
+      page: "Page {page}",
+      noSourcesTitle: "No sources yet",
+      noSourcesDescription:
+        "Connect a source, and each of its syncs shows here.",
+      addSource: "Add source",
+      noRunsTitle: "No runs yet",
+      noRunsDescription: "Sources sync on their schedule; each run shows here.",
+      filteredTitle: "No runs match",
+      filteredDescription: "No run matches these filters.",
+      clearFilters: "Clear filters",
+    },
     /** A custom API connection's item images per stream (#809). */
     recordSkips: {
       title: "Skipped records",

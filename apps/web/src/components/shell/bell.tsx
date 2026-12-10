@@ -121,7 +121,7 @@ export function Bell({ failing, workspaceId }: BellProps) {
         <PopoverSeparator />
         <PopoverItem
           icon="activity"
-          render={<Link href={workspacePath(workspaceId, "sources#sync")} />}
+          render={<Link href={workspacePath(workspaceId, "sync")} />}
           onClick={close}
         >
           {t("bell.syncHealth")}

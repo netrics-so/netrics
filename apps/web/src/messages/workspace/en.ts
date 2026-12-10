@@ -60,6 +60,24 @@ export const workspaceEn = {
     },
     finishSetup: "Finish setup",
     addConnection: "Add connection",
+    /**
+     * Whole-page states of the Data routes (spec "Whole-page states"):
+     * error.tsx, not-found.tsx and a page's no-access branch.
+     */
+    routeStates: {
+      errorTitle: "This page could not load",
+      errorDescription:
+        "Something went wrong on our side. Try again; if it keeps failing, the reference helps us find out why.",
+      errorDetailLabel: "Reference",
+      retry: "Try again",
+      notFoundTitle: "Not found",
+      notFoundDescription:
+        "This page does not exist, or what it showed was deleted.",
+      noAccessTitle: "No access",
+      noAccessDescription:
+        "Your role ({role}) cannot open this page. An owner or admin of the workspace can change your role.",
+      back: "Back",
+    },
     cannotCreateConnections:
       "Your role cannot create connections in this workspace.",
     projects: "Projects",

@@ -163,7 +163,7 @@ const ITEMS: readonly {
     key: "syncHealth",
     area: "data",
     group: "processing",
-    route: "sources#sync",
+    route: "sync",
     icon: "activity",
   },
   {
@@ -248,8 +248,7 @@ export function workspaceAreas(
 /**
  * The area and item a path belongs to, or null outside this workspace.
  * Pages below an item mark it: a dashboard and its Studio mark
- * Dashboards, a connection's page marks Connected. "Sync health" links
- * into the sources page and is never the active item.
+ * Dashboards, a connection's page marks Connected.
  */
 export function activeNav(
   pathname: string,
@@ -281,6 +280,8 @@ export function activeNav(
         return "customApis";
       case "data":
         return "data";
+      case "sync":
+        return "syncHealth";
       case "team":
         return "team";
       case "settings":

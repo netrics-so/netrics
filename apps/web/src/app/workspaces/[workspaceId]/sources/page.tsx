@@ -11,6 +11,7 @@ import { ViewerHint } from "../viewer-hint";
 import "@/app/styles/sources.css";
 import { ConnectedStrip } from "@/components/sources/connected-strip";
 import { ConnectorCatalogue } from "@/components/sources/connector-catalogue";
+import { HashRedirect } from "@/components/data-area/hash-redirect";
 import {
   listConnections,
   listConnectors,
@@ -103,6 +104,8 @@ export default async function SourcesPage({
 
   return (
     <div className="area-page sources-page">
+      {/* The old Sync health anchor; the page lives at …/sync now. */}
+      <HashRedirect map={{ "#sync": `/workspaces/${workspaceId}/sync` }} />
       <header className="page-header">
         <div>
           <h1>{t("pages.sources")}</h1>
@@ -192,9 +195,8 @@ export default async function SourcesPage({
         />
       </section>
 
-      {/* The sync table: the menu's Sync health and the bell link here
-          (sources#sync) until it has a page of its own (spec "Information
-          architecture"). */}
+      {/* Every connection's sync state, until this page is rebuilt; the
+          old sources#sync anchor goes to the Sync health page. */}
       <div id="sync" className="card sources-table">
         <h2>{s("allConnections")}</h2>
         {connections.length === 0 ? (

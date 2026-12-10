@@ -518,7 +518,7 @@ test("the bell lists the sources that need attention", async ({
   await expect(row).toContainText(health.states.auth_failed);
   await expect(
     popover.getByRole("link", { name: t.bell.syncHealth }),
-  ).toHaveAttribute("href", `/workspaces/${workspaceId}/sources#sync`);
+  ).toHaveAttribute("href", `/workspaces/${workspaceId}/sync`);
   await row.click();
   await expect(page).toHaveURL(
     `${ORIGIN}/workspaces/${workspaceId}/connections/${connectionId}`,
@@ -526,64 +526,33 @@ test("the bell lists the sources that need attention", async ({
   await expect(popover).toHaveCount(0);
 });
 
-test("Sync health and the bell open the sources page at its sync table", async ({
+test("Sync health and the bell open the Sync health page", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const t = text(locale);
   const { workspaceId } = await startWorkspace(page, locale);
   await seedFailingSource(workspaceId, "Railway apps");
-  // Low enough that the connector catalogue pushes the table out of view.
-  await page.setViewportSize({ width: 1280, height: 600 });
-  const content = page.getByTestId("content");
-  /**
-   * Where the sync table is in the content container: its top relative to
-   * the container's top, and whether all of it is in view.
-   */
-  const table = () =>
-    page.evaluate(() => {
-      const element = document.getElementById("sync");
-      const container = document.querySelector('[data-testid="content"]');
-      if (!element || !container) return null;
-      const box = element.getBoundingClientRect();
-      const frame = container.getBoundingClientRect();
-      return {
-        top: Math.round(box.top - frame.top),
-        inView: box.top >= frame.top && box.bottom <= frame.bottom + 1,
-      };
-    });
-
-  await gotoReady(page, `/workspaces/${workspaceId}/sources`);
-  // Without the fragment the page opens at the top, the table far below.
-  await expect.poll(table).toEqual({
-    top: expect.any(Number),
-    inView: false,
+  const heading = page.getByRole("heading", {
+    level: 1,
+    name: t.items.syncHealth,
   });
-  expect((await table())!.top).toBeGreaterThan(600);
 
   // From the Overview, the Data area's Sync health item.
   await gotoReady(page, `/workspaces/${workspaceId}`);
   await page.getByTestId("area-data").click();
   await expect(page).toHaveURL(`${ORIGIN}/workspaces/${workspaceId}/sources`);
   await page.getByTestId("nav-syncHealth").click();
-  await expect(page).toHaveURL(
-    `${ORIGIN}/workspaces/${workspaceId}/sources#sync`,
-  );
-  await expect.poll(async () => (await table())?.inView).toBe(true);
-  // The window itself does not scroll; the content container does.
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
-  expect(
-    await content.evaluate((element) => element.scrollTop),
-  ).toBeGreaterThan(0);
+  await expect(page).toHaveURL(`${ORIGIN}/workspaces/${workspaceId}/sync`);
+  await expect(heading).toBeVisible();
 
   // From the bell, on another page.
   await gotoReady(page, `/workspaces/${workspaceId}/team`);
   const popover = await openBell(page);
   await popover.getByRole("link", { name: t.bell.syncHealth }).click();
-  await expect(page).toHaveURL(
-    `${ORIGIN}/workspaces/${workspaceId}/sources#sync`,
-  );
-  await expect.poll(async () => (await table())?.inView).toBe(true);
+  await expect(page).toHaveURL(`${ORIGIN}/workspaces/${workspaceId}/sync`);
+  await expect(heading).toBeVisible();
+  await expect(popover).toHaveCount(0);
 });
 
 test("minimized, the switcher shows the initial and still opens", async ({

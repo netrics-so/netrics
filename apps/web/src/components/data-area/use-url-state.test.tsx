@@ -1,0 +1,59 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { mountI18n } from "@/lib/i18n/test-render";
+
+import { useUrlState } from "./use-url-state";
+
+const push = vi.fn();
+const replace = vi.fn();
+let search = "result=failed&page=3&keep=me";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, replace, refresh: () => {} }),
+  usePathname: () => "/workspaces/w1/sync",
+  useSearchParams: () => new URLSearchParams(search),
+}));
+
+let state: ReturnType<typeof useUrlState> | null = null;
+function Probe() {
+  state = useUrlState();
+  return null;
+}
+
+let unmount: (() => Promise<void>) | null = null;
+beforeEach(async () => {
+  push.mockClear();
+  replace.mockClear();
+  ({ unmount } = await mountI18n(<Probe />));
+});
+afterEach(async () => {
+  await unmount?.();
+  unmount = null;
+  search = "result=failed&page=3&keep=me";
+});
+
+describe("useUrlState", () => {
+  it("reads a parameter, null when missing", () => {
+    expect(state?.get("result")).toBe("failed");
+    expect(state?.get("page")).toBe("3");
+    expect(state?.get("source")).toBeNull();
+  });
+
+  it("pushes the changed query, keeping the rest and dropping nulls", () => {
+    act(() => state?.set({ result: "succeeded", page: null }));
+    expect(push).toHaveBeenCalledWith(
+      "/workspaces/w1/sync?result=succeeded&keep=me",
+      { scroll: false },
+    );
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("replaces instead when asked, and leaves no bare ? behind", () => {
+    act(() => state?.set({ result: null, page: null, keep: null }, "replace"));
+    expect(replace).toHaveBeenCalledWith("/workspaces/w1/sync", {
+      scroll: false,
+    });
+  });
+});

@@ -66,6 +66,20 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       nextSync: "Nächste Synchronisierung",
     },
     finishSetup: "Einrichtung abschließen",
+    routeStates: {
+      errorTitle: "Diese Seite konnte nicht geladen werden",
+      errorDescription:
+        "Bei uns ist etwas schiefgegangen. Versuch es noch einmal; wenn es weiter fehlschlägt, hilft uns die Referenz, die Ursache zu finden.",
+      errorDetailLabel: "Referenz",
+      retry: "Erneut versuchen",
+      notFoundTitle: "Nicht gefunden",
+      notFoundDescription:
+        "Diese Seite gibt es nicht, oder was sie zeigte, wurde gelöscht.",
+      noAccessTitle: "Kein Zugriff",
+      noAccessDescription:
+        "Deine Rolle ({role}) kann diese Seite nicht öffnen. Ein Inhaber oder Admin des Workspace kann deine Rolle ändern.",
+      back: "Zurück",
+    },
     addConnection: "Verbindung hinzufügen",
     cannotCreateConnections:
       "Deine Rolle kann in diesem Workspace keine Verbindungen anlegen.",

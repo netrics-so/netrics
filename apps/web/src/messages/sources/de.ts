@@ -74,6 +74,65 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
       buildName: "Eigene API bauen",
       connectExistingName: "Vorhandene eigene API verbinden",
     },
+    syncHealth: {
+      description:
+        "Jede Synchronisierung der Quellen dieses Workspace, die neueste zuerst.",
+      tilesLabel: "Letzte 24 Stunden",
+      tiles: {
+        runs: "Läufe",
+        succeeded: "Erfolgreich",
+        failed: "Fehlgeschlagen",
+        sourcesFailing: "Quellen mit Fehlern",
+        last24Hours: "Letzte 24 Stunden",
+        sourcesFailingDescription:
+          "Mit einem fehlgeschlagenen Lauf in 24 Stunden",
+      },
+      toolbarLabel: "Läufe filtern",
+      resultFilter: "Ergebnis",
+      sourceFilter: "Quelle",
+      allResults: "Alle Ergebnisse",
+      allSources: "Alle Quellen",
+      count: "{count, plural, one {# Lauf} other {# Läufe}}",
+      tableLabel: "Synchronisierungsläufe",
+      columns: {
+        source: "Quelle",
+        result: "Ergebnis",
+        mode: "Modus",
+        started: "Gestartet",
+        duration: "Dauer",
+        rows: "Geschriebene Zeilen",
+        error: "Fehler",
+      },
+      results: {
+        succeeded: "Erfolgreich",
+        failed: "Fehlgeschlagen",
+        running: "Läuft",
+      },
+      modes: {
+        incremental: "Inkrementell",
+        backfill: "Nachladen",
+      },
+      duration: {
+        seconds: "{s} s",
+        minutes: "{m} Min. {s} s",
+        hours: "{h} Std. {m} Min.",
+      },
+      pagesLabel: "Seiten der Läufe",
+      range: "{from}–{to} von {total}",
+      previous: "Zurück",
+      next: "Weiter",
+      page: "Seite {page}",
+      noSourcesTitle: "Noch keine Quellen",
+      noSourcesDescription:
+        "Verbinde eine Quelle, dann erscheint hier jede ihrer Synchronisierungen.",
+      addSource: "Quelle hinzufügen",
+      noRunsTitle: "Noch keine Läufe",
+      noRunsDescription:
+        "Quellen synchronisieren nach ihrem Zeitplan; jeder Lauf erscheint hier.",
+      filteredTitle: "Keine passenden Läufe",
+      filteredDescription: "Kein Lauf passt zu diesen Filtern.",
+      clearFilters: "Filter zurücksetzen",
+    },
     recordSkips: {
       title: "Übersprungene Einträge",
       summary:
