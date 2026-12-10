@@ -37,7 +37,10 @@ export function useListKeys(length: number) {
  * Focus after a removal: the remove button now at the removed item's
  * place (the next item's), else the previous item's, else the list's add
  * button. Mark the remove buttons with `removeProps` and the add button
- * with `addProps`; call `removing(index)` with the removal.
+ * with `addProps`; call `removing(index)` with the removal. The parent
+ * must apply the removal in the same render (a controlled list updated
+ * in the same event): the focus moves after the next render of this
+ * component, so a removal applied later would focus the wrong item.
  */
 export function useRemoveFocus() {
   // useId's text holds colons: kept to what a selector takes unescaped.

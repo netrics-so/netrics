@@ -20,9 +20,10 @@ import {
   literalInputMode,
   literalInputType,
   literalTextInvalid,
-  useLiteralText,
 } from "../lib/builder-logic";
 import { useListKeys, useRemoveFocus } from "./removable";
+
+import { useLiteralText } from "../lib/use-literal-text";
 
 export { emptyLiteral } from "../lib/builder-logic";
 

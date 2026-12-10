@@ -3,9 +3,10 @@
  * builders (components/data/{condition,calculation}-builder.tsx,
  * literal-field.tsx: the Studio's ExpressionEditor) and the Data area's
  * (components/data/fields/*), so both save the same expression for the
- * same input. Only the markup differs between them.
+ * same input. Only the markup differs between them. Pure and free of
+ * React, so server code may import it too; the builders' hook is in
+ * use-literal-text.ts.
  */
-import { useState } from "react";
 import {
   reconcileComparison,
   type DataField,
@@ -399,27 +400,4 @@ export function listLiteral(
       value: null,
     }
   );
-}
-
-/**
- * Local input text that follows the literal: when the literal changes from
- * outside (another column, a reset), the text is read from it again.
- */
-export function useLiteralText<T>(
-  literal: T,
-  text: (literal: T) => string[],
-): [string[], (next: string[], emitted: T) => void] {
-  const [state, setState] = useState(() => ({
-    literal,
-    text: text(literal),
-  }));
-  let current = state;
-  if (state.literal !== literal) {
-    current = { literal, text: text(literal) };
-    setState(current);
-  }
-  return [
-    current.text,
-    (next, emitted) => setState({ literal: emitted, text: next }),
-  ];
 }

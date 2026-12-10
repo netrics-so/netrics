@@ -388,7 +388,11 @@ taking the height left: an editor whose panes scroll themselves (the Data
 editors' frame). The last child sets its own least height (`min-h-60`,
 say), so on a screen too short for it the page scrolls and PageHeader's
 bar pins as on any page; the panes stay inside the Page, where the bar's
-anchor can stick.
+anchor can stick. It fills the height only when the Page sits directly in the
+element that scrolls the page (the shell's `<main>`, or a stand-in with
+PAGE_SCROLL_CONTAINER), which has a height of its own: a wrapper between
+them without a height (a `<div>` around the Page) leaves it as tall as
+its content.
 
 ## Page states
 

@@ -379,5 +379,8 @@ forEachVariant({}, (v) => {
     await snap(page, "editor-frame", v);
     await expectNoA11yViolations(page);
     await expectNoHorizontalOverflow(page);
+    // And at 320 px, the narrowest phone.
+    await page.setViewportSize({ width: 320, height: v.size.height });
+    await expectNoHorizontalOverflow(page);
   });
 });

@@ -13,8 +13,9 @@ import {
   literalInputMode,
   literalInputType,
   literalTextInvalid,
-  useLiteralText,
 } from "./lib/builder-logic";
+
+import { useLiteralText } from "./lib/use-literal-text";
 
 export { emptyLiteral } from "./lib/builder-logic";
 
