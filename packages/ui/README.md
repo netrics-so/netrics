@@ -367,3 +367,27 @@ changes. The app's `GuardedFlyout` registers one for its `dirty` flyout.
   `tabIndex` -1 and no ring) or back to the retry button. A route
   whose page header already holds the `<h1>` (a `PageHeader` above a
   tab's content) passes `headingLevel={2}`.
+
+## Filter tiles and link tabs
+
+- `StatTile` is a `<dl>` of one figure (`label`, `value`, `description`,
+  `trend`). `tone` (`ok`, `warning`, `error`) adds a dot in that colour
+  before the label; the label says what it counts, the colour repeats
+  it. With `onPressedChange` it is a filter tile instead: a toggle
+  button (`aria-pressed` from `pressed`, called with the opposite), the
+  same look. Pressed shows as the fill surface with a hairline, the
+  label in ink and a check mark, never by colour alone and never as the
+  2 px focus ring. `trend` must then hold nothing interactive. A filter
+  that is a single choice keeps one tile pressed ("All" while no other
+  filter is on).
+- `StatTileGroup` (`label`) is the row of tiles: a named group, one
+  column on phones, two from 720 px, one row of equal columns from
+  1280 px (two to five tiles).
+- `LinkTabs` (`label`) with `LinkTab`s are tabs that are links, for a
+  page whose tab is in its URL (`?tab=`): a `<nav>` around a list of
+  links, the current one `current` (`aria-current="page"`), no
+  `role="tab"` and no panel: the page below is the tab. Same look and
+  edge fade as `TabsList`; 44 px high on phones. Pass the link without
+  children as `render` (`render={<Link href="?tab=sync" />}`); `count`
+  shows a figure after the name. `Tabs` stays for content switched
+  inside the page.
