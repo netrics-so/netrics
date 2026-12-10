@@ -184,6 +184,38 @@ describe("ConnectedList", () => {
     );
   });
 
+  it("pages a long list by 50, sorted across all pages; the page is in the URL and a filter goes back to page 1", async () => {
+    const many = Array.from({ length: 120 }, (_, i) =>
+      row(`s${i}`, `Source ${String(120 - i).padStart(3, "0")}`, "ok"),
+    );
+    await mount("", many);
+    expect(names()).toHaveLength(50);
+    // Sorted before paging: page 1 starts with the first name of all.
+    expect(names()[0]).toBe("Source 001");
+    const nav = document.querySelector(`nav[aria-label="${t.pagesLabel}"]`);
+    expect(nav?.textContent).toContain("1–50 of 120");
+    const third = nav!.querySelector<HTMLAnchorElement>(
+      `a[aria-label="${t.page.replace("{page}", "3")}"]`,
+    )!;
+    expect(third.getAttribute("href")).toBe("/workspaces/w1/sources?page=3");
+    await act(async () => third.click());
+    expect(names()).toHaveLength(20);
+    expect(names()[0]).toBe("Source 101");
+    expect(url()).toBe("/workspaces/w1/sources?page=3");
+    expect(push).not.toHaveBeenCalled();
+    await act(async () => tile(t.tiles.healthy).click());
+    expect(url()).toBe("/workspaces/w1/sources?filter=healthy");
+    expect(names()[0]).toBe("Source 001");
+  });
+
+  it("shows no pagination for one page, and clamps a page past the end", async () => {
+    await mount("?page=9");
+    expect(names()).toHaveLength(3);
+    expect(
+      document.querySelector(`nav[aria-label="${t.pagesLabel}"]`),
+    ).toBeNull();
+  });
+
   it("without sources: the first-use empty state, no tiles, Add source only for creators", async () => {
     window.history.replaceState(null, "", "/workspaces/w1/sources");
     ({ unmount } = await mountI18n(

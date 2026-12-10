@@ -127,36 +127,41 @@ describe("sourceCounts", () => {
 });
 
 describe("parseSourceQuery", () => {
-  it("defaults to all and no search", () => {
-    expect(parseSourceQuery({})).toEqual({ filter: "all", search: "" });
-  });
-
-  it("reads a known filter and the search", () => {
-    expect(parseSourceQuery({ filter: "attention", q: "rail" })).toEqual({
-      filter: "attention",
-      search: "rail",
+  it("defaults to all, no search, page 1", () => {
+    expect(parseSourceQuery({})).toEqual({
+      filter: "all",
+      search: "",
+      page: 1,
     });
   });
 
-  it("drops an unknown filter, arrays and an overlong search", () => {
+  it("reads a known filter, the search and the page", () => {
+    expect(
+      parseSourceQuery({ filter: "attention", q: "rail", page: "3" }),
+    ).toEqual({ filter: "attention", search: "rail", page: 3 });
+  });
+
+  it("drops an unknown filter, arrays, an overlong search and a page that is not a whole number from 1", () => {
     expect(parseSourceQuery({ filter: "paused" }).filter).toBe("all");
     expect(parseSourceQuery({ filter: ["healthy", "setup"] }).filter).toBe(
       "all",
     );
     expect(parseSourceQuery({ q: ["a", "b"] }).search).toBe("");
     expect(parseSourceQuery({ q: "x".repeat(500) }).search).toHaveLength(200);
+    for (const page of ["0", "-1", "abc", "2.5", "1e3", "99999999999999999"])
+      expect(parseSourceQuery({ page }).page).toBe(1);
   });
 });
 
 describe("sourceQueryParams", () => {
   it("leaves defaults out", () => {
-    expect(sourceQueryParams({ filter: "all", search: "" })).toEqual({
+    expect(sourceQueryParams({ filter: "all", search: "", page: 1 })).toEqual({
       filter: null,
       q: null,
+      page: null,
     });
-    expect(sourceQueryParams({ filter: "setup", search: "a b" })).toEqual({
-      filter: "setup",
-      q: "a b",
-    });
+    expect(
+      sourceQueryParams({ filter: "setup", search: "a b", page: 2 }),
+    ).toEqual({ filter: "setup", q: "a b", page: "2" });
   });
 });

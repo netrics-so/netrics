@@ -95,6 +95,11 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
       filteredDescription:
         "Keine Quelle passt zu diesem Filter und dieser Suche.",
       clearFilters: "Filter zurücksetzen",
+      pagesLabel: "Seiten der Quellen",
+      range: "{from}–{to} von {total}",
+      previous: "Zurück",
+      next: "Weiter",
+      page: "Seite {page}",
       nextSyncPaused: "Pausiert",
       notices: {
         reauthorized: "{name} neu verbunden",

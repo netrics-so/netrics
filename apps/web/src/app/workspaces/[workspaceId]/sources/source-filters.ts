@@ -6,7 +6,7 @@ import { sourcesNeedingAttention, type AttentionInput } from "@/lib/app-nav";
  * is no pause, plan Finding 4) and a search over name and connector. The
  * list is whole on the client, so the tiles and the table are counted
  * from the same rows by these functions: a pressed tile's figure is the
- * table's total. Both live in the URL (`?filter=&q=`), defaults left out.
+ * table's total. Both live in the URL (`?filter=&q=`), with the page of a long list (`?page=`), defaults left out.
  */
 
 export type SourceFilter = "all" | "healthy" | "attention" | "setup";
@@ -79,7 +79,12 @@ export function sourceCounts(
   return counts;
 }
 
-export type SourceQuery = { filter: SourceFilter; search: string };
+export type SourceQuery = {
+  filter: SourceFilter;
+  search: string;
+  /** From 1; clamped to the last page by the list. */
+  page: number;
+};
 
 const single = (value: string | string[] | undefined) =>
   typeof value === "string" ? value : undefined;
@@ -89,21 +94,26 @@ export function parseSourceQuery(
   query: Record<string, string | string[] | undefined>,
 ): SourceQuery {
   const filter = single(query.filter);
+  const page = single(query.page);
+  const number = page !== undefined && /^\d+$/.test(page) ? Number(page) : 1;
   return {
     filter: (SOURCE_FILTERS as readonly string[]).includes(filter ?? "")
       ? (filter as SourceFilter)
       : "all",
     search: (single(query.q) ?? "").slice(0, MAX_SEARCH),
+    page: Number.isSafeInteger(number) && number >= 1 ? number : 1,
   };
 }
 
-/** The query parameters of a filter and search; defaults are left out (null). */
-export function sourceQueryParams({ filter, search }: SourceQuery): {
+/** The query parameters of a filter, search and page; defaults are left out (null). */
+export function sourceQueryParams({ filter, search, page }: SourceQuery): {
   filter: string | null;
   q: string | null;
+  page: string | null;
 } {
   return {
     filter: filter === "all" ? null : filter,
     q: search === "" ? null : search,
+    page: page === 1 ? null : String(page),
   };
 }

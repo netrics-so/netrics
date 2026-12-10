@@ -591,7 +591,7 @@ test("by the keyboard alone: header, tiles, search, rows; tiles toggle with Spac
   );
 });
 
-test("500 sources render whole, filter and search quickly", async ({
+test("500 sources: pages of 50, sorted across all, filtered and searched quickly", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
@@ -616,6 +616,7 @@ test("500 sources render whole, filter and search quickly", async ({
   } finally {
     await sql.end({ timeout: 5 });
   }
+  const t = text(locale);
   const started = Date.now();
   await gotoReady(
     page,
@@ -623,47 +624,77 @@ test("500 sources render whole, filter and search quickly", async ({
     tiles(page, locale).all,
   );
   const { rows } = list(page, locale);
-  await expect(rows).toHaveCount(500);
+  // Pages of 50, sorted across all 500.
+  await expect(rows).toHaveCount(50);
+  const pages = page.getByRole("navigation", { name: t.pagesLabel });
+  await expect(pages).toContainText(
+    fill(t.range, { from: 1, to: 50, total: 500 }),
+  );
+  await expect(tiles(page, locale).all).toContainText("500");
   const loaded = Date.now() - started;
-  /** Presses tile `index` in the page and times it until the table has `count` rows. */
-  const timed = (index: number, count: number) =>
+  const firstName = () =>
+    rows
+      .first()
+      .getByRole("link")
+      .evaluate((link) => {
+        const copy = link.cloneNode(true) as Element;
+        for (const hidden of copy.querySelectorAll('[aria-hidden="true"]'))
+          hidden.remove();
+        return copy.textContent;
+      });
+  expect(await firstName()).toBe("Source 001");
+
+  // Page 10, in place.
+  await pages.getByRole("link", { name: fill(t.page, { page: 10 }) }).click();
+  await expect(page).toHaveURL(sourcesUrl(workspaceId, "?page=10"));
+  await expect(pages).toContainText(
+    fill(t.range, { from: 451, to: 500, total: 500 }),
+  );
+  expect(await firstName()).toBe("Source 451");
+
+  /** Presses tile `index` in the page and times it until the first row is `name`. */
+  const timed = (index: number, name: string) =>
     page.evaluate(
-      async ([index, count]) => {
-        const rowsNow = () =>
-          document.querySelectorAll('tbody [data-slot="data-table-row"]')
-            .length;
+      async ([index, name]) => {
+        const first = () => {
+          const link = document.querySelector(
+            'tbody [data-slot="data-table-row"] [data-slot="data-table-link"]',
+          );
+          const copy = link?.cloneNode(true) as Element | undefined;
+          copy
+            ?.querySelectorAll('[aria-hidden="true"]')
+            .forEach((hidden) => hidden.remove());
+          return copy?.textContent;
+        };
         const start = performance.now();
         [
           ...document.querySelectorAll<HTMLButtonElement>(
             "button[aria-pressed]",
           ),
         ][index]!.click();
-        while (rowsNow() !== count)
+        while (first() !== name)
           await new Promise((resolve) => requestAnimationFrame(resolve));
         return Math.round(performance.now() - start);
       },
-      [index, count] as const,
+      [index, name] as const,
     );
-  // Source …7 is in an outage: 50 of them.
-  const filtering = await timed(2, 50);
-  await expect(tiles(page, locale).attention).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  // Source …7 is in an outage: 50 of them, from page 1 again.
+  const filtering = await timed(2, "Source 007");
+  await expect(rows).toHaveCount(50);
+  await expect(page).toHaveURL(sourcesUrl(workspaceId, "?filter=attention"));
   // "Source 1" … ending in 7: 107, 117, …, 197.
   const started2 = Date.now();
   await search(page, locale).fill("source 1");
   await expect(rows).toHaveCount(10);
   const searching = Date.now() - started2;
-  // Back to all 500.
   await search(page, locale).fill("");
-  const all = await timed(0, 500);
-  // Locally about 75 ms and 500 ms; generous bounds for loaded machines.
+  const all = await timed(0, "Source 001");
+  // Locally under 100 ms; generous bounds for slower machines.
   expect(filtering).toBeLessThan(1500);
-  expect(all).toBeLessThan(2500);
+  expect(all).toBeLessThan(1500);
   testInfo.annotations.push({
     type: "timing",
-    description: `load ${loaded} ms, tile 500→50 ${filtering} ms, search ${searching} ms (with Playwright's polling), tile 50→500 ${all} ms`,
+    description: `load ${loaded} ms, tile ${filtering} ms, search ${searching} ms (with Playwright's polling), back to all ${all} ms`,
   });
 });
 

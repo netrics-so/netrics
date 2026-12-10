@@ -98,6 +98,11 @@ export const sourcesEn = {
       filteredTitle: "No sources match",
       filteredDescription: "No source matches this filter and search.",
       clearFilters: "Clear filters",
+      pagesLabel: "Pages of sources",
+      range: "{from}–{to} of {total}",
+      previous: "Previous",
+      next: "Next",
+      page: "Page {page}",
       nextSyncPaused: "Paused",
       /** Results told once (QueryNotice). */
       notices: {

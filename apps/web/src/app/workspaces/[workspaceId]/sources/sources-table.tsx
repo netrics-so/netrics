@@ -6,9 +6,11 @@ import {
   DataTable,
   DataTableName,
   type DataTableColumn,
+  type SortState,
 } from "@netrics/ui/components/data-table";
 import { DropdownMenuItem } from "@netrics/ui/components/dropdown-menu";
 import { EmptyState } from "@netrics/ui/components/empty-state";
+import { Pagination } from "@netrics/ui/components/pagination";
 import { Spinner } from "@netrics/ui/components/spinner";
 import {
   StatTile,
@@ -17,6 +19,7 @@ import {
 } from "@netrics/ui/components/stat-tile";
 import { Toolbar } from "@netrics/ui/components/toolbar";
 import { Tooltip } from "@netrics/ui/components/tooltip";
+import { sortRows } from "@netrics/ui/lib/sort-rows";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -26,6 +29,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent,
 } from "react";
 
 import { ConnectionStatusChip } from "@/components/data-area/connection-status-chip";
@@ -66,6 +70,16 @@ import {
 
 /** How long typing must pause before the search goes into the URL. */
 const SEARCH_WRITE_MS = 250;
+
+/**
+ * Rows per page. The list is whole on the client, but a page of 500
+ * rows (each with its menu and time tooltips) is slow to change on a
+ * slow device: a tile took 3.4 s at 6× CPU throttling. Sorted first,
+ * then paged.
+ */
+const PAGE_SIZE = 50;
+
+const DEFAULT_SORT: SortState = { columnId: "name", direction: "asc" };
 
 /** A source as the list shows it; serialisable, from the server page. */
 export type SourceRow = {
@@ -223,12 +237,13 @@ export function ConnectedList({
   const t = useListText();
   const locale = useLocale();
   const params = useSearchParams();
-  const { shallow } = useUrlState();
+  const { shallow, href } = useUrlState();
   const inUrl = parseSourceQuery({
     filter: params.get("filter") ?? undefined,
     q: params.get("q") ?? undefined,
+    page: params.get("page") ?? undefined,
   });
-  const urlKey = JSON.stringify([inUrl.filter, inUrl.search]);
+  const urlKey = JSON.stringify([inUrl.filter, inUrl.search, inUrl.page]);
   const [query, setQuery] = useState<SourceQuery>(inUrl);
   // What the URL holds as far as this list knows: its own writes are not
   // news; anything else (Back, a link, a refresh) is adopted.
@@ -236,8 +251,8 @@ export function ConnectedList({
   useEffect(() => {
     if (urlKey === known.current) return;
     known.current = urlKey;
-    const [filter, q] = JSON.parse(urlKey) as [string, string];
-    setQuery(parseSourceQuery({ filter, q }));
+    const [filter, q, page] = JSON.parse(urlKey) as [string, string, number];
+    setQuery(parseSourceQuery({ filter, q, page: String(page) }));
   }, [urlKey]);
 
   const pendingWrite = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -245,7 +260,7 @@ export function ConnectedList({
     (next: SourceQuery) => {
       if (pendingWrite.current !== null) clearTimeout(pendingWrite.current);
       pendingWrite.current = null;
-      known.current = JSON.stringify([next.filter, next.search]);
+      known.current = JSON.stringify([next.filter, next.search, next.page]);
       shallow(sourceQueryParams(next));
     },
     [shallow],
@@ -269,15 +284,16 @@ export function ConnectedList({
     write(next);
   };
   const typeSearch = (search: string) => {
-    const next = { ...query, search };
+    const next = { ...query, search, page: 1 };
     setQuery(next);
     if (pendingWrite.current !== null) clearTimeout(pendingWrite.current);
     pendingWrite.current = setTimeout(() => write(next), SEARCH_WRITE_MS);
   };
   // A single choice: pressing the chosen tile again goes back to All.
   const choose = (filter: SourceFilter) => {
-    if (filter !== query.filter) change({ ...query, filter });
+    if (filter !== query.filter) change({ ...query, filter, page: 1 });
   };
+  const [sort, setSort] = useState<SortState>(DEFAULT_SORT);
 
   // One search for the rows, the tiles and the count in each render;
   // typing stays quick in a long list, the rows follow a moment later.
@@ -288,6 +304,17 @@ export function ConnectedList({
     [rows, query.filter, search],
   );
   const columns = useColumns(logos);
+  // Sorted across the whole list, then the page of it.
+  const sorted = useMemo(() => {
+    const column = columns.find((c) => c.id === sort.columnId);
+    return column?.sortValue
+      ? sortRows(shown, column.sortValue, sort.direction, locale)
+      : shown;
+  }, [columns, shown, sort, locale]);
+  const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+  const page = Math.min(query.page, pageCount);
+  const from = (page - 1) * PAGE_SIZE;
+  const visible = sorted.slice(from, from + PAGE_SIZE);
   const number = new Intl.NumberFormat(locale);
   const filtered = query.filter !== "all" || search.trim() !== "";
   const hasSources = rows.length > 0;
@@ -315,7 +342,7 @@ export function ConnectedList({
       action={
         <Button
           variant="secondary"
-          onClick={() => change({ filter: "all", search: "" })}
+          onClick={() => change({ filter: "all", search: "", page: 1 })}
         >
           {t("clearFilters")}
         </Button>
@@ -367,10 +394,14 @@ export function ConnectedList({
       <DataTable<SourceRow>
         label={t("tableLabel")}
         columns={columns}
-        rows={shown}
+        rows={visible}
         rowKey={(row) => row.id}
         locale={locale}
-        defaultSort={{ columnId: "name", direction: "asc" }}
+        sort={sort}
+        onSortChange={(next) => {
+          setSort(next);
+          if (page !== 1) change({ ...query, page: 1 });
+        }}
         rowLink={(row, content) => (
           <Link href={connectionHref(workspaceId, row.id)} prefetch={false}>
             {content}
@@ -415,8 +446,64 @@ export function ConnectedList({
           )
         }
         empty={empty}
+        footer={
+          pageCount > 1 ? (
+            <Pagination
+              label={t("pagesLabel")}
+              page={page}
+              pageCount={pageCount}
+              rangeText={t("range", {
+                from: number.format(from + 1),
+                to: number.format(from + visible.length),
+                total: number.format(sorted.length),
+              })}
+              previousLabel={t("previous")}
+              nextLabel={t("next")}
+              pageLabel={(n) => t("page", { page: n })}
+              link={(n, props) => (
+                <PageLink
+                  href={href({ page: n === 1 ? null : String(n) })}
+                  onFollow={() => change({ ...query, page: n })}
+                  {...props}
+                />
+              )}
+            />
+          ) : undefined
+        }
       />
     </>
+  );
+}
+
+/**
+ * A page of the list: a real link (Cmd/Ctrl and middle clicks open it
+ * elsewhere); a plain click changes the page in place, without a
+ * navigation.
+ */
+function PageLink({
+  href,
+  onFollow,
+  ...props
+}: { href: string; onFollow: () => void } & Record<string, unknown>) {
+  return (
+    <Link
+      href={href}
+      prefetch={false}
+      scroll={false}
+      {...props}
+      onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+        if (
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return;
+        event.preventDefault();
+        onFollow();
+      }}
+    />
   );
 }
 
