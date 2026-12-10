@@ -45,6 +45,16 @@ export type UrlState = {
   set(changes: Record<string, string | null>, mode?: "push" | "replace"): void;
   /** The URL `set(changes)` would go to, for a link's href. */
   href(changes: Record<string, string | null>): string;
+  /**
+   * Changes parameters in place, without a navigation: no server
+   * request, no history entry, no loading state. For state the page
+   * already holds on the client (a filter of a whole list, a result
+   * already told). `history.replaceState(null, …)`, the way Next
+   * documents: the router takes the URL over, so useSearchParams, a
+   * refresh and Back all see it. Applies to the URL as it is now, so a
+   * delayed write never undoes another one.
+   */
+  shallow(changes: Record<string, string | null>): void;
   /** A navigation of this page's URL state is under way. */
   pending: boolean;
 };
@@ -81,8 +91,18 @@ export function useUrlState(): UrlState {
     },
     [href, router, startTransition],
   );
+  const shallow = useCallback((changes: Record<string, string | null>) => {
+    const next = new URLSearchParams(window.location.search);
+    for (const [name, value] of Object.entries(changes)) {
+      if (value === null) next.delete(name);
+      else next.set(name, value);
+    }
+    const query = next.toString();
+    const path = window.location.pathname;
+    window.history.replaceState(null, "", query ? `${path}?${query}` : path);
+  }, []);
   return useMemo(
-    () => ({ get, set, href, pending }),
-    [get, set, href, pending],
+    () => ({ get, set, href, shallow, pending }),
+    [get, set, href, shallow, pending],
   );
 }

@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { Connection, ConnectorCatalogEntry } from "@netrics/contracts";
 
-import { ConnectedStrip } from "./connected-strip";
 import { ConnectorCatalogue } from "./connector-catalogue";
 import { renderI18n } from "@/lib/i18n/test-render";
 import { connectorStandings } from "@/lib/sources";
@@ -10,8 +9,6 @@ import { connectorStandings } from "@/lib/sources";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
 }));
-
-const NOW = Date.parse("2026-10-04T12:00:00Z");
 
 function entry(
   overrides: Partial<ConnectorCatalogEntry> & { id: string },
@@ -106,77 +103,6 @@ const CONNECTIONS = [
     customApi: null,
   }),
 ];
-
-describe("ConnectedStrip", () => {
-  const html = renderI18n(
-    <ConnectedStrip
-      workspaceId="w"
-      connections={CONNECTIONS}
-      connectors={CONNECTORS}
-      now={NOW}
-    />,
-  );
-
-  it("shows each connection with its last sync and links to it", () => {
-    expect(html).toContain('href="/workspaces/w/connections/c1"');
-    expect(html).toContain("Marketing site");
-    expect(html).toContain("Synced 9 minutes ago");
-    expect(html).toContain('class="dot up"');
-  });
-
-  it("washes connections that need attention and says what to do", () => {
-    expect(html.match(/source-chip--attention/g)).toHaveLength(2);
-    expect(html).toContain("Key rejected · Fix key");
-    expect(html).toContain("Setup unfinished · Finish setup");
-    expect(html).toContain('href="/workspaces/w/connections/c3#finish-setup"');
-  });
-
-  it("draws icon tiles from the brand colour, no bitmaps", () => {
-    expect(html).toContain("background:#000000");
-    expect(html).not.toContain("<img");
-  });
-
-  it("shows a connector's logo where it has one, the tile otherwise (#965)", () => {
-    const logo =
-      '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>';
-    const connectors = CONNECTORS.map((connector) =>
-      connector.id === "vercel" ? { ...connector, logo } : connector,
-    );
-    const withLogo = renderI18n(
-      <ConnectedStrip
-        workspaceId="w"
-        connections={CONNECTIONS}
-        connectors={connectors}
-        now={NOW}
-      />,
-    );
-    const images = withLogo.match(/<img [^>]*>/g) ?? [];
-    expect(images).toHaveLength(1);
-    expect(images[0]).toContain(
-      `src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(logo)}"`,
-    );
-    expect(images[0]).toContain('alt=""');
-    expect(withLogo).toContain("connector-icon--logo");
-    // Vercel's tile gives way to the logo; the others keep theirs.
-    expect(withLogo).not.toContain("background:#000000");
-    expect(withLogo).toContain("background:#4285f4");
-    expect(withLogo).toMatch(/connector-icon--small"[^>]*>AS</);
-  });
-
-  it("speaks German", () => {
-    const de = renderI18n(
-      <ConnectedStrip
-        workspaceId="w"
-        connections={CONNECTIONS}
-        connectors={CONNECTORS}
-        now={NOW}
-      />,
-      "de",
-    );
-    expect(de).toContain("Synchronisiert vor 9 Minuten");
-    expect(de).toContain("Schlüssel abgelehnt · Schlüssel ersetzen");
-  });
-});
 
 describe("ConnectorCatalogue", () => {
   const standings = connectorStandings(CONNECTIONS.slice(0, 2));

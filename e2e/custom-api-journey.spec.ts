@@ -52,7 +52,8 @@ test("a member builds, tests and connects a custom API", async ({
   });
 
   const { workspaceId } = await startWorkspace(page, locale);
-  await page.goto(`/workspaces/${workspaceId}/sources`);
+  // The catalogue is step 1 of Add source.
+  await page.goto(`/workspaces/${workspaceId}/connections/new`);
   await page.getByRole("link", { name: s.customApi.buildName }).click();
   await expect(page).toHaveURL(/\/custom-apis\/new/);
 
@@ -697,7 +698,8 @@ async function newRequest(page: Page, locale: Locale, name: string) {
   const c = labels(locale);
   const s = sources(locale);
   const { workspaceId } = await startWorkspace(page, locale);
-  await page.goto(`/workspaces/${workspaceId}/sources`);
+  // The catalogue is step 1 of Add source.
+  await page.goto(`/workspaces/${workspaceId}/connections/new`);
   await page.getByRole("link", { name: s.customApi.buildName }).click();
   await page.locator("#custom-api-name").fill(name);
   await page.locator("#custom-api-base-url-0").fill(CUSTOM_API_ORIGIN);

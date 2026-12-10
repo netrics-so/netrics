@@ -11,7 +11,6 @@ import {
   needsAttention,
   presentCategories,
   refreshInterval,
-  sourceAttention,
 } from "./sources";
 
 type Health = Connection["state"]["health"];
@@ -43,48 +42,12 @@ function connection(
   };
 }
 
-const OAUTH = { provider: "google", accountEmail: null, grantedScopes: [] };
-const KEY = {
-  authStrategies: [{ strategy: "signed-key" as const, provider: "asc" }],
-};
-const TOKEN = { authStrategies: [{ strategy: "token" as const }] };
-
-describe("sourceAttention", () => {
+describe("needsAttention", () => {
   it("leaves healthy and never-synced connections alone", () => {
-    expect(sourceAttention(connection())).toBe(null);
-    expect(sourceAttention(connection({ health: "pending" }))).toBe(null);
+    expect(needsAttention(connection())).toBe(false);
     expect(needsAttention(connection({ health: "pending" }))).toBe(false);
-  });
-
-  it("finishes an unfinished setup first", () => {
-    expect(
-      sourceAttention(
-        connection({ setupPending: true, health: "pending", oauth: OAUTH }),
-      ),
-    ).toEqual({
-      problem: "setupPending",
-      action: "finishSetup",
-      anchor: "#finish-setup",
-    });
-  });
-
-  it("reconnects OAuth grants and fixes keys or tokens by strategy", () => {
-    expect(
-      sourceAttention(connection({ health: "needs_reauthorization" })),
-    ).toMatchObject({ problem: "needsReconnect", action: "reconnect" });
-    expect(
-      sourceAttention(connection({ health: "auth_failed", oauth: OAUTH })),
-    ).toMatchObject({ problem: "authFailed", action: "reconnect" });
-    expect(
-      sourceAttention(connection({ health: "auth_failed" }), KEY),
-    ).toMatchObject({ problem: "keyRejected", action: "fixKey" });
-    expect(
-      sourceAttention(connection({ health: "auth_failed" }), TOKEN),
-    ).toMatchObject({ problem: "tokenRejected", action: "fixToken" });
-    expect(sourceAttention(connection({ health: "outage" }))).toMatchObject({
-      problem: "outage",
-      action: "view",
-    });
+    expect(needsAttention(connection({ setupPending: true }))).toBe(true);
+    expect(needsAttention(connection({ health: "outage" }))).toBe(true);
   });
 });
 

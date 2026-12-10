@@ -1,34 +1,10 @@
 /**
- * The Sources page and the connector catalogue (ADR 0018, design 3c, #306):
- * the connected strip, catalogue cards, category filter and the custom
- * API placeholder.
+ * The Data area's source pages: the connector catalogue (ADR 0018, design
+ * 3c, #306: cards, category filter, the custom API card), the Connected
+ * list and Sync health.
  */
 export const sourcesEn = {
   sources: {
-    subtitle:
-      "Connect the tools you report on. netrics syncs them on a schedule; you choose what each connection reads.",
-    connected: "Connected",
-    catalogue: "Catalogue",
-    catalogueHint: "Pick a connector to add a source.",
-    allConnections: "All connections",
-    strip: {
-      synced: "Synced {time}",
-      firstSync: "Waiting for the first sync",
-      setupPending: "Setup unfinished",
-      needsReconnect: "Access expired",
-      authFailed: "Sign-in rejected",
-      keyRejected: "Key rejected",
-      tokenRejected: "Token rejected",
-      outage: "Provider outage",
-      action: "{problem} · {action}",
-    },
-    actions: {
-      finishSetup: "Finish setup",
-      reconnect: "Reconnect",
-      fixKey: "Fix key",
-      fixToken: "Fix token",
-      view: "View",
-    },
     categories: {
       all: "All",
       seo: "SEO",
@@ -74,6 +50,95 @@ export const sourcesEn = {
         "Turn your own JSON API into a source, without writing code.",
       buildName: "Build a custom API",
       connectExistingName: "Connect an existing custom API",
+    },
+    /**
+     * The Connected list (spec "List page", plan Task 12): every source of
+     * the workspace (or its active project), filtered by state and search.
+     */
+    connectedList: {
+      description: "Every source this workspace syncs, and how it is doing.",
+      tilesLabel: "Filter by state",
+      tiles: {
+        all: "All",
+        healthy: "Healthy",
+        attention: "Needs attention",
+        setup: "Setting up",
+      },
+      tileDescriptions: {
+        all: "Connected sources",
+        healthy: "Syncing on schedule",
+        attention: "Someone needs to act",
+        setup: "Not synced yet",
+      },
+      toolbarLabel: "Filter sources",
+      searchLabel: "Search sources",
+      searchPlaceholder: "Name or connector",
+      clearSearch: "Clear search",
+      count: "{count, plural, one {# source} other {# sources}}",
+      countOf: "{shown} of {total}",
+      loading: "Loading sources",
+      tableLabel: "Connected sources",
+      columns: {
+        name: "Name",
+        connector: "Connector",
+        status: "Status",
+        lastSuccess: "Last success",
+        nextSync: "Next sync",
+      },
+      menuLabel: "Actions for {name}",
+      menu: {
+        open: "Open",
+        sync: "Sync settings",
+        settings: "Settings",
+      },
+      addSource: "Add source",
+      emptyTitle: "No sources yet",
+      emptyDescription:
+        "Add a source, and netrics syncs its data on a schedule.",
+      filteredTitle: "No sources match",
+      filteredDescription: "No source matches this filter and search.",
+      clearFilters: "Clear filters",
+      pagesLabel: "Pages of sources",
+      range: "{from}–{to} of {total}",
+      previous: "Previous",
+      next: "Next",
+      page: "Page {page}",
+      nextSyncPaused: "Paused",
+      /** Results told once (QueryNotice). */
+      notices: {
+        reauthorized: "{name} reconnected",
+        reauthorizedDetail:
+          "Syncing resumes right away; the data collected so far is kept.",
+        disconnected: "Disconnected from {name}",
+        disconnectedRevoked:
+          "netrics no longer has access to your {name} account.",
+        disconnectedKept:
+          "Access stays listed in your {name} account while other netrics connections use it.",
+        keyRemoved: "Connection deleted",
+        keyRemovedShared:
+          "Other connections still use its key: keep it in {name} until the last of them is deleted.",
+        keyRemovedSharedUnnamed:
+          "Other connections still use its key: keep it at the provider until the last of them is deleted.",
+      },
+      /** Results that ask for something at the provider (QueryBanner). */
+      banners: {
+        dismiss: "Dismiss",
+        oauthFailed: "Not connected to {name}",
+        disconnectUnconfirmed: "Disconnected, not confirmed by {name}",
+        disconnectUnconfirmedDetail:
+          "To be sure netrics has no access left, remove it from the apps with access to your {name} account.",
+        openPermissions: "Open {name} account permissions",
+        keyRemoved: "Connection deleted",
+        keyRemovedNamed:
+          "netrics’ copy of its {name} key is gone, but the key stays valid until you revoke it.",
+        keyRemovedUnnamed:
+          "netrics’ copy of its provider key is gone, but the key stays valid until you revoke it.",
+        keyRemovedAppleAds:
+          "netrics’ copy of its private key is gone. Now remove the public key under Account Settings → API in Apple Ads, unless another connection uses the same key.",
+        revokeAtProvider: "Revoke it at the provider",
+        revokeIn: "Revoke it in {name}",
+        openAppleAds: "Open Apple Ads",
+      },
     },
     /**
      * The Sync health page (spec "Sync health"): every sync run of the

@@ -33,6 +33,16 @@ import { seedReferenceTable, startWorkspace } from "../support/session.ts";
  *   differently. No run is within 30 minutes of a period's edge.
  * - `data` (default false): one reference table (Sales EU) and one data
  *   model over it.
+ * - `connected` (default false, needs sources): three more sources for
+ *   the Connected list (plan Task 12), so each of its tiles has more
+ *   than one: "Search performance" (Search Console, never synced:
+ *   setting up), "App Store sales" (App Store Connect, an outage: needs
+ *   attention) and one healthy source with a name of exactly 60
+ *   characters in English, or a long German one with a 47-letter word
+ *   (Review Focus 1). With them the list has 3 healthy sources, 2 that
+ *   need attention and 2 setting up (CONNECTED_COUNTS). Their next
+ *   syncs are due 25 minutes to 3 hours after the clock, so the list's
+ *   Next sync reads as it would (the others stay never due).
  *
  * Seeding reaches past the API and row-level security as the database's
  * owner, through the one resolver of the e2e helpers (owner-db.ts): no
@@ -56,6 +66,13 @@ export type DataSeedOptions = {
   sources?: boolean;
   runs?: boolean;
   data?: boolean;
+  connected?: boolean;
+};
+
+/** The Connected list's sources (option `connected`). */
+export type ConnectedSources = {
+  ids: { setup: string; outage: string; wide: string };
+  names: { setup: string; outage: string; wide: string };
 };
 
 export type DataWorkspace = {
@@ -82,6 +99,8 @@ export type DataWorkspace = {
       Record<SeedRange, RunCounts>
     >;
   };
+  /** Null without `connected`. */
+  connected: ConnectedSources | null;
   /** Null without `data`. */
   referenceTableId: string | null;
   modelId: string | null;
@@ -100,6 +119,35 @@ export function dataNames(locale: Locale = "en"): DataWorkspace["names"] {
     long: LONG_NAMES[locale],
   };
 }
+
+const WIDE_NAMES: Record<Locale, string> = {
+  // Exactly 60 characters.
+  en: "Marketing site traffic, conversions and campaign attribution",
+  de: "Onlineshopkundenzufriedenheitsumfrageergebnisse Europa und Übersee",
+};
+
+export function connectedNames(
+  locale: Locale = "en",
+): ConnectedSources["names"] {
+  return {
+    setup: "Search performance",
+    outage: "App Store sales",
+    wide: WIDE_NAMES[locale],
+  };
+}
+
+/**
+ * The Connected list's tiles with `connected`: healthy (Website
+ * analytics, the long-named one, the 60-character one), needs attention
+ * (Railway apps, App Store sales), setting up (Product analytics, Search
+ * performance).
+ */
+export const CONNECTED_COUNTS = {
+  all: 7,
+  healthy: 3,
+  attention: 2,
+  setup: 2,
+} as const;
 
 /** Sample text, not a message: a provider's error without a space. */
 export const UNBROKEN_ERROR =
@@ -258,6 +306,7 @@ export async function seedDataWorkspace(
   const names = dataNames(locale);
 
   let connectionIds: DataWorkspace["connectionIds"] = null;
+  let connected: ConnectedSources | null = null;
   if (withSources) {
     const sql = postgres(url, { max: 1, onnotice: () => {} });
     try {
@@ -294,6 +343,42 @@ export async function seedDataWorkspace(
            now() + interval '10 years', 'auth_failed', 10),
           (${ids.long}, ${workspaceId}, ${ago(38)},
            now() + interval '10 years', 'ok', 0)`;
+      if (options.connected) {
+        const more = connectedNames(locale);
+        const extra = {
+          setup: await connection("google-search-console", more.setup, false),
+          outage: await connection("app-store-connect", more.outage, false),
+          wide: await connection("demo", more.wide, false),
+        };
+        connected = { ids: extra, names: more };
+        // Search performance has never synced (no last success).
+        await sql`
+          insert into connection_state
+            (connection_id, workspace_id, last_success_at, next_due_at,
+             auth_state, consecutive_failures)
+          values
+            (${extra.setup}, ${workspaceId}, null,
+             now() + interval '10 years', 'ok', 0),
+            (${extra.outage}, ${workspaceId}, ${ago(3 + MINUTES_APART * 30)},
+             now() + interval '10 years', 'outage', 4),
+            (${extra.wide}, ${workspaceId}, ${ago(3 + MINUTES_APART * 4)},
+             now() + interval '10 years', 'ok', 0)`;
+        // The Connected list shows when each syncs next: due within the
+        // next hours of the clock (no test runs that long, so the
+        // scheduler never takes them meanwhile).
+        const due = (minutes: number) =>
+          new Date(clock.getTime() + minutes * 60_000);
+        for (const [id, minutes] of [
+          [ids.healthy, 47],
+          [ids.long, 95],
+          [extra.setup, 180],
+          [extra.outage, 25],
+          [extra.wide, 130],
+        ] as const)
+          await sql`
+            update connection_state set next_due_at = ${due(minutes)}
+            where connection_id = ${id}`;
+      }
       if (withRuns)
         await sql`
           insert into sync_runs ${sql(
@@ -377,6 +462,7 @@ export async function seedDataWorkspace(
             long: NO_RUNS,
           },
         },
+    connected,
     referenceTableId,
     modelId,
   };

@@ -271,6 +271,8 @@ describe("tokens only, outside the legacy parts", () => {
       // Rebuilt on @netrics/ui: the workspace layout and the Overview.
       "apps/web/src/app/workspaces/[workspaceId]/layout.tsx",
       "apps/web/src/app/workspaces/[workspaceId]/page.tsx",
+      // Rebuilt in stage 2: the Connected list.
+      "apps/web/src/app/workspaces/[workspaceId]/sources/page.tsx",
       // A folder that did not exist when the list was made: covered.
       "apps/web/src/app/workspaces/[workspaceId]/reports/page.tsx",
       "apps/web/src/app/reports/page.tsx",
@@ -396,7 +398,7 @@ describe("tokens only, outside the legacy parts", () => {
   });
 
   it.each([
-    "apps/web/src/app/workspaces/[workspaceId]/sources/page.tsx",
+    "apps/web/src/app/workspaces/[workspaceId]/custom-apis/page.tsx",
     "apps/web/src/app/workspaces/[workspaceId]/connections/[connectionId]/page.tsx",
     "apps/web/src/app/workspaces/[workspaceId]/device-controls.tsx",
     "apps/web/src/components/studio/x.ts",

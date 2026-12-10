@@ -3,40 +3,37 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { can } from "@netrics/domain";
+import { Button } from "@netrics/ui/components/button";
+import { Page } from "@netrics/ui/components/page";
+import { PageHeader } from "@netrics/ui/components/page-header";
 
-import { DisconnectResult } from "../connections/disconnect-result";
-import { OAuthOutcomeBanner } from "../connections/oauth-outcome";
-import { HealthBadge } from "../health-badge";
-import { ViewerHint } from "../viewer-hint";
-import "@/app/styles/sources.css";
-import { ConnectedStrip } from "@/components/sources/connected-strip";
-import { ConnectorCatalogue } from "@/components/sources/connector-catalogue";
 import { HashRedirect } from "@/components/data-area/hash-redirect";
+import { QueryBanner } from "@/components/data-area/query-banner";
+import { QueryNotice } from "@/components/data-area/query-notice";
+import { DataRouteNoAccess } from "@/components/data-area/route-states";
 import {
   listConnections,
   listConnectors,
-  listCustomApiDefinitions,
   listProjects,
   listWorkspaces,
 } from "@/lib/api";
+import { workspacePath } from "@/lib/app-nav";
 import { connectorVersionLabel } from "@/lib/custom-api";
 import { getLocale, getT } from "@/lib/i18n/server";
-import { parseDisconnected, parseOAuthOutcome } from "@/lib/oauth-connection";
 import {
   activeProjectName,
   navigationQuery,
   projectScope,
 } from "@/lib/project-scope";
-import { relativeTime } from "@/lib/relative-time";
 import { requireSession } from "@/lib/session";
-import { APPLE_ADS_PROVIDER, parseKeyRemoved } from "@/lib/signed-key";
-import { connectorStandings } from "@/lib/sources";
-import { nextSyncLabel } from "@/lib/sync-schedule";
+
+import { queryResults } from "./query-results";
+import { ConnectedList, type SourceRow } from "./sources-table";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const t = await getT("workspace.pages");
+  const t = await getT("shell.items");
   return { title: `${t("sources")} · netrics` };
 }
 
@@ -46,8 +43,19 @@ interface SourcesPageProps {
 }
 
 /**
- * The workspace's sources (#302, design 3c #306): the connected strip, the
- * connector catalogue, and every connection's sync state in a table.
+ * The Connected list (spec "List page", plan Task 12): the sources of the
+ * active project (the shell's source health stays workspace-wide), as
+ * filter tiles, a search and a table, filter and search in the URL
+ * (`?filter=&q=`). Adding a source starts at connections/new, whose
+ * first step is the connector catalogue.
+ *
+ * Results that end here leave the URL once handled: a reconnect
+ * (`?oauth=reauthorized`), a disconnect (`?disconnected=&provider=`) and
+ * a deleted connection whose key others still use (`?keyRemoved=&
+ * keyShared=1`) are told once (QueryNotice). What asks the user to act
+ * at the provider stays as a dismissible banner with the provider's page
+ * (QueryBanner): a disconnect the provider did not confirm, a deleted
+ * connection's key to revoke, and an OAuth failure.
  */
 export default async function SourcesPage({
   params,
@@ -55,210 +63,111 @@ export default async function SourcesPage({
 }: SourcesPageProps) {
   const { workspaceId } = await params;
   const query = await searchParams;
-  const outcome = parseOAuthOutcome(query.oauth);
-  const disconnected = parseDisconnected(query);
-  const keyRemoved = parseKeyRemoved(query);
   const { forwarded } = await requireSession();
-  const locale = await getLocale();
-  const t = await getT("workspace");
-  const s = await getT("sources");
-  const dashboardsT = await getT("dashboardsPage");
+  const [locale, t, items, workspaceT, viewerHint, dashboardsT] =
+    await Promise.all([
+      getLocale(),
+      getT("sources.connectedList"),
+      getT("shell.items"),
+      getT("workspace"),
+      getT("workspace.viewerHint"),
+      getT("dashboardsPage"),
+    ]);
 
   const { workspaces } = await listWorkspaces(forwarded);
   const membership = workspaces.find((w) => w.id === workspaceId);
-  if (!membership) {
-    notFound();
-  }
+  if (!membership) notFound();
   const role = membership.role;
-  // The active project's connections (#573); the shell's source health
-  // stays workspace-wide.
-  const [{ connections }, { connectors }, { projects }, customApis] =
-    await Promise.all([
-      listConnections(
-        forwarded,
-        workspaceId,
-        navigationQuery(projectScope(membership.activeProjectId, [])),
-      ),
-      listConnectors(forwarded),
-      listProjects(forwarded, workspaceId),
-      // The Custom API card offers "Connect existing" when there are some.
-      listCustomApiDefinitions(forwarded, workspaceId).catch(() => ({
-        definitions: [],
-      })),
-    ]);
+  if (!can(role, "connections:view"))
+    return (
+      <DataRouteNoAccess backHref={workspacePath(workspaceId)} role={role} />
+    );
+
+  const [{ connections }, { connectors }, { projects }] = await Promise.all([
+    listConnections(
+      forwarded,
+      workspaceId,
+      navigationQuery(projectScope(membership.activeProjectId, [])),
+    ),
+    listConnectors(forwarded),
+    listProjects(forwarded, workspaceId),
+  ]);
   const projectName = activeProjectName(
     projectScope(membership.activeProjectId, projects),
     projects,
   );
   const canCreate = can(role, "connections:create");
-  // After deleting a connection with an uploaded key: where to revoke it.
-  const removedKey = keyRemoved
-    ? connectors
-        .flatMap((connector) => connector.authStrategies)
-        .find(
-          (strategy) =>
-            strategy.strategy === "signed-key" &&
-            strategy.provider === keyRemoved,
-        )
-    : undefined;
+  const rows: SourceRow[] = connections.map((connection) => ({
+    id: connection.id,
+    name: connection.name,
+    connectorId: connection.connectorId,
+    connectorName: connection.connectorName,
+    version: connectorVersionLabel(connection),
+    setupPending: connection.setupPending,
+    state: {
+      health: connection.state.health,
+      authState: connection.state.authState,
+      lastSuccessAt: connection.state.lastSuccessAt,
+      nextDueAt: connection.state.nextDueAt,
+      rateLimitedUntil: connection.state.rateLimitedUntil ?? null,
+    },
+  }));
+  // Each listed connector's logo once, not on every row.
+  const listed = new Set(rows.map((row) => row.connectorId));
+  const logos: Record<string, string> = {};
+  for (const connector of connectors)
+    if (connector.logo && listed.has(connector.id))
+      logos[connector.id] = connector.logo;
+
+  // What ended here (query-results.ts): told once, or a lasting banner.
+  const { notices, banners } = queryResults(
+    query,
+    connectors.flatMap((connector) => connector.authStrategies),
+    locale,
+  );
+
+  const addHref = `/workspaces/${workspaceId}/connections/new`;
+  const description = projectName
+    ? `${t("description")} · ${dashboardsT("activeProjectMeta", { project: projectName })}`
+    : t("description");
 
   return (
-    <div className="area-page sources-page">
+    <Page width="full">
       {/* The old Sync health anchor; the page lives at …/sync now. */}
       <HashRedirect map={{ "#sync": `/workspaces/${workspaceId}/sync` }} />
-      <header className="page-header">
-        <div>
-          <h1>{t("pages.sources")}</h1>
-          <p className="page-meta">
-            {projectName
-              ? `${s("subtitle")} · ${dashboardsT("activeProjectMeta", { project: projectName })}`
-              : s("subtitle")}
-          </p>
-        </div>
-        {canCreate ? (
-          <div className="page-actions">
-            <Link
-              href={`/workspaces/${workspaceId}/connections/new`}
-              className="button primary"
-            >
-              {t("addConnection")}
-            </Link>
-          </div>
-        ) : (
-          <ViewerHint role={role} workspaceId={workspaceId} />
-        )}
-      </header>
-      <OAuthOutcomeBanner outcome={outcome} />
-      <DisconnectResult revocation={disconnected} />
-      {removedKey ? (
-        <div className="notice page-alert" role="status">
-          {removedKey.provider === APPLE_ADS_PROVIDER ? (
-            <p>
-              {query.keyShared === "1"
-                ? t("keyRemovedShared")
-                : t("keyRemovedAppleAds")}{" "}
-              {removedKey.setup?.url && query.keyShared !== "1" ? (
-                <a href={removedKey.setup.url} target="_blank" rel="noreferrer">
-                  {removedKey.providerName} ↗
-                </a>
-              ) : null}
-            </p>
+      <QueryNotice notices={notices} />
+      <PageHeader
+        title={items("sources")}
+        description={description}
+        primaryAction={
+          canCreate ? (
+            <Button icon="plus" asChild>
+              <Link href={addHref}>{t("addSource")}</Link>
+            </Button>
           ) : (
-            <p>
-              {removedKey.providerName
-                ? t("keyRemoved", { name: removedKey.providerName })
-                : t("keyRemovedUnnamed")}{" "}
-              {removedKey.setup?.url ? (
-                <a href={removedKey.setup.url} target="_blank" rel="noreferrer">
-                  {removedKey.providerName
-                    ? t("revokeIn", { name: removedKey.providerName })
-                    : t("revokeAtProvider")}{" "}
-                  ↗
-                </a>
-              ) : null}
-            </p>
-          )}
-        </div>
-      ) : null}
-
-      <section className="sources-section" aria-labelledby="sources-connected">
-        <h2 id="sources-connected" className="sources-heading">
-          {s("connected")}
-          <span className="sources-count">
-            {t("sourceCount", { count: connections.length })}
-          </span>
-        </h2>
-        {connections.length === 0 ? (
-          <p className="muted">{t("noConnections")}</p>
-        ) : (
-          <ConnectedStrip
-            workspaceId={workspaceId}
-            connections={connections}
-            connectors={connectors}
-          />
-        )}
-      </section>
-
-      <section className="sources-section" aria-labelledby="sources-catalogue">
-        <h2 id="sources-catalogue" className="sources-heading">
-          {s("catalogue")}
-        </h2>
-        {canCreate ? (
-          <p className="page-meta sources-hint">{s("catalogueHint")}</p>
-        ) : null}
-        <ConnectorCatalogue
-          workspaceId={workspaceId}
-          connectors={connectors}
-          standings={connectorStandings(connections)}
-          mode={{ kind: "links", canCreate }}
-          customApiDefinitionCount={customApis.definitions.length}
-        />
-      </section>
-
-      {/* Every connection's sync state, until this page is rebuilt; the
-          old sources#sync anchor goes to the Sync health page. */}
-      <div id="sync" className="card sources-table">
-        <h2>{s("allConnections")}</h2>
-        {connections.length === 0 ? (
-          <p className="muted">{t("noConnections")}</p>
-        ) : (
-          <div className="table-scroll">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>{t("table.name")}</th>
-                  <th>{t("table.connector")}</th>
-                  <th>{t("table.health")}</th>
-                  <th>{t("table.lastSuccess")}</th>
-                  <th>{t("table.nextSync")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {connections.map((connection) => (
-                  <tr key={connection.id}>
-                    <td>
-                      <Link
-                        href={`/workspaces/${workspaceId}/connections/${connection.id}`}
-                      >
-                        {connection.name}
-                      </Link>
-                    </td>
-                    <td className="muted">
-                      {connection.connectorName}{" "}
-                      {connectorVersionLabel(connection)}
-                    </td>
-                    <td>
-                      {connection.setupPending ? (
-                        <Link
-                          className="health-badge pending"
-                          href={`/workspaces/${workspaceId}/connections/${connection.id}#finish-setup`}
-                        >
-                          {t("finishSetup")}
-                        </Link>
-                      ) : (
-                        <HealthBadge
-                          health={connection.state.health}
-                          rateLimitedUntil={connection.state.rateLimitedUntil}
-                          connectorName={connection.connectorName}
-                        />
-                      )}
-                    </td>
-                    <td className="muted">
-                      {relativeTime(connection.state.lastSuccessAt, locale)}
-                    </td>
-                    <td className="muted">
-                      {nextSyncLabel(connection.state, locale)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {canCreate ? null : (
-          <p className="muted">{t("cannotCreateConnections")}</p>
-        )}
-      </div>
-    </div>
+            <Button
+              icon="plus"
+              disabled
+              disabledReason={
+                role === "viewer"
+                  ? viewerHint("text")
+                  : workspaceT("cannotCreateConnections")
+              }
+            >
+              {t("addSource")}
+            </Button>
+          )
+        }
+      />
+      {banners.map((banner) => (
+        <QueryBanner key={banner.param} {...banner} />
+      ))}
+      <ConnectedList
+        workspaceId={workspaceId}
+        rows={rows}
+        logos={logos}
+        canCreate={canCreate}
+      />
+    </Page>
   );
 }

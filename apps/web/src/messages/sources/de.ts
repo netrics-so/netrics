@@ -5,30 +5,6 @@ import type { sourcesEn } from "./en";
 /** The Sources page and connector catalogue in German; glossary in ../de.ts. */
 export const sourcesDe: Catalog<typeof sourcesEn> = {
   sources: {
-    subtitle:
-      "Verbinde die Tools, über die du berichtest. netrics synchronisiert sie regelmäßig; du wählst, was jede Verbindung liest.",
-    connected: "Verbunden",
-    catalogue: "Katalog",
-    catalogueHint: "Wähle einen Connector, um eine Quelle hinzuzufügen.",
-    allConnections: "Alle Verbindungen",
-    strip: {
-      synced: "Synchronisiert {time}",
-      firstSync: "Wartet auf die erste Synchronisierung",
-      setupPending: "Einrichtung nicht abgeschlossen",
-      needsReconnect: "Zugriff abgelaufen",
-      authFailed: "Anmeldung abgelehnt",
-      keyRejected: "Schlüssel abgelehnt",
-      tokenRejected: "Token abgelehnt",
-      outage: "Störung beim Anbieter",
-      action: "{problem} · {action}",
-    },
-    actions: {
-      finishSetup: "Einrichtung abschließen",
-      reconnect: "Neu verbinden",
-      fixKey: "Schlüssel ersetzen",
-      fixToken: "Token ersetzen",
-      view: "Ansehen",
-    },
     categories: {
       all: "Alle",
       seo: "SEO",
@@ -73,6 +49,91 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
       description: "Mach deine eigene JSON-API zur Quelle, ganz ohne Code.",
       buildName: "Eigene API bauen",
       connectExistingName: "Vorhandene eigene API verbinden",
+    },
+    connectedList: {
+      description:
+        "Jede Quelle, die dieser Workspace synchronisiert, und wie es ihr geht.",
+      tilesLabel: "Nach Zustand filtern",
+      tiles: {
+        all: "Alle",
+        healthy: "In Ordnung",
+        attention: "Braucht Aufmerksamkeit",
+        setup: "Wird eingerichtet",
+      },
+      tileDescriptions: {
+        all: "Verbundene Quellen",
+        healthy: "Synchronisiert nach Plan",
+        attention: "Jemand muss handeln",
+        setup: "Noch nicht synchronisiert",
+      },
+      toolbarLabel: "Quellen filtern",
+      searchLabel: "Quellen durchsuchen",
+      searchPlaceholder: "Name oder Connector",
+      clearSearch: "Suche leeren",
+      count: "{count, plural, one {# Quelle} other {# Quellen}}",
+      countOf: "{shown} von {total}",
+      loading: "Quellen werden geladen",
+      tableLabel: "Verbundene Quellen",
+      columns: {
+        name: "Name",
+        connector: "Connector",
+        status: "Status",
+        lastSuccess: "Zuletzt erfolgreich",
+        nextSync: "Nächste Synchronisierung",
+      },
+      menuLabel: "Aktionen für {name}",
+      menu: {
+        open: "Öffnen",
+        sync: "Synchronisierung",
+        settings: "Einstellungen",
+      },
+      addSource: "Quelle hinzufügen",
+      emptyTitle: "Noch keine Quellen",
+      emptyDescription:
+        "Füge eine Quelle hinzu, und netrics synchronisiert ihre Daten regelmäßig.",
+      filteredTitle: "Keine Quelle passt",
+      filteredDescription:
+        "Keine Quelle passt zu diesem Filter und dieser Suche.",
+      clearFilters: "Filter zurücksetzen",
+      pagesLabel: "Seiten der Quellen",
+      range: "{from}–{to} von {total}",
+      previous: "Zurück",
+      next: "Weiter",
+      page: "Seite {page}",
+      nextSyncPaused: "Pausiert",
+      notices: {
+        reauthorized: "{name} neu verbunden",
+        reauthorizedDetail:
+          "Die Synchronisierung läuft sofort weiter; die bisher gesammelten Daten bleiben.",
+        disconnected: "Verbindung zu {name} getrennt",
+        disconnectedRevoked:
+          "netrics hat keinen Zugriff mehr auf dein {name}-Konto.",
+        disconnectedKept:
+          "Der Zugriff bleibt in deinem {name}-Konto eingetragen, solange andere netrics-Verbindungen ihn nutzen.",
+        keyRemoved: "Verbindung gelöscht",
+        keyRemovedShared:
+          "Andere Verbindungen nutzen ihren Schlüssel noch: Lass ihn in {name}, bis die letzte davon gelöscht ist.",
+        keyRemovedSharedUnnamed:
+          "Andere Verbindungen nutzen ihren Schlüssel noch: Lass ihn beim Anbieter, bis die letzte davon gelöscht ist.",
+      },
+      banners: {
+        dismiss: "Schließen",
+        oauthFailed: "Nicht mit {name} verbunden",
+        disconnectUnconfirmed: "Getrennt, von {name} nicht bestätigt",
+        disconnectUnconfirmedDetail:
+          "Damit netrics sicher keinen Zugriff mehr hat, entferne es aus den Apps mit Zugriff auf dein {name}-Konto.",
+        openPermissions: "{name}-Kontoberechtigungen öffnen",
+        keyRemoved: "Verbindung gelöscht",
+        keyRemovedNamed:
+          "Die Kopie ihres {name}-Schlüssels bei netrics ist gelöscht, der Schlüssel selbst bleibt gültig, bis du ihn widerrufst.",
+        keyRemovedUnnamed:
+          "Die Kopie ihres Anbieter-Schlüssels bei netrics ist gelöscht, der Schlüssel selbst bleibt gültig, bis du ihn widerrufst.",
+        keyRemovedAppleAds:
+          "Die Kopie ihres privaten Schlüssels bei netrics ist gelöscht. Entfern jetzt den öffentlichen Schlüssel unter Account Settings → API in Apple Ads, es sei denn, eine andere Verbindung nutzt denselben Schlüssel.",
+        revokeAtProvider: "Beim Anbieter widerrufen",
+        revokeIn: "In {name} widerrufen",
+        openAppleAds: "Apple Ads öffnen",
+      },
     },
     syncHealth: {
       description:

@@ -7,9 +7,9 @@ import type {
 import { sourcesNeedingAttention } from "./app-nav";
 
 /**
- * The Sources page and connector catalogue (ADR 0018, design 3c, #306):
- * which connections need someone to act and what they should do, the
- * catalogue's categories and call to action, and the connector icon tile.
+ * The connector catalogue (ADR 0018, design 3c, #306): which connections
+ * need someone to act, the catalogue's categories and call to action, and
+ * the connector icon tile.
  */
 
 /** Categories in the order the filter lists them. */
@@ -35,66 +35,6 @@ type AttentionInput = Pick<Connection, "setupPending" | "state">;
 /** Whether a connection needs attention, by the shell's definition. */
 export function needsAttention(connection: AttentionInput): boolean {
   return sourcesNeedingAttention([connection]) > 0;
-}
-
-/** What is wrong with a connection that needs attention. */
-export type SourceProblem =
-  | "setupPending"
-  | "needsReconnect"
-  | "authFailed"
-  | "keyRejected"
-  | "tokenRejected"
-  | "outage";
-
-/** The short action that fixes it. */
-export type SourceAction =
-  "finishSetup" | "reconnect" | "fixKey" | "fixToken" | "view";
-
-export interface SourceAttention {
-  problem: SourceProblem;
-  action: SourceAction;
-  /** Where the action happens, relative to the connection's page. */
-  anchor: string;
-}
-
-/**
- * Why a connection needs attention and the short action that fixes it, or
- * null when it does not. Failed credentials say "key" or "token" by the
- * connector's auth strategy; an OAuth connection reconnects instead.
- */
-export function sourceAttention(
-  connection: AttentionInput & Pick<Connection, "oauth">,
-  connector?: Pick<ConnectorCatalogEntry, "authStrategies">,
-): SourceAttention | null {
-  if (!needsAttention(connection)) {
-    return null;
-  }
-  if (connection.setupPending) {
-    return {
-      problem: "setupPending",
-      action: "finishSetup",
-      anchor: "#finish-setup",
-    };
-  }
-  switch (connection.state.health) {
-    case "needs_reauthorization":
-      return { problem: "needsReconnect", action: "reconnect", anchor: "" };
-    case "auth_failed": {
-      if (connection.oauth !== null) {
-        return { problem: "authFailed", action: "reconnect", anchor: "" };
-      }
-      const strategies = connector?.authStrategies ?? [];
-      if (strategies.some((strategy) => strategy.strategy === "signed-key")) {
-        return { problem: "keyRejected", action: "fixKey", anchor: "" };
-      }
-      if (strategies.some((strategy) => strategy.strategy === "token")) {
-        return { problem: "tokenRejected", action: "fixToken", anchor: "" };
-      }
-      return { problem: "authFailed", action: "view", anchor: "" };
-    }
-    default:
-      return { problem: "outage", action: "view", anchor: "" };
-  }
 }
 
 /** How a connector stands in this workspace, for its catalogue card. */

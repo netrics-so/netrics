@@ -3,6 +3,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { THEME_COOKIE } from "../../apps/web/src/lib/preference-cookies.ts";
 import { ORIGIN } from "../support/origin.ts";
 import {
+  CONNECTED_COUNTS,
   seedDataWorkspace,
   type DataSeedOptions,
   type DataWorkspace,
@@ -138,5 +139,45 @@ forEachPageVariant((v) => {
     ).toBeAttached();
     await expect(table.locator("time").first()).toHaveText(/ago$/);
     await checkDataPage(page, "sync-health-paged", v);
+  });
+});
+
+// The Connected list: seven sources, at least two per tile (healthy,
+// needs attention, setting up), one with a 60-character name, no runs.
+forEachPageVariant((v) => {
+  test(`connected ${v.id}`, async ({ page, context }) => {
+    await openDataPage(page, context, v, () => "/sources", {
+      runs: false,
+      connected: true,
+    });
+    const table = page.locator(`${CONTENT} table`);
+    await expect(table.locator('[data-slot="data-table-row"]')).toHaveCount(
+      CONNECTED_COUNTS.all,
+    );
+    // Hydrated: the relative words ("yesterday") stand in for the
+    // absolute time in UTC the server writes.
+    await expect(table.locator("time").first()).not.toHaveText(/UTC$/);
+    await checkDataPage(page, "connected", v);
+  });
+});
+
+// The Connected list after deleting an Apple Ads connection: the lasting
+// banner with the longest text and the link to Apple Ads above the list.
+forEachPageVariant((v) => {
+  test(`connected-banner ${v.id}`, async ({ page, context }) => {
+    await openDataPage(
+      page,
+      context,
+      v,
+      () => "/sources?keyRemoved=apple-ads",
+      {
+        runs: false,
+        connected: true,
+      },
+    );
+    await expect(page.locator(`${CONTENT} [data-slot="banner"]`)).toBeVisible();
+    const table = page.locator(`${CONTENT} table`);
+    await expect(table.locator("time").first()).not.toHaveText(/UTC$/);
+    await checkDataPage(page, "connected-banner", v);
   });
 });

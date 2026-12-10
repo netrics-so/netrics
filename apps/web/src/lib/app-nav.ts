@@ -305,7 +305,7 @@ const ATTENTION: ReadonlySet<ConnectionHealth> = new Set([
   "outage",
 ]);
 
-interface AttentionInput {
+export interface AttentionInput {
   setupPending?: boolean;
   state: { health: ConnectionHealth };
 }
