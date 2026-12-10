@@ -5,30 +5,6 @@ import type { sourcesEn } from "./en";
 /** The Sources page and connector catalogue in German; glossary in ../de.ts. */
 export const sourcesDe: Catalog<typeof sourcesEn> = {
   sources: {
-    subtitle:
-      "Verbinde die Tools, über die du berichtest. netrics synchronisiert sie regelmäßig; du wählst, was jede Verbindung liest.",
-    connected: "Verbunden",
-    catalogue: "Katalog",
-    catalogueHint: "Wähle einen Connector, um eine Quelle hinzuzufügen.",
-    allConnections: "Alle Verbindungen",
-    strip: {
-      synced: "Synchronisiert {time}",
-      firstSync: "Wartet auf die erste Synchronisierung",
-      setupPending: "Einrichtung nicht abgeschlossen",
-      needsReconnect: "Zugriff abgelaufen",
-      authFailed: "Anmeldung abgelehnt",
-      keyRejected: "Schlüssel abgelehnt",
-      tokenRejected: "Token abgelehnt",
-      outage: "Störung beim Anbieter",
-      action: "{problem} · {action}",
-    },
-    actions: {
-      finishSetup: "Einrichtung abschließen",
-      reconnect: "Neu verbinden",
-      fixKey: "Schlüssel ersetzen",
-      fixToken: "Token ersetzen",
-      view: "Ansehen",
-    },
     categories: {
       all: "Alle",
       seo: "SEO",
@@ -73,6 +49,59 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
       description: "Mach deine eigene JSON-API zur Quelle, ganz ohne Code.",
       buildName: "Eigene API bauen",
       connectExistingName: "Vorhandene eigene API verbinden",
+    },
+    connectedList: {
+      description:
+        "Jede Quelle, die dieser Workspace synchronisiert, und wie es ihr geht.",
+      tilesLabel: "Nach Zustand filtern",
+      tiles: {
+        all: "Alle",
+        healthy: "In Ordnung",
+        attention: "Braucht Aufmerksamkeit",
+        setup: "Wird eingerichtet",
+      },
+      tileDescriptions: {
+        all: "Verbundene Quellen",
+        healthy: "Synchronisiert nach Plan",
+        attention: "Jemand muss handeln",
+        setup: "Noch nicht synchronisiert",
+      },
+      toolbarLabel: "Quellen filtern",
+      searchLabel: "Quellen durchsuchen",
+      searchPlaceholder: "Name oder Connector",
+      clearSearch: "Suche leeren",
+      count: "{count, plural, one {# Quelle} other {# Quellen}}",
+      countOf: "{shown} von {total}",
+      loading: "Quellen werden geladen",
+      tableLabel: "Verbundene Quellen",
+      columns: {
+        name: "Name",
+        connector: "Connector",
+        status: "Status",
+        lastSuccess: "Zuletzt erfolgreich",
+        nextSync: "Nächste Synchronisierung",
+      },
+      menuLabel: "Aktionen für {name}",
+      menu: {
+        open: "Öffnen",
+        sync: "Synchronisierung",
+        settings: "Einstellungen",
+      },
+      addSource: "Quelle hinzufügen",
+      emptyTitle: "Noch keine Quellen",
+      emptyDescription:
+        "Füge eine Quelle hinzu, und netrics synchronisiert ihre Daten regelmäßig.",
+      filteredTitle: "Keine Quelle passt",
+      filteredDescription:
+        "Keine Quelle passt zu diesem Filter und dieser Suche.",
+      clearFilters: "Filter zurücksetzen",
+      notices: {
+        reauthorized: "{name} neu verbunden",
+        disconnected: "Verbindung zu {name} getrennt",
+        disconnectUnconfirmed: "Getrennt, von {name} nicht bestätigt",
+        keyRemoved: "Verbindung gelöscht",
+        oauthFailed: "Nicht mit {name} verbunden",
+      },
     },
     syncHealth: {
       description:

@@ -10,7 +10,9 @@ import { ownerUrl } from "./support/store-template.ts";
 
 // A connector whose only connection is broken (#966): its catalogue card
 // offers both "Fix", which opens that connection, and "Add another", which
-// opens the wizard for the same connector. In English and German.
+// picks the same connector in the wizard. In English and German. The
+// catalogue is step 1 of Add source (connections/new); the Connected list
+// no longer shows it (plan Task 12).
 
 /** A Railway connection whose token the provider rejected. */
 async function seedBrokenConnection(workspaceId: string): Promise<string> {
@@ -47,24 +49,20 @@ test("a broken connection's card offers Fix and Add another", async ({
   const connectionId = await seedBrokenConnection(workspaceId);
   const name = railwayManifest.name;
 
-  await page.goto(`/workspaces/${workspaceId}/sources`);
-  const card = page.locator("article.catalogue-card", {
+  await page.goto(`/workspaces/${workspaceId}/connections/new`);
+  const card = page.getByRole("article").filter({
     has: page.getByRole("heading", { name, exact: true }),
   });
   const fix = card.getByRole("link", { name: interpolate(t.fixName, name) });
-  const addAnother = card.getByRole("link", {
+  const addAnother = card.getByRole("button", {
     name: interpolate(t.addAnotherName, name),
   });
   await expect(fix).toHaveText(t.cta.fix);
   await expect(addAnother).toHaveText(t.cta.addAnother);
 
-  // Add another: the wizard, for Railway, asking for a new token.
+  // Add another: the wizard picks Railway and asks for a new token.
   await addAnother.click();
-  await expect(page).toHaveURL(
-    new RegExp(
-      `/workspaces/${workspaceId}/connections/new\\?connector=railway$`,
-    ),
-  );
+  await expect(addAnother).toHaveAttribute("aria-pressed", "true");
   const strategy = railwayManifest.authStrategies[0]!;
   const steps =
     railwayManifest.translations?.[locale]?.setupSteps ??
@@ -74,7 +72,7 @@ test("a broken connection's card offers Fix and Add another", async ({
   await expect(page.locator("#connection-token")).toHaveValue("");
 
   // Fix: still the broken connection itself.
-  await page.goto(`/workspaces/${workspaceId}/sources`);
+  await page.goto(`/workspaces/${workspaceId}/connections/new`);
   await fix.click();
   await expect(page).toHaveURL(
     new RegExp(`/workspaces/${workspaceId}/connections/${connectionId}`),

@@ -56,7 +56,10 @@ test("a rate-limited connection says when syncing continues, not an outage", asy
       : /limit reached, continuing (?:on .+? )?at \d{1,2}:\d{2}/;
 
   await page.goto(`/workspaces/${workspaceId}/sources`);
-  const row = page.getByRole("row", { name: /Limited site/ });
+  const row = page
+    .getByRole("table")
+    .getByRole("row")
+    .filter({ has: page.getByRole("link", { name: /Limited site/ }) });
   await expect(row.getByText(limitReached)).toBeVisible();
   await expect(row.getByText(t.health.states.outage)).toHaveCount(0);
 

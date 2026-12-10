@@ -1,34 +1,10 @@
 /**
- * The Sources page and the connector catalogue (ADR 0018, design 3c, #306):
- * the connected strip, catalogue cards, category filter and the custom
- * API placeholder.
+ * The Data area's source pages: the connector catalogue (ADR 0018, design
+ * 3c, #306: cards, category filter, the custom API card), the Connected
+ * list and Sync health.
  */
 export const sourcesEn = {
   sources: {
-    subtitle:
-      "Connect the tools you report on. netrics syncs them on a schedule; you choose what each connection reads.",
-    connected: "Connected",
-    catalogue: "Catalogue",
-    catalogueHint: "Pick a connector to add a source.",
-    allConnections: "All connections",
-    strip: {
-      synced: "Synced {time}",
-      firstSync: "Waiting for the first sync",
-      setupPending: "Setup unfinished",
-      needsReconnect: "Access expired",
-      authFailed: "Sign-in rejected",
-      keyRejected: "Key rejected",
-      tokenRejected: "Token rejected",
-      outage: "Provider outage",
-      action: "{problem} · {action}",
-    },
-    actions: {
-      finishSetup: "Finish setup",
-      reconnect: "Reconnect",
-      fixKey: "Fix key",
-      fixToken: "Fix token",
-      view: "View",
-    },
     categories: {
       all: "All",
       seo: "SEO",
@@ -74,6 +50,61 @@ export const sourcesEn = {
         "Turn your own JSON API into a source, without writing code.",
       buildName: "Build a custom API",
       connectExistingName: "Connect an existing custom API",
+    },
+    /**
+     * The Connected list (spec "List page", plan Task 12): every source of
+     * the workspace (or its active project), filtered by state and search.
+     */
+    connectedList: {
+      description: "Every source this workspace syncs, and how it is doing.",
+      tilesLabel: "Filter by state",
+      tiles: {
+        all: "All",
+        healthy: "Healthy",
+        attention: "Needs attention",
+        setup: "Setting up",
+      },
+      tileDescriptions: {
+        all: "Connected sources",
+        healthy: "Syncing on schedule",
+        attention: "Someone needs to act",
+        setup: "Not synced yet",
+      },
+      toolbarLabel: "Filter sources",
+      searchLabel: "Search sources",
+      searchPlaceholder: "Name or connector",
+      clearSearch: "Clear search",
+      count: "{count, plural, one {# source} other {# sources}}",
+      countOf: "{shown} of {total}",
+      loading: "Loading sources",
+      tableLabel: "Connected sources",
+      columns: {
+        name: "Name",
+        connector: "Connector",
+        status: "Status",
+        lastSuccess: "Last success",
+        nextSync: "Next sync",
+      },
+      menuLabel: "Actions for {name}",
+      menu: {
+        open: "Open",
+        sync: "Sync settings",
+        settings: "Settings",
+      },
+      addSource: "Add source",
+      emptyTitle: "No sources yet",
+      emptyDescription:
+        "Add a source, and netrics syncs its data on a schedule.",
+      filteredTitle: "No sources match",
+      filteredDescription: "No source matches this filter and search.",
+      clearFilters: "Clear filters",
+      notices: {
+        reauthorized: "{name} reconnected",
+        disconnected: "Disconnected from {name}",
+        disconnectUnconfirmed: "Disconnected, not confirmed by {name}",
+        keyRemoved: "Connection deleted",
+        oauthFailed: "Not connected to {name}",
+      },
     },
     /**
      * The Sync health page (spec "Sync health"): every sync run of the

@@ -39,8 +39,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       "Verbindung gelöscht, zusammen mit der Kopie ihres privaten Schlüssels bei netrics. Entfern jetzt den öffentlichen Schlüssel unter Account Settings → API in Apple Ads, es sei denn, eine andere Verbindung nutzt denselben Schlüssel.",
     keyRemovedShared:
       "Verbindung gelöscht. Andere Verbindungen nutzen ihren Schlüssel noch, also lass den öffentlichen Schlüssel in Apple Ads, bis die letzte davon gelöscht ist.",
-    revokeIn: "In {name} widerrufen",
-    revokeAtProvider: "Beim Anbieter widerrufen",
     yourRole: "Deine Rolle:",
     workspaces: "Workspaces",
     current: "{name} (aktuell, {role})",
@@ -57,14 +55,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
     lastError: "Letzter Fehler: {error}",
     screenSize: "{width} × {height}",
     connections: "Verbindungen",
-    noConnections: "Noch keine Verbindungen.",
-    table: {
-      name: "Name",
-      connector: "Connector",
-      health: "Zustand",
-      lastSuccess: "Zuletzt erfolgreich",
-      nextSync: "Nächste Synchronisierung",
-    },
     finishSetup: "Einrichtung abschließen",
     routeStates: {
       errorTitle: "Diese Seite konnte nicht geladen werden",
@@ -91,7 +81,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
     pages: {
       dashboards: "Dashboards",
       screens: "Bildschirme",
-      sources: "Quellen",
       team: "Team",
     },
     dashboardCount:

@@ -32,8 +32,6 @@ export const workspaceEn = {
       "Connection deleted, together with netrics’ copy of its private key. Now remove the public key under Account Settings → API in Apple Ads, unless another connection uses the same key.",
     keyRemovedShared:
       "Connection deleted. Other connections still use its key, so keep the public key in Apple Ads until the last of them is deleted.",
-    revokeIn: "Revoke it in {name}",
-    revokeAtProvider: "Revoke it at the provider",
     yourRole: "Your role:",
     workspaces: "Workspaces",
     current: "{name} (current, {role})",
@@ -50,14 +48,6 @@ export const workspaceEn = {
     lastError: "Last error: {error}",
     screenSize: "{width} × {height}",
     connections: "Connections",
-    noConnections: "No connections yet.",
-    table: {
-      name: "Name",
-      connector: "Connector",
-      health: "Health",
-      lastSuccess: "Last success",
-      nextSync: "Next sync",
-    },
     finishSetup: "Finish setup",
     addConnection: "Add connection",
     /**
@@ -88,7 +78,6 @@ export const workspaceEn = {
     pages: {
       dashboards: "Dashboards",
       screens: "Screens",
-      sources: "Sources",
       team: "Team",
     },
     dashboardCount:

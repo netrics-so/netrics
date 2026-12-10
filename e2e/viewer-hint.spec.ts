@@ -7,10 +7,11 @@ import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
 import { becomeViewer } from "./support/viewer.ts";
 
-// A viewer learns why actions are missing (#636): on the home, Sources and
+// A viewer learns why actions are missing (#636): on the home and
 // Dashboards pages and on a dashboard's own page, a short note names the
 // role and who can change it, with a link to the Team page. Owners see no
-// such note.
+// such note. The Connected list says it on its disabled Add source
+// instead (connected-list-journey.spec.ts).
 
 function hint(locale: Locale) {
   return (locale === "de" ? workspaceDe : workspaceEn).workspace.viewerHint;
@@ -36,12 +37,7 @@ test("viewers see why actions are missing", async ({ page }, testInfo) => {
     .dashboard.id;
 
   await becomeViewer(workspaceId);
-  for (const area of [
-    "",
-    "/sources",
-    "/dashboards",
-    `/dashboards/${dashboardId}`,
-  ]) {
+  for (const area of ["", "/dashboards", `/dashboards/${dashboardId}`]) {
     await page.goto(`/workspaces/${workspaceId}${area}`);
     await expect(note).toBeVisible();
   }

@@ -257,7 +257,6 @@ export const LEGACY_WEB = [
     "goals/**",
     "screens/**",
     "settings/**",
-    "sources/**",
     "team/**",
     "create-dashboard-form.tsx",
     "create-project-form.tsx",
@@ -276,7 +275,7 @@ export const LEGACY_WEB = [
   "apps/web/src/components/project-select.tsx",
   "apps/web/src/components/store-update-summary.tsx",
   "apps/web/src/components/sync-interval-select.tsx",
-  // The sources page's provider badges (old --chip/--text-2 tokens).
+  // The connector catalogue's provider badges (old --chip/--text-2 tokens).
   "apps/web/src/lib/sources.ts",
 ];
 
