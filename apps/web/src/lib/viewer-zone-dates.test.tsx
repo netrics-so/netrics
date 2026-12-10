@@ -13,7 +13,7 @@ import type { DashboardDataFilter } from "@netrics/domain";
 
 import { RenderedAt } from "@/app/(site)/status/rendered-at";
 import { ConnectionFreshness } from "@/app/workspaces/[workspaceId]/connections/[connectionId]/connection-freshness";
-import { RetentionSettings } from "@/app/workspaces/[workspaceId]/connections/[connectionId]/retention-settings";
+import { RetentionNote } from "@/app/workspaces/[workspaceId]/connections/[connectionId]/retention-settings";
 import { SignedKeyFields } from "@/app/workspaces/[workspaceId]/connections/signed-key-fields";
 import {
   ScreensView,
@@ -194,12 +194,7 @@ describe("connection retention: the day it was chosen", () => {
   };
   it("is the viewer's day", () => {
     const [auckland, losAngeles] = both(() => (
-      <RetentionSettings
-        workspaceId="w"
-        connectionId="c"
-        retention={retention}
-        canUpdate
-      />
+      <RetentionNote retention={retention} />
     ));
     expect(auckland).toContain("Chosen on Nov 17, 2026.");
     expect(losAngeles).toContain("Chosen on Nov 16, 2026.");

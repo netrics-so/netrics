@@ -13,7 +13,10 @@ import type { NativeAttributes } from "#lib/native";
  * click anywhere on it toggles, and it is at least 44 px tall (touch
  * target). The switch is named by the label text and described by the
  * description (aria-labelledby / aria-describedby, not only the enclosing
- * label, so every browser and reader gets both).
+ * label, so every browser and reader gets both). A caller's `aria-label`
+ * names it instead (keep the visible label inside it: "Sync" shown, "Sync
+ * Orders" as the name of one switch among many); a caller's
+ * `aria-labelledby` is read after the label.
  *
  * Off: the track in --ink-faint (3:1 against the row) with a surface
  * thumb; on: the accent with an on-accent thumb. The thumb slides with
@@ -62,6 +65,8 @@ export function Switch({
   id,
   className,
   "aria-describedby": ownDescribedBy,
+  "aria-labelledby": ownLabelledBy,
+  "aria-label": ownLabel,
   ...rest
 }: SwitchProps) {
   const base = useId();
@@ -102,7 +107,13 @@ export function Switch({
         onCheckedChange={(next) => onCheckedChange?.(next)}
         disabled={disabled}
         readOnly={readOnly}
-        aria-labelledby={labelId}
+        {...(ownLabel
+          ? { "aria-label": ownLabel }
+          : {
+              "aria-labelledby": [labelId, ownLabelledBy]
+                .filter(Boolean)
+                .join(" "),
+            })}
         aria-describedby={
           [ownDescribedBy, descriptionId].filter(Boolean).join(" ") || undefined
         }

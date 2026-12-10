@@ -3,6 +3,8 @@ import postgres from "postgres";
 
 import { dataDe } from "../apps/web/src/messages/data/de.ts";
 import { dataEn } from "../apps/web/src/messages/data/en.ts";
+import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
+import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { FIXTURE_SECRETS } from "../packages/connectors/src/custom-api/testing/fixture-server.ts";
@@ -28,6 +30,9 @@ import { ownerUrl } from "./support/store-template.ts";
 const datasetsText = (locale: Locale) =>
   ((locale === "de" ? workspaceDe : workspaceEn) as typeof workspaceEn)
     .connections.datasets;
+const tabText = (locale: Locale) =>
+  (locale === "de" ? sourcesDe : sourcesEn).sources.connectionPage
+    .datasets as typeof sourcesEn.sources.connectionPage.datasets;
 const dashboardText = (locale: Locale) =>
   ((locale === "de" ? dataDe : dataEn) as typeof dataEn).data.dashboard;
 
@@ -104,6 +109,30 @@ function shopDocument() {
     ],
   };
 }
+
+/**
+ * The Datasets tab's streams (plan Task 14): the table, a stream's row,
+ * its switch (named "Synced", in its row) and its row menu.
+ */
+function streams(page: Page, locale: Locale) {
+  const p = tabText(locale);
+  const table = page.getByRole("table", { name: p.tableLabelStreams });
+  const row = (name: string) =>
+    table.getByRole("row").filter({ hasText: name });
+  return {
+    table,
+    row,
+    toggle: (name: string) => row(name).getByRole("switch"),
+    menu: (name: string) =>
+      row(name).getByRole("button", {
+        name: formatMessage(locale, p.menuLabel, { name }),
+      }),
+  };
+}
+
+/** What the shell's notice told last (its live regions). */
+const told = (page: Page) => page.getByTestId("notice-announcer-polite");
+const refused = (page: Page) => page.getByTestId("notice-announcer-assertive");
 
 async function send(page: Page, method: string, path: string, data: unknown) {
   const response = await page.request.fetch(path, {
@@ -209,20 +238,21 @@ test("a member turns a stream off and on, and widgets on it say it is not synced
   await expect(rows.getByText(tiles.notSynced)).toHaveCount(0);
 
   // ── Turn the stream off: the confirmation names the dashboard ─────────
-  // The dataset switches are on the Datasets tab (plan Task 13).
+  // The dataset switches are on the Datasets tab (plan Task 14: a table).
+  const p = tabText(locale);
   const connectionUrl = `/workspaces/${workspaceId}/connections/${connectionId}?tab=datasets`;
   // A second tab opened before, with both streams on (#1023).
   const other = await page.context().newPage();
   await other.goto(connectionUrl);
-  await expect(
-    other.locator("#datasets").getByRole("switch", { name: "Items" }),
-  ).toBeChecked();
+  await expect(streams(other, locale).toggle("Items")).toBeChecked();
   await page.goto(connectionUrl);
-  const card = page.locator("#datasets");
+  const s = streams(page, locale);
   await expect(
-    card.getByRole("heading", { name: t.titleStreams }),
+    page
+      .getByRole("region", { name: p.titleStreams })
+      .getByRole("heading", { name: p.titleStreams }),
   ).toBeVisible();
-  const items = card.getByRole("switch", { name: "Items" });
+  const items = s.toggle("Items");
   await expect(items).toBeChecked();
   await items.click();
   const dialog = page.getByRole("dialog", {
@@ -236,32 +266,31 @@ test("a member turns a stream off and on, and widgets on it say it is not synced
   await items.click();
   await expect(dialog.getByText("Stream board")).toBeVisible();
   await dialog.getByRole("button", { name: t.confirm }).click();
-  await expect(card.getByRole("status")).toHaveText(
+  await expect(told(page)).toHaveText(
     formatMessage(locale, t.turnedOff, { name: "Items" }),
   );
   await expect(items).not.toBeChecked();
-  await expect(card.getByTestId("dataset-items")).toContainText(t.offWithData);
-  // The last stream on cannot be turned off.
-  await expect(
-    card.getByRole("switch", { name: "Daily stats" }),
-  ).toBeDisabled();
+  await expect(s.row("Items")).toContainText(t.offWithData);
+  // The last stream on cannot be turned off: read-only, and says why.
+  await expect(s.toggle("Daily stats")).toHaveAttribute(
+    "aria-readonly",
+    "true",
+  );
+  await expect(s.row("Daily stats")).toContainText(t.lastStream);
 
   // ── The other tab still shows Items on: its change starts from the
   // server's choice, so it never turns Items back on (#1023) ────────────
-  const otherCard = other.locator("#datasets");
-  await otherCard.getByRole("switch", { name: "Daily stats" }).click();
+  const o = streams(other, locale);
+  await o.toggle("Daily stats").click();
   const otherDialog = other.getByRole("dialog", {
     name: formatMessage(locale, t.confirmTitle, { name: "Daily stats" }),
   });
   await otherDialog.getByRole("button", { name: t.confirm }).click();
-  // Both off would sync nothing: refused, and the tab now shows the choice.
-  await expect(otherCard.getByRole("alert")).toBeVisible();
-  await expect(
-    otherCard.getByRole("switch", { name: "Items" }),
-  ).not.toBeChecked();
-  await expect(
-    otherCard.getByRole("switch", { name: "Daily stats" }),
-  ).toBeChecked();
+  // Both off would sync nothing: refused, said, and the tab now shows the
+  // choice.
+  await expect(refused(other)).not.toBeEmpty();
+  await expect(o.toggle("Items")).not.toBeChecked();
+  await expect(o.toggle("Daily stats")).toBeChecked();
   const choice = (await (
     await page.request.get(`${ws}/connections/${connectionId}/datasets`)
   ).json()) as { datasets: { key: string; enabled: boolean }[] };
@@ -288,36 +317,42 @@ test("a member turns a stream off and on, and widgets on it say it is not synced
   await expect(rows.getByText(tiles.notSynced)).toBeVisible();
 
   // ── Remove its stored data: the confirmation names the dashboard ──────
+  // In the row menu, as a destructive question.
   await page.goto(connectionUrl);
-  const itemsRow = card.getByTestId("dataset-items");
-  await itemsRow.getByRole("button", { name: t.removeData }).click();
-  const removeDialog = page.getByRole("dialog", {
+  const removeItem = page.getByRole("menuitem", { name: p.removeData });
+  await s.menu("Items").click();
+  await removeItem.click();
+  const removeDialog = page.getByRole("alertdialog", {
     name: formatMessage(locale, t.removeTitle, { name: "Items" }),
   });
   await expect(removeDialog.getByText("Stream board")).toBeVisible();
   await removeDialog.getByRole("button", { name: t.cancel }).click();
   await expect(removeDialog).toHaveCount(0);
   expect(await generations(connectionId, "items")).toBe(itemsBefore);
-  await itemsRow.getByRole("button", { name: t.removeData }).click();
+  await s.menu("Items").click();
+  await removeItem.click();
   await expect(removeDialog.getByText("Stream board")).toBeVisible();
   await removeDialog.getByRole("button", { name: t.removeConfirm }).click();
-  await expect(card.getByRole("status")).toHaveText(
+  await expect(told(page)).toHaveText(
     formatMessage(locale, t.removed, { name: "Items" }),
   );
-  await expect(itemsRow).toContainText(t.off);
-  await expect(itemsRow).not.toContainText(t.offWithData);
+  await expect(s.row("Items")).toContainText(t.off);
+  await expect(s.row("Items")).not.toContainText(t.offWithData);
+  await s.menu("Items").click();
   await expect(
-    itemsRow.getByRole("button", { name: t.removeData }),
-  ).toHaveCount(0);
+    page.getByRole("menuitem", { name: p.changeRetention }),
+  ).toBeVisible();
+  await expect(removeItem).toHaveCount(0);
+  await page.keyboard.press("Escape");
   expect(await generations(connectionId, "items")).toBe(0);
 
   // ── On again: a new stream, read by the next sync; the note goes ─────
   await page.goto(connectionUrl);
-  await card.getByRole("switch", { name: "Items" }).click();
-  await expect(card.getByRole("status")).toHaveText(
+  await s.toggle("Items").click();
+  await expect(told(page)).toHaveText(
     formatMessage(locale, t.turnedOn, { name: "Items" }),
   );
-  await expect(card.getByRole("switch", { name: "Items" })).toBeChecked();
+  await expect(s.toggle("Items")).toBeChecked();
   await runCustomApiSync(workspaceId, connectionId);
   expect(await generations(connectionId, "items")).toBeGreaterThan(0);
   await page.goto(dashboardUrl);

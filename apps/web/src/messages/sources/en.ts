@@ -251,6 +251,16 @@ export const sourcesEn = {
         fixLogin: "Enter the login again",
         signInAgain: "Sign in again",
         reloadHistory: "Reload history",
+        outageTitle:
+          "{count, plural, one {The last sync failed} other {The last # syncs failed}}",
+        outageSince: "Failing since {time}.",
+        outageLastError: "Last error",
+        outageRetry: "netrics keeps trying. Next try: {time}.",
+        outageRetryDue: "netrics keeps trying. The next try is due now.",
+        outageNever: "No sync has succeeded since it was connected {time}.",
+        outageAdvice:
+          "If the provider has a disruption, there is nothing to do. Otherwise sync now to try at once, and look at the runs for their errors.",
+        seeRuns: "See the runs",
       },
       notices: {
         setupFinished: "Setup finished",
@@ -281,13 +291,60 @@ export const sourcesEn = {
         description: "The five newest syncs of this source.",
         allRuns: "All runs",
         tableLabel: "Recent sync runs",
+        showMore: "Show the whole error",
+        showLess: "Show less",
         columns: {
           result: "Result",
           started: "Started",
           mode: "Mode",
           rows: "Rows written",
-          error: "Error",
         },
+      },
+      /** The Datasets tab (plan Task 14). */
+      datasets: {
+        title: "Datasets",
+        titleStreams: "Streams",
+        tableLabel: "Datasets of this source",
+        tableLabelStreams: "Streams of this source",
+        columns: {
+          dataset: "Dataset",
+          stream: "Stream",
+          synced: "Synced",
+          rows: "Rows",
+        },
+        switchLabel: "Sync",
+        switchName: "Sync {name}",
+        notCollected: "Not collected yet",
+        historyIncomplete: "history incomplete",
+        keptFor: "Kept {days, plural, one {# day} other {# days}}",
+        keptForever: "Kept until deleted",
+        rowsFailed:
+          "Row counts could not be loaded. Reload the page to try again.",
+        emptyDescriptionNoMetrics:
+          "This source keeps no data tables of its own.",
+        menuLabel: "Actions for {name}",
+        changeRetention: "Change retention…",
+        removeData: "Remove stored data…",
+        emptyTitle: "No data tables",
+        emptyDescription:
+          "This source's values are metrics. The newest show under Latest observations.",
+        retentionTitle: "Retention of {name}",
+        retentionDescription: "How long netrics keeps this table's data.",
+        retentionSaveFailed: "Retention not saved",
+        close: "Close",
+        observationsTableLabel: "Latest observations of this source",
+      },
+      /** The Sync tab (plan Task 14). */
+      sync: {
+        scheduleTitle: "Schedule",
+        every: "Syncs",
+        historyTitle: "History",
+        historyDescription:
+          "Reload history reads the last {days, plural, one {# day} other {# days}} from the provider again.",
+        historyBusy: "The history is loading now.",
+        runsTitle: "Sync runs",
+        runsDescription: "Every sync of this source, newest first.",
+        runsTableLabel: "Sync runs of this source",
       },
     },
     /** A custom API connection's item images per stream (#809). */

@@ -15,6 +15,7 @@ import { CUSTOM_API_ORIGIN } from "./support/custom-api-origin.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { labels as dataLabels, type Locale } from "./support/labels.ts";
 import { startWorkspace } from "./support/session.ts";
+import { bodyRows } from "./support/table.ts";
 
 /** The fixture server's bearer token. */
 const TOKEN = FIXTURE_SECRETS.token;
@@ -96,9 +97,9 @@ test("a member builds, tests and connects a custom API", async ({
       .fill(value!);
   }
   await page.getByRole("button", { name: c.request.send }).click();
-  const log = page.locator(".custom-api-log-entry");
+  const log = bodyRows(page.getByRole("table", { name: c.log.tableLabel }));
   await expect(log).toHaveCount(1);
-  await expect(log.first().locator("td").nth(2)).toHaveText("200");
+  await expect(log.first().getByText("200", { exact: true })).toBeVisible();
   await expect(page.getByText(c.test.ok)).toBeVisible();
   await noToken(page);
   await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
@@ -195,10 +196,17 @@ test("a member builds, tests and connects a custom API", async ({
   await expect(page.locator('[data-slot="page-header"]')).toContainText(
     "Shop API v1",
   );
-  // Its data tables are on the Datasets tab (plan Task 13).
+  // Its data tables are on the Datasets tab (plan Task 14: its streams'
+  // table, with a link to Data & measures).
   await openConnectionTab(page, locale, "datasets");
   await expect(
-    page.getByRole("heading", { name: detail(locale).dataTables }),
+    page.getByRole("table", {
+      name: (locale === "de" ? sourcesDe : sourcesEn).sources.connectionPage
+        .datasets.tableLabelStreams,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: detail(locale).openData }),
   ).toBeVisible();
   await expect(page.getByText(detail(locale).noObservations)).toHaveCount(0);
   await noToken(page);
@@ -700,9 +708,9 @@ test("a member confirms a JSON-body POST test before it is sent", async ({
   await send.click();
 
   await expect(page.getByText(c.test.ok)).toBeVisible();
-  const log = page.locator(".custom-api-log-entry");
+  const log = bodyRows(page.getByRole("table", { name: c.log.tableLabel }));
   await expect(log).toHaveCount(1);
-  await expect(log.first().locator("td").nth(2)).toHaveText("200");
+  await expect(log.first().getByText("200", { exact: true })).toBeVisible();
   await expect(page.getByTestId("custom-api-read-only")).toHaveCount(0);
 
   // "Insert value" never edits a body editor that is hidden (#886 review):
@@ -779,8 +787,8 @@ test("a member builds a GraphQL POST stream", async ({ page }, testInfo) => {
   // A GraphQL query needs no read-only confirmation: its check holds.
   await expect(page.getByText(c.test.ok)).toBeVisible();
   await expect(page.getByTestId("custom-api-read-only")).toHaveCount(0);
-  const log = page.locator(".custom-api-log-entry");
-  await expect(log.first().locator("td").nth(2)).toHaveText("200");
+  const log = bodyRows(page.getByRole("table", { name: c.log.tableLabel }));
+  await expect(log.first().getByText("200", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
 
   await expect(

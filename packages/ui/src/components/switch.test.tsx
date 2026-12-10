@@ -43,6 +43,38 @@ describe("Switch", () => {
     expect(html).toMatch(/^<label/);
   });
 
+  it("takes a caller's name that contains its visible label (a switch per table row)", () => {
+    // "Sync" visible, "Sync Orders" as its name: label in name, and each
+    // row's switch is told apart.
+    const named = control(
+      renderToStaticMarkup(
+        <Switch
+          checked
+          onCheckedChange={noop}
+          label="Sync"
+          aria-label="Sync Orders"
+        />,
+      ),
+    );
+    expect(named).toContain('aria-label="Sync Orders"');
+    expect(named).not.toContain("aria-labelledby");
+    const html = renderToStaticMarkup(
+      <>
+        <span id="row-name">Orders</span>
+        <Switch
+          checked
+          onCheckedChange={noop}
+          label="Sync"
+          aria-labelledby="row-name"
+        />
+      </>,
+    );
+    const labelledBy = control(html).match(/aria-labelledby="([^"]*)"/)?.[1];
+    expect(labelledBy?.split(" ")).toContain("row-name");
+    // Its own label still comes first.
+    expect(labelledBy?.split(" ")).toHaveLength(2);
+  });
+
   it("can be disabled", () => {
     const html = renderToStaticMarkup(
       <Switch checked onCheckedChange={noop} label="x" disabled />,

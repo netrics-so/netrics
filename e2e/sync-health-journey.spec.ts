@@ -346,10 +346,24 @@ test("a row opens the source's Sync tab", async ({ page }, testInfo) => {
   const row = runs(page, locale).rows.first();
   await expect(row).toContainText(seed.names.healthy);
   await row.getByRole("link", { name: new RegExp(seed.names.healthy) }).click();
-  // The connection page gets its tabs in Task 14; until then the URL.
   await expect(page).toHaveURL(
     `${ORIGIN}/workspaces/${seed.workspaceId}/connections/${seed.connectionIds!.healthy}?tab=sync`,
   );
+  // The Sync tab: the source's own runs, the newest first, in its table.
+  const page_ = (locale === "de" ? sourcesDe : sourcesEn).sources
+    .connectionPage as typeof sourcesEn.sources.connectionPage;
+  await expect(
+    page
+      .getByRole("navigation", { name: page_.tabsLabel })
+      .locator('[aria-current="page"]'),
+  ).toHaveText(page_.tabs.sync);
+  const own = page.getByRole("table", { name: page_.sync.runsTableLabel });
+  await expect(
+    own.getByRole("row").filter({ hasNot: page.getByRole("columnheader") }),
+  ).toHaveCount(25);
+  await expect(
+    page.getByRole("region", { name: page_.sync.scheduleTitle }),
+  ).toBeVisible();
 });
 
 test("a long source name is cut, with the whole name as its title", async ({

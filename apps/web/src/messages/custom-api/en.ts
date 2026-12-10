@@ -393,6 +393,9 @@ export const customApiEn = {
         time: "Time",
         size: "Size",
       },
+      tableLabel: "Requests of the test",
+      failed: "Failed",
+      noStatus: "No answer",
       ms: "{ms} ms",
       kb: "{kb} KB",
     },
@@ -572,9 +575,15 @@ export const customApiEn = {
       help: "What this connection sends to the API, as its definition version says. Values in braces are filled in for each request.",
       graphql:
         "A GraphQL query, sent with POST. netrics checked that it is a single query that only reads data.",
-      variables: "Variables",
       jsonReadOnly:
         "A JSON body, sent with POST. The definition's author confirmed that this request only reads data; netrics can't verify it.",
+      request: "Request",
+      query: "GraphQL query of {name}",
+      variablesOf: "Variables of {name}",
+      body: "JSON body of {name}",
+      copy: "Copy",
+      copied: "Copied",
+      copyFailed: "Copy failed: the code is selected",
     },
     connectionLogin: {
       enterAgain: "Enter the login again in the Login panel.",

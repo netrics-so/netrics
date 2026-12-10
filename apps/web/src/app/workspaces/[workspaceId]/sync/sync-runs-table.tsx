@@ -4,7 +4,6 @@ import type {
   WorkspaceSyncRun,
   WorkspaceSyncRunsResponse,
 } from "@netrics/contracts";
-import { localizedProviderFailure } from "@netrics/domain";
 import { Button } from "@netrics/ui/components/button";
 import {
   DataTable,
@@ -16,15 +15,19 @@ import { Pagination } from "@netrics/ui/components/pagination";
 import { Select } from "@netrics/ui/components/select";
 import { Spinner } from "@netrics/ui/components/spinner";
 import { StatTile, StatTileGroup } from "@netrics/ui/components/stat-tile";
-import {
-  StatusChip,
-  type StatusTone,
-} from "@netrics/ui/components/status-chip";
 import { Toolbar } from "@netrics/ui/components/toolbar";
 import Link from "next/link";
-import { useCallback, useMemo, type MouseEvent, type ReactNode } from "react";
+import { useMemo } from "react";
 
+import { PageLink } from "@/components/data-area/page-link";
 import { RelativeTime } from "@/components/data-area/relative-time";
+import {
+  errorContent,
+  errorText,
+  SyncRunResultChip,
+  useDuration,
+  useErrorParts,
+} from "@/components/data-area/sync-run-parts";
 import { useUrlState } from "@/components/data-area/use-url-state";
 import { useLocale, useT } from "@/lib/i18n/client";
 
@@ -55,97 +58,9 @@ import {
 
 type Result = Exclude<SyncResultFilter, "all">;
 
-/** What a member sees of a run: a "continued" run succeeded. */
-export function resultOf(run: Pick<WorkspaceSyncRun, "status">): Result {
-  return run.status === "continued" ? "succeeded" : run.status;
-}
-
-export const RESULT_TONES: Record<Result, StatusTone> = {
-  succeeded: "ok",
-  failed: "error",
-  running: "neutral",
-};
-
 function useSyncText() {
   return useT("sources.syncHealth");
 }
-
-/** "12 s", "4 min 5 s", "1 h 20 min"; null while running. */
-function useDuration() {
-  const t = useSyncText();
-  return useCallback(
-    (run: WorkspaceSyncRun): string | null => {
-      if (!run.finishedAt) return null;
-      const total = Math.max(
-        0,
-        Math.round(
-          (Date.parse(run.finishedAt) - Date.parse(run.startedAt)) / 1000,
-        ),
-      );
-      if (total < 60) return t("duration.seconds", { s: total });
-      if (total < 3600)
-        return t("duration.minutes", {
-          m: Math.floor(total / 60),
-          s: total % 60,
-        });
-      return t("duration.hours", {
-        h: Math.floor(total / 3600),
-        m: Math.floor((total % 3600) / 60),
-      });
-    },
-    [t],
-  );
-}
-
-export type ErrorParts = {
-  /** The error class in the viewer's language. */
-  label: string;
-  /** The reason: translated, or the provider's own (English) words. */
-  reason: string | null;
-  /** The reason is the provider's English text, not a translation. */
-  english: boolean;
-};
-
-/**
- * A failed run's error: the class in the viewer's language, then the
- * reason the catalog knows or the provider's own words (as on the
- * connection page).
- */
-/** Shared with the connection page's recent runs. */
-export function useErrorParts() {
-  const t = useT("connections.detail.errorClass");
-  const locale = useLocale();
-  return useCallback(
-    (
-      run: Pick<WorkspaceSyncRun, "errorClass" | "errorMessage" | "errorCode">,
-    ): ErrorParts | null => {
-      if (!run.errorClass) return null;
-      const detail =
-        run.errorClass !== "rate_limited" && run.errorMessage
-          ? run.errorMessage
-          : null;
-      const translated = detail
-        ? localizedProviderFailure(
-            { code: run.errorCode, message: detail },
-            locale,
-          )
-        : null;
-      return {
-        label: t(run.errorClass),
-        reason: translated ?? detail,
-        english: translated === null && detail !== null && locale !== "en",
-      };
-    },
-    [t, locale],
-  );
-}
-
-export const errorText = (parts: ErrorParts | null) =>
-  parts === null
-    ? ""
-    : parts.reason
-      ? `${parts.label}: ${parts.reason}`
-      : parts.label;
 
 export type SyncSummary = WorkspaceSyncRunsResponse["summary"];
 
@@ -290,14 +205,7 @@ function useColumns(): DataTableColumn<WorkspaceSyncRun>[] {
         id: "result",
         header: t("columns.result"),
         role: "status",
-        cell: (run) => {
-          const result = resultOf(run);
-          return (
-            <StatusChip tone={RESULT_TONES[result]}>
-              {t(`results.${result}`)}
-            </StatusChip>
-          );
-        },
+        cell: (run) => <SyncRunResultChip run={run} />,
       },
       {
         id: "mode",
@@ -329,19 +237,8 @@ function useColumns(): DataTableColumn<WorkspaceSyncRun>[] {
         id: "error",
         header: t("columns.error"),
         priority: "low",
-        cell: (run): ReactNode => {
-          const parts = errorParts(run);
-          if (parts === null) return "—";
-          if (!parts.reason) return parts.label;
-          // The provider's English words, marked for screen readers.
-          return parts.english ? (
-            <>
-              {parts.label}: <span lang="en">{parts.reason}</span>
-            </>
-          ) : (
-            errorText(parts)
-          );
-        },
+        // The provider's English words are marked lang="en".
+        cell: (run) => errorContent(errorParts(run)),
         truncate: (run) => errorText(errorParts(run)),
       },
     ];
@@ -353,39 +250,6 @@ export type SyncTableState =
   | { kind: "no-sources"; canCreate: boolean }
   /** Runs, or none; `filtered` says whether a result or source filter is on. */
   | { kind: "runs"; filtered: boolean };
-
-/**
- * A pagination link: a real link (Cmd/Ctrl and middle clicks open it
- * elsewhere), followed in the page's transition, so the current page
- * stays while the next loads.
- */
-function PageLink({
-  href,
-  ...props
-}: { href: string } & Record<string, unknown>) {
-  const url = useUrlState();
-  const page = new URL(href, "http://local").searchParams.get("page");
-  return (
-    <Link
-      href={href}
-      prefetch={false}
-      scroll={false}
-      {...props}
-      onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-        if (
-          event.button !== 0 ||
-          event.metaKey ||
-          event.ctrlKey ||
-          event.shiftKey ||
-          event.altKey
-        )
-          return;
-        event.preventDefault();
-        url.set({ page });
-      }}
-    />
-  );
-}
 
 export function SyncRunsTable({
   workspaceId,

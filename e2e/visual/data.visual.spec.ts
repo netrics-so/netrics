@@ -262,3 +262,75 @@ forEachPageVariant((v) => {
     await checkDataPage(page, "data-table-preview", v);
   });
 });
+
+// A source's Datasets tab (plan Task 14): the failing Railway source, so
+// its banner, the three data tables with their read-only switches
+// ("Always synced") and retention, and the empty latest values are in the
+// picture.
+forEachPageVariant((v) => {
+  test(`connection-datasets ${v.id}`, async ({ page, context }) => {
+    await openDataPage(
+      page,
+      context,
+      v,
+      (seed) => `/connections/${seed.connectionIds!.failing}?tab=datasets`,
+    );
+    const table = page.locator(`${CONTENT} table`).first();
+    await expect(table.locator('[data-slot="data-table-row"]')).toHaveCount(3);
+    await expect(
+      page.locator(`${CONTENT} [data-slot="switch"]`).first(),
+    ).toBeVisible();
+    await checkDataPage(page, "connection-datasets", v, { unpinned: true });
+  });
+});
+
+// A source's Sync tab (plan Task 14): the failing Railway source's
+// schedule (paused), its history with Reload history, and the first page
+// of its runs with the provider's errors (one 200 characters without a
+// space, cut) and the pagination.
+forEachPageVariant((v) => {
+  test(`connection-sync ${v.id}`, async ({ page, context }) => {
+    await openDataPage(
+      page,
+      context,
+      v,
+      (seed) => `/connections/${seed.connectionIds!.failing}?tab=sync`,
+    );
+    const runs = page.locator(`${CONTENT} table`);
+    await expect(runs.locator('[data-slot="data-table-row"]')).toHaveCount(25);
+    await expect(
+      page.locator(`${CONTENT} [data-slot="pagination"] a`).first(),
+    ).toBeAttached();
+    // Hydrated: the relative words stand in for the server's UTC times.
+    await expect(runs.locator("time").first()).toHaveText(/ago$/);
+    await checkDataPage(page, "connection-sync", v, { unpinned: true });
+  });
+});
+
+// An outage (fix round 1 of plan Task 14): App Store sales, its sign-in
+// fine and its last four syncs failed. The one banner (what fails, since
+// when, the last error, the next try, Sync now and the runs), the
+// account's status apart from its sign-in, and the runs with the whole
+// 300-character error under the newest, on Overview and on Sync.
+for (const [name, tab] of [
+  ["connection-overview-outage", ""],
+  ["connection-sync-outage", "?tab=sync"],
+] as const)
+  forEachPageVariant((v) => {
+    test(`${name} ${v.id}`, async ({ page, context }) => {
+      await openDataPage(
+        page,
+        context,
+        v,
+        (seed) => `/connections/${seed.connected!.ids.outage}${tab}`,
+        { connected: true },
+      );
+      await expect(page.locator(`${CONTENT} [data-slot="banner"]`)).toHaveCount(
+        1,
+      );
+      const runs = page.locator(`${CONTENT} table`);
+      await expect(runs.locator('[data-slot="data-table-row"]')).toHaveCount(5);
+      await expect(runs.locator("time").first()).toHaveText(/ago$/);
+      await checkDataPage(page, name, v, { unpinned: true });
+    });
+  });

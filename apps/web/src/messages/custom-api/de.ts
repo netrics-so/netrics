@@ -402,6 +402,9 @@ export const customApiDe: Catalog<typeof customApiEn> = {
         time: "Dauer",
         size: "Größe",
       },
+      tableLabel: "Anfragen des Tests",
+      failed: "Fehlgeschlagen",
+      noStatus: "Keine Antwort",
       ms: "{ms} ms",
       kb: "{kb} KB",
     },
@@ -591,9 +594,15 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       help: "Was diese Verbindung an die API sendet, so wie es ihre Definitionsversion vorgibt. Werte in geschweiften Klammern werden für jede Anfrage eingesetzt.",
       graphql:
         "Eine GraphQL-Abfrage, per POST gesendet. netrics hat geprüft, dass sie eine einzelne Abfrage ist, die nur Daten liest.",
-      variables: "Variablen",
       jsonReadOnly:
         "Ein JSON-Body, per POST gesendet. Die Person, die die Definition erstellt hat, hat bestätigt, dass diese Anfrage nur Daten liest; netrics kann das nicht prüfen.",
+      request: "Anfrage",
+      query: "GraphQL-Abfrage von {name}",
+      variablesOf: "Variablen von {name}",
+      body: "JSON-Body von {name}",
+      copy: "Kopieren",
+      copied: "Kopiert",
+      copyFailed: "Kopieren fehlgeschlagen: Der Code ist markiert",
     },
     connectionLogin: {
       enterAgain: "Gib die Anmeldung im Bereich „Anmeldung“ neu ein.",

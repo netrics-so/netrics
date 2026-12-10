@@ -88,7 +88,7 @@ export type DataTableColumn<Row> = {
 /** A row menu needs its button's name: both or neither. */
 type RowMenuProps<Row> =
   | {
-      /** DropdownMenuItems. */
+      /** DropdownMenuItems; null for a row with nothing to offer (no button). */
       rowMenu: (row: Row) => ReactNode;
       /** The menu button's name: "Actions for <name>". */
       rowMenuLabel: (row: Row) => string;
@@ -490,13 +490,17 @@ function DataRow<Row>({
               "group-focus-within/row:opacity-100 has-[[aria-expanded=true]]:opacity-100",
             )}
           >
-            <RowMenu
-              live={menuLive}
-              onLive={() => setMenuLive(true)}
-              label={rowMenuLabel(row)}
-            >
-              {() => rowMenu(row)}
-            </RowMenu>
+            {/* A row with nothing to offer has no button; the cell stays,
+                so the columns line up. */}
+            {rowMenu(row) === null ? null : (
+              <RowMenu
+                live={menuLive}
+                onLive={() => setMenuLive(true)}
+                label={rowMenuLabel(row)}
+              >
+                {() => rowMenu(row)}
+              </RowMenu>
+            )}
           </div>
         </td>
       ) : null}

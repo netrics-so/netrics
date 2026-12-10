@@ -243,6 +243,18 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
         fixLogin: "Anmeldung erneut eingeben",
         signInAgain: "Erneut anmelden",
         reloadHistory: "Verlauf neu laden",
+        outageTitle:
+          "{count, plural, one {Die letzte Synchronisierung ist fehlgeschlagen} other {Die letzten # Synchronisierungen sind fehlgeschlagen}}",
+        outageSince: "Fehlgeschlagen seit {time}.",
+        outageLastError: "Letzter Fehler",
+        outageRetry: "netrics versucht es weiter. Nächster Versuch: {time}.",
+        outageRetryDue:
+          "netrics versucht es weiter. Der nächste Versuch steht jetzt an.",
+        outageNever:
+          "Seit der Verbindung {time} ist keine Synchronisierung gelungen.",
+        outageAdvice:
+          "Hat der Anbieter eine Störung, ist nichts zu tun. Sonst synchronisiere jetzt, um es sofort zu versuchen, und sieh dir die Fehler in den Läufen an.",
+        seeRuns: "Läufe ansehen",
       },
       notices: {
         setupFinished: "Einrichtung abgeschlossen",
@@ -274,13 +286,62 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
         description: "Die fünf neuesten Synchronisierungen dieser Quelle.",
         allRuns: "Alle Läufe",
         tableLabel: "Letzte Synchronisierungsläufe",
+        showMore: "Ganzen Fehler zeigen",
+        showLess: "Weniger zeigen",
         columns: {
           result: "Ergebnis",
           started: "Gestartet",
           mode: "Modus",
           rows: "Geschriebene Zeilen",
-          error: "Fehler",
         },
+      },
+      /** Der Tab Datensätze (Plan Task 14). */
+      datasets: {
+        title: "Datensätze",
+        titleStreams: "Streams",
+        tableLabel: "Datensätze dieser Quelle",
+        tableLabelStreams: "Streams dieser Quelle",
+        columns: {
+          dataset: "Datensatz",
+          stream: "Stream",
+          synced: "Synchronisiert",
+          rows: "Zeilen",
+        },
+        switchLabel: "Synchronisieren",
+        switchName: "{name} synchronisieren",
+        notCollected: "Noch nicht abgerufen",
+        historyIncomplete: "Verlauf unvollständig",
+        keptFor: "Aufbewahrt: {days, plural, one {# Tag} other {# Tage}}",
+        keptForever: "Aufbewahrt bis zur Löschung",
+        rowsFailed:
+          "Die Zeilenzahlen konnten nicht geladen werden. Lade die Seite neu, um es noch einmal zu versuchen.",
+        emptyDescriptionNoMetrics:
+          "Diese Quelle hat keine eigenen Datentabellen.",
+        menuLabel: "Aktionen für {name}",
+        changeRetention: "Aufbewahrung ändern…",
+        removeData: "Gespeicherte Daten entfernen…",
+        emptyTitle: "Keine Datentabellen",
+        emptyDescription:
+          "Die Werte dieser Quelle sind Metriken. Die neuesten stehen unter „Neueste Messwerte“.",
+        retentionTitle: "Aufbewahrung von {name}",
+        retentionDescription:
+          "Wie lange netrics die Daten dieser Tabelle aufbewahrt.",
+        retentionSaveFailed: "Aufbewahrung nicht gespeichert",
+        close: "Schließen",
+        observationsTableLabel: "Neueste Messwerte dieser Quelle",
+      },
+      /** Der Tab Synchronisierung (Plan Task 14). */
+      sync: {
+        scheduleTitle: "Zeitplan",
+        every: "Synchronisiert",
+        historyTitle: "Verlauf",
+        historyDescription:
+          "„Verlauf neu laden“ liest die letzten {days, plural, one {# Tag} other {# Tage}} noch einmal vom Anbieter.",
+        historyBusy: "Der Verlauf wird gerade geladen.",
+        runsTitle: "Synchronisierungsläufe",
+        runsDescription:
+          "Jede Synchronisierung dieser Quelle, die neueste zuerst.",
+        runsTableLabel: "Synchronisierungsläufe dieser Quelle",
       },
     },
     recordSkips: {

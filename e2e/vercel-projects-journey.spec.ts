@@ -13,6 +13,7 @@ import { type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
 import { ownerUrl } from "./support/store-template.ts";
+import { bodyRows } from "./support/table.ts";
 
 // A Vercel connection's projects after connecting (#782): the latest values
 // name the projects, and the synced projects can be changed on the
@@ -174,10 +175,10 @@ test("a Vercel connection names its projects and changes which are synced", asyn
   await page.goto(
     `/workspaces/${workspaceId}/connections/${connectionId}?tab=datasets`,
   );
-  const latest = page.locator(".card").filter({
-    has: page.getByRole("heading", { name: t.detail.latestObservations }),
+  const latest = page.getByRole("region", {
+    name: t.detail.latestObservations,
   });
-  const rows = latest.getByRole("table").locator("tbody tr");
+  const rows = bodyRows(latest.getByRole("table"));
   await expect(rows).toHaveCount(2);
   await expect(rows.filter({ hasText: "42" })).toContainText("alpha-site");
   await expect(rows.filter({ hasText: "42" })).not.toContainText("prj_alpha");
@@ -408,10 +409,10 @@ test("a connection without a selected project says so and is repaired by choosin
     `/workspaces/${workspaceId}/connections/${connectionId}?tab=datasets`,
   );
   // The page still works: the collected values are there.
-  const latest = page.locator(".card").filter({
-    has: page.getByRole("heading", { name: t.detail.latestObservations }),
+  const latest = page.getByRole("region", {
+    name: t.detail.latestObservations,
   });
-  await expect(latest.getByRole("table").locator("tbody tr")).toHaveCount(2);
+  await expect(bodyRows(latest.getByRole("table"))).toHaveCount(2);
 
   // Nothing is synced, and what to do about it (Settings).
   await openConnectionTab(page, locale, "settings");

@@ -20,12 +20,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       outage: "Ausfall",
       pending: "Ausstehend",
     },
-    authStates: {
-      ok: "OK",
-      auth_failed: "Anmeldung fehlgeschlagen",
-      needs_reauthorization: "Neu verbinden",
-      outage: "Ausfall",
-    },
     rateLimited: "{connector}-Limit erreicht, weiter um {time}",
     rateLimitedDay: "{connector}-Limit erreicht, weiter am {date} um {time}",
   },
@@ -329,12 +323,7 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
     },
     detail: {
       version: "Version",
-      dataTables: "Datentabellen",
-      dataTablesHelp:
-        "Erkunde Rohberichte, bereite Daten auf und erstelle wiederverwendbare Kennzahlen für deine Dashboards.",
       openData: "Daten & Kennzahlen öffnen",
-      datasetRows: "{count, plural, one {# Zeile} other {# Zeilen}}",
-      noRecords: "Noch keine Einträge gespeichert.",
       setupFinished:
         "Einrichtung abgeschlossen. Der erste Import für den eingestellten Zeitraum ist eingeplant; neue Daten werden danach nach dem Zeitplan dieser Verbindung abgerufen.",
       pausedCredentials:
@@ -351,7 +340,13 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "Das Speichern startet die Synchronisierung sofort neu; die bisher gesammelten Daten bleiben erhalten.",
       askUpdateCredentials:
         "Bitte einen Inhaber oder Admin des Workspaces, die Zugangsdaten zu aktualisieren.",
-      authState: "Anmeldestatus",
+      status: "Status",
+      signIn: "Anmeldung",
+      signInStates: {
+        ok: "Angenommen",
+        auth_failed: "Abgelehnt",
+        needs_reauthorization: "Muss neu verbunden werden",
+      },
       consecutiveFailures: "Fehler in Folge",
       providerAccount: "{provider}-Konto",
       connectedAs: "Verbunden als {email}",
@@ -374,21 +369,10 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       searchConsolePrivacy:
         "Die Search Console lässt seltene Suchanfragen weg, um die Privatsphäre der Suchenden zu schützen (anonymisierte Suchanfragen), und eine Aufschlüsselung behält nur ihre obersten Zeilen pro Tag; daher ergeben Aufschlüsselungen in Summe weniger als die Gesamtwerte.",
       editConnection: "Verbindung bearbeiten",
-      syncRuns: "Synchronisierungen",
       nothingSyncs:
         "Es wird nichts synchronisiert, bis die Einrichtung abgeschlossen ist.",
       noRuns:
         "Noch keine Synchronisierungen – der erste Abruf der Vergangenheit ist eingeplant.",
-      runs: {
-        status: "Status",
-        mode: "Modus",
-        window: "Zeitraum",
-        observations: "Messwerte",
-        attempt: "Versuch",
-        error: "Fehler",
-        started: "Gestartet",
-        finished: "Beendet",
-      },
       errorClass: {
         auth: "Anmeldung abgelehnt",
         transient: "Vorübergehender Fehler",
@@ -398,16 +382,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
           "Limit des Anbieters erreicht, weiter nach dem Zurücksetzen",
       },
       rateLimit: "Anfragelimit",
-      runStatus: {
-        running: "läuft",
-        continued: "wird fortgesetzt",
-        succeeded: "erfolgreich",
-        failed: "fehlgeschlagen",
-      },
-      runMode: {
-        backfill: "Nachladen",
-        incremental: "inkrementell",
-      },
       latestObservations: "Neueste Messwerte",
       noObservations: "Noch keine Messwerte eingelesen.",
       zeroObservationsHidden: "Werte von 0 werden nicht aufgeführt.",
@@ -415,7 +389,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       observations: {
         metric: "Metrik",
         resource: "Ressource",
-        breakdown: "Aufschlüsselung",
         day: "Tag",
         value: "Wert",
       },
@@ -629,7 +602,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
     },
     history: {
       reload: "Verlauf neu laden",
-      reloading: "Wird angefordert…",
       confirmTitle: "Verlauf von „{name}“ neu laden?",
       confirmBody:
         "netrics liest den ganzen Verlaufszeitraum des Connectors noch einmal ({days, plural, one {# Tag} other {# Tage}}) und überschreibt die gespeicherten Tage mit dem, was der Anbieter jetzt liefert. Nichts wird gelöscht. Das kann eine Weile dauern; bis es fertig ist, können Summen über längere Zeiträume unvollständig sein.",
@@ -646,6 +618,8 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "Der Verlauf ist unvollständig: Das letzte Laden wurde nicht abgeschlossen, frühere Tage können fehlen. Lade den Verlauf neu, um ihn noch einmal zu lesen.",
       failedReadOnly:
         "Der Verlauf ist unvollständig: Das letzte Laden wurde nicht abgeschlossen, frühere Tage können fehlen.",
+      availableAgainOn:
+        "Der Verlauf kann am {date} um {time} wieder neu geladen werden.",
       availableAgain: "Der Verlauf kann {when} wieder neu geladen werden.",
     },
     syncInterval: {
@@ -666,13 +640,10 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "Das für diese Verbindung gewählte Intervall ({chosen}) ist kürzer, als ihr Connector jetzt erlaubt. Sie synchronisiert stattdessen alle {min}.",
     },
     datasets: {
-      title: "Synchronisierte Daten",
-      titleStreams: "Synchronisierte Streams",
       intro:
         "Wähle, welche Datentabellen dieser Verbindung netrics abruft. Eine ausgeschaltete Tabelle wird nicht mehr abgerufen; bereits gespeicherte Daten bleiben lesbar, und Widgets darauf zeigen, dass sie nicht synchronisiert wird. Wieder eingeschaltet, wird der fehlende Verlauf nach der nächsten Synchronisierung nachgeladen.",
       introStreams:
         "Wähle, welche Streams der eigenen API diese Verbindung abruft. Ein ausgeschalteter Stream wird nicht mehr abgefragt; bereits gespeicherte Daten bleiben lesbar, und Widgets darauf zeigen, dass er nicht synchronisiert wird. Ein Stream bleibt immer eingeschaltet.",
-      listLabel: "Datentabellen",
       required: "Wird immer synchronisiert",
       synced: "Wird synchronisiert",
       lastStream: "Wird synchronisiert (ein Stream bleibt eingeschaltet)",
@@ -691,7 +662,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       impactFailed:
         "Konnte nicht prüfen, was sie liest. Du kannst sie trotzdem ausschalten.",
       /** Gespeicherte Daten einer ausgeschalteten Tabelle entfernen (#1023). */
-      removeData: "Gespeicherte Daten entfernen",
       removeTitle: "Gespeicherte Daten von {name} entfernen?",
       removeText:
         "netrics löscht die Daten, die diese Tabelle für diese Verbindung gespeichert hat, jetzt statt erst mit der Aufbewahrungsfrist. Das lässt sich nicht rückgängig machen. Die Aufbereitungen, Modelle und Widgets unten lesen die Tabelle weiter, zeigen aber keine Daten mehr daraus. Wieder eingeschaltet, lädt sie ihren Verlauf wie eine neue Tabelle.",

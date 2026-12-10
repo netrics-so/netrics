@@ -12,6 +12,7 @@ import { CUSTOM_API_ORIGIN } from "./support/custom-api-origin.ts";
 import { ORIGIN } from "./support/origin.ts";
 import type { Locale } from "./support/labels.ts";
 import { startWorkspace } from "./support/session.ts";
+import { bodyRows } from "./support/table.ts";
 
 /** The fixture server's OAuth client. */
 const CLIENT = FIXTURE_OAUTH_CLIENT;
@@ -75,8 +76,10 @@ async function testItems(page: Page, locale: Locale) {
   await page.getByRole("button", { name: c.request.send }).click();
   await expect(page.getByText(c.test.ok)).toBeVisible();
   await expect(
-    page.locator(".custom-api-log-entry").first().locator("td").nth(2),
-  ).toHaveText("200");
+    bodyRows(page.getByRole("table", { name: c.log.tableLabel }))
+      .first()
+      .getByText("200", { exact: true }),
+  ).toBeVisible();
   expect(await page.content()).not.toContain(CLIENT.clientSecret);
 }
 

@@ -3,8 +3,11 @@ import postgres from "postgres";
 
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
+import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
+import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
 import { type Locale } from "./support/labels.ts";
 import { startWorkspace } from "./support/session.ts";
+import { bodyRows } from "./support/table.ts";
 import { becomeViewer } from "./support/viewer.ts";
 import { ownerUrl } from "./support/owner-db.ts";
 
@@ -14,6 +17,9 @@ import { ownerUrl } from "./support/owner-db.ts";
 function detail(locale: Locale) {
   return (locale === "de" ? workspaceDe : workspaceEn).connections.detail;
 }
+const datasetsText = (locale: Locale) =>
+  (locale === "de" ? sourcesDe : sourcesEn).sources.connectionPage
+    .datasets as typeof sourcesEn.sources.connectionPage.datasets;
 
 /** A set-up demo connection with signups of 0, 0 and 42 on three days. */
 async function seedConnection(workspaceId: string): Promise<string> {
@@ -58,11 +64,13 @@ test("latest observations leave out values of 0", async ({
   await page.goto(
     `/workspaces/${workspaceId}/connections/${connectionId}?tab=datasets`,
   );
-  const card = page.locator(".card").filter({
-    has: page.getByRole("heading", { name: t.latestObservations }),
-  });
+  const card = page.getByRole("region", { name: t.latestObservations });
   await expect(card.getByText(t.zeroObservationsHidden)).toBeVisible();
-  const rows = card.getByRole("table").locator("tbody tr");
+  const rows = bodyRows(
+    card.getByRole("table", {
+      name: datasetsText(locale).observationsTableLabel,
+    }),
+  );
   // Only the day with 42 signups; the two days with 0 are not listed.
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("2026-01-05");

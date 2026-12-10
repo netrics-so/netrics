@@ -1,12 +1,23 @@
 "use client";
 
-import { Fragment } from "react";
+import { useMemo } from "react";
 
 import type { CustomApiRequestLogEntry } from "@netrics/contracts";
+import {
+  DataTable,
+  type DataTableColumn,
+} from "@netrics/ui/components/data-table";
+import { StatusChip } from "@netrics/ui/components/status-chip";
 
 import { useLocale, useT } from "@/lib/i18n/client";
 
-/** The pages a test request read: method, URL as the server redacted it, status, time, size. */
+/**
+ * The pages a test request read: page, method, status, time, size and the
+ * URL as the server redacted it. A table of its own width that scrolls
+ * sideways inside itself (`overflow="scroll"`): the URL is long data, cut
+ * with its whole text as title. A status of 400 and up, or none, is a
+ * failure, said in words as well as in colour.
+ */
 export function RequestLog({
   log,
 }: {
@@ -14,54 +25,67 @@ export function RequestLog({
 }) {
   const t = useT("customApi.log");
   const locale = useLocale();
+  const columns = useMemo((): DataTableColumn<CustomApiRequestLogEntry>[] => {
+    const kb = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+    return [
+      {
+        id: "page",
+        header: t("columns.page"),
+        role: "primary",
+        align: "end",
+        cell: (entry) => entry.page,
+      },
+      { id: "method", header: t("columns.method"), cell: (e) => e.method },
+      {
+        id: "status",
+        header: t("columns.status"),
+        role: "status",
+        cell: (entry) =>
+          entry.status !== null && entry.status < 400 ? (
+            <StatusChip tone="ok">{String(entry.status)}</StatusChip>
+          ) : (
+            <StatusChip tone="error">
+              {entry.status === null
+                ? t("noStatus")
+                : `${entry.status} · ${t("failed")}`}
+            </StatusChip>
+          ),
+      },
+      {
+        id: "time",
+        header: t("columns.time"),
+        align: "end",
+        cell: (entry) => t("ms", { ms: entry.durationMs }),
+      },
+      {
+        id: "size",
+        header: t("columns.size"),
+        align: "end",
+        cell: (entry) => t("kb", { kb: kb.format(entry.bytes / 1024) }),
+      },
+      {
+        id: "url",
+        header: t("columns.url"),
+        truncate: (entry) => entry.url,
+        cell: (entry) => entry.url,
+      },
+    ];
+  }, [t, locale]);
   if (log.length === 0) return null;
-  const kb = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
   return (
-    <div className="custom-api-log">
-      <h3>{t("title")}</h3>
-      <div className="table-scroll">
-        <table className="table">
-          <thead>
-            <tr>
-              <th>{t("columns.page")}</th>
-              <th>{t("columns.method")}</th>
-              <th>{t("columns.status")}</th>
-              <th>{t("columns.time")}</th>
-              <th>{t("columns.size")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {log.map((entry) => (
-              <Fragment key={entry.page}>
-                <tr className="custom-api-log-entry">
-                  <td>{entry.page}</td>
-                  <td>{entry.method}</td>
-                  <td
-                    className={
-                      entry.status !== null && entry.status < 400
-                        ? undefined
-                        : "custom-api-log-failed"
-                    }
-                  >
-                    {entry.status ?? "–"}
-                  </td>
-                  <td>{t("ms", { ms: entry.durationMs })}</td>
-                  <td>{t("kb", { kb: kb.format(entry.bytes / 1024) })}</td>
-                </tr>
-                {/* The URL as the server redacted it, on its own line. */}
-                <tr className="custom-api-log-url">
-                  <td colSpan={5}>
-                    <span className="visually-hidden">
-                      {t("columns.url")}:{" "}
-                    </span>
-                    <code>{entry.url}</code>
-                  </td>
-                </tr>
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <section className="flex min-w-0 flex-col gap-2" aria-label={t("title")}>
+      <h3 className="m-0 text-sm leading-5 font-semibold text-ink">
+        {t("title")}
+      </h3>
+      <DataTable<CustomApiRequestLogEntry>
+        label={t("tableLabel")}
+        columns={columns}
+        rows={[...log]}
+        rowKey={(entry) => String(entry.page)}
+        locale={locale}
+        overflow="scroll"
+        empty={null}
+      />
+    </section>
   );
 }

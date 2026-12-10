@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canReloadHistory, headerReasons } from "./header-reasons";
+import { canReloadHistory, editReason, headerReasons } from "./header-reasons";
 
 const editor = {
   canUpdate: true,
@@ -133,5 +133,30 @@ describe("headerReasons", () => {
             );
             expect(canReloadHistory(input, false)).toBe(false);
           }
+  });
+});
+
+describe("editReason (the Datasets and Sync tabs' settings)", () => {
+  it("blocks a role that cannot change sources, and an unfinished setup", () => {
+    expect(editReason({ canUpdate: true, setupPending: false }, "en")).toBe(
+      null,
+    );
+    expect(editReason({ canUpdate: false, setupPending: false }, "en")).toBe(
+      headerReasons({ ...editor, canUpdate: false }, "en").sync,
+    );
+    expect(editReason({ canUpdate: true, setupPending: true }, "de")).toBe(
+      headerReasons({ ...editor, setupPending: true }, "de").sync,
+    );
+  });
+
+  it("does not wait for a sign-in to be repaired", () => {
+    // Only the sync waits; datasets, retention and the interval apply
+    // once it runs again.
+    expect(editReason({ canUpdate: true, setupPending: false }, "en")).toBe(
+      null,
+    );
+    expect(
+      headerReasons({ ...editor, needsReconnect: true }, "en").sync,
+    ).not.toBe(null);
   });
 });
