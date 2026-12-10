@@ -10,8 +10,16 @@ export type StatTileTone = "default" | "ok" | "warning" | "error";
 
 export type StatTileProps = NativeAttributes & {
   label: string;
-  /** Already formatted for the locale. */
-  value: string;
+  /**
+   * Already formatted for the locale: text, or an element such as a
+   * `<time>` that writes itself in the browser.
+   */
+  value: ReactNode;
+  /**
+   * The value's whole text for the title while it is cut, when `value` is
+   * not plain text.
+   */
+  valueText?: string;
   /** Context for the value, such as the period. */
   description?: string;
   /**
@@ -77,6 +85,7 @@ function Dot({ tone }: { tone: StatTileTone }) {
 export function StatTile({
   label,
   value,
+  valueText,
   description,
   trend,
   tone = "default",
@@ -107,7 +116,7 @@ export function StatTile({
           {label}
         </dt>
         <dd className={VALUE}>
-          <Truncate>{value}</Truncate>
+          <Truncate text={valueText}>{value}</Truncate>
         </dd>
         {footer ? <dd className={FOOTER}>{footer}</dd> : null}
       </dl>
@@ -155,7 +164,7 @@ export function StatTile({
         ) : null}
       </span>
       <span className={cn(VALUE, "block")}>
-        <Truncate>{value}</Truncate>
+        <Truncate text={valueText}>{value}</Truncate>
       </span>
       {footer ? <span className={FOOTER}>{footer}</span> : null}
     </button>

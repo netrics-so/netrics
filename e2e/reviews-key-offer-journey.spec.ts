@@ -106,7 +106,10 @@ test("a Customer Support key uploaded for analytics is stored as the reviews key
     return json(route, connectionBody);
   });
 
-  await page.goto(`/workspaces/${workspaceId}/connections/${connectionId}`);
+  // The store's key panels are on the Settings tab (plan Task 13).
+  await page.goto(
+    `/workspaces/${workspaceId}/connections/${connectionId}?tab=settings`,
+  );
   // The two cards say apart what each key is for, by status (#771): no
   // reviews key yet, and an app whose analytics were never requested.
   await expect(

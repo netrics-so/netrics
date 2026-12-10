@@ -54,7 +54,10 @@ test("latest observations leave out values of 0", async ({
   const { workspaceId } = await startWorkspace(page, locale);
   const connectionId = await seedConnection(workspaceId);
 
-  await page.goto(`/workspaces/${workspaceId}/connections/${connectionId}`);
+  // The latest values are on the Datasets tab (plan Task 13).
+  await page.goto(
+    `/workspaces/${workspaceId}/connections/${connectionId}?tab=datasets`,
+  );
   const card = page.locator(".card").filter({
     has: page.getByRole("heading", { name: t.latestObservations }),
   });
@@ -83,7 +86,9 @@ test("a viewer sees the connection without its observations", async ({
   );
   expect(raw.status()).toBe(403);
 
-  await page.goto(`/workspaces/${workspaceId}/connections/${connectionId}`);
+  await page.goto(
+    `/workspaces/${workspaceId}/connections/${connectionId}?tab=datasets`,
+  );
   await expect(
     page.getByRole("heading", { name: "Demo site", exact: true }),
   ).toBeVisible();

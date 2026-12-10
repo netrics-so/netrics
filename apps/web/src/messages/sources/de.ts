@@ -198,6 +198,82 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
       filteredDescription: "Kein Lauf passt zu diesen Filtern.",
       clearFilters: "Filter zurücksetzen",
     },
+    connectionPage: {
+      breadcrumbLabel: "Brotkrümelnavigation",
+      moreActions: "Weitere Aktionen",
+      tabsLabel: "Bereiche der Quelle",
+      tabs: {
+        overview: "Übersicht",
+        datasets: "Datensätze",
+        sync: "Synchronisierung",
+        settings: "Einstellungen",
+      },
+      tabLoading: "{tab} wird geladen",
+      loading: "Die Quelle wird geladen",
+      menu: {
+        reloadHistory: "Verlauf neu laden",
+        disconnect: "Trennen …",
+        delete: "Verbindung löschen …",
+      },
+      reasons: {
+        cannotUpdate:
+          "Deine Rolle kann Quellen nicht ändern. Frag eine Person mit der Rolle Inhaber, Admin oder Bearbeiter.",
+        cannotDelete:
+          "Deine Rolle kann Quellen nicht entfernen. Frag eine Person mit der Rolle Inhaber oder Admin.",
+        finishSetupFirst:
+          "Schließ zuerst die Einrichtung ab: Bis dahin wird nichts synchronisiert.",
+        reconnectFirst:
+          "Verbinde zuerst {name} neu: Die Synchronisierung wartet darauf.",
+      },
+      problems: {
+        setupTitle: "Einrichtung abschließen",
+        setupDetail:
+          "Diese Quelle ist angemeldet, synchronisiert aber nichts, bis ihre Einstellungen gespeichert sind.",
+        setupAction: "Einrichtung abschließen",
+        fixKey: "Neuen {name}-Schlüssel hochladen",
+        fixToken: "Neuen Token eingeben",
+        fixLogin: "Anmeldung erneut eingeben",
+        signInAgain: "Erneut anmelden",
+        reloadHistory: "Verlauf neu laden",
+      },
+      notices: {
+        setupFinished: "Einrichtung abgeschlossen",
+        updated: "Aktualisierung abgeschlossen",
+      },
+      tilesLabel: "Auf einen Blick",
+      tiles: {
+        lastSuccess: "Letzte erfolgreiche Synchronisierung",
+        rows: "Zeilen",
+        rowsInDatasets:
+          "In {count, plural, one {# Datensatz} other {# Datensätzen}}",
+        rowsLastRun: "Vom letzten Lauf geschrieben",
+        interval: "Intervall",
+        nextSync: "Nächste Synchronisierung",
+        intervalDefault: "Standard",
+        intervalChosen: "Für diese Verbindung gewählt",
+        intervalRaised: "Minimum des Connectors, länger als das gewählte",
+        paused: "Pausiert",
+      },
+      account: {
+        title: "Konto",
+      },
+      about: {
+        title: "Über diese Quelle",
+      },
+      runs: {
+        title: "Letzte Läufe",
+        description: "Die fünf neuesten Synchronisierungen dieser Quelle.",
+        allRuns: "Alle Läufe",
+        tableLabel: "Letzte Synchronisierungsläufe",
+        columns: {
+          result: "Ergebnis",
+          started: "Gestartet",
+          mode: "Modus",
+          rows: "Geschriebene Zeilen",
+          error: "Fehler",
+        },
+      },
+    },
     recordSkips: {
       title: "Übersprungene Einträge",
       summary:

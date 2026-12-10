@@ -1,17 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useState } from "react";
 
-import {
-  apiErrorMessage,
-  deleteConnection,
-  triggerConnectionSync,
-} from "@/lib/api";
+import { apiErrorMessage, deleteConnection } from "@/lib/api";
 import { disconnectQuery, providerName } from "@/lib/oauth-connection";
 import { listNames } from "@/lib/apple-ads";
 import { APPLE_ADS_PROVIDER, keyRemovedQuery } from "@/lib/signed-key";
-import { useRegisterCommands } from "@/lib/commands/registry";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 interface ConnectionActionsProps {
@@ -29,19 +24,20 @@ interface ConnectionActionsProps {
     /** Other connections storing the same key (#375). */
     sharedWith?: readonly string[];
   } | null;
-  canSync: boolean;
-  canUpdate: boolean;
   canDelete: boolean;
 }
 
+/**
+ * Disconnect or delete the connection, with its confirmation: the
+ * Settings tab's danger zone (legacy markup until plan Task 16). "Sync
+ * now" is the page header's primary action (sync-now.tsx).
+ */
 export function ConnectionActions({
   workspaceId,
   connectionId,
   connectionName,
   oauthProvider,
   signedKey = null,
-  canSync,
-  canUpdate,
   canDelete,
 }: ConnectionActionsProps) {
   const locale = useLocale();
@@ -56,49 +52,6 @@ export function ConnectionActions({
   const [pending, setPending] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-
-  async function onSyncNow() {
-    setError(null);
-    setNotice(null);
-    setPending(true);
-    try {
-      await triggerConnectionSync(workspaceId, connectionId);
-      setNotice(t("syncQueued"));
-      router.refresh();
-    } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
-    } finally {
-      setPending(false);
-    }
-  }
-
-  // The same in the command palette while this page is open (spec
-  // "Command palette": a page adds its own commands), and only while the
-  // button could be pressed (not while something runs or a removal is
-  // being confirmed). onSyncNow reports its own outcome on the page.
-  const canSyncNow = canUpdate && canSync && !pending && !confirming;
-  const syncLabel = t("paletteSyncNow", { name: connectionName });
-  const onSyncNowRef = useRef(onSyncNow);
-  onSyncNowRef.current = onSyncNow;
-  useRegisterCommands(
-    useMemo(
-      () =>
-        canSyncNow
-          ? [
-              {
-                id: "sync-connection",
-                group: "actions" as const,
-                label: syncLabel,
-                icon: "refresh" as const,
-                run: () => onSyncNowRef.current(),
-              },
-            ]
-          : [],
-      [canSyncNow, syncLabel],
-    ),
-  );
-
   async function onDelete() {
     setError(null);
     setPending(true);
@@ -119,7 +72,7 @@ export function ConnectionActions({
     }
   }
 
-  if (!canUpdate && !canDelete) {
+  if (!canDelete) {
     return null;
   }
 
@@ -128,16 +81,7 @@ export function ConnectionActions({
   return (
     <>
       <div className="actions">
-        {canUpdate && canSync ? (
-          <button
-            type="button"
-            disabled={pending || confirming}
-            onClick={onSyncNow}
-          >
-            {t("syncNow")}
-          </button>
-        ) : null}
-        {canDelete && !confirming ? (
+        {!confirming ? (
           <button
             type="button"
             className="danger"
@@ -218,7 +162,6 @@ export function ConnectionActions({
           </div>
         </div>
       ) : null}
-      {notice ? <div className="notice">{notice}</div> : null}
       {error ? <div className="error">{error}</div> : null}
     </>
   );

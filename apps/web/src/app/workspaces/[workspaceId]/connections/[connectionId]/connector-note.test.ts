@@ -23,8 +23,5 @@ describe("the connector access note", () => {
     expect(english).toMatch(/Read/);
     expect(german).toMatch(/liest nur/);
     expect(german).not.toBe(english);
-    expect(de.connections.detail.hetznerCloudAbout).not.toBe(
-      en.connections.detail.hetznerCloudAbout,
-    );
   });
 });

@@ -241,9 +241,28 @@ export const LEGACY_WEB = [
   // every new folder under it are covered. A glob reads `[workspaceId]` as
   // a character class unless the brackets are escaped.
   ...[
-    // Connections: the shared form parts are rebuilt (stage 2, Task 15);
-    // the rest of the folder is still legacy.
-    "connections/\\[connectionId\\]/**",
+    // Connections: the shared form parts are rebuilt (stage 2, Task 15),
+    // and the connection page's frame and Overview (Task 13); its other
+    // tabs and their panels are still legacy, file by file.
+    ...[
+      "add-ad-account-panel.tsx",
+      "app-store-analytics-panel.tsx",
+      "app-store-reviews-panel.tsx",
+      "connection-actions.tsx",
+      "connection-item-images.tsx",
+      "connection-project.tsx",
+      "connection-record-skips.tsx",
+      "custom-api-update/**",
+      "dataset-settings.tsx",
+      "edit-connection-form.tsx",
+      "history-reload.tsx",
+      "retention-settings.tsx",
+      "signed-key-panel.tsx",
+      "sync-interval-settings.tsx",
+      "tabs/datasets.tsx",
+      "tabs/settings.tsx",
+      "tabs/sync.tsx",
+    ].map((file) => `connections/\\[connectionId\\]/${file}`),
     "connections/new/**",
     "connections/disconnect-result.tsx",
     "connections/finish-setup.tsx",

@@ -205,6 +205,85 @@ export const sourcesEn = {
       filteredDescription: "No run matches these filters.",
       clearFilters: "Clear filters",
     },
+    /**
+     * A source's page (spec "Detail page", plan Task 13): the header, the
+     * one problem banner, the tabs and the Overview tab. The other tabs
+     * keep the strings of `connections.*` until they are rebuilt.
+     */
+    connectionPage: {
+      breadcrumbLabel: "Breadcrumb",
+      moreActions: "More actions",
+      tabsLabel: "Source sections",
+      tabs: {
+        overview: "Overview",
+        datasets: "Datasets",
+        sync: "Sync",
+        settings: "Settings",
+      },
+      tabLoading: "Loading {tab}",
+      loading: "Loading the source",
+      menu: {
+        reloadHistory: "Reload history",
+        disconnect: "Disconnect…",
+        delete: "Delete connection…",
+      },
+      reasons: {
+        cannotUpdate:
+          "Your role cannot change sources. Ask a workspace owner, admin or editor.",
+        cannotDelete:
+          "Your role cannot remove sources. Ask a workspace owner or admin.",
+        finishSetupFirst: "Finish the setup first: nothing syncs until then.",
+        reconnectFirst: "Reconnect {name} first: syncing waits for it.",
+      },
+      problems: {
+        setupTitle: "Finish setup",
+        setupDetail:
+          "This source is signed in but syncs nothing until its settings are saved.",
+        setupAction: "Finish setup",
+        fixKey: "Upload a new {name} key",
+        fixToken: "Enter a new token",
+        fixLogin: "Enter the login again",
+        signInAgain: "Sign in again",
+        reloadHistory: "Reload history",
+      },
+      notices: {
+        setupFinished: "Setup finished",
+        updated: "Update done",
+      },
+      tilesLabel: "At a glance",
+      tiles: {
+        lastSuccess: "Last successful sync",
+        rows: "Rows",
+        rowsInDatasets:
+          "In {count, plural, one {# dataset} other {# datasets}}",
+        rowsLastRun: "Written by the last run",
+        interval: "Interval",
+        nextSync: "Next sync",
+        intervalDefault: "Default",
+        intervalChosen: "Set for this connection",
+        intervalRaised: "The connector’s minimum, longer than the one set",
+        paused: "Paused",
+      },
+      account: {
+        title: "Account",
+      },
+      about: {
+        title: "About this source",
+      },
+      runs: {
+        title: "Recent runs",
+        description: "The five newest syncs of this source.",
+        allRuns: "All runs",
+        tableLabel: "Recent sync runs",
+        columns: {
+          result: "Result",
+          started: "Started",
+          mode: "Mode",
+          rows: "Rows written",
+          error: "Error",
+        },
+      },
+    },
     /** A custom API connection's item images per stream (#809). */
     recordSkips: {
       title: "Skipped records",

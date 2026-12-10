@@ -10,7 +10,6 @@ import {
 import {
   applyUpdateFlow,
   ConnectionUpdateReview,
-  CustomApiUpdateBanner,
   updateReady,
 } from "./connection-update-review";
 import { W } from "./test-fixtures";
@@ -209,30 +208,6 @@ describe("ConnectionUpdateReview", () => {
       secrets: { token: "abcd" },
     });
   });
-
-  it.each(LOCALES)(
-    "shows the update banner on the connection page (%s)",
-    (locale) => {
-      const html = renderI18n(
-        <CustomApiUpdateBanner
-          workspaceId={W}
-          connectionId={C}
-          name="Shop API"
-          version={2}
-          canUpdate
-        />,
-        locale,
-      );
-      expect(html).toContain(
-        locale === "en"
-          ? "A newer version of Shop API is available (version 2)."
-          : "Eine neuere Version von Shop API ist verfügbar (Version 2).",
-      );
-      expect(html).toContain(
-        `href="/workspaces/${W}/connections/${C}/custom-api-update"`,
-      );
-    },
-  );
 });
 
 describe("the connection's login", () => {

@@ -64,9 +64,15 @@ test("a rate-limited connection says when syncing continues, not an outage", asy
   await expect(row.getByText(t.health.states.outage)).toHaveCount(0);
 
   await page.goto(`/workspaces/${workspaceId}/connections/${connectionId}`);
-  await expect(page.locator(".subtitle").getByText(limitReached)).toBeVisible();
+  // The header's status says it; the run's error class is among the
+  // recent runs.
   await expect(
-    page.getByText(t.connections.detail.errorClass.rate_limited),
+    page.locator('[data-slot="page-header"]').getByText(limitReached),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByText(t.connections.detail.errorClass.rate_limited)
+      .filter({ visible: true }),
   ).toBeVisible();
   await expect(page.getByText("rate_limited:")).toHaveCount(0);
 });

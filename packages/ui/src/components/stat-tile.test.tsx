@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -33,6 +34,37 @@ describe("StatTile", () => {
     expect(html).toMatch(/<span[^>]*data-slot="truncate"[^>]*>€12,480<\/span>/);
     expect(html).toContain("last 30 days");
     expect(html).toContain("<span>+12%</span>");
+  });
+
+  it("takes an element as its value, such as a time, with its text for the cut title", async () => {
+    const html = renderToStaticMarkup(
+      <StatTile
+        label="Last successful sync"
+        value={<time dateTime="2026-12-10T10:00:00Z">2 hours ago</time>}
+      />,
+    );
+    expect(html).toMatch(
+      /<span data-slot="truncate"[^>]*><time dateTime="2026-12-10T10:00:00Z">2 hours ago<\/time><\/span>/,
+    );
+    // Cut, the title still holds the whole text when the caller names it.
+    const { container } = await mount(
+      <StatTile
+        label="Interval"
+        value={<span data-testid="v">every 5 minutes (default)</span>}
+        valueText="every 5 minutes (default)"
+      />,
+    );
+    const cut = container.querySelector<HTMLElement>('[data-slot="truncate"]')!;
+    Object.defineProperty(cut, "scrollWidth", { value: 200 });
+    Object.defineProperty(cut, "clientWidth", { value: 100 });
+    await act(async () => {
+      cut.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+      cut.dispatchEvent(new PointerEvent("pointerenter"));
+    });
+    expect(cut.getAttribute("title")).toBe("every 5 minutes (default)");
+    expect(container.querySelector('[data-testid="v"]')?.textContent).toBe(
+      "every 5 minutes (default)",
+    );
   });
 
   it("leaves out the footer without note and trend", () => {

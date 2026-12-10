@@ -181,3 +181,26 @@ forEachPageVariant((v) => {
     await checkDataPage(page, "connected-banner", v);
   });
 });
+
+// A source's page, Overview tab (plan Task 13): the failing Railway
+// source, so the header, its one problem banner with the fix button, the
+// tiles, the account, and the newest runs with the provider's errors
+// (one 200 characters without a space, cut) are in the picture.
+forEachPageVariant((v) => {
+  test(`connection-overview ${v.id}`, async ({ page, context }) => {
+    await openDataPage(
+      page,
+      context,
+      v,
+      (seed) => `/connections/${seed.connectionIds!.failing}`,
+    );
+    await expect(page.locator(`${CONTENT} [data-slot="banner"]`)).toHaveCount(
+      1,
+    );
+    const runs = page.locator(`${CONTENT} table`);
+    await expect(runs.locator('[data-slot="data-table-row"]')).toHaveCount(5);
+    // Hydrated: the relative words stand in for the server's UTC times.
+    await expect(runs.locator("time").first()).toHaveText(/ago$/);
+    await checkDataPage(page, "connection-overview", v);
+  });
+});

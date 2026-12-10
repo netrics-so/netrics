@@ -428,7 +428,9 @@ its content.
 ## Filter tiles and link tabs
 
 - `StatTile` is a `<dl>` of one figure (`label`, `value`, `description`,
-  `trend`). `tone` (`ok`, `warning`, `error`) adds a dot in that colour
+  `trend`). `value` is text, or an element that writes itself (a
+  `<time>` with relative words); then pass its text as `valueText` for
+  the title while it is cut. `tone` (`ok`, `warning`, `error`) adds a dot in that colour
   before the label; the label says what it counts, the colour repeats
   it. With `onPressedChange` it is a filter tile instead: a toggle
   button (`aria-pressed` from `pressed`, called with the opposite), the

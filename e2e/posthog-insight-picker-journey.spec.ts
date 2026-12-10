@@ -217,7 +217,10 @@ test("existing PostHog connection: a pasted insight shows as chosen and the choi
     return route.fulfill({ json: await current.json() });
   });
 
-  await page.goto(`/workspaces/${workspaceId}/connections/${connectionId}`);
+  // The connection's settings are on its Settings tab (plan Task 13).
+  await page.goto(
+    `/workspaces/${workspaceId}/connections/${connectionId}?tab=settings`,
+  );
   const form = page.locator("#edit-connection");
   const picker = form.getByTestId("config-options-insights");
   // One synced project: its list opens by itself, with the stored draft.
@@ -292,7 +295,10 @@ test("existing PostHog connection: a choice removed while the first list loads s
     });
   });
 
-  await page.goto(`/workspaces/${workspaceId}/connections/${connectionId}`);
+  // The connection's settings are on its Settings tab (plan Task 13).
+  await page.goto(
+    `/workspaces/${workspaceId}/connections/${connectionId}?tab=settings`,
+  );
   const form = page.locator("#edit-connection");
   const picker = form.getByTestId("config-options-insights");
   await expect.poll(() => listed.length).toBe(1);

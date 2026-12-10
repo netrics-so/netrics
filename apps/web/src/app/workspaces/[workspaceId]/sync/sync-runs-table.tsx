@@ -56,11 +56,11 @@ import {
 type Result = Exclude<SyncResultFilter, "all">;
 
 /** What a member sees of a run: a "continued" run succeeded. */
-function resultOf(run: Pick<WorkspaceSyncRun, "status">): Result {
+export function resultOf(run: Pick<WorkspaceSyncRun, "status">): Result {
   return run.status === "continued" ? "succeeded" : run.status;
 }
 
-const TONES: Record<Result, StatusTone> = {
+export const RESULT_TONES: Record<Result, StatusTone> = {
   succeeded: "ok",
   failed: "error",
   running: "neutral",
@@ -97,7 +97,7 @@ function useDuration() {
   );
 }
 
-type ErrorParts = {
+export type ErrorParts = {
   /** The error class in the viewer's language. */
   label: string;
   /** The reason: translated, or the provider's own (English) words. */
@@ -111,11 +111,14 @@ type ErrorParts = {
  * reason the catalog knows or the provider's own words (as on the
  * connection page).
  */
-function useErrorParts() {
+/** Shared with the connection page's recent runs. */
+export function useErrorParts() {
   const t = useT("connections.detail.errorClass");
   const locale = useLocale();
   return useCallback(
-    (run: WorkspaceSyncRun): ErrorParts | null => {
+    (
+      run: Pick<WorkspaceSyncRun, "errorClass" | "errorMessage" | "errorCode">,
+    ): ErrorParts | null => {
       if (!run.errorClass) return null;
       const detail =
         run.errorClass !== "rate_limited" && run.errorMessage
@@ -137,7 +140,7 @@ function useErrorParts() {
   );
 }
 
-const errorText = (parts: ErrorParts | null) =>
+export const errorText = (parts: ErrorParts | null) =>
   parts === null
     ? ""
     : parts.reason
@@ -290,7 +293,7 @@ function useColumns(): DataTableColumn<WorkspaceSyncRun>[] {
         cell: (run) => {
           const result = resultOf(run);
           return (
-            <StatusChip tone={TONES[result]}>
+            <StatusChip tone={RESULT_TONES[result]}>
               {t(`results.${result}`)}
             </StatusChip>
           );

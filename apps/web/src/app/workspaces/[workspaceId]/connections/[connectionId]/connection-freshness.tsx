@@ -4,6 +4,9 @@ import type {
   ConnectionAuthState,
   ConnectionFreshnessStream,
 } from "@netrics/contracts";
+import { Card } from "@netrics/ui/components/card";
+import { cn } from "@netrics/ui/lib/cn";
+
 import { useNow } from "@/components/studio/clock-widget";
 import {
   entryFreshness,
@@ -95,7 +98,11 @@ export function freshnessLines(
   });
 }
 
-/** The connection page's "Data freshness" card; nothing without streams. */
+/**
+ * The Overview tab's "Data freshness" card (id `freshness`, an old
+ * anchor); nothing without streams. A late line is in the warning ink,
+ * and its words say it is late.
+ */
 export function ConnectionFreshness({
   streams,
   nextCheckAt,
@@ -120,24 +127,31 @@ export function ConnectionFreshness({
     authState,
   );
   return (
-    <div className="card" id="freshness">
-      <h2>{t("freshnessTitle")}</h2>
-      <p className="muted">{t("freshnessHelp")}</p>
-      <ul className="freshness-list">
+    <Card
+      id="freshness"
+      title={t("freshnessTitle")}
+      description={t("freshnessHelp")}
+      headingLevel={2}
+    >
+      <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-sm leading-5">
         {lines.map((line) => (
           <li
             key={line.key}
-            className={line.overdue ? "freshness-overdue" : undefined}
+            data-overdue={line.overdue || undefined}
+            className={cn(
+              "min-w-0 break-words",
+              line.overdue ? "font-medium text-warn-ink" : "text-ink",
+            )}
             data-testid="freshness-line"
             suppressHydrationWarning
           >
             {line.resource ? (
-              <span className="muted">{line.resource}: </span>
+              <span className="text-ink-muted">{line.resource}: </span>
             ) : null}
             {line.text}
           </li>
         ))}
       </ul>
-    </div>
+    </Card>
   );
 }

@@ -102,8 +102,6 @@ function render(locale: Locale) {
           keyId: "a273d0d3-4d9e",
           sharedWith: ["EU"],
         }}
-        canSync
-        canUpdate
         canDelete
       />
     </>,

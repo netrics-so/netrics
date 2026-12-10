@@ -63,7 +63,7 @@ describe("Bell", () => {
     expect(links).toEqual([
       ["/workspaces/w1/connections/c1", "Railway appsAuth failed"],
       [
-        "/workspaces/w1/connections/c2#finish-setup",
+        "/workspaces/w1/connections/c2?tab=settings#finish-setup",
         "Search ConsoleSetup unfinished",
       ],
       ["/workspaces/w1/sync", "Open sync health"],
