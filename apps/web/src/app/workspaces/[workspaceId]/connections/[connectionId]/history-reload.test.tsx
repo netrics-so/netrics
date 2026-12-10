@@ -145,7 +145,7 @@ describe("reload history (#617)", () => {
     // The absolute time in the viewer's zone, named (the same on the
     // server and in the browser).
     expect(accessibleDescription(button())).toMatch(
-      /^History can be reloaded again Dec 10, 2026, \d+:00 PM \S+\.$/,
+      /^History can be reloaded again on Dec 10, 2026 at \d+:00 PM \S+\.$/,
     );
     expect(hasText("History can be reloaded again in 5 hours.")).toBe(true);
     await unmount!();

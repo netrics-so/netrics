@@ -1,8 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import postgres from "postgres";
 
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
+import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
+import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { startWorkspace } from "./support/session.ts";
 import { ownerUrl } from "./support/owner-db.ts";
@@ -32,6 +34,14 @@ async function seedConnection(workspaceId: string): Promise<string> {
   }
 }
 
+/** The Sync tab's History card (plan Task 14), where Reload history is. */
+function historyCard(page: Page, locale: Locale) {
+  return page.getByRole("region", {
+    name: (locale === "de" ? sourcesDe : sourcesEn).sources.connectionPage.sync
+      .historyTitle,
+  });
+}
+
 async function pendingBackfills(connectionId: string): Promise<number> {
   const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
   try {
@@ -57,7 +67,10 @@ test("reloads a connection's history after a confirmation", async ({
   await page.goto(
     `/workspaces/${workspaceId}/connections/${connectionId}?tab=sync`,
   );
-  const reload = page.getByRole("button", { name: t.reload, exact: true });
+  const reload = historyCard(page, locale).getByRole("button", {
+    name: t.reload,
+    exact: true,
+  });
   await expect(reload).toBeEnabled();
   await expect(page.getByText(t.loading)).toHaveCount(0);
 
@@ -80,7 +93,10 @@ test("reloads a connection's history after a confirmation", async ({
   await page.reload();
   await expect(page.getByText(t.loading)).toBeVisible();
   await expect(
-    page.getByRole("button", { name: t.reload, exact: true }),
+    historyCard(page, locale).getByRole("button", {
+      name: t.reload,
+      exact: true,
+    }),
   ).toBeDisabled();
 });
 
@@ -113,7 +129,10 @@ test("says the history is incomplete after a backfill that died, and reloads it 
     body: await page.screenshot({ fullPage: true }),
     contentType: "image/png",
   });
-  const reload = page.getByRole("button", { name: t.reload, exact: true });
+  const reload = historyCard(page, locale).getByRole("button", {
+    name: t.reload,
+    exact: true,
+  });
   await expect(reload).toBeEnabled();
   await reload.click();
   await page

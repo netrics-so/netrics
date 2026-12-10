@@ -1,9 +1,7 @@
 "use client";
 
 import { RelativeTime } from "./relative-time";
-
-/** Stands for the time in a message until it is split. */
-export const TIME_SLOT = "\u0000";
+import { TIME_SLOT } from "./time-slot";
 
 /**
  * A catalog message with a time in it ("Orders: 3 records skipped in the
@@ -14,15 +12,26 @@ export const TIME_SLOT = "\u0000";
  */
 export function TextWithTime({
   format,
+  text,
   value,
   locale,
-}: {
-  /** The message, formatted with `TIME_SLOT` where the time goes. */
-  format: (slot: string) => string;
+}: (
+  | {
+      /** The message, formatted with `TIME_SLOT` where the time goes. */
+      format: (slot: string) => string;
+      text?: never;
+    }
+  | {
+      /** The same, already formatted (from a server component). */
+      text: string;
+      format?: never;
+    }
+) & {
   value: string | null;
   locale: string;
 }) {
-  const [before = "", after = ""] = format(TIME_SLOT).split(TIME_SLOT);
+  const message = text ?? format(TIME_SLOT);
+  const [before = "", after = ""] = message.split(TIME_SLOT);
   return (
     <>
       {before}

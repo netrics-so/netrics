@@ -12,12 +12,6 @@ export const workspaceEn = {
       outage: "Outage",
       pending: "Pending",
     },
-    authStates: {
-      ok: "OK",
-      auth_failed: "Auth failed",
-      needs_reauthorization: "Needs reconnect",
-      outage: "Outage",
-    },
     /** The provider's request limit is used up until a reset (#781). */
     rateLimited: "{connector} limit reached, continuing at {time}",
     rateLimitedDay: "{connector} limit reached, continuing on {date} at {time}",
@@ -338,7 +332,13 @@ export const workspaceEn = {
         "Saving it restarts syncing right away; the data collected so far is kept.",
       askUpdateCredentials:
         "Ask a workspace owner or admin to update the credentials.",
-      authState: "Auth state",
+      status: "Status",
+      signIn: "Sign-in",
+      signInStates: {
+        ok: "Accepted",
+        auth_failed: "Refused",
+        needs_reauthorization: "Needs reconnecting",
+      },
       consecutiveFailures: "Consecutive failures",
       providerAccount: "{provider} account",
       connectedAs: "Connected as {email}",
@@ -380,7 +380,6 @@ export const workspaceEn = {
       observations: {
         metric: "Metric",
         resource: "Resource",
-        breakdown: "Breakdown",
         day: "Day",
         value: "Value",
       },
@@ -716,6 +715,7 @@ export const workspaceEn = {
         "The history is incomplete: the last attempt to load it did not finish, so earlier days may be missing. Reload the history to read it again.",
       failedReadOnly:
         "The history is incomplete: the last attempt to load it did not finish, so earlier days may be missing.",
+      availableAgainOn: "History can be reloaded again on {date} at {time}.",
       availableAgain: "History can be reloaded again {when}.",
     },
     syncInterval: {

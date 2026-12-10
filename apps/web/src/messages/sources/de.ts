@@ -243,6 +243,18 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
         fixLogin: "Anmeldung erneut eingeben",
         signInAgain: "Erneut anmelden",
         reloadHistory: "Verlauf neu laden",
+        outageTitle:
+          "{count, plural, one {Die letzte Synchronisierung ist fehlgeschlagen} other {Die letzten # Synchronisierungen sind fehlgeschlagen}}",
+        outageSince: "Fehlgeschlagen seit {time}.",
+        outageLastError: "Letzter Fehler",
+        outageRetry: "netrics versucht es weiter. Nächster Versuch: {time}.",
+        outageRetryDue:
+          "netrics versucht es weiter. Der nächste Versuch steht jetzt an.",
+        outageNever:
+          "Seit der Verbindung {time} ist keine Synchronisierung gelungen.",
+        outageAdvice:
+          "Hat der Anbieter eine Störung, ist nichts zu tun. Sonst synchronisiere jetzt, um es sofort zu versuchen, und sieh dir die Fehler in den Läufen an.",
+        seeRuns: "Läufe ansehen",
       },
       notices: {
         setupFinished: "Einrichtung abgeschlossen",
@@ -274,12 +286,13 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
         description: "Die fünf neuesten Synchronisierungen dieser Quelle.",
         allRuns: "Alle Läufe",
         tableLabel: "Letzte Synchronisierungsläufe",
+        showMore: "Ganzen Fehler zeigen",
+        showLess: "Weniger zeigen",
         columns: {
           result: "Ergebnis",
           started: "Gestartet",
           mode: "Modus",
           rows: "Geschriebene Zeilen",
-          error: "Fehler",
         },
       },
       /** Der Tab Datensätze (Plan Task 14). */
@@ -293,14 +306,20 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
           stream: "Stream",
           synced: "Synchronisiert",
           rows: "Zeilen",
-          kept: "Aufbewahrt",
         },
-        switchLabel: "Synchronisiert",
+        switchLabel: "Synchronisieren",
+        switchName: "{name} synchronisieren",
+        notCollected: "Noch nicht abgerufen",
+        historyIncomplete: "Verlauf unvollständig",
+        keptFor: "Aufbewahrt: {days, plural, one {# Tag} other {# Tage}}",
+        keptForever: "Aufbewahrt bis zur Löschung",
+        rowsFailed:
+          "Die Zeilenzahlen konnten nicht geladen werden. Lade die Seite neu, um es noch einmal zu versuchen.",
+        emptyDescriptionNoMetrics:
+          "Diese Quelle hat keine eigenen Datentabellen.",
         menuLabel: "Aktionen für {name}",
         changeRetention: "Aufbewahrung ändern…",
         removeData: "Gespeicherte Daten entfernen…",
-        noRetention: "Dieser Datensatz speichert keine eigenen Daten.",
-        keptDays: "{days, plural, one {# Tag} other {# Tage}}",
         emptyTitle: "Keine Datentabellen",
         emptyDescription:
           "Die Werte dieser Quelle sind Metriken. Die neuesten stehen unter „Neueste Messwerte“.",

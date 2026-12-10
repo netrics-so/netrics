@@ -22,6 +22,7 @@ import {
 } from "@/components/sync-interval-select";
 import { apiErrorMessage, updateConnection } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { useLeaveGuard } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { nextSyncLabel } from "@/lib/sync-schedule";
 
@@ -56,7 +57,8 @@ function initialChoice(syncInterval: ConnectionSyncInterval) {
  * Saving moves the next sync with it (the server decides when) and says
  * so through useNotify; minutes outside the bounds are refused before
  * anything is sent, under the field. A failed save keeps the choice; a
- * double click saves once. With `disabledReason` (a viewer, a setup not
+ * double click saves once. A choice not saved asks before the page is
+ * left (a tab link, the palette, Back). With `disabledReason` (a viewer, a setup not
  * finished) the choice shows read-only with the reason under it.
  */
 export function SyncIntervalSettings({
@@ -76,6 +78,16 @@ export function SyncIntervalSettings({
   const notify = useNotify();
   const [choice, setChoice] = useState<SyncIntervalChoice>(() =>
     initialChoice(syncInterval),
+  );
+  // What is saved: a choice that differs is unsaved work, and leaving
+  // asks first (lib/leave-guard).
+  const [saved, setSaved] = useState<SyncIntervalChoice>(() =>
+    initialChoice(syncInterval),
+  );
+  const common = useT("common");
+  const leaveDialog = useLeaveGuard(
+    JSON.stringify(choice) !== JSON.stringify(saved),
+    common("leaveUnsaved"),
   );
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -107,12 +119,12 @@ export function SyncIntervalSettings({
       const { connection } = await updateConnection(workspaceId, connectionId, {
         syncIntervalSeconds: resolved.seconds,
       });
-      setChoice(
-        syncIntervalChoiceOf(
-          connection.syncInterval?.chosenSeconds ?? resolved.seconds,
-          connection.syncInterval ?? syncInterval,
-        ),
+      const now = syncIntervalChoiceOf(
+        connection.syncInterval?.chosenSeconds ?? resolved.seconds,
+        connection.syncInterval ?? syncInterval,
       );
+      setChoice(now);
+      setSaved(now);
       notify({
         kind: "success",
         title: t("saved", { next: nextSyncLabel(connection.state, locale) }),
@@ -227,6 +239,7 @@ export function SyncIntervalSettings({
           {t("save")}
         </Button>
       </Actions>
+      {leaveDialog}
     </form>
   );
 }

@@ -306,3 +306,31 @@ forEachPageVariant((v) => {
     await checkDataPage(page, "connection-sync", v);
   });
 });
+
+// An outage (fix round 1 of plan Task 14): App Store sales, its sign-in
+// fine and its last four syncs failed. The one banner (what fails, since
+// when, the last error, the next try, Sync now and the runs), the
+// account's status apart from its sign-in, and the runs with the whole
+// 300-character error under the newest, on Overview and on Sync.
+for (const [name, tab] of [
+  ["connection-overview-outage", ""],
+  ["connection-sync-outage", "?tab=sync"],
+] as const)
+  forEachPageVariant((v) => {
+    test(`${name} ${v.id}`, async ({ page, context }) => {
+      await openDataPage(
+        page,
+        context,
+        v,
+        (seed) => `/connections/${seed.connected!.ids.outage}${tab}`,
+        { connected: true },
+      );
+      await expect(page.locator(`${CONTENT} [data-slot="banner"]`)).toHaveCount(
+        1,
+      );
+      const runs = page.locator(`${CONTENT} table`);
+      await expect(runs.locator('[data-slot="data-table-row"]')).toHaveCount(5);
+      await expect(runs.locator("time").first()).toHaveText(/ago$/);
+      await checkDataPage(page, name, v);
+    });
+  });

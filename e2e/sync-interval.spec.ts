@@ -114,9 +114,11 @@ test("an editor changes a connection's sync interval and the next sync moves", a
   // Back to the default: the next sync comes in again.
   await choose(every, de ? "Standard (5 Minuten)" : "Default (5 minutes)");
   await card.getByRole("button", { name: t.syncInterval.save }).click();
-  await expect(
-    page.getByText(de ? /^Gespeichert\./ : /^Saved\./).first(),
-  ).toBeVisible();
+  // Saved: the schedule shows the default again (the earlier notice may
+  // still be on screen, so it proves nothing).
+  await expect(card.getByTestId("sync-interval-value")).toHaveText(
+    de ? "alle 5 Minuten" : "every 5 minutes",
+  );
   await tab(p.tabs.overview).click();
   await expect(interval).toHaveText(de ? "alle 5 Minuten" : "every 5 minutes");
   await expect(intervalTile).toContainText(p.tiles.intervalDefault);

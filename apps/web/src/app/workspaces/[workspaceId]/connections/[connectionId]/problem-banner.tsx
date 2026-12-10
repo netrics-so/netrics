@@ -2,6 +2,8 @@ import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
 import Link from "next/link";
 
+import { TextWithTime } from "@/components/data-area/text-with-time";
+import { TIME_SLOT } from "@/components/data-area/time-slot";
 import { listNames } from "@/lib/apple-ads";
 import { getT } from "@/lib/i18n/server";
 import { reauthorizationCopy } from "@/lib/oauth-connection";
@@ -9,9 +11,11 @@ import { reauthorizationCopy } from "@/lib/oauth-connection";
 import { ConnectOAuthButton } from "../connect-oauth-button";
 import { connectionTabHref, type ConnectionTab } from "./anchor-tabs";
 import type { ConnectionPageData } from "./load-connection";
-import { connectionProblem } from "./problem";
+import { connectionProblem, outageFacts } from "./problem";
 import type { ReconnectFailure } from "./query-results";
 import { ReconnectFailureDetail } from "./reconnect-failure";
+import { SyncNowButton } from "./sync-now";
+import { SyncRunError } from "./sync-run-error";
 
 /** A fix button: a link to the tab and panel where it is fixed. */
 function Fix({
@@ -60,6 +64,7 @@ export async function ProblemBanner({
   const problem = connectionProblem({
     setupPending: connection.setupPending,
     authState: connection.state.authState,
+    health: connection.state.health,
     customApiUpdate: customApi?.updateAvailable === true,
     historyNote: data.historyNote,
   });
@@ -220,6 +225,66 @@ export async function ProblemBanner({
         {data.authMessage ? <p className="m-0">{data.authMessage}</p> : null}
         {fix ? <p className="m-0">{fix.detail}</p> : null}
         {advice ? <p className="m-0">{advice}</p> : null}
+      </Banner>
+    );
+  }
+
+  if (problem === "outage") {
+    // Syncs keep failing with the sign-in fine: what is wrong, since
+    // when, the last error, that netrics keeps trying, and what to do.
+    const facts = outageFacts(data.detail.syncRuns ?? [], connection.state);
+    // From the first failure (the server's health), worded by count: one
+    // is a warning, two and more in a row the outage.
+    const due =
+      connection.state.nextDueAt !== null &&
+      Date.parse(connection.state.nextDueAt) <= Date.now();
+    return (
+      <Banner
+        tone={facts.failures <= 1 ? "warning" : "error"}
+        title={t("outageTitle", { count: facts.failures })}
+        action={
+          <div className="flex flex-wrap gap-2">
+            <SyncNowButton />
+            <Fix data={data} tab="sync" anchor="sync-runs">
+              {t("seeRuns")}
+            </Fix>
+          </div>
+        }
+      >
+        {facts.since ? (
+          <p className="m-0">
+            <TextWithTime
+              text={t("outageSince", { time: TIME_SLOT })}
+              value={facts.since}
+              locale={locale}
+            />
+          </p>
+        ) : facts.neverSucceeded ? (
+          <p className="m-0">
+            <TextWithTime
+              text={t("outageNever", { time: TIME_SLOT })}
+              value={connection.createdAt}
+              locale={locale}
+            />
+          </p>
+        ) : null}
+        {facts.lastError ? (
+          <p className="m-0 [overflow-wrap:anywhere]">
+            {t("outageLastError")}: <SyncRunError run={facts.lastError} />
+          </p>
+        ) : null}
+        {due ? (
+          <p className="m-0">{t("outageRetryDue")}</p>
+        ) : connection.state.nextDueAt ? (
+          <p className="m-0">
+            <TextWithTime
+              text={t("outageRetry", { time: TIME_SLOT })}
+              value={connection.state.nextDueAt}
+              locale={locale}
+            />
+          </p>
+        ) : null}
+        <p className="m-0">{t("outageAdvice")}</p>
       </Banner>
     );
   }

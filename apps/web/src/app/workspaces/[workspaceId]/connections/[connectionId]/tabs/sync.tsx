@@ -209,6 +209,7 @@ export async function SyncTab({
       ) : null}
 
       <Card
+        id="sync-runs"
         title={t("sync.runsTitle")}
         description={t("sync.runsDescription")}
         headingLevel={2}

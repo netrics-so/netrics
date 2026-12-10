@@ -113,13 +113,14 @@ describe("the Sync tab's runs (plan Task 14)", () => {
     const headers = allByRole("columnheader", undefined, table()).map((th) =>
       th.textContent?.trim(),
     );
+    // The error is no column: a failed run's whole error is a line
+    // under its start.
     expect(headers).toEqual([
       "Started",
       "Result",
       "Mode",
       "Duration",
       "Rows written",
-      "Error",
     ]);
     expect(hasText("1 min 5 s", bodyRows()[0]!)).toBe(true);
     expect(hasText("1,200", bodyRows()[0]!)).toBe(true);
@@ -154,16 +155,81 @@ describe("the Sync tab's runs (plan Task 14)", () => {
     );
     const table = byRole("table", "Synchronisierungsläufe dieser Quelle");
     expect(hasText("Fehlgeschlagen", table)).toBe(true);
-    const english = table.querySelector('[lang="en"]');
+    // In the row's first cell, whole, the provider's words marked English.
+    const row = allByRole("row", undefined, table).find(
+      (each) => each.closest("tbody") !== null,
+    )!;
+    const first = allByRole("cell", undefined, row)[0]!;
+    expect(first.textContent).toContain(
+      "Vorübergehender Fehler: Railway is not answering right now (503).",
+    );
+    const english = first.querySelector('[lang="en"]');
     expect(english?.textContent).toBe(
       "Railway is not answering right now (503).",
     );
+    // Whole in the text, not in a title.
+    expect(first.querySelector('[title*="Railway"]')).toBeNull();
     // A custom API writes no observations: no row count.
     expect(
       queryByRole("columnheader", "Geschriebene Zeilen", table),
     ).toBeNull();
     // One page: no pagination.
     expect(queryByRole("navigation", "Seiten der Läufe")).toBeNull();
+  });
+
+  it("offers Show the whole error by the error's rendered height: over four lines yes, within them no", async () => {
+    // jsdom has no layout: an error line is as tall as its text needs,
+    // 20 px a line at about 60 characters, in a box clamped to 4 lines.
+    const lines = (element: HTMLElement) =>
+      Math.ceil((element.textContent ?? "").length / 60);
+    const height = vi
+      .spyOn(HTMLElement.prototype, "scrollHeight", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return lines(this) * 20;
+      });
+    const box = vi
+      .spyOn(HTMLElement.prototype, "clientHeight", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return Math.min(lines(this), 4) * 20;
+      });
+    const words = (n: number) =>
+      Array.from({ length: n }, (_, i) => `w${i}`).join(" ");
+    const short = words(40); // about 160 characters: 3 lines
+    const long = words(80); // about 350 characters: 6 lines
+    try {
+      await mount({
+        runs: [
+          run(0, {
+            status: "failed",
+            errorClass: "contract",
+            errorMessage: short,
+          }),
+          run(1, {
+            status: "failed",
+            errorClass: "contract",
+            errorMessage: long,
+          }),
+        ],
+        page: 1,
+        total: 2,
+      });
+      const [shortRow, longRow] = bodyRows();
+      expect(hasText(short, shortRow!)).toBe(true);
+      expect(
+        queryByRole("button", "Show the whole error", shortRow!),
+      ).toBeNull();
+      const more = byRole("button", "Show the whole error", longRow!);
+      expect(more.getAttribute("aria-expanded")).toBe("false");
+      // The whole text is in the row (clamped until opened).
+      expect(hasText(long, longRow!)).toBe(true);
+      await click(more);
+      expect(
+        byRole("button", "Show less", longRow!).getAttribute("aria-expanded"),
+      ).toBe("true");
+    } finally {
+      height.mockRestore();
+      box.mockRestore();
+    }
   });
 
   it("says why there is no run yet", async () => {

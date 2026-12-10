@@ -195,6 +195,10 @@ container and how baselines are made.
   the first render and whenever it turns true; the user still toggles
   it. Lists and links inside are styled for it. Its chevron follows its
   own open state only (a named group), also inside another Disclosure.
+- `Switch` is named by its visible `label`. Where many switches share a
+  short label (one per table row), pass `aria-label` with the label in
+  it ("Sync" shown, "Sync Orders" as the name); a caller's
+  `aria-labelledby` is read after the label.
 - `Actions` is the row of buttons under a form or part of one: it wraps,
   `align="end"` puts the buttons at the end, and below 720 px its
   buttons are 44 px high.
@@ -320,7 +324,8 @@ the page, which turns serialisable rows and catalog text into columns.
   `aria-hidden`, `className`, `data-slot`): the table reuses it, out of
   the tab order and hidden, for each truncate cell. Next.js `Link`
   does. Row
-  actions live only in `rowMenu` (DropdownMenuItems) with
+  actions live only in `rowMenu` (DropdownMenuItems; `null` for a row
+  with nothing to offer, which then has no button) with
   `rowMenuLabel` ("Actions for …"): a separate tab stop above the link,
   quiet until the row is hovered or focused where a pointer can hover,
   always shown on touch screens. Each row's menu mounts on first use

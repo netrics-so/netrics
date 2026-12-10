@@ -251,6 +251,16 @@ export const sourcesEn = {
         fixLogin: "Enter the login again",
         signInAgain: "Sign in again",
         reloadHistory: "Reload history",
+        outageTitle:
+          "{count, plural, one {The last sync failed} other {The last # syncs failed}}",
+        outageSince: "Failing since {time}.",
+        outageLastError: "Last error",
+        outageRetry: "netrics keeps trying. Next try: {time}.",
+        outageRetryDue: "netrics keeps trying. The next try is due now.",
+        outageNever: "No sync has succeeded since it was connected {time}.",
+        outageAdvice:
+          "If the provider has a disruption, there is nothing to do. Otherwise sync now to try at once, and look at the runs for their errors.",
+        seeRuns: "See the runs",
       },
       notices: {
         setupFinished: "Setup finished",
@@ -281,12 +291,13 @@ export const sourcesEn = {
         description: "The five newest syncs of this source.",
         allRuns: "All runs",
         tableLabel: "Recent sync runs",
+        showMore: "Show the whole error",
+        showLess: "Show less",
         columns: {
           result: "Result",
           started: "Started",
           mode: "Mode",
           rows: "Rows written",
-          error: "Error",
         },
       },
       /** The Datasets tab (plan Task 14). */
@@ -300,14 +311,20 @@ export const sourcesEn = {
           stream: "Stream",
           synced: "Synced",
           rows: "Rows",
-          kept: "Kept",
         },
-        switchLabel: "Synced",
+        switchLabel: "Sync",
+        switchName: "Sync {name}",
+        notCollected: "Not collected yet",
+        historyIncomplete: "history incomplete",
+        keptFor: "Kept {days, plural, one {# day} other {# days}}",
+        keptForever: "Kept until deleted",
+        rowsFailed:
+          "Row counts could not be loaded. Reload the page to try again.",
+        emptyDescriptionNoMetrics:
+          "This source keeps no data tables of its own.",
         menuLabel: "Actions for {name}",
         changeRetention: "Change retention…",
         removeData: "Remove stored data…",
-        noRetention: "This dataset keeps no data of its own.",
-        keptDays: "{days, plural, one {# day} other {# days}}",
         emptyTitle: "No data tables",
         emptyDescription:
           "This source's values are metrics. The newest show under Latest observations.",

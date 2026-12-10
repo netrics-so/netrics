@@ -20,12 +20,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       outage: "Ausfall",
       pending: "Ausstehend",
     },
-    authStates: {
-      ok: "OK",
-      auth_failed: "Anmeldung fehlgeschlagen",
-      needs_reauthorization: "Neu verbinden",
-      outage: "Ausfall",
-    },
     rateLimited: "{connector}-Limit erreicht, weiter um {time}",
     rateLimitedDay: "{connector}-Limit erreicht, weiter am {date} um {time}",
   },
@@ -346,7 +340,13 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "Das Speichern startet die Synchronisierung sofort neu; die bisher gesammelten Daten bleiben erhalten.",
       askUpdateCredentials:
         "Bitte einen Inhaber oder Admin des Workspaces, die Zugangsdaten zu aktualisieren.",
-      authState: "Anmeldestatus",
+      status: "Status",
+      signIn: "Anmeldung",
+      signInStates: {
+        ok: "Angenommen",
+        auth_failed: "Abgelehnt",
+        needs_reauthorization: "Muss neu verbunden werden",
+      },
       consecutiveFailures: "Fehler in Folge",
       providerAccount: "{provider}-Konto",
       connectedAs: "Verbunden als {email}",
@@ -389,7 +389,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       observations: {
         metric: "Metrik",
         resource: "Ressource",
-        breakdown: "Aufschlüsselung",
         day: "Tag",
         value: "Wert",
       },
@@ -619,6 +618,8 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "Der Verlauf ist unvollständig: Das letzte Laden wurde nicht abgeschlossen, frühere Tage können fehlen. Lade den Verlauf neu, um ihn noch einmal zu lesen.",
       failedReadOnly:
         "Der Verlauf ist unvollständig: Das letzte Laden wurde nicht abgeschlossen, frühere Tage können fehlen.",
+      availableAgainOn:
+        "Der Verlauf kann am {date} um {time} wieder neu geladen werden.",
       availableAgain: "Der Verlauf kann {when} wieder neu geladen werden.",
     },
     syncInterval: {

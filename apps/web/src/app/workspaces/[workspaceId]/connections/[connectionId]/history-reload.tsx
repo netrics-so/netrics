@@ -54,20 +54,26 @@ export function HistoryReload({
   const zone = useViewerTimeZone();
   const loading = history.backfill !== "idle" || queued;
   const availableAt = history.reloadAvailableAt;
-  // The same on the server and in the browser: the absolute time.
+  // The same on the server and in the browser: the absolute time, in
+  // the viewer's zone, named.
   const at = availableAt
-    ? `${new Intl.DateTimeFormat(locale, {
-        dateStyle: "medium",
-        timeStyle: "short",
-        timeZone: zone,
-      }).format(Date.parse(availableAt))} ${zone}`
+    ? {
+        date: new Intl.DateTimeFormat(locale, {
+          dateStyle: "medium",
+          timeZone: zone,
+        }).format(Date.parse(availableAt)),
+        time: `${new Intl.DateTimeFormat(locale, {
+          timeStyle: "short",
+          timeZone: zone,
+        }).format(Date.parse(availableAt))} ${zone}`,
+      }
     : null;
   const reason =
     blockedReason ??
     (loading
       ? page("historyBusy")
       : at !== null
-        ? t("availableAgain", { when: at })
+        ? t("availableAgainOn", at)
         : null);
 
   async function reload() {

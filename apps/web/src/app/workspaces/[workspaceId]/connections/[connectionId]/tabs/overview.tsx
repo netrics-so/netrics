@@ -152,10 +152,23 @@ export async function OverviewTab({
   const oauth = connection.oauth;
   const rateLimitedUntil = connection.state.rateLimitedUntil ?? null;
   const account: KeyValueItem[] = [
+    // How it is doing, apart from whether the provider accepts its
+    // sign-in: an outage is not an authentication state.
     {
-      id: "auth",
-      term: d("authState"),
-      value: health(`authStates.${connection.state.authState}`),
+      id: "status",
+      term: d("status"),
+      value: health(`states.${connection.state.health}`),
+    },
+    {
+      id: "sign-in",
+      term: d("signIn"),
+      value: d(
+        `signInStates.${
+          connection.state.authState === "outage"
+            ? "ok"
+            : connection.state.authState
+        }`,
+      ),
     },
     ...(rateLimitedUntil
       ? [

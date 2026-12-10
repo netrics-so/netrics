@@ -4,11 +4,11 @@ import { useMemo } from "react";
 
 import {
   DataTable,
-  DataTableName,
   type DataTableColumn,
 } from "@netrics/ui/components/data-table";
 import { EmptyState } from "@netrics/ui/components/empty-state";
 
+import { NameWithLine } from "@/components/data-area/name-with-line";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 /** One latest value, as the server formatted it for the viewer. */
@@ -30,10 +30,10 @@ export type ObservationRow = {
 /**
  * The Datasets tab's latest observations (#623, plan Task 14): the
  * newest values of the source's metrics, values of 0 left out (the card
- * says so). The metric's key is its second line; resource and breakdown
- * are cut with their whole text as title; the value is a figure at the
- * end. Below 1020 px the breakdown goes, on phones the resource and day
- * are the second line.
+ * says so). The breakdown (or, without one, the metric's key) is the
+ * metric's second line at every width, wrapping (never only a tooltip);
+ * the resource is cut likewise; the value is a figure at the end. On
+ * phones the resource and day are the row's second line.
  */
 export function ObservationsTable({
   rows,
@@ -54,11 +54,14 @@ export function ObservationsTable({
         role: "primary",
         priority: "always",
         cell: (row) => (
-          <DataTableName
+          // The breakdown is the second line, at every width: rows per
+          // country differ only there. Without one, the metric's key.
+          <NameWithLine
             title={row.metric}
-            {...(row.metric !== row.metricKey
-              ? { description: row.metricKey }
-              : {})}
+            line={
+              row.breakdown ||
+              (row.metric !== row.metricKey ? row.metricKey : undefined)
+            }
           />
         ),
       },
@@ -67,13 +70,6 @@ export function ObservationsTable({
         header: t("resource"),
         truncate: (row) => row.resource ?? "—",
         cell: (row) => row.resource ?? "—",
-      },
-      {
-        id: "breakdown",
-        header: t("breakdown"),
-        priority: "low",
-        truncate: (row) => row.breakdown || "—",
-        cell: (row) => row.breakdown || "—",
       },
       {
         id: "day",

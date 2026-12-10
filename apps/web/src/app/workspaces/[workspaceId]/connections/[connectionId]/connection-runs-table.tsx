@@ -12,13 +12,10 @@ import { Pagination } from "@netrics/ui/components/pagination";
 import { Spinner } from "@netrics/ui/components/spinner";
 
 import { PageLink } from "@/components/data-area/page-link";
-import { RelativeTime } from "@/components/data-area/relative-time";
 import {
-  errorContent,
-  errorText,
+  RunStartedCell,
   SyncRunResultChip,
   useDuration,
-  useErrorParts,
 } from "@/components/data-area/sync-run-parts";
 import { useUrlState } from "@/components/data-area/use-url-state";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -29,11 +26,11 @@ import { connectionRunsHref } from "./runs-page";
  * The Sync tab's run history (spec "Detail page": the full run history,
  * paged; plan Task 14): every run of this source, newest first, 25 to a
  * page on the server (`?tab=sync&page=N`), with the Sync health table's
- * columns but the source: Started (the row's name), Result, Mode,
- * Duration, Rows written (not for a custom API, which writes no
- * observations) and Error, cut with the provider's whole words as its
- * title. Below 1020 px Mode, Rows and Error go; on phones the second
- * line is the duration and the error. Pages are links followed in the
+ * columns but the source and the error: Started, with a failed run's
+ * whole error wrapping under it at every width (fix round 1: never cut,
+ * never only a tooltip), Result, Mode, Duration and Rows written (not
+ * for a custom API, which writes no observations). Below 1020 px Mode,
+ * Duration and Rows go; on phones the second line is mode · duration. Pages are links followed in the
  * tab's transition, the current page staying, with a spinner, until the
  * next is there.
  */
@@ -62,7 +59,6 @@ export function ConnectionRunsTable({
   const t = useT("sources.syncHealth");
   const runsText = useT("sources.connectionPage.sync");
   const locale = useLocale();
-  const errorParts = useErrorParts();
   const duration = useDuration();
   const url = useUrlState();
   const columns = useMemo((): DataTableColumn<SyncRun>[] => {
@@ -73,7 +69,8 @@ export function ConnectionRunsTable({
         header: t("columns.started"),
         role: "primary",
         priority: "always",
-        cell: (run) => <RelativeTime value={run.startedAt} locale={locale} />,
+        // When it started, and a failed run's whole error under it.
+        cell: (run) => <RunStartedCell run={run} />,
       },
       {
         id: "result",
@@ -90,6 +87,8 @@ export function ConnectionRunsTable({
       {
         id: "duration",
         header: t("columns.duration"),
+        // From 1020 px: below it the start, its error and the result.
+        priority: "low",
         align: "end",
         cell: (run) => duration(run) ?? "—",
       },
@@ -102,17 +101,9 @@ export function ConnectionRunsTable({
             cell: (run) => number.format(run.observationsWritten),
           }
         : null,
-      {
-        id: "error",
-        header: t("columns.error"),
-        priority: "low",
-        // The provider's English words are marked lang="en".
-        cell: (run) => errorContent(errorParts(run)),
-        truncate: (run) => errorText(errorParts(run)),
-      },
     ];
     return all.filter((column) => column !== null);
-  }, [t, locale, duration, errorParts, rowCounts]);
+  }, [t, locale, duration, rowCounts]);
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const shown = Math.min(Math.max(1, page), pageCount);
   const from = (shown - 1) * pageSize;
@@ -131,9 +122,9 @@ export function ConnectionRunsTable({
         rowKey={(run) => run.id}
         locale={locale}
         phoneDetail={(run) =>
-          [duration(run), errorText(errorParts(run))]
+          [t(`modes.${run.mode}`), duration(run)]
             .filter((part) => part)
-            .join(" · ") || t(`modes.${run.mode}`)
+            .join(" · ")
         }
         empty={<EmptyState icon="activity" title={emptyText} />}
         footer={

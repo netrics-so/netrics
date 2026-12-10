@@ -81,9 +81,10 @@ export async function DatasetsTab({
     getConnectionRetention(forwarded, workspaceId, connectionId),
     getConnectionDatasets(forwarded, workspaceId, connectionId),
     // Rows per dataset: counts of stored rows, for who may preview data.
+    // Null when the request failed: the table says so instead of "—".
     preview
       ? getConnectionDataSources(workspaceId, connectionId, forwarded).catch(
-          () => [],
+          () => null,
         )
       : Promise.resolve([]),
   ]);
@@ -93,16 +94,18 @@ export async function DatasetsTab({
     retentionResult && retentionResult.retention.datasets.length > 0
       ? retentionResult.retention
       : null;
-  const rowCounts = preview
-    ? Object.fromEntries(
-        datasets.flatMap((dataset) => {
-          const source = sources.find((s) => s.id === dataset.sourceId);
-          return source && source.rowCount !== null
-            ? [[dataset.key, source.rowCount]]
-            : [];
-        }),
-      )
-    : null;
+  const rowCountsFailed = preview && sources === null;
+  const rowCounts =
+    preview && sources !== null
+      ? Object.fromEntries(
+          datasets.flatMap((dataset) => {
+            const source = sources.find((s) => s.id === dataset.sourceId);
+            return source && source.rowCount !== null
+              ? [[dataset.key, source.rowCount]]
+              : [];
+          }),
+        )
+      : null;
 
   // Metric names for the observations table (the key is the second line).
   const own = metrics.filter((metric) => metric.connectionId === connectionId);
@@ -165,6 +168,11 @@ export async function DatasetsTab({
             locale,
           )}
           rowCounts={rowCounts}
+          rowCountsFailed={rowCountsFailed}
+          incompleteKeys={data.detail.history.incompleteDatasets.map(
+            (dataset) => dataset.key,
+          )}
+          latestShown={latest}
         />
       </Card>
 

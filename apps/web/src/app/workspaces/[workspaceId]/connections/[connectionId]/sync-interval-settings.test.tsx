@@ -12,6 +12,7 @@ import {
 } from "@/components/sync-interval-select";
 import { connectIntervalLimits } from "@/components/custom-api/connect-definition";
 import { mountI18n } from "@/lib/i18n/test-render";
+import { confirmLeave } from "@/lib/leave-check";
 import { NotifyProvider, useNoticeView } from "@/lib/notify/notify-provider";
 import { choose, click, optionsOf, settle, typeInto } from "@/test/interact";
 import { accessibleDescription, byLabel, byRole, hasText } from "@/test/roles";
@@ -175,6 +176,32 @@ describe("sync interval settings (#962)", () => {
     await settle();
     expect(notice?.kind).toBe("error");
     expect(select().textContent).toContain("1 hour");
+  });
+
+  it("asks before leaving with a choice not saved (the leave guard), and not when clean", async () => {
+    await mount(interval());
+    let leaving!: Promise<boolean>;
+    act(() => {
+      leaving = confirmLeave();
+    });
+    expect(await leaving).toBe(true);
+    await choose(select(), "Custom");
+    await typeInto(byLabel("Minutes"), "45");
+    act(() => {
+      leaving = confirmLeave();
+    });
+    await settle();
+    const question = [...document.querySelectorAll('[data-slot="modal"]')].find(
+      (modal) => modal.textContent?.includes("You have unsaved changes"),
+    );
+    expect(question).toBeTruthy();
+    await click(
+      [...question!.querySelectorAll("button")].find(
+        (button) => button.textContent === "Stay",
+      )!,
+    );
+    expect(await leaving).toBe(false);
+    expect((byLabel("Minutes") as HTMLInputElement).value).toBe("45");
   });
 
   it("is read-only with the reason for who may not change it", async () => {

@@ -9,13 +9,14 @@ import type {
 } from "@netrics/contracts";
 import {
   DataTable,
-  DataTableName,
   type DataTableColumn,
+  type DataTableProps,
 } from "@netrics/ui/components/data-table";
 import { DropdownMenuItem } from "@netrics/ui/components/dropdown-menu";
 import { EmptyState } from "@netrics/ui/components/empty-state";
 import { Switch } from "@netrics/ui/components/switch";
 
+import { NameWithLine } from "@/components/data-area/name-with-line";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 import { useDatasetChoice } from "./dataset-settings";
@@ -24,18 +25,21 @@ import { RetentionFlyout, RetentionNote } from "./retention-settings";
 /*
  * The Datasets tab's table (spec "Detail page": a DataTable with a Switch
  * per dataset; plan Task 14): one row per dataset (a custom API's
- * streams), its name with what it does now, a switch, its rows and how
- * long its data is kept. The row menu changes the retention (a flyout)
- * and removes a turned-off dataset's stored data (after the impact
- * confirmation).
+ * streams), its name with what it does now and how long its data is
+ * kept (its second line, at every width), a switch and its rows. The
+ * row menu changes the retention (a flyout) and removes a turned-off
+ * dataset's stored data (after the impact confirmation); a table with
+ * nothing to put in it has no menu.
  *
  * - A required dataset's switch is read-only and says why ("Always
  *   synced"); so is a custom API's last stream that is on.
  * - A member who may not change the source (a viewer, or a setup that is
  *   not finished: `readOnlyReason`) sees every switch read-only, the
  *   reason above the table, and the menu's actions disabled with it.
- * - The switch is named "Synced" and described by its row's name and
- *   state, so a screen reader hears which dataset it switches.
+ * - A dataset never collected says "Not collected yet"; one whose
+ *   history is incomplete says so in its line.
+ * - The switch shows "Sync" and is named "Sync <dataset>", described by
+ *   its row's name and state.
  */
 
 export type DatasetsTableProps = {
@@ -55,6 +59,12 @@ export type DatasetsTableProps = {
   readOnlyReason?: string | null;
   /** Stored rows by dataset key; null leaves the column out (a viewer). */
   rowCounts?: Record<string, number> | null;
+  /** The row counts were asked for and could not be loaded. */
+  rowCountsFailed?: boolean;
+  /** Datasets whose history is incomplete (`history.incompleteDatasets`). */
+  incompleteKeys?: readonly string[];
+  /** Latest observations show on the tab (the empty state points there). */
+  latestShown?: boolean;
 };
 
 type Row = ConnectionDataset & {
@@ -70,10 +80,12 @@ export function DatasetsTable({
   streams,
   readOnlyReason = null,
   rowCounts = null,
+  rowCountsFailed = false,
+  incompleteKeys = [],
+  latestShown = false,
 }: DatasetsTableProps) {
   const t = useT("connections.datasets");
   const page = useT("sources.connectionPage.datasets");
-  const kept = useT("connections.retention");
   const locale = useLocale();
   const choice = useDatasetChoice({
     workspaceId,
@@ -107,12 +119,25 @@ export function DatasetsTable({
         : row.hasData
           ? t("offWithData")
           : t("off");
+  /** On, and nothing stored yet. */
+  const notCollected = (row: Row) =>
+    row.enabled && row.sourceId === null && !row.hasData;
   const keptText = (row: Row) =>
     row.retention === null
-      ? "—"
+      ? null
       : row.retention.effectiveDays === null
-        ? kept("forever")
-        : page("keptDays", { days: row.retention.effectiveDays });
+        ? page("keptForever")
+        : page("keptFor", { days: row.retention.effectiveDays });
+  /** The row's second line: its state, its history, its retention. */
+  const lineText = (row: Row) =>
+    [
+      stateText(row),
+      notCollected(row) ? page("notCollected") : null,
+      incompleteKeys.includes(row.key) ? page("historyIncomplete") : null,
+      keptText(row),
+    ]
+      .filter((part) => part !== null)
+      .join(" · ");
   const nameId = (row: Row) => `dataset-${connectionId}-${row.key}`;
 
   const columns = useMemo((): DataTableColumn<Row>[] => {
@@ -124,10 +149,10 @@ export function DatasetsTable({
         role: "primary",
         priority: "always",
         cell: (row) => (
-          <DataTableName
+          <NameWithLine
             id={nameId(row)}
             title={row.name}
-            description={stateText(row)}
+            line={lineText(row)}
           />
         ),
       },
@@ -139,6 +164,7 @@ export function DatasetsTable({
         cell: (row) => (
           <Switch
             label={page("switchLabel")}
+            aria-label={page("switchName", { name: row.name })}
             aria-describedby={nameId(row)}
             checked={row.enabled}
             readOnly={
@@ -164,20 +190,14 @@ export function DatasetsTable({
             },
           }
         : null,
-      retention
-        ? {
-            id: "kept",
-            header: page("columns.kept"),
-            priority: "low",
-            truncate: keptText,
-            cell: keptText,
-          }
-        : null,
     ];
     return all.filter((column) => column !== null);
-  }, [page, t, kept, locale, streams, locked, rowCounts, retention, choice]);
+  }, [page, t, locale, streams, locked, rowCounts, choice, incompleteKeys]);
 
   const editingRow = rows.find((row) => row.key === editing) ?? null;
+  // A menu only where something in it can apply.
+  const menu =
+    retention !== null || rows.some((row) => !row.enabled && row.removable);
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
@@ -186,48 +206,62 @@ export function DatasetsTable({
           {reason}
         </p>
       ) : null}
+      {rowCountsFailed && rows.length > 0 ? (
+        <p
+          role="status"
+          className="m-0 text-[13px] leading-5 break-words text-warn-ink"
+        >
+          {page("rowsFailed")}
+        </p>
+      ) : null}
       <DataTable<Row>
         label={page(streams ? "tableLabelStreams" : "tableLabel")}
         columns={columns}
         rows={rows}
         rowKey={(row) => row.key}
         locale={locale}
-        phoneDetail={(row) =>
-          row.retention ? `${page("columns.kept")}: ${keptText(row)}` : null
-        }
-        rowMenuLabel={(row) => page("menuLabel", { name: row.name })}
-        rowMenu={(row) => (
-          <>
-            <DropdownMenuItem
-              icon="pencil"
-              disabled={locked || row.retention === null}
-              disabledReason={
-                row.retention === null
-                  ? page("noRetention")
-                  : (reason ?? undefined)
-              }
-              onClick={() => setEditing(row.key)}
-            >
-              {page("changeRetention")}
-            </DropdownMenuItem>
-            {!row.enabled && row.removable ? (
-              <DropdownMenuItem
-                icon="trash"
-                tone="danger"
-                disabled={locked || choice.pendingKey !== null}
-                disabledReason={reason ?? undefined}
-                onClick={() => choice.removeData(row)}
-              >
-                {page("removeData")}
-              </DropdownMenuItem>
-            ) : null}
-          </>
-        )}
+        {...(menu
+          ? ({
+              rowMenuLabel: (row: Row) => page("menuLabel", { name: row.name }),
+              // Per row: a row with nothing to offer has no menu.
+              rowMenu: (row: Row) => {
+                const removable = !row.enabled && row.removable;
+                if (row.retention === null && !removable) return null;
+                return (
+                  <>
+                    {row.retention !== null ? (
+                      <DropdownMenuItem
+                        icon="pencil"
+                        disabled={locked}
+                        disabledReason={reason ?? undefined}
+                        onClick={() => setEditing(row.key)}
+                      >
+                        {page("changeRetention")}
+                      </DropdownMenuItem>
+                    ) : null}
+                    {removable ? (
+                      <DropdownMenuItem
+                        icon="trash"
+                        tone="danger"
+                        disabled={locked || choice.pendingKey !== null}
+                        disabledReason={reason ?? undefined}
+                        onClick={() => choice.removeData(row)}
+                      >
+                        {page("removeData")}
+                      </DropdownMenuItem>
+                    ) : null}
+                  </>
+                );
+              },
+            } satisfies Pick<DataTableProps<Row>, "rowMenu" | "rowMenuLabel">)
+          : ({} as { rowMenu?: never; rowMenuLabel?: never }))}
         empty={
           <EmptyState
             icon="table"
             title={page("emptyTitle")}
-            description={page("emptyDescription")}
+            description={page(
+              latestShown ? "emptyDescription" : "emptyDescriptionNoMetrics",
+            )}
           />
         }
       />

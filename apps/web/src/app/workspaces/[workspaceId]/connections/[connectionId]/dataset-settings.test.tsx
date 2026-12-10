@@ -10,7 +10,13 @@ import type { Locale } from "@netrics/domain";
 
 import { mountI18n } from "@/lib/i18n/test-render";
 import { NotifyProvider, useNoticeView } from "@/lib/notify/notify-provider";
-import { allByRole, byRole, hasText, queryByRole } from "@/test/roles";
+import {
+  accessibleDescription,
+  allByRole,
+  byRole,
+  hasText,
+  queryByRole,
+} from "@/test/roles";
 
 import { freshnessLines } from "./connection-freshness";
 import { DatasetsTable, type DatasetsTableProps } from "./datasets-table";
@@ -152,14 +158,20 @@ const row = (name: string) =>
     hasText(name, each),
   )!;
 
+const bodyRowsOf = () =>
+  allByRole("row", undefined, byRole("table")).filter(
+    (each) => each.closest("tbody") !== null,
+  );
+
 /** Unmounts and clears what layers left in the body. */
 async function unmountAll() {
   await unmount?.();
   unmount = null;
   document.body.innerHTML = "";
 }
-/** The switch in a dataset's row. */
-const switchOf = (name: string) => byRole("switch", undefined, row(name));
+/** The switch of a dataset: named for it ("Sync <name>"). */
+const switchOf = (name: string) =>
+  byRole("switch", new RegExp(`^(Sync ${name}|${name} synchronisieren)$`));
 const isOn = (control: HTMLElement) =>
   control.getAttribute("aria-checked") === "true";
 const isReadOnly = (control: HTMLElement) =>
@@ -192,17 +204,17 @@ describe("datasets table (#964, plan Task 14)", () => {
     expect(isOn(switchOf("Earnings rows"))).toBe(false);
     expect(isReadOnly(switchOf("Earnings rows"))).toBe(false);
     expect(isOn(switchOf("Rating rows"))).toBe(true);
-    // Named "Synced", described by its row's name and state.
+    // Each switch has its own name ("Sync" shown), described by its
+    // row's name and state.
     const control = switchOf("Rating rows");
-    expect(control.getAttribute("aria-describedby")).toBeTruthy();
     expect(
       document.getElementById(control.getAttribute("aria-describedby")!)
         ?.textContent,
     ).toContain("Rating rows");
-    // Rows and retention.
+    // Rows; the retention is in the row's second line, at every width.
     expect(hasText("1,234", row("Install rows"))).toBe(true);
-    expect(hasText("90 days", row("Earnings rows"))).toBe(true);
-    expect(hasText("Until deleted", row("Install rows"))).toBe(true);
+    expect(hasText("Kept 90 days", row("Earnings rows"))).toBe(true);
+    expect(hasText("Kept until deleted", row("Install rows"))).toBe(true);
   });
 
   it("speaks German", async () => {
@@ -210,13 +222,19 @@ describe("datasets table (#964, plan Task 14)", () => {
     const table = byRole("table", "Datensätze dieser Quelle");
     expect(hasText("Wird immer synchronisiert", table)).toBe(true);
     expect(hasText("Nicht synchronisiert (ausgeschaltet).", table)).toBe(true);
-    expect(hasText("90 Tage", table)).toBe(true);
+    expect(hasText("Aufbewahrt: 90 Tage", table)).toBe(true);
   });
 
   it("keeps a custom API's last stream on, and is read-only with the reason for a viewer", async () => {
     await mount({
       datasets: [
-        { ...ratings, key: "orders", name: "Orders" },
+        {
+          ...ratings,
+          key: "orders",
+          name: "Orders",
+          sourceId: "00000000-0000-4000-8000-000000000003",
+          hasData: true,
+        },
         { ...earnings, key: "refunds", name: "Refunds" },
       ],
       streams: true,
@@ -310,6 +328,74 @@ describe("datasets table (#964, plan Task 14)", () => {
   });
 });
 
+describe("what a row says about its data (fix round 1)", () => {
+  it("a dataset never collected says so, and one with incomplete history is marked", async () => {
+    await mount({
+      datasets: [
+        { ...installs, sourceId: null, hasData: false },
+        earnings,
+        ratings,
+      ],
+      incompleteKeys: ["rating_rows"],
+    });
+    // Both facts: why its switch cannot be turned off, and that nothing
+    // is stored yet; the switch is described by them.
+    expect(
+      hasText("Always synced · Not collected yet", row("Install rows")),
+    ).toBe(true);
+    expect(isReadOnly(switchOf("Install rows"))).toBe(true);
+    expect(accessibleDescription(switchOf("Install rows"))).toContain(
+      "Always synced",
+    );
+    expect(hasText("history incomplete", row("Rating rows"))).toBe(true);
+  });
+
+  it("lets the row's line wrap (never cut to a tooltip on phones)", async () => {
+    await mount({ incompleteKeys: ["earning_rows"] });
+    const line = [...row("Earnings rows").querySelectorAll("*")].find(
+      (element) =>
+        element.children.length === 0 &&
+        element.textContent?.includes("history incomplete"),
+    )!;
+    expect(line.closest('[data-slot="truncate"]')).toBeNull();
+  });
+
+  it("one dataset: one row, its switch and its menu", async () => {
+    await mount({ datasets: [ratings] });
+    expect(bodyRowsOf()).toHaveLength(1);
+    expect(isOn(switchOf("Rating rows"))).toBe(true);
+  });
+
+  it("no menu where nothing in it could apply (no retention, nothing to remove)", async () => {
+    await mount({ datasets: [installs, ratings], retention: null });
+    expect(queryByRole("button", /^Actions for/)).toBeNull();
+    await unmountAll();
+    // Per row: only the turned-off dataset with stored data has a menu.
+    await mount({ datasets: [installs, earnings, ratings], retention: null });
+    expect(
+      allByRole("button", /^Actions for/).map((b) =>
+        b.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Actions for Earnings rows"]);
+  });
+
+  it("says when the row counts could not be loaded", async () => {
+    await mount({ rowCounts: null, rowCountsFailed: true });
+    expect(
+      hasText("Row counts could not be loaded. Reload the page to try again."),
+    ).toBe(true);
+  });
+
+  it("points to Latest observations only where that card is shown", async () => {
+    await mount({ datasets: [], latestShown: true });
+    expect(hasText("The newest show under Latest observations.")).toBe(true);
+    await unmountAll();
+    await mount({ datasets: [], latestShown: false });
+    expect(hasText("Latest observations")).toBe(false);
+    expect(hasText("This source keeps no data tables of its own.")).toBe(true);
+  });
+});
+
 describe("removing a turned-off dataset's stored data (#1023)", () => {
   it("offers it in the row menu for a dataset turned off with stored data, to who may edit", async () => {
     await mount({
@@ -348,8 +434,13 @@ describe("removing a turned-off dataset's stored data (#1023)", () => {
           { ...earnings, key: "staged", name: "Staged", hasData: false },
         ],
       });
-      await openMenu(name);
-      expect(menuItems().includes("Remove stored data…")).toBe(offered);
+      // A row without retention and nothing to remove has no menu at all.
+      if (queryByRole("button", `Actions for ${name}`, row(name)) === null)
+        expect(offered).toBe(false);
+      else {
+        await openMenu(name);
+        expect(menuItems().includes("Remove stored data…")).toBe(offered);
+      }
       await unmountAll();
     }
     await mount({}, "de");

@@ -8,18 +8,16 @@ import {
 import { EmptyState } from "@netrics/ui/components/empty-state";
 import { useMemo } from "react";
 
-import { RelativeTime } from "@/components/data-area/relative-time";
 import {
-  errorContent,
-  errorText,
+  RunStartedCell,
   SyncRunResultChip,
-  useErrorParts,
 } from "@/components/data-area/sync-run-parts";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 /*
  * The Overview tab's newest runs of one source (plan Task 13), with the
- * Sync health table's words for results, modes and errors. The rows link
+ * Sync health table's words for results, modes and errors; a failed
+ * run's whole error is a line under its start (as on the Sync tab). The rows link
  * nowhere: the Sync tab has the whole history. A custom API has no
  * observations, so its runs show no row count.
  */
@@ -37,7 +35,6 @@ export function RecentRuns({
   const t = useT("sources.connectionPage.runs");
   const health = useT("sources.syncHealth");
   const locale = useLocale();
-  const errorParts = useErrorParts();
   const columns = useMemo((): DataTableColumn<SyncRun>[] => {
     const number = new Intl.NumberFormat(locale);
     const all: (DataTableColumn<SyncRun> | null)[] = [
@@ -46,7 +43,8 @@ export function RecentRuns({
         header: t("columns.started"),
         role: "primary",
         priority: "always",
-        cell: (run) => <RelativeTime value={run.startedAt} locale={locale} />,
+        // When it started, and a failed run's whole error under it.
+        cell: (run) => <RunStartedCell run={run} />,
       },
       {
         id: "result",
@@ -57,6 +55,7 @@ export function RecentRuns({
       {
         id: "mode",
         header: t("columns.mode"),
+        priority: "low",
         cell: (run) => health(`modes.${run.mode}`),
       },
       rowCounts
@@ -67,16 +66,9 @@ export function RecentRuns({
             cell: (run) => number.format(run.observationsWritten),
           }
         : null,
-      {
-        id: "error",
-        header: t("columns.error"),
-        priority: "low",
-        cell: (run) => errorContent(errorParts(run)),
-        truncate: (run) => errorText(errorParts(run)),
-      },
     ];
     return all.filter((column) => column !== null);
-  }, [t, health, locale, errorParts, rowCounts]);
+  }, [t, health, locale, rowCounts]);
 
   return (
     <DataTable<SyncRun>
@@ -85,10 +77,7 @@ export function RecentRuns({
       rows={runs}
       rowKey={(run) => run.id}
       locale={locale}
-      phoneDetail={(run) => {
-        const parts = errorParts(run);
-        return parts ? errorText(parts) : health(`modes.${run.mode}`);
-      }}
+      phoneDetail={(run) => health(`modes.${run.mode}`)}
       empty={<EmptyState icon="activity" title={emptyText} />}
     />
   );

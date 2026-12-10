@@ -88,6 +88,87 @@ const links = (box: HTMLElement) =>
     a.getAttribute("href"),
   ]);
 
+describe("ProblemBanner: an outage", () => {
+  const outage = (
+    locale: "en" | "de" = "en",
+    failures = 4,
+    nextDueAt = "2099-12-10T12:25:00Z",
+  ) =>
+    data({
+      state: {
+        authState: "outage",
+        health: "outage",
+        consecutiveFailures: failures,
+        lastSuccessAt: "2026-12-09T08:00:00Z",
+        nextDueAt,
+      },
+      page: {
+        locale,
+        detail: {
+          history: { incompleteDatasets: [] },
+          syncRuns: [
+            {
+              startedAt: "2026-12-10T11:00:00Z",
+              status: "failed",
+              errorClass: "transient",
+              errorMessage: "App Store Connect answered 503.",
+              errorCode: null,
+            },
+          ],
+        } as unknown as ConnectionPageData["detail"],
+      },
+    });
+
+  it("says how many syncs failed, since when, the last error, that netrics keeps trying, and what to do", async () => {
+    const box = await render(outage());
+    expect(banners(box)).toHaveLength(1);
+    const text = box.textContent ?? "";
+    expect(text).toContain("The last 4 syncs failed");
+    expect(text).toContain("Failing since");
+    expect(text).toContain(
+      "Last error: Temporary error: App Store Connect answered 503.",
+    );
+    expect(text).toContain("netrics keeps trying. Next try:");
+    expect(text).toContain("If the provider has a disruption");
+    expect(links(box)).toEqual([
+      ["See the runs", `${BASE}?tab=sync#sync-runs`],
+    ]);
+  });
+
+  it("words it by count: one failure is a warning, two and more the outage", async () => {
+    const tone = (box: HTMLElement) =>
+      box.querySelector('[data-slot="banner"]')?.getAttribute("data-tone");
+    const one = await render(outage("en", 1));
+    expect(one.textContent).toContain("The last sync failed");
+    expect(tone(one)).toBe("warning");
+    expect(links(one)).toEqual([
+      ["See the runs", `${BASE}?tab=sync#sync-runs`],
+    ]);
+    const two = await render(outage("en", 2));
+    expect(two.textContent).toContain("The last 2 syncs failed");
+    expect(tone(two)).toBe("error");
+    const five = await render(outage("en", 5));
+    expect(five.textContent).toContain("The last 5 syncs failed");
+    expect(tone(five)).toBe("error");
+  });
+
+  it("an overdue next try is due now, not in the past", async () => {
+    const box = await render(outage("en", 4, "2020-01-01T00:00:00Z"));
+    expect(box.textContent).toContain(
+      "netrics keeps trying. The next try is due now.",
+    );
+    expect(box.textContent).not.toContain("Next try:");
+  });
+
+  it("marks the provider's English words in German", async () => {
+    const element = await ProblemBanner({ data: outage("de"), tab: "sync" });
+    const html = renderI18n(element!, "de");
+    expect(html).toContain(
+      '<span lang="en">App Store Connect answered 503.</span>',
+    );
+  });
+});
+
 describe("ProblemBanner", () => {
   it("is nothing for a healthy source", async () => {
     expect(banners(await render(data())).length).toBe(0);

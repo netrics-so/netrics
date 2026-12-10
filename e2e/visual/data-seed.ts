@@ -181,6 +181,40 @@ export type SeedRun = {
 };
 
 const REJECTED = "The provider rejected the token (401).";
+
+/**
+ * The newest error of the outage source (option `connected` with runs):
+ * about 300 characters of provider words, which the runs tables show
+ * whole at every width (fix round 1 of plan Task 14).
+ */
+export const OUTAGE_ERROR = (
+  "App Store Connect answered 503 Service Unavailable for the sales report " +
+  "of every app in this account. The provider says its reporting service " +
+  "is under maintenance and asks clients to try again later; no partial " +
+  "report was returned, so nothing was written for these days and the " +
+  "next try reads the whole window again from the start."
+).slice(0, 300);
+
+/** The outage source's runs: four failures in a row after a success. */
+export const OUTAGE_RUNS = [
+  { startedAgo: 12, error: OUTAGE_ERROR, status: "failed" },
+  {
+    startedAgo: 12 + MINUTES_APART,
+    error: "App Store Connect answered 503.",
+    status: "failed",
+  },
+  {
+    startedAgo: 12 + MINUTES_APART * 2,
+    error: "App Store Connect answered 503.",
+    status: "failed",
+  },
+  {
+    startedAgo: 12 + MINUTES_APART * 3,
+    error: "App Store Connect answered 502.",
+    status: "failed",
+  },
+  { startedAgo: 12 + MINUTES_APART * 30, error: null, status: "succeeded" },
+] as const;
 const TIMEOUT = "The provider did not answer in time.";
 
 /** Regular run i (0 the newest), the same in every seed. */
@@ -379,6 +413,24 @@ export async function seedDataWorkspace(
             update connection_state set next_due_at = ${due(minutes)}
             where connection_id = ${id}`;
       }
+      if (withRuns && connected)
+        await sql`
+          insert into sync_runs ${sql(
+            OUTAGE_RUNS.map((r) => ({
+              workspace_id: workspaceId,
+              connection_id: connected!.ids.outage,
+              mode: "incremental",
+              requested_from: ago(r.startedAgo + DAY),
+              requested_to: ago(r.startedAgo),
+              attempt: 1,
+              status: r.status,
+              started_at: ago(r.startedAgo),
+              finished_at: new Date(ago(r.startedAgo).getTime() + 40_000),
+              error_class: r.error === null ? null : "transient",
+              error_message: r.error,
+              observations_written: r.status === "succeeded" ? 120 : 0,
+            })),
+          )}`;
       if (withRuns)
         await sql`
           insert into sync_runs ${sql(

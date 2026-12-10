@@ -225,6 +225,26 @@ describe("DataTable", () => {
     }
   });
 
+  it("a row whose rowMenu is null has no menu button; the others keep theirs", async () => {
+    await mount(
+      <Table
+        rowMenu={(row) =>
+          row.name === "Analytics" ? null : (
+            <DropdownMenuItem icon="pencil">Edit</DropdownMenuItem>
+          )
+        }
+      />,
+    );
+    const buttons = bodyRows().map(
+      (row) =>
+        row.querySelector('[data-slot="data-table-menu"] button') !== null,
+    );
+    expect(buttons).toEqual([true, false, true]);
+    // The cell stays, so the columns line up.
+    for (const row of bodyRows())
+      expect(row.querySelector('[data-slot="data-table-menu"]')).not.toBeNull();
+  });
+
   it("rowMenuLabel names the menu button", async () => {
     await mount(<Table />);
     const labels = bodyRows().map((row) =>
