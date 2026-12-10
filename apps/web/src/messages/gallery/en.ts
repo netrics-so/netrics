@@ -352,6 +352,17 @@ export const galleryEn = {
       selectOpen: "Select, open",
       timeZone: "Time zone",
       timeZoneHelp: "Days in charts start at midnight here.",
+      autofilled: "Autofilled",
+      parts: "Form parts",
+      guide: "How to create the API key",
+      guideStep1: "In Stripe, open Developers → API keys.",
+      guideStep2:
+        "Create a restricted key with read access to charges and payouts.",
+      guideStep3: "Copy the key and paste it below. Stripe shows it only once.",
+      guideLink: "Open the API keys page",
+      checkConnection: "Check connection",
+      save: "Save",
+      cancel: "Cancel",
     },
     layers: {
       heading: "Layers",

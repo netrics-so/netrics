@@ -50,3 +50,12 @@
   outline: none;
   @apply field-focus;
 }
+
+/*
+ * Forced autofill: a field marked data-force-autofill shows how a field
+ * the browser filled in looks (the field's own surface and ink, not the
+ * browser's autofill colour), as Input does under :autofill.
+ */
+[data-gallery] [data-slot="input"][data-force-autofill] {
+  @apply field-autofill;
+}

@@ -1,6 +1,9 @@
 "use client";
 
+import { Actions } from "@netrics/ui/components/actions";
+import { Button } from "@netrics/ui/components/button";
 import { Checkbox } from "@netrics/ui/components/checkbox";
+import { Disclosure } from "@netrics/ui/components/disclosure";
 import { Field } from "@netrics/ui/components/field";
 import { Input } from "@netrics/ui/components/input";
 import { RadioGroup } from "@netrics/ui/components/radio-group";
@@ -158,6 +161,15 @@ export function FieldStates() {
           <Input readOnly defaultValue="ws_7f3k2m9q" />
         </Field>
       </GalleryState>
+      <GalleryState caption={t("autofilled")}>
+        <Field label={t("name")} className="w-full">
+          <Input
+            data-force-autofill
+            defaultValue={t("nameValue")}
+            autoComplete="off"
+          />
+        </Field>
+      </GalleryState>
       <GalleryState caption={s("disabled")}>
         <Field label={t("provider")} className="w-full">
           <Select
@@ -182,6 +194,42 @@ export function FieldStates() {
           />
         </Field>
       </GalleryState>
+    </div>
+  );
+}
+
+/**
+ * The parts of a connection form: setup steps behind a Disclosure, closed
+ * and open (with a link), and a row of Actions under the fields.
+ */
+export function FormParts() {
+  const t = useText();
+  const steps = (
+    <>
+      <ol>
+        <li>{t("guideStep1")}</li>
+        <li>{t("guideStep2")}</li>
+        <li>{t("guideStep3")}</li>
+      </ol>
+      <p>
+        <a href="https://example.com/" target="_blank" rel="noreferrer">
+          {t("guideLink")}
+        </a>
+      </p>
+    </>
+  );
+  return (
+    <div className="grid min-w-0 gap-x-6 gap-y-5 compact:grid-cols-2">
+      <div className="flex min-w-0 flex-col gap-4">
+        <Disclosure label={t("guide")}>{steps}</Disclosure>
+        <Actions>
+          <Button>{t("checkConnection")}</Button>
+          <Button variant="secondary">{t("cancel")}</Button>
+        </Actions>
+      </div>
+      <Disclosure label={t("guide")} open>
+        {steps}
+      </Disclosure>
     </div>
   );
 }

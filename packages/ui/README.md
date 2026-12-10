@@ -172,6 +172,24 @@ both languages and themes, in Chromium, WebKit and Firefox, with axe on
 each state. See "Visual checks" in the repository's `CLAUDE.md` for the
 container and how baselines are made.
 
+## Form parts
+
+- `Field` labels one control (Input, Textarea, Select) and ties its
+  `description` or `error` to it (`aria-describedby`, `aria-invalid`).
+  A group of fields keeps its own `<fieldset>` and can reuse the same
+  lines through `useFieldMessages` (`components/field-message`).
+- An Input the browser autofills keeps the field's surface and ink in
+  both themes (`autofill:field-autofill`), instead of the browser's own
+  autofill colour.
+- `Disclosure` is text to read on request, such as a provider's setup
+  steps: a native `<details>` whose summary (`label`, at least 44 px) is
+  the control and receives the native attributes. `open` opens it on
+  the first render and whenever it turns true; the user still toggles
+  it. Lists and links inside are styled for it.
+- `Actions` is the row of buttons under a form or part of one: it wraps,
+  `align="end"` puts the buttons at the end, and below 720 px its
+  buttons are 44 px high.
+
 ## Cards, facts and code
 
 - `Card` is a panel: a hairline-bordered surface with an optional head

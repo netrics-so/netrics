@@ -4,6 +4,7 @@ import { GalleryGroup, GallerySection } from "../section";
 import {
   ChoiceStates,
   FieldStates,
+  FormParts,
   LongText,
   ReadOnlyStates,
   SourceForm,
@@ -32,6 +33,9 @@ export async function FormSection() {
       </GalleryGroup>
       <GalleryGroup label={t("choices")}>
         <ChoiceStates />
+      </GalleryGroup>
+      <GalleryGroup label={t("parts")}>
+        <FormParts />
       </GalleryGroup>
       <GalleryGroup label={t("readOnly")}>
         <ReadOnlyStates />
