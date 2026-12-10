@@ -320,18 +320,17 @@ export const workspaceEn = {
         "The project was archived while you were at the provider, so this connection is not in a project. You can choose a project on its page once setup is finished.",
     },
     detail: {
+      version: "Version",
       dataTables: "Data tables",
       dataTablesHelp:
         "Explore raw reports, prepare data and create reusable measures for your dashboards.",
       openData: "Open Data & measures",
       datasetRows: "{count, plural, one {# row} other {# rows}}",
       noRecords: "No records stored yet.",
-      back: "Back to sources",
       setupFinished:
         "Setup finished. The first import is queued for the configured history; new data then arrives on this connection’s schedule.",
       pausedCredentials:
         "Syncing is paused: this connection needs new credentials.",
-      uploadNewKey: "Upload a new {name} key.",
       uploadNewKeyDetail:
         "netrics checks it first; saving it restarts syncing right away, and the data collected so far is kept.",
       askUploadKey:
@@ -340,28 +339,18 @@ export const workspaceEn = {
         "Restore the account’s permission for the property in Search Console, or choose another property below.",
       checkProviderPermissions:
         "Check the account’s permissions at the provider, or change the settings below.",
-      enterToken: "Enter a new token below.",
       enterTokenDetail:
         "Saving it restarts syncing right away; the data collected so far is kept.",
       askUpdateCredentials:
         "Ask a workspace owner or admin to update the credentials.",
-      health: "Health",
       authState: "Auth state",
       consecutiveFailures: "Consecutive failures",
-      lastSuccess: "Last success",
-      nextSync: "Next sync due",
-      pollInterval: "Sync interval",
-      intervalDefault: "{interval} (default)",
-      intervalChosen: "{interval} (set for this connection)",
-      intervalRaised:
-        "{interval} (the connector’s minimum, longer than the one set for this connection)",
       providerAccount: "{provider} account",
       connectedAs: "Connected as {email}",
       connected: "Connected",
       credentials: "Credentials",
       credentialsStored: "stored",
       credentialsNone: "none",
-      appStoreAbout: "About App Store Connect data",
       latestReportingDay: "Latest reporting day",
       /** The connection's freshness streams (ADR 0025). */
       freshnessTitle: "Data freshness",
@@ -371,10 +360,8 @@ export const workspaceEn = {
       appStoreTiming:
         "Sales arrive the next morning, Pacific Time (Apple publishes a day’s report by about 8 a.m. PT); App Store analytics follow about two days later. Reporting days are Pacific Time days, not your workspace’s time zone. Proceeds are kept in each currency Apple reports.",
       moreAboutConnector: "More about the connector",
-      hetznerCloudAbout: "Access to Hetzner Cloud",
       hetznerCloudReadOnly:
         "netrics only reads from Hetzner Cloud: servers, volumes, IPs, load balancers, snapshots, prices and metrics. It never starts, stops or changes anything, so a token with Read permission is enough. Hetzner does not tell whether a token can also write: if this one has Read & Write, replace it with a Read token.",
-      searchConsoleAbout: "About Search Console data",
       searchConsoleTiming:
         "Search Console data appears with a 2–3 day delay; the newest days are filled in once Google finalises them, so today and yesterday are usually empty. Click-through rate and average position are daily values: over several days they are not added up.",
       searchConsolePrivacy:

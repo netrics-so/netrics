@@ -455,35 +455,3 @@ export function ConnectionUpdateReview({
     </form>
   );
 }
-
-/** The banner on a custom API connection's page when a newer version waits. */
-export function CustomApiUpdateBanner({
-  workspaceId,
-  connectionId,
-  name,
-  version,
-  canUpdate,
-}: {
-  workspaceId: string;
-  connectionId: string;
-  name: string;
-  version: number;
-  canUpdate: boolean;
-}) {
-  const t = useT("customApi.update");
-  return (
-    <div className="notice page-alert custom-api-update-banner" role="status">
-      <p>{t("banner", { name, version })}</p>
-      {canUpdate ? (
-        <p>
-          <Link
-            className="button"
-            href={`/workspaces/${workspaceId}/connections/${connectionId}/custom-api-update`}
-          >
-            {t("review")}
-          </Link>
-        </p>
-      ) : null}
-    </div>
-  );
-}

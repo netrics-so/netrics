@@ -77,6 +77,18 @@ describe("useUrlState", () => {
     spy.mockRestore();
   });
 
+  it("keeps the URL's fragment in a shallow change (an old anchor still to follow)", () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/workspaces/w1/connections/c1?oauth=reauthorized#finish-setup",
+    );
+    state?.shallow({ oauth: null });
+    expect(
+      window.location.pathname + window.location.search + window.location.hash,
+    ).toBe("/workspaces/w1/connections/c1#finish-setup");
+  });
+
   it("replaces instead when asked, and leaves no bare ? behind", () => {
     act(() => state?.set({ result: null, page: null, keep: null }, "replace"));
     expect(replace).toHaveBeenCalledWith("/workspaces/w1/sync", {

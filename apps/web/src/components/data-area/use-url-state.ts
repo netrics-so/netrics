@@ -52,7 +52,7 @@ export type UrlState = {
    * already told). `history.replaceState(null, …)`, the way Next
    * documents: the router takes the URL over, so useSearchParams, a
    * refresh and Back all see it. Applies to the URL as it is now, so a
-   * delayed write never undoes another one.
+   * delayed write never undoes another one. The URL's fragment is kept.
    */
   shallow(changes: Record<string, string | null>): void;
   /** A navigation of this page's URL state is under way. */
@@ -99,7 +99,13 @@ export function useUrlState(): UrlState {
     }
     const query = next.toString();
     const path = window.location.pathname;
-    window.history.replaceState(null, "", query ? `${path}?${query}` : path);
+    // The fragment stays: an old anchor may still be on its way.
+    const hash = window.location.hash;
+    window.history.replaceState(
+      null,
+      "",
+      `${query ? `${path}?${query}` : path}${hash}`,
+    );
   }, []);
   return useMemo(
     () => ({ get, set, href, shallow, pending }),

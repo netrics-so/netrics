@@ -100,7 +100,7 @@ export function Bell({ failing, workspaceId }: BellProps) {
                   <Link
                     href={workspacePath(
                       workspaceId,
-                      `connections/${source.id}${source.health === "setup" ? "#finish-setup" : ""}`,
+                      `connections/${source.id}${source.health === "setup" ? "?tab=settings#finish-setup" : ""}`,
                     )}
                   />
                 }

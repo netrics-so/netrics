@@ -8,6 +8,10 @@ import { ConnectOAuthButton } from "./connections/connect-oauth-button";
 import { NewConnectionWizard } from "./connections/new/new-connection-wizard";
 import { SignedKeyFields } from "./connections/signed-key-fields";
 import { ConnectionActions } from "./connections/[connectionId]/connection-actions";
+import {
+  SyncNowButton,
+  SyncNowProvider,
+} from "./connections/[connectionId]/sync-now";
 import { DeviceControls } from "./device-controls";
 import { HealthBadge } from "./health-badge";
 import { ApproveDeviceForm } from "@/app/(site)/devices/approve/approve-form";
@@ -120,10 +124,16 @@ function render(locale: Locale) {
         connectionId="c"
         connectionName="Demo"
         oauthProvider="google"
-        canSync
-        canUpdate
         canDelete
       />
+      <SyncNowProvider
+        workspaceId="w"
+        connectionId="c"
+        connectionName="Demo"
+        disabledReason={null}
+      >
+        <SyncNowButton />
+      </SyncNowProvider>
       <ConnectOAuthButton
         workspaceId="w"
         connectorId="google-search-console"

@@ -3,17 +3,22 @@ import postgres from "postgres";
 
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
+import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
+import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
 import { type Locale } from "./support/labels.ts";
 import { startWorkspace } from "./support/session.ts";
 import { ownerUrl } from "./support/store-template.ts";
 
 // A connection's sync interval (#962): an editor changes it on the
-// connection's page and sees the new interval and the next sync move with
-// it, then returns to the default. Without network: the demo connection's
+// connection's Sync tab and sees the new interval and the next sync move
+// with it on Overview, then returns to the default. Without network: the demo connection's
 // state is written directly, last synced 2 minutes ago.
 
 const messages = (locale: Locale) =>
   locale === "de" ? workspaceDe : workspaceEn;
+const page_ = (locale: Locale) =>
+  (locale === "de" ? sourcesDe : sourcesEn).sources
+    .connectionPage as typeof sourcesEn.sources.connectionPage;
 
 async function seedSynced(workspaceId: string): Promise<string> {
   const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
@@ -45,15 +50,31 @@ test("an editor changes a connection's sync interval and the next sync moves", a
   const de = locale === "de";
 
   await page.goto(`/workspaces/${workspaceId}/connections/${connectionId}`);
+  // The interval and the next sync are Overview's tiles; the setting is
+  // on the Sync tab (plan Task 13).
+  const p = page_(locale);
+  const tab = (name: string) =>
+    page
+      .getByRole("navigation", { name: p.tabsLabel })
+      .getByRole("link", { name });
   const interval = page.getByTestId("sync-interval-value");
+  // The tile says where the interval comes from under it.
+  const intervalTile = page
+    .getByRole("group", { name: p.tilesLabel })
+    .locator("dl", {
+      has: page.getByRole("term").filter({ hasText: p.tiles.interval }),
+    });
   const nextSync = page
-    .locator(".row", { hasText: t.detail.nextSync })
-    .locator(".value");
-  await expect(interval).toHaveText(
-    de ? "alle 5 Minuten (Standard)" : "every 5 minutes (default)",
-  );
+    .getByRole("group", { name: p.tilesLabel })
+    .locator("dl", {
+      has: page.getByRole("term").filter({ hasText: p.tiles.nextSync }),
+    })
+    .getByRole("definition");
+  await expect(interval).toHaveText(de ? "alle 5 Minuten" : "every 5 minutes");
+  await expect(intervalTile).toContainText(p.tiles.intervalDefault);
   await expect(nextSync).toHaveText(de ? "in 3 Minuten" : "in 3 minutes");
 
+  await tab(p.tabs.sync).click();
   const card = page.locator("#sync-interval");
   await card
     .getByLabel(t.syncInterval.label)
@@ -62,16 +83,15 @@ test("an editor changes a connection's sync interval and the next sync moves", a
   await expect(card.getByRole("status")).toContainText(
     de ? /in 5[78] Minuten/ : /in 5[78] minutes/,
   );
-  await expect(interval).toHaveText(
-    de
-      ? "jede Stunde (für diese Verbindung gewählt)"
-      : "every hour (set for this connection)",
-  );
+  await tab(p.tabs.overview).click();
+  await expect(interval).toHaveText(de ? "jede Stunde" : "every hour");
+  await expect(intervalTile).toContainText(p.tiles.intervalChosen);
   await expect(nextSync).toHaveText(
     de ? /in 5[78] Minuten/ : /in 5[78] minutes/,
   );
 
   // Below the connector's minimum: refused before it is sent.
+  await tab(p.tabs.sync).click();
   await card.getByLabel(t.syncInterval.label).selectOption("custom");
   await card.getByLabel(t.syncInterval.minutes).fill("2");
   await card.getByRole("button", { name: t.syncInterval.save }).click();
@@ -86,9 +106,10 @@ test("an editor changes a connection's sync interval and the next sync moves", a
     label: de ? "Standard (5 Minuten)" : "Default (5 minutes)",
   });
   await card.getByRole("button", { name: t.syncInterval.save }).click();
-  await expect(interval).toHaveText(
-    de ? "alle 5 Minuten (Standard)" : "every 5 minutes (default)",
-  );
+  await expect(card.getByRole("status")).toBeVisible();
+  await tab(p.tabs.overview).click();
+  await expect(interval).toHaveText(de ? "alle 5 Minuten" : "every 5 minutes");
+  await expect(intervalTile).toContainText(p.tiles.intervalDefault);
   // 5 minutes after the last success, which was 2 minutes before the seed.
   await expect(nextSync).toHaveText(de ? /in [23] Minuten/ : /in [23] minutes/);
 });

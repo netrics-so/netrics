@@ -6,6 +6,9 @@ import { commonDe } from "../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
+import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
+import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
+import { openConnectionTab } from "./support/connection-tab.ts";
 import { type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
@@ -131,6 +134,8 @@ test("a Vercel connection names its projects and changes which are synced", asyn
   const t = messages(locale);
   const common = (locale === "de" ? commonDe : commonEn)
     .common as typeof commonEn.common;
+  const pageText = (locale === "de" ? sourcesDe : sourcesEn).sources
+    .connectionPage as typeof sourcesEn.sources.connectionPage;
   const { workspaceId } = await startWorkspace(page, locale);
   const connectionId = await seedConnection(workspaceId);
   const path = `/v1/workspaces/${workspaceId}/connections/${connectionId}`;
@@ -164,9 +169,11 @@ test("a Vercel connection names its projects and changes which are synced", asyn
     return route.fulfill({ json: await current.json() });
   });
 
-  await page.goto(`/workspaces/${workspaceId}/connections/${connectionId}`);
-
-  // Latest values: the project's name; its ID only while no name is known.
+  // Latest values (the Datasets tab): the project's name; its ID only
+  // while no name is known.
+  await page.goto(
+    `/workspaces/${workspaceId}/connections/${connectionId}?tab=datasets`,
+  );
   const latest = page.locator(".card").filter({
     has: page.getByRole("heading", { name: t.detail.latestObservations }),
   });
@@ -176,7 +183,8 @@ test("a Vercel connection names its projects and changes which are synced", asyn
   await expect(rows.filter({ hasText: "42" })).not.toContainText("prj_alpha");
   await expect(rows.filter({ hasText: "17" })).toContainText("prj_beta");
 
-  // The synced projects, beside the token and settings form.
+  // The synced projects, beside the token and settings form (Settings).
+  await openConnectionTab(page, locale, "settings");
   const panel = page.locator("#project-selection");
   await expect(
     panel.getByRole("heading", { name: t.projects.heading }),
@@ -229,7 +237,9 @@ test("a Vercel connection names its projects and changes which are synced", asyn
 
   // Unsaved: an in-app link asks in the app's own dialog. Stay keeps the
   // page and the change, Leave follows the link.
-  const back = page.getByRole("link", { name: t.detail.back });
+  const back = page
+    .getByRole("navigation", { name: pageText.breadcrumbLabel })
+    .getByRole("link");
   // A destructive question: an alert dialog (the Modal of @netrics/ui).
   const dialog = page.getByRole("alertdialog", { name: t.projects.unsaved });
   await back.click();
@@ -245,7 +255,9 @@ test("a Vercel connection names its projects and changes which are synced", asyn
   expect(saved).toEqual([]);
 
   // Back on the page: change and save.
-  await page.goto(`/workspaces/${workspaceId}/connections/${connectionId}`);
+  await page.goto(
+    `/workspaces/${workspaceId}/connections/${connectionId}?tab=settings`,
+  );
   await panel.getByRole("button", { name: t.projects.check }).click();
   await beta.uncheck();
   // The project without Web Analytics is chosen for its deployments.
@@ -264,7 +276,8 @@ test("a Vercel connection names its projects and changes which are synced", asyn
     ),
   ).toBeVisible();
   await expect(synced).toHaveText(["alpha-site", /prj_gamma|gamma-docs/]);
-  // The removed project's values are still there.
+  // The removed project's values are still there (Datasets).
+  await openConnectionTab(page, locale, "datasets");
   await expect(rows.filter({ hasText: "17" })).toBeVisible();
 });
 
@@ -298,7 +311,9 @@ test("a refused check still lets the selection be reduced and saved", async ({
     return route.fulfill({ json: await current.json() });
   });
 
-  await page.goto(`/workspaces/${workspaceId}/connections/${connectionId}`);
+  await page.goto(
+    `/workspaces/${workspaceId}/connections/${connectionId}?tab=settings`,
+  );
   const panel = page.locator("#project-selection");
   await panel.getByRole("button", { name: t.projects.check }).click();
 
@@ -389,14 +404,17 @@ test("a connection without a selected project says so and is repaired by choosin
     return route.fulfill({ json: await current.json() });
   });
 
-  await page.goto(`/workspaces/${workspaceId}/connections/${connectionId}`);
+  await page.goto(
+    `/workspaces/${workspaceId}/connections/${connectionId}?tab=datasets`,
+  );
   // The page still works: the collected values are there.
   const latest = page.locator(".card").filter({
     has: page.getByRole("heading", { name: t.detail.latestObservations }),
   });
   await expect(latest.getByRole("table").locator("tbody tr")).toHaveCount(2);
 
-  // Nothing is synced, and what to do about it.
+  // Nothing is synced, and what to do about it (Settings).
+  await openConnectionTab(page, locale, "settings");
   const panel = page.locator("#project-selection");
   const none = t.projects.syncedNone.replace("{action}", t.projects.check);
   await expect(panel.getByRole("status")).toHaveText(none);
@@ -434,7 +452,7 @@ test("a long selection opens in place, and a viewer sees what is selected", asyn
     ),
   ];
   const connectionId = await seedConnection(workspaceId, selection);
-  const url = `/workspaces/${workspaceId}/connections/${connectionId}`;
+  const url = `/workspaces/${workspaceId}/connections/${connectionId}?tab=settings`;
   const panel = page.locator("#project-selection");
   const items = panel.getByRole("listitem");
   const heading = panel.getByText(
@@ -579,7 +597,8 @@ test("the focus is handed on only when an update took it away", async ({
   ];
   const connectionId = await seedConnection(workspaceId, selection);
   const path = `/v1/workspaces/${workspaceId}/connections/${connectionId}`;
-  const url = `/workspaces/${workspaceId}/connections/${connectionId}`;
+  const pathname = `/workspaces/${workspaceId}/connections/${connectionId}`;
+  const url = `${pathname}?tab=settings`;
 
   // The list, the save and the page's refresh after it answer only when
   // the test lets them: time to move the focus in between.
@@ -619,7 +638,8 @@ test("the focus is handed on only when an update took it away", async ({
     return route.fulfill({ json: await current.json() });
   });
   await page.route(
-    (address) => address.pathname === url && address.searchParams.has("_rsc"),
+    (address) =>
+      address.pathname === pathname && address.searchParams.has("_rsc"),
     async (route) => {
       await refresh.closed;
       return route.continue();
@@ -752,7 +772,7 @@ test("the focus is handed on only when an update took it away", async ({
   // moves onto the list's button below.
   const refreshing = page.waitForRequest(
     (request) =>
-      new URL(request.url()).pathname === url &&
+      new URL(request.url()).pathname === pathname &&
       new URL(request.url()).searchParams.has("_rsc"),
   );
   await panel.getByRole("searchbox", { name: t.projects.search }).focus();
@@ -802,7 +822,9 @@ test("the project list's pages by keyboard: the ends keep the focus", async ({
     }),
   );
 
-  await page.goto(`/workspaces/${workspaceId}/connections/${connectionId}`);
+  await page.goto(
+    `/workspaces/${workspaceId}/connections/${connectionId}?tab=settings`,
+  );
   const panel = page.locator("#project-selection");
   const change = panel.getByRole("button", { name: t.projects.check });
   await change.focus();

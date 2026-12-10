@@ -328,18 +328,17 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "Das Projekt wurde archiviert, während du beim Anbieter warst. Diese Verbindung ist deshalb in keinem Projekt. Nach der Einrichtung kannst du auf ihrer Seite ein Projekt wählen.",
     },
     detail: {
+      version: "Version",
       dataTables: "Datentabellen",
       dataTablesHelp:
         "Erkunde Rohberichte, bereite Daten auf und erstelle wiederverwendbare Kennzahlen für deine Dashboards.",
       openData: "Daten & Kennzahlen öffnen",
       datasetRows: "{count, plural, one {# Zeile} other {# Zeilen}}",
       noRecords: "Noch keine Einträge gespeichert.",
-      back: "Zurück zu den Quellen",
       setupFinished:
         "Einrichtung abgeschlossen. Der erste Import für den eingestellten Zeitraum ist eingeplant; neue Daten werden danach nach dem Zeitplan dieser Verbindung abgerufen.",
       pausedCredentials:
         "Die Synchronisierung ist pausiert: Diese Verbindung braucht neue Zugangsdaten.",
-      uploadNewKey: "Lade einen neuen Schlüssel für {name} hoch.",
       uploadNewKeyDetail:
         "netrics prüft ihn zuerst; das Speichern startet die Synchronisierung sofort neu, und die bisher gesammelten Daten bleiben erhalten.",
       askUploadKey:
@@ -348,28 +347,18 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "Stell die Berechtigung des Kontos für die Property in der Search Console wieder her oder wähl unten eine andere Property.",
       checkProviderPermissions:
         "Prüf die Berechtigungen des Kontos beim Anbieter oder ändere unten die Einstellungen.",
-      enterToken: "Gib unten einen neuen Token ein.",
       enterTokenDetail:
         "Das Speichern startet die Synchronisierung sofort neu; die bisher gesammelten Daten bleiben erhalten.",
       askUpdateCredentials:
         "Bitte einen Inhaber oder Admin des Workspaces, die Zugangsdaten zu aktualisieren.",
-      health: "Zustand",
       authState: "Anmeldestatus",
       consecutiveFailures: "Fehler in Folge",
-      lastSuccess: "Zuletzt erfolgreich",
-      nextSync: "Nächste Synchronisierung",
-      pollInterval: "Synchronisationsintervall",
-      intervalDefault: "{interval} (Standard)",
-      intervalChosen: "{interval} (für diese Verbindung gewählt)",
-      intervalRaised:
-        "{interval} (Minimum des Connectors, länger als das für diese Verbindung gewählte)",
       providerAccount: "{provider}-Konto",
       connectedAs: "Verbunden als {email}",
       connected: "Verbunden",
       credentials: "Zugangsdaten",
       credentialsStored: "gespeichert",
       credentialsNone: "keine",
-      appStoreAbout: "Über die Daten aus App Store Connect",
       latestReportingDay: "Neuester Berichtstag",
       freshnessTitle: "Datenstand",
       freshnessHelp:
@@ -378,10 +367,8 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       appStoreTiming:
         "Verkäufe kommen am nächsten Morgen pazifischer Zeit (Apple veröffentlicht den Bericht eines Tages bis etwa 8 Uhr PT); App-Store-Analysen folgen etwa zwei Tage später. Berichtstage sind Tage in pazifischer Zeit, nicht in der Zeitzone deines Workspaces. Erlöse werden in jeder Währung aufbewahrt, die Apple meldet.",
       moreAboutConnector: "Mehr über den Connector",
-      hetznerCloudAbout: "Zugriff auf Hetzner Cloud",
       hetznerCloudReadOnly:
         "netrics liest nur aus Hetzner Cloud: Server, Volumes, IPs, Load Balancer, Snapshots, Preise und Metriken. Es startet, stoppt oder ändert nie etwas, daher reicht ein Token mit Leserechten (Read). Hetzner verrät nicht, ob ein Token auch schreiben kann: Hat dieses Read & Write, ersetz es durch ein Token mit Read.",
-      searchConsoleAbout: "Über die Daten aus der Search Console",
       searchConsoleTiming:
         "Daten der Search Console erscheinen mit 2–3 Tagen Verzögerung; die neuesten Tage werden ergänzt, sobald Google sie abschließt, daher sind heute und gestern meist leer. Klickrate und durchschnittliche Position sind Tageswerte: Über mehrere Tage werden sie nicht addiert.",
       searchConsolePrivacy:

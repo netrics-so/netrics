@@ -53,7 +53,10 @@ test("reloads a connection's history after a confirmation", async ({
   const { workspaceId } = await startWorkspace(page, locale);
   const connectionId = await seedConnection(workspaceId);
 
-  await page.goto(`/workspaces/${workspaceId}/connections/${connectionId}`);
+  // Reload history and the history note live on the Sync tab.
+  await page.goto(
+    `/workspaces/${workspaceId}/connections/${connectionId}?tab=sync`,
+  );
   const reload = page.getByRole("button", { name: t.reload, exact: true });
   await expect(reload).toBeEnabled();
   await expect(page.getByText(t.loading)).toHaveCount(0);
@@ -100,7 +103,10 @@ test("says the history is incomplete after a backfill that died, and reloads it 
     await sql.end({ timeout: 5 });
   }
 
-  await page.goto(`/workspaces/${workspaceId}/connections/${connectionId}`);
+  // Reload history and the history note live on the Sync tab.
+  await page.goto(
+    `/workspaces/${workspaceId}/connections/${connectionId}?tab=sync`,
+  );
   await expect(page.getByText(t.failed)).toBeVisible();
   await testInfo.attach(`history-incomplete-${locale}`, {
     body: await page.screenshot({ fullPage: true }),

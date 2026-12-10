@@ -10,6 +10,7 @@ import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { FIXTURE_SECRETS } from "../packages/connectors/src/custom-api/testing/fixture-server.ts";
 import { formatMessage } from "../packages/domain/src/i18n/message-format.ts";
+import { openConnectionTab } from "./support/connection-tab.ts";
 import { CUSTOM_API_ORIGIN } from "./support/custom-api-origin.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { labels as dataLabels, type Locale } from "./support/labels.ts";
@@ -191,7 +192,11 @@ test("a member builds, tests and connects a custom API", async ({
   ).toBeVisible();
   // The connection shows its definition version and its data tables, not
   // observations a custom API never writes (#834).
-  await expect(page.locator(".subtitle").first()).toContainText(/ v1 ·/);
+  await expect(page.locator('[data-slot="page-header"]')).toContainText(
+    "Shop API v1",
+  );
+  // Its data tables are on the Datasets tab (plan Task 13).
+  await openConnectionTab(page, locale, "datasets");
   await expect(
     page.getByRole("heading", { name: detail(locale).dataTables }),
   ).toBeVisible();
@@ -343,7 +348,8 @@ test("a member versions, updates, exports and imports a custom API", async ({
   // The connection is offered the update, reviews and takes it.
   const connectionPage = `/workspaces/${workspaceId}/connections/${connectionId}`;
   await page.goto(connectionPage);
-  const banner = page.locator(".custom-api-update-banner");
+  // The page's one banner (plan Task 13).
+  const banner = page.locator('[data-slot="banner"]');
   await expect(banner).toContainText(
     t(c.update.banner, { name: "Shop API", version: 2 }),
   );
@@ -358,11 +364,20 @@ test("a member versions, updates, exports and imports a custom API", async ({
   ).toBeVisible();
   await expect(page.getByText(c.update.login.kept)).toBeVisible();
   await page.getByRole("button", { name: c.update.apply }).click();
-  // The connection's page confirms the update (#834).
-  await expect(page).toHaveURL(new RegExp(`${connectionPage}\\?updated=2$`));
-  await expect(page.getByText(t(c.update.done, { version: 2 }))).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Shop API" })).toBeVisible();
-  await expect(page.locator(".custom-api-update-banner")).toHaveCount(0);
+  // The connection's page confirms the update once (#834), then leaves
+  // the URL without it.
+  // A notice (its view and its announcement carry the same words).
+  await expect(
+    page.getByText(t(c.update.done, { version: 2 })).first(),
+  ).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`${connectionPage}$`));
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Shop API" }),
+  ).toBeVisible();
+  // No update offered any more (the new version's history loads now).
+  await expect(
+    page.getByText(t(c.update.banner, { name: "Shop API", version: 2 })),
+  ).toHaveCount(0);
 
   // Restore version 1: it comes back as version 3.
   await page.goto(definitionPage);
@@ -410,7 +425,9 @@ test("a member versions, updates, exports and imports a custom API", async ({
   await expect(page).toHaveURL(
     new RegExp(`/workspaces/${other.workspaceId}/connections/[0-9a-f-]{36}`),
   );
-  await expect(page.getByText("Shop API").first()).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Shop API" }),
+  ).toBeVisible();
   await noToken(page);
 });
 
@@ -455,7 +472,9 @@ test("a member changes a custom API connection's values on its page", async ({
     (await connected.json()) as { connection: { id: string } }
   ).connection.id;
 
-  await page.goto(`/workspaces/${workspaceId}/connections/${connectionId}`);
+  await page.goto(
+    `/workspaces/${workspaceId}/connections/${connectionId}?tab=settings`,
+  );
   const value = page.locator("#config-shop");
   await expect(value).toHaveValue("north");
   await value.fill("south");
@@ -568,7 +587,9 @@ test("a connection shows its POST and GraphQL requests", async ({
     (await connected.json()) as { connection: { id: string } }
   ).connection.id;
 
-  await page.goto(`/workspaces/${workspaceId}/connections/${connectionId}`);
+  await page.goto(
+    `/workspaces/${workspaceId}/connections/${connectionId}?tab=sync`,
+  );
   const requests = page.locator("#custom-api-requests");
   await expect(
     requests.getByRole("heading", { name: c.connectionRequests.title }),
@@ -802,6 +823,7 @@ test("a member builds a GraphQL POST stream", async ({ page }, testInfo) => {
   await expect(page).toHaveURL(
     new RegExp(`/workspaces/${workspaceId}/connections/[0-9a-f-]{36}$`),
   );
+  await openConnectionTab(page, locale, "sync");
   const requests = page.locator("#custom-api-requests");
   await expect(requests).toContainText("POST /graphql/string-cursor");
   await expect(requests).toContainText(c.connectionRequests.graphql);
@@ -897,6 +919,7 @@ test("a member builds a JSON POST stream and confirms it at save", async ({
   await expect(page).toHaveURL(
     new RegExp(`/workspaces/${workspaceId}/connections/[0-9a-f-]{36}$`),
   );
+  await openConnectionTab(page, locale, "sync");
   const requests = page.locator("#custom-api-requests");
   await expect(requests).toContainText("POST /query");
   await expect(requests).toContainText(c.connectionRequests.jsonReadOnly);

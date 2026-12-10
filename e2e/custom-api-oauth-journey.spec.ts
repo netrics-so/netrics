@@ -258,7 +258,10 @@ test("a custom OAuth connection waiting for its sign-in offers only the sign-in"
   const connectionId = (
     (await connected.json()) as { connection: { id: string } }
   ).connection.id;
-  await page.goto(`/workspaces/${workspaceId}/connections/${connectionId}`);
+  // The login panel is on the Settings tab (plan Task 13).
+  await page.goto(
+    `/workspaces/${workspaceId}/connections/${connectionId}?tab=settings`,
+  );
   const panel = page.locator(".custom-api-connection-login");
   await expect(
     panel.getByRole("button", { name: c.connectionLogin.signIn }),

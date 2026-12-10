@@ -209,7 +209,8 @@ test("a member turns a stream off and on, and widgets on it say it is not synced
   await expect(rows.getByText(tiles.notSynced)).toHaveCount(0);
 
   // ── Turn the stream off: the confirmation names the dashboard ─────────
-  const connectionUrl = `/workspaces/${workspaceId}/connections/${connectionId}`;
+  // The dataset switches are on the Datasets tab (plan Task 13).
+  const connectionUrl = `/workspaces/${workspaceId}/connections/${connectionId}?tab=datasets`;
   // A second tab opened before, with both streams on (#1023).
   const other = await page.context().newPage();
   await other.goto(connectionUrl);
