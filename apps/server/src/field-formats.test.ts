@@ -15,6 +15,7 @@ import { readCompareMeasure } from "./dashboards/compare-measure.js";
 import { preparedInputKey } from "./data/service.js";
 import {
   createItemsFixture,
+  FIXTURE_RETENTION_DAYS,
   ITEMS_NOW,
   type ItemsFixture,
 } from "./test-items.js";
@@ -45,6 +46,7 @@ const sales = (version: number, formats: boolean) => ({
   version,
   mode: "snapshot",
   grain: "one sale",
+  retentionDays: FIXTURE_RETENTION_DAYS,
   keyFields: ["id"],
   fields: [
     field("id", "string"),
@@ -504,6 +506,7 @@ describe("formats never reach calculations (review of #1019)", () => {
         version: 1,
         mode: "snapshot",
         grain: "one cost",
+        retentionDays: FIXTURE_RETENTION_DAYS,
         keyFields: ["id"],
         fields: [
           field("id", "string"),
@@ -640,6 +643,7 @@ describe("prepared outputs cached before formats (review of #1019)", () => {
         version: 1,
         mode: "snapshot",
         grain: "one sale",
+        retentionDays: FIXTURE_RETENTION_DAYS,
         keyFields: ["id"],
         fields: [
           field("id", "string"),

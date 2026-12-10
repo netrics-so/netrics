@@ -11,7 +11,12 @@ import {
 import { dashboardHasModelWidgets, withWorkspace } from "@netrics/database";
 
 import { addMemberViaInvitation } from "./test-helpers.js";
-import { createItemsFixture, PHOTOS, type ItemsFixture } from "./test-items.js";
+import {
+  createItemsFixture,
+  FIXTURE_RETENTION_DAYS,
+  PHOTOS,
+  type ItemsFixture,
+} from "./test-items.js";
 
 // The rows widget (#948, ADR 0032 §7): the rows of a table (its keys keep
 // equal rows apart) or the distinct combinations of a model, sorted by a
@@ -62,13 +67,14 @@ beforeAll(async () => {
       version: 1,
       mode: "snapshot",
       grain: "one person",
+      retentionDays: FIXTURE_RETENTION_DAYS,
       keyFields: ["id"],
       fields: [
         field("id", "string"),
         field("name", "string"),
         field("email", "string", {
           classification: "personal",
-          retentionDays: 90,
+          retentionDays: FIXTURE_RETENTION_DAYS,
         }),
         field("amount", "decimal", { unit: "currency", currencyField: "cur" }),
         field("cur", "string"),
