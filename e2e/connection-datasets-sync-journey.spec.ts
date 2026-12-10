@@ -339,10 +339,17 @@ test("a failed run's 300-character error reads whole without hover at 375, 768, 
       await expect(error).toBeVisible();
       // Taller than four lines at this width: one press shows it whole.
       const more = row.getByRole("button", { name: t.runs.showMore });
-      if (await more.isVisible()) await more.click();
+      // By the keyboard (a click's scrolling meets the pinned header bar).
+      if (await more.isVisible()) {
+        await more.focus();
+        await page.keyboard.press("Enter");
+      }
       await expect.poll(() => shownWhole(error, OUTAGE_ERROR)).toBe(true);
       const less = row.getByRole("button", { name: t.runs.showLess });
-      if (await less.isVisible()) await less.click();
+      if (await less.isVisible()) {
+        await less.focus();
+        await page.keyboard.press("Enter");
+      }
     }
   }
 });

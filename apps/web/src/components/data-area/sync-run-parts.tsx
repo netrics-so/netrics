@@ -146,6 +146,9 @@ export function errorContent(parts: ErrorParts | null): ReactNode {
   );
 }
 
+/** How much wider a line must get before a "Show the whole error" goes. */
+const SETTLE_PX = 24;
+
 /**
  * A run's first cell in a source's runs tables (Overview, Sync tab):
  * when it started, and for a failed run its whole error on a line under
@@ -167,11 +170,26 @@ export function RunStartedCell({
   const [taller, setTaller] = useState(false);
   const line = useRef<HTMLSpanElement>(null);
   const id = useId();
+  // The width at which the line was last found taller: the button can
+  // move the page's scrollbar, and with it the width by a few pixels, so
+  // it goes again only once the line is clearly wider (no flicker).
+  const tallerAt = useRef<number | null>(null);
   useLayoutEffect(() => {
     const element = line.current;
     if (!element || open) return;
-    const measure = () =>
-      setTaller(element.scrollHeight > element.clientHeight + 1);
+    const measure = () => {
+      const width = element.clientWidth;
+      if (element.scrollHeight > element.clientHeight + 1) {
+        tallerAt.current = width;
+        setTaller(true);
+      } else if (
+        tallerAt.current === null ||
+        width > tallerAt.current + SETTLE_PX
+      ) {
+        tallerAt.current = null;
+        setTaller(false);
+      }
+    };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
