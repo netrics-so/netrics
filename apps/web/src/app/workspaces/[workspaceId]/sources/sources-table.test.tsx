@@ -193,6 +193,10 @@ describe("ConnectedList", () => {
     expect(detail?.textContent).toBe(
       `Railway · ${formatsEn.formats.nextSync.pausedCredentials}`,
     );
+    // Shown, but announced once (the link's name holds it already).
+    expect(detail?.querySelector('[aria-hidden="true"]')?.textContent).toBe(
+      ` · ${formatsEn.formats.nextSync.pausedCredentials}`,
+    );
   });
 
   it("puts the sort in the URL, and starts from it", async () => {

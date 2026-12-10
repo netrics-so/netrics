@@ -480,7 +480,8 @@ export function ConnectedList({
                   />
                 </>
               ) : null}
-              {reason ? ` · ${reason}` : null}
+              {/* Read once: the row link's name already holds it. */}
+              {reason ? <span aria-hidden="true">{` · ${reason}`}</span> : null}
             </>
           );
         }}
