@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readPreparation } from "./support/api.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+import { createNew, prepareTable, rowLink } from "./support/data-page.ts";
 
 /** The pasted table's columns and the types they are expected to get. */
 const pasted = [
@@ -42,7 +43,7 @@ test("pasted data and preparations detect column types", async ({
   await page.goto(`/workspaces/${workspaceId}/data`);
 
   // ── Paste: each column gets the type its values read as ─────────────
-  await page.getByRole("button", { name: t.newReference }).click();
+  await createNew(page, t, "reference");
   await page.getByRole("textbox", { name: t.referenceName }).fill("Export");
   await page.getByText(t.pasteTable, exact).first().click();
   await page.getByRole("textbox", { name: t.pasteTable }).fill(pasted);
@@ -86,10 +87,7 @@ test("pasted data and preparations detect column types", async ({
     fill(t.inference.detectedType, { type: t.types.boolean }),
   );
   await page.getByRole("button", { name: t.saveReference }).click();
-  const sourceList = page.getByRole("complementary");
-  await expect(
-    sourceList.getByRole("button", { name: "Export" }),
-  ).toBeVisible();
+  await expect(rowLink(page, t, "datasets", "Export")).toBeVisible();
   expect(
     (await sourceFields(page, workspaceId, "Export")).map((f) => f.type),
   ).toEqual(["string", "integer", "decimal", "date", "string"]);
@@ -109,8 +107,7 @@ test("pasted data and preparations detect column types", async ({
     ],
   });
   await page.reload();
-  await sourceList.getByRole("button", { name: "Text export" }).click();
-  await page.getByRole("button", { name: t.prepare }).click();
+  await prepareTable(page, t, "Text export");
   await page.getByRole("textbox", { name: t.preparationName }).fill("Typed");
   await page.getByRole("button", { name: t.addStep }).click();
   await page

@@ -1,14 +1,19 @@
 "use client";
-import { useT } from "@/lib/i18n/client";
-export default function DataError({ reset }: { reset: () => void }) {
-  const t = useT("data");
-  return (
-    <div className="area-page">
-      <h1>{t("title")}</h1>
-      <p role="alert">{t("errors.generic")}</p>
-      <button type="button" onClick={reset}>
-        {t("retry")}
-      </button>
-    </div>
-  );
+
+import { DataRouteError } from "@/components/data-area/route-states";
+
+/**
+ * Data & measures could not load: what failed, Try again, the reference.
+ * Next's `retry` fetches the page's server components again (its lists
+ * come from the API there); `reset` alone would show the failure again.
+ */
+export default function DataError({
+  error,
+  retry,
+}: {
+  error: Error & { digest?: string };
+  reset: () => void;
+  retry: () => void;
+}) {
+  return <DataRouteError retry={retry} digest={error.digest} />;
 }

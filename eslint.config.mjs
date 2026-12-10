@@ -272,7 +272,6 @@ export const LEGACY_WEB = [
     "connections/store-connection-settings.tsx",
     "custom-apis/**",
     "dashboards/**",
-    "data/**",
     "goals/**",
     "screens/**",
     "settings/**",
@@ -290,8 +289,6 @@ export const LEGACY_WEB = [
   ...[
     "calculation-builder.tsx",
     "condition-builder.tsx",
-    "data-workspace.tsx",
-    "definition-history.tsx",
     "expression-editor.tsx",
     "format-editor.tsx",
     "formula-input.tsx",

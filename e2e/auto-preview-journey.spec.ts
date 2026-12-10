@@ -3,6 +3,7 @@ import { salesFields, salesKeyFields } from "./fixtures/journey.ts";
 import { choose } from "./support/select.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+import { prepareTable } from "./support/data-page.ts";
 
 /** 150 sales rows with revenue 0 to 149, one a day. */
 const manySales = {
@@ -45,11 +46,7 @@ test("the preview follows a step as it is edited, with row count and paging", as
   const { workspaceId } = await startWorkspace(page, locale);
   await seedReferenceTable(page, workspaceId, manySales);
   await page.goto(`/workspaces/${workspaceId}/data`);
-  await page
-    .getByRole("complementary")
-    .getByRole("button", { name: manySales.name })
-    .click();
-  await page.getByRole("button", { name: t.prepare }).click();
+  await prepareTable(page, t, manySales.name);
   const preview = page.getByRole("table");
   const pager = page.getByRole("group", { name: t.samplePages });
 
@@ -241,11 +238,7 @@ test("the preview follows a step as it is edited, with row count and paging", as
   // Another page of this browser starts with the switch off.
   const again = await page.context().newPage();
   await again.goto(`/workspaces/${workspaceId}/data`);
-  await again
-    .getByRole("complementary")
-    .getByRole("button", { name: manySales.name })
-    .click();
-  await again.getByRole("button", { name: t.prepare }).click();
+  await prepareTable(again, t, manySales.name);
   await expect(
     again.getByRole("checkbox", { name: t.autoPreview }),
   ).not.toBeChecked();

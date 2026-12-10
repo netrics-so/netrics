@@ -1,63 +1,102 @@
 "use client";
-import Link from "next/link";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { DataUsers } from "@netrics/contracts";
+
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
 import {
-  deleteDataItem,
-  getDataSources,
-  previewData,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@netrics/ui/components/dropdown-menu";
+import { Page } from "@netrics/ui/components/page";
+import { PageHeader } from "@netrics/ui/components/page-header";
+import { Spinner } from "@netrics/ui/components/spinner";
+import { LinkTab, LinkTabs } from "@netrics/ui/components/tabs";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+
+import { useConfirmation } from "@/components/confirm-dialog";
+import { DataRouteNotFound } from "@/components/data-area/route-states";
+import { UrlStateProvider } from "@/components/data-area/use-url-state";
+import { ProjectAssignment } from "@/components/project-select";
+import { StoreUpdateSummary } from "@/components/store-update-summary";
+import {
   setDataProject,
-  readReference,
+  type DataSource,
+  type ModelDraft,
+  type PreparationDraft,
   type ReferenceTable,
   type DataWorkspace as WorkspaceData,
-  type DataPreview,
-  type PreparationDraft,
-  type ModelDraft,
-  type DataSource,
 } from "@/lib/data-api";
+import { dataErrorKey } from "@/lib/data-editing";
 import { loadDataLists } from "@/lib/data-lists";
-import {
-  editorSources,
-  missingSources,
-  referencedSourceIds,
-} from "@/lib/project-pickers";
-import { activeProjectName, projectScope } from "@/lib/project-scope";
-import { ProjectAssignment } from "@/components/project-select";
-import { dataErrorKey, newDataId } from "@/lib/data-editing";
-import { ApiError } from "@/lib/api";
-import { useConfirmation } from "@/components/confirm-dialog";
-import { useT, useLocale } from "@/lib/i18n/client";
+import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
+import { useNotify } from "@/lib/notify/notify-provider";
 import type { SplitKey } from "@/lib/preferences";
-import { PreviewTable } from "./preview-table";
-import { PreparationEditor } from "./preparation-editor";
-import { ModelEditor } from "./model-editor";
-import { ReferenceEditor } from "./reference-editor";
-import { PreviewNotes } from "./preview-notes";
-import { StoreUpdateSummary } from "@/components/store-update-summary";
+import { activeProjectName, projectScope } from "@/lib/project-scope";
 import { dataUpdates, installUpdatePath } from "@/lib/store-updates";
 
-type Section = "datasets" | "preparations" | "models";
+import { useDataDelete } from "./data-delete";
+import { DataLists, type RowUpdate } from "./data-lists";
+import {
+  DATA_SECTIONS,
+  editorHref,
+  sectionFromQuery,
+  type DataSection,
+} from "./editor-param";
+import { ModelEditor } from "./model-editor";
+import { PreparationEditor } from "./preparation-editor";
+import { ReferenceEditor } from "./reference-editor";
+import { useDataEditor, type OpenRecord } from "./use-data-editor";
+
+/*
+ * The Data & measures page (spec "List page", plan Task 24): the three
+ * lists behind link tabs (`?section=`), and the editor the URL opens on
+ * the same route (`?model=`, `?preparation=`, `?reference=`, each an id
+ * or `new`, editor-param.ts). Opening an editor pushes a history entry,
+ * so Back returns to the list with its search, sort, page and scroll;
+ * a dirty editor asks before an in-app link leaves it (useLeaveGuard).
+ *
+ * Until the editors are rebuilt (stage 2, Tasks 26–32) each renders as
+ * before (legacy markup and data.css) below the page header and tabs.
+ * A rebuilt editor replaces the whole of EditorHost with its EditorFrame
+ * (`<Page width="full" fill>`), which must then be the only child here,
+ * directly in the shell's <main>: this component renders no wrapper.
+ */
+
 type ProjectRef = { id: string; name: string; archivedAt: string | null };
 const NO_PROJECTS: ProjectRef[] = [];
-/** The saved item an editor shows, for its project select (#573). */
-type EditorRecord = { key: string; id: string; projectId: string | null };
-type Editor = { key: string } & (
-  | { kind: "preparation"; initial: PreparationDraft | null; sourceId?: string }
-  | { kind: "model"; initial: ModelDraft | null }
-  | { kind: "reference"; initial?: ReferenceTable }
-);
+const NO_NAMES: Record<string, string> = {};
+
+/** The nearest ancestor that scrolls (the shell's <main>), or null. */
+function scrollContainer(element: Element | null): Element | null {
+  for (let node = element?.parentElement; node; node = node.parentElement) {
+    const { overflowY } = getComputedStyle(node);
+    if (overflowY === "auto" || overflowY === "scroll") return node;
+  }
+  return null;
+}
+
 export function DataWorkspace({
   workspaceId,
   initial,
   initialPickerSources,
   projects = NO_PROJECTS,
   activeProjectId = null,
-  openModelId,
-  openModel,
-  openPreparationId,
-  initialSection,
   canDelete = false,
+  openRecord = null,
+  connectionNames = NO_NAMES,
 }: {
   workspaceId: string;
   initial: WorkspaceData;
@@ -67,16 +106,15 @@ export function DataWorkspace({
   projects?: ProjectRef[];
   /** The user's active project: lists follow it; null is "All". */
   activeProjectId?: string | null;
-  /** A model to open first (the Studio links here to publish one). */
-  openModelId?: string;
-  /** That model when the navigation list leaves it out (#573). */
-  openModel?: ModelDraft;
-  /** A preparation to open first (a store-template update links here). */
-  openPreparationId?: string;
-  /** The tab shown first when no editor opens. */
-  initialSection?: Section;
   /** Whether the caller may delete preparations and models (#671). */
   canDelete?: boolean;
+  /**
+   * The preparation or model the URL opens when the lists leave it out
+   * (another project, #573: the Studio links here to publish one).
+   */
+  openRecord?: OpenRecord | null;
+  /** Each connection's name by id, for the tables' Source column. */
+  connectionNames?: Record<string, string>;
   /**
    * Each editor's pane split from this browser's cookie (parseSplit), for
    * the editors' EditorFrame (stage 2, Tasks 26–32); read by the server so
@@ -84,49 +122,61 @@ export function DataWorkspace({
    */
   split?: Record<SplitKey, number>;
 }) {
-  const t = useT("data"),
-    dashboardsT = useT("dashboardsPage"),
-    updateT = useT("storeUpdate"),
-    locale = useLocale(),
-    searchId = useId(),
-    sourceSelectId = useId();
+  return (
+    <UrlStateProvider>
+      <Workspace
+        workspaceId={workspaceId}
+        initial={initial}
+        initialPickerSources={initialPickerSources}
+        projects={projects}
+        activeProjectId={activeProjectId}
+        canDelete={canDelete}
+        openRecord={openRecord}
+        connectionNames={connectionNames}
+      />
+    </UrlStateProvider>
+  );
+}
+
+function Workspace({
+  workspaceId,
+  initial,
+  initialPickerSources,
+  projects,
+  activeProjectId,
+  canDelete,
+  openRecord,
+  connectionNames,
+}: {
+  workspaceId: string;
+  initial: WorkspaceData;
+  initialPickerSources?: DataSource[];
+  projects: ProjectRef[];
+  activeProjectId: string | null;
+  canDelete: boolean;
+  openRecord: OpenRecord | null;
+  connectionNames: Record<string, string>;
+}) {
+  const t = useT("data");
+  const list = useT("data.list");
+  const dashboardsT = useT("dashboardsPage");
+  const updateT = useT("storeUpdate");
+  const locale = useLocale();
+  const router = useRouter();
+  const notify = useNotify();
+  const params = useSearchParams();
+  const section = sectionFromQuery(params);
+  const listHref = editorHref(workspaceId, null, section);
+
   const scope = useMemo(
     () => projectScope(activeProjectId, projects),
     [activeProjectId, projects],
   );
   const projectName = activeProjectName(scope, projects);
-  // A model of another project opens too, without joining the list.
-  const linkedModel = openModelId
-    ? (initial.models.find((model) => model.id === openModelId) ??
-      (openModel?.id === openModelId ? openModel : undefined))
-    : undefined;
-  const linkedPreparation =
-    !linkedModel && openPreparationId
-      ? initial.preparations.find((p) => p.id === openPreparationId)
-      : undefined;
+  const [data, setData] = useState(initial);
   const [pickerSources, setPickerSources] = useState(
     initialPickerSources ?? initial.sources,
   );
-  const [data, setData] = useState(initial),
-    [section, setSection] = useState<Section>(
-      linkedModel
-        ? "models"
-        : linkedPreparation
-          ? "preparations"
-          : (initialSection ?? "datasets"),
-    );
-  const [editor, setEditor] = useState<Editor | null>(() =>
-      linkedModel
-        ? { kind: "model", initial: linkedModel, key: newDataId() }
-        : linkedPreparation
-          ? {
-              kind: "preparation",
-              initial: linkedPreparation,
-              key: newDataId(),
-            }
-          : null,
-    ),
-    [dirty, setDirty] = useState(false);
   // A new active project (#641), however it changed (the sidebar, another
   // tab, an archive by someone else): the lists follow the refreshed server
   // data, while an open editor keeps its draft.
@@ -136,213 +186,67 @@ export function DataWorkspace({
     setData(initial);
     setPickerSources(initialPickerSources ?? initial.sources);
   }
-  // The item open in an editor, once saved: its project select (#573).
-  const [saved, setSaved] = useState<EditorRecord | null>(null);
-  // Sources the open item reads that the picker scope leaves out (another
-  // or an archived project): kept so the editor still knows them.
-  const [allSources, setAllSources] = useState<DataSource[] | null>(null);
-  const referenced = useMemo(
-    () =>
-      referencedSourceIds(
-        editor?.kind === "preparation"
-          ? editor.initial?.graph
-          : editor?.kind === "model"
-            ? editor.initial?.definition
-            : null,
-      ),
-    [editor],
-  );
-  const needsAll = missingSources(pickerSources, referenced);
-  useEffect(() => {
-    if (!needsAll || allSources) return;
-    let alive = true;
-    getDataSources(workspaceId)
-      .then((sources) => {
-        if (alive) setAllSources(sources);
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [needsAll, allSources, workspaceId]);
-  const editorSourceList = useMemo(
-    () => editorSources(pickerSources, allSources, referenced),
-    [pickerSources, allSources, referenced],
-  );
-  const editorRecord: EditorRecord | null =
-    editor && saved?.key === editor.key
-      ? saved
-      : editor &&
-          (editor.kind === "preparation" || editor.kind === "model") &&
-          editor.initial
-        ? {
-            key: editor.key,
-            id: editor.initial.id,
-            projectId: editor.initial.projectId,
-          }
-        : null;
-  async function moveToProject(projectId: string | null) {
-    if (!editor || !editorRecord) return;
-    if (editor.kind !== "preparation" && editor.kind !== "model") return;
-    const moved = await setDataProject(
-      workspaceId,
-      editor.kind === "preparation" ? "preparations" : "models",
-      editorRecord.id,
-      projectId,
-    );
-    setSaved({ ...editorRecord, projectId: moved.projectId });
-    // The lists follow the active project: the item joins or leaves them.
-    void refresh();
-  }
-  const [selected, setSelected] = useState(initial.sources[0]?.id ?? ""),
-    [search, setSearch] = useState("");
-  const [preview, setPreview] = useState<DataPreview | null>(null),
-    [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [previewRevision, setPreviewRevision] = useState(0);
-  // Deleting a preparation or model (#671): the app's own confirmation,
-  // then what still uses it when the server refuses.
-  const confirmation = useConfirmation();
-  const [deleting, setDeleting] = useState<string | null>(null);
-  const [deleteResult, setDeleteResult] = useState<
-    | { kind: "deleted" | "alreadyDeleted"; name: string }
-    | { kind: "inUse"; name: string; usedBy: DataUsers }
-    | { kind: "failed"; message: string }
-    | null
-  >(null);
-  async function deleteItem(
-    kind: "preparation" | "model",
-    id: string,
-    name: string,
-  ) {
-    const confirmed = await confirmation.ask({
-      title: t(
-        kind === "preparation"
-          ? "delete.preparationTitle"
-          : "delete.modelTitle",
-        { name },
-      ),
-      text: t("delete.text"),
-      confirm: t("delete.confirm"),
-      cancel: t("delete.cancel"),
-    });
-    if (!confirmed) return;
-    setDeleting(id);
-    setDeleteResult(null);
-    const gone = (result: {
-      kind: "deleted" | "alreadyDeleted";
-      name: string;
-    }) => {
-      setData((value) => ({
-        ...value,
-        preparations: value.preparations.filter((p) => p.id !== id),
-        models: value.models.filter((m) => m.id !== id),
-      }));
-      if (editorRecord?.id === id) {
-        setDirty(false);
-        setEditor(null);
-      }
-      setDeleteResult(result);
-      void refresh();
-    };
+  const refresh = useCallback(async () => {
     try {
-      await deleteDataItem(
+      const { data: next, pickerSources: sources } = await loadDataLists(
         workspaceId,
-        kind === "preparation" ? "preparations" : "models",
-        id,
+        scope,
       );
-      gone({ kind: "deleted", name });
+      setData(next);
+      setPickerSources(sources);
     } catch (failure) {
-      const outcome = deleteFailure(failure);
-      if (outcome.kind === "gone")
-        // Deleted already (another tab, another member): gone all the same.
-        gone({ kind: "alreadyDeleted", name });
-      else
-        setDeleteResult(
-          outcome.kind === "inUse"
-            ? { kind: "inUse", name, usedBy: outcome.usedBy }
-            : {
-                kind: "failed",
-                message:
-                  outcome.kind === "forbidden" || outcome.kind === "busy"
-                    ? t(`delete.${outcome.kind}`)
-                    : t(`errors.${dataErrorKey(failure)}`),
-              },
-        );
-    } finally {
-      setDeleting(null);
+      notify({ kind: "error", title: t(`errors.${dataErrorKey(failure)}`) });
     }
-  }
-  const deleteButton = (
-    kind: "preparation" | "model",
-    id: string,
-    name: string,
-  ) =>
-    canDelete ? (
-      <button
-        type="button"
-        className="danger"
-        aria-label={t("delete.actionNamed", { name })}
-        disabled={deleting !== null}
-        onClick={() => void deleteItem(kind, id, name)}
-      >
-        {deleting === id ? t("delete.deleting") : t("delete.action")}
-      </button>
-    ) : null;
-  const leaveDialog = useLeaveGuard(dirty, t("unsaved"));
-  const referenceAbort = useRef<AbortController | null>(null);
-  const [referenceLoading, setReferenceLoading] = useState<{
-    loaded: number;
-    total: number;
-  } | null>(null);
-  useEffect(
-    () => () => referenceAbort.current?.abort(),
-    [selected, editor?.key, section],
-  );
-  async function editReference() {
-    referenceAbort.current?.abort();
-    const controller = new AbortController();
-    referenceAbort.current = controller;
-    setReferenceLoading({ loaded: 0, total: 0 });
-    setError(null);
-    try {
-      const reference = await readReference(
-        workspaceId,
-        selected,
-        (loaded, total) => setReferenceLoading({ loaded, total }),
-        controller.signal,
-      );
-      if (!controller.signal.aborted)
-        open({ kind: "reference", initial: reference });
-    } catch (cause) {
-      if (!controller.signal.aborted)
-        setError(t(`errors.${dataErrorKey(cause)}`));
-    } finally {
-      if (referenceAbort.current === controller) setReferenceLoading(null);
-    }
-  }
-  const selectedSource = data.sources.find((source) => source.id === selected);
+  }, [workspaceId, scope, notify, t]);
+
+  // Where the list is scrolled to, for Back from an editor.
+  const anchor = useRef<HTMLSpanElement>(null);
+  const scrolled = useRef(0);
   useEffect(() => {
-    let alive = true;
-    if (!selected || editor) return;
-    setLoading(true);
-    setError(null);
-    setPreview(null);
-    previewData(workspaceId, selected)
-      .then((value) => {
-        if (alive) setPreview(value);
-      })
-      .catch((failure: unknown) => {
-        if (alive) setError(t(`errors.${dataErrorKey(failure)}`));
-      })
-      .finally(() => {
-        if (alive) setLoading(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [workspaceId, selected, editor, t, previewRevision]);
-  async function leave(next: () => void) {
+    const container = scrollContainer(anchor.current);
+    if (!container) return;
+    const remember = () => (scrolled.current = container.scrollTop);
+    container.addEventListener("scroll", remember, { passive: true });
+    return () => container.removeEventListener("scroll", remember);
+  }, []);
+
+  const editor = useDataEditor({
+    workspaceId,
+    data,
+    openRecord,
+    pickerSources,
+    messageOf: (failure) => t(`errors.${dataErrorKey(failure)}`),
+    listScroll: () => scrolled.current,
+  });
+  const session = editor.session;
+
+  // Back on the list from its editor: where it was scrolled to.
+  const { returnScroll, clearReturnScroll } = editor;
+  useLayoutEffect(() => {
+    if (session || returnScroll === null) return;
+    const container = scrollContainer(anchor.current);
+    if (container) container.scrollTop = returnScroll;
+    clearReturnScroll();
+  }, [session, returnScroll, clearReturnScroll]);
+
+  // Unsaved changes of the open editor: in-app links ask first, and so
+  // does its own Back.
+  const [dirty, setDirty] = useState(false);
+  const [dirtyKey, setDirtyKey] = useState(session?.key);
+  if (dirtyKey !== session?.key) {
+    setDirtyKey(session?.key);
+    setDirty(false);
+  }
+  const leaveDialog = useLeaveGuard(dirty, t("unsaved"));
+  const confirmation = useConfirmation();
+
+  /** To the list: Back when the editor opened from it, else its URL. */
+  const toList = useCallback(() => {
+    if (session?.fromList) router.back();
+    else router.push(listHref, { scroll: false });
+  }, [session?.fromList, router, listHref]);
+
+  async function close() {
     const confirmed =
       !dirty ||
       (await confirmation.ask({
@@ -353,583 +257,328 @@ export function DataWorkspace({
       }));
     if (!confirmed) return;
     setDirty(false);
-    setError(null);
-    setDeleteResult(null);
-    next();
+    toList();
+    void refresh();
   }
-  function open(value: Omit<Editor, "key"> | Editor) {
-    void leave(() => setEditor({ ...value, key: newDataId() } as Editor));
-  }
-  async function refresh() {
-    try {
-      const { data: next, pickerSources: sources } = await loadDataLists(
-        workspaceId,
-        scope,
-      );
-      setData(next);
-      setPickerSources(sources);
-      if (!selected && next.sources[0]) setSelected(next.sources[0].id);
-    } catch (failure) {
-      setError(t(`errors.${dataErrorKey(failure)}`));
-    }
-  }
-  function preparationSaved(draft: PreparationDraft) {
-    if (editor)
-      setSaved({ key: editor.key, id: draft.id, projectId: draft.projectId });
-    setData((value) => ({
-      ...value,
-      preparations: [
-        ...value.preparations.filter((p) => p.id !== draft.id),
-        draft,
-      ],
-    }));
-    if (draft.publishedVersion) void refresh();
-  }
-  function modelSaved(model: ModelDraft) {
-    if (editor)
-      setSaved({ key: editor.key, id: model.id, projectId: model.projectId });
-    setData((value) => ({
-      ...value,
-      models: [...value.models.filter((m) => m.id !== model.id), model],
-    }));
-  }
+
+  const deleter = useDataDelete({
+    workspaceId,
+    onGone: (id) => {
+      setData((value) => ({
+        ...value,
+        preparations: value.preparations.filter((p) => p.id !== id),
+        models: value.models.filter((m) => m.id !== id),
+      }));
+      if (editor.record?.id === id) {
+        setDirty(false);
+        // Not back to an editor of something deleted.
+        router.replace(listHref, { scroll: false });
+      }
+      void refresh();
+    },
+  });
+
   // A store-template update (11E): offered, or waiting on its drafts.
   const updates = dataUpdates(data.storeUpdates ?? initial.storeUpdates ?? []);
-  const updateMark = (id: string) => {
-    const install = updates.marked.get(id);
-    return install ? (
-      <Link
-        className="data-update-mark"
-        href={installUpdatePath(workspaceId, install)}
-        title={updateT("dataBanner", { name: install.name })}
-      >
-        {updateT("dataMark")}
-      </Link>
-    ) : null;
-  };
-  const counts = {
+  const updateOf = useCallback(
+    (id: string): RowUpdate | null => {
+      const install = updates.marked.get(id);
+      return install
+        ? {
+            label: updateT("dataBanner", { name: install.name }),
+            href: installUpdatePath(workspaceId, install),
+          }
+        : null;
+    },
+    [updates.marked, updateT, workspaceId],
+  );
+
+  const counts: Record<DataSection, number> = {
     datasets: data.sources.length,
     preparations: data.preparations.length,
     models: data.models.length,
   };
-  const close = () =>
-    void leave(() => {
-      setEditor(null);
-      void refresh();
-    });
-  return (
-    <div className="area-page data-page">
-      <header className="page-header">
-        <div>
-          <h1>{t("title")}</h1>
-          <p className="page-meta">
-            {projectName
-              ? `${t("subtitle")} · ${dashboardsT("activeProjectMeta", { project: projectName })}`
-              : t("subtitle")}
-          </p>
-        </div>
-        {!editor ? (
-          <div className="page-actions">
-            {section === "datasets" ? (
-              <button type="button" onClick={() => open({ kind: "reference" })}>
-                {t("newReference")}
-              </button>
-            ) : section === "preparations" ? (
-              <button
-                type="button"
-                className="primary"
-                onClick={() => open({ kind: "preparation", initial: null })}
-              >
-                {t("newPreparation")}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="primary"
-                onClick={() => open({ kind: "model", initial: null })}
-              >
-                {t("newModel")}
-              </button>
-            )}
-          </div>
-        ) : null}
-      </header>
-      {updates.offered.map((install) => {
-        const waiting = install.openUpdate?.drafts.filter(
-          (draft) => !draft.published,
-        ).length;
-        return (
-          <section
-            key={install.requestId}
-            className="notice warning data-update-banner"
-            aria-label={updateT("dataBanner", { name: install.name })}
-          >
-            <strong>{updateT("dataBanner", { name: install.name })}</strong>{" "}
-            {install.openUpdate ? (
-              waiting ? (
-                <span>{updateT("dataProgress", { count: waiting })}</span>
-              ) : null
-            ) : install.summary ? (
-              <StoreUpdateSummary summary={install.summary} />
-            ) : null}{" "}
+  const number = new Intl.NumberFormat(locale);
+  const description = projectName
+    ? `${t("subtitle")} · ${dashboardsT("activeProjectMeta", { project: projectName })}`
+    : t("subtitle");
+
+  const header = (
+    <PageHeader
+      title={t("title")}
+      description={description}
+      primaryAction={
+        session ? undefined : <NewMenu workspaceId={workspaceId} />
+      }
+    />
+  );
+  const tabs = (
+    <LinkTabs label={list("tabsLabel")}>
+      {DATA_SECTIONS.map((key) => (
+        <LinkTab
+          key={key}
+          current={key === section}
+          count={number.format(counts[key])}
+          render={
+            <Link href={editorHref(workspaceId, null, key)} scroll={false} />
+          }
+        >
+          {list(`tabs.${key}`)}
+        </LinkTab>
+      ))}
+    </LinkTabs>
+  );
+  const banners = updates.offered.map((install) => {
+    const waiting = install.openUpdate?.drafts.filter(
+      (draft) => !draft.published,
+    ).length;
+    const title = updateT("dataBanner", { name: install.name });
+    return (
+      <Banner
+        key={install.requestId}
+        tone="warning"
+        role="region"
+        aria-label={title}
+        title={title}
+        action={
+          <Button variant="secondary" size="small" asChild>
             <Link href={installUpdatePath(workspaceId, install)}>
               {updateT(install.openUpdate ? "openUpdate" : "review")}
             </Link>
-          </section>
-        );
-      })}
-      {confirmation.dialog}
-      {leaveDialog}
-      {deleteResult?.kind === "deleted" ||
-      deleteResult?.kind === "alreadyDeleted" ? (
-        <p className="notice" role="status">
-          {t(`delete.${deleteResult.kind}`, { name: deleteResult.name })}
-        </p>
-      ) : deleteResult?.kind === "failed" ? (
-        <p className="error" role="alert">
-          {deleteResult.message}
-        </p>
-      ) : deleteResult?.kind === "inUse" ? (
-        <DataInUseNotice
-          workspaceId={workspaceId}
-          name={deleteResult.name}
-          usedBy={deleteResult.usedBy}
-        />
-      ) : null}
-      <nav className="data-tabs" aria-label={t("title")}>
-        {(["datasets", "preparations", "models"] as const).map((key) => (
-          <button
-            type="button"
+          </Button>
+        }
+      >
+        {install.openUpdate ? (
+          waiting ? (
+            updateT("dataProgress", { count: waiting })
+          ) : null
+        ) : install.summary ? (
+          <StoreUpdateSummary summary={install.summary} />
+        ) : null}
+      </Banner>
+    );
+  });
+
+  const deleteBlocked = canDelete ? null : t("delete.forbidden");
+
+  let body: ReactNode;
+  if (!session)
+    body = (
+      <DataLists
+        workspaceId={workspaceId}
+        section={section}
+        data={data}
+        projectName={projectName}
+        connectionNames={connectionNames}
+        deleteBlocked={deleteBlocked}
+        deleting={deleter.deleting}
+        onDelete={(kind, id, name) => void deleter.ask(kind, id, name)}
+        updateOf={updateOf}
+      />
+    );
+  else if (session.state === "missing")
+    body = <DataRouteNotFound backHref={listHref} headingLevel={2} />;
+  else if (session.state === "loading")
+    body = (
+      <div className="flex flex-wrap items-center gap-3 text-sm text-ink-muted">
+        <Spinner label={list("referenceLoading")} />
+        <span role="status">
+          {session.progress.total
+            ? t("referenceLoadProgress", session.progress)
+            : list("referenceLoading")}
+        </span>
+        <Button variant="secondary" size="small" asChild>
+          <Link href={listHref}>{t("cancel")}</Link>
+        </Button>
+      </div>
+    );
+  else if (session.state === "failed")
+    body = (
+      <Banner
+        tone="error"
+        role="alert"
+        title={list("referenceFailed")}
+        action={
+          <>
+            <Button variant="secondary" size="small" onClick={editor.reload}>
+              {t("retry")}
+            </Button>
+            <Button variant="ghost" size="small" asChild>
+              <Link href={listHref}>{list("backToList")}</Link>
+            </Button>
+          </>
+        }
+      >
+        {session.message}
+      </Banner>
+    );
+  else {
+    const { param, initial: record, key } = session;
+    const saved = editor.record;
+    const name =
+      saved &&
+      (param.kind === "preparation"
+        ? data.preparations.find((p) => p.id === saved.id)?.name
+        : param.kind === "model"
+          ? data.models.find((m) => m.id === saved.id)?.name
+          : undefined);
+    body = (
+      // The legacy editors' styles (data.css) hang off this class.
+      <div className="data-page flex flex-col gap-4">
+        {saved && param.kind !== "reference" ? (
+          <div className="flex flex-wrap items-end gap-3">
+            {projects.length > 0 || saved.projectId ? (
+              <ProjectAssignment
+                key={saved.key}
+                projects={projects}
+                value={saved.projectId}
+                onSave={async (projectId) => {
+                  const moved = await setDataProject(
+                    workspaceId,
+                    param.kind === "preparation" ? "preparations" : "models",
+                    saved.id,
+                    projectId,
+                  );
+                  editor.moved(moved.projectId);
+                  // The lists follow the active project: it joins or leaves.
+                  void refresh();
+                }}
+                describeError={(failure) =>
+                  t(`errors.${dataErrorKey(failure)}`)
+                }
+              />
+            ) : null}
+            <Button
+              variant="danger"
+              icon="trash"
+              loading={deleter.deleting === saved.id}
+              disabled={deleteBlocked !== null || deleter.deleting !== null}
+              disabledReason={deleteBlocked ?? undefined}
+              aria-label={t("delete.actionNamed", {
+                name: name ?? (record && "name" in record ? record.name : ""),
+              })}
+              onClick={() =>
+                void deleter.ask(
+                  param.kind as "preparation" | "model",
+                  saved.id,
+                  name ?? (record && "name" in record ? record.name : ""),
+                )
+              }
+            >
+              {t("delete.action")}
+            </Button>
+          </div>
+        ) : null}
+        {param.kind === "preparation" ? (
+          <PreparationEditor
             key={key}
-            aria-current={section === key ? "page" : undefined}
-            onClick={() =>
-              void leave(() => {
-                setSection(key);
-                setEditor(null);
-              })
+            workspaceId={workspaceId}
+            sources={editor.sources}
+            projectId={scope.active}
+            initial={record as PreparationDraft | null}
+            sourceId={param.sourceId}
+            onSaved={(draft) => {
+              editor.saved(draft.id, draft.projectId);
+              setData((value) => ({
+                ...value,
+                preparations: [
+                  ...value.preparations.filter((p) => p.id !== draft.id),
+                  draft,
+                ],
+              }));
+              if (draft.publishedVersion) void refresh();
+            }}
+            onClose={() => void close()}
+            onDirty={setDirty}
+          />
+        ) : param.kind === "model" ? (
+          <ModelEditor
+            key={key}
+            workspaceId={workspaceId}
+            sources={editor.sources}
+            projectId={scope.active}
+            initial={record as ModelDraft | null}
+            onSaved={(model) => {
+              editor.saved(model.id, model.projectId);
+              setData((value) => ({
+                ...value,
+                models: [
+                  ...value.models.filter((m) => m.id !== model.id),
+                  model,
+                ],
+              }));
+            }}
+            onClose={() => void close()}
+            onDirty={setDirty}
+          />
+        ) : (
+          <ReferenceEditor
+            key={key}
+            workspaceId={workspaceId}
+            initial={(record as ReferenceTable | null) ?? undefined}
+            onDirty={setDirty}
+            onClose={() => void close()}
+            onSaved={() => {
+              setDirty(false);
+              toList();
+              void refresh();
+            }}
+          />
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <Page width="full">
+      {header}
+      {banners}
+      {deleter.notice}
+      {tabs}
+      {/* Finds the scroll container; takes no room. */}
+      <span ref={anchor} hidden />
+      {body}
+      {/* Each confirmation keys its dialog by its own question count:
+          separate scopes, or two first questions would share a key. */}
+      <Fragment key="delete">{deleter.dialog}</Fragment>
+      <Fragment key="close">{confirmation.dialog}</Fragment>
+      <Fragment key="leave">{leaveDialog}</Fragment>
+    </Page>
+  );
+}
+
+/** The page's primary action: what to create, as a menu of links. */
+function NewMenu({ workspaceId }: { workspaceId: string }) {
+  const list = useT("data.list");
+  const items = [
+    { kind: "model", section: "models", icon: "dashboard" },
+    { kind: "preparation", section: "preparations", icon: "build" },
+    { kind: "reference", section: "datasets", icon: "table" },
+  ] as const;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={<Button icon="plus">{list("new")}</Button>}
+      />
+      <DropdownMenuContent>
+        {items.map((item) => (
+          <DropdownMenuItem
+            key={item.kind}
+            icon={item.icon}
+            render={
+              <Link
+                href={editorHref(
+                  workspaceId,
+                  { kind: item.kind, id: "new" },
+                  item.section,
+                )}
+              />
             }
           >
-            {t(key)}
-            <span>{new Intl.NumberFormat(locale).format(counts[key])}</span>
-          </button>
+            {list(`newItems.${item.kind}`)}
+          </DropdownMenuItem>
         ))}
-      </nav>
-      {error && editor ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {editorRecord &&
-      (projects.length > 0 || editorRecord.projectId || canDelete) ? (
-        <div className="data-editor-project">
-          {projects.length > 0 || editorRecord.projectId ? (
-            <ProjectAssignment
-              key={editorRecord.key}
-              projects={projects}
-              value={editorRecord.projectId}
-              onSave={moveToProject}
-              describeError={(failure) => t(`errors.${dataErrorKey(failure)}`)}
-            />
-          ) : null}
-          {editor?.kind === "preparation" || editor?.kind === "model"
-            ? deleteButton(
-                editor.kind,
-                editorRecord.id,
-                (editor.kind === "preparation"
-                  ? data.preparations.find((p) => p.id === editorRecord.id)
-                      ?.name
-                  : data.models.find((m) => m.id === editorRecord.id)?.name) ??
-                  editor.initial?.name ??
-                  "",
-              )
-            : null}
-        </div>
-      ) : null}
-      {editor?.kind === "preparation" ? (
-        <PreparationEditor
-          key={editor.key}
-          workspaceId={workspaceId}
-          sources={editorSourceList}
-          projectId={scope.active}
-          initial={editor.initial}
-          sourceId={editor.sourceId}
-          onSaved={preparationSaved}
-          onClose={close}
-          onDirty={setDirty}
-        />
-      ) : editor?.kind === "model" ? (
-        <ModelEditor
-          key={editor.key}
-          workspaceId={workspaceId}
-          sources={editorSourceList}
-          projectId={scope.active}
-          initial={editor.initial}
-          onSaved={modelSaved}
-          onClose={close}
-          onDirty={setDirty}
-        />
-      ) : editor?.kind === "reference" ? (
-        <ReferenceEditor
-          initial={editor.initial}
-          key={editor.key}
-          workspaceId={workspaceId}
-          onDirty={setDirty}
-          onClose={close}
-          onSaved={() => {
-            setDirty(false);
-            setEditor(null);
-            setSection("datasets");
-            void refresh();
-          }}
-        />
-      ) : section === "datasets" ? (
-        <>
-          {!data.sources.length ? (
-            <div className="data-empty">
-              <h2>{t("emptyDatasets")}</h2>
-              <p>{t("emptyDatasetsHint")}</p>
-              <Link
-                href={`/workspaces/${workspaceId}/connections/new`}
-                className="button primary"
-              >
-                {t("connectSource")}
-              </Link>
-            </div>
-          ) : (
-            <div className="data-dataset-layout">
-              <aside className="data-source-list">
-                <div className="field data-mobile-source">
-                  <label htmlFor={sourceSelectId}>{t("sourceName")}</label>
-                  <select
-                    id={sourceSelectId}
-                    value={selected}
-                    onChange={(e) => setSelected(e.target.value)}
-                  >
-                    {data.sources.map((source) => (
-                      <option key={source.id} value={source.id}>
-                        {source.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="field data-source-search">
-                  <label htmlFor={searchId}>{t("search")}</label>
-                  <input
-                    id={searchId}
-                    type="search"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </div>
-                <ul>
-                  {data.sources
-                    .filter((source) =>
-                      source.name
-                        .toLocaleLowerCase(locale)
-                        .includes(search.toLocaleLowerCase(locale)),
-                    )
-                    .map((source) => (
-                      <li key={source.id}>
-                        <button
-                          type="button"
-                          aria-current={
-                            selected === source.id ? "true" : undefined
-                          }
-                          onClick={() => setSelected(source.id)}
-                        >
-                          <span>{source.name}</span>
-                          <small>
-                            {t(source.kind === "source" ? "raw" : source.kind)}
-                            {source.kind === "manual" && projectName
-                              ? " · " + t("allProjects")
-                              : ""}
-                            {source.rowCount !== null
-                              ? " · " +
-                                new Intl.NumberFormat(locale).format(
-                                  source.rowCount,
-                                ) +
-                                " " +
-                                t("rows").toLocaleLowerCase(locale)
-                              : ""}
-                          </small>
-                        </button>
-                      </li>
-                    ))}
-                </ul>
-                {!data.sources.some((source) =>
-                  source.name
-                    .toLocaleLowerCase(locale)
-                    .includes(search.toLocaleLowerCase(locale)),
-                ) ? (
-                  <p>{t("noMatch")}</p>
-                ) : null}
-              </aside>
-              <section
-                className="data-preview-panel"
-                aria-labelledby="dataset-preview-title"
-              >
-                <div className="data-preview-header">
-                  <div>
-                    <h2 id="dataset-preview-title">
-                      {selectedSource?.name ?? t("sample")}
-                    </h2>
-                    <p className="page-meta">{t("sampleHint")}</p>
-                  </div>
-                  <div className="actions">
-                    {selectedSource?.kind === "manual" ? (
-                      <button
-                        type="button"
-                        disabled={loading || !!referenceLoading}
-                        onClick={() => void editReference()}
-                      >
-                        {t("editReference")}
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="primary"
-                      disabled={!preview || loading || !!referenceLoading}
-                      onClick={() => {
-                        setSection("preparations");
-                        open({
-                          kind: "preparation",
-                          initial: null,
-                          sourceId: selected,
-                        });
-                      }}
-                    >
-                      {t("prepare")}
-                    </button>
-                  </div>
-                </div>
-                {referenceLoading ? (
-                  <p className="notice" role="status">
-                    {t("referenceLoadProgress", referenceLoading)}{" "}
-                    <button
-                      type="button"
-                      onClick={() => referenceAbort.current?.abort()}
-                    >
-                      {t("cancel")}
-                    </button>
-                  </p>
-                ) : null}
-                {selectedSource?.aggregated ? (
-                  <p className="notice">{t("aggregatedHint")}</p>
-                ) : null}
-                {error ? (
-                  <p className="error" role="alert">
-                    {error}
-                  </p>
-                ) : null}
-                {error ? (
-                  <button
-                    type="button"
-                    onClick={() => setPreviewRevision((value) => value + 1)}
-                  >
-                    {t("retry")}
-                  </button>
-                ) : null}
-                <PreviewTable
-                  fields={preview?.fields ?? selectedSource?.fields ?? []}
-                  rows={preview?.rows ?? []}
-                  loading={loading}
-                />
-                <PreviewNotes warnings={preview?.warnings ?? []} />
-              </section>
-            </div>
-          )}
-        </>
-      ) : section === "preparations" ? (
-        <>
-          {!data.preparations.length ? (
-            <div className="data-empty">
-              <h2>{t("emptyPreparations")}</h2>
-              <p>{t("emptyPreparationsHint")}</p>
-            </div>
-          ) : (
-            <div className="data-table-scroll">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th scope="col">{t("name")}</th>
-                    <th scope="col">{t("draft")}</th>
-                    <th scope="col">{t("output")}</th>
-                    {canDelete ? (
-                      <th scope="col">
-                        <span className="visually-hidden">
-                          {t("delete.action")}
-                        </span>
-                      </th>
-                    ) : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.preparations.map((preparation) => (
-                    <tr key={preparation.id}>
-                      <td>
-                        <button
-                          type="button"
-                          className="link-button"
-                          onClick={() =>
-                            open({ kind: "preparation", initial: preparation })
-                          }
-                        >
-                          {preparation.name}
-                        </button>{" "}
-                        {updateMark(preparation.id)}
-                      </td>
-                      <td>
-                        {preparation.publishedVersion
-                          ? t("published", {
-                              version: preparation.publishedVersion,
-                            })
-                          : t("unpublished")}
-                        {preparation.hasUnpublishedChanges
-                          ? " · " + t("changed")
-                          : ""}
-                      </td>
-                      <td>{preparation.graph.outputs.length}</td>
-                      {canDelete ? (
-                        <td className="data-row-actions">
-                          {deleteButton(
-                            "preparation",
-                            preparation.id,
-                            preparation.name,
-                          )}
-                        </td>
-                      ) : null}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </>
-      ) : (
-        <>
-          {!data.models.length ? (
-            <div className="data-empty">
-              <h2>{t("emptyModels")}</h2>
-              <p>{t("emptyModelsHint")}</p>
-            </div>
-          ) : (
-            <div className="data-table-scroll">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th scope="col">{t("name")}</th>
-                    <th scope="col">{t("draft")}</th>
-                    <th scope="col">{t("measures")}</th>
-                    {canDelete ? (
-                      <th scope="col">
-                        <span className="visually-hidden">
-                          {t("delete.action")}
-                        </span>
-                      </th>
-                    ) : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.models.map((model) => (
-                    <tr key={model.id}>
-                      <td>
-                        <button
-                          type="button"
-                          className="link-button"
-                          onClick={() =>
-                            open({ kind: "model", initial: model })
-                          }
-                        >
-                          {model.name}
-                        </button>{" "}
-                        {updateMark(model.id)}
-                      </td>
-                      <td>
-                        {model.publishedVersion
-                          ? t("published", { version: model.publishedVersion })
-                          : t("unpublished")}
-                        {model.hasUnpublishedChanges
-                          ? " · " + t("changed")
-                          : ""}
-                      </td>
-                      <td>{model.definition.measures.length}</td>
-                      {canDelete ? (
-                        <td className="data-row-actions">
-                          {deleteButton("model", model.id, model.name)}
-                        </td>
-                      ) : null}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </>
-      )}
-    </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
-}
-
-/** Why a delete was refused: what still uses the item (#671). */
-export function DataInUseNotice({
-  workspaceId,
-  name,
-  usedBy,
-}: {
-  workspaceId: string;
-  name: string;
-  usedBy: DataUsers;
-}) {
-  const t = useT("data");
-  const hidden =
-    usedBy.hidden.preparations +
-    usedBy.hidden.models +
-    usedBy.hidden.dashboards;
-  return (
-    <section className="error data-in-use" role="alert">
-      <p>{t("delete.inUse", { name })}</p>
-      <ul>
-        {usedBy.preparations.map((item) => (
-          <li key={item.id}>{t("delete.preparation", { name: item.name })}</li>
-        ))}
-        {usedBy.models.map((item) => (
-          <li key={item.id}>{t("delete.model", { name: item.name })}</li>
-        ))}
-        {usedBy.dashboards.map((item) => (
-          <li key={item.id}>
-            <Link href={`/workspaces/${workspaceId}/dashboards/${item.id}`}>
-              {t("delete.dashboard", { name: item.name })}
-            </Link>
-          </li>
-        ))}
-        {usedBy.storeTemplates.map((item) => (
-          <li key={item.requestId}>
-            {item.name
-              ? t("delete.storeTemplate", { name: item.name })
-              : t("delete.storeTemplateUnnamed")}
-          </li>
-        ))}
-        {hidden ? <li>{t("delete.hidden", { count: hidden })}</li> : null}
-      </ul>
-    </section>
-  );
-}
-
-/** What a refused delete means for the page (#671). */
-export function deleteFailure(
-  failure: unknown,
-):
-  | { kind: "gone" }
-  | { kind: "inUse"; usedBy: DataUsers }
-  | { kind: "forbidden" }
-  | { kind: "busy" }
-  | { kind: "other" } {
-  if (!(failure instanceof ApiError)) return { kind: "other" };
-  if (failure.status === 404) return { kind: "gone" };
-  if (failure.status === 403) return { kind: "forbidden" };
-  // Other data writes held the delete off (#671): nothing to reload.
-  if (failure.code === "version_conflict") return { kind: "busy" };
-  if (failure.code === "data_in_use" && failure.details.usedBy)
-    return { kind: "inUse", usedBy: failure.details.usedBy };
-  return { kind: "other" };
 }

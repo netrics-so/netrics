@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+import { prepareTable } from "./support/data-page.ts";
 
 const orders = {
   name: "Order counts",
@@ -35,11 +36,7 @@ test("a typed 0 reads as 0 in the formula", async ({ page }, testInfo) => {
   const { workspaceId } = await startWorkspace(page, locale);
   await seedReferenceTable(page, workspaceId, orders);
   await page.goto(`/workspaces/${workspaceId}/data`);
-  await page
-    .getByRole("complementary")
-    .getByRole("button", { name: orders.name })
-    .click();
-  await page.getByRole("button", { name: t.prepare }).click();
+  await prepareTable(page, t, orders.name);
   await expect(page.getByRole("table").getByRole("row")).toHaveCount(3);
 
   await page.getByRole("button", { name: t.addStep }).click();

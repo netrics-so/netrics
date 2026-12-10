@@ -5,9 +5,10 @@ import { dataDe } from "../apps/web/src/messages/data/de.ts";
 import { dataEn } from "../apps/web/src/messages/data/en.ts";
 import { salesEu } from "./fixtures/journey.ts";
 import { createMeasureDashboard, createModel } from "./support/api.ts";
-import { type Locale } from "./support/labels.ts";
+import { labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+import { prepareTable } from "./support/data-page.ts";
 import { ownerUrl } from "./support/store-template.ts";
 
 // "History incomplete" (#635): a source dataset whose connection has not
@@ -50,12 +51,9 @@ test("says a source's history is incomplete on the Data page and tiles", async (
   const datasetId = await seedReferenceTable(page, workspaceId, salesEu);
   await moveToConnection(workspaceId, datasetId);
 
-  // The Data page's preview of the source.
+  // The Data page's preview of the source, in a new preparation of it.
   await page.goto(`/workspaces/${workspaceId}/data`);
-  await page
-    .getByRole("complementary")
-    .getByRole("button", { name: salesEu.name })
-    .click();
+  await prepareTable(page, labels(locale), salesEu.name);
   await expect(
     page.getByText(t.warningLabels.source_history_incomplete),
   ).toBeVisible();

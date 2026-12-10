@@ -60,6 +60,12 @@ const FULL_CONTENT = `
     max-height: none !important;
     overflow: visible !important;
   }
+  /* PageHeader's pinned bar watches the title in the container that no
+     longer scrolls now: Firefox may pin it during the shot. The page is
+     shown from its top, where the bar is not pinned. */
+  [data-testid="page-bar"] {
+    visibility: hidden !important;
+  }
   /* The page scrolls under the pointer for the shot: no hover state. */
   ${CONTENT}, ${CONTENT} * {
     pointer-events: none !important;
@@ -202,5 +208,25 @@ forEachPageVariant((v) => {
     // Hydrated: the relative words stand in for the server's UTC times.
     await expect(runs.locator("time").first()).toHaveText(/ago$/);
     await checkDataPage(page, "connection-overview", v);
+  });
+});
+
+// Data & measures: the Tables list of a workspace with sources and a
+// reference table (Sales EU), and the model "Sales overview" counted in
+// its tab.
+forEachPageVariant((v) => {
+  test(`data-workspace ${v.id}`, async ({ page, context }) => {
+    await openDataPage(page, context, v, () => "/data", {
+      runs: false,
+      data: true,
+    });
+    const table = page.locator(`${CONTENT} table`);
+    await expect(
+      table.locator('[data-slot="data-table-row"]').first(),
+    ).toBeVisible();
+    await expect(
+      page.locator(`${CONTENT} [data-slot="link-tab"][aria-current="page"]`),
+    ).toBeVisible();
+    await checkDataPage(page, "data-workspace", v);
   });
 });

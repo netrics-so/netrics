@@ -11,6 +11,7 @@ import { labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { choose } from "./support/select.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+import { rowAction, rowLink } from "./support/data-page.ts";
 import { ownerUrl } from "./support/store-template.ts";
 
 async function send(page: Page, method: string, path: string, data: unknown) {
@@ -86,11 +87,7 @@ test("fields and widgets show numbers in their formats", async ({
 
   // ── The table editor: the amount is money in EUR ─────────────────────
   await page.goto(`/workspaces/${workspaceId}/data`);
-  await page
-    .getByRole("complementary")
-    .getByRole("button", { name: "Orders" })
-    .click();
-  await page.getByRole("button", { name: t.editReference }).click();
+  await rowAction(page, t, "datasets", "Orders", t.list.menu.editReference);
   const amountColumn = page.locator(".data-reference-table th").nth(1);
   await amountColumn.getByText(t.fieldOptions, { exact: true }).click();
   await choose(
@@ -160,9 +157,7 @@ test("fields and widgets show numbers in their formats", async ({
     amountColumn.getByText(t.fieldFormat.currencyInvalid, { exact: true }),
   ).toHaveCount(0);
   await page.getByRole("button", { name: t.saveReference }).click();
-  await expect(
-    page.getByRole("button", { name: t.editReference }),
-  ).toBeVisible();
+  await expect(rowLink(page, t, "datasets", "Orders")).toBeVisible();
   const sources = (await (
     await page.request.get(`${ws}/data/sources`)
   ).json()) as {

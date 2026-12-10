@@ -23,6 +23,7 @@ const IMPLICIT: Record<string, string> = {
   searchbox: 'input[type="search"]',
   spinbutton: 'input[type="number"]',
   status: "output",
+  table: "table",
   textbox:
     'input:not([type]), input[type="text"], input[type="email"], input[type="url"], input[type="tel"], textarea',
 };

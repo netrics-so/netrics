@@ -1,0 +1,89 @@
+import { expect, type Locator, type Page } from "@playwright/test";
+
+import { fill, type labels } from "./labels.ts";
+
+/*
+ * The Data & measures page (stage 2, Task 24) by role: its list tabs,
+ * the tables of each list, the New menu and a row's menu. Editors open
+ * on the same page (`?model=`, `?preparation=`, `?reference=`).
+ */
+
+type Labels = ReturnType<typeof labels>;
+export type DataSection = "datasets" | "preparations" | "models";
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The navigation of the three lists. */
+export const dataTabs = (page: Page, t: Labels) =>
+  page.getByRole("navigation", { name: t.list.tabsLabel });
+
+/** A list's tab link ("Models 2"). */
+export const dataTab = (page: Page, t: Labels, section: DataSection) =>
+  dataTabs(page, t).getByRole("link", {
+    name: new RegExp("^" + escape(t.list.tabs[section])),
+  });
+
+/** Shows a list by its tab and waits for its table. */
+export async function openList(page: Page, t: Labels, section: DataSection) {
+  await dataTab(page, t, section).click();
+  await expect(dataTab(page, t, section)).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+}
+
+/** A list's table, named like its tab. */
+export const dataTable = (page: Page, t: Labels, section: DataSection) =>
+  page.getByRole("table", { name: t.list.tabs[section] });
+
+/** The row link of `name` in a list (its name starts the link's). */
+export const rowLink = (
+  page: Page,
+  t: Labels,
+  section: DataSection,
+  name: string,
+): Locator =>
+  dataTable(page, t, section).getByRole("link", {
+    name: new RegExp("^" + escape(name)),
+  });
+
+/** Opens a new preparation of the table `name` (its row link). */
+export async function prepareTable(page: Page, t: Labels, name: string) {
+  await rowLink(page, t, "datasets", name).click();
+  await expect(
+    page.getByRole("textbox", { name: t.preparationName }),
+  ).toBeVisible();
+}
+
+/** Opens a new model, preparation or reference table from the New menu. */
+export async function createNew(
+  page: Page,
+  t: Labels,
+  kind: "model" | "preparation" | "reference",
+) {
+  await page
+    .locator('[data-slot="page-header"]')
+    .getByRole("button", { name: t.list.new, exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: t.list.newItems[kind] }).click();
+}
+
+/** Opens the row menu of `name` and runs its item `action`. */
+export async function rowAction(
+  page: Page,
+  t: Labels,
+  section: DataSection,
+  name: string,
+  action: string,
+) {
+  // A list refreshed meanwhile (after a save or delete) renders its rows
+  // anew and closes an open menu: open it again then.
+  await expect(async () => {
+    const item = page.getByRole("menuitem", { name: action, exact: true });
+    if (!(await item.isVisible()))
+      await dataTable(page, t, section)
+        .getByRole("button", { name: fill(t.list.menuLabel, { name }) })
+        .click();
+    await item.click({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
+}
