@@ -484,9 +484,11 @@ test("Back pressed twice while the question is open: one question, the draft saf
   await page.evaluate(() => window.history.back());
   const leave = page.getByRole("alertdialog", { name: t.unsaved });
   await expect(leave).toBeVisible();
-  // Twice more while it asks (as a user presses it): absorbed.
+  // Twice more while it asks (as a user presses it): each only steps off
+  // the sentinel the guard put back, onto the page's own URL.
   for (let press = 0; press < 2; press++) {
-    // The browser's Back; absorbed, so no navigation to wait for.
+    // The browser's Back; it lands on the same URL, so no navigation
+    // to wait for.
     await page.goBack({ timeout: 1000 }).catch(() => null);
     await page.waitForTimeout(300);
   }
@@ -675,4 +677,46 @@ test("Back pressed again and again while asking, from a deep link: the draft and
   await leave.getByRole("button", { name: common(locale).leave }).click();
   await expect(page).toHaveURL(dashboards);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
+});
+
+test("Leave with nothing below a deep-linked editor closes it onto its list", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  const modelId = await seedModel(page, workspaceId, "Revenue");
+  const base = `/workspaces/${workspaceId}/data`;
+  // A fresh tab of the same session: the editor is its first page.
+  const tab = await page.context().newPage();
+  await gotoReady(tab, `${base}?model=${modelId}`);
+  expect(
+    await tab.evaluate(
+      () =>
+        (
+          window as unknown as {
+            navigation: { currentEntry: { index: number } };
+          }
+        ).navigation.currentEntry.index,
+    ),
+  ).toBe(0);
+  await modelName(tab, t).fill("Revenue changed");
+  await tab.goBack({ timeout: 1500 }).catch(() => null);
+  const leave = tab.getByRole("alertdialog", { name: t.unsaved });
+  await leave.getByRole("button", { name: common(locale).leave }).click();
+  // The list in its place: one entry, the draft gone, nothing asks.
+  await expect(tab).toHaveURL(`${base}?section=models`);
+  await expect(dataTable(tab, t, "models")).toBeVisible();
+  expect(
+    await tab.evaluate(
+      () =>
+        (
+          window as unknown as {
+            navigation: { currentEntry: { index: number } };
+          }
+        ).navigation.currentEntry.index,
+    ),
+  ).toBe(0);
+  await expect(tab.getByRole("alertdialog")).toHaveCount(0);
+  await tab.close();
 });

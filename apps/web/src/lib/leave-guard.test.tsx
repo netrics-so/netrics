@@ -80,7 +80,8 @@ describe("useLeaveGuard with { history: true }: browser Back", () => {
     setGuarded = set;
     return <>{useLeaveGuard(dirty, undefined, { history: true })}</>;
   }
-  // The guard absorbs the pops it handles: wait for the location instead.
+  // A Back may land on the page's own URL (no navigation): wait for the
+  // location to settle instead of for a navigation.
   const back = async () => {
     window.history.back();
     for (let i = 0; i < 6; i++) await settle();
@@ -211,7 +212,7 @@ describe("useLeaveGuard history: Back while asking, refreshes, unmount", () => {
   });
 
   it.each([2, 3])(
-    "absorbs %i Back presses while asking: one question, Stay keeps the page",
+    "%i Back presses while asking each step off the re-pushed sentinel: one question, Stay keeps the page",
     async (presses) => {
       await start();
       window.history.back();
@@ -246,7 +247,7 @@ describe("useLeaveGuard history: Back while asking, refreshes, unmount", () => {
     expect(path()).toBe("/list");
   });
 
-  it("absorbs Back then Forward while asking", async () => {
+  it("Back then Forward while asking stay on the page's URL", async () => {
     await start();
     window.history.back();
     await still();

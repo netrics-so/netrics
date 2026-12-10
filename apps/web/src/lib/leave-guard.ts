@@ -190,9 +190,20 @@ function resetHistoryGuard() {
 export function useLeaveGuard(
   dirty: boolean,
   overrideMessage?: string,
-  options: { history?: boolean } = {},
+  options: {
+    history?: boolean;
+    /**
+     * With `history`: Leave chosen at a browser Back when nothing lies
+     * below the page (it is the tab's first entry). The guard steps off
+     * its sentinel, then calls this to close the page's view in place
+     * (an editor onto its list). Without it the guard keeps guarding.
+     */
+    onLeaveInPlace?: () => void;
+  } = {},
 ): ReactNode {
   const history = options.history === true;
+  const leaveInPlace = useRef(options.onLeaveInPlace);
+  leaveInPlace.current = options.onLeaveInPlace;
   const t = useT("studio.editor");
   const common = useT("common");
   const { ask, dialog } = useConfirmation();
@@ -218,7 +229,7 @@ export function useLeaveGuard(
     let confirmed: HTMLAnchorElement | null = null;
     function onBeforeUnload(event: BeforeUnloadEvent) {
       // A leave already confirmed in the app is not asked again.
-      if (dirtyRef.current && !leaving.current) {
+      if (dirtyRef.current && !(history && leaving.current)) {
         event.preventDefault();
         event.returnValue = "";
       }
@@ -252,14 +263,39 @@ export function useLeaveGuard(
         leaving.current = true;
         // Past the base: from the sentinel, two entries back.
         const index = currentIndex();
-        const step =
-          index !== null && baseIndex !== null
-            ? baseIndex - 1 - index
-            : onSentinel()
-              ? -2
-              : -1;
+        if (index !== null && baseIndex !== null) {
+          if (baseIndex === 0) {
+            stayInPlace(href);
+            return;
+          }
+          sentinel = null;
+          window.history.go(baseIndex - 1 - index);
+          return;
+        }
+        // Without the Navigation API: a traversal that goes nowhere
+        // within a moment means there was no entry below.
+        const step = onSentinel() ? -2 : -1;
         sentinel = null;
+        let moved = false;
+        const onMove = () => (moved = true);
+        window.addEventListener("popstate", onMove, { once: true });
         window.history.go(step);
+        setTimeout(() => {
+          window.removeEventListener("popstate", onMove);
+          if (!moved && alive) stayInPlace(href);
+        }, 500);
+      });
+    }
+    /** Leave with nothing below: close in place, or keep guarding. */
+    function stayInPlace(href: string) {
+      sentinel = { href, token: baseToken };
+      const close = leaveInPlace.current;
+      if (!close) {
+        leaving.current = false;
+        return;
+      }
+      void releaseHistoryGuard().then(() => {
+        if (alive) close();
       });
     }
     function onClick(event: MouseEvent) {

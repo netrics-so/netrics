@@ -347,7 +347,15 @@ function Workspace({
   }
   // Browser Back asks too: opening an item pushes an entry, so Back is
   // the natural way to close it.
-  const leaveDialog = useLeaveGuard(dirty, t("unsaved"), { history: true });
+  const leaveDialog = useLeaveGuard(dirty, t("unsaved"), {
+    history: true,
+    // Opened as the tab's first page (a deep link): Leave closes the
+    // item onto its list, in place of the entry.
+    onLeaveInPlace: () => {
+      setDirty(false);
+      nav.show(listHref);
+    },
+  });
   const confirmation = useConfirmation();
 
   /**
