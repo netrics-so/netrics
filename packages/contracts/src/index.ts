@@ -1324,12 +1324,33 @@ export type SyncRun = z.infer<typeof syncRunSchema>;
 export const syncRunResultSchema = z.enum(["succeeded", "failed", "running"]);
 export type SyncRunResult = z.infer<typeof syncRunResultSchema>;
 
+/**
+ * A time range of the workspace's sync runs, back from now: with one, the
+ * list holds only runs started inside it and the summary counts the same
+ * runs (and takes the connection filter), so a page's tiles and table
+ * agree (Sync health).
+ */
+export const syncRunRangeSchema = z.enum(["24h", "7d", "30d"]);
+export type SyncRunRange = z.infer<typeof syncRunRangeSchema>;
+
+/** Each range's length. */
+export const SYNC_RUN_RANGE_MS: Readonly<Record<SyncRunRange, number>> = {
+  "24h": 24 * 60 * 60 * 1000,
+  "7d": 7 * 24 * 60 * 60 * 1000,
+  "30d": 30 * 24 * 60 * 60 * 1000,
+};
+
 /** Query of the workspace's sync runs; every input is checked, none trusted. */
 export const workspaceSyncRunsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
   result: syncRunResultSchema.optional(),
   connectionId: z.uuid().optional(),
+  /**
+   * Leave out for the whole history in the list and the last 24 hours of
+   * the whole workspace in the summary (the filters do not apply to it).
+   */
+  range: syncRunRangeSchema.optional(),
 });
 export type WorkspaceSyncRunsQuery = z.infer<
   typeof workspaceSyncRunsQuerySchema
@@ -1350,7 +1371,11 @@ export const workspaceSyncRunsResponseSchema = z.object({
   total: z.number().int().nonnegative(),
   page: z.number().int().positive(),
   pageSize: z.number().int().positive(),
-  /** The last 24 hours of the whole workspace; the filters do not apply. */
+  /**
+   * Without `range`: the last 24 hours of the whole workspace, the filters
+   * do not apply. With `range`: the runs of the range, the connection
+   * filter applies, the result filter does not.
+   */
   summary: z.object({
     since: z.iso.datetime(),
     runs: z.number().int().nonnegative(),

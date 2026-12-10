@@ -33,6 +33,7 @@ import {
   connectorDatasetRetention,
   CUSTOM_API_IMAGE_SKIP_REASONS,
   HISTORY_RELOAD_INTERVAL_HOURS,
+  SYNC_RUN_RANGE_MS,
   validateConnectionConfig,
   type ConnectionHistory,
   type ConnectionRetentionChoice,
@@ -2863,10 +2864,16 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
      * last 24 hours. A connection of another workspace matches nothing.
      */
     async listSyncRuns(actor: Actor, query: WorkspaceSyncRunsQuery) {
-      const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      // With a range, the list and the summary count the same runs; without
+      // one, the whole history and the workspace's last 24 hours.
+      const since = new Date(
+        Date.now() - SYNC_RUN_RANGE_MS[query.range ?? "24h"],
+      );
+      const ranged = query.range !== undefined;
       const { listed, summary } = await inWorkspace(actor, async (tx) => ({
         listed: await listWorkspaceSyncRuns(tx, actor.workspaceId, {
           ...(query.connectionId ? { connectionId: query.connectionId } : {}),
+          ...(ranged ? { since } : {}),
           ...(query.result
             ? {
                 statuses:
@@ -2878,7 +2885,14 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
           limit: query.pageSize,
           offset: (query.page - 1) * query.pageSize,
         }),
-        summary: await summarizeSyncRuns(tx, actor.workspaceId, since),
+        summary: await summarizeSyncRuns(
+          tx,
+          actor.workspaceId,
+          since,
+          ranged && query.connectionId
+            ? { connectionId: query.connectionId }
+            : {},
+        ),
       }));
       return {
         runs: listed.rows.map((row) => {

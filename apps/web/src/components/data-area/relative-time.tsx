@@ -11,11 +11,14 @@ import { useViewerTimeZone } from "@/lib/viewer-time-zone";
  * (spec "List page": relative times carry the absolute time), for the
  * Data pages' tables.
  *
- * The words depend on the clock and the absolute time on the viewer's
- * zone, and neither is the server's: before hydration (the server render
- * and the browser's first render) the <time> holds only its machine
- * value, so the two renders match; the text follows at once in the
- * browser and moves on every minute. Tests that pin the page's clock
+ * The words depend on the clock, and the clock is not the same on the
+ * server and in the browser. So the server and the browser's first
+ * render (hydration) show the absolute time instead, in the zone the
+ * page starts with (ViewerTimeZoneProvider; UTC when none is set) and
+ * naming it ("Dec 10, 2026, 10:00 AM UTC"): the two renders match and
+ * the cell is never blank. Once hydrated, the relative words follow,
+ * with the absolute time in the browser's zone as tooltip and title,
+ * and move on every minute. Tests that pin the page's clock
  * (Playwright's) get fixed words.
  */
 
@@ -60,7 +63,19 @@ export function RelativeTime({
   const clock = useSyncExternalStore(subscribe, now, beforeHydration);
   const zone = useViewerTimeZone();
   if (value === null || Number.isNaN(Date.parse(value))) return <>{empty}</>;
-  if (clock === null) return <time dateTime={value} />;
+  if (clock === null) {
+    const initial = new Intl.DateTimeFormat(locale, {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: zone,
+    }).format(Date.parse(value));
+    const text = `${initial} ${zone}`;
+    return (
+      <time dateTime={value} title={text}>
+        {text}
+      </time>
+    );
+  }
   const absolute = new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",
     timeStyle: "short",

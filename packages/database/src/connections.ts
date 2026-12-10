@@ -786,6 +786,8 @@ export async function listRecentSyncRuns(
 
 export interface WorkspaceSyncRunFilter {
   connectionId?: string;
+  /** Only runs started at or after it. */
+  since?: Date;
   /** Raw run statuses; leave out for every status. */
   statuses?: readonly string[];
   limit: number;
@@ -819,6 +821,7 @@ export async function listWorkspaceSyncRuns(
     filter.statuses
       ? inArray(schema.syncRuns.status, [...filter.statuses])
       : undefined,
+    filter.since ? gte(schema.syncRuns.startedAt, filter.since) : undefined,
   );
   const joined = and(
     eq(schema.connections.id, schema.syncRuns.connectionId),
@@ -864,11 +867,15 @@ export interface SyncRunSummaryCounts {
   failingConnections: number;
 }
 
-/** Counts of the workspace's runs started at or after `since`. */
+/**
+ * Counts of the workspace's runs started at or after `since`; of one
+ * connection's with `connectionId`.
+ */
 export async function summarizeSyncRuns(
   tx: Transaction,
   workspaceId: string,
   since: Date,
+  options: { connectionId?: string } = {},
 ): Promise<SyncRunSummaryCounts> {
   const status = schema.syncRuns.status;
   const [row] = await tx
@@ -902,6 +909,9 @@ export async function summarizeSyncRuns(
         eq(schema.syncRuns.workspaceId, workspaceId),
         notDraftConnection(),
         gte(schema.syncRuns.startedAt, since),
+        options.connectionId
+          ? eq(schema.syncRuns.connectionId, options.connectionId)
+          : undefined,
       ),
     );
   return {

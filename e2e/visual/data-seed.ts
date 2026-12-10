@@ -6,59 +6,100 @@ import type { SemanticModelDefinition } from "@netrics/domain";
 import { salesEu } from "../fixtures/journey.ts";
 import type { Locale } from "../support/labels.ts";
 import { ORIGIN } from "../support/origin.ts";
+import { ownerUrl } from "../support/owner-db.ts";
 import { seedReferenceTable, startWorkspace } from "../support/session.ts";
 
 /**
  * The seeded Data workspace of the rebuilt Data pages' visual states and
  * journeys (plan Task 11): the same names, figures and times relative to
- * one clock in every run, so a page shows the same picture once the
- * test pins the browser's clock to `clock` (`page.clock.setFixedTime`).
+ * one clock in every run, so a page shows the same picture once the test
+ * pins the browser's clock to `clock` (`page.clock.setFixedTime`).
  *
- * - Three sources: "Website analytics" (demo connector, healthy),
- *   "Railway apps" (Railway, its token rejected: failing) and "Product
- *   analytics" (PostHog, setup never finished: pending, no runs).
- * - 60 sync runs of the first two, 70 minutes apart, the newest
- *   running; some failed (Railway's recent ones with the provider's
- *   words, one with a 200-character unbroken message, and one
- *   transient failure of the website). 21 of them started in the 24
- *   hours before `clock`, none near that edge.
- * - One reference table (Sales EU) and one data model over it.
+ * What it seeds, each part only when asked (`options`), so a state pays
+ * for what it shows:
+ *
+ * - `sources` (default true): four sources. "Website analytics" (demo
+ *   connector, healthy), "Railway apps" (Railway, its token rejected:
+ *   failing), "Product analytics" (PostHog, setup never finished:
+ *   pending, no runs) and one with a name of about 60 characters (demo,
+ *   healthy; English or German by `locale`, Review Focus 1).
+ * - `runs` (default true, needs sources): 68 sync runs (DATA_RUNS).
+ *   60 of them 70 minutes apart, the newest running; Railway's recent
+ *   ones failed with the provider's words (one with a 200-character
+ *   unbroken message), one transient failure of the website, and two
+ *   Railway failures older than 24 hours. Two runs of the long-named
+ *   source among the newest. Eight older runs: 8, 12, 20 and 40 days
+ *   back, some failed, so each period (24 hours, 7 and 30 days) counts
+ *   differently. No run is within 30 minutes of a period's edge.
+ * - `data` (default false): one reference table (Sales EU) and one data
+ *   model over it.
  *
  * Seeding reaches past the API and row-level security as the database's
- * owner: DATABASE_MIGRATION_URL must name the run's own database. There
- * is no fallback, so a run never writes into another database (#1094).
+ * owner, through the one resolver of the e2e helpers (owner-db.ts): no
+ * default database, ever (#1094).
  */
+
+export type SeedRange = "24h" | "7d" | "30d";
+
+export type RunCounts = {
+  runs: number;
+  succeeded: number;
+  failed: number;
+  running: number;
+  /** Sources with a failed run (the page's "Sources failing"). */
+  failingSources: number;
+};
+
+export type DataSeedOptions = {
+  /** The account's language (default English). */
+  locale?: Locale;
+  sources?: boolean;
+  runs?: boolean;
+  data?: boolean;
+};
 
 export type DataWorkspace = {
   workspaceId: string;
-  connectionIds: { healthy: string; failing: string; pending: string };
+  /** Null without `sources`. */
+  connectionIds: {
+    healthy: string;
+    failing: string;
+    pending: string;
+    long: string;
+  } | null;
   /** The source names, as the pages show them. */
-  names: { healthy: string; failing: string; pending: string };
+  names: { healthy: string; failing: string; pending: string; long: string };
   /** The time the seed is relative to: pin the page's clock to it. */
   clock: Date;
+  /** What the runs add up to (all zero without `runs`). */
   runs: {
     total: number;
-    /** Failed, in all and per source. */
     failed: number;
-    failedFailing: number;
-    /** In the 24 hours before `clock` (the page's tiles). */
-    last24Hours: {
-      runs: number;
-      succeeded: number;
-      failed: number;
-      running: number;
-      failingSources: number;
-    };
+    byRange: Record<SeedRange, RunCounts>;
+    /** Per source, per period (the source filter's figures). */
+    bySource: Record<
+      "healthy" | "failing" | "pending" | "long",
+      Record<SeedRange, RunCounts>
+    >;
   };
-  referenceTableId: string;
-  modelId: string;
+  /** Null without `data`. */
+  referenceTableId: string | null;
+  modelId: string | null;
 };
 
-export const DATA_NAMES = {
-  healthy: "Website analytics",
-  failing: "Railway apps",
-  pending: "Product analytics",
-} as const;
+const LONG_NAMES: Record<Locale, string> = {
+  en: "Quarterly revenue and refunds across every European storefront",
+  de: "Quartalsumsätze und Rückerstattungen aller europäischen Onlineshops",
+};
+
+export function dataNames(locale: Locale = "en"): DataWorkspace["names"] {
+  return {
+    healthy: "Website analytics",
+    failing: "Railway apps",
+    pending: "Product analytics",
+    long: LONG_NAMES[locale],
+  };
+}
 
 /** Sample text, not a message: a provider's error without a space. */
 export const UNBROKEN_ERROR =
@@ -67,20 +108,20 @@ export const UNBROKEN_ERROR =
     200,
   );
 
-const RUN_COUNT = 60;
+const MINUTE = 1;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 const MINUTES_APART = 70;
+const RANGE_MINUTES: Record<SeedRange, number> = {
+  "24h": DAY,
+  "7d": 7 * DAY,
+  "30d": 30 * DAY,
+};
 
-function seedDatabaseUrl(): string {
-  const url = process.env.DATABASE_MIGRATION_URL;
-  if (!url)
-    throw new Error(
-      "seedDataWorkspace writes as the database owner: set DATABASE_MIGRATION_URL (and DATABASE_URL) to this run's own database.",
-    );
-  return url;
-}
+type Source = "healthy" | "failing" | "long";
 
-type Run = {
-  source: "healthy" | "failing";
+export type SeedRun = {
+  source: Source;
   status: "running" | "succeeded" | "failed";
   mode: "incremental" | "backfill";
   /** Minutes before the clock. */
@@ -91,10 +132,13 @@ type Run = {
   errorMessage: string | null;
 };
 
-/** Run i (0 the newest), the same in every seed. */
-function run(i: number): Run {
-  const source = i === 0 || i % 2 === 0 ? "healthy" : "failing";
-  const failing = source === "failing" && i < 20;
+const REJECTED = "The provider rejected the token (401).";
+const TIMEOUT = "The provider did not answer in time.";
+
+/** Regular run i (0 the newest), the same in every seed. */
+function regular(i: number): SeedRun {
+  const source: Source = i === 0 || i % 2 === 0 ? "healthy" : "failing";
+  const failing = source === "failing" && (i < 20 || i === 33 || i === 45);
   const transient = i === 8;
   const status =
     i === 0 ? "running" : failing || transient ? "failed" : "succeeded";
@@ -109,36 +153,78 @@ function run(i: number): Run {
     errorMessage: failing
       ? i === 3
         ? UNBROKEN_ERROR
-        : "The provider rejected the token (401)."
+        : REJECTED
       : transient
-        ? "The provider did not answer in time."
+        ? TIMEOUT
         : null,
   };
 }
 
-export const DATA_RUNS: readonly Run[] = Array.from(
-  { length: RUN_COUNT },
-  (_, i) => run(i),
-);
+const run = (
+  source: Source,
+  status: SeedRun["status"],
+  startedAgo: number,
+  errorClass: SeedRun["errorClass"] = null,
+): SeedRun => ({
+  source,
+  status,
+  mode: "incremental",
+  startedAgo,
+  seconds: 42,
+  rows: status === "succeeded" ? 318 : 0,
+  errorClass,
+  errorMessage: errorClass === "auth" ? REJECTED : errorClass ? TIMEOUT : null,
+});
 
-function summary(runs: readonly Run[]): DataWorkspace["runs"] {
-  const recent = runs.filter((r) => r.startedAgo < 24 * 60);
-  const count = (list: readonly Run[], status: Run["status"]) =>
-    list.filter((r) => r.status === status).length;
+export const DATA_RUNS: readonly SeedRun[] = [
+  ...Array.from({ length: 60 }, (_, i) => regular(i)),
+  // The long-named source, among the newest (between runs 0, 1 and 2).
+  run("long", "succeeded", 38),
+  run("long", "succeeded", 108),
+  // Older than 7 days, inside 30.
+  run("failing", "failed", 8 * DAY, "auth"),
+  run("healthy", "succeeded", 12 * DAY),
+  run("healthy", "failed", 20 * DAY, "transient"),
+  run("long", "succeeded", 25 * DAY),
+  // Older than 30 days.
+  run("failing", "failed", 40 * DAY, "auth"),
+  run("healthy", "succeeded", 45 * DAY),
+];
+
+function counts(runs: readonly SeedRun[]): RunCounts {
+  const of = (status: SeedRun["status"]) =>
+    runs.filter((r) => r.status === status).length;
+  return {
+    runs: runs.length,
+    succeeded: of("succeeded"),
+    failed: of("failed"),
+    running: of("running"),
+    failingSources: new Set(
+      runs.filter((r) => r.status === "failed").map((r) => r.source),
+    ).size,
+  };
+}
+
+function byRange(runs: readonly SeedRun[]): Record<SeedRange, RunCounts> {
+  const within = (range: SeedRange) =>
+    counts(runs.filter((r) => r.startedAgo < RANGE_MINUTES[range]));
+  return { "24h": within("24h"), "7d": within("7d"), "30d": within("30d") };
+}
+
+const NO_RUNS = byRange([]);
+
+function summary(runs: readonly SeedRun[]): DataWorkspace["runs"] {
+  const of = (source: Source | "pending") =>
+    byRange(runs.filter((r) => r.source === source));
   return {
     total: runs.length,
-    failed: count(runs, "failed"),
-    failedFailing: runs.filter(
-      (r) => r.source === "failing" && r.status === "failed",
-    ).length,
-    last24Hours: {
-      runs: recent.length,
-      succeeded: count(recent, "succeeded"),
-      failed: count(recent, "failed"),
-      running: count(recent, "running"),
-      failingSources: new Set(
-        recent.filter((r) => r.status === "failed").map((r) => r.source),
-      ).size,
+    failed: runs.filter((r) => r.status === "failed").length,
+    byRange: byRange(runs),
+    bySource: {
+      healthy: of("healthy"),
+      failing: of("failing"),
+      pending: of("pending"),
+      long: of("long"),
     },
   };
 }
@@ -154,115 +240,144 @@ async function post<T>(page: Page, path: string, data: unknown): Promise<T> {
 
 /**
  * A new account and workspace signed in on `page` (its language
- * `locale`, English by default), seeded as described above.
+ * `options.locale`, English by default), seeded as described above.
  */
 export async function seedDataWorkspace(
   page: Page,
-  options: { locale?: Locale } = {},
+  options: DataSeedOptions = {},
 ): Promise<DataWorkspace> {
-  const url = seedDatabaseUrl();
-  const { workspaceId } = await startWorkspace(page, options.locale ?? "en");
+  const locale = options.locale ?? "en";
+  const withSources = options.sources ?? true;
+  const withRuns = withSources && (options.runs ?? true);
+  // Resolved first: a run without its own database fails before signing up.
+  const url = ownerUrl();
+  const { workspaceId } = await startWorkspace(page, locale);
   // A whole minute, so "3 minutes ago" never rounds differently.
   const clock = new Date(Math.floor(Date.now() / 60_000) * 60_000);
   const ago = (minutes: number) => new Date(clock.getTime() - minutes * 60_000);
+  const names = dataNames(locale);
 
-  const sql = postgres(url, { max: 1, onnotice: () => {} });
-  let connectionIds: DataWorkspace["connectionIds"];
-  try {
-    const connection = async (
-      connectorId: string,
-      name: string,
-      setupPending: boolean,
-    ) => {
-      const [row] = await sql<{ id: string }[]>`
-        insert into connections
-          (workspace_id, connector_id, name, setup_pending, config,
-           credentials_encrypted)
-        values (${workspaceId}, ${connectorId}, ${name}, ${setupPending},
-          ${sql.json({})}, ${Buffer.from("not-a-real-envelope")})
-        returning id`;
-      return row!.id;
-    };
-    connectionIds = {
-      healthy: await connection("demo", DATA_NAMES.healthy, false),
-      failing: await connection("railway", DATA_NAMES.failing, false),
-      pending: await connection("posthog", DATA_NAMES.pending, true),
-    };
-    // Never due: no scheduler run changes the picture.
-    await sql`
-      insert into connection_state
-        (connection_id, workspace_id, last_success_at, next_due_at,
-         auth_state, consecutive_failures)
-      values
-        (${connectionIds.healthy}, ${workspaceId}, ${ago(3 + MINUTES_APART * 2)},
-         now() + interval '10 years', 'ok', 0),
-        (${connectionIds.failing}, ${workspaceId}, ${ago(3 + MINUTES_APART * 21)},
-         now() + interval '10 years', 'auth_failed', 10)`;
-    await sql`
-      insert into sync_runs ${sql(
-        DATA_RUNS.map((r) => ({
-          workspace_id: workspaceId,
-          connection_id: connectionIds[r.source],
-          mode: r.mode,
-          requested_from: ago(r.startedAgo + 24 * 60),
-          requested_to: ago(r.startedAgo),
-          attempt: 1,
-          status: r.status,
-          started_at: ago(r.startedAgo),
-          finished_at:
-            r.status === "running"
-              ? null
-              : new Date(ago(r.startedAgo).getTime() + r.seconds * 1000),
-          error_class: r.errorClass,
-          error_message: r.errorMessage,
-          observations_written: r.rows,
-        })),
-      )}`;
-  } finally {
-    await sql.end({ timeout: 5 });
+  let connectionIds: DataWorkspace["connectionIds"] = null;
+  if (withSources) {
+    const sql = postgres(url, { max: 1, onnotice: () => {} });
+    try {
+      const connection = async (
+        connectorId: string,
+        name: string,
+        setupPending: boolean,
+      ) => {
+        const [row] = await sql<{ id: string }[]>`
+          insert into connections
+            (workspace_id, connector_id, name, setup_pending, config,
+             credentials_encrypted)
+          values (${workspaceId}, ${connectorId}, ${name}, ${setupPending},
+            ${sql.json({})}, ${Buffer.from("not-a-real-envelope")})
+          returning id`;
+        return row!.id;
+      };
+      const ids = {
+        healthy: await connection("demo", names.healthy, false),
+        failing: await connection("railway", names.failing, false),
+        pending: await connection("posthog", names.pending, true),
+        long: await connection("demo", names.long, false),
+      };
+      connectionIds = ids;
+      // Never due: no scheduler run changes the picture.
+      await sql`
+        insert into connection_state
+          (connection_id, workspace_id, last_success_at, next_due_at,
+           auth_state, consecutive_failures)
+        values
+          (${ids.healthy}, ${workspaceId}, ${ago(3 + MINUTES_APART * 2)},
+           now() + interval '10 years', 'ok', 0),
+          (${ids.failing}, ${workspaceId}, ${ago(3 + MINUTES_APART * 21)},
+           now() + interval '10 years', 'auth_failed', 10),
+          (${ids.long}, ${workspaceId}, ${ago(38)},
+           now() + interval '10 years', 'ok', 0)`;
+      if (withRuns)
+        await sql`
+          insert into sync_runs ${sql(
+            DATA_RUNS.map((r) => ({
+              workspace_id: workspaceId,
+              connection_id: ids[r.source],
+              mode: r.mode,
+              requested_from: ago(r.startedAgo + DAY),
+              requested_to: ago(r.startedAgo),
+              attempt: 1,
+              status: r.status,
+              started_at: ago(r.startedAgo),
+              finished_at:
+                r.status === "running"
+                  ? null
+                  : new Date(ago(r.startedAgo).getTime() + r.seconds * 1000),
+              error_class: r.errorClass,
+              error_message: r.errorMessage,
+              observations_written: r.rows,
+            })),
+          )}`;
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
   }
 
-  const referenceTableId = await seedReferenceTable(page, workspaceId, salesEu);
-  const definition: SemanticModelDefinition = {
-    version: 1,
-    datasets: [referenceTableId],
-    relationships: [],
-    dimensions: [
-      {
-        id: "country",
-        name: "Country",
-        datasetId: referenceTableId,
-        fieldId: "country",
-      },
-    ],
-    measures: [
-      {
-        id: "revenue",
-        name: "Revenue",
-        kind: "aggregate",
-        datasetId: referenceTableId,
-        aggregate: {
+  let referenceTableId: string | null = null;
+  let modelId: string | null = null;
+  if (options.data) {
+    referenceTableId = await seedReferenceTable(page, workspaceId, salesEu);
+    const definition: SemanticModelDefinition = {
+      version: 1,
+      datasets: [referenceTableId],
+      relationships: [],
+      dimensions: [
+        {
+          id: "country",
+          name: "Country",
+          datasetId: referenceTableId,
+          fieldId: "country",
+        },
+      ],
+      measures: [
+        {
           id: "revenue",
           name: "Revenue",
-          op: "sum",
-          fieldId: "revenue",
+          kind: "aggregate",
+          datasetId: referenceTableId,
+          aggregate: {
+            id: "revenue",
+            name: "Revenue",
+            op: "sum",
+            fieldId: "revenue",
+          },
         },
-      },
-    ],
-  };
-  const model = await post<{ model: { id: string } }>(
-    page,
-    `/v1/workspaces/${workspaceId}/data/models`,
-    { name: "Sales overview", definition },
-  );
+      ],
+    };
+    const model = await post<{ model: { id: string } }>(
+      page,
+      `/v1/workspaces/${workspaceId}/data/models`,
+      { name: "Sales overview", definition },
+    );
+    modelId = model.model.id;
+  }
 
   return {
     workspaceId,
     connectionIds,
-    names: { ...DATA_NAMES },
+    names,
     clock,
-    runs: summary(DATA_RUNS),
+    runs: withRuns
+      ? summary(DATA_RUNS)
+      : {
+          total: 0,
+          failed: 0,
+          byRange: NO_RUNS,
+          bySource: {
+            healthy: NO_RUNS,
+            failing: NO_RUNS,
+            pending: NO_RUNS,
+            long: NO_RUNS,
+          },
+        },
     referenceTableId,
-    modelId: model.model.id,
+    modelId,
   };
 }

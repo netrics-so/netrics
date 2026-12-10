@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
@@ -55,12 +56,46 @@ describe("RelativeTime", () => {
     expect(document.body.textContent).toBe("Never");
   });
 
-  it("renders the same markup on the server and before hydration, with no clock in it", () => {
-    // The server's clock and zone are not the browser's: the text and
-    // title follow once hydrated, so hydration never mismatches.
+  it("renders the absolute time in the initial zone (UTC) on the server, never blank", () => {
+    // The server's clock and zone are not the browser's: the server and
+    // the browser's first render show the absolute time in the zone the
+    // page starts with, named; the relative words follow once hydrated.
     const html = renderI18n(<RelativeTime value={TWO_HOURS_AGO} locale="en" />);
     expect(html).toContain(`dateTime="${TWO_HOURS_AGO}"`);
+    expect(html).toMatch(/Dec 10, 2026, 10:00\s?AM UTC/);
     expect(html).not.toContain("ago");
-    expect(html).not.toContain("title=");
+    const de = renderI18n(
+      <RelativeTime value={TWO_HOURS_AGO} locale="de" />,
+      "de",
+    );
+    expect(de).toMatch(/10\.12\.2026, 10:00 UTC/);
+  });
+
+  it("hydrates the server markup without a mismatch, then says how long ago", async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    const html = renderI18n(<RelativeTime value={TWO_HOURS_AGO} locale="en" />);
+    const container = document.createElement("div");
+    container.innerHTML = html;
+    document.body.append(container);
+    const errors: unknown[] = [];
+    const { hydrateRoot } = await import("react-dom/client");
+    const { I18nProvider } = await import("@/lib/i18n/client");
+    const { WEB_CATALOGS } = await import("@/lib/i18n/catalogs");
+    const { ViewerTimeZoneProvider } = await import("@/lib/viewer-time-zone");
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    await act(async () => {
+      root = hydrateRoot(
+        container,
+        <I18nProvider locale="en" messages={WEB_CATALOGS.en}>
+          <ViewerTimeZoneProvider zone="UTC">
+            <RelativeTime value={TWO_HOURS_AGO} locale="en" />
+          </ViewerTimeZoneProvider>
+        </I18nProvider>,
+        { onRecoverableError: (error) => errors.push(error) },
+      );
+    });
+    expect(errors).toEqual([]);
+    expect(container.querySelector("time")?.textContent).toBe("2 hours ago");
+    await act(async () => root?.unmount());
   });
 });

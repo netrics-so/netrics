@@ -35,6 +35,14 @@ afterEach(async () => {
 });
 
 describe("useUrlState", () => {
+  it("builds the href of a change without navigating", () => {
+    expect(state?.href({ page: "4", result: null })).toBe(
+      "/workspaces/w1/sync?page=4&keep=me",
+    );
+    expect(push).not.toHaveBeenCalled();
+    expect(state?.pending).toBe(false);
+  });
+
   it("reads a parameter, null when missing", () => {
     expect(state?.get("result")).toBe("failed");
     expect(state?.get("page")).toBe("3");

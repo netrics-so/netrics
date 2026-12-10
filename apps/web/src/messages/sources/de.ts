@@ -77,21 +77,23 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
     syncHealth: {
       description:
         "Jede Synchronisierung der Quellen dieses Workspace, die neueste zuerst.",
-      tilesLabel: "Letzte 24 Stunden",
+      tilesLabel: "Nach Ergebnis filtern",
       tiles: {
         runs: "Läufe",
-        succeeded: "Erfolgreich",
-        failed: "Fehlgeschlagen",
         sourcesFailing: "Quellen mit Fehlern",
-        last24Hours: "Letzte 24 Stunden",
         sourcesFailingDescription:
-          "Mit einem fehlgeschlagenen Lauf in 24 Stunden",
+          "Mit einem fehlgeschlagenen Lauf in diesem Zeitraum",
       },
       toolbarLabel: "Läufe filtern",
-      resultFilter: "Ergebnis",
+      rangeFilter: "Zeitraum",
+      ranges: {
+        "24h": "Letzte 24 Stunden",
+        "7d": "Letzte 7 Tage",
+        "30d": "Letzte 30 Tage",
+      },
       sourceFilter: "Quelle",
-      allResults: "Alle Ergebnisse",
       allSources: "Alle Quellen",
+      loading: "Läufe werden geladen",
       count: "{count, plural, one {# Lauf} other {# Läufe}}",
       tableLabel: "Synchronisierungsläufe",
       columns: {
@@ -126,9 +128,9 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
       noSourcesDescription:
         "Verbinde eine Quelle, dann erscheint hier jede ihrer Synchronisierungen.",
       addSource: "Quelle hinzufügen",
-      noRunsTitle: "Noch keine Läufe",
+      noRunsTitle: "Keine Läufe in diesem Zeitraum",
       noRunsDescription:
-        "Quellen synchronisieren nach ihrem Zeitplan; jeder Lauf erscheint hier.",
+        "Wähle einen längeren Zeitraum oder warte auf die nächste geplante Synchronisierung der Quellen.",
       filteredTitle: "Keine passenden Läufe",
       filteredDescription: "Kein Lauf passt zu diesen Filtern.",
       clearFilters: "Filter zurücksetzen",

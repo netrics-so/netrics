@@ -6,6 +6,7 @@ import { Page } from "@netrics/ui/components/page";
 import { PageHeader } from "@netrics/ui/components/page-header";
 
 import { DataRouteNoAccess } from "@/components/data-area/route-states";
+import { UrlStateProvider } from "@/components/data-area/use-url-state";
 import {
   listConnections,
   listWorkspaceSyncRuns,
@@ -34,12 +35,14 @@ interface SyncPageProps {
 }
 
 /**
- * Sync health (spec "Sync health"): the last 24 hours as tiles and every
- * sync run of the workspace, newest first, filtered by result and source
- * and paged, all of it in the URL. Workspace-wide like the bell: a failing
- * source in another project still counts. The server clamps what only
- * the data decides: a page past the last redirects to the last, a source
- * that is not one of the workspace's is dropped by redirect.
+ * Sync health (spec "Sync health"): the workspace's sync runs of one
+ * period (24 hours, 7 or 30 days), counted in tiles and listed newest
+ * first, narrowed by result and source and paged, all of it in the URL.
+ * Tiles and table count the same runs (`range` of the API). Workspace-wide
+ * like the bell: a failing source in another project still counts. The
+ * server clamps what only the data decides: a page past the last
+ * redirects to the last, a source that is not one of the workspace's is
+ * dropped by redirect.
  */
 export default async function SyncHealthPage({
   params,
@@ -72,6 +75,7 @@ export default async function SyncHealthPage({
       pageSize: PAGE_SIZE,
       result: filters.result === "all" ? undefined : filters.result,
       connectionId: filters.source ?? undefined,
+      range: filters.range,
     }),
   ]);
   if (
@@ -92,30 +96,36 @@ export default async function SyncHealthPage({
   return (
     <Page width="full">
       <PageHeader title={items("syncHealth")} description={t("description")} />
-      {hasSources ? (
-        <>
-          <SyncTiles summary={data.summary} result={filters.result} />
-          <SyncToolbar filters={filters} sources={sources} total={data.total} />
-        </>
-      ) : null}
-      <SyncRunsTable
-        workspaceId={workspaceId}
-        runs={data.runs}
-        filters={filters}
-        total={data.total}
-        pageSize={PAGE_SIZE}
-        state={
-          hasSources
-            ? {
-                kind: "runs",
-                filtered: filters.result !== "all" || filters.source !== null,
-              }
-            : {
-                kind: "no-sources",
-                canCreate: can(membership.role, "connections:create"),
-              }
-        }
-      />
+      <UrlStateProvider>
+        {hasSources ? (
+          <>
+            <SyncTiles summary={data.summary} filters={filters} />
+            <SyncToolbar
+              filters={filters}
+              sources={sources}
+              total={data.total}
+            />
+          </>
+        ) : null}
+        <SyncRunsTable
+          workspaceId={workspaceId}
+          runs={data.runs}
+          filters={filters}
+          total={data.total}
+          pageSize={PAGE_SIZE}
+          state={
+            hasSources
+              ? {
+                  kind: "runs",
+                  filtered: filters.result !== "all" || filters.source !== null,
+                }
+              : {
+                  kind: "no-sources",
+                  canCreate: can(membership.role, "connections:create"),
+                }
+          }
+        />
+      </UrlStateProvider>
     </Page>
   );
 }

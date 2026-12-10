@@ -31,7 +31,7 @@ function parse(html: string) {
 }
 
 describe("the Sync health route's states", () => {
-  it("loading: the page's header and the runs table's skeleton", async () => {
+  it("loading: the page's shape: header, tiles, toolbar and the table's skeleton", async () => {
     const box = parse(renderI18n(await SyncHealthLoading()));
     expect(box.querySelector("h1")?.textContent).toBe(
       shellEn.shell.items.syncHealth,
@@ -41,14 +41,20 @@ describe("the Sync health route's states", () => {
     expect(box.querySelectorAll('tbody [role="row"]').length).toBeGreaterThan(
       0,
     );
+    // The tiles and the toolbar hold their place, so nothing jumps.
+    const tiles = box.querySelector('[data-slot="stat-tile-group"]');
+    expect(tiles?.querySelectorAll('[data-slot="stat-tile"]')).toHaveLength(5);
+    expect(box.querySelector('[role="search"]')).not.toBeNull();
   });
 
-  it("error: what failed, Try again and the digest", async () => {
+  it("error: what failed, Try again (Next's retry, which fetches the page again) and the digest", async () => {
     const reset = vi.fn();
+    const retry = vi.fn();
     const { unmount } = await mountI18n(
       <SyncHealthError
         error={Object.assign(new Error("boom"), { digest: "123" })}
         reset={reset}
+        retry={retry}
       />,
     );
     expect(document.querySelector("h1")?.textContent).toBe(states.errorTitle);
@@ -57,7 +63,9 @@ describe("the Sync health route's states", () => {
     [...document.querySelectorAll("button")]
       .find((button) => button.textContent === states.retry)
       ?.click();
-    expect(reset).toHaveBeenCalledOnce();
+    expect(retry).toHaveBeenCalledOnce();
+    // reset alone re-renders the cached server render: never used.
+    expect(reset).not.toHaveBeenCalled();
     await unmount();
   });
 

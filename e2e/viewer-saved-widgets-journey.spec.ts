@@ -5,6 +5,7 @@ import { type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 import { becomeViewer } from "./support/viewer.ts";
+import { ownerUrl } from "./support/owner-db.ts";
 
 /**
  * A viewer reads only what saved dashboards show (#1015): a slide fixed to
@@ -14,10 +15,6 @@ import { becomeViewer } from "./support/viewer.ts";
  * never call the routes that take a query of the browser's own (any metric,
  * any binding, any model), which refuse viewers.
  */
-
-const ownerUrl = () =>
-  process.env.DATABASE_MIGRATION_URL ??
-  "postgres://netrics:netrics@localhost:5433/netrics";
 
 async function post(page: Page, path: string, data: unknown) {
   const response = await page.request.post(path, {

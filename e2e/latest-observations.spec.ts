@@ -6,13 +6,10 @@ import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { type Locale } from "./support/labels.ts";
 import { startWorkspace } from "./support/session.ts";
 import { becomeViewer } from "./support/viewer.ts";
+import { ownerUrl } from "./support/owner-db.ts";
 
 // "Latest observations" on the connection page (#623): values of 0 (days
 // without signups, reviews or downloads) are not listed, and the card says so.
-
-const ownerUrl = () =>
-  process.env.DATABASE_MIGRATION_URL ??
-  "postgres://netrics:netrics@localhost:5433/netrics";
 
 function detail(locale: Locale) {
   return (locale === "de" ? workspaceDe : workspaceEn).connections.detail;

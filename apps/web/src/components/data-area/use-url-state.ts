@@ -1,39 +1,88 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useMemo } from "react";
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useMemo,
+  useTransition,
+  type ReactNode,
+  type TransitionStartFunction,
+} from "react";
 
-/**
+/*
  * A page's query parameters as state (spec "List page": filters, sort
  * and page live in the URL, so a view can be linked, reloaded and reached
- * with Back). `get` reads one; `set` changes several at once (null
- * removes one), keeps the others and navigates without scrolling: `push`
- * (default) adds a history entry, `replace` does not.
+ * with Back).
+ *
+ * Navigations run in a transition: the page keeps showing what it shows
+ * (no loading.tsx skeleton) until the next one is ready, and `pending`
+ * says so meanwhile. Every useUrlState under one UrlStateProvider shares
+ * that transition, so a page shows one pending state for its tiles,
+ * toolbar and pagination alike; without a provider each hook has its own.
  */
-export function useUrlState(): {
+
+type Transition = readonly [boolean, TransitionStartFunction];
+
+const SharedTransition = createContext<Transition | null>(null);
+
+/** One pending state for every useUrlState inside it. */
+export function UrlStateProvider({ children }: { children: ReactNode }) {
+  const transition = useTransition();
+  return createElement(SharedTransition, { value: transition }, children);
+}
+
+export type UrlState = {
+  /** A parameter's value, null when missing. */
   get(name: string): string | null;
+  /**
+   * Changes several parameters at once (null removes one), keeps the
+   * others and navigates without scrolling: `push` (default) adds a
+   * history entry, `replace` does not.
+   */
   set(changes: Record<string, string | null>, mode?: "push" | "replace"): void;
-} {
+  /** The URL `set(changes)` would go to, for a link's href. */
+  href(changes: Record<string, string | null>): string;
+  /** A navigation of this page's URL state is under way. */
+  pending: boolean;
+};
+
+export function useUrlState(): UrlState {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
+  const own = useTransition();
+  const [pending, startTransition] = useContext(SharedTransition) ?? own;
   const get = useCallback((name: string) => params.get(name), [params]);
-  const set = useCallback(
-    (
-      changes: Record<string, string | null>,
-      mode: "push" | "replace" = "push",
-    ) => {
+  const href = useCallback(
+    (changes: Record<string, string | null>) => {
       const next = new URLSearchParams(params);
       for (const [name, value] of Object.entries(changes)) {
         if (value === null) next.delete(name);
         else next.set(name, value);
       }
       const query = next.toString();
-      const href = query ? `${pathname}?${query}` : pathname;
-      if (mode === "replace") router.replace(href, { scroll: false });
-      else router.push(href, { scroll: false });
+      return query ? `${pathname}?${query}` : pathname;
     },
-    [params, pathname, router],
+    [params, pathname],
   );
-  return useMemo(() => ({ get, set }), [get, set]);
+  const set = useCallback(
+    (
+      changes: Record<string, string | null>,
+      mode: "push" | "replace" = "push",
+    ) => {
+      const target = href(changes);
+      startTransition(() => {
+        if (mode === "replace") router.replace(target, { scroll: false });
+        else router.push(target, { scroll: false });
+      });
+    },
+    [href, router, startTransition],
+  );
+  return useMemo(
+    () => ({ get, set, href, pending }),
+    [get, set, href, pending],
+  );
 }

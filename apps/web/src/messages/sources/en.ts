@@ -81,20 +81,22 @@ export const sourcesEn = {
      */
     syncHealth: {
       description: "Every sync of this workspace's sources, newest first.",
-      tilesLabel: "Last 24 hours",
+      tilesLabel: "Filter by result",
       tiles: {
         runs: "Runs",
-        succeeded: "Succeeded",
-        failed: "Failed",
         sourcesFailing: "Sources failing",
-        last24Hours: "Last 24 hours",
-        sourcesFailingDescription: "With a failed run in 24 hours",
+        sourcesFailingDescription: "With a failed run in this period",
       },
       toolbarLabel: "Filter runs",
-      resultFilter: "Result",
+      rangeFilter: "Period",
+      ranges: {
+        "24h": "Last 24 hours",
+        "7d": "Last 7 days",
+        "30d": "Last 30 days",
+      },
       sourceFilter: "Source",
-      allResults: "All results",
       allSources: "All sources",
+      loading: "Loading runs",
       count: "{count, plural, one {# run} other {# runs}}",
       tableLabel: "Sync runs",
       columns: {
@@ -129,8 +131,9 @@ export const sourcesEn = {
       noSourcesDescription:
         "Connect a source, and each of its syncs shows here.",
       addSource: "Add source",
-      noRunsTitle: "No runs yet",
-      noRunsDescription: "Sources sync on their schedule; each run shows here.",
+      noRunsTitle: "No runs in this period",
+      noRunsDescription:
+        "Choose a longer period, or wait for the sources' next scheduled sync.",
       filteredTitle: "No runs match",
       filteredDescription: "No run matches these filters.",
       clearFilters: "Clear filters",
