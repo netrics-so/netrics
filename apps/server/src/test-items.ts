@@ -27,6 +27,8 @@ import { createTestDatabase, type TestDatabase } from "./test-db.js";
 // the URLs, as an ingestion after a sync leaves them.
 
 export const ITEMS_NOW = new Date("2026-11-10T12:00:00Z");
+/** Retention of the fixtures' tables: long enough never to expire in a test run. */
+export const FIXTURE_RETENTION_DAYS = 36_500;
 
 /** The photos, oldest first: one a day from Nov 1, each of a team. */
 export const PHOTOS = [
@@ -151,6 +153,12 @@ export async function createItemsFixture(label: string): Promise<ItemsFixture> {
     version: 1,
     mode: "snapshot",
     grain: "one photo",
+    // The app reads ITEMS_NOW through its injected clock, but the screens'
+    // routes read the wall clock. A table without a retention keeps rows
+    // for the SDK default of 30 days from their collection, so the fixture
+    // would age out of every screen read 30 days after ITEMS_NOW. Keep the
+    // rows for good.
+    retentionDays: FIXTURE_RETENTION_DAYS,
     keyFields: ["id"],
     fields: [
       field("id", "string"),
