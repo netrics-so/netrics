@@ -243,24 +243,17 @@ export const LEGACY_WEB = [
   ...[
     // Connections: the shared form parts are rebuilt (stage 2, Task 15),
     // and the connection page's frame, Overview (Task 13), Datasets and
-    // Sync tabs (Task 14); its Settings tab and its panels are still
-    // legacy, file by file.
+    // Sync tabs (Task 14) and Settings (Task 16); its provider panels
+    // are still legacy, file by file.
     ...[
       "add-ad-account-panel.tsx",
       "app-store-analytics-panel.tsx",
       "app-store-reviews-panel.tsx",
-      "connection-actions.tsx",
-      "connection-project.tsx",
       "custom-api-update/**",
-      "edit-connection-form.tsx",
       "signed-key-panel.tsx",
-      "tabs/settings.tsx",
     ].map((file) => `connections/\\[connectionId\\]/${file}`),
     "connections/new/**",
-    "connections/disconnect-result.tsx",
-    "connections/finish-setup.tsx",
     "connections/oauth-outcome.tsx",
-    "connections/reconnect-banner.tsx",
     "connections/search-console-settings.tsx",
     "connections/store-connection-settings.tsx",
     "custom-apis/**",
@@ -281,7 +274,6 @@ export const LEGACY_WEB = [
     "builder-actions.ts",
     "builder.tsx",
     "connect-definition.tsx",
-    "connection-login.tsx",
     "connection-update-review.tsx",
     "definition-connections.tsx",
     "definition-list.tsx",

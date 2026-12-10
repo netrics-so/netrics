@@ -265,7 +265,7 @@ test("a custom OAuth connection waiting for its sign-in offers only the sign-in"
   await page.goto(
     `/workspaces/${workspaceId}/connections/${connectionId}?tab=settings`,
   );
-  const panel = page.locator(".custom-api-connection-login");
+  const panel = page.getByRole("region", { name: c.connectionLogin.client });
   await expect(
     panel.getByRole("button", { name: c.connectionLogin.signIn }),
   ).toBeVisible();

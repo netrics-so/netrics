@@ -192,7 +192,7 @@ export async function ProblemBanner({
                 detail: detail("enterTokenDetail"),
               }
             : {
-                anchor: "edit-connection",
+                anchor: "sign-in",
                 label: t("fixToken"),
                 detail: detail("enterTokenDetail"),
               };

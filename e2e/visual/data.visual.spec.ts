@@ -308,6 +308,24 @@ forEachPageVariant((v) => {
   });
 });
 
+// A source's Settings tab (plan Task 16): the failing Railway source, so
+// the banner, General (name, project), Sign-in with the refused token's
+// field open, and the danger zone are in the picture, in the 720 px
+// column.
+forEachPageVariant((v) => {
+  test(`connection-settings ${v.id}`, async ({ page, context }) => {
+    await openDataPage(
+      page,
+      context,
+      v,
+      (seed) => `/connections/${seed.connectionIds!.failing}?tab=settings`,
+    );
+    await expect(page.locator(`${CONTENT} #edit-token`)).toBeVisible();
+    await expect(page.locator(`${CONTENT} #danger-zone`)).toBeVisible();
+    await checkDataPage(page, "connection-settings", v, { unpinned: true });
+  });
+});
+
 // An outage (fix round 1 of plan Task 14): App Store sales, its sign-in
 // fine and its last four syncs failed. The one banner (what fails, since
 // when, the last error, the next try, Sync now and the runs), the

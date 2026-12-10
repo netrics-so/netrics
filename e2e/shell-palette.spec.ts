@@ -582,6 +582,10 @@ test.describe("leaving from the palette with unsaved changes", () => {
       name: studioText(locale).editor.leaveConfirm,
     });
 
+    // Opened from its trigger: after Stay the focus is back there, and
+    // nothing asks a second time (plan Task 16).
+    const trigger = page.getByTestId("search-open");
+    await trigger.focus();
     await openByKey(page);
     await field(page).fill(t.items.goals);
     await page.keyboard.press("Enter");
@@ -590,6 +594,9 @@ test.describe("leaving from the palette with unsaved changes", () => {
       .getByRole("button", { name: common.stay, exact: true })
       .click();
     await expect(question).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await page.waitForTimeout(500);
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expect(page).toHaveURL(url);
     await expect(unsaved).toBeVisible();
 

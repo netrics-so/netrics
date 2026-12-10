@@ -1,0 +1,61 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { mountI18n } from "@/lib/i18n/test-render";
+
+import { HashFocus } from "./hash-focus";
+
+let unmount: (() => Promise<void>) | null = null;
+afterEach(async () => {
+  await unmount?.();
+  unmount = null;
+  document.body.innerHTML = "";
+  window.history.replaceState(null, "", "/");
+});
+
+const frames = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 40));
+  });
+
+function Page() {
+  return (
+    <>
+      <HashFocus ids={["danger-zone"]} />
+      <a href="#danger-zone">Delete…</a>
+      <a href="#other">Other</a>
+      <section id="danger-zone">
+        <h2>Danger zone</h2>
+      </section>
+      <section id="other">
+        <h2>Other</h2>
+      </section>
+    </>
+  );
+}
+
+describe("HashFocus", () => {
+  it("opened on #danger-zone: its heading has the focus", async () => {
+    Element.prototype.scrollIntoView = () => {};
+    window.history.replaceState(null, "", "/#danger-zone");
+    ({ unmount } = await mountI18n(<Page />));
+    await frames();
+    expect(document.activeElement?.textContent).toBe("Danger zone");
+    expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("a link to it moves the focus there; other anchors are left alone", async () => {
+    Element.prototype.scrollIntoView = () => {};
+    ({ unmount } = await mountI18n(<Page />));
+    await frames();
+    expect(document.activeElement).toBe(document.body);
+    const [toDanger, toOther] = [...document.querySelectorAll("a")];
+    await act(async () => toOther!.click());
+    await frames();
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => toDanger!.click());
+    await frames();
+    expect(document.activeElement?.textContent).toBe("Danger zone");
+  });
+});

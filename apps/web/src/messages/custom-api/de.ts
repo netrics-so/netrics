@@ -605,13 +605,17 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       copyFailed: "Kopieren fehlgeschlagen: Der Code ist markiert",
     },
     connectionLogin: {
+      method: "Methode",
+      replaceClient: "Client ersetzen",
+      fillAll: "Fülle zuerst jedes Feld aus.",
+      saveFailed: "Anmeldung nicht gespeichert",
+      signInFailed: "Anmeldung nicht gestartet",
       enterAgain: "Gib die Anmeldung im Bereich „Anmeldung“ neu ein.",
       title: "Anmeldung",
       missing:
         "Diese Verbindung hat keine Anmeldung für ihre aktuelle Version. Gib sie neu ein, damit die Synchronisierung weiterläuft.",
       replace: "Anmeldung ersetzen",
       save: "Anmeldung speichern",
-      saving: "Wird gespeichert …",
       saved: "Die Anmeldung ist gespeichert.",
       client: "OAuth-Client",
       clientHelp:

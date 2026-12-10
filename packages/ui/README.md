@@ -523,6 +523,9 @@ Every dirty editor, a Flyout with unsaved changes included, registers a
 leave guard (`useLeaveGuard`, `apps/web/src/lib/leave-guard.ts`), so a
 navigation from the palette, the menu or a link asks before it drops the
 changes. The app's `GuardedFlyout` registers one for its `dirty` flyout.
+A page with several dirty forms (a settings tab) asks once for all of
+them, and after "Stay" the focus is back where it was (or, when that is
+gone, on the palette's trigger).
 
 ## Pages that fill the height
 

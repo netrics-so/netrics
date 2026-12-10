@@ -48,6 +48,8 @@ export const ANCHOR_TABS: Record<string, ConnectionTab> = {
   "#app-store-analytics": "settings",
   "#app-store-reviews": "settings",
   "#danger-zone": "settings",
+  "#sign-in": "settings",
+  "#provider-settings": "settings",
 };
 
 /**

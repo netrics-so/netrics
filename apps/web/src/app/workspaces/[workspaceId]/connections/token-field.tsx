@@ -18,6 +18,8 @@ interface TokenFieldProps {
   replacing?: boolean;
   /** Show the setup steps open (new connection, or a rejected token). */
   guideOpen?: boolean;
+  /** Why the provider refused the token, at the field. */
+  error?: string | undefined;
 }
 
 /**
@@ -32,6 +34,7 @@ export function TokenField({
   disabled,
   replacing,
   guideOpen,
+  error,
 }: TokenFieldProps) {
   const t = useT("connections.token");
   const label = strategy?.tokenLabel ?? t("accessToken");
@@ -63,12 +66,19 @@ export function TokenField({
           replacing ? t("newLabel", { label: label.toLowerCase() }) : label
         }
         {...(description ? { description } : {})}
+        {...(error ? { error } : {})}
       >
         <Input
           id={id}
           type="password"
           value={value}
-          autoComplete={replacing ? "new-password" : "off"}
+          // Never a saved browser password: "new-password" keeps browsers
+          // from filling one in ("off" is ignored for passwords), and the
+          // password managers' own markers keep theirs out.
+          autoComplete="new-password"
+          data-1p-ignore="true"
+          data-lpignore="true"
+          data-bwignore="true"
           spellCheck={false}
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}

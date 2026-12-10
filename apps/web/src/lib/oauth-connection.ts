@@ -182,18 +182,6 @@ export function parseDisconnected(query: {
   };
 }
 
-/** What the disconnect did with the access at the provider. */
-export function revocationMessage(
-  revocation: ConnectionRevocation,
-  locale: Locale,
-): OutcomeMessage {
-  const t = webTranslator(locale, "connections.oauth.revocation");
-  return {
-    tone: revocation.status === "failed" ? "error" : "notice",
-    text: t(revocation.status, { name: providerName(revocation.provider) }),
-  };
-}
-
 // ─── Google Search Console setup ───────────────────────────────────────────
 
 export const SEARCH_CONSOLE_CONNECTOR_ID = "google-search-console";

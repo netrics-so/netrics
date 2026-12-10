@@ -111,6 +111,9 @@ export const sourcesEn = {
       nextSyncPaused: "Paused",
       /** Results told once (QueryNotice). */
       notices: {
+        deleted: "Connection deleted",
+        deletedDetail:
+          "Its data and sync history are removed. Dashboards that showed it say that the connection is gone.",
         reauthorized: "{name} reconnected",
         reauthorizedDetail:
           "Syncing resumes right away; the data collected so far is kept.",
@@ -335,6 +338,31 @@ export const sourcesEn = {
         retentionSaveFailed: "Retention not saved",
         close: "Close",
         observationsTableLabel: "Latest observations of this source",
+      },
+      /** The Settings tab (plan Task 16). */
+      settings: {
+        generalTitle: "General",
+        generalDescription: "Its name, its project and what it reads.",
+        name: "Name",
+        environment: "Environment",
+        signInTitle: "Sign-in",
+        signInDescription:
+          "How netrics signs in to {connector}. Saved secrets are never shown.",
+        replaceToken: "Replace token",
+        saveToken: "Save token",
+        enterToken: "Enter the new token first.",
+        tokenSaved: "New token saved. Syncing goes on with it.",
+        providerTitle: "{connector} settings",
+        dangerTitle: "Danger zone",
+        disconnect: "Disconnect…",
+        delete: "Delete connection…",
+        typeName: "Type the source’s name “{name}” to confirm",
+        impactDashboards:
+          "{count, plural, one {The dashboard {names} shows} other {The dashboards {names} show}} its data.",
+        impactScreens:
+          "{count, plural, one {The screen {names} shows} other {The screens {names} show}} it.",
+        openKeys: "Open the {name} keys",
+        removeFailed: "Not removed",
       },
       /** The Sync tab (plan Task 14). */
       sync: {

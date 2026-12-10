@@ -73,6 +73,60 @@ describe("useLeaveGuard and leaving from code", () => {
   });
 });
 
+describe("two dirty guards on one page (a settings tab's forms)", () => {
+  let setBoth: (dirty: boolean) => void = () => {};
+  function TwoForms() {
+    const [dirty, set] = useState(false);
+    setBoth = set;
+    const first = useLeaveGuard(dirty);
+    const second = useLeaveGuard(dirty);
+    return (
+      <>
+        <a href="/elsewhere">Elsewhere</a>
+        {first}
+        {second}
+      </>
+    );
+  }
+  const modals = () => document.querySelectorAll('[data-slot="modal"]').length;
+
+  it("a link asks once, and Leave follows it without a second question", async () => {
+    ({ unmount } = await mountI18n(<TwoForms />));
+    await act(async () => setBoth(true));
+    const followed: string[] = [];
+    // Count the click that gets through to the page (no guard stopped it).
+    document.addEventListener("click", (event) => {
+      if (!(event.target instanceof HTMLAnchorElement)) return;
+      if (!event.defaultPrevented) followed.push("click");
+      event.preventDefault();
+    });
+    const link = document.querySelector("a")!;
+    await act(async () => link.click());
+    await settle();
+    expect(modals()).toBe(1);
+    await answer("Leave");
+    await settle();
+    await settle();
+    expect(modals()).toBe(0);
+    expect(followed).toEqual(["click"]);
+  });
+
+  it("palette: two dirty forms ask once; Stay asks nothing more", async () => {
+    ({ unmount } = await mountI18n(<TwoForms />));
+    await act(async () => setBoth(true));
+    let leaving!: Promise<boolean>;
+    act(() => {
+      leaving = confirmLeave();
+    });
+    await settle();
+    expect(modals()).toBe(1);
+    await answer("Stay");
+    expect(await leaving).toBe(false);
+    await settle();
+    expect(modals()).toBe(0);
+  });
+});
+
 describe("useLeaveGuard with { history: true }: browser Back", () => {
   let setGuarded: (dirty: boolean) => void = () => {};
   function Guarded() {

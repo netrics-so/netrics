@@ -23,6 +23,30 @@ const STRATEGIES: KeyStrategy[] = [
 const fill = (text: string, name: string) => text.replace("{name}", name);
 
 describe("queryResults", () => {
+  it("a plain delete is told once as a notice (en, de); another value tells nothing", () => {
+    for (const [locale, t] of [
+      ["en", sourcesEn.sources.connectedList],
+      ["de", sourcesDe.sources.connectedList],
+    ] as const) {
+      const { notices, banners } = queryResults(
+        { deleted: "1" },
+        STRATEGIES,
+        locale,
+      );
+      expect(banners).toEqual([]);
+      expect(notices).toEqual([
+        expect.objectContaining({
+          param: "deleted",
+          kind: "success",
+          title: t.notices.deleted,
+        }),
+      ]);
+    }
+    expect(queryResults({ deleted: "yes" }, STRATEGIES, "en").notices).toEqual(
+      [],
+    );
+  });
+
   it("a deleted connection whose key others still use names that key's provider (en, de)", () => {
     for (const [locale, t] of [
       ["en", sourcesEn.sources.connectedList],

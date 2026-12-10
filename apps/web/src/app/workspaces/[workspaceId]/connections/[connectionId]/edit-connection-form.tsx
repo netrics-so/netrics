@@ -1,7 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
+
+import { Actions } from "@netrics/ui/components/actions";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { Field } from "@netrics/ui/components/field";
+import { Input } from "@netrics/ui/components/input";
 
 import {
   customApiConfigSchema,
@@ -17,7 +23,9 @@ import {
   type PickerResource,
 } from "../config-options-picker";
 import { TokenField } from "../token-field";
+import { ConnectionProject, type ProjectOption } from "./connection-project";
 import {
+  ApiError,
   apiErrorMessage,
   listStoredConfigOptions,
   previewStoredConnection,
@@ -31,8 +39,14 @@ import {
   parseConfigSchema,
   type ConfigField,
 } from "@/lib/config-schema";
-import { APPLE_ADS_CONNECTOR_ID, signedKeyStrategyOf } from "@/lib/signed-key";
+import {
+  APPLE_ADS_CONNECTOR_ID,
+  fieldOfMessage,
+  signedKeyStrategyOf,
+} from "@/lib/signed-key";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { useLeaveGuard } from "@/lib/leave-guard";
+import { useNotify } from "@/lib/notify/notify-provider";
 
 interface EditConnectionFormProps {
   workspaceId: string;
@@ -46,6 +60,52 @@ interface EditConnectionFormProps {
    * listed on request.
    */
   pickerResources?: readonly PickerResource[] | null;
+  /**
+   * "settings" (default): the General card of the Settings tab: name,
+   * project and the connector's settings; Save once something changed.
+   * "finish": finishing a setup (FinishSetup): name, token and settings,
+   * savable as they are (saving is what finishes it).
+   */
+  mode?: "settings" | "finish";
+  /** The workspace's projects, for the project select (settings mode). */
+  projects?: readonly ProjectOption[] | null;
+  /** Off where a provider's own panel edits the name (Search Console, stores). */
+  withName?: boolean;
+}
+
+/** Where a refused save is shown: at a field, or for the whole form. */
+export type SaveFailure = {
+  field: "name" | "token" | "project" | `config:${string}` | null;
+  message: string;
+};
+
+/**
+ * Ties a refused save to the field it is about: a setting the provider's
+ * message names, the token when one was typed and the provider refused
+ * the sign-in, the project or the name when only that changed; else the
+ * form as a whole.
+ */
+export function saveFailure(
+  cause: unknown,
+  message: string,
+  changed: { name: boolean; project: boolean; token: boolean },
+  fields: readonly ConfigField[],
+): SaveFailure {
+  const setting = fieldOfMessage(message, [], fields);
+  if (setting) return { field: `config:${setting}`, message };
+  const code = cause instanceof ApiError ? cause.code : "";
+  const signIn =
+    cause instanceof ApiError &&
+    (cause.details.errorCode !== undefined || /credential|token/.test(code));
+  if (changed.token && signIn) return { field: "token", message };
+  if (changed.project && /project/.test(code))
+    return { field: "project", message };
+  const only = [changed.name, changed.project, changed.token].filter(Boolean);
+  if (only.length === 1 && changed.name) return { field: "name", message };
+  if (only.length === 1 && changed.project)
+    return { field: "project", message };
+  if (only.length === 1 && changed.token) return { field: "token", message };
+  return { field: null, message };
 }
 
 /**
@@ -103,11 +163,16 @@ export function EditConnectionForm({
   connector,
   customApiVariables,
   pickerResources = null,
+  mode = "settings",
+  projects = null,
+  withName = true,
 }: EditConnectionFormProps) {
   const locale = useLocale();
   const t = useT("connections.edit");
   const common = useT("common");
   const router = useRouter();
+  const notify = useNotify();
+  const finishing = mode === "finish";
   // An Apple Ads connection's config is its ad account as Apple named it
   // (#375): shown on the page, chosen in the setup, never typed here.
   const fixedConfig = connection.connectorId === APPLE_ADS_CONNECTOR_ID;
@@ -149,9 +214,17 @@ export function EditConnectionForm({
     () => explicitEmptyKeys(pickedFields.map((picked) => picked.field)),
     [pickedFields],
   );
-  const [name, setName] = useState(connection.name);
-  const [configValues, setConfigValues] = useState<Record<string, string>>(() =>
-    initialConfigValues(fields, connection.config),
+  // What is saved: the form is dirty while it differs (lib/leave-guard),
+  // and Save in Settings waits for a change.
+  const [saved, setSaved] = useState(() => ({
+    name: connection.name,
+    projectId: connection.projectId,
+    config: initialConfigValues(fields, connection.config),
+  }));
+  const [name, setName] = useState(saved.name);
+  const [projectId, setProjectId] = useState(saved.projectId);
+  const [configValues, setConfigValues] = useState<Record<string, string>>(
+    () => saved.config,
   );
   const [token, setToken] = useState("");
   // Saved credential updates: the lists use the stored credential, so a
@@ -164,75 +237,147 @@ export function EditConnectionForm({
     credentialRevision,
   ]);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const busy = useRef(false);
+  const [failure, setFailure] = useState<SaveFailure | null>(null);
 
   const tokenStrategy = connector?.authStrategies.find(
     (strategy) => strategy.strategy === "token",
   );
-  // An OAuth connection's credentials are its grant: renewed by reconnecting
-  // at the provider, never by pasting a token (ADR 0012).
-  // A signed key (ADR 0014) is replaced in its own panel, never here.
+  // The token is replaced in Settings' Sign-in card; only finishing a
+  // setup asks for it here. An OAuth connection's credentials are its
+  // grant (ADR 0012); a signed key (ADR 0014) has its own panel.
   const wantsToken =
+    finishing &&
     !customApi &&
     connection.oauth === null &&
     signedKeyStrategyOf(connector) === null &&
     (tokenStrategy !== undefined || connection.hasCredentials);
   const needsToken = connection.state.authState === "auth_failed";
 
+  const nameChanged = withName && name.trim() !== saved.name;
+  const projectChanged = projects !== null && projectId !== saved.projectId;
+  const configChanged = fields.some(
+    (field) =>
+      (configValues[field.key] ?? "") !== (saved.config[field.key] ?? ""),
+  );
+  const dirty = nameChanged || projectChanged || configChanged || token !== "";
+  const leaveDialog = useLeaveGuard(dirty, common("leaveUnsaved"));
+  const canSave = finishing || dirty;
+
+  const errorOf = (field: SaveFailure["field"]) =>
+    failure && failure.field === field ? failure.message : undefined;
+  const configErrors = Object.fromEntries(
+    fields.map((field) => [field.key, errorOf(`config:${field.key}`)]),
+  );
+
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    setNotice(null);
+    if (busy.current || !canSave) return;
+    busy.current = true;
+    setFailure(null);
     setPending(true);
     try {
-      await updateConnection(
-        workspaceId,
-        connection.id,
-        editConnectionRequest({
-          connection,
-          name,
-          fields,
-          configValues,
-          token,
-          fixedConfig,
-          explicitEmpty,
-        }),
-      );
+      const request = editConnectionRequest({
+        connection: { ...connection, name: saved.name },
+        name: withName ? name : saved.name,
+        fields,
+        configValues,
+        token,
+        fixedConfig,
+        explicitEmpty,
+      });
+      // In Settings, settings the person did not touch are not sent: a
+      // name change needs no new check at the provider.
+      const { config, ...rest } = request;
+      await updateConnection(workspaceId, connection.id, {
+        ...rest,
+        ...(config && (finishing || configChanged) ? { config } : {}),
+        ...(projectChanged ? { projectId } : {}),
+      });
       if (token !== "") setCredentialRevision((current) => current + 1);
       setToken("");
-      setNotice(t("updated"));
+      setSaved({
+        name: withName ? name.trim() : saved.name,
+        projectId,
+        config: configValues,
+      });
+      if (withName) setName(name.trim());
+      notify({ kind: "success", title: t("updated") });
       router.refresh();
     } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
+      const message = apiErrorMessage(cause, locale);
+      setFailure(
+        saveFailure(
+          cause,
+          message,
+          { name: nameChanged, project: projectChanged, token: token !== "" },
+          fields,
+        ),
+      );
     } finally {
+      busy.current = false;
       setPending(false);
     }
   }
 
+  const onConfigChange = (key: string, value: string) => {
+    setFailure(null);
+    setConfigValues((current) => ({ ...current, [key]: value }));
+  };
+
   return (
-    <form className="stack" onSubmit={onSubmit}>
-      <div className="field">
-        <label htmlFor="edit-name">{t("name")}</label>
-        <input
-          id="edit-name"
-          type="text"
-          required
-          maxLength={100}
-          value={name}
+    <form
+      className="flex min-w-0 flex-col gap-4"
+      onSubmit={onSubmit}
+      aria-label={finishing ? undefined : t("formLabel")}
+      // The server checks the values; its reasons show at the fields.
+      noValidate
+    >
+      {withName ? (
+        <Field
+          label={t("name")}
+          {...(errorOf("name") ? { error: errorOf("name")! } : {})}
+        >
+          <Input
+            id="edit-name"
+            type="text"
+            required
+            maxLength={100}
+            autoComplete="off"
+            value={name}
+            disabled={pending}
+            onChange={(event) => {
+              setFailure(null);
+              setName(event.target.value);
+            }}
+          />
+        </Field>
+      ) : null}
+      {projects !== null ? (
+        <ConnectionProject
+          projects={projects}
+          value={projectId}
           disabled={pending}
-          onChange={(event) => setName(event.target.value)}
+          error={errorOf("project")}
+          onChange={(next) => {
+            setFailure(null);
+            setProjectId(next);
+          }}
         />
-      </div>
+      ) : null}
       {wantsToken ? (
         <TokenField
           id="edit-token"
           strategy={tokenStrategy}
           value={token}
           disabled={pending}
-          replacing
+          replacing={connection.hasCredentials}
           guideOpen={needsToken}
-          onChange={setToken}
+          error={errorOf("token")}
+          onChange={(value) => {
+            setFailure(null);
+            setToken(value);
+          }}
         />
       ) : null}
       {customApi ? (
@@ -241,21 +386,21 @@ export function EditConnectionForm({
             fields={fields}
             values={configValues}
             disabled={pending}
-            onChange={(key, value) =>
-              setConfigValues((current) => ({ ...current, [key]: value }))
-            }
+            errors={configErrors}
+            onChange={onConfigChange}
           />
         ) : null
       ) : fixedConfig ? null : connector ? (
         <>
-          <ConfigFields
-            fields={typedFields}
-            values={configValues}
-            disabled={pending}
-            onChange={(key, value) =>
-              setConfigValues((current) => ({ ...current, [key]: value }))
-            }
-          />
+          {typedFields.length > 0 || finishing ? (
+            <ConfigFields
+              fields={typedFields}
+              values={configValues}
+              disabled={pending}
+              errors={configErrors}
+              onChange={onConfigChange}
+            />
+          ) : null}
           {pickedFields.map(({ field, maxSelected }) => (
             <ConfigOptionsPicker
               key={field.key}
@@ -290,12 +435,7 @@ export function EditConnectionForm({
               value={configValues[field.key] ?? ""}
               disabled={pending}
               discoveryKey={discoveryKey}
-              onChange={(value) =>
-                setConfigValues((current) => ({
-                  ...current,
-                  [field.key]: value,
-                }))
-              }
+              onChange={(value) => onConfigChange(field.key, value)}
               load={(resourceId) =>
                 listStoredConfigOptions(workspaceId, connection.id, {
                   config: coerceConfigValues(
@@ -311,17 +451,26 @@ export function EditConnectionForm({
           ))}
         </>
       ) : (
-        <p className="muted">
+        <p className="m-0 text-sm text-ink-muted">
           {t("connectorMissing", { connector: connection.connectorId })}
         </p>
       )}
-      <div className="actions">
-        <button type="submit" className="primary" disabled={pending}>
-          {pending ? common("saving") : t("saveChanges")}
-        </button>
-      </div>
-      {notice ? <div className="notice">{notice}</div> : null}
-      {error ? <div className="error">{error}</div> : null}
+      {failure && failure.field === null ? (
+        <Banner tone="error" role="alert" title={t("saveFailed")}>
+          {failure.message}
+        </Banner>
+      ) : null}
+      <Actions>
+        <Button
+          type="submit"
+          loading={pending}
+          disabled={!canSave}
+          {...(!canSave ? { disabledReason: t("nothingChanged") } : {})}
+        >
+          {t("saveChanges")}
+        </Button>
+      </Actions>
+      {leaveDialog}
     </form>
   );
 }

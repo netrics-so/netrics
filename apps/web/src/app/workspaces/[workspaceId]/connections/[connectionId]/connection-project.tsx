@@ -1,49 +1,61 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { Field } from "@netrics/ui/components/field";
+import { Select } from "@netrics/ui/components/select";
 
-import { ProjectAssignment } from "@/components/project-select";
-import { apiErrorMessage, updateConnection } from "@/lib/api";
-import { useLocale } from "@/lib/i18n/client";
+import { useT } from "@/lib/i18n/client";
+import { projectChoices } from "@/lib/project-scope";
+
+/** A project the connection can be moved to (or is in). */
+export type ProjectOption = {
+  id: string;
+  name: string;
+  archivedAt: string | null;
+};
+
+/** The Select's value for "No project". */
+const NO_PROJECT = "none";
 
 /**
- * The connection's project (#573), saved on change: the PATCH moves it and
- * nothing else, and the select says when it is saved (#640). Archived
+ * The connection's project (#573) in the General form of its Settings
+ * (plan Task 16): a Select saved with the form's other changes. Archived
  * projects are offered only as the current value; the server refuses
  * moving into one.
  */
 export function ConnectionProject({
-  workspaceId,
-  connectionId,
-  projectId,
   projects,
+  value,
+  onChange,
+  disabled = false,
+  error,
 }: {
-  workspaceId: string;
-  connectionId: string;
-  projectId: string | null;
-  projects: ReadonlyArray<{
-    id: string;
-    name: string;
-    archivedAt: string | null;
-  }>;
+  projects: readonly ProjectOption[];
+  value: string | null;
+  onChange: (projectId: string | null) => void;
+  disabled?: boolean;
+  /** Why the move was refused, at the field. */
+  error?: string | undefined;
 }) {
-  const locale = useLocale();
-  const router = useRouter();
-
+  const t = useT("dashboardsPage.projects");
+  const options = [
+    { value: NO_PROJECT, label: t("noProject") },
+    ...projectChoices(projects, value).map((project) => ({
+      value: project.id,
+      label:
+        project.archivedAt === null
+          ? project.name
+          : `${project.name} (${t("archived")})`,
+    })),
+  ];
   return (
-    <div className="connection-project">
-      <ProjectAssignment
+    <Field label={t("project")} {...(error ? { error } : {})}>
+      <Select
         id="connection-project"
-        projects={projects}
-        value={projectId}
-        onSave={async (next) => {
-          await updateConnection(workspaceId, connectionId, {
-            projectId: next,
-          });
-          router.refresh();
-        }}
-        describeError={(cause) => apiErrorMessage(cause, locale)}
+        options={options}
+        value={value ?? NO_PROJECT}
+        disabled={disabled}
+        onValueChange={(next) => onChange(next === NO_PROJECT ? null : next)}
       />
-    </div>
+    </Field>
   );
 }

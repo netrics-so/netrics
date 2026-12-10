@@ -1,6 +1,7 @@
 "use client";
 
 import type { ConnectionDetail } from "@netrics/contracts";
+import { Banner } from "@netrics/ui/components/banner";
 
 import { ConnectOAuthButton } from "./connect-oauth-button";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -9,7 +10,10 @@ import { reauthorizationCopy } from "@/lib/oauth-connection";
 /**
  * The banner of an OAuth connection whose grant stopped working
  * (needs_reauthorization, ADR 0012), with "Reconnect <provider>" for roles
- * that may update connections.
+ * that may update connections. For the "new connection" page, which
+ * finishes a setup outside the connection's own page; there the page's
+ * problem banner says it (one message per problem), and FinishSetup
+ * holds no banner of its own.
  */
 export function ReconnectBanner({
   workspaceId,
@@ -37,22 +41,22 @@ export function ReconnectBanner({
     provider,
   );
   return (
-    <div className="error page-alert" role="alert">
-      <p>
-        <strong>{copy.title}</strong> {copy.detail}
-      </p>
+    <Banner tone="error" role="alert" title={copy.title}>
+      <p className="m-0">{copy.detail}</p>
       {canUpdate ? (
-        <ConnectOAuthButton
-          workspaceId={workspaceId}
-          connectorId={connection.connectorId}
-          provider={provider}
-          connectionId={connection.id}
-          returnPath={returnPath}
-          offerAccountChange
-        />
+        <div className="mt-2 flex flex-col gap-2">
+          <ConnectOAuthButton
+            workspaceId={workspaceId}
+            connectorId={connection.connectorId}
+            provider={provider}
+            connectionId={connection.id}
+            returnPath={returnPath}
+            offerAccountChange
+          />
+        </div>
       ) : (
-        <p>{t("askToReconnect")}</p>
+        <p className="m-0">{t("askToReconnect")}</p>
       )}
-    </div>
+    </Banner>
   );
 }

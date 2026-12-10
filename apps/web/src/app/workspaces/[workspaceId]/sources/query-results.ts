@@ -91,6 +91,16 @@ export function queryResults(
       });
   }
 
+  // A connection deleted with nothing to do at the provider (#1121).
+  if (query.deleted === "1")
+    notices.push({
+      param: "deleted",
+      value: "1",
+      kind: "success",
+      title: t("notices.deleted"),
+      detail: t("notices.deletedDetail"),
+    });
+
   const keyRemoved = parseKeyRemoved(query);
   const removedKey = keyRemoved
     ? strategies.find(

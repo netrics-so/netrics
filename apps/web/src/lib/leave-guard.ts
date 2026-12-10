@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 import { useConfirmation, type Question } from "@/components/confirm-dialog";
 import { useT } from "@/lib/i18n/client";
-import { registerLeaveCheck } from "@/lib/leave-check";
+import { announceLeave, registerLeaveCheck } from "@/lib/leave-check";
 
 /**
  * Whether a click on `anchor` leaves the page in this tab: same-origin
@@ -76,6 +76,11 @@ let baseIndex: number | null = null;
 /** Back presses this module makes itself, with what waits for them. */
 let ownPops: (() => void)[] = [];
 let releasing: Promise<void> | null = null;
+/**
+ * The link whose leave was confirmed and whose click is being repeated:
+ * every guard of the page lets it pass (one question for all of them).
+ */
+let repeating: HTMLAnchorElement | null = null;
 
 const stateOf = () =>
   (window.history.state as Record<string, unknown> | null) ?? null;
@@ -225,8 +230,6 @@ export function useLeaveGuard(
   };
 
   useEffect(() => {
-    // The link whose click was confirmed and is being repeated.
-    let confirmed: HTMLAnchorElement | null = null;
     function onBeforeUnload(event: BeforeUnloadEvent) {
       // A leave already confirmed in the app is not asked again.
       if (dirtyRef.current && !(history && leaving.current)) {
@@ -302,15 +305,15 @@ export function useLeaveGuard(
       if (!dirtyRef.current || event.defaultPrevented) return;
       const anchor = (event.target as Element | null)?.closest?.("a[href]");
       if (!(anchor instanceof HTMLAnchorElement)) return;
-      if (anchor === confirmed) return;
+      if (anchor === repeating) return;
       if (!leavesPage(anchor, event, window.location)) return;
       event.preventDefault();
       event.stopPropagation();
       void askRef.current?.().then(async (leave) => {
         if (!leave) return;
-        leaving.current = true;
-        // Off the sentinel first, so the history keeps no dead entry.
-        if (history) await releaseHistoryGuard();
+        // Every dirty guard of the page hears it (this one included: off
+        // its sentinel first, so the history keeps no dead entry).
+        await announceLeave();
         // After the dialog is gone: the same click again, so the link
         // navigates the way it would have (Next's Link on the client).
         setTimeout(() => {
@@ -318,11 +321,11 @@ export function useLeaveGuard(
             window.location.assign(anchor.href);
             return;
           }
-          confirmed = anchor;
+          repeating = anchor;
           try {
             anchor.click();
           } finally {
-            confirmed = null;
+            repeating = null;
           }
         }, 0);
       });
@@ -333,14 +336,14 @@ export function useLeaveGuard(
     // Capture: runs before Next's Link handler navigates client-side.
     document.addEventListener("click", onClick, true);
     // Leaving from code: the same question, unless nothing would be lost.
-    const unregister = registerLeaveCheck(async () => {
-      if (!dirtyRef.current) return true;
-      const leave = (await askRef.current?.()) ?? true;
-      if (leave && history) {
+    // One question for all dirty guards (lib/leave-check).
+    const unregister = registerLeaveCheck({
+      dirty: () => dirtyRef.current,
+      ask: async () => (await askRef.current?.()) ?? true,
+      left: async () => {
         leaving.current = true;
-        await releaseHistoryGuard();
-      }
-      return leave;
+        if (history) await releaseHistoryGuard();
+      },
     });
     return () => {
       alive = false;

@@ -241,6 +241,7 @@ export function useBuiltInLabels(): BuiltInLabels {
  */
 function useNavigate(): (href: string) => Promise<void> {
   const router = useRouter();
+  const { opener } = usePalette();
   return async (href) => {
     const url = new URL(href, window.location.href);
     const here = window.location;
@@ -254,7 +255,10 @@ function useNavigate(): (href: string) => Promise<void> {
       here.hash = url.hash;
       return;
     }
-    if (!samePage && !(await confirmLeave())) return;
+    // On "Stay" the focus goes back to the palette's trigger (the
+    // palette's own field is gone by then).
+    if (!samePage && !(await confirmLeave({ returnFocusTo: opener.current })))
+      return;
     router.push(href);
   };
 }

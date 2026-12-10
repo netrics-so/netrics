@@ -368,7 +368,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "Daten der Search Console erscheinen mit 2–3 Tagen Verzögerung; die neuesten Tage werden ergänzt, sobald Google sie abschließt, daher sind heute und gestern meist leer. Klickrate und durchschnittliche Position sind Tageswerte: Über mehrere Tage werden sie nicht addiert.",
       searchConsolePrivacy:
         "Die Search Console lässt seltene Suchanfragen weg, um die Privatsphäre der Suchenden zu schützen (anonymisierte Suchanfragen), und eine Aufschlüsselung behält nur ihre obersten Zeilen pro Tag; daher ergeben Aufschlüsselungen in Summe weniger als die Gesamtwerte.",
-      editConnection: "Verbindung bearbeiten",
       nothingSyncs:
         "Es wird nichts synchronisiert, bis die Einrichtung abgeschlossen ist.",
       noRuns:
@@ -431,16 +430,8 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         detail:
           "Der Zugriff wurde im {name}-Konto entfernt, das Passwort wurde geändert, oder die Autorisierung ist abgelaufen (solange die {name}-App einer Instanz im Testmodus ist, beendet {name} Autorisierungen nach 7 Tagen). Verbinde {name} neu, um weiterzumachen; die bisher gesammelten Daten bleiben erhalten.",
       },
-      openPermissions: "Berechtigungen deines {name}-Kontos öffnen",
       askToReconnect:
         "Bitte einen Inhaber, Admin oder Bearbeiter des Workspaces, sie neu zu verbinden.",
-      revocation: {
-        revoked:
-          "Getrennt. netrics hat keinen Zugriff mehr auf dein {name}-Konto.",
-        kept: "Getrennt. Der Zugriff bleibt in deinem {name}-Konto aufgeführt, solange andere netrics-Verbindungen ihn verwenden; ihn dort zu entfernen, würde auch diese Verbindungen stoppen.",
-        failed:
-          "Getrennt, aber {name} hat nicht bestätigt, dass der Zugriff entfernt wurde. Um sicherzugehen, entferne netrics aus den Apps mit Zugriff auf dein {name}-Konto.",
-      },
     },
     searchConsole: {
       chooseProperty: "Wähl eine Property der Search Console.",
@@ -587,7 +578,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       syncNow: "Jetzt synchronisieren",
       paletteSyncNow: "{name} jetzt synchronisieren",
       disconnect: "Trennen",
-      deleteConnection: "Verbindung löschen",
       confirmDisconnect: "„{name}“ trennen?",
       confirmDelete: "„{name}“ löschen?",
       removesData:
@@ -598,7 +588,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "netrics löscht seine Kopie des Schlüssels für {name}. Der Schlüssel selbst bleibt bei {name} gültig, bis du ihn dort widerrufst.",
       deletesKeyCopyId:
         "netrics löscht seine Kopie des Schlüssels {keyId} für {name}. Der Schlüssel selbst bleibt bei {name} gültig, bis du ihn dort widerrufst.",
-      apiKeys: "API-Schlüssel",
     },
     history: {
       reload: "Verlauf neu laden",
@@ -713,6 +702,9 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "Der Connector {connector} ist nicht im installierten Paket enthalten; die Einstellungen können nicht bearbeitet werden.",
       saveChanges: "Änderungen speichern",
       checkFailed: "Die Prüfung der Verbindung ist fehlgeschlagen.",
+      formLabel: "Allgemeine Einstellungen",
+      saveFailed: "Nicht gespeichert",
+      nothingChanged: "Ändere zuerst etwas: Es gibt noch nichts zu speichern.",
     },
     appleAds: {
       title: "2. Apple Ads verbinden",

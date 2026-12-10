@@ -361,7 +361,6 @@ export const workspaceEn = {
         "Search Console data appears with a 2–3 day delay; the newest days are filled in once Google finalises them, so today and yesterday are usually empty. Click-through rate and average position are daily values: over several days they are not added up.",
       searchConsolePrivacy:
         "Search Console leaves out rare queries to protect searchers’ privacy (anonymized queries), and a breakdown keeps only its top rows per day, so breakdowns add up to less than the totals.",
-      editConnection: "Edit connection",
       nothingSyncs: "Nothing syncs until the setup is finished.",
       noRuns: "No sync runs yet — the initial backfill is queued.",
       /** A failed run's error class (#781), ahead of the provider's text. */
@@ -420,15 +419,7 @@ export const workspaceEn = {
         detail:
           "Access was removed in the {name} account, its password changed, or the authorization expired (while an instance’s {name} app is in testing, {name} ends authorizations after 7 days). Reconnect {name} to continue; the data collected so far is kept.",
       },
-      openPermissions: "Open your {name} account permissions",
       askToReconnect: "Ask a workspace owner, admin or editor to reconnect it.",
-      revocation: {
-        revoked:
-          "Disconnected. netrics no longer has access to your {name} account.",
-        kept: "Disconnected. {name} access stays listed in your {name} account while other netrics connections use it; removing it there would stop those connections too.",
-        failed:
-          "Disconnected, but {name} did not confirm that access was removed. To be sure, remove netrics from the apps with access to your {name} account.",
-      },
     },
     searchConsole: {
       chooseProperty: "Choose a Search Console property.",
@@ -685,7 +676,6 @@ export const workspaceEn = {
       /** The same in the command palette, while the connection's page is open. */
       paletteSyncNow: "Sync {name} now",
       disconnect: "Disconnect",
-      deleteConnection: "Delete connection",
       confirmDisconnect: "Disconnect “{name}”?",
       confirmDelete: "Delete “{name}”?",
       removesData:
@@ -696,7 +686,6 @@ export const workspaceEn = {
         "netrics deletes its copy of the {name} key. The key itself stays valid at {name} until you revoke it there.",
       deletesKeyCopyId:
         "netrics deletes its copy of the {name} key {keyId}. The key itself stays valid at {name} until you revoke it there.",
-      apiKeys: "API keys",
     },
     history: {
       reload: "Reload history",
@@ -807,6 +796,10 @@ export const workspaceEn = {
       saveChanges: "Save changes",
       /** Listing what a picked setting can choose in failed its check (#891). */
       checkFailed: "The connection check failed.",
+      /** The General form of a connection's Settings (plan Task 16). */
+      formLabel: "General settings",
+      saveFailed: "Not saved",
+      nothingChanged: "Change something first: there is nothing to save yet.",
     },
     appleAds: {
       title: "2. Connect Apple Ads",

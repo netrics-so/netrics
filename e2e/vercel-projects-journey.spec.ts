@@ -567,7 +567,8 @@ test("a long selection opens in place, and a viewer sees what is selected", asyn
   await expect(
     panel.getByRole("button", { name: t.projects.save }),
   ).toHaveCount(0);
-  await expect(page.locator("#edit-connection")).toHaveCount(0);
+  // General shows the facts read-only (plan Task 16): no form.
+  await expect(page.locator("#edit-connection form")).toHaveCount(0);
 
   // A stored empty selection: why nothing syncs, and whom to ask.
   await saveSelection(connectionId, []);
