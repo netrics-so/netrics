@@ -2,11 +2,20 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
+import { Actions } from "@netrics/ui/components/actions";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { Checkbox } from "@netrics/ui/components/checkbox";
+import { Spinner } from "@netrics/ui/components/spinner";
+import { Truncate } from "@netrics/ui/components/truncate";
+
 import type { ConnectionConfigOptionsResponse } from "@netrics/contracts";
 
 import { apiErrorMessage } from "@/lib/api";
 import { pickedEmptying, type ConfigField } from "@/lib/config-schema";
 import { useLocale, useT } from "@/lib/i18n/client";
+
+import { GroupLegend } from "./group-legend";
 
 /** A resource whose choices can be listed: discovery's ID and a name. */
 export interface PickerResource {
@@ -438,22 +447,22 @@ export function ConfigOptionsPicker({
   // out would choose again, keeps its last choice (#937).
   const keepsOne = pickedEmptying(field) === "keepOne";
   const lastOne = keepsOne && chosen.length <= 1;
-  const label = field.required
-    ? field.label
-    : config("optionalLabel", { label: field.label });
 
   return (
     <fieldset
-      className="stack"
+      className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0"
       aria-describedby={`${id}-help`}
       data-testid={`config-options-${field.key}`}
     >
-      <legend>{label}</legend>
-      <p className="help" id={`${id}-help`}>
+      <GroupLegend
+        label={field.label}
+        {...(field.required ? {} : { optionalLabel: config("optional") })}
+      />
+      <p className={NOTE} id={`${id}-help`}>
         {field.description ? `${field.description} ` : ""}
         {t("limit", { max: maxSelected })}
       </p>
-      <p className="muted" aria-live="polite">
+      <p className={TEXT} aria-live="polite">
         {count === null
           ? value.trim() !== ""
             ? t("keepsCurrent")
@@ -461,72 +470,99 @@ export function ConfigOptionsPicker({
           : t("chosen", { count, max: maxSelected })}
       </p>
       {chosen.length > 0 ? (
-        <div className="stack">
-          <ul className="workspace-list" aria-label={t("chosenList")}>
+        <div className="flex min-w-0 flex-col gap-2">
+          <ul
+            aria-label={t("chosenList")}
+            className="m-0 flex min-w-0 list-none flex-col rounded-card bg-background p-0"
+          >
             {chosen.map((entry) => {
               const name = labels.get(entry.value) ?? entry.value;
               const where =
                 entry.owner === null
                   ? null
                   : (resourceNames.get(entry.owner) ?? null);
+              const note = where
+                ? `(${where})`
+                : entry.owner !== null && resources
+                  ? t("otherResource")
+                  : null;
               return (
-                <li key={entry.value}>
-                  {name}
-                  {where ? (
-                    <span className="muted"> ({where})</span>
-                  ) : entry.owner !== null && resources ? (
-                    <span className="muted"> {t("otherResource")}</span>
-                  ) : null}{" "}
-                  <button
-                    type="button"
-                    disabled={disabled || lastOne}
-                    aria-label={t("remove", { choice: name })}
-                    onClick={() => remove(entry.value)}
-                  >
-                    {t("removeShort")}
-                  </button>
+                <li
+                  key={entry.value}
+                  className="flex min-w-0 items-center gap-3 border-b border-line-soft py-1 ps-3.5 pe-1.5 last:border-b-0"
+                >
+                  <span className="flex w-0 min-w-0 flex-1 flex-col text-sm leading-5 text-ink">
+                    <Truncate>{name}</Truncate>
+                    {/* Read as one line: "Signups (Website)". */}
+                    {note ? " " : null}
+                    {note ? (
+                      <Truncate className="text-xs leading-4 text-ink-muted">
+                        {note}
+                      </Truncate>
+                    ) : null}
+                  </span>
+                  <Actions className="shrink-0">
+                    <Button
+                      variant="ghost"
+                      size="small"
+                      disabled={disabled || lastOne}
+                      {...(lastOne && !disabled
+                        ? { disabledReason: t("keepsOne") }
+                        : {})}
+                      aria-label={t("remove", { choice: name })}
+                      onClick={() => remove(entry.value)}
+                    >
+                      {t("removeShort")}
+                    </Button>
+                  </Actions>
                 </li>
               );
             })}
           </ul>
           {keepsOne ? (
-            <p className="muted">{t("keepsOne")}</p>
+            <p className={NOTE}>{t("keepsOne")}</p>
           ) : (
-            <div className="actions">
-              <button
-                type="button"
+            <Actions>
+              <Button
+                variant="secondary"
+                size="small"
                 disabled={disabled}
                 onClick={() => choose(new Map())}
               >
                 {t("clearAll")}
-              </button>
-            </div>
+              </Button>
+            </Actions>
           )}
         </div>
       ) : null}
       {resources === null ? (
         loadResources ? (
-          <div className="actions">
-            <button
-              type="button"
-              disabled={disabled || resourcesState.status === "loading"}
-              onClick={onLoadResources}
-            >
-              {resourcesState.status === "loading"
-                ? t("loading")
-                : t("loadResources")}
-            </button>
+          <div className="flex min-w-0 flex-col gap-2">
+            <Actions>
+              <Button
+                variant="secondary"
+                loading={resourcesState.status === "loading"}
+                disabled={disabled}
+                onClick={onLoadResources}
+              >
+                {resourcesState.status === "loading"
+                  ? t("loading")
+                  : t("loadResources")}
+              </Button>
+            </Actions>
             {resourcesState.status === "error" ? (
-              <p className="field-error" role="alert">
-                {resourcesState.message}
-              </p>
+              <Banner
+                tone="error"
+                role="alert"
+                title={resourcesState.message}
+              />
             ) : null}
           </div>
         ) : null
       ) : resources.length === 0 ? (
-        <p className="muted">{t("noResources")}</p>
+        <p className={NOTE}>{t("noResources")}</p>
       ) : (
-        <ul className="stack">
+        <ul className="m-0 flex min-w-0 list-none flex-col gap-3 p-0">
           {resources.slice(0, shown).map((resource) => {
             const listing = listings.get(resource.id);
             const isOpen = open.has(resource.id);
@@ -543,10 +579,10 @@ export function ConfigOptionsPicker({
                   )
                 : [];
             return (
-              <li key={resource.id} className="stack">
-                <div className="actions">
-                  <button
-                    type="button"
+              <li key={resource.id} className="flex min-w-0 flex-col gap-2">
+                <Actions>
+                  <Button
+                    variant="secondary"
                     aria-expanded={isOpen}
                     aria-controls={listId}
                     disabled={disabled}
@@ -555,104 +591,92 @@ export function ConfigOptionsPicker({
                     {isOpen
                       ? t("hide", { resource: resource.name })
                       : t("show", { resource: resource.name })}
-                  </button>
-                </div>
+                  </Button>
+                </Actions>
                 {isOpen ? (
-                  <div id={listId} className="stack">
+                  <div id={listId} className="flex min-w-0 flex-col gap-2">
                     {!listing || listing.status === "loading" ? (
-                      <p className="muted" role="status">
-                        {t("loading")}
-                      </p>
+                      <Spinner label={t("loading")} className="py-2" />
                     ) : listing.status === "error" ? (
-                      <div className="stack">
-                        <p className="field-error" role="alert">
-                          {listing.message}
-                        </p>
-                        <div className="actions">
-                          <button
-                            type="button"
+                      <Banner
+                        tone="error"
+                        role="alert"
+                        title={listing.message}
+                        action={
+                          <Button
+                            variant="secondary"
+                            size="small"
                             disabled={disabled}
                             onClick={() => void list(resource.id)}
                           >
                             {t("retry")}
-                          </button>
-                        </div>
-                      </div>
+                          </Button>
+                        }
+                      />
                     ) : (
                       <>
                         {options.length === 0 && unlisted.length === 0 ? (
-                          <p className="muted">
+                          <p className={NOTE}>
                             {t("empty", { resource: resource.name })}
                           </p>
                         ) : (
-                          <ul className="workspace-list">
+                          <ul className="m-0 flex min-w-0 list-none flex-col rounded-card bg-background px-3.5 py-1">
                             {options.map((option) => {
                               const checked =
                                 picked?.has(option.value) ?? false;
                               return (
-                                <li key={option.value}>
-                                  <label>
-                                    <input
-                                      type="checkbox"
-                                      checked={checked}
-                                      disabled={
-                                        disabled ||
-                                        (!checked && full) ||
-                                        (checked && lastOne)
-                                      }
-                                      onChange={() =>
-                                        picked &&
-                                        choose(
-                                          togglePicked(
-                                            picked,
-                                            option.value,
-                                            resource.id,
-                                            maxSelected,
-                                          ),
-                                        )
-                                      }
-                                    />{" "}
-                                    {option.label}
-                                    {option.description ? (
-                                      <>
-                                        {" "}
-                                        <span className="muted">
-                                          ({option.description})
-                                        </span>
-                                      </>
-                                    ) : null}
-                                  </label>
-                                </li>
-                              );
-                            })}
-                            {unlisted.map(([chosen]) => (
-                              <li key={chosen}>
-                                <label>
-                                  <input
-                                    type="checkbox"
-                                    checked
-                                    disabled={disabled || lastOne}
-                                    onChange={() =>
+                                <li key={option.value} className="min-w-0">
+                                  <Checkbox
+                                    checked={checked}
+                                    disabled={
+                                      disabled ||
+                                      (!checked && full) ||
+                                      (checked && lastOne)
+                                    }
+                                    onCheckedChange={() =>
                                       picked &&
                                       choose(
                                         togglePicked(
                                           picked,
-                                          chosen,
+                                          option.value,
                                           resource.id,
                                           maxSelected,
                                         ),
                                       )
                                     }
-                                  />{" "}
-                                  {chosen}{" "}
-                                  <span className="muted">{t("unlisted")}</span>
-                                </label>
+                                    label={option.label}
+                                    {...(option.description
+                                      ? { description: option.description }
+                                      : {})}
+                                  />
+                                </li>
+                              );
+                            })}
+                            {unlisted.map(([chosen]) => (
+                              <li key={chosen} className="min-w-0">
+                                <Checkbox
+                                  checked
+                                  disabled={disabled || lastOne}
+                                  onCheckedChange={() =>
+                                    picked &&
+                                    choose(
+                                      togglePicked(
+                                        picked,
+                                        chosen,
+                                        resource.id,
+                                        maxSelected,
+                                      ),
+                                    )
+                                  }
+                                  label={chosen}
+                                  description={t("unlisted")}
+                                />
                               </li>
                             ))}
                           </ul>
                         )}
                         {listing.truncated ? (
-                          <p className="muted">
+                          <p className={NOTE}>
                             {t("truncated", { count: options.length })}
                           </p>
                         ) : null}
@@ -666,18 +690,22 @@ export function ConfigOptionsPicker({
         </ul>
       )}
       {resources && resources.length > shown ? (
-        <div className="actions">
-          <button
-            type="button"
+        <Actions>
+          <Button
+            variant="secondary"
             onClick={() =>
               setShown((current) => current + PICKER_RESOURCES_SHOWN)
             }
           >
             {t("showMore", { count: resources.length - shown })}
-          </button>
-        </div>
+          </Button>
+        </Actions>
       ) : null}
-      {full ? <p className="muted">{t("full", { max: maxSelected })}</p> : null}
+      {full ? <p className={NOTE}>{t("full", { max: maxSelected })}</p> : null}
     </fieldset>
   );
 }
+
+/** Plain text of the picker, and its quieter notes. */
+const TEXT = "m-0 text-sm leading-5 break-words hyphens-auto text-ink";
+const NOTE = "m-0 text-xs leading-4 break-words hyphens-auto text-ink-muted";

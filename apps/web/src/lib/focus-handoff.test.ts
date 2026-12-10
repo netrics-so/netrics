@@ -14,6 +14,8 @@ import {
 interface Fake {
   isConnected: boolean;
   disabled: boolean;
+  /** Inside an inert part of the page (a picker disabled while saving). */
+  inert: boolean;
   matches: (selector: string) => boolean;
   contains: (other: unknown) => boolean;
 }
@@ -21,12 +23,16 @@ const fake = (inside: unknown[] = []): Fake => {
   const element: Fake = {
     isConnected: true,
     disabled: false,
-    matches: (selector) => selector === ":disabled" && element.disabled,
+    inert: false,
+    matches: (selector) =>
+      (selector === ":disabled" && element.disabled) ||
+      (selector === INERT && element.inert),
     contains: (other) => other === element || inside.includes(other),
   };
   return element;
 };
 const el = (value: Fake) => value as unknown as Element;
+const INERT = "[inert], [inert] *";
 
 function world() {
   const button = fake();
@@ -79,6 +85,14 @@ describe("whether an update took the focus away", () => {
     const { button, body, focus, taken } = world();
     focus(button);
     button.disabled = true;
+    expect(taken(body)).toBe(true);
+    expect(taken(button)).toBe(true);
+  });
+
+  it("yes: the focused element went inert (a control of @netrics/ui, which is no native form control)", () => {
+    const { button, body, focus, taken } = world();
+    focus(button);
+    button.inert = true;
     expect(taken(body)).toBe(true);
     expect(taken(button)).toBe(true);
   });

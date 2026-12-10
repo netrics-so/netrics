@@ -229,6 +229,7 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "Neue Apps, auf die dieses Konto zugreifen kann, werden automatisch einbezogen.",
       choose: "Apps auswählen",
       search: "Apps nach Name oder ID suchen",
+      clearSearch: "Suche leeren",
       selectResults: "Suchergebnisse auswählen ({count})",
       clear: "Auswahl leeren",
       selected:
@@ -272,6 +273,7 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "Neue Projekte, die das Token auflistet (für die Team-ID in den Einstellungen, falls gesetzt), werden automatisch einbezogen. Von Projekten ohne Web Analytics werden nur die Deployments synchronisiert.",
       choose: "Projekte auswählen",
       search: "Projekte nach Name oder ID suchen",
+      clearSearch: "Suche leeren",
       selectResults: "Suchergebnisse auswählen ({count})",
       clear: "Auswahl leeren",
       selected:
@@ -580,7 +582,7 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
     },
     config: {
       none: "Dieser Connector hat keine Einstellungen.",
-      optionalLabel: "{label} (optional)",
+      optional: "optional",
       yes: "Ja",
       no: "Nein",
       listItem: "Eintrag {number}",
@@ -617,7 +619,7 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
     oauthButton: {
       otherAccount: "Anderes {name}-Konto verwenden",
       otherAccountHint:
-        "– die Verbindung liest dann mit diesem Konto; du wählst es bei {name} aus.",
+        "Die Verbindung liest dann mit diesem Konto; du wählst es bei {name} aus.",
       opening: "{name} wird geöffnet…",
       reconnect: "{name} neu verbinden",
       connect: "Mit {name} verbinden",

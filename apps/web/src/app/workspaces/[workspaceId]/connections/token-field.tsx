@@ -1,5 +1,9 @@
 "use client";
 
+import { Disclosure } from "@netrics/ui/components/disclosure";
+import { Field } from "@netrics/ui/components/field";
+import { Input } from "@netrics/ui/components/input";
+
 import type { ConnectorAuthStrategy } from "@netrics/contracts";
 
 import { useT } from "@/lib/i18n/client";
@@ -16,7 +20,10 @@ interface TokenFieldProps {
   guideOpen?: boolean;
 }
 
-/** The access-token input with the connector's setup guide. */
+/**
+ * The access-token input with the connector's setup guide. The token is
+ * a password field: never shown, and a stored one is never filled in.
+ */
 export function TokenField({
   id,
   strategy,
@@ -29,11 +36,14 @@ export function TokenField({
   const t = useT("connections.token");
   const label = strategy?.tokenLabel ?? t("accessToken");
   const setup = strategy?.setup;
+  const description =
+    [replacing ? t("keepCurrent") : null, strategy?.tokenDescription]
+      .filter(Boolean)
+      .join(" ") || undefined;
   return (
-    <div className="field">
+    <div className="flex min-w-0 flex-col gap-3">
       {setup ? (
-        <details className="setup-guide" open={guideOpen}>
-          <summary>{t("howTo")}</summary>
+        <Disclosure label={t("howTo")} open={guideOpen}>
           <ol>
             {setup.steps.map((step) => (
               <li key={step}>{step}</li>
@@ -46,23 +56,24 @@ export function TokenField({
               </a>
             </p>
           ) : null}
-        </details>
+        </Disclosure>
       ) : null}
-      <label htmlFor={id}>
-        {replacing ? t("newLabel", { label: label.toLowerCase() }) : label}
-      </label>
-      <input
-        id={id}
-        type="password"
-        value={value}
-        autoComplete={replacing ? "new-password" : "off"}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-      />
-      <p className="help">
-        {replacing ? `${t("keepCurrent")} ` : ""}
-        {strategy?.tokenDescription ?? ""}
-      </p>
+      <Field
+        label={
+          replacing ? t("newLabel", { label: label.toLowerCase() }) : label
+        }
+        {...(description ? { description } : {})}
+      >
+        <Input
+          id={id}
+          type="password"
+          value={value}
+          autoComplete={replacing ? "new-password" : "off"}
+          spellCheck={false}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      </Field>
     </div>
   );
 }

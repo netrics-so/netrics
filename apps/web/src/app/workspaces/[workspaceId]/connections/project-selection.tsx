@@ -9,8 +9,13 @@ import type {
   SelectedResource,
   StoredConnectionPreviewResponse,
 } from "@netrics/contracts";
+import { Actions } from "@netrics/ui/components/actions";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { Card } from "@netrics/ui/components/card";
+
 import { useLeaveGuard } from "@/lib/leave-guard";
-import { AppPicker } from "./app-picker";
+import { APP_PICKER_ATTRIBUTE, AppPicker } from "./app-picker";
 import {
   apiErrorMessage,
   previewStoredConnection,
@@ -116,21 +121,25 @@ export function SyncedProjects({
   const listId = useId();
   const [limit, setLimit] = useState(initialLimit);
   if (selection === undefined) return null;
-  if (selection === null) return <p>{t("syncedAll")}</p>;
+  if (selection === null) return <p className={TEXT}>{t("syncedAll")}</p>;
   if (selection.length === 0)
     return (
-      <p className="notice warning" role="status">
-        {!canChange
-          ? t("syncedNoneViewer")
-          : t(canDelete ? "syncedNone" : "syncedNoneNoDelete", {
-              action: t("check"),
-            })}
-      </p>
+      <Banner
+        tone="warning"
+        role="status"
+        title={
+          !canChange
+            ? t("syncedNoneViewer")
+            : t(canDelete ? "syncedNone" : "syncedNoneNoDelete", {
+                action: t("check"),
+              })
+        }
+      />
     );
   const { shown, rest, next, expanded } = syncedPage(selection, limit);
   return (
-    <>
-      <p>{t("syncedList", { count: selection.length })}</p>
+    <div className="flex min-w-0 flex-col gap-3">
+      <p className={TEXT}>{t("syncedList", { count: selection.length })}</p>
       {selection.length > SYNCED_SHOWN ? (
         // Before the list, which grows below them: a button that opens 500
         // more rows stays where it is, in view, instead of being pushed
@@ -138,14 +147,15 @@ export function SyncedProjects({
         // The list's buttons can go while one has the keyboard focus (the
         // extra "Show fewer"; both when a shorter saved selection arrives):
         // whoever renders this list keeps the focus (`syncedFocusZone`).
-        <div className="actions" data-synced-actions>
+        <Actions data-synced-actions>
           {/* One button for the whole list, mounted throughout: it shows
               more while there is more and closes the list once all of it
               is shown, so the keyboard focus that opened the list is still
               on the control that closes it. */}
-          <button
+          <Button
             data-synced-toggle
-            type="button"
+            variant="secondary"
+            size="small"
             aria-expanded={expanded}
             aria-controls={listId}
             onClick={() =>
@@ -157,37 +167,46 @@ export function SyncedProjects({
               : next === rest
                 ? t("syncedShowAll", { count: selection.length })
                 : t("syncedShowMore", { count: next })}
-          </button>
+          </Button>
           {/* Part of a very long list is open: closing it needs no walk
               to its end. This button goes with the click; the focus it
               had moves to the one that stays. */}
           {expanded && rest > 0 ? (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="small"
               aria-controls={listId}
               onClick={() => setLimit(SYNCED_SHOWN)}
             >
               {t("syncedShowFewer")}
-            </button>
+            </Button>
           ) : null}
-        </div>
+        </Actions>
       ) : null}
-      <ul id={listId}>
+      <ul
+        id={listId}
+        className="m-0 flex min-w-0 list-disc flex-col gap-1 ps-5 text-sm leading-5 break-words text-ink marker:text-ink-faint"
+      >
         {shown.map((resource) => (
           <li key={resource.id}>{resource.name ?? resource.id}</li>
         ))}
         {rest > 0 ? (
-          <li className="muted">{t("syncedMore", { count: rest })}</li>
+          <li className="list-none text-ink-muted">
+            {t("syncedMore", { count: rest })}
+          </li>
         ) : null}
       </ul>
-      <p className="help">
+      <p className="m-0 text-xs leading-4 break-words hyphens-auto text-ink-muted">
         {canChange
           ? t("syncedHelp", { action: t("check") })
           : t("syncedHelpViewer")}
       </p>
-    </>
+    </div>
   );
 }
+
+/** Plain text of the panel. */
+const TEXT = "m-0 text-sm leading-5 break-words hyphens-auto text-ink";
 
 /** Whether a focused element is one of the list's buttons. */
 function inSyncedActions(element: Element): boolean {
@@ -216,11 +235,17 @@ export function SyncedProjectsReadOnly({
   useFocusKeeper(card, () => syncedToggle(card.current) ?? heading.current);
   if (selection === undefined) return null;
   return (
-    <div className="card stack" id="project-selection" ref={card}>
-      <h2 ref={heading} tabIndex={-1}>
-        {t("heading")}
-      </h2>
-      <SyncedProjects selection={selection} canChange={false} />
+    <div id="project-selection" ref={card} className="min-w-0">
+      <Card as="div">
+        <h2
+          ref={heading}
+          tabIndex={-1}
+          className="m-0 text-[15px] leading-6 font-semibold break-words text-ink outline-none"
+        >
+          {t("heading")}
+        </h2>
+        <SyncedProjects selection={selection} canChange={false} />
+      </Card>
     </div>
   );
 }
@@ -257,10 +282,9 @@ export function ProjectSelectionEditor({
   return (
     <>
       {refusal !== null ? (
-        <div className="error" role="alert">
-          <p>{refusal}</p>
-          <p>{t(canDelete ? "refusedHelp" : "refusedHelpNoDelete")}</p>
-        </div>
+        <Banner tone="error" role="alert" title={refusal}>
+          {t(canDelete ? "refusedHelp" : "refusedHelpNoDelete")}
+        </Banner>
       ) : null}
       <AppPicker
         texts="connections.projects"
@@ -273,9 +297,8 @@ export function ProjectSelectionEditor({
           withoutAnalytics(resource) ? t("withoutAnalytics") : null
         }
       />
-      <div className="actions">
-        <button
-          className="primary"
+      <Actions>
+        <Button
           type="submit"
           disabled={!dirty || !savable}
           // Not disabled while saving (the form ignores a second submit):
@@ -285,11 +308,15 @@ export function ProjectSelectionEditor({
           aria-describedby={savable ? undefined : hintId}
         >
           {pending === "save" ? common("saving") : t("save")}
-        </button>
-        <button type="button" disabled={pending !== null} onClick={onCancel}>
+        </Button>
+        <Button
+          variant="secondary"
+          disabled={pending !== null}
+          onClick={onCancel}
+        >
           {t("cancel")}
-        </button>
-      </div>
+        </Button>
+      </Actions>
     </>
   );
 }
@@ -344,7 +371,7 @@ export function ProjectSelection({
     form,
     (zone) => {
       const picker = form.current?.querySelector<HTMLFieldSetElement>(
-        "fieldset.app-picker",
+        `fieldset[${APP_PICKER_ATTRIBUTE}]`,
       );
       // The picker is closed: a button of the list that went hands on to
       // the list's toggle if there still is one; everything else, and the
@@ -363,12 +390,12 @@ export function ProjectSelection({
       if (zone === "picker") return null;
       // The picker has just opened: onto the chosen mode ("all projects"
       // first, "choose" second).
-      return picker.querySelectorAll<HTMLElement>('input[type="radio"]')[
+      return picker.querySelectorAll<HTMLElement>('[role="radio"]')[
         selection === null ? 0 : 1
       ];
     },
     (element) =>
-      element.closest("fieldset.app-picker")
+      element.closest(`fieldset[${APP_PICKER_ATTRIBUTE}]`)
         ? "picker"
         : inSyncedActions(element)
           ? "list"
@@ -426,16 +453,27 @@ export function ProjectSelection({
   }
 
   return (
-    <form className="stack" id="project-selection" ref={form} onSubmit={save}>
-      <h3>{t("heading")}</h3>
-      <p className="muted">{t("intro")}</p>
+    <form
+      className="flex min-w-0 flex-col gap-4"
+      id="project-selection"
+      ref={form}
+      onSubmit={save}
+    >
+      <div className="flex min-w-0 flex-col gap-1">
+        <h3 className="m-0 text-[15px] leading-6 font-semibold break-words text-ink">
+          {t("heading")}
+        </h3>
+        <p className="m-0 max-w-prose text-[13px] leading-5 break-words hyphens-auto text-ink-muted">
+          {t("intro")}
+        </p>
+      </div>
       {resources === null ? (
         <>
           <SyncedProjects selection={synced} canDelete={canDelete} />
-          <div className="actions">
-            <button
+          <Actions>
+            <Button
               ref={change}
-              type="button"
+              variant="secondary"
               // Not disabled while loading: a disabled button drops the
               // keyboard focus before the picker can take it.
               aria-disabled={pending !== null}
@@ -444,8 +482,8 @@ export function ProjectSelection({
               }}
             >
               {pending === "load" ? t("checking") : t("check")}
-            </button>
-          </div>
+            </Button>
+          </Actions>
         </>
       ) : (
         <ProjectSelectionEditor
@@ -467,16 +505,8 @@ export function ProjectSelection({
           }}
         />
       )}
-      {notice ? (
-        <p className="notice" role="status">
-          {notice}
-        </p>
-      ) : null}
-      {error ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      {notice ? <Banner tone="info" role="status" title={notice} /> : null}
+      {error ? <Banner tone="error" role="alert" title={error} /> : null}
       {leaveDialog}
     </form>
   );

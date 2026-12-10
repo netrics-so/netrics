@@ -69,7 +69,7 @@ export function focusLeft<Zone>(
 
 /**
  * Whether an update took the focus away: the remembered element is gone
- * from the page or disabled, and the focus is on nothing (the page itself,
+ * from the page, disabled or inert, and the focus is on nothing (the page itself,
  * or still nominally on that element, as right after it was disabled).
  * A remembered element that is still there and usable is no loss, whatever
  * has the focus: the user clicked on the page, or the window is elsewhere.
@@ -81,7 +81,13 @@ export function focusWasTaken<Zone>(
 ): boolean {
   const { last } = memory;
   if (!last) return false;
-  const gone = !last.isConnected || last.matches(":disabled");
+  // Disabled: a native control by its attribute (or a disabled fieldset);
+  // a control of @netrics/ui, which is no native form control, by an
+  // inert ancestor (a picker that is disabled while it saves).
+  const gone =
+    !last.isConnected ||
+    last.matches(":disabled") ||
+    last.matches("[inert], [inert] *");
   return gone && (active === null || active === body || active === last);
 }
 
@@ -150,7 +156,7 @@ export function useFocusKeeper<Zone = undefined>(
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["disabled"],
+      attributeFilter: ["disabled", "inert"],
     });
     return () => {
       document.removeEventListener("focusin", onFocusIn);

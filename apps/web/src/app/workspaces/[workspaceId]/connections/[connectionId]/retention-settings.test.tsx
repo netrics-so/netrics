@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 
 import type { ConnectionRetention } from "@netrics/contracts";
@@ -9,7 +10,8 @@ import {
   shortensRetention,
 } from "../retention-fields";
 import { RetentionSettings } from "./retention-settings";
-import { renderI18n } from "@/lib/i18n/test-render";
+import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
+import { allByRole } from "@/test/roles";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
@@ -126,11 +128,25 @@ describe("connection retention settings (#492)", () => {
     );
   });
 
-  it("is read-only for members who cannot edit connections", () => {
+  it("is read-only for members who cannot edit connections", async () => {
     const html = settings("en", retention(), false);
     expect(html).not.toContain("Save retention");
     expect(html).toContain("Only members who can edit connections");
-    expect(html).toMatch(/<select[^>]*disabled=""/);
+    const { unmount } = await mountI18n(
+      <RetentionSettings
+        workspaceId="w"
+        connectionId="c"
+        retention={retention()}
+        canUpdate={false}
+      />,
+    );
+    const modes = allByRole("combobox", "Keep data");
+    expect(modes).toHaveLength(2);
+    for (const mode of modes)
+      expect(
+        mode.hasAttribute("disabled") || mode.hasAttribute("data-disabled"),
+      ).toBe(true);
+    await unmount();
   });
 
   it("is German throughout", () => {

@@ -163,7 +163,8 @@ describe("workspace, connections and devices", () => {
     expect(html).toContain("Disconnect");
     expect(html).toContain("Reconnect Google");
     expect(html).toContain("Use a different Google account");
-    expect(html).toContain("Flag (optional)");
+    // The field's label, with the quiet "optional" marker (Field).
+    expect(html).toMatch(/>Flag <span[^>]*>optional<\/span><\/label>/);
     expect(html).toContain("Private key");
     expect(html).toContain("Code on the TV");
     // Screen settings (#276).
@@ -208,8 +209,10 @@ describe("workspace, connections and devices", () => {
     expect(html).toContain("Trennen");
     expect(html).toContain("Google neu verbinden");
     expect(html).toContain("Anderes Google-Konto verwenden");
-    expect(html).toContain("Flag (optional)");
-    expect(html).toContain(">Ja<");
+    // The field's label, with the quiet "optional" marker (Field).
+    expect(html).toMatch(/>Flag <span[^>]*>optional<\/span><\/label>/);
+    // Yes/No are the options of a Select, which open in a popup: covered
+    // in config-fields.test.tsx.
     expect(html).toContain("Privater Schlüssel");
     expect(html).toContain("Code auf dem TV");
     expect(html).toContain("TV verbinden");

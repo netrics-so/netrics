@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 
 import type {
   ConnectionDetail,
@@ -20,13 +22,37 @@ import {
   syncedPage,
 } from "./project-selection";
 import { apiErrorMessage, ApiError } from "@/lib/api";
-import { renderI18n } from "@/lib/i18n/test-render";
+import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
+import {
+  accessibleDescription,
+  allByRole,
+  byRole,
+  queryByRole,
+} from "@/test/roles";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
 }));
 
 // The synced projects of a connection (#782), in English and German.
+
+let mounted: Array<() => Promise<void>> = [];
+afterEach(async () => {
+  for (const unmount of mounted) await unmount();
+  mounted = [];
+  document.body.innerHTML = "";
+});
+/** Mounts `ui` in a DOM and returns its container, for role queries. */
+async function view(ui: ReactNode, locale: Locale = "en") {
+  const before = new Set(document.body.children);
+  const { unmount } = await mountI18n(ui, locale);
+  mounted.push(unmount);
+  return [...document.body.children].find(
+    (element) => !before.has(element),
+  ) as HTMLElement;
+}
+const items = (within: HTMLElement) =>
+  allByRole("listitem", undefined, within).map((item) => item.textContent);
 
 const connector = {
   id: "vercel",
@@ -161,7 +187,7 @@ describe("project selection (#782)", () => {
 });
 
 describe("the synced projects up front, and at least one required (#854)", () => {
-  it("names the synced projects without loading the list, IDs where no name is known", () => {
+  it("names the synced projects without loading the list, IDs where no name is known", async () => {
     const synced = [
       { id: "prj_a", name: "alpha-site" },
       { id: "prj_b", name: null },
@@ -174,8 +200,18 @@ describe("the synced projects up front, and at least one required (#854)", () =>
       "A selected project is only synced while the token can see it; its Web Analytics only while they are enabled.",
     );
     expect(en).not.toContain("are synced");
-    expect(en).toContain("<li>alpha-site</li>");
-    expect(en).toContain("<li>prj_b</li>");
+    expect(
+      items(
+        await view(
+          <ProjectSelection
+            workspaceId="w"
+            connection={{ id: "c", config: {} } as unknown as ConnectionDetail}
+            connector={connector}
+            synced={synced}
+          />,
+        ),
+      ),
+    ).toEqual(["alpha-site", "prj_b"]);
     // A named project is shown by its name only.
     expect(en).not.toContain("prj_a");
     expect(en).toContain("Change project selection");
@@ -184,7 +220,6 @@ describe("the synced projects up front, and at least one required (#854)", () =>
     expect(de).toContain(
       "Ein ausgewähltes Projekt wird nur synchronisiert, solange das Token es sehen kann; seine Web Analytics nur, solange sie aktiviert sind.",
     );
-    expect(de).toContain("<li>alpha-site</li>");
     expect(render("en", {}, [synced[0]!])).toContain("Selected project (1):");
     expect(render("de", {}, [synced[0]!])).toContain(
       "Ausgewähltes Projekt (1):",
@@ -205,16 +240,22 @@ describe("the synced projects up front, and at least one required (#854)", () =>
     );
   });
 
-  it("says nothing about the selection while it is unknown", () => {
+  it("says nothing about the selection while it is unknown", async () => {
     // An API from before the field: no claim either way.
     const en = render("en", {});
     expect(en).not.toContain("Selected project");
     expect(en).not.toContain("Selection:");
     expect(en).not.toContain("No project is selected");
-    expect(en).not.toContain("<ul>");
+    expect(
+      queryByRole(
+        "list",
+        undefined,
+        await view(<SyncedProjects selection={undefined} />),
+      ),
+    ).toBeNull();
   });
 
-  it("a stored empty selection collects nothing and says how to fix it", () => {
+  it("a stored empty selection collects nothing and says how to fix it", async () => {
     const en = render("en", {}, []);
     expect(en).toContain(
       "No project is selected, so this connection collects nothing new.",
@@ -226,7 +267,10 @@ describe("the synced projects up front, and at least one required (#854)", () =>
     expect(en).toContain(
       "Deleting the connection instead also deletes the data it collected.",
     );
-    expect(en).toContain('role="status"');
+    expect(
+      byRole("status", undefined, await view(<SyncedProjects selection={[]} />))
+        .textContent,
+    ).toContain("No project is selected");
     const de = render("de", {}, []);
     expect(de).toContain(
       "Kein Projekt ist ausgewählt, deshalb importiert diese Verbindung nichts Neues.",
@@ -237,58 +281,62 @@ describe("the synced projects up front, and at least one required (#854)", () =>
     );
   });
 
-  it("cuts a long list short", () => {
+  it("cuts a long list short", async () => {
     const many = Array.from({ length: 23 }, (_, index) => ({
       id: `prj_${index}`,
       name: `site-${index}`,
     }));
-    const en = renderI18n(<SyncedProjects selection={many} />, "en");
-    expect(en).toContain("Selected projects (23):");
-    expect(en.match(/<li>site-/g)).toHaveLength(20);
-    expect(en).toContain("and 3 more");
-    const de = renderI18n(<SyncedProjects selection={many} />, "de");
-    expect(de).toContain("und 3 weitere");
+    const en = await view(<SyncedProjects selection={many} />, "en");
+    expect(en.textContent).toContain("Selected projects (23):");
+    const list = byRole("list", undefined, en);
+    expect(
+      items(list).filter((item) => item?.startsWith("site-")),
+    ).toHaveLength(20);
+    expect(items(list)).toContain("and 3 more");
+    const de = await view(<SyncedProjects selection={many} />, "de");
+    expect(de.textContent).toContain("und 3 weitere");
     // The rest opens in place: a button that names the list it controls.
-    const listId = en.match(/<ul id="([^"]+)">/)![1];
-    expect(en).toMatch(
-      new RegExp(
-        `<button[^>]*type="button" aria-expanded="false" aria-controls="${listId}">Show all 23</button>`,
-      ),
-    );
-    expect(en).not.toContain("Show fewer");
-    expect(de).toContain(">Alle 23 anzeigen</button>");
+    const showAll = byRole("button", "Show all 23", en);
+    expect(showAll.getAttribute("aria-expanded")).toBe("false");
+    expect(showAll.getAttribute("aria-controls")).toBe(list.id);
+    expect(allByRole("button", "Show fewer", en)).toHaveLength(0);
+    byRole("button", "Alle 23 anzeigen", de);
     // A short list has nothing to open.
-    const short = renderI18n(
+    const short = await view(
       <SyncedProjects selection={many.slice(0, SYNCED_SHOWN)} />,
       "en",
     );
-    expect(short).not.toContain("<button");
-    expect(short).not.toContain("more");
+    expect(allByRole("button", undefined, short)).toHaveLength(0);
+    expect(short.textContent).not.toContain("more");
   });
 
-  it("opens the whole stored list, by stored names, and closes it again", () => {
+  it("opens the whole stored list, by stored names, and closes it again", async () => {
     const many = Array.from({ length: 23 }, (_, index) => ({
       id: `prj_${index}`,
       name: index === 22 ? null : `site-${index}`,
     }));
     // What "Show all 23" leaves on the page.
-    const en = renderI18n(
+    const en = await view(
       <SyncedProjects selection={many} initialLimit={23} />,
       "en",
     );
-    expect(en.match(/<li>/g)).toHaveLength(23);
-    expect(en).toContain("<li>site-21</li>");
-    expect(en).toContain("<li>prj_22</li>");
-    expect(en).not.toContain("and 0 more");
-    expect(en).not.toContain("Show all");
-    expect(en).toContain('aria-expanded="true"');
-    expect(en).toContain(">Show fewer</button>");
+    const shown = items(en);
+    expect(shown).toHaveLength(23);
+    expect(shown).toContain("site-21");
+    expect(shown).toContain("prj_22");
+    expect(en.textContent).not.toContain("and 0 more");
+    expect(allByRole("button", /Show all/, en)).toHaveLength(0);
     expect(
-      renderI18n(<SyncedProjects selection={many} initialLimit={23} />, "de"),
-    ).toContain(">Weniger anzeigen</button>");
+      byRole("button", "Show fewer", en).getAttribute("aria-expanded"),
+    ).toBe("true");
+    byRole(
+      "button",
+      "Weniger anzeigen",
+      await view(<SyncedProjects selection={many} initialLimit={23} />, "de"),
+    );
   });
 
-  it("a very long list opens in steps, never all at once", () => {
+  it("a very long list opens in steps, never all at once", async () => {
     const huge = Array.from({ length: 70_000 }, (_, index) => index);
     const closed = syncedPage(huge, SYNCED_SHOWN);
     expect(closed.shown).toHaveLength(SYNCED_SHOWN);
@@ -306,15 +354,19 @@ describe("the synced projects up front, and at least one required (#854)", () =>
     expect(syncedPage(huge, 70_000)).toMatchObject({ rest: 0, next: 0 });
     // The button says how many the step adds, not "all".
     const selection = huge.map((index) => ({ id: `prj_${index}`, name: null }));
-    const en = renderI18n(<SyncedProjects selection={selection} />, "en");
-    expect(en.match(/<li>/g)).toHaveLength(SYNCED_SHOWN);
-    expect(en).toContain(">Show 500 more</button>");
-    expect(
-      renderI18n(<SyncedProjects selection={selection} />, "de"),
-    ).toContain(">500 weitere anzeigen</button>");
+    const en = await view(<SyncedProjects selection={selection} />, "en");
+    expect(items(en).filter((item) => item?.startsWith("prj_"))).toHaveLength(
+      SYNCED_SHOWN,
+    );
+    byRole("button", "Show 500 more", en);
+    byRole(
+      "button",
+      "500 weitere anzeigen",
+      await view(<SyncedProjects selection={selection} />, "de"),
+    );
   });
 
-  it("someone who cannot change the connection sees the selection too", () => {
+  it("someone who cannot change the connection sees the selection too", async () => {
     const viewer = (
       locale: Locale,
       selection: SelectedResource[] | null | undefined,
@@ -325,14 +377,23 @@ describe("the synced projects up front, and at least one required (#854)", () =>
     ]);
     expect(en).toContain("Synced projects");
     expect(en).toContain("Selected projects (2):");
-    expect(en).toContain("<li>alpha-site</li>");
-    expect(en).toContain("<li>prj_b</li>");
+    const card = await view(
+      <SyncedProjectsReadOnly
+        selection={[
+          { id: "prj_a", name: "alpha-site" },
+          { id: "prj_b", name: null },
+        ]}
+      />,
+    );
+    byRole("heading", "Synced projects", card);
+    expect(items(card)).toEqual(["alpha-site", "prj_b"]);
     expect(en).toContain(
       "A selected project is only synced while the token can see it; its Web Analytics only while they are enabled.",
     );
     // No form, and no pointer at a button they do not have.
     expect(en).not.toContain("Change project selection");
-    expect(en).not.toContain("<form");
+    expect(allByRole("button", undefined, card)).toHaveLength(0);
+    expect(card.querySelector("form")).toBeNull();
     expect(viewer("de", [{ id: "prj_a", name: "alpha-site" }])).toContain(
       "Ausgewähltes Projekt (1):",
     );
@@ -341,8 +402,13 @@ describe("the synced projects up front, and at least one required (#854)", () =>
     );
     // A stored empty selection: why nothing syncs, and whom to ask.
     const none = viewer("en", []);
-    expect(none).toContain('role="status"');
-    expect(none).toContain(
+    expect(
+      byRole(
+        "status",
+        undefined,
+        await view(<SyncedProjectsReadOnly selection={[]} />),
+      ).textContent,
+    ).toContain(
       "No project is selected, so this connection collects nothing new. The data already collected is kept. Ask an owner, admin or editor of this workspace to choose at least one project (or all projects).",
     );
     expect(none).not.toContain("Change project selection");
@@ -359,7 +425,7 @@ describe("the synced projects up front, and at least one required (#854)", () =>
     selection: string[] | null,
     options: { dirty?: boolean; refusal?: string | null } = {},
   ) =>
-    renderI18n(
+    view(
       <ProjectSelectionEditor
         resources={[{ id: "prj_a", name: "alpha-site", kind: "project" }]}
         refusal={options.refusal ?? null}
@@ -371,53 +437,49 @@ describe("the synced projects up front, and at least one required (#854)", () =>
       />,
       locale,
     );
-  const saveButton = (html: string, label: string) =>
-    html.match(
-      new RegExp(`<button[^>]*type="submit"[^>]*>${label}</button>`),
-    )?.[0] ?? "";
+  const saveButton = (within: HTMLElement, label: string) =>
+    byRole("button", label, within) as HTMLButtonElement;
 
-  it("an empty selection cannot be saved: Save is disabled, with the hint", () => {
+  it("an empty selection cannot be saved: Save is disabled, with the hint", async () => {
     expect(selectionSavable(null)).toBe(true);
     expect(selectionSavable(["prj_a"])).toBe(true);
     expect(selectionSavable([])).toBe(false);
-    const en = editor("en", []);
-    const button = saveButton(en, "Save project selection");
-    expect(button).toContain('disabled=""');
+    const button = saveButton(await editor("en", []), "Save project selection");
+    expect(button.type).toBe("submit");
+    expect(button.disabled).toBe(true);
     // The button refers to the hint shown with the empty list.
-    const hint = en.match(/<p class="notice" id="([^"]+)">([^<]*)<\/p>/);
-    expect(hint?.[2]).toBe(
+    expect(accessibleDescription(button)).toBe(
       "Select at least one project, or choose all projects: an empty selection cannot be saved.",
     );
-    expect(button).toContain(`aria-describedby="${hint![1]}"`);
-    const de = editor("de", []);
-    expect(saveButton(de, "Projektauswahl speichern")).toContain('disabled=""');
-    expect(de).toContain(
+    const de = await editor("de", []);
+    expect(saveButton(de, "Projektauswahl speichern").disabled).toBe(true);
+    expect(de.textContent).toContain(
       "Wähle mindestens ein Projekt aus oder alle Projekte: Eine leere Auswahl kann nicht gespeichert werden.",
     );
   });
 
-  it("one project, or all projects, can be saved once changed", () => {
+  it("one project, or all projects, can be saved once changed", async () => {
     for (const selection of [["prj_a"], null]) {
       const button = saveButton(
-        editor("en", selection),
+        await editor("en", selection),
         "Save project selection",
       );
-      expect(button).not.toBe("");
-      expect(button).not.toContain(' disabled=""');
-      expect(button).not.toContain("aria-describedby");
+      expect(button.disabled).toBe(false);
+      expect(accessibleDescription(button)).toBe("");
     }
     // Unchanged: nothing to save.
     expect(
       saveButton(
-        editor("en", ["prj_a"], { dirty: false }),
+        await editor("en", ["prj_a"], { dirty: false }),
         "Save project selection",
-      ),
-    ).toContain('disabled=""');
+      ).disabled,
+    ).toBe(true);
   });
 
-  it("a refused check explains the options and keeps the picker", () => {
+  it("a refused check explains the options and keeps the picker", async () => {
     const refusal = "The token no longer has access to a selected project.";
-    const en = editor("en", ["prj_a", "prj_gone"], { refusal });
+    const enView = await editor("en", ["prj_a", "prj_gone"], { refusal });
+    const en = enView.textContent ?? "";
     expect(en).toContain(refusal);
     expect(en).toContain(
       "restore the token’s access to it in Vercel and load the list again, or choose another project; the data already collected is kept either way.",
@@ -427,15 +489,14 @@ describe("the synced projects up front, and at least one required (#854)", () =>
     );
     expect(en).toContain("at least one has to stay selected");
     // Reduced to one project it can still be saved.
-    expect(en).toContain("prj_gone");
-    expect(saveButton(en, "Save project selection")).not.toContain(
-      ' disabled=""',
-    );
+    byRole("checkbox", /prj_gone/, enView);
+    expect(saveButton(enView, "Save project selection").disabled).toBe(false);
     // Reduced to none it cannot.
     expect(
-      saveButton(editor("en", [], { refusal }), "Save project selection"),
-    ).toContain('disabled=""');
-    const de = editor("de", ["prj_a"], { refusal });
+      saveButton(await editor("en", [], { refusal }), "Save project selection")
+        .disabled,
+    ).toBe(true);
+    const de = (await editor("de", ["prj_a"], { refusal })).textContent;
     expect(de).toContain(
       "Stelle den Zugriff des Tokens darauf in Vercel wieder her und lade die Liste neu, oder wähle ein anderes Projekt",
     );
