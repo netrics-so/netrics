@@ -1,4 +1,6 @@
 "use client";
+import { Actions } from "@netrics/ui/components/actions";
+import { Button } from "@netrics/ui/components/button";
 import type { DataPreview } from "@/lib/data-api";
 import { useT } from "@/lib/i18n/client";
 
@@ -43,27 +45,37 @@ export function SamplePager({
         : t("sampleRows", { count });
   const paged = count !== undefined && (offset > 0 || sample.truncated);
   return (
-    <div className="data-sample-pager">
-      <p className="page-meta" role="status">
+    <div
+      data-slot="sample-pager"
+      role="group"
+      aria-label={t("samplePages")}
+      className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2"
+    >
+      <p
+        role="status"
+        className="m-0 min-w-0 text-[13px] leading-5 text-ink-muted tabular-nums"
+      >
         {summary}
       </p>
       {paged ? (
-        <div className="data-form-actions">
-          <button
-            type="button"
+        <Actions>
+          <Button
+            variant="secondary"
+            size="small"
             disabled={disabled || offset === 0}
             onClick={() => onPage(Math.max(0, offset - SAMPLE_PAGE_ROWS))}
           >
             {t("previous")}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="secondary"
+            size="small"
             disabled={disabled || !sample.truncated}
             onClick={() => onPage(offset + SAMPLE_PAGE_ROWS)}
           >
             {t("next")}
-          </button>
-        </div>
+          </Button>
+        </Actions>
       ) : null}
     </div>
   );

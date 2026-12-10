@@ -19,8 +19,10 @@ import {
   CELL,
   HeaderCell,
   LoadingRow,
-  ROW_GRID,
+  rowGrid,
+  SCROLL_CELL,
   type Column,
+  type TableOverflow,
 } from "./data-table-parts";
 import { RowMenu } from "./data-table-menu";
 import { Truncate } from "./truncate";
@@ -54,13 +56,15 @@ import { Truncate } from "./truncate";
  * selectable.
  */
 
-export type { SortDirection };
+export type { SortDirection, TableOverflow };
 export { DataTableName, type DataTableNameProps } from "./data-table-parts";
 export type SortState = { columnId: string; direction: SortDirection };
 
 export type DataTableColumn<Row> = {
   id: string;
   header: string;
+  /** A quieter second line under the header (a column's type). */
+  description?: string;
   cell: (row: Row) => ReactNode;
   /** "always": every width. "normal" (default): from 720 px. "low": from 1020 px. */
   priority?: "always" | "normal" | "low";
@@ -116,6 +120,15 @@ export type DataTableProps<Row> = RowMenuProps<Row> & {
   empty: ReactNode;
   /** A Pagination. */
   footer?: ReactNode;
+  /**
+   * "cut" (default): the table fits its box; nothing scrolls sideways.
+   * "scroll", for a grid of many columns in a box that scrolls (an
+   * editor's preview pane): every column keeps its least width (10 rem
+   * for a cut one), the table keeps its form at every width (no phone
+   * rows, no columns hidden by priority) and grows wider than the box,
+   * which scrolls sideways; the header stays at the top of that box.
+   */
+  overflow?: TableOverflow;
 } & NativeAttributes;
 
 /** The anchor of the row link: stretched over the row, ringed on focus. */
@@ -142,6 +155,7 @@ export function DataTable<Row>({
   loadingRows = 5,
   empty,
   footer,
+  overflow = "cut",
   ...native
 }: DataTableProps<Row>): ReactElement {
   const [own, setOwn] = useState<SortState | null>(defaultSort ?? null);
@@ -173,22 +187,37 @@ export function DataTable<Row>({
   return (
     <div
       data-slot="data-table"
-      className="min-w-0 overflow-hidden rounded-card border border-line bg-surface"
+      data-overflow={overflow}
+      className={cn(
+        "rounded-card border border-line bg-surface",
+        // Scroll: as wide as the columns need, at least the box; clipped
+        // without being a scroll box itself, so the header can stick to
+        // the box that scrolls.
+        overflow === "scroll"
+          ? "w-max min-w-full overflow-clip"
+          : "min-w-0 overflow-hidden",
+      )}
     >
       <table
         {...native}
         role="table"
         aria-busy={loading || undefined}
-        className="w-full border-collapse text-sm text-ink max-phone:block"
+        className={cn(
+          "w-full border-collapse text-sm text-ink",
+          overflow === "cut" && "max-phone:block",
+        )}
       >
         <caption className="sr-only">{label}</caption>
-        <thead role="rowgroup" className="bg-subtle max-phone:block">
+        <thead
+          role="rowgroup"
+          className={cn("bg-subtle", overflow === "cut" && "max-phone:block")}
+        >
           <tr
             role="row"
             className={cn(
               "border-b border-line-soft",
-              ROW_GRID,
-              "max-phone:py-2",
+              rowGrid(overflow),
+              overflow === "cut" && "max-phone:py-2",
             )}
           >
             {columns.map((column) => (
@@ -199,28 +228,37 @@ export function DataTable<Row>({
                   current?.columnId === column.id ? current.direction : null
                 }
                 onSort={() => toggle(column)}
+                overflow={overflow}
               />
             ))}
             {menu ? (
               // The menu column has no heading: each button is named.
               <th
                 aria-hidden="true"
-                className={cn(
-                  CELL,
-                  "w-14 max-phone:col-start-3 max-phone:row-start-1 max-phone:w-11",
-                )}
+                className={
+                  overflow === "scroll"
+                    ? cn(SCROLL_CELL, "sticky top-0 z-[2] w-14 bg-subtle")
+                    : cn(
+                        CELL,
+                        "w-14 max-phone:col-start-3 max-phone:row-start-1 max-phone:w-11",
+                      )
+                }
               />
             ) : null}
           </tr>
         </thead>
-        <tbody role="rowgroup" className="max-phone:block">
+        <tbody
+          role="rowgroup"
+          className={cn(overflow === "cut" && "max-phone:block")}
+        >
           {loading
             ? Array.from({ length: loadingRows }, (_, index) => (
                 <LoadingRow
                   key={index}
                   columns={columns}
                   menu={menu}
-                  detail={!!phoneDetail}
+                  detail={!!phoneDetail && overflow === "cut"}
+                  overflow={overflow}
                 />
               ))
             : ordered.map((row, index) => (
@@ -231,8 +269,9 @@ export function DataTable<Row>({
                   rowLink={rowLink}
                   rowMenu={rowMenu}
                   rowMenuLabel={rowMenuLabel}
-                  phoneDetail={phoneDetail}
+                  phoneDetail={overflow === "cut" ? phoneDetail : undefined}
                   corner={index === ordered.length - 1 && !footer}
+                  overflow={overflow}
                 />
               ))}
         </tbody>
@@ -255,6 +294,7 @@ function DataRow<Row>({
   rowMenuLabel,
   phoneDetail,
   corner,
+  overflow,
 }: {
   row: Row;
   columns: DataTableColumn<Row>[];
@@ -264,6 +304,7 @@ function DataRow<Row>({
   phoneDetail?: (row: Row) => ReactNode;
   /** The last row with no footer under it: its ring follows the frame's corners. */
   corner: boolean;
+  overflow: TableOverflow;
 }) {
   // The row's menu mounts on first use (lib: RowMenu); pointing at the
   // row or moving the focus into it is first use.
@@ -281,8 +322,8 @@ function DataRow<Row>({
         "group/row relative isolate border-b border-line-soft last:border-b-0",
         "transition-colors duration-fast ease-standard hover:bg-subtle",
         rowLink && "cursor-pointer",
-        ROW_GRID,
-        "max-phone:py-3",
+        rowGrid(overflow),
+        overflow === "cut" && "max-phone:py-3",
       )}
     >
       {columns.map((column) => {
@@ -299,7 +340,11 @@ function DataRow<Row>({
           );
           const link = rowLink?.(row, inner);
           return (
-            <td key={column.id} role="cell" className={cellClasses(column)}>
+            <td
+              key={column.id}
+              role="cell"
+              className={cellClasses(column, overflow)}
+            >
               {link
                 ? cloneElement(
                     link as ReactElement<{ className?: string }>,
@@ -321,7 +366,11 @@ function DataRow<Row>({
           const cut = <Truncate text={text}>{content}</Truncate>;
           const copy = rowLink?.(row, cut);
           return (
-            <td key={column.id} role="cell" className={cellClasses(column)}>
+            <td
+              key={column.id}
+              role="cell"
+              className={cellClasses(column, overflow)}
+            >
               {copy ? (
                 <>
                   {cloneElement(
@@ -345,7 +394,11 @@ function DataRow<Row>({
           );
         }
         return (
-          <td key={column.id} role="cell" className={cellClasses(column)}>
+          <td
+            key={column.id}
+            role="cell"
+            className={cellClasses(column, overflow)}
+          >
             {content}
           </td>
         );
@@ -354,11 +407,18 @@ function DataRow<Row>({
         <td
           role="cell"
           data-slot="data-table-menu"
-          className={cn(
-            CELL,
-            "relative z-[1] w-14 cursor-default text-end phone:py-1 phone:pr-3 max-phone:w-11",
-            "max-phone:col-start-3 max-phone:row-start-1 max-phone:pr-0",
-          )}
+          className={
+            overflow === "scroll"
+              ? cn(
+                  SCROLL_CELL,
+                  "relative z-[1] w-14 cursor-default py-1 pr-3 text-end",
+                )
+              : cn(
+                  CELL,
+                  "relative z-[1] w-14 cursor-default text-end phone:py-1 phone:pr-3 max-phone:w-11",
+                  "max-phone:col-start-3 max-phone:row-start-1 max-phone:pr-0",
+                )
+          }
         >
           <div
             className={cn(

@@ -1301,7 +1301,12 @@ export function ModelEditor({
             </button>
           </div>
           {definition.measures.map((measure) => (
-            <div className="data-measure" key={measure.id}>
+            <div
+              className="data-measure"
+              key={measure.id}
+              role="group"
+              aria-label={labels.get(measure.id) ?? measure.name}
+            >
               <div className="data-section-heading">
                 <label className="field">
                   {t("measureName")}

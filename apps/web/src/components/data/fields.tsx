@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState } from "react";
+import { useState } from "react";
 import {
   aggregateAcceptsField,
   type DataField,
@@ -8,6 +8,11 @@ import {
   type ModelMeasure,
   type ModelWindowUnit,
 } from "@netrics/domain";
+import { Checkbox } from "@netrics/ui/components/checkbox";
+import { Field } from "@netrics/ui/components/field";
+import { FieldGroup } from "@netrics/ui/components/field-group";
+import { Input } from "@netrics/ui/components/input";
+import { Select } from "@netrics/ui/components/select";
 import { useT } from "@/lib/i18n/client";
 import {
   OFFSET_PRESETS,
@@ -15,6 +20,17 @@ import {
   windowLengthMax,
   type WindowedMeasure,
 } from "@/lib/model-measures";
+
+/** The Select value of "no column" where a column may stay empty. */
+const NO_COLUMN = "none";
+/** The Select value of a custom offset. */
+const CUSTOM = "custom";
+
+/**
+ * One column of `fields`, labelled. Empty shows "Choose…"; with `empty`
+ * a "None" option clears it again. A stored column that no longer fits
+ * stays as a choice (`unfit`).
+ */
 export function ColumnSelect({
   label,
   fields,
@@ -35,28 +51,25 @@ export function ColumnSelect({
   /** The stored column, kept as a choice although it no longer fits. */
   unfit?: { id: string; label: string };
 }) {
-  const id = useId(),
-    t = useT("data");
+  const t = useT("data");
   return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <select
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
+    <Field label={label}>
+      <Select
+        value={value || null}
+        placeholder={t("choose")}
         disabled={disabled}
-        aria-describedby={describedBy}
         required={!empty}
-      >
-        <option value="">{t("choose")}</option>
-        {fields.map((f) => (
-          <option key={f.id} value={f.id}>
-            {f.name}
-          </option>
-        ))}
-        {unfit ? <option value={unfit.id}>{unfit.label}</option> : null}
-      </select>
-    </div>
+        aria-describedby={describedBy}
+        options={[
+          ...(empty && value
+            ? [{ value: NO_COLUMN, label: t("noColumn") }]
+            : []),
+          ...fields.map((f) => ({ value: f.id, label: f.name })),
+          ...(unfit ? [{ value: unfit.id, label: unfit.label }] : []),
+        ]}
+        onValueChange={(next) => onChange(next === NO_COLUMN ? "" : next)}
+      />
+    </Field>
   );
 }
 /**
@@ -73,6 +86,7 @@ export function unfitAggregateField(
     ? field
     : undefined;
 }
+/** Columns to tick, as a named group of checkboxes. */
 export function ColumnChecks({
   label,
   fields,
@@ -85,25 +99,24 @@ export function ColumnChecks({
   onChange: (value: string[]) => void;
 }) {
   return (
-    <fieldset className="data-checks">
-      <legend>{label}</legend>
-      {fields.map((field) => (
-        <label key={field.id} className="check">
-          <input
-            type="checkbox"
+    <FieldGroup label={label}>
+      <div className="grid min-w-0 gap-x-4 phone:grid-cols-2">
+        {fields.map((field) => (
+          <Checkbox
+            key={field.id}
+            label={field.name}
             checked={value.includes(field.id)}
-            onChange={(e) =>
+            onCheckedChange={(checked) =>
               onChange(
-                e.target.checked
+                checked
                   ? [...value, field.id]
                   : value.filter((id) => id !== field.id),
               )
             }
           />
-          {field.name}
-        </label>
-      ))}
-    </fieldset>
+        ))}
+      </div>
+    </FieldGroup>
   );
 }
 /** Switches the operation; a column the new one cannot read is dropped (#631). */
@@ -122,6 +135,9 @@ export function changeAggregateOperation(
         : value.fieldId,
   };
 }
+
+const GRID = "grid min-w-0 gap-4 compact:grid-cols-2";
+
 export function AggregateFields({
   fields,
   value,
@@ -133,10 +149,7 @@ export function AggregateFields({
   onChange: (next: AggregateDefinition) => void;
   showName?: boolean;
 }) {
-  const t = useT("data"),
-    opId = useId(),
-    nameId = useId(),
-    unfitId = useId();
+  const t = useT("data");
   const unfit = unfitAggregateField(value, fields);
   const operations = [
     "sum",
@@ -149,68 +162,71 @@ export function AggregateFields({
     "any",
     "all",
   ] as const;
+  const opLabel = (op: AggregateDefinition["op"]) =>
+    t(op === "last" ? "lastAggregate" : op);
   return (
-    <div className="data-form-grid">
+    <div className={GRID}>
       {showName ? (
-        <div className="field">
-          <label htmlFor={nameId}>{t("aggregateName")}</label>
-          <input
-            id={nameId}
+        <Field label={t("aggregateName")}>
+          <Input
             required
             maxLength={100}
+            autoComplete="off"
             value={value.name}
             onChange={(e) => onChange({ ...value, name: e.target.value })}
           />
-        </div>
+        </Field>
       ) : null}
-      <div className="field">
-        <label htmlFor={opId}>{t("aggregate")}</label>
-        <select
-          id={opId}
+      <Field label={t("aggregate")}>
+        <Select
           value={value.op}
-          onChange={(e) =>
+          options={operations.map((op) => ({ value: op, label: opLabel(op) }))}
+          onValueChange={(op) =>
             onChange(
               changeAggregateOperation(
                 value,
-                e.target.value as AggregateDefinition["op"],
+                op as AggregateDefinition["op"],
                 fields,
               ),
             )
           }
+        />
+      </Field>
+      {unfit ? (
+        <Field
+          label={t("field")}
+          description={t("unfitColumnHint", {
+            name: unfit.name,
+            aggregate: opLabel(value.op),
+          })}
         >
-          {operations.map((op) => (
-            <option key={op} value={op}>
-              {t(op === "last" ? "lastAggregate" : op)}
-            </option>
-          ))}
-        </select>
-      </div>
-      <ColumnSelect
-        label={t("field")}
-        fields={fields.filter((f) => aggregateAcceptsField(value.op, f.type))}
-        {...(unfit
-          ? {
-              unfit: {
-                id: unfit.id,
+          <Select
+            value={value.fieldId ?? null}
+            placeholder={t("choose")}
+            required={value.op !== "count"}
+            options={[
+              ...fields
+                .filter((f) => aggregateAcceptsField(value.op, f.type))
+                .map((f) => ({ value: f.id, label: f.name })),
+              {
+                value: unfit.id,
                 label: t("unfitColumn", { name: unfit.name }),
               },
-              describedBy: unfitId,
-            }
-          : {})}
-        value={value.fieldId ?? ""}
-        empty={value.op === "count"}
-        onChange={(fieldId) =>
-          onChange({ ...value, fieldId: fieldId || undefined })
-        }
-      />
-      {unfit ? (
-        <p className="help" id={unfitId}>
-          {t("unfitColumnHint", {
-            name: unfit.name,
-            aggregate: t(value.op === "last" ? "lastAggregate" : value.op),
-          })}
-        </p>
-      ) : null}
+            ]}
+            onValueChange={(fieldId) => onChange({ ...value, fieldId })}
+          />
+        </Field>
+      ) : (
+        <ColumnSelect
+          label={t("field")}
+          fields={fields.filter((f) => aggregateAcceptsField(value.op, f.type))}
+          value={value.fieldId ?? ""}
+          empty={value.op === "count"}
+          onChange={(fieldId) =>
+            onChange({ ...value, fieldId: fieldId || undefined })
+          }
+        />
+      )}
       {value.op === "last" ? (
         <ColumnSelect
           label={t("orderBy")}
@@ -235,13 +251,7 @@ export function WindowedMeasureFields({
   timeDimensions: ModelDimension[];
   onChange: (next: WindowedMeasure) => void;
 }) {
-  const t = useT("data"),
-    baseId = useId(),
-    timeId = useId(),
-    presetId = useId(),
-    unitId = useId(),
-    lengthId = useId(),
-    outputId = useId();
+  const t = useT("data");
   const preset =
     measure.kind === "period_offset" ? offsetPreset(measure.offset) : null;
   const [customOffset, setCustomOffset] = useState(false);
@@ -268,59 +278,52 @@ export function WindowedMeasureFields({
         : "",
     };
   return (
-    <div className="data-form-grid">
-      <div className="field">
-        <label htmlFor={baseId}>{t("baseMeasure")}</label>
-        <select
-          id={baseId}
+    <div className={GRID}>
+      <Field
+        label={t("baseMeasure")}
+        description={t(
+          measure.kind === "rolling" ? "rollingHelp" : "offsetHelp",
+        )}
+      >
+        <Select
           required
-          value={measure.baseMeasureId}
-          onChange={(e) =>
-            onChange({ ...measure, baseMeasureId: e.target.value })
+          value={measure.baseMeasureId || null}
+          placeholder={t("choose")}
+          options={baseMeasures.map((m) => ({ value: m.id, label: m.name }))}
+          onValueChange={(baseMeasureId) =>
+            onChange({ ...measure, baseMeasureId })
           }
-          aria-describedby={baseId + "-help"}
-        >
-          <option value="">{t("choose")}</option>
-          {baseMeasures.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
-        </select>
-        <p className="help" id={baseId + "-help"}>
-          {t(measure.kind === "rolling" ? "rollingHelp" : "offsetHelp")}
-        </p>
-      </div>
-      <div className="field">
-        <label htmlFor={timeId}>{t("timeDimension")}</label>
-        <select
-          id={timeId}
+        />
+      </Field>
+      <Field
+        label={t("timeDimension")}
+        description={t(
+          timeDimensions.length ? "timeDimensionHelp" : "noTimeDimension",
+        )}
+      >
+        <Select
           required
-          value={measure.timeDimensionId}
-          onChange={(e) =>
-            onChange({ ...measure, timeDimensionId: e.target.value })
+          value={measure.timeDimensionId || null}
+          placeholder={t("choose")}
+          options={timeDimensions.map((d) => ({ value: d.id, label: d.name }))}
+          onValueChange={(timeDimensionId) =>
+            onChange({ ...measure, timeDimensionId })
           }
-          aria-describedby={timeId + "-help"}
-        >
-          <option value="">{t("choose")}</option>
-          {timeDimensions.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name}
-            </option>
-          ))}
-        </select>
-        <p className="help" id={timeId + "-help"}>
-          {t(timeDimensions.length ? "timeDimensionHelp" : "noTimeDimension")}
-        </p>
-      </div>
+        />
+      </Field>
       {measure.kind === "period_offset" ? (
-        <div className="field">
-          <label htmlFor={presetId}>{t("compareWith")}</label>
-          <select
-            id={presetId}
-            value={custom ? "custom" : (preset ?? "custom")}
-            onChange={(e) => {
-              const next = OFFSET_PRESETS.find((p) => p.key === e.target.value);
+        <Field label={t("compareWith")}>
+          <Select
+            value={custom ? CUSTOM : (preset ?? CUSTOM)}
+            options={[
+              ...OFFSET_PRESETS.map((p) => ({
+                value: p.key,
+                label: t(`offsetPresets.${p.key}`),
+              })),
+              { value: CUSTOM, label: t("offsetPresets.custom") },
+            ]}
+            onValueChange={(key) => {
+              const next = OFFSET_PRESETS.find((p) => p.key === key);
               setCustomOffset(!next);
               if (next)
                 onChange({
@@ -333,32 +336,26 @@ export function WindowedMeasureFields({
               )
                 onChange({ ...measure, offset: { unit: "day", length: 1 } });
             }}
-          >
-            {OFFSET_PRESETS.map((p) => (
-              <option key={p.key} value={p.key}>
-                {t(`offsetPresets.${p.key}`)}
-              </option>
-            ))}
-            <option value="custom">{t("offsetPresets.custom")}</option>
-          </select>
-        </div>
+          />
+        </Field>
       ) : null}
       {measure.kind === "rolling" || custom ? (
         <>
-          <div className="field">
-            <label htmlFor={lengthId}>
-              {t(measure.kind === "rolling" ? "windowLength" : "offsetLength")}
-            </label>
-            <input
-              id={lengthId}
+          <Field
+            label={t(
+              measure.kind === "rolling" ? "windowLength" : "offsetLength",
+            )}
+            {...(lengthInvalid
+              ? { error: t("windowLengthInvalid", lengthLimit) }
+              : { description: t("windowLengthLimit", lengthLimit) })}
+          >
+            <Input
               type="number"
               inputMode="numeric"
               required
               min={1}
               max={lengthMax}
               step={1}
-              aria-invalid={lengthInvalid || undefined}
-              aria-describedby={lengthId + "-limit"}
               value={span.length}
               onChange={(e) =>
                 setSpan(
@@ -367,54 +364,39 @@ export function WindowedMeasureFields({
                 )
               }
             />
-            {lengthInvalid ? (
-              <p className="error" id={lengthId + "-limit"} role="alert">
-                {t("windowLengthInvalid", lengthLimit)}
-              </p>
-            ) : (
-              <p className="help" id={lengthId + "-limit"}>
-                {t("windowLengthLimit", lengthLimit)}
-              </p>
-            )}
-          </div>
-          <div className="field">
-            <label htmlFor={unitId}>{t("windowUnit")}</label>
-            <select
-              id={unitId}
+          </Field>
+          <Field label={t("windowUnit")}>
+            <Select
               value={span.unit}
-              onChange={(e) =>
-                setSpan(e.target.value as ModelWindowUnit, span.length)
+              options={(["day", "week", "month"] as const).map((unit) => ({
+                value: unit,
+                label: t(`windowUnits.${unit}`, { count: span.length }),
+              }))}
+              onValueChange={(unit) =>
+                setSpan(unit as ModelWindowUnit, span.length)
               }
-            >
-              {(["day", "week", "month"] as const).map((unit) => (
-                <option key={unit} value={unit}>
-                  {t(`windowUnits.${unit}`, { count: span.length })}
-                </option>
-              ))}
-            </select>
-          </div>
+            />
+          </Field>
         </>
       ) : null}
       {measure.kind === "period_offset" ? (
-        <div className="field">
-          <label htmlFor={outputId}>{t("offsetOutput")}</label>
-          <select
-            id={outputId}
+        <Field label={t("offsetOutput")}>
+          <Select
             value={measure.output}
-            onChange={(e) =>
+            options={(["value", "change", "percent_change"] as const).map(
+              (output) => ({
+                value: output,
+                label: t(`offsetOutputs.${output}`),
+              }),
+            )}
+            onValueChange={(output) =>
               onChange({
                 ...measure,
-                output: e.target.value as typeof measure.output,
+                output: output as typeof measure.output,
               })
             }
-          >
-            {(["value", "change", "percent_change"] as const).map((output) => (
-              <option key={output} value={output}>
-                {t(`offsetOutputs.${output}`)}
-              </option>
-            ))}
-          </select>
-        </div>
+          />
+        </Field>
       ) : null}
     </div>
   );

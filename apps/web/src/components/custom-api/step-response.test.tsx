@@ -171,9 +171,14 @@ describe("custom API builder: Response", () => {
     expect(html).toContain(
       locale === "en" ? "Preview (3 rows)" : "Vorschau (3 Zeilen)",
     );
-    expect(html).toContain('class="table data-table"');
-    expect(html.match(/<tr>/g)?.length).toBeGreaterThanOrEqual(4);
-    expect(html).toContain(">2026-11-03</td>");
+    // The Data area's preview table (PreviewTable on DataTable).
+    expect(html).toMatch(
+      locale === "en"
+        ? /<caption[^>]*>Preview rows<\/caption>/
+        : /<caption[^>]*>Vorschauzeilen<\/caption>/,
+    );
+    expect(html.match(/<tr role="row"/g)?.length).toBeGreaterThanOrEqual(4);
+    expect(html).toMatch(/<td[^>]*>(<[^>]+>)*2026-11-03</);
   });
 
   it.each(LOCALES)(

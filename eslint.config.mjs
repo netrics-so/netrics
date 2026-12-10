@@ -266,7 +266,25 @@ export const LEGACY_WEB = [
     "health-badge.tsx",
   ].map((path) => `apps/web/src/app/workspaces/\\[workspaceId\\]/${path}`),
   "apps/web/src/components/custom-api/**",
-  "apps/web/src/components/data/**",
+  // Data editors: the building blocks are rebuilt (stage 2, Task 25);
+  // the editors and the files shared with the Studio and the Build pages
+  // (Finding 8) are still legacy.
+  ...[
+    "calculation-builder.tsx",
+    "condition-builder.tsx",
+    "data-workspace.tsx",
+    "definition-history.tsx",
+    "expression-editor.tsx",
+    "format-editor.tsx",
+    "formula-input.tsx",
+    "literal-field.tsx",
+    "model-editor.tsx",
+    "preparation-editor.tsx",
+    "preparation-step-list.tsx",
+    "publish-impact-dialog.tsx",
+    "reference-editor.tsx",
+    "step-form.tsx",
+  ].map((file) => `apps/web/src/components/data/${file}`),
   "apps/web/src/components/goals/**",
   "apps/web/src/components/onboarding/**",
   "apps/web/src/components/sources/**",

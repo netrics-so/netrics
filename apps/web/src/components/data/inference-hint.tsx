@@ -1,5 +1,6 @@
 "use client";
 import type { ColumnInference, DataType, TextReading } from "@netrics/domain";
+import { cn } from "@netrics/ui/lib/cn";
 import { useT } from "@/lib/i18n/client";
 
 /**
@@ -8,12 +9,15 @@ import { useT } from "@/lib/i18n/client";
  * type. Rows count from 1.
  */
 export function InferenceHint({
+  id,
   inference,
   type,
   reading,
   assumed,
   failure,
 }: {
+  /** For the type control's aria-describedby. */
+  id?: string;
   inference: ColumnInference;
   /** The type chosen now. */
   type: DataType;
@@ -98,8 +102,14 @@ export function InferenceHint({
   if (!lines.length) return null;
   return (
     <p
-      className={failure ? "help error" : "help"}
+      id={id}
+      data-slot="inference-hint"
       data-confidence={failure ? "failed" : inference.confidence}
+      data-invalid={failure ? true : undefined}
+      className={cn(
+        "m-0 text-[13px] leading-5 break-words",
+        failure ? "text-bad" : "text-ink-muted",
+      )}
     >
       {lines.join(" ")}
     </p>

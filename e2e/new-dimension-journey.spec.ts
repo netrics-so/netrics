@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { SemanticModelDefinition } from "@netrics/domain";
 import { salesEu } from "./fixtures/journey.ts";
 import { createModel, readModel } from "./support/api.ts";
+import { choose } from "./support/select.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 
@@ -63,10 +64,12 @@ test("a new dimension is named by typing", async ({ page }, testInfo) => {
     groupBy.getByRole("checkbox", { name: "Country", ...exact }),
   ).toBeVisible();
 
-  await page
-    .locator(".data-model-row--dimension")
-    .getByRole("combobox", { name: t.field, ...exact })
-    .selectOption({ label: "Country" });
+  await choose(
+    page
+      .locator(".data-model-row--dimension")
+      .getByRole("combobox", { name: t.field, ...exact }),
+    "Country",
+  );
   await page.getByRole("button", { name: t.save, ...exact }).click();
   await expect(
     page.getByRole("status").filter({ hasText: t.saved }),

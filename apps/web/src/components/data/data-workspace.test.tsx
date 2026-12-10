@@ -3,7 +3,7 @@ import { renderI18n } from "@/lib/i18n/test-render";
 import { projectScope } from "@/lib/project-scope";
 import { DataWorkspace } from "./data-workspace";
 import { loadDataLists } from "@/lib/data-lists";
-import { DataTable } from "./data-table";
+import { PreviewTable } from "./preview-table";
 
 const getDataWorkspace = vi.hoisted(() =>
   vi.fn(async () => ({ sources: [], preparations: [], models: [] })),
@@ -277,7 +277,7 @@ describe("data workspace", () => {
   );
   it("escapes source values and keeps exact decimals readable", () => {
     const html = renderI18n(
-      <DataTable
+      <PreviewTable
         fields={[
           { id: "text", name: "Name", type: "string", nullable: false },
           { id: "amount", name: "Amount", type: "decimal", nullable: false },

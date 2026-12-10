@@ -7,7 +7,7 @@ import {
 import type { DataSource, ModelResult } from "@/lib/data-api";
 import { useLocale } from "@/lib/i18n/client";
 import { formatPercentChange } from "@/lib/format-metric";
-import { DataTable } from "./data-table";
+import { PreviewTable } from "./preview-table";
 
 /** The draft and query a model preview ran with. */
 export interface ModelPreviewQuery {
@@ -78,5 +78,5 @@ export function ModelPreviewTable({
       ]),
     ]),
   );
-  return <DataTable fields={fields} rows={rows} loading={loading} />;
+  return <PreviewTable fields={fields} rows={rows} loading={loading} />;
 }

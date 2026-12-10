@@ -519,3 +519,83 @@ describe("DataTable", () => {
     expect(props.rowMenu).toBeDefined();
   });
 });
+
+describe('DataTable overflow="scroll" (an editor\'s preview grid)', () => {
+  const classes = (element: Element) => element.className.split(/\s+/);
+
+  it("grows with its columns so the box around it scrolls, never cutting the frame to the box", async () => {
+    await mount(<Table overflow="scroll" />);
+    const frame = document.querySelector<HTMLElement>(
+      '[data-slot="data-table"]',
+    )!;
+    expect(frame.getAttribute("data-overflow")).toBe("scroll");
+    expect(classes(frame)).toEqual(
+      expect.arrayContaining(["w-max", "min-w-full", "overflow-clip"]),
+    );
+    // overflow: hidden would make the frame the box the header sticks to.
+    expect(classes(frame)).not.toContain("overflow-hidden");
+  });
+
+  it("holds the header at the top of the box that scrolls", async () => {
+    await mount(<Table overflow="scroll" />);
+    for (const th of document.querySelectorAll('[role="columnheader"]'))
+      expect(classes(th)).toEqual(
+        expect.arrayContaining(["sticky", "top-0", "bg-subtle"]),
+      );
+  });
+
+  it("keeps the table form and every column at every width", async () => {
+    await mount(<Table overflow="scroll" phoneDetail={(row) => row.project} />);
+    expect(table().className).not.toMatch(/max-phone:block/);
+    for (const row of document.querySelectorAll("tr"))
+      expect(row.className).not.toMatch(/max-phone:grid/);
+    for (const cell of document.querySelectorAll("td, th"))
+      expect(cell.className).not.toMatch(
+        /max-(phone|narrow):(hidden|sr-only)|\bphone:/,
+      );
+    // No phone line: every value has its column.
+    expect(
+      document.querySelector('[data-slot="data-table-detail"]'),
+    ).toBeNull();
+  });
+
+  it("gives a cut column 10 rem whatever its text, so a long value cannot widen it", async () => {
+    const long = "x".repeat(200);
+    await mount(
+      <Table overflow="scroll" rows={[{ ...SOURCES[0]!, project: long }]} />,
+    );
+    const cut = bodyRows()[0]!.querySelector<HTMLElement>(
+      '[data-slot="truncate"]',
+    )!;
+    expect(cut.textContent).toBe(long);
+    expect(classes(cut.closest("td")!)).toEqual(
+      expect.arrayContaining(["max-w-0", "min-w-40"]),
+    );
+  });
+
+  it("loading rows follow the same form", async () => {
+    await mount(<Table overflow="scroll" loading loadingRows={2} />);
+    expect(bodyRows()).toHaveLength(2);
+    for (const row of bodyRows())
+      expect(row.className).not.toMatch(/max-phone:grid/);
+  });
+});
+
+describe("DataTable column description", () => {
+  it("shows a quieter line under the header, part of the header's name", async () => {
+    await mount(
+      <Table
+        columns={COLUMNS.map((column) =>
+          column.id === "rows" ? { ...column, description: "Integer" } : column,
+        )}
+      />,
+    );
+    const rows = header("Rows");
+    expect(
+      rows.querySelector('[data-slot="data-table-header-description"]')
+        ?.textContent,
+    ).toBe("Integer");
+    // Sorting still works from its button.
+    expect(rows.querySelector("button")?.textContent).toBe("Rows");
+  });
+});

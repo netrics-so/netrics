@@ -1,0 +1,133 @@
+"use client";
+import Link from "next/link";
+import { useState, type ReactNode } from "react";
+import { Button } from "@netrics/ui/components/button";
+import { Page } from "@netrics/ui/components/page";
+import { PageHeader } from "@netrics/ui/components/page-header";
+import { SplitPane } from "@netrics/ui/components/split-pane";
+import { clampRatio } from "@netrics/ui/lib/split-ratio";
+import { SPLIT_COOKIE } from "@/lib/preference-cookies";
+import { parseSplit, splitCookie, type SplitKey } from "@/lib/preferences";
+
+export type EditorFrameProps = {
+  /** The item's name: the page's one <h1>. */
+  title: string;
+  /** After the title: its state (a StatusChip). */
+  status?: ReactNode;
+  /** One line under the title. */
+  description?: ReactNode;
+  /** The way back to the list (`?model=` dropped). */
+  back: { href: string; label: string };
+  /** Save or Publish: rendered twice by PageHeader, so stateless. */
+  primaryAction: ReactNode;
+  /** PageActions beside it (the overflow menu on phones). */
+  actions?: ReactNode;
+  /** PageActions that always live in the overflow menu. */
+  menuActions?: ReactNode;
+  /** The overflow menu button's name. */
+  moreLabel: string;
+  /** One Banner: a save or publish error. */
+  banner?: ReactNode;
+  /** The form or the steps, at the left. */
+  edit: ReactNode;
+  /** The live preview, at the right. */
+  preview: ReactNode;
+  /** Which editor's split this is, in the cookie. */
+  splitKey: SplitKey;
+  /** The split the server read from the cookie (parseSplit). */
+  initialSplit: number;
+  labels: {
+    /** The divider's name. */
+    divider: string;
+    /** The tab list's name below 1020 px. */
+    panes: string;
+    /** The edit pane's tab and name. */
+    edit: string;
+    /** The preview pane's tab and name. */
+    preview: string;
+  };
+};
+
+/** The cookie's value, as `document.cookie` holds it. */
+function storedSplit(): string | undefined {
+  const prefix = `${SPLIT_COOKIE}=`;
+  return document.cookie
+    .split("; ")
+    .find((part) => part.startsWith(prefix))
+    ?.slice(prefix.length);
+}
+
+/**
+ * The frame of a Data editor (preparation, model, reference table): a
+ * full-width page with its header (name, status, Save or Publish, the way
+ * back) and an optional Banner, then a SplitPane that fills the height
+ * left, the editor at the left and its live preview at the right (stacked
+ * behind Edit and Preview tabs below 1020 px). The divider is remembered
+ * per browser: each change writes this editor's share into the split
+ * cookie, keeping the other editors'; the server reads it back for the
+ * next first paint (`initialSplit`), so the panes never jump after load.
+ */
+export function EditorFrame({
+  title,
+  status,
+  description,
+  back,
+  primaryAction,
+  actions,
+  menuActions,
+  moreLabel,
+  banner,
+  edit,
+  preview,
+  splitKey,
+  initialSplit,
+  labels,
+}: EditorFrameProps) {
+  const [ratio, setRatio] = useState(() => clampRatio(initialSplit));
+  const remember = (next: number) => {
+    const clamped = clampRatio(next);
+    setRatio(clamped);
+    document.cookie = splitCookie({
+      ...parseSplit(storedSplit()),
+      [splitKey]: clamped,
+    });
+  };
+  const more =
+    actions || menuActions ? { actions, menuActions, moreLabel } : {};
+  return (
+    <div
+      data-slot="editor-frame"
+      className="flex h-full min-h-[28rem] min-w-0 flex-col gap-6"
+    >
+      <Page width="full">
+        <PageHeader
+          breadcrumb={
+            <Button asChild variant="ghost" size="small" icon="chevron-left">
+              <Link href={back.href}>{back.label}</Link>
+            </Button>
+          }
+          title={title}
+          status={status}
+          description={description}
+          primaryAction={primaryAction}
+          {...(more as { actions: ReactNode; moreLabel: string })}
+        />
+        {banner}
+      </Page>
+      <div data-slot="editor-frame-body" className="min-h-0 min-w-0 flex-1">
+        <SplitPane
+          label={labels.divider}
+          ratio={ratio}
+          onRatioChange={remember}
+          start={edit}
+          end={preview}
+          stacked={{
+            label: labels.panes,
+            startLabel: labels.edit,
+            endLabel: labels.preview,
+          }}
+        />
+      </div>
+    </div>
+  );
+}

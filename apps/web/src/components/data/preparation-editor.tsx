@@ -24,7 +24,7 @@ import {
   hasUnpublishedChanges,
 } from "@/lib/data-editing";
 import { useT } from "@/lib/i18n/client";
-import { DataTable } from "./data-table";
+import { PreviewTable } from "./preview-table";
 import { StepForm } from "./step-form";
 import { PreviewNotes } from "./preview-notes";
 import { DefinitionHistory } from "./definition-history";
@@ -1341,7 +1341,7 @@ export function PreparationEditor({
                 {formOpen ? <p className="help">{t("finishStep")}</p> : null}
               </div>
             ) : null}
-            <DataTable
+            <PreviewTable
               fields={shownSample?.fields ?? []}
               rows={shownSample?.rows ?? []}
               loading={busy === "preview"}

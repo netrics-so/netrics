@@ -25,7 +25,17 @@ export type Column = {
   align?: "start" | "end";
   sortValue?: unknown;
   truncate?: unknown;
+  description?: string;
 };
+
+/**
+ * How the table meets a box narrower than its columns: "cut" (default)
+ * fits the box, cutting cells and hiding columns by priority, with the
+ * phone row grid below 720 px; "scroll" keeps every column at its least
+ * width and the table form at every width, so the box around it scrolls
+ * sideways, with the header held at the top of that box.
+ */
+export type TableOverflow = "cut" | "scroll";
 
 /**
  * Every cell: Card's inner padding at the frame's edges (20 px), 16 px
@@ -41,6 +51,14 @@ export const CELL =
  */
 export const ROW_GRID =
   "max-phone:grid max-phone:grid-cols-[minmax(0,1fr)_auto_auto] max-phone:items-center max-phone:gap-x-3 max-phone:gap-y-1 max-phone:px-4";
+
+/** Every cell of a table that scrolls: CELL at every width. */
+export const SCROLL_CELL =
+  "min-w-0 h-11 px-4 py-2 align-middle first:pl-5 last:pr-5";
+
+/** The row grid, only where the table is cut to fit. */
+export const rowGrid = (overflow: TableOverflow) =>
+  overflow === "cut" ? ROW_GRID : undefined;
 
 /** Hidden by priority; the primary and status cells stay on phones. */
 function hidden(column: Column): string | false {
@@ -60,8 +78,21 @@ function phonePlace(column: Column): string {
   return "max-phone:col-span-full";
 }
 
-export function cellClasses(column: Column): string {
+export function cellClasses(
+  column: Column,
+  overflow: TableOverflow = "cut",
+): string {
   const cut = column.role === "primary" || !!column.truncate;
+  if (overflow === "scroll")
+    return cn(
+      SCROLL_CELL,
+      // A cut column is 10 rem wide whatever its text; the others as
+      // wide as their text.
+      cut ? "max-w-0 min-w-40" : "whitespace-nowrap",
+      column.align === "end" ? "text-end tabular-nums" : "text-start",
+      column.role !== "primary" && "text-ink-muted",
+      column.role === "status" && "text-ink",
+    );
   return cn(
     CELL,
     hidden(column),
@@ -84,10 +115,12 @@ export function HeaderCell({
   column,
   sorted,
   onSort,
+  overflow = "cut",
 }: {
   column: Column;
   sorted: SortDirection | null;
   onSort: () => void;
+  overflow?: TableOverflow;
 }) {
   const sortable = !!column.sortValue;
   const end = column.align === "end";
@@ -97,12 +130,25 @@ export function HeaderCell({
       scope="col"
       aria-sort={sortable ? (sorted ? ARIA_SORT[sorted] : "none") : undefined}
       className={cn(
-        CELL,
-        hidden(column),
-        phonePlace(column),
-        "text-xs leading-4 font-medium text-ink-muted phone:h-10 phone:py-1.5",
-        // Columns beside the primary one have no header line on phones.
-        !column.role && "max-phone:sr-only",
+        "text-xs leading-4 font-medium text-ink-muted",
+        overflow === "scroll"
+          ? cn(
+              SCROLL_CELL,
+              "h-10 py-1.5",
+              // Held at the top of the box that scrolls, over the rows
+              // (each row is its own stacking context).
+              "sticky top-0 z-[2] bg-subtle",
+              (column.role === "primary" || !!column.truncate) &&
+                "max-w-0 min-w-40",
+            )
+          : cn(
+              CELL,
+              hidden(column),
+              phonePlace(column),
+              "phone:h-10 phone:py-1.5",
+              // Columns beside the primary one have no header line on phones.
+              !column.role && "max-phone:sr-only",
+            ),
         end ? "text-end" : "text-start",
       )}
     >
@@ -134,6 +180,14 @@ export function HeaderCell({
       ) : (
         column.header
       )}
+      {column.description ? (
+        <span
+          data-slot="data-table-header-description"
+          className="block truncate font-normal"
+        >
+          {column.description}
+        </span>
+      ) : null}
     </th>
   );
 }
@@ -157,10 +211,12 @@ export function LoadingRow({
   columns,
   menu,
   detail,
+  overflow = "cut",
 }: {
   columns: Column[];
   menu: boolean;
   detail: boolean;
+  overflow?: TableOverflow;
 }) {
   return (
     <tr
@@ -168,22 +224,30 @@ export function LoadingRow({
       data-slot="data-table-row"
       className={cn(
         "border-b border-line-soft last:border-b-0",
-        ROW_GRID,
-        "max-phone:py-3",
+        rowGrid(overflow),
+        overflow === "cut" && "max-phone:py-3",
       )}
     >
       {columns.map((column) => (
-        <td key={column.id} role="cell" className={cellClasses(column)}>
+        <td
+          key={column.id}
+          role="cell"
+          className={cellClasses(column, overflow)}
+        >
           <CellSkeleton column={column} />
         </td>
       ))}
       {menu ? (
         <td
           role="cell"
-          className={cn(
-            CELL,
-            "w-14 max-phone:col-start-3 max-phone:row-start-1 max-phone:size-11",
-          )}
+          className={
+            overflow === "scroll"
+              ? cn(SCROLL_CELL, "w-14")
+              : cn(
+                  CELL,
+                  "w-14 max-phone:col-start-3 max-phone:row-start-1 max-phone:size-11",
+                )
+          }
         />
       ) : null}
       {detail ? (

@@ -7,6 +7,7 @@ import {
   readModel,
   readPreparation,
 } from "./support/api.ts";
+import { choose } from "./support/select.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 
@@ -144,12 +145,8 @@ test("a customer builds and publishes without code", async ({
   await page
     .getByRole("combobox", { name: t.otherDataset })
     .selectOption({ label: fill(t.datasetInput, { name: apps.name }) });
-  await page
-    .getByRole("combobox", { name: t.leftKey })
-    .selectOption({ label: "App" });
-  await page
-    .getByRole("combobox", { name: t.rightKey })
-    .selectOption({ label: "id" });
+  await choose(page.getByRole("combobox", { name: t.leftKey }), "App");
+  await choose(page.getByRole("combobox", { name: t.rightKey }), "id");
   await page
     .getByRole("combobox", { name: t.cardinality })
     .selectOption({ label: t.manyToOne });
@@ -274,14 +271,14 @@ test("a customer builds and publishes without code", async ({
     await page.getByRole("textbox", { name: t.measureName }).last().fill(name);
   };
   const sumOfRevenue = async () => {
-    await page
-      .getByRole("combobox", { name: t.aggregate, ...exact })
-      .last()
-      .selectOption({ label: t.sum });
-    await page
-      .getByRole("combobox", { name: t.field, ...exact })
-      .last()
-      .selectOption({ label: "Revenue" });
+    await choose(
+      page.getByRole("combobox", { name: t.aggregate, ...exact }).last(),
+      t.sum,
+    );
+    await choose(
+      page.getByRole("combobox", { name: t.field, ...exact }).last(),
+      "Revenue",
+    );
   };
   await addMeasure("Revenue");
   await sumOfRevenue();
@@ -368,10 +365,10 @@ test("a customer builds and publishes without code", async ({
   // 9. A saved draft does not change the dashboard: German revenue becomes
   // the largest German sale instead of their sum.
   // Revenue, German revenue, German share: the second aggregation.
-  await page
-    .getByRole("combobox", { name: t.aggregate, ...exact })
-    .nth(1)
-    .selectOption({ label: t.max });
+  await choose(
+    page.getByRole("combobox", { name: t.aggregate, ...exact }).nth(1),
+    t.max,
+  );
   await saveDraft.click();
   await expect(
     page.getByRole("status").filter({ hasText: t.saved }),
@@ -545,9 +542,10 @@ test("the step form opens beside the steps, not below a wide sample", async ({
   await adding
     .getByRole("combobox", { name: t.operation })
     .selectOption({ label: t.cast });
-  await adding
-    .getByRole("combobox", { name: t.field, ...exact })
-    .selectOption({ label: "Column 1" });
+  await choose(
+    adding.getByRole("combobox", { name: t.field, ...exact }),
+    "Column 1",
+  );
   await adding
     .getByRole("combobox", { name: t.type, ...exact })
     .selectOption({ label: t.types.decimal });

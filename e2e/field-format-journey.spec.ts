@@ -9,6 +9,7 @@ import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
+import { choose } from "./support/select.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 import { ownerUrl } from "./support/store-template.ts";
 
@@ -92,9 +93,13 @@ test("fields and widgets show numbers in their formats", async ({
   await page.getByRole("button", { name: t.editReference }).click();
   const amountColumn = page.locator(".data-reference-table th").nth(1);
   await amountColumn.getByText(t.fieldOptions, { exact: true }).click();
-  await amountColumn
-    .getByRole("combobox", { name: t.fieldFormat.label, exact: true })
-    .selectOption({ label: t.fieldFormat.kinds.currency });
+  await choose(
+    amountColumn.getByRole("combobox", {
+      name: t.fieldFormat.label,
+      exact: true,
+    }),
+    t.fieldFormat.kinds.currency,
+  );
   const kind = amountColumn.getByRole("combobox", {
     name: t.fieldFormat.label,
     exact: true,
@@ -107,8 +112,8 @@ test("fields and widgets show numbers in their formats", async ({
   await code.pressSequentially("eu");
   await expect(code).toHaveValue("EU");
   // Another kind and back: the box starts empty again.
-  await kind.selectOption({ label: t.fieldFormat.kinds.number });
-  await kind.selectOption({ label: t.fieldFormat.kinds.currency });
+  await choose(kind, t.fieldFormat.kinds.number);
+  await choose(kind, t.fieldFormat.kinds.currency);
   await expect(code).toHaveValue("");
   // Another column's box is its own.
   const shareColumn = page.locator(".data-reference-table th").nth(2);
@@ -117,14 +122,14 @@ test("fields and widgets show numbers in their formats", async ({
     name: t.fieldFormat.label,
     exact: true,
   });
-  await shareKind.selectOption({ label: t.fieldFormat.kinds.currency });
+  await choose(shareKind, t.fieldFormat.kinds.currency);
   await expect(
     shareColumn.getByRole("textbox", {
       name: t.fieldFormat.currency,
       exact: true,
     }),
   ).toHaveValue("");
-  await shareKind.selectOption({ label: t.fieldFormat.none });
+  await choose(shareKind, t.fieldFormat.none);
   await code.fill("EUR");
   await expect(code).toHaveValue("EUR");
   // A partial code is no format: Save stops and says why (review of #1019).

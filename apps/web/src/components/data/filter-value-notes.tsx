@@ -1,5 +1,6 @@
 "use client";
 import type { FilterValueNote } from "@netrics/domain";
+import { Banner } from "@netrics/ui/components/banner";
 import { useT } from "@/lib/i18n/client";
 
 /**
@@ -17,8 +18,13 @@ export function FilterValueNotes({
   const t = useT("data");
   if (!notes?.length) return null;
   return (
-    <aside className="notice" aria-label={t("warnings")}>
-      <ul>
+    <Banner
+      tone="warning"
+      role="note"
+      aria-label={t("warnings")}
+      title={t("warnings")}
+    >
+      <ul className="m-0 flex list-disc flex-col gap-0.5 ps-4">
         {notes.map((note) => (
           <li key={`${note.dimensionId}\u0000${note.value}`}>
             {t("filterValueUnknown", {
@@ -31,6 +37,6 @@ export function FilterValueNotes({
           </li>
         ))}
       </ul>
-    </aside>
+    </Banner>
   );
 }

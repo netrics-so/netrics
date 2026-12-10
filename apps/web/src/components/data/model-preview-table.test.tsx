@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vitest";
 import type { SemanticModelDefinition } from "@netrics/domain";
-import { renderI18n } from "@/lib/i18n/test-render";
+import { mountI18n } from "@/lib/i18n/test-render";
+import { allByRole, byRole } from "@/test/roles";
 import type { DataSource, ModelResult } from "@/lib/data-api";
 import { ModelPreviewTable } from "./model-preview-table";
 
@@ -118,8 +120,13 @@ const result: ModelResult = {
     },
   ],
 };
-const render = (locale: "en" | "de") =>
-  renderI18n(
+let mounted: { unmount(): Promise<void> } | null = null;
+afterEach(async () => {
+  await mounted?.unmount();
+  mounted = null;
+});
+const render = async (locale: "en" | "de") => {
+  mounted = await mountI18n(
     <ModelPreviewTable
       query={{
         model,
@@ -131,13 +138,13 @@ const render = (locale: "en" | "de") =>
     />,
     locale,
   );
+  return document.body.innerHTML;
+};
 /** The text of each body cell, row by row. */
-const cells = (html: string) =>
-  [...html.matchAll(/<tr>(.*?)<\/tr>/g)]
-    .slice(1)
-    .map((row) =>
-      [...row[1]!.matchAll(/<td[^>]*>([^<]*)<\/td>/g)].map((m) => m[1]),
-    );
+const cells = () =>
+  allByRole("row", undefined, byRole("table"))
+    .filter((row) => row.closest("tbody"))
+    .map((row) => allByRole("cell", undefined, row).map((c) => c.textContent));
 
 describe("model preview table", () => {
   it.each([
@@ -145,9 +152,9 @@ describe("model preview table", () => {
     ["de", ["2026-11-02", "130.50 EUR", "+8,3%", "−1,3%", "10.05 EUR"]],
   ] as const)(
     "shows percent-change measures as signed percentages (%s)",
-    (locale, first) => {
-      const html = render(locale);
-      const [row, empty] = cells(html);
+    async (locale, first) => {
+      const html = await render(locale);
+      const [row, empty] = cells();
       expect(row).toEqual(first);
       // Missing values stay missing, never "—" or 0%.
       expect(empty!.slice(1).every((text) => text !== "—")).toBe(true);
