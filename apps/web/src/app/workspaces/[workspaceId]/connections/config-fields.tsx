@@ -4,7 +4,7 @@ import { Actions } from "@netrics/ui/components/actions";
 import { Button } from "@netrics/ui/components/button";
 import { Card } from "@netrics/ui/components/card";
 import { Field } from "@netrics/ui/components/field";
-import { useFieldMessages } from "@netrics/ui/components/field-message";
+import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Input } from "@netrics/ui/components/input";
 import { Select } from "@netrics/ui/components/select";
 import { Textarea } from "@netrics/ui/components/textarea";
@@ -16,8 +16,6 @@ import {
   type ConfigField,
 } from "@/lib/config-schema";
 import { useT } from "@/lib/i18n/client";
-
-import { GroupLegend } from "./group-legend";
 
 interface ConfigFieldsProps {
   fields: ConfigField[];
@@ -183,30 +181,23 @@ function ConfigList({
     [field.description, max !== undefined ? t("listLimit", { max }) : null]
       .filter(Boolean)
       .join(" ") || undefined;
-  const { describedBy, invalid, messages } = useFieldMessages({
-    ...(description ? { description } : {}),
-    ...(error ? { error } : {}),
-  });
   const update = (next: Record<string, string>[]) =>
     onChange(writeConfigItems(next));
   return (
-    <fieldset
-      className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0"
-      aria-describedby={describedBy}
-      aria-invalid={invalid || undefined}
+    <FieldGroup
+      label={field.label}
+      {...(field.required ? {} : { optionalLabel: t("optional") })}
+      {...(description ? { description } : {})}
+      {...(error ? { error } : {})}
+      disabled={disabled}
     >
-      <GroupLegend
-        label={field.label}
-        {...(field.required ? {} : { optionalLabel: t("optional") })}
-      />
-      {messages}
       {items.map((item, index) => (
         <Card as="div" key={index}>
-          <fieldset
-            className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0"
+          <FieldGroup
+            label={t("listItem", { number: index + 1 })}
+            disabled={disabled}
             data-testid={`${id}-entry`}
           >
-            <GroupLegend label={t("listItem", { number: index + 1 })} />
             {itemFields.map((itemField) => (
               <ScalarField
                 key={itemField.key}
@@ -237,7 +228,7 @@ function ConfigList({
                 </Button>
               </Actions>
             ) : null}
-          </fieldset>
+          </FieldGroup>
         </Card>
       ))}
       {max === undefined || items.length < max ? (
@@ -252,6 +243,6 @@ function ConfigList({
           </Button>
         </Actions>
       ) : null}
-    </fieldset>
+    </FieldGroup>
   );
 }

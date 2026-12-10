@@ -6,6 +6,7 @@ import { Actions } from "@netrics/ui/components/actions";
 import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
 import { Checkbox } from "@netrics/ui/components/checkbox";
+import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Spinner } from "@netrics/ui/components/spinner";
 import { Truncate } from "@netrics/ui/components/truncate";
 
@@ -14,8 +15,6 @@ import type { ConnectionConfigOptionsResponse } from "@netrics/contracts";
 import { apiErrorMessage } from "@/lib/api";
 import { pickedEmptying, type ConfigField } from "@/lib/config-schema";
 import { useLocale, useT } from "@/lib/i18n/client";
-
-import { GroupLegend } from "./group-legend";
 
 /** A resource whose choices can be listed: discovery's ID and a name. */
 export interface PickerResource {
@@ -449,19 +448,15 @@ export function ConfigOptionsPicker({
   const lastOne = keepsOne && chosen.length <= 1;
 
   return (
-    <fieldset
-      className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0"
-      aria-describedby={`${id}-help`}
+    <FieldGroup
+      label={field.label}
+      {...(field.required ? {} : { optionalLabel: config("optional") })}
+      description={`${field.description ? `${field.description} ` : ""}${t(
+        "limit",
+        { max: maxSelected },
+      )}`}
       data-testid={`config-options-${field.key}`}
     >
-      <GroupLegend
-        label={field.label}
-        {...(field.required ? {} : { optionalLabel: config("optional") })}
-      />
-      <p className={NOTE} id={`${id}-help`}>
-        {field.description ? `${field.description} ` : ""}
-        {t("limit", { max: maxSelected })}
-      </p>
       <p className={TEXT} aria-live="polite">
         {count === null
           ? value.trim() !== ""
@@ -603,14 +598,16 @@ export function ConfigOptionsPicker({
                         role="alert"
                         title={listing.message}
                         action={
-                          <Button
-                            variant="secondary"
-                            size="small"
-                            disabled={disabled}
-                            onClick={() => void list(resource.id)}
-                          >
-                            {t("retry")}
-                          </Button>
+                          <Actions>
+                            <Button
+                              variant="secondary"
+                              size="small"
+                              disabled={disabled}
+                              onClick={() => void list(resource.id)}
+                            >
+                              {t("retry")}
+                            </Button>
+                          </Actions>
                         }
                       />
                     ) : (
@@ -702,7 +699,7 @@ export function ConfigOptionsPicker({
         </Actions>
       ) : null}
       {full ? <p className={NOTE}>{t("full", { max: maxSelected })}</p> : null}
-    </fieldset>
+    </FieldGroup>
   );
 }
 

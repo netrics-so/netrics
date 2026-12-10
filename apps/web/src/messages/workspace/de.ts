@@ -230,6 +230,7 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       choose: "Apps auswählen",
       search: "Apps nach Name oder ID suchen",
       clearSearch: "Suche leeren",
+      listLabel: "Gefundene Apps",
       selectResults: "Suchergebnisse auswählen ({count})",
       clear: "Auswahl leeren",
       selected:
@@ -274,6 +275,7 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       choose: "Projekte auswählen",
       search: "Projekte nach Name oder ID suchen",
       clearSearch: "Suche leeren",
+      listLabel: "Gefundene Projekte",
       selectResults: "Suchergebnisse auswählen ({count})",
       clear: "Auswahl leeren",
       selected:

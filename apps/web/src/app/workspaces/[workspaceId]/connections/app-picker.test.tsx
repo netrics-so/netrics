@@ -54,11 +54,18 @@ async function search(text: string) {
 }
 
 const rows = () => {
-  const list = queryByRole("list", "Projects to sync");
+  const list = queryByRole("list", "Projects found");
   return list ? allByRole("checkbox", undefined, list) : [];
 };
 
 describe("AppPicker", () => {
+  it("names the list apart from the choice of mode", async () => {
+    ({ unmount } = await mountI18n(<Picker resources={many} />));
+    byRole("radiogroup", "Projects to sync");
+    byRole("list", "Projects found");
+    expect(allByRole("list", "Projects to sync")).toHaveLength(0);
+  });
+
   it("a picker with 500 options renders and filters", async () => {
     ({ unmount } = await mountI18n(<Picker resources={many} />));
     // One page of 50 at a time, with the page in words.

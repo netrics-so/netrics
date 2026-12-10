@@ -219,6 +219,7 @@ export const workspaceEn = {
       choose: "Choose apps",
       search: "Search apps by name or ID",
       clearSearch: "Clear search",
+      listLabel: "Apps found",
       selectResults: "Select results ({count})",
       clear: "Clear selection",
       selected: "{count, plural, one {# app selected} other {# apps selected}}",
@@ -262,6 +263,7 @@ export const workspaceEn = {
       choose: "Choose projects",
       search: "Search projects by name or ID",
       clearSearch: "Clear search",
+      listLabel: "Projects found",
       selectResults: "Select results ({count})",
       clear: "Clear selection",
       selected:

@@ -370,7 +370,11 @@ export const galleryDe: Catalog<typeof galleryEn> = {
         "Kopiere den Schlüssel und füge ihn unten ein. Stripe zeigt ihn nur einmal.",
       guideLink: "Seite mit den API-Schlüsseln öffnen",
       checkConnection: "Verbindung prüfen",
-      save: "Speichern",
+      groupLabel: "Zu sammelnde Berichte",
+      groupDescription: "Jeder Bericht ist eine Datentabelle.",
+      groupError: "Wähle mindestens einen Bericht.",
+      groupSales: "Verkäufe",
+      groupSubscriptions: "Abonnements",
       cancel: "Abbrechen",
     },
     layers: {

@@ -176,7 +176,7 @@ export function AppPicker({
             <ul
               ref={list}
               id={`${id}list`}
-              aria-label={t("title")}
+              aria-label={t("listLabel")}
               className="m-0 flex max-h-80 min-w-0 list-none flex-col overflow-y-auto overscroll-contain rounded-card bg-background px-3.5 py-1"
             >
               {visible.map((resource) => {

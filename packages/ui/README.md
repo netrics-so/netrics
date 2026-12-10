@@ -176,8 +176,16 @@ container and how baselines are made.
 
 - `Field` labels one control (Input, Textarea, Select) and ties its
   `description` or `error` to it (`aria-describedby`, `aria-invalid`).
-  A group of fields keeps its own `<fieldset>` and can reuse the same
-  lines through `useFieldMessages` (`components/field-message`).
+  Field's focus and error rings are the tokens `--field-ring-focus`,
+  `--field-ring-invalid` and `--field-ring-invalid-focus`.
+- `FieldGroup` names a group of controls that one Field cannot hold (a
+  list of entries, checkboxes, a file picker's buttons): a `<fieldset>`
+  whose legend has Field's label look (`label`, `optionalLabel`), with
+  Field's `description` or `error` line under it describing the group
+  (`aria-invalid` while there is an error). `disabled` disables the
+  native controls inside and dims the label. `children` may be a
+  function that receives the description ids, for a control described
+  by them itself. Native attributes reach the fieldset.
 - An Input the browser autofills keeps the field's surface and ink in
   both themes (`autofill:field-autofill`), instead of the browser's own
   autofill colour.
@@ -185,7 +193,8 @@ container and how baselines are made.
   steps: a native `<details>` whose summary (`label`, at least 44 px) is
   the control and receives the native attributes. `open` opens it on
   the first render and whenever it turns true; the user still toggles
-  it. Lists and links inside are styled for it.
+  it. Lists and links inside are styled for it. Its chevron follows its
+  own open state only (a named group), also inside another Disclosure.
 - `Actions` is the row of buttons under a form or part of one: it wraps,
   `align="end"` puts the buttons at the end, and below 720 px its
   buttons are 44 px high.

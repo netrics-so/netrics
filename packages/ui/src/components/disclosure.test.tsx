@@ -61,6 +61,30 @@ describe("Disclosure", () => {
     expect(details().open).toBe(true);
   });
 
+  it("turns its chevron for its own open state, also nested in an open one", async () => {
+    await mount(
+      <Disclosure label="Outer" open>
+        <Disclosure label="Inner">
+          <p>One.</p>
+        </Disclosure>
+      </Disclosure>,
+    );
+    const [outer, inner] = [
+      ...document.querySelectorAll<HTMLDetailsElement>(
+        '[data-slot="disclosure"]',
+      ),
+    ];
+    expect(outer!.open).toBe(true);
+    expect(inner!.open).toBe(false);
+    // A named group: the inner chevron reads the inner details only.
+    expect(inner!.className).toContain("group/disclosure");
+    const chevron = inner!.querySelector("summary svg")!;
+    expect(chevron.getAttribute("class")).toContain(
+      "group-open/disclosure:rotate-90",
+    );
+    expect(chevron.getAttribute("class")).not.toMatch(/(^| )group-open:/);
+  });
+
   it("passes native attributes to its summary", async () => {
     await mount(
       <Disclosure

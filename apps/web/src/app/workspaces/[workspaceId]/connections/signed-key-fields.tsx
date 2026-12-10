@@ -9,11 +9,10 @@ import {
 } from "react";
 
 import { Actions } from "@netrics/ui/components/actions";
-import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
 import { Disclosure } from "@netrics/ui/components/disclosure";
 import { Field } from "@netrics/ui/components/field";
-import { useFieldMessages } from "@netrics/ui/components/field-message";
+import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Input } from "@netrics/ui/components/input";
 import { Textarea } from "@netrics/ui/components/textarea";
 
@@ -290,7 +289,6 @@ function KeyFileField({
   const locale = useLocale();
   const t = useT("connections.signedKey");
   const id = useId();
-  const labelId = `${id}label`;
   const fileInput = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<"file" | "paste">("file");
   const [fileName, setFileName] = useState<string | null>(null);
@@ -370,11 +368,10 @@ function KeyFileField({
       </div>
     );
   return (
-    <KeyFilePicker
-      labelId={labelId}
+    <FieldGroup
       label={field.label}
       description={field.description}
-      error={problem}
+      {...(problem ? { error: problem } : {})}
     >
       {(describedBy) => (
         <>
@@ -424,47 +421,7 @@ function KeyFileField({
           ) : null}
         </>
       )}
-    </KeyFilePicker>
-  );
-}
-
-/**
- * The private key's file picker as a named group: the field's label, the
- * buttons, and the description or error line under them, which describe
- * the button that opens the picker.
- */
-function KeyFilePicker({
-  labelId,
-  label,
-  description,
-  error,
-  children,
-}: {
-  labelId: string;
-  label: string;
-  description: string;
-  error: string | null;
-  children: (describedBy: string | undefined) => ReactNode;
-}) {
-  const { describedBy, messages } = useFieldMessages({
-    description,
-    ...(error ? { error } : {}),
-  });
-  return (
-    <div
-      role="group"
-      aria-labelledby={labelId}
-      className="flex min-w-0 flex-col gap-1.5"
-    >
-      <span
-        id={labelId}
-        className="text-[13px] leading-5 font-[560] break-words hyphens-auto text-ink"
-      >
-        {label}
-      </span>
-      {children(describedBy)}
-      {messages}
-    </div>
+    </FieldGroup>
   );
 }
 
@@ -604,27 +561,17 @@ function GeneratedKeyPairField({
       </div>
     );
   return (
-    <div
-      role="group"
-      aria-labelledby={`${id}label`}
-      className="flex min-w-0 flex-col gap-3"
+    <FieldGroup
+      label={t("publicKey")}
+      description={t("intro", { name: providerName })}
+      {...(problem ? { error: problem } : {})}
     >
-      <span
-        id={`${id}label`}
-        className="text-[13px] leading-5 font-[560] break-words hyphens-auto text-ink"
-      >
-        {t("publicKey")}
-      </span>
-      <p className="m-0 text-[13px] leading-5 break-words hyphens-auto text-ink-muted">
-        {t("intro", { name: providerName })}
-      </p>
       <Actions>
         <Button loading={pending} disabled={disabled} onClick={onGenerate}>
           {pending ? t("generating") : t("generate")}
         </Button>
         {haveKey}
       </Actions>
-      {problem ? <Banner tone="error" role="alert" title={problem} /> : null}
-    </div>
+    </FieldGroup>
   );
 }

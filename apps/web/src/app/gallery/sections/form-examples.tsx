@@ -5,6 +5,7 @@ import { Button } from "@netrics/ui/components/button";
 import { Checkbox } from "@netrics/ui/components/checkbox";
 import { Disclosure } from "@netrics/ui/components/disclosure";
 import { Field } from "@netrics/ui/components/field";
+import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Input } from "@netrics/ui/components/input";
 import { RadioGroup } from "@netrics/ui/components/radio-group";
 import { SegmentedControl } from "@netrics/ui/components/segmented-control";
@@ -200,7 +201,8 @@ export function FieldStates() {
 
 /**
  * The parts of a connection form: setup steps behind a Disclosure, closed
- * and open (with a link), and a row of Actions under the fields.
+ * and open (with a link), a row of Actions under the fields, and a
+ * labelled FieldGroup of checkboxes, with a description and with an error.
  */
 export function FormParts() {
   const t = useText();
@@ -230,6 +232,22 @@ export function FormParts() {
       <Disclosure label={t("guide")} open>
         {steps}
       </Disclosure>
+      <FieldGroup
+        label={t("groupLabel")}
+        optionalLabel={t("optional")}
+        description={t("groupDescription")}
+      >
+        <div className="flex min-w-0 flex-col">
+          <Checkbox defaultChecked label={t("groupSales")} />
+          <Checkbox label={t("groupSubscriptions")} />
+        </div>
+      </FieldGroup>
+      <FieldGroup label={t("groupLabel")} error={t("groupError")}>
+        <div className="flex min-w-0 flex-col">
+          <Checkbox label={t("groupSales")} />
+          <Checkbox label={t("groupSubscriptions")} />
+        </div>
+      </FieldGroup>
     </div>
   );
 }

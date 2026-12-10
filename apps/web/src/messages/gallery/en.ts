@@ -361,7 +361,11 @@ export const galleryEn = {
       guideStep3: "Copy the key and paste it below. Stripe shows it only once.",
       guideLink: "Open the API keys page",
       checkConnection: "Check connection",
-      save: "Save",
+      groupLabel: "Reports to collect",
+      groupDescription: "Each report is one data table.",
+      groupError: "Choose at least one report.",
+      groupSales: "Sales",
+      groupSubscriptions: "Subscriptions",
       cancel: "Cancel",
     },
     layers: {

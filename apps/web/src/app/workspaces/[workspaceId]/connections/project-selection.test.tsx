@@ -216,6 +216,19 @@ describe("the synced projects up front, and at least one required (#854)", () =>
     expect(en).not.toContain("prj_a");
     expect(en).toContain("Change project selection");
     const de = render("de", {}, synced);
+    expect(
+      items(
+        await view(
+          <ProjectSelection
+            workspaceId="w"
+            connection={{ id: "c", config: {} } as unknown as ConnectionDetail}
+            connector={connector}
+            synced={synced}
+          />,
+          "de",
+        ),
+      ),
+    ).toEqual(["alpha-site", "prj_b"]);
     expect(de).toContain("Ausgewählte Projekte (2):");
     expect(de).toContain(
       "Ein ausgewähltes Projekt wird nur synchronisiert, solange das Token es sehen kann; seine Web Analytics nur, solange sie aktiviert sind.",
@@ -250,7 +263,14 @@ describe("the synced projects up front, and at least one required (#854)", () =>
       queryByRole(
         "list",
         undefined,
-        await view(<SyncedProjects selection={undefined} />),
+        await view(
+          <ProjectSelection
+            workspaceId="w"
+            connection={{ id: "c", config: {} } as unknown as ConnectionDetail}
+            connector={connector}
+            synced={undefined}
+          />,
+        ),
       ),
     ).toBeNull();
   });

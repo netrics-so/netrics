@@ -25,7 +25,8 @@ export type DisclosureProps = {
  * native <details> whose <summary> is the control (keyboard, find in
  * page and assistive technology come with the element), at least 44 px
  * tall, with a chevron that turns when it opens. The content is quieter
- * 13 px text; links inside it are underlined in ink. Native attributes
+ * 13 px text; links inside it are underlined in ink. The chevron follows
+ * its own Disclosure only (a named group), also inside another open one. Native attributes
  * reach the summary, the interactive element.
  *
  * A server component: no client JavaScript of its own.
@@ -41,7 +42,10 @@ export function Disclosure({
     <details
       data-slot="disclosure"
       open={open}
-      className={cn("group min-w-0 rounded-card bg-background", className)}
+      className={cn(
+        "group/disclosure min-w-0 rounded-card bg-background",
+        className,
+      )}
     >
       <summary
         {...native}
@@ -54,7 +58,7 @@ export function Disclosure({
         <Icon
           name="chevron-right"
           size={16}
-          className="shrink-0 text-ink-muted transition-transform duration-fast ease-standard group-open:rotate-90"
+          className="shrink-0 text-ink-muted transition-transform duration-fast ease-standard group-open/disclosure:rotate-90"
         />
         <span className="min-w-0 flex-1 break-words hyphens-auto">{label}</span>
       </summary>
