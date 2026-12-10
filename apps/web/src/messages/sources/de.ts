@@ -74,6 +74,69 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
       buildName: "Eigene API bauen",
       connectExistingName: "Vorhandene eigene API verbinden",
     },
+    syncHealth: {
+      description:
+        "Jede Synchronisierung der Quellen dieses Workspace, die neueste zuerst.",
+      tilesLabel: "Nach Ergebnis filtern",
+      tiles: {
+        runs: "Läufe",
+        sourcesFailing: "Quellen mit Fehlern",
+        sourcesFailingDescription:
+          "Mit einem fehlgeschlagenen Lauf in diesem Zeitraum",
+      },
+      toolbarLabel: "Läufe filtern",
+      rangeFilter: "Zeitraum",
+      ranges: {
+        "24h": "Letzte 24 Stunden",
+        "7d": "Letzte 7 Tage",
+        "30d": "Letzte 30 Tage",
+      },
+      sourceFilter: "Quelle",
+      allSources: "Alle Quellen",
+      loading: "Läufe werden geladen",
+      count: "{count, plural, one {# Lauf} other {# Läufe}}",
+      tableLabel: "Synchronisierungsläufe",
+      columns: {
+        source: "Quelle",
+        result: "Ergebnis",
+        mode: "Modus",
+        started: "Gestartet",
+        duration: "Dauer",
+        rows: "Geschriebene Zeilen",
+        error: "Fehler",
+      },
+      results: {
+        succeeded: "Erfolgreich",
+        failed: "Fehlgeschlagen",
+        running: "Läuft",
+      },
+      modes: {
+        incremental: "Inkrementell",
+        backfill: "Nachladen",
+      },
+      duration: {
+        seconds: "{s} s",
+        minutes: "{m} Min. {s} s",
+        hours: "{h} Std. {m} Min.",
+      },
+      pagesLabel: "Seiten der Läufe",
+      range: "{from}–{to} von {total}",
+      previous: "Zurück",
+      next: "Weiter",
+      page: "Seite {page}",
+      noSourcesTitle: "Noch keine Quellen",
+      noSourcesDescription:
+        "Verbinde eine Quelle, dann erscheint hier jede ihrer Synchronisierungen.",
+      addSource: "Quelle hinzufügen",
+      noRunsTitle: "Keine Läufe in diesem Zeitraum",
+      noRunsDescription:
+        "Wähle einen längeren Zeitraum oder warte auf die nächste geplante Synchronisierung der Quellen.",
+      noRunsLongestDescription:
+        "Keine Quelle hat in den letzten 30 Tagen synchronisiert. Jeder Lauf erscheint hier, sobald eine es tut.",
+      filteredTitle: "Keine passenden Läufe",
+      filteredDescription: "Kein Lauf passt zu diesen Filtern.",
+      clearFilters: "Filter zurücksetzen",
+    },
     recordSkips: {
       title: "Übersprungene Einträge",
       summary:

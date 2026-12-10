@@ -99,6 +99,18 @@ test("each area shows its menu and opens its first item", async ({
     );
   }
 
+  // Sync health is a page of its own and marks its item (not Connected).
+  await page.getByTestId("area-data").click();
+  await page.getByTestId("nav-syncHealth").click();
+  await expect(page).toHaveURL(`${ORIGIN}${base}/sync`);
+  await expect(page.getByTestId("nav-syncHealth")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.getByTestId("nav-sources")).not.toHaveAttribute(
+    "aria-current",
+  );
+
   // A page below an item marks the item, not as its page.
   const dashboardId = await createDashboard(page, workspaceId);
   await gotoReady(page, `${base}/dashboards/${dashboardId}`);

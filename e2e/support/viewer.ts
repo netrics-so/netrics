@@ -1,9 +1,6 @@
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
-
-const ownerUrl = () =>
-  process.env.DATABASE_MIGRATION_URL ??
-  "postgres://netrics:netrics@localhost:5433/netrics";
+import { ownerUrl } from "./owner-db.ts";
 
 /** Makes the signed-in owner a viewer; another account keeps the workspace. */
 export async function becomeViewer(workspaceId: string): Promise<void> {

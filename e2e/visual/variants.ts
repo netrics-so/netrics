@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 /**
  * The visual check matrix (ADR 0033, spec "Testing"): every size, theme and
@@ -49,6 +49,35 @@ export function forEachVariant(
       for (const theme of themes) {
         body(variant(size, locale, theme));
       }
+    }
+  }
+}
+
+/** The one variant a rebuilt page is checked in outside Chromium. */
+export const PAGE_VARIANT_OTHER_ENGINES = "laptop-en-light";
+
+/**
+ * The reduced matrix of a rebuilt admin page's states (plan "Global
+ * Constraints", 10 baselines per state): in Chromium every size in both
+ * themes, in English; in WebKit and Firefox the laptop size, light,
+ * English. Calls `body` once per variant inside its own describe, which
+ * skips the variant in the engines it is not checked in, so `body` just
+ * declares its test ("sync-health " + v.id) and names its
+ * snapshots with `snap(page, name, v, …)`. The page's language is the
+ * account's: sign up in `v.locale`.
+ */
+export function forEachPageVariant(body: (v: Variant) => void): void {
+  for (const size of SIZES) {
+    for (const theme of THEMES) {
+      const v = variant(size, "en", theme);
+      test.describe(v.id, () => {
+        test.skip(
+          ({ browserName }) =>
+            browserName !== "chromium" && v.id !== PAGE_VARIANT_OTHER_ENGINES,
+          `pages are checked in ${PAGE_VARIANT_OTHER_ENGINES} only outside Chromium`,
+        );
+        body(v);
+      });
     }
   }
 }

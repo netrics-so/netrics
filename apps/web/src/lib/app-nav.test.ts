@@ -135,7 +135,7 @@ describe("workspaceAreas (web UI redesign)", () => {
       ["addSource", at("/connections/new")],
       ["customApis", at("/custom-apis")],
       ["data", at("/data")],
-      ["syncHealth", at("/sources#sync")],
+      ["syncHealth", at("/sync")],
       ["team", at("/team")],
       ["projects", at("/settings/projects")],
       ["settings", at("/settings")],
@@ -233,6 +233,8 @@ describe("activeNav (web UI redesign)", () => {
     ["/custom-apis/new", "data", "customApis"],
     ["/custom-apis/d1", "data", "customApis"],
     ["/data", "data", "data"],
+    ["/sync", "data", "syncHealth"],
+    ["/sync/", "data", "syncHealth"],
     ["/team", "admin", "team"],
     ["/settings/projects", "admin", "projects"],
     ["/settings", "admin", "settings"],
@@ -241,13 +243,17 @@ describe("activeNav (web UI redesign)", () => {
     expect(activeNav(at(rest), W)).toEqual({ area, item });
   });
 
-  it("never yields sync health: its href resolves to the sources page", () => {
+  it("marks Sync health on its own page, and Connected on the sources page", () => {
+    expect(activeNav(at("/sync"), W)).toEqual({
+      area: "data",
+      item: "syncHealth",
+    });
     expect(activeNav(at("/sources"), W)?.item).toBe("sources");
+    // Every item's href marks that item.
     for (const area of workspaceAreas(W, FULL)) {
       for (const group of area.groups) {
         for (const item of group.items) {
-          const path = item.href.split("#")[0] ?? "";
-          expect(activeNav(path, W)?.item).not.toBe("syncHealth");
+          expect(activeNav(item.href, W)?.item).toBe(item.key);
         }
       }
     }

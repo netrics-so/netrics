@@ -66,7 +66,7 @@ describe("Bell", () => {
         "/workspaces/w1/connections/c2#finish-setup",
         "Search ConsoleSetup unfinished",
       ],
-      ["/workspaces/w1/sources#sync", "Open sync health"],
+      ["/workspaces/w1/sync", "Open sync health"],
     ]);
     const tones = Array.from(
       popover.querySelectorAll('[data-slot="status-chip"]'),

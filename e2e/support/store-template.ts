@@ -3,14 +3,10 @@ import { expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 // API: the API itself, as screens reach it (not through the web app).
 import { API, ORIGIN } from "./origin.ts";
+import { ownerUrl } from "./owner-db.ts";
 
-/**
- * The owner connection of the journeys' database (as `pnpm db:migrate`
- * uses it): seeding reaches past the API and row-level security.
- */
-export const ownerUrl = () =>
-  process.env.DATABASE_MIGRATION_URL ??
-  "postgres://netrics:netrics@localhost:5433/netrics";
+/** The owner connection of the journeys' database (owner-db.ts). */
+export { ownerUrl };
 
 type Json = Record<string, unknown>;
 

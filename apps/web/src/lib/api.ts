@@ -130,6 +130,7 @@ import {
   connectionDetailResponseSchema,
   workspaceSyncRunsResponseSchema,
   type WorkspaceSyncRunsResponse,
+  type SyncRunRange,
   type SyncRunResult,
   connectionListResponseSchema,
   connectionPreviewResponseSchema,
@@ -673,6 +674,8 @@ export async function listWorkspaceSyncRuns(
     pageSize?: number;
     result?: SyncRunResult;
     connectionId?: string;
+    /** Tiles and list for the same period (summary takes connectionId). */
+    range?: SyncRunRange;
   } = {},
 ): Promise<WorkspaceSyncRunsResponse> {
   const params = new URLSearchParams();

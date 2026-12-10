@@ -5,14 +5,11 @@ import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { startWorkspace } from "./support/session.ts";
+import { ownerUrl } from "./support/owner-db.ts";
 
 // "Reload history" on the connection page (#617), in English and German:
 // the confirmation says what it does, the request queues a backfill, and
 // the page then says the history is loading with the button disabled.
-
-const ownerUrl = () =>
-  process.env.DATABASE_MIGRATION_URL ??
-  "postgres://netrics:netrics@localhost:5433/netrics";
 
 function history(locale: Locale) {
   return (locale === "de" ? workspaceDe : workspaceEn).connections.history;

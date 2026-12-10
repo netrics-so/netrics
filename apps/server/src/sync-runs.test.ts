@@ -305,3 +305,132 @@ describe("GET /v1/workspaces/:workspaceId/sync-runs", () => {
     expect(response.statusCode).toBe(401);
   });
 });
+
+// ?range= (stage 2, Sync health fix round): one time range for the list
+// and the summary, so the page's tiles and table count the same runs. A
+// summary under a range also takes the connection filter; never the
+// result filter (the tiles show every result).
+describe("GET …/sync-runs?range=", () => {
+  const HOUR = 60 * MINUTE;
+  const DAY = 24 * HOUR;
+  let rangedWorkspace: string;
+  let first: string;
+  let second: string;
+
+  beforeAll(async () => {
+    const created = await app.inject({
+      method: "POST",
+      url: "/v1/workspaces",
+      headers: { cookie: cookies.owner },
+      payload: { name: "Ranged runs" },
+    });
+    expect(created.statusCode).toBe(200);
+    rangedWorkspace = (created.json() as { workspace: { id: string } })
+      .workspace.id;
+    first = await createDemo(cookies.owner, rangedWorkspace, "First");
+    second = await createDemo(cookies.owner, rangedWorkspace, "Second");
+    const now = Date.now();
+    // Each range's edge has a run just inside and just outside it.
+    for (const [connection, status, ago] of [
+      [first, "running", 1 * MINUTE],
+      [first, "failed", 23 * HOUR],
+      [second, "succeeded", 25 * HOUR],
+      [first, "failed", 6 * DAY + 23 * HOUR],
+      [second, "failed", 7 * DAY + HOUR],
+      [first, "continued", 29 * DAY],
+      [second, "failed", 31 * DAY],
+    ] as const)
+      await addRun(rangedWorkspace, connection, status, new Date(now - ago));
+    // Another workspace's run inside every range.
+    await addRun(
+      otherWorkspaceId,
+      otherConnectionId,
+      "failed",
+      new Date(now - HOUR),
+    );
+  }, TEST_DATABASE_SETUP_TIMEOUT_MS);
+
+  const ranged = async (query: string) => {
+    const response = await get(query, cookies.owner, rangedWorkspace);
+    expect(response.statusCode, response.body).toBe(200);
+    return workspaceSyncRunsResponseSchema.parse(response.json());
+  };
+
+  it.each([
+    [
+      "24h",
+      2,
+      { runs: 2, succeeded: 0, failed: 1, running: 1, failingConnections: 1 },
+      DAY,
+    ],
+    [
+      "7d",
+      4,
+      { runs: 4, succeeded: 1, failed: 2, running: 1, failingConnections: 1 },
+      7 * DAY,
+    ],
+    [
+      "30d",
+      6,
+      { runs: 6, succeeded: 2, failed: 3, running: 1, failingConnections: 2 },
+      30 * DAY,
+    ],
+  ] as const)(
+    "range=%s lists and counts only runs started inside it",
+    async (range, total, summary, span) => {
+      const body = await ranged(`?range=${range}`);
+      expect(body.total).toBe(total);
+      expect(body.runs).toHaveLength(total);
+      expect(body.summary).toMatchObject(summary);
+      const since = Date.parse(body.summary.since);
+      expect(Math.abs(Date.now() - span - since)).toBeLessThan(MINUTE);
+      for (const run of body.runs)
+        expect(Date.parse(run.startedAt)).toBeGreaterThanOrEqual(since);
+      expect(JSON.stringify(body)).not.toContain(otherConnectionId);
+    },
+  );
+
+  it("a result filter narrows the list to what its tile counts", async () => {
+    for (const result of ["succeeded", "failed", "running"] as const) {
+      const body = await ranged(`?range=30d&result=${result}`);
+      expect(body.total).toBe(body.summary[result]);
+      // The tiles keep every result.
+      expect(body.summary.runs).toBe(6);
+    }
+  });
+
+  it("the summary takes the connection filter under a range", async () => {
+    const body = await ranged(`?range=30d&connectionId=${second}`);
+    expect(body.total).toBe(2);
+    expect(body.summary).toMatchObject({
+      runs: 2,
+      succeeded: 1,
+      failed: 1,
+      running: 0,
+      failingConnections: 1,
+    });
+  });
+
+  it("without a range the list is the whole history and the summary 24 hours", async () => {
+    const body = await ranged("");
+    expect(body.total).toBe(7);
+    expect(body.summary.runs).toBe(2);
+    const filtered = await ranged(`?connectionId=${second}`);
+    // Unchanged: the summary ignores the filters.
+    expect(filtered.summary.runs).toBe(2);
+  });
+
+  it.each(["?range=1y", "?range=", "?range=24H"])(
+    "%s gives 400",
+    async (query) => {
+      const response = await get(query, cookies.owner, rangedWorkspace);
+      expect(response.statusCode).toBe(400);
+    },
+  );
+
+  it("another workspace's member gets 404 for this workspace, with a range", async () => {
+    const response = await get("?range=30d", cookies.other, rangedWorkspace);
+    expect([403, 404]).toContain(response.statusCode);
+    expect(response.body).not.toContain(first);
+  });
+});
