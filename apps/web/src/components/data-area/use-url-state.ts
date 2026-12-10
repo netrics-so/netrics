@@ -53,8 +53,16 @@ export type UrlState = {
    * documents: the router takes the URL over, so useSearchParams, a
    * refresh and Back all see it. Applies to the URL as it is now, so a
    * delayed write never undoes another one. The URL's fragment is kept.
+   *
+   * `push` adds a history entry instead (`history.pushState(null, …)`,
+   * just as integrated): for a view Back and Forward should reach, such
+   * as a tab of a page whose tabs need no server. Filters, search, sort
+   * and page stay `replace` (the default), so typing leaves no trail.
    */
-  shallow(changes: Record<string, string | null>): void;
+  shallow(
+    changes: Record<string, string | null>,
+    mode?: "replace" | "push",
+  ): void;
   /** A navigation of this page's URL state is under way. */
   pending: boolean;
 };
@@ -91,22 +99,29 @@ export function useUrlState(): UrlState {
     },
     [href, router, startTransition],
   );
-  const shallow = useCallback((changes: Record<string, string | null>) => {
-    const next = new URLSearchParams(window.location.search);
-    for (const [name, value] of Object.entries(changes)) {
-      if (value === null) next.delete(name);
-      else next.set(name, value);
-    }
-    const query = next.toString();
-    const path = window.location.pathname;
-    // The fragment stays: an old anchor may still be on its way.
-    const hash = window.location.hash;
-    window.history.replaceState(
-      null,
-      "",
-      `${query ? `${path}?${query}` : path}${hash}`,
-    );
-  }, []);
+  const shallow = useCallback(
+    (
+      changes: Record<string, string | null>,
+      mode: "replace" | "push" = "replace",
+    ) => {
+      const next = new URLSearchParams(window.location.search);
+      for (const [name, value] of Object.entries(changes)) {
+        if (value === null) next.delete(name);
+        else next.set(name, value);
+      }
+      const query = next.toString();
+      const path = window.location.pathname;
+      // The fragment stays: an old anchor may still be on its way.
+      const hash = window.location.hash;
+      const url = `${query ? `${path}?${query}` : path}${hash}`;
+      // The same URL again (the current tab clicked) adds no dead entry.
+      if (mode === "push" && url === path + window.location.search + hash)
+        return;
+      if (mode === "push") window.history.pushState(null, "", url);
+      else window.history.replaceState(null, "", url);
+    },
+    [],
+  );
   return useMemo(
     () => ({ get, set, href, shallow, pending }),
     [get, set, href, shallow, pending],

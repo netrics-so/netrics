@@ -460,3 +460,175 @@ test("a legacy editor in the shell: one scrollbar, its actions reachable", async
     }
   }
 });
+
+/** The app router's refresh, as a save or a project switch runs it. */
+async function routerRefresh(page: Page) {
+  await page.evaluate(() =>
+    (
+      window as unknown as { next: { router: { refresh: () => void } } }
+    ).next.router.refresh(),
+  );
+}
+
+test("Back pressed twice while the question is open: one question, the draft safe", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  const modelId = await seedModel(page, workspaceId, "Revenue");
+  const base = `/workspaces/${workspaceId}/data`;
+  await gotoReady(page, `${base}?section=models`);
+  await rowLink(page, t, "models", "Revenue").click();
+  await modelName(page, t).fill("Revenue changed");
+  await page.evaluate(() => window.history.back());
+  const leave = page.getByRole("alertdialog", { name: t.unsaved });
+  await expect(leave).toBeVisible();
+  // Twice more while it asks (as a user presses it): absorbed.
+  for (let press = 0; press < 2; press++) {
+    // The browser's Back; absorbed, so no navigation to wait for.
+    await page.goBack({ timeout: 1000 }).catch(() => null);
+    await page.waitForTimeout(300);
+  }
+  await expect(leave).toHaveCount(1);
+  await expect(page).toHaveURL(`${base}?model=${modelId}`);
+  await leave.getByRole("button", { name: common(locale).stay }).click();
+  await expect(modelName(page, t)).toHaveValue("Revenue changed");
+  await expect(page).toHaveURL(`${base}?model=${modelId}`);
+  // Leave goes exactly one step: onto the list it was opened from.
+  await page.evaluate(() => {
+    window.history.back();
+  });
+  await expect(leave).toBeVisible();
+  await page.evaluate(() => window.history.back());
+  await page.waitForTimeout(300);
+  await leave.getByRole("button", { name: common(locale).leave }).click();
+  await expect(page).toHaveURL(`${base}?section=models`);
+  await expect(dataTable(page, t, "models")).toBeVisible();
+});
+
+test("a refresh while an editor is dirty keeps its own Back working", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await seedModel(page, workspaceId, "Revenue");
+  const base = `/workspaces/${workspaceId}/data`;
+  await gotoReady(page, `${base}?section=models`);
+  await rowLink(page, t, "models", "Revenue").click();
+  await modelName(page, t).fill("Revenue changed");
+  await routerRefresh(page);
+  await page.waitForTimeout(800);
+  await expect(modelName(page, t)).toHaveValue("Revenue changed");
+  await page.getByRole("button", { name: t.back }).click();
+  await page
+    .getByRole("alertdialog", { name: t.unsaved })
+    .getByRole("button", { name: t.discard })
+    .click();
+  await expect(page).toHaveURL(`${base}?section=models`);
+  await expect(dataTable(page, t, "models")).toBeVisible();
+});
+
+test("tabs are history entries: Back and Forward reach them, the focus follows", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await seedModel(page, workspaceId, "Revenue");
+  const base = `/workspaces/${workspaceId}/data`;
+  await gotoReady(page, base);
+  // The page, not its loading skeleton (whose tabs are plain links).
+  await expect(
+    rowLink(page, t, "datasets", `${salesEu.name} Revenue`),
+  ).toBeVisible();
+  await dataTab(page, t, "models").click();
+  await expect(dataTab(page, t, "models")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await dataTab(page, t, "preparations").click();
+  await expect(page).toHaveURL(`${base}?section=preparations`);
+  await expect(dataTab(page, t, "preparations")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  const current = async (section: "datasets" | "preparations" | "models") => {
+    await expect(dataTab(page, t, section)).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(dataTab(page, t, section)).toBeFocused();
+  };
+  await page.goBack();
+  await expect(page).toHaveURL(`${base}?section=models`);
+  await current("models");
+  await expect(rowLink(page, t, "models", "Revenue")).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(base);
+  await current("datasets");
+  await expect(dataTable(page, t, "datasets")).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL(`${base}?section=models`);
+  await current("models");
+
+  // Closing an editor by a tab keeps the focus on that tab.
+  await rowLink(page, t, "models", "Revenue").click();
+  await expect(modelName(page, t)).toHaveValue("Revenue");
+  await dataTab(page, t, "preparations").click();
+  await expect(page).toHaveURL(`${base}?section=preparations`);
+  await expect(dataTab(page, t, "preparations")).toBeFocused();
+});
+
+test("a preview reached again by Back after a deep link closes onto the tables", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  const tableId = await seedReferenceTable(page, workspaceId, salesEu);
+  const base = `/workspaces/${workspaceId}/data`;
+  await page.goto(`/workspaces/${workspaceId}/dashboards`);
+  await gotoReady(page, `${base}?table=${encodeURIComponent(tableId)}`);
+  await page.getByRole("link", { name: t.list.preview.prepare }).click();
+  await expect(
+    page.getByRole("textbox", { name: t.preparationName }),
+  ).toBeVisible();
+  await page.goBack();
+  await page
+    .getByRole("alertdialog", { name: t.unsaved })
+    .getByRole("button", { name: common(locale).leave })
+    .click();
+  await expect(page.getByRole("table", { name: t.sample })).toBeVisible();
+  await page.getByRole("button", { name: t.list.preview.back }).click();
+  await expect(page).toHaveURL(base);
+  await expect(dataTable(page, t, "datasets")).toBeVisible();
+});
+
+test("a row's menu stays open while the list refreshes", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await seedModel(page, workspaceId, "Revenue");
+  await gotoReady(page, `/workspaces/${workspaceId}/data?section=models`);
+  await dataTable(page, t, "models")
+    .getByRole("button", { name: fill(t.list.menuLabel, { name: "Revenue" }) })
+    .click();
+  const open = page.getByRole("menuitem", { name: t.list.menu.open });
+  await expect(open).toBeVisible();
+  // New lists from the server (a refresh): new row objects, same rows.
+  const refreshed = page.waitForResponse(
+    (response) =>
+      response.request().headers()["rsc"] !== undefined &&
+      new URL(response.url()).pathname.endsWith("/data"),
+  );
+  await routerRefresh(page);
+  await refreshed;
+  await page.waitForTimeout(500);
+  await expect(open).toBeVisible();
+  await open.click();
+  await expect(modelName(page, t)).toHaveValue("Revenue");
+});

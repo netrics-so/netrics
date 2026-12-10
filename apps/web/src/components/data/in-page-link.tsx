@@ -14,6 +14,18 @@ import { createContext, useContext, type ComponentProps } from "react";
  * left by it.
  */
 
+/**
+ * Marks an entry the page pushed for an item it opened: closing that item
+ * may go Back, the entry below is this page's.
+ */
+export const OPENED_HERE = "netricsDataOpened";
+
+/** The current entry was pushed by this page for an item. */
+export const openedHere = () =>
+  typeof window !== "undefined" &&
+  (window.history.state as Record<string, unknown> | null)?.[OPENED_HERE] ===
+    true;
+
 export type DataNav = {
   /** Opens a preview or editor (a new history entry); `rowId`: its row. */
   open(href: string, rowId?: string | null): void;
@@ -38,11 +50,14 @@ export function InPageLink({
   href,
   rowId,
   replace = false,
+  onFollow,
   ...props
 }: Omit<ComponentProps<typeof Link>, "href" | "replace" | "onNavigate"> & {
   href: string;
   rowId?: string;
   replace?: boolean;
+  /** Follows it some other way (a tab: a pushed shallow URL change). */
+  onFollow?: () => void;
 }) {
   const nav = useDataNav();
   return (
@@ -55,7 +70,8 @@ export function InPageLink({
       // A plain click only (Next.js leaves the others to the browser).
       onNavigate={(event) => {
         event.preventDefault();
-        if (replace) nav.show(href);
+        if (onFollow) onFollow();
+        else if (replace) nav.show(href);
         else nav.open(href, rowId ?? null);
       }}
     />

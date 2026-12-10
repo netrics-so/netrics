@@ -6,7 +6,11 @@ import { mountI18n } from "@/lib/i18n/test-render";
 import { confirmLeave } from "@/lib/leave-check";
 import { studioEn } from "@/messages/studio/en";
 
-import { releaseHistoryGuard, useLeaveGuard } from "./leave-guard";
+import {
+  historyQuestionOpen,
+  releaseHistoryGuard,
+  useLeaveGuard,
+} from "./leave-guard";
 
 let setDirty: (dirty: boolean) => void = () => {};
 function Page() {
@@ -80,24 +84,19 @@ describe("useLeaveGuard with { history: true }: browser Back", () => {
     setGuarded = set;
     return <>{useLeaveGuard(dirty, undefined, { history: true })}</>;
   }
-  const popped = () =>
-    new Promise<void>((resolve) =>
-      window.addEventListener("popstate", () => setTimeout(resolve, 0), {
-        once: true,
-      }),
-    );
+  // The guard absorbs the pops it handles: wait for the location instead.
   const back = async () => {
-    const done = popped();
     window.history.back();
-    await done;
-    await settle();
+    for (let i = 0; i < 6; i++) await settle();
   };
   const marked = () =>
-    (window.history.state as Record<string, unknown> | null)?.[
+    typeof (window.history.state as Record<string, unknown> | null)?.[
       "netricsLeaveGuard"
-    ] === true;
+    ] === "number";
 
   async function start() {
+    // The history traversals an earlier test started have landed.
+    await new Promise((resolve) => setTimeout(resolve, 200));
     window.history.replaceState(null, "", "/list");
     window.history.pushState(null, "", "/editor?model=m");
     ({ unmount } = await mountI18n(<Guarded />));
@@ -141,10 +140,8 @@ describe("useLeaveGuard with { history: true }: browser Back", () => {
     await act(async () => setGuarded(true));
     await settle();
     await back();
-    const left = popped();
     await answer("Leave");
-    await left;
-    await settle();
+    for (let i = 0; i < 6; i++) await settle();
     expect(window.location.pathname).toBe("/list");
   });
 
@@ -154,10 +151,8 @@ describe("useLeaveGuard with { history: true }: browser Back", () => {
     await act(async () => setGuarded(true));
     await settle();
     expect(window.history.length).toBe(length + 1);
-    const released = popped();
     await act(async () => setGuarded(false));
-    await released;
-    await settle();
+    for (let i = 0; i < 6; i++) await settle();
     expect(marked()).toBe(false);
     expect(window.location.pathname).toBe("/editor");
     // Back now leaves without a question.
@@ -175,5 +170,141 @@ describe("useLeaveGuard with { history: true }: browser Back", () => {
     await settle();
     expect(window.history.length).toBe(length);
     expect(marked()).toBe(false);
+  });
+});
+
+describe("useLeaveGuard history: Back while asking, refreshes, unmount", () => {
+  let setGuarded: (dirty: boolean) => void = () => {};
+  function Guarded() {
+    const [dirty, set] = useState(false);
+    setGuarded = set;
+    return <>{useLeaveGuard(dirty, undefined, { history: true })}</>;
+  }
+  const pause = (ms = 30) =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    });
+  const path = () => window.location.pathname + window.location.search;
+  const dialogs = () => document.querySelectorAll('[data-slot="modal"]').length;
+  /** Waits until the location stops moving. */
+  const still = async () => {
+    for (let i = 0, last = ""; i < 40; i++) {
+      await pause(25);
+      if (path() === last) return;
+      last = path();
+    }
+  };
+  // A listener added after the guard's does not see the pops it absorbs
+  // (the router, added first, does: the page holds its view instead).
+  const routerSaw: string[] = [];
+  const router = () => routerSaw.push(path());
+
+  async function start() {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    window.history.replaceState(null, "", "/start");
+    window.history.pushState(null, "", "/list");
+    window.history.pushState(null, "", "/editor?model=m");
+    ({ unmount } = await mountI18n(<Guarded />));
+    window.addEventListener("popstate", router);
+    routerSaw.length = 0;
+    await act(async () => setGuarded(true));
+    await still();
+  }
+  afterEach(async () => {
+    window.removeEventListener("popstate", router);
+    await releaseHistoryGuard();
+  });
+
+  it.each([2, 3])(
+    "absorbs %i Back presses while asking: one question, Stay keeps the page",
+    async (presses) => {
+      await start();
+      window.history.back();
+      await still();
+      expect(dialogs()).toBe(1);
+      routerSaw.length = 0;
+      for (let i = 1; i < presses; i++) window.history.back();
+      await still();
+      expect(path()).toBe("/editor?model=m");
+      expect(dialogs()).toBe(1);
+      expect(routerSaw).toEqual([]);
+      // Meanwhile a page holds what it shows.
+      expect(historyQuestionOpen()).toBe(true);
+      await answer("Stay");
+      await still();
+      expect(historyQuestionOpen()).toBe(false);
+      expect(path()).toBe("/editor?model=m");
+      // Guarded again, on the same history position.
+      window.history.back();
+      await still();
+      expect(path()).toBe("/editor?model=m");
+      expect(question()).toContain(studioEn.studio.editor.leaveConfirm);
+    },
+  );
+
+  it("after a second Back while asking, Leave goes exactly one page back", async () => {
+    await start();
+    window.history.back();
+    await still();
+    window.history.back();
+    await still();
+    await answer("Leave");
+    await still();
+    expect(path()).toBe("/list");
+  });
+
+  it("absorbs Back then Forward while asking", async () => {
+    await start();
+    window.history.back();
+    await still();
+    window.history.back();
+    window.history.forward();
+    await still();
+    expect(path()).toBe("/editor?model=m");
+    expect(dialogs()).toBe(1);
+    await answer("Leave");
+    await still();
+    expect(path()).toBe("/list");
+  });
+
+  it("survives a router refresh rewriting the entry's state", async () => {
+    await start();
+    // Next.js rewrites the current entry's state on a refresh.
+    window.history.replaceState({ __NA: true }, "", window.location.href);
+    await act(async () => setGuarded(true));
+    const length = window.history.length;
+    await act(async () => setGuarded(false));
+    await still();
+    // The sentinel was taken back: Back now leaves the editor.
+    expect(window.history.length).toBe(length);
+    window.history.back();
+    await still();
+    expect(path()).toBe("/list");
+    expect(question()).toBeNull();
+  });
+
+  it("does not ask again in the browser once Leave was chosen", async () => {
+    await start();
+    window.history.back();
+    await still();
+    await answer("Leave");
+    await still();
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(false);
+  });
+
+  it("a release cut short by unmounting does not hang later ones", async () => {
+    await start();
+    const pending = releaseHistoryGuard();
+    await unmount!();
+    unmount = null;
+    await expect(
+      Promise.race([
+        releaseHistoryGuard().then(() => "resolved"),
+        new Promise((resolve) => setTimeout(() => resolve("hung"), 500)),
+      ]),
+    ).resolves.toBe("resolved");
+    await pending;
   });
 });

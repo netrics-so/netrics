@@ -61,7 +61,13 @@ import {
 import { ModelEditor } from "./model-editor";
 import { PreparationEditor } from "./preparation-editor";
 import { ReferenceEditor } from "./reference-editor";
-import { DataNavContext, InPageLink, type DataNav } from "./in-page-link";
+import {
+  DataNavContext,
+  InPageLink,
+  OPENED_HERE,
+  openedHere,
+  type DataNav,
+} from "./in-page-link";
 import { useKindLabel } from "./list-frame";
 import { TablePreview } from "./table-preview";
 import { useDataEditor, type OpenRecord, type Opener } from "./use-data-editor";
@@ -86,6 +92,9 @@ const NO_PROJECTS: ProjectRef[] = [];
 const NO_NAMES: Record<string, string> = {};
 
 /** The nearest ancestor that scrolls (the shell's <main>), or null. */
+/** Whether the focus was last in the page's tabs (kept across a remount). */
+let focusOnTabs = false;
+
 function scrollContainer(element: Element | null): Element | null {
   for (let node = element?.parentElement; node; node = node.parentElement) {
     const { overflowY } = getComputedStyle(node);
@@ -226,7 +235,7 @@ function Workspace({
           ...neighbours(anchor.current, rowId),
           scroll: scrolled.current,
         };
-        window.history.pushState(null, "", href);
+        window.history.pushState({ [OPENED_HERE]: true }, "", href);
       },
       show(href) {
         window.history.replaceState(null, "", href);
@@ -253,6 +262,7 @@ function Workspace({
       return taken;
     },
     writeUrl: shallow,
+    openedHere,
   });
   const session = editor.session;
 
@@ -262,8 +272,16 @@ function Workspace({
   const [focusTo, setFocusTo] = useState<(string | null)[] | null>(null);
   const { ended, clearEnded } = editor;
   const [deletedId, setDeletedId] = useState<string | null>(null);
+  // A tab closed the item: the focus stays on that tab.
+  const closedByTab = useRef(false);
   useLayoutEffect(() => {
     if (session || !ended) return;
+    if (closedByTab.current) {
+      closedByTab.current = false;
+      setDeletedId(null);
+      clearEnded();
+      return;
+    }
     const container = scrollContainer(anchor.current);
     if (container && ended.opener) container.scrollTop = ended.opener.scroll;
     const own = ended.opener?.rowId ?? ended.param.id;
@@ -280,6 +298,44 @@ function Workspace({
     setFocusTo(null);
     focusRowOrNew(anchor.current, focusTo);
   }, [session, focusTo]);
+
+  // Back or Forward to another tab: a focus on the tabs (or nowhere)
+  // follows to the tab now current.
+  // Null on mount: a Back to the page's first entry may mount it anew,
+  // and the focus is followed then too.
+  const shownSection = useRef<DataSection | null>(null);
+  useEffect(() => {
+    const track = (event: FocusEvent) => {
+      focusOnTabs = !!(event.target as Element | null)?.closest?.(
+        "[data-data-tabs]",
+      );
+    };
+    document.addEventListener("focusin", track);
+    return () => document.removeEventListener("focusin", track);
+  }, []);
+  useEffect(() => {
+    if (shownSection.current === section) return;
+    shownSection.current = section;
+    // After the router's own work on the history change: now, and once
+    // more after it settled.
+    const follow = () => {
+      const tabs = anchor.current
+        ?.closest('[data-slot="page"]')
+        ?.querySelector("[data-data-tabs]");
+      const active = document.activeElement;
+      const lost = !active || active === document.body;
+      if (!tabs || !focusOnTabs || !(lost || tabs.contains(active))) return;
+      tabs
+        .querySelector<HTMLElement>('a[aria-current="page"]')
+        ?.focus({ preventScroll: true });
+    };
+    const frame = requestAnimationFrame(follow);
+    const later = setTimeout(follow, 150);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(later);
+    };
+  }, [section]);
 
   // Unsaved changes of the open editor: in-app links ask first, and so
   // does its own Back.
@@ -385,14 +441,36 @@ function Workspace({
     />
   );
   const tabs = (
-    <LinkTabs label={list("tabsLabel")}>
+    <LinkTabs label={list("tabsLabel")} data-data-tabs="">
       {DATA_SECTIONS.map((key) => (
         <LinkTab
           key={key}
           current={key === section}
           count={number.format(counts[key])}
           render={
-            <InPageLink href={editorHref(workspaceId, null, key)} replace />
+            <InPageLink
+              href={editorHref(workspaceId, null, key)}
+              // A tab is a history entry of its own (Back and Forward
+              // reach it), written in place: no server, lists kept.
+              onFollow={() => {
+                closedByTab.current = session !== null;
+                shallow(
+                  {
+                    section: key === "datasets" ? null : key,
+                    q: null,
+                    sort: null,
+                    page: null,
+                    model: null,
+                    preparation: null,
+                    reference: null,
+                    table: null,
+                    source: null,
+                    history: null,
+                  },
+                  "push",
+                );
+              }}
+            />
           }
         >
           {list(`tabs.${key}`)}
@@ -458,7 +536,15 @@ function Workspace({
         className="contents"
         onClickCapture={(event) => {
           const link = (event.target as Element).closest("a");
-          if (!link || event.button !== 0 || event.metaKey || event.ctrlKey)
+          // A plain click only: the others open the link as usual.
+          if (
+            !link ||
+            event.button !== 0 ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey
+          )
             return;
           event.preventDefault();
           void toList();
