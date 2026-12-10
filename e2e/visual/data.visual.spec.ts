@@ -280,7 +280,7 @@ forEachPageVariant((v) => {
     await expect(
       page.locator(`${CONTENT} [data-slot="switch"]`).first(),
     ).toBeVisible();
-    await checkDataPage(page, "connection-datasets", v);
+    await checkDataPage(page, "connection-datasets", v, { unpinned: true });
   });
 });
 
@@ -303,7 +303,7 @@ forEachPageVariant((v) => {
     ).toBeAttached();
     // Hydrated: the relative words stand in for the server's UTC times.
     await expect(runs.locator("time").first()).toHaveText(/ago$/);
-    await checkDataPage(page, "connection-sync", v);
+    await checkDataPage(page, "connection-sync", v, { unpinned: true });
   });
 });
 
@@ -331,6 +331,6 @@ for (const [name, tab] of [
       const runs = page.locator(`${CONTENT} table`);
       await expect(runs.locator('[data-slot="data-table-row"]')).toHaveCount(5);
       await expect(runs.locator("time").first()).toHaveText(/ago$/);
-      await checkDataPage(page, name, v);
+      await checkDataPage(page, name, v, { unpinned: true });
     });
   });
