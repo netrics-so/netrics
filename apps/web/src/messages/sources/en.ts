@@ -98,12 +98,39 @@ export const sourcesEn = {
       filteredTitle: "No sources match",
       filteredDescription: "No source matches this filter and search.",
       clearFilters: "Clear filters",
+      nextSyncPaused: "Paused",
+      /** Results told once (QueryNotice). */
       notices: {
         reauthorized: "{name} reconnected",
+        reauthorizedDetail:
+          "Syncing resumes right away; the data collected so far is kept.",
         disconnected: "Disconnected from {name}",
-        disconnectUnconfirmed: "Disconnected, not confirmed by {name}",
+        disconnectedRevoked:
+          "netrics no longer has access to your {name} account.",
+        disconnectedKept:
+          "Access stays listed in your {name} account while other netrics connections use it.",
         keyRemoved: "Connection deleted",
+        keyRemovedShared:
+          "Other connections still use its key: keep the public key in Apple Ads until the last of them is deleted.",
+      },
+      /** Results that ask for something at the provider (QueryBanner). */
+      banners: {
+        dismiss: "Dismiss",
         oauthFailed: "Not connected to {name}",
+        disconnectUnconfirmed: "Disconnected, not confirmed by {name}",
+        disconnectUnconfirmedDetail:
+          "To be sure netrics has no access left, remove it from the apps with access to your {name} account.",
+        openPermissions: "Open {name} account permissions",
+        keyRemoved: "Connection deleted",
+        keyRemovedNamed:
+          "netrics’ copy of its {name} key is gone, but the key stays valid until you revoke it.",
+        keyRemovedUnnamed:
+          "netrics’ copy of its provider key is gone, but the key stays valid until you revoke it.",
+        keyRemovedAppleAds:
+          "netrics’ copy of its private key is gone. Now remove the public key under Account Settings → API in Apple Ads, unless another connection uses the same key.",
+        revokeAtProvider: "Revoke it at the provider",
+        revokeIn: "Revoke it in {name}",
+        openAppleAds: "Open Apple Ads",
       },
     },
     /**

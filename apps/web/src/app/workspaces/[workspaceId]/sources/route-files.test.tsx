@@ -50,6 +50,11 @@ describe("the Connected list route's states", () => {
     const t = sourcesEn.sources.connectedList.tiles;
     expect(labels).toEqual([t.all, t.healthy, t.attention, t.setup]);
     expect(box.querySelector('[role="search"]')).not.toBeNull();
+    // Add source holds its place in the header.
+    const header = box.querySelector('[data-slot="page-header"]');
+    expect(header?.textContent).toContain(
+      sourcesEn.sources.connectedList.addSource,
+    );
   });
 
   it("error: what failed, Try again (Next's retry) and the digest", async () => {

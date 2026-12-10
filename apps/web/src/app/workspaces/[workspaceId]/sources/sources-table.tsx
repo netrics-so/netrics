@@ -16,21 +16,31 @@ import {
   type StatTileTone,
 } from "@netrics/ui/components/stat-tile";
 import { Toolbar } from "@netrics/ui/components/toolbar";
+import { Tooltip } from "@netrics/ui/components/tooltip";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { ConnectionStatusChip } from "@/components/data-area/connection-status-chip";
 import { ConnectorMark } from "@/components/data-area/connector-mark";
 import { RelativeTime } from "@/components/data-area/relative-time";
+import { useUrlState } from "@/components/data-area/use-url-state";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 import {
   filterSources,
+  parseSourceQuery,
   SOURCE_FILTERS,
   sourceCounts,
   sourceFilterOf,
-  sourcesHref,
+  sourceQueryParams,
   type SourceFilter,
   type SourceQuery,
 } from "./source-filters";
@@ -41,19 +51,31 @@ import {
  * server page loads the workspace's sources (of the active project) as
  * serialisable rows; the list is whole, so filter, search and sort run
  * here, and the tiles and the table count the same rows (a pressed
- * tile's figure is the table's total). Filter and search are mirrored to
- * the URL (`?filter=&q=`) by history.replaceState: linkable and kept on
- * reload, without a server round trip or a history entry per keystroke.
+ * tile's figure is the table's total).
+ *
+ * Filter and search are URL state (`?filter=&q=`) the router knows: they
+ * are read from useSearchParams and written in place with
+ * useUrlState().shallow (history.replaceState(null, …), as Next
+ * documents), so a reload, Back from a source, a refresh (language or
+ * project switch) and a shared link all show what the URL says, without
+ * a server round trip or a history entry per keystroke. The list holds
+ * the same values as state so typing stays immediate; a tile writes at
+ * once, the search once typing pauses (Safari limits history writes) or
+ * when the field loses the focus.
  */
+
+/** How long typing must pause before the search goes into the URL. */
+const SEARCH_WRITE_MS = 250;
 
 /** A source as the list shows it; serialisable, from the server page. */
 export type SourceRow = {
   id: string;
   name: string;
+  /** Its connector, the key of the page's logos. */
+  connectorId: string;
   connectorName: string;
   /** "1.4.0", or "v3" for a custom API. */
   version: string;
-  logo: string | null;
   setupPending: boolean;
   state: {
     health: ConnectionHealth;
@@ -85,19 +107,34 @@ function useListText() {
 const connectionHref = (workspaceId: string, id: string, tab?: string) =>
   `/workspaces/${workspaceId}/connections/${id}${tab ? `?tab=${tab}` : ""}`;
 
-/** When the next sync runs: paused while credentials fail, none before setup. */
+/**
+ * When the next sync runs, none before setup. While credentials fail it
+ * is "Paused", short so the column leaves the name its room; why, and
+ * until when, is its tooltip and title.
+ */
 function NextSync({ row, locale }: { row: SourceRow; locale: string }) {
   const t = useT("formats.nextSync");
+  const list = useListText();
   if (row.setupPending) return <>—</>;
-  if (row.state.authState === "needs_reauthorization")
-    return <>{t("pausedReconnect")}</>;
-  if (row.state.authState === "auth_failed")
-    return <>{t("pausedCredentials")}</>;
+  const why =
+    row.state.authState === "needs_reauthorization"
+      ? t("pausedReconnect")
+      : row.state.authState === "auth_failed"
+        ? t("pausedCredentials")
+        : null;
+  if (why)
+    return (
+      <Tooltip content={why}>
+        <span title={why}>{list("nextSyncPaused")}</span>
+      </Tooltip>
+    );
   return <RelativeTime value={row.state.nextDueAt} locale={locale} />;
 }
 
 /** The columns; the same for the table and its skeleton. */
-function useColumns(): DataTableColumn<SourceRow>[] {
+function useColumns(
+  logos: Record<string, string>,
+): DataTableColumn<SourceRow>[] {
   const t = useListText();
   const locale = useLocale();
   return useMemo(
@@ -109,7 +146,12 @@ function useColumns(): DataTableColumn<SourceRow>[] {
         priority: "always",
         cell: (row) => (
           <DataTableName
-            icon={<ConnectorMark name={row.connectorName} logo={row.logo} />}
+            icon={
+              <ConnectorMark
+                name={row.connectorName}
+                logo={logos[row.connectorId]}
+              />
+            }
             title={row.name}
           />
         ),
@@ -158,7 +200,7 @@ function useColumns(): DataTableColumn<SourceRow>[] {
         cell: (row) => <NextSync row={row} locale={locale} />,
       },
     ],
-    [t, locale],
+    [t, locale, logos],
   );
 }
 
@@ -169,42 +211,85 @@ function useColumns(): DataTableColumn<SourceRow>[] {
 export function ConnectedList({
   workspaceId,
   rows,
-  initial,
+  logos,
   canCreate,
 }: {
   workspaceId: string;
   rows: SourceRow[];
-  /** The filter and search of the URL the page was loaded with. */
-  initial: SourceQuery;
+  /** Each connector's logo (SVG) by connector id, sent once per connector. */
+  logos: Record<string, string>;
   canCreate: boolean;
 }) {
   const t = useListText();
   const locale = useLocale();
-  const pathname = usePathname();
-  const [query, setQuery] = useState<SourceQuery>(initial);
-  // Typing stays quick in a long list: the rows follow a moment later.
+  const params = useSearchParams();
+  const { shallow } = useUrlState();
+  const inUrl = parseSourceQuery({
+    filter: params.get("filter") ?? undefined,
+    q: params.get("q") ?? undefined,
+  });
+  const urlKey = JSON.stringify([inUrl.filter, inUrl.search]);
+  const [query, setQuery] = useState<SourceQuery>(inUrl);
+  // What the URL holds as far as this list knows: its own writes are not
+  // news; anything else (Back, a link, a refresh) is adopted.
+  const known = useRef(urlKey);
+  useEffect(() => {
+    if (urlKey === known.current) return;
+    known.current = urlKey;
+    const [filter, q] = JSON.parse(urlKey) as [string, string];
+    setQuery(parseSourceQuery({ filter, q }));
+  }, [urlKey]);
+
+  const pendingWrite = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const write = useCallback(
+    (next: SourceQuery) => {
+      if (pendingWrite.current !== null) clearTimeout(pendingWrite.current);
+      pendingWrite.current = null;
+      known.current = JSON.stringify([next.filter, next.search]);
+      shallow(sourceQueryParams(next));
+    },
+    [shallow],
+  );
+  const latest = useRef(query);
+  latest.current = query;
+  const flush = useCallback(() => {
+    if (pendingWrite.current !== null) write(latest.current);
+  }, [write]);
+  // Leaving the page drops a write still waiting: the URL is another
+  // page's by then.
+  useEffect(
+    () => () => {
+      if (pendingWrite.current !== null) clearTimeout(pendingWrite.current);
+    },
+    [],
+  );
+
+  const change = (next: SourceQuery) => {
+    setQuery(next);
+    write(next);
+  };
+  const typeSearch = (search: string) => {
+    const next = { ...query, search };
+    setQuery(next);
+    if (pendingWrite.current !== null) clearTimeout(pendingWrite.current);
+    pendingWrite.current = setTimeout(() => write(next), SEARCH_WRITE_MS);
+  };
+  // A single choice: pressing the chosen tile again goes back to All.
+  const choose = (filter: SourceFilter) => {
+    if (filter !== query.filter) change({ ...query, filter });
+  };
+
+  // One search for the rows, the tiles and the count in each render;
+  // typing stays quick in a long list, the rows follow a moment later.
   const search = useDeferredValue(query.search);
   const counts = useMemo(() => sourceCounts(rows, search), [rows, search]);
   const shown = useMemo(
     () => filterSources(rows, query.filter, search),
     [rows, query.filter, search],
   );
-  const columns = useColumns();
+  const columns = useColumns(logos);
   const number = new Intl.NumberFormat(locale);
-
-  const change = (next: SourceQuery) => {
-    setQuery(next);
-    window.history.replaceState(
-      window.history.state,
-      "",
-      sourcesHref(pathname, window.location.search, next),
-    );
-  };
-  // A single choice: pressing the chosen tile again goes back to All.
-  const choose = (filter: SourceFilter) => {
-    if (filter !== query.filter) change({ ...query, filter });
-  };
-  const filtered = query.filter !== "all" || query.search.trim() !== "";
+  const filtered = query.filter !== "all" || search.trim() !== "";
   const hasSources = rows.length > 0;
 
   const empty = !hasSources ? (
@@ -255,24 +340,28 @@ export function ConnectedList({
               />
             ))}
           </StatTileGroup>
-          <Toolbar
-            label={t("toolbarLabel")}
-            search={{
-              value: query.search,
-              onValueChange: (value) => change({ ...query, search: value }),
-              label: t("searchLabel"),
-              placeholder: t("searchPlaceholder"),
-              clearLabel: t("clearSearch"),
-            }}
-            count={
-              filtered
-                ? t("countOf", {
-                    shown: number.format(shown.length),
-                    total: number.format(rows.length),
-                  })
-                : t("count", { count: rows.length })
-            }
-          />
+          {/* A search still waiting goes into the URL as soon as the
+              focus leaves the field (to open a source, say). */}
+          <div className="contents" onBlur={flush}>
+            <Toolbar
+              label={t("toolbarLabel")}
+              search={{
+                value: query.search,
+                onValueChange: typeSearch,
+                label: t("searchLabel"),
+                placeholder: t("searchPlaceholder"),
+                clearLabel: t("clearSearch"),
+              }}
+              count={
+                filtered
+                  ? t("countOf", {
+                      shown: number.format(shown.length),
+                      total: number.format(rows.length),
+                    })
+                  : t("count", { count: rows.length })
+              }
+            />
+          </div>
         </>
       ) : null}
       <DataTable<SourceRow>
@@ -331,6 +420,8 @@ export function ConnectedList({
   );
 }
 
+const NO_LOGOS: Record<string, string> = {};
+
 /**
  * The Connected list while it loads, shaped like the page so nothing
  * jumps when it arrives: the tiles without figures, the toolbar and the
@@ -338,7 +429,7 @@ export function ConnectedList({
  */
 export function ConnectedListSkeleton() {
   const t = useListText();
-  const columns = useColumns();
+  const columns = useColumns(NO_LOGOS);
   return (
     <>
       <StatTileGroup label={t("tilesLabel")} aria-busy="true">

@@ -1,15 +1,19 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mountI18n } from "@/lib/i18n/test-render";
+import { formatsEn } from "@/messages/formats/en";
 import { sourcesEn } from "@/messages/sources/en";
 
 import { ConnectedList, type SourceRow } from "./sources-table";
 
+const push = vi.fn();
+const replace = vi.fn();
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/workspaces/w1/sources",
-  useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+  useRouter: () => ({ push, replace, refresh: () => {} }),
 }));
 
 const t = sourcesEn.sources.connectedList;
@@ -22,9 +26,9 @@ const row = (
 ): SourceRow => ({
   id,
   name,
+  connectorId: id === "r" ? "railway" : "demo",
   connectorName: id === "r" ? "Railway" : "Demo",
   version: "1.0.0",
-  logo: null,
   setupPending,
   state: {
     health,
@@ -41,12 +45,31 @@ const ROWS = [
   row("p", "Product", "pending", true),
 ];
 
+const LOGOS = { railway: '<svg xmlns="http://www.w3.org/2000/svg"/>' };
+
 let unmount: (() => Promise<void>) | null = null;
+let writes: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+  push.mockClear();
+  replace.mockClear();
+});
 afterEach(async () => {
   await unmount?.();
   unmount = null;
+  writes?.mockRestore();
+  vi.useRealTimers();
   window.history.replaceState(null, "", "/");
 });
+
+async function mount(query = "", rows = ROWS) {
+  window.history.replaceState(null, "", `/workspaces/w1/sources${query}`);
+  writes = vi.spyOn(window.history, "replaceState");
+  ({ unmount } = await mountI18n(
+    <ConnectedList workspaceId="w1" rows={rows} logos={LOGOS} canCreate />,
+  ));
+}
+
+const url = () => window.location.pathname + window.location.search;
 
 /** The row links' names (without the decorative connector mark). */
 const names = () =>
@@ -61,41 +84,49 @@ const tile = (label: string) =>
   [
     ...document.querySelectorAll<HTMLButtonElement>("button[aria-pressed]"),
   ].find((button) => button.textContent?.startsWith(label))!;
+const searchbox = () =>
+  document.querySelector<HTMLInputElement>('input[type="search"]')!;
+const count = () =>
+  document.querySelector('[role="search"] [aria-live="polite"]')?.textContent;
+
+async function type(value: string) {
+  const input = searchbox();
+  const setter = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value",
+  )!.set!;
+  await act(async () => {
+    setter.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
 
 describe("ConnectedList", () => {
-  it("a tile filters the rows, mirrors the URL, and its figure is the table's total", async () => {
-    window.history.replaceState(null, "", "/workspaces/w1/sources?keep=1");
-    ({ unmount } = await mountI18n(
-      <ConnectedList
-        workspaceId="w1"
-        rows={ROWS}
-        initial={{ filter: "all", search: "" }}
-        canCreate
-      />,
-    ));
+  it("a tile filters the rows, writes the URL in place, and its figure is the table's total", async () => {
+    await mount("?keep=1");
     expect(names()).toEqual(["Product", "Railway apps", "Website"]);
     expect(tile(t.tiles.all).getAttribute("aria-pressed")).toBe("true");
     await act(async () => tile(t.tiles.attention).click());
     expect(names()).toEqual(["Railway apps"]);
     expect(tile(t.tiles.attention).textContent).toContain("1");
-    expect(window.location.pathname + window.location.search).toBe(
+    expect(url()).toBe("/workspaces/w1/sources?keep=1&filter=attention");
+    // In place, the way Next takes it over: state null, no navigation.
+    expect(writes).toHaveBeenLastCalledWith(
+      null,
+      "",
       "/workspaces/w1/sources?keep=1&filter=attention",
     );
+    expect(push).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
     // Pressed again: back to All.
     await act(async () => tile(t.tiles.attention).click());
     expect(tile(t.tiles.all).getAttribute("aria-pressed")).toBe("true");
-    expect(window.location.search).toBe("?keep=1");
+    expect(url()).toBe("/workspaces/w1/sources?keep=1");
   });
 
-  it("starts from the URL's filter and search, and offers Clear filters when nothing matches", async () => {
-    ({ unmount } = await mountI18n(
-      <ConnectedList
-        workspaceId="w1"
-        rows={ROWS}
-        initial={{ filter: "healthy", search: "zzz" }}
-        canCreate
-      />,
-    ));
+  it("starts from the URL's filter and search, and Clear filters empties both", async () => {
+    await mount("?filter=healthy&q=zzz");
+    expect(searchbox().value).toBe("zzz");
     expect(names()).toEqual([]);
     expect(document.body.textContent).toContain(t.filteredTitle);
     const clear = [...document.querySelectorAll("button")].find(
@@ -103,16 +134,60 @@ describe("ConnectedList", () => {
     )!;
     await act(async () => clear.click());
     expect(names()).toHaveLength(3);
+    expect(url()).toBe("/workspaces/w1/sources");
+  });
+
+  it("writes the search to the URL once typing pauses, not per keystroke; rows and count agree meanwhile", async () => {
+    await mount();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await type("r");
+    await type("ra");
+    await type("rai");
+    expect(writes).not.toHaveBeenCalled();
+    // Rows and the count follow the same search in the same render.
+    expect(names()).toEqual(["Railway apps"]);
+    expect(count()).toBe("1 of 3");
+    await act(async () => vi.advanceTimersByTime(300));
+    expect(writes).toHaveBeenCalledOnce();
+    expect(url()).toBe("/workspaces/w1/sources?q=rai");
+  });
+
+  it("writes a pending search at once when the field loses the focus", async () => {
+    await mount();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await type("web");
+    expect(url()).toBe("/workspaces/w1/sources");
+    await act(async () => {
+      searchbox().dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    });
+    expect(url()).toBe("/workspaces/w1/sources?q=web");
+  });
+
+  it("matches the search however the text is written", async () => {
+    await mount("?q=RAILWAY");
+    expect(names()).toEqual(["Railway apps"]);
+  });
+
+  it("takes each connector's logo from the map, once per connector", async () => {
+    await mount();
+    const images = document.querySelectorAll('tbody img[src^="data:"]');
+    expect(images).toHaveLength(1);
+  });
+
+  it("says Paused for a source whose credentials failed, with the reason as its title", async () => {
+    await mount();
+    const paused = [...document.querySelectorAll("tbody span[title]")].find(
+      (span) => span.textContent === t.nextSyncPaused,
+    );
+    expect(paused?.getAttribute("title")).toBe(
+      formatsEn.formats.nextSync.pausedCredentials,
+    );
   });
 
   it("without sources: the first-use empty state, no tiles, Add source only for creators", async () => {
+    window.history.replaceState(null, "", "/workspaces/w1/sources");
     ({ unmount } = await mountI18n(
-      <ConnectedList
-        workspaceId="w1"
-        rows={[]}
-        initial={{ filter: "all", search: "" }}
-        canCreate={false}
-      />,
+      <ConnectedList workspaceId="w1" rows={[]} logos={{}} canCreate={false} />,
     ));
     expect(document.body.textContent).toContain(t.emptyTitle);
     expect(document.querySelector("button[aria-pressed]")).toBeNull();

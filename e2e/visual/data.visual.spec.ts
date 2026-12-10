@@ -160,3 +160,24 @@ forEachPageVariant((v) => {
     await checkDataPage(page, "connected", v);
   });
 });
+
+// The Connected list after deleting an Apple Ads connection: the lasting
+// banner with the longest text and the link to Apple Ads above the list.
+forEachPageVariant((v) => {
+  test(`connected-banner ${v.id}`, async ({ page, context }) => {
+    await openDataPage(
+      page,
+      context,
+      v,
+      () => "/sources?keyRemoved=apple-ads",
+      {
+        runs: false,
+        connected: true,
+      },
+    );
+    await expect(page.locator(`${CONTENT} [data-slot="banner"]`)).toBeVisible();
+    const table = page.locator(`${CONTENT} table`);
+    await expect(table.locator("time").first()).not.toHaveText(/UTC$/);
+    await checkDataPage(page, "connected-banner", v);
+  });
+});

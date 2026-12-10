@@ -10,7 +10,7 @@ import {
   SOURCE_FILTERS,
   sourceCounts,
   sourceFilterOf,
-  sourcesHref,
+  sourceQueryParams,
 } from "./source-filters";
 
 const source = (
@@ -74,6 +74,22 @@ describe("filterSources", () => {
     ]);
   });
 
+  it("matches whatever form the text comes in (NFKC, case folded, ß as ss)", () => {
+    const rows = [
+      source("Café Straße", "Ｄｅｍｏ", "ok"),
+      source("Ärzte", "Demo", "ok"),
+    ];
+    const names = (search: string) =>
+      filterSources(rows, "all", search).map((r) => r.name);
+    // Decomposed (as macOS file names paste it).
+    expect(names("cafe\u0301")).toEqual(["Café Straße"]);
+    expect(names("STRASSE")).toEqual(["Café Straße"]);
+    expect(names("straße")).toEqual(["Café Straße"]);
+    // Full-width letters fold to plain ones.
+    expect(names("demo")).toEqual(["Café Straße", "Ärzte"]);
+    expect(names("A\u0308RZTE")).toEqual(["Ärzte"]);
+  });
+
   it("finds nothing for zzz", () => {
     expect(filterSources(ROWS, "all", "zzz")).toEqual([]);
   });
@@ -132,16 +148,15 @@ describe("parseSourceQuery", () => {
   });
 });
 
-describe("sourcesHref", () => {
-  it("leaves defaults out and keeps other parameters", () => {
-    expect(sourcesHref("/w/sources", "", { filter: "all", search: "" })).toBe(
-      "/w/sources",
-    );
-    expect(
-      sourcesHref("/w/sources", "?keep=1&q=old", {
-        filter: "setup",
-        search: "a b",
-      }),
-    ).toBe("/w/sources?keep=1&q=a+b&filter=setup");
+describe("sourceQueryParams", () => {
+  it("leaves defaults out", () => {
+    expect(sourceQueryParams({ filter: "all", search: "" })).toEqual({
+      filter: null,
+      q: null,
+    });
+    expect(sourceQueryParams({ filter: "setup", search: "a b" })).toEqual({
+      filter: "setup",
+      q: "a b",
+    });
   });
 });

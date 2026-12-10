@@ -1,18 +1,22 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 import { useNotify } from "@/lib/notify/notify-provider";
 
+import { useUrlState } from "./use-url-state";
+
 /*
  * The result of something that ended on another page, carried there in
- * its query (`?oauth=reauthorized`, `?disconnected=revoked`,
- * `?keyRemoved=…`), told once as a notice (useNotify) instead of a
- * banner that stays. The server page decides the words; this shows each
- * notice whose parameter is present (with its value, when given) once,
- * then takes those parameters out of the URL with one router.replace, so
- * a reload or Back does not tell it again. Every other parameter stays.
+ * its query (`?oauth=reauthorized`, `?disconnected=revoked`), told once
+ * as a notice (useNotify). The server page decides the words; this shows
+ * each notice whose parameter is present (with its value, when given)
+ * once, then takes those parameters out of the URL in place
+ * (useUrlState().shallow: no navigation, so the page neither reloads nor
+ * shows its loading state), so a reload or Back does not tell it again.
+ * Every other parameter stays. A result that asks the user to do
+ * something is a QueryBanner instead: it stays until dismissed.
  */
 
 export type QueryNoticeEntry = {
@@ -32,15 +36,14 @@ export type QueryNoticeEntry = {
 
 export function QueryNotice({ notices }: { notices: QueryNoticeEntry[] }) {
   const notify = useNotify();
-  const router = useRouter();
-  const pathname = usePathname();
   const params = useSearchParams();
+  const { shallow } = useUrlState();
   // Told already, by parameter and value: once per page visit, also when
   // an effect runs twice.
   const told = useRef(new Set<string>());
 
   useEffect(() => {
-    const next = new URLSearchParams(params);
+    const changes: Record<string, null> = {};
     let toldNow = false;
     for (const notice of notices) {
       const value = params.get(notice.param);
@@ -57,16 +60,12 @@ export function QueryNotice({ notices }: { notices: QueryNoticeEntry[] }) {
         });
       }
       for (const name of [notice.param, ...(notice.companions ?? [])])
-        next.delete(name);
+        changes[name] = null;
     }
     // Only after telling something: the URL is cleaned once, by the run
     // that told it.
-    if (!toldNow) return;
-    const query = next.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, {
-      scroll: false,
-    });
-  }, [notices, notify, params, pathname, router]);
+    if (toldNow) shallow(changes);
+  }, [notices, notify, params, shallow]);
 
   return null;
 }

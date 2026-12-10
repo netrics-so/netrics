@@ -3,12 +3,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { can } from "@netrics/domain";
-import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
 import { Page } from "@netrics/ui/components/page";
 import { PageHeader } from "@netrics/ui/components/page-header";
 
 import { HashRedirect } from "@/components/data-area/hash-redirect";
+import {
+  QueryBanner,
+  type QueryBannerProps,
+} from "@/components/data-area/query-banner";
 import {
   QueryNotice,
   type QueryNoticeEntry,
@@ -28,7 +31,6 @@ import {
   parseDisconnected,
   parseOAuthOutcome,
   providerName,
-  revocationMessage,
 } from "@/lib/oauth-connection";
 import {
   activeProjectName,
@@ -38,7 +40,6 @@ import {
 import { requireSession } from "@/lib/session";
 import { APPLE_ADS_PROVIDER, parseKeyRemoved } from "@/lib/signed-key";
 
-import { parseSourceQuery } from "./source-filters";
 import { ConnectedList, type SourceRow } from "./sources-table";
 
 export const dynamic = "force-dynamic";
@@ -63,11 +64,13 @@ const OAUTH_PROVIDER = "google";
  * (`?filter=&q=`). Adding a source starts at connections/new, whose
  * first step is the connector catalogue.
  *
- * Results that end here are told once as notices and leave the URL
- * (QueryNotice): a reconnect (`?oauth=reauthorized`), a disconnect
- * (`?disconnected=&provider=`) and a deleted connection's key
- * (`?keyRemoved=&keyShared=`). An OAuth failure stays a banner, with its
- * detail, until the next navigation.
+ * Results that end here leave the URL once handled: a reconnect
+ * (`?oauth=reauthorized`), a disconnect (`?disconnected=&provider=`) and
+ * a deleted connection whose key others still use (`?keyRemoved=&
+ * keyShared=1`) are told once (QueryNotice). What asks the user to act
+ * at the provider stays as a dismissible banner with the provider's page
+ * (QueryBanner): a disconnect the provider did not confirm, a deleted
+ * connection's key to revoke, and an OAuth failure.
  */
 export default async function SourcesPage({
   params,
@@ -109,15 +112,12 @@ export default async function SourcesPage({
     projects,
   );
   const canCreate = can(role, "connections:create");
-  const byId = new Map(
-    connectors.map((connector) => [connector.id, connector]),
-  );
   const rows: SourceRow[] = connections.map((connection) => ({
     id: connection.id,
     name: connection.name,
+    connectorId: connection.connectorId,
     connectorName: connection.connectorName,
     version: connectorVersionLabel(connection),
-    logo: byId.get(connection.connectorId)?.logo ?? null,
     setupPending: connection.setupPending,
     state: {
       health: connection.state.health,
@@ -127,33 +127,67 @@ export default async function SourcesPage({
       rateLimitedUntil: connection.state.rateLimitedUntil ?? null,
     },
   }));
+  // Each listed connector's logo once, not on every row.
+  const listed = new Set(rows.map((row) => row.connectorId));
+  const logos: Record<string, string> = {};
+  for (const connector of connectors)
+    if (connector.logo && listed.has(connector.id))
+      logos[connector.id] = connector.logo;
 
-  // What ended here, told once.
+  // What ended here: a plain success is told once (QueryNotice); what
+  // asks for something at the provider stays as a banner until
+  // dismissed (QueryBanner).
   const notices: QueryNoticeEntry[] = [];
+  const banners: QueryBannerProps[] = [];
+  const dismiss = t("banners.dismiss");
   const outcome = parseOAuthOutcome(query.oauth);
   const outcomeText = oauthOutcomeMessage(outcome, locale, OAUTH_PROVIDER);
   const oauthName = providerName(OAUTH_PROVIDER);
-  if (outcome === "reauthorized" && outcomeText)
+  if (outcome === "reauthorized")
     notices.push({
       param: "oauth",
       value: "reauthorized",
       kind: "success",
       title: t("notices.reauthorized", { name: oauthName }),
-      detail: outcomeText.text,
+      detail: t("notices.reauthorizedDetail"),
+    });
+  else if (outcomeText?.tone === "error")
+    banners.push({
+      param: "oauth",
+      tone: "error",
+      title: t("banners.oauthFailed", { name: oauthName }),
+      children: outcomeText.text,
+      dismissLabel: dismiss,
     });
   const revocation = parseDisconnected(query);
   if (revocation) {
     const name = providerName(revocation.provider);
-    notices.push({
-      param: "disconnected",
-      companions: ["provider"],
-      kind: revocation.status === "failed" ? "error" : "success",
-      title:
-        revocation.status === "failed"
-          ? t("notices.disconnectUnconfirmed", { name })
-          : t("notices.disconnected", { name }),
-      detail: revocationMessage(revocation, locale).text,
-    });
+    if (revocation.status === "failed")
+      banners.push({
+        param: "disconnected",
+        companions: ["provider"],
+        tone: "warning",
+        title: t("banners.disconnectUnconfirmed", { name }),
+        children: t("banners.disconnectUnconfirmedDetail", { name }),
+        link: revocation.accountPermissionsUrl
+          ? {
+              href: revocation.accountPermissionsUrl,
+              label: t("banners.openPermissions", { name }),
+            }
+          : undefined,
+        dismissLabel: dismiss,
+      });
+    else
+      notices.push({
+        param: "disconnected",
+        companions: ["provider"],
+        kind: "success",
+        title: t("notices.disconnected", { name }),
+        detail:
+          revocation.status === "revoked"
+            ? t("notices.disconnectedRevoked", { name })
+            : t("notices.disconnectedKept", { name }),
+      });
   }
   const keyRemoved = parseKeyRemoved(query);
   const removedKey = keyRemoved
@@ -165,23 +199,41 @@ export default async function SourcesPage({
             strategy.provider === keyRemoved,
         )
     : undefined;
-  if (removedKey)
+  if (removedKey && query.keyShared === "1")
+    // Other connections keep the key: nothing to do at the provider.
     notices.push({
       param: "keyRemoved",
       companions: ["keyShared"],
       kind: "success",
       title: t("notices.keyRemoved"),
-      detail:
-        removedKey.provider === APPLE_ADS_PROVIDER
-          ? query.keyShared === "1"
-            ? workspaceT("keyRemovedShared")
-            : workspaceT("keyRemovedAppleAds")
-          : removedKey.providerName
-            ? workspaceT("keyRemoved", { name: removedKey.providerName })
-            : workspaceT("keyRemovedUnnamed"),
+      detail: t("notices.keyRemovedShared"),
     });
-  const oauthFailure =
-    outcome !== null && outcomeText?.tone === "error" ? outcomeText : null;
+  else if (removedKey) {
+    const appleAds = removedKey.provider === APPLE_ADS_PROVIDER;
+    const revokeUrl = removedKey.setup?.url;
+    banners.push({
+      param: "keyRemoved",
+      companions: ["keyShared"],
+      tone: "warning",
+      title: t("banners.keyRemoved"),
+      children: appleAds
+        ? t("banners.keyRemovedAppleAds")
+        : removedKey.providerName
+          ? t("banners.keyRemovedNamed", { name: removedKey.providerName })
+          : t("banners.keyRemovedUnnamed"),
+      link: revokeUrl
+        ? {
+            href: revokeUrl,
+            label: appleAds
+              ? t("banners.openAppleAds")
+              : removedKey.providerName
+                ? t("banners.revokeIn", { name: removedKey.providerName })
+                : t("banners.revokeAtProvider"),
+          }
+        : undefined,
+      dismissLabel: dismiss,
+    });
+  }
 
   const addHref = `/workspaces/${workspaceId}/connections/new`;
   const description = projectName
@@ -216,19 +268,13 @@ export default async function SourcesPage({
           )
         }
       />
-      {oauthFailure ? (
-        <Banner
-          tone="error"
-          role="alert"
-          title={t("notices.oauthFailed", { name: oauthName })}
-        >
-          {oauthFailure.text}
-        </Banner>
-      ) : null}
+      {banners.map((banner) => (
+        <QueryBanner key={banner.param} {...banner} />
+      ))}
       <ConnectedList
         workspaceId={workspaceId}
         rows={rows}
-        initial={parseSourceQuery(query)}
+        logos={logos}
         canCreate={canCreate}
       />
     </Page>

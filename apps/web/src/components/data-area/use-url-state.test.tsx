@@ -58,6 +58,25 @@ describe("useUrlState", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
+  it("writes a shallow change with history.replaceState(null): no navigation, the rest of the current URL kept", () => {
+    const spy = vi.spyOn(window.history, "replaceState");
+    window.history.replaceState(null, "", "/workspaces/w1/sync?keep=me&q=a");
+    spy.mockClear();
+    state?.shallow({ q: "ab", filter: "setup" });
+    expect(spy).toHaveBeenCalledExactlyOnceWith(
+      null,
+      "",
+      "/workspaces/w1/sync?keep=me&q=ab&filter=setup",
+    );
+    state?.shallow({ q: null, filter: null, keep: null });
+    expect(window.location.pathname + window.location.search).toBe(
+      "/workspaces/w1/sync",
+    );
+    expect(push).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
   it("replaces instead when asked, and leaves no bare ? behind", () => {
     act(() => state?.set({ result: null, page: null, keep: null }, "replace"));
     expect(replace).toHaveBeenCalledWith("/workspaces/w1/sync", {

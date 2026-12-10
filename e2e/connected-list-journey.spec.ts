@@ -1,4 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import postgres from "postgres";
+
+import { LOCALE_NAMES } from "../packages/domain/src/i18n/locale.ts";
 
 import { shellDe } from "../apps/web/src/messages/shell/de.ts";
 import { shellEn } from "../apps/web/src/messages/shell/en.ts";
@@ -8,6 +11,7 @@ import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
+import { ownerUrl } from "./support/owner-db.ts";
 import { gotoReady } from "./support/ready.ts";
 import { startWorkspace } from "./support/session.ts";
 import { becomeViewer } from "./support/viewer.ts";
@@ -185,7 +189,11 @@ test("a viewer sees a disabled Add source with its reason on focus and no row me
     connected: true,
   });
   await becomeViewer(seed.workspaceId);
-  await gotoReady(page, `/workspaces/${seed.workspaceId}/sources`);
+  await gotoReady(
+    page,
+    `/workspaces/${seed.workspaceId}/sources`,
+    tiles(page, locale).all,
+  );
   const header = page.locator('[data-slot="page-header"]');
   const add = header.getByRole("button", { name: t.addSource });
   const reason = workspace(locale).workspace.viewerHint.text;
@@ -200,7 +208,9 @@ test("a viewer sees a disabled Add source with its reason on focus and no row me
   await expect(
     page.getByText(reason, { exact: true }).locator("visible=true"),
   ).toBeVisible();
-  // Enter goes nowhere (it shows the reason, as a tap does).
+  // Enter and Space go nowhere (they show the reason, as a tap does).
+  await add.press("Space");
+  await expect(page).toHaveURL(sourcesUrl(seed.workspaceId));
   await add.press("Enter");
   await expect(page).toHaveURL(sourcesUrl(seed.workspaceId));
   await expect(add).toBeFocused();
@@ -292,29 +302,369 @@ test("a row opens its source, sorted by name; Status sorts the problems first", 
   );
 });
 
-test("a disconnect's result is told once and leaves the URL; an OAuth failure stays a banner", async ({
+test("a disconnect's result is told once and leaves the URL in place, without loading the page again", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const t = text(locale);
-  const { workspaceId } = await startWorkspace(page, locale);
+  const seed = await seedDataWorkspace(page, {
+    locale,
+    runs: false,
+    connected: true,
+  });
+  // A slow network: any request for the page again would show.
+  const rsc: string[] = [];
+  await page.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    const headers = route.request().headers();
+    // Not the menu's prefetch of the page: a navigation to it.
+    if (
+      headers["rsc"] &&
+      !headers["next-router-prefetch"] &&
+      url.pathname.endsWith("/sources")
+    ) {
+      rsc.push(route.request().url());
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+    await route.continue();
+  });
   await gotoReady(
     page,
-    `/workspaces/${workspaceId}/sources?disconnected=revoked&provider=google&filter=setup`,
+    `/workspaces/${seed.workspaceId}/sources?disconnected=revoked&provider=google&filter=setup`,
   );
   const told = page.getByText(fill(t.notices.disconnected, { name: "Google" }));
   await expect(told.first()).toBeVisible();
-  await expect(page).toHaveURL(sourcesUrl(workspaceId, "?filter=setup"));
+  await expect(page).toHaveURL(sourcesUrl(seed.workspaceId, "?filter=setup"));
+  // No new request, no skeleton, the list as it was (still filtered).
+  const { table, rows } = list(page, locale);
+  await expect(table).not.toHaveAttribute("aria-busy", "true");
+  await expect(rows).toHaveCount(CONNECTED_COUNTS.setup);
+  await page.waitForTimeout(500);
+  expect(rsc).toEqual([]);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+
   await page.reload();
   await expect(
     page.getByRole("heading", { level: 1, name: shell(locale).items.sources }),
   ).toBeVisible();
   await expect(told).toHaveCount(0);
+  await expect(rows).toHaveCount(CONNECTED_COUNTS.setup);
+});
 
-  await gotoReady(page, `/workspaces/${workspaceId}/sources?oauth=denied`);
+test("what asks for a step at the provider stays as a banner with its link until dismissed, and Back does not bring it again", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  const banner = page.locator('[data-slot="banner"]');
+
+  // A disconnect the provider did not confirm: its permissions page.
+  await gotoReady(
+    page,
+    `/workspaces/${workspaceId}/sources?disconnected=failed&provider=google`,
+  );
+  await expect(banner).toContainText(
+    fill(t.banners.disconnectUnconfirmed, { name: "Google" }),
+  );
   await expect(
-    page.getByText(fill(t.notices.oauthFailed, { name: "Google" })),
+    banner.getByRole("link", {
+      name: fill(t.banners.openPermissions, { name: "Google" }),
+    }),
+  ).toHaveAttribute("href", "https://myaccount.google.com/permissions");
+  // It stays (a notice would be gone after five seconds).
+  await page.waitForTimeout(6000);
+  await expect(banner).toBeVisible();
+  await page
+    .locator('[data-slot="page-header"]')
+    .getByRole("link", { name: t.addSource })
+    .click();
+  await expect(page).toHaveURL(/\/connections\/new$/);
+  await page.goBack();
+  await expect(banner).toBeVisible();
+  await banner.getByRole("button", { name: t.banners.dismiss }).click();
+  await expect(banner).toHaveCount(0);
+  await expect(page).toHaveURL(sourcesUrl(workspaceId));
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { level: 1, name: shell(locale).items.sources }),
   ).toBeVisible();
+  await expect(banner).toHaveCount(0);
+
+  // The Apple Ads key of a deleted connection: the long text and the
+  // way to Apple Ads, readable on a phone.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await gotoReady(
+    page,
+    `/workspaces/${workspaceId}/sources?keyRemoved=apple-ads`,
+  );
+  await expect(banner).toContainText(t.banners.keyRemoved);
+  await expect(banner).toContainText(t.banners.keyRemovedAppleAds);
+  await expect(
+    banner.getByRole("link", { name: t.banners.openAppleAds }),
+  ).toHaveAttribute("href", /^https:\/\//);
+  await expectNoHorizontalOverflow(page);
+  // Not the same words twice.
+  expect(t.banners.keyRemovedAppleAds).not.toContain(t.banners.keyRemoved);
+
+  // An OAuth failure is one too.
+  await gotoReady(page, `/workspaces/${workspaceId}/sources?oauth=denied`);
+  await expect(banner).toContainText(
+    fill(t.banners.oauthFailed, { name: "Google" }),
+  );
+});
+
+test("filter and search are URL state: Back from a source, a reload and a language switch keep them", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const seed = await seedDataWorkspace(page, {
+    locale,
+    runs: false,
+    connected: true,
+  });
+  await gotoReady(page, `/workspaces/${seed.workspaceId}/sources`);
+  const { rows, row } = list(page, locale);
+  await tiles(page, locale).attention.click();
+  await search(page, locale).fill("rail");
+  await expect(rows).toHaveCount(1);
+  // Into the URL once typing pauses.
+  await expect(page).toHaveURL(
+    sourcesUrl(seed.workspaceId, "?filter=attention&q=rail"),
+  );
+
+  // Back from a source: the same view.
+  await row(seed.names.failing)
+    .getByRole("link", { name: seed.names.failing })
+    .click();
+  await expect(page).toHaveURL(/\/connections\//);
+  await page.goBack();
+  await expect(page).toHaveURL(
+    sourcesUrl(seed.workspaceId, "?filter=attention&q=rail"),
+  );
+  await expect(tiles(page, locale).attention).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(search(page, locale)).toHaveValue("rail");
+  await expect(rows).toHaveCount(1);
+
+  // A search typed and a row opened at once: the search is written as
+  // the field loses the focus.
+  await search(page, locale).fill("");
+  await search(page, locale).fill("app");
+  await row(seed.names.failing)
+    .getByRole("link", { name: seed.names.failing })
+    .click();
+  await expect(page).toHaveURL(/\/connections\//);
+  await page.goBack();
+  await expect(search(page, locale)).toHaveValue("app");
+
+  // A reload.
+  await page.reload();
+  await expect(tiles(page, locale).attention).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(search(page, locale)).toHaveValue("app");
+
+  // A language switch refreshes the page: the URL and the view stay.
+  const other: Locale = locale === "de" ? "en" : "de";
+  await page.getByTestId("account-menu").click();
+  const menu = page.getByTestId("account-menu-popover");
+  await menu.getByRole("radio", { name: LOCALE_NAMES[other] }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", other);
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(
+    sourcesUrl(seed.workspaceId, "?filter=attention&q=app"),
+  );
+  await expect(tiles(page, other).attention).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(list(page, other).rows).toHaveCount(
+    // Railway apps and App Store sales both need attention and hold "app".
+    2,
+  );
+});
+
+test("by the keyboard alone: header, tiles, search, rows; tiles toggle with Space and Enter; the focus stays and shows", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const seed = await seedDataWorkspace(page, {
+    locale,
+    runs: false,
+    connected: true,
+  });
+  // Hydrated (tiles answer) before the first key.
+  await gotoReady(
+    page,
+    `/workspaces/${seed.workspaceId}/sources`,
+    tiles(page, locale).all,
+  );
+  const focused = () =>
+    page.evaluate(() => {
+      const element = document.activeElement as HTMLElement | null;
+      return {
+        name:
+          element?.getAttribute("aria-label") ??
+          element?.textContent?.trim() ??
+          "",
+        role: element?.getAttribute("role") ?? element?.tagName.toLowerCase(),
+        visible: element?.matches(":focus-visible") ?? false,
+      };
+    });
+  // Start at the title, as a reader would after the skip link.
+  await page
+    .getByRole("heading", { level: 1, name: shell(locale).items.sources })
+    .click();
+  const header = page.locator('[data-slot="page-header"]');
+  const tile = tiles(page, locale);
+
+  await page.keyboard.press("Tab");
+  await expect(header.getByRole("link", { name: t.addSource })).toBeFocused();
+  expect((await focused()).visible).toBe(true);
+  for (const next of [tile.all, tile.healthy, tile.attention, tile.setup]) {
+    await page.keyboard.press("Tab");
+    await expect(next).toBeFocused();
+    expect((await focused()).visible).toBe(true);
+  }
+  await page.keyboard.press("Tab");
+  await expect(search(page, locale)).toBeFocused();
+  // The sort buttons of the headers, then the first row's link and menu.
+  const table = list(page, locale).table;
+  for (const column of [t.columns.name, t.columns.status]) {
+    await page.keyboard.press("Tab");
+    await expect(
+      table.getByRole("button", { name: column, exact: true }),
+    ).toBeFocused();
+  }
+  await page.keyboard.press("Tab");
+  await expect(
+    table.getByRole("button", { name: t.columns.lastSuccess, exact: true }),
+  ).toBeFocused();
+  const first = list(page, locale).rows.first();
+  await page.keyboard.press("Tab");
+  await expect(first.getByRole("link")).toBeFocused();
+  expect((await focused()).visible).toBe(true);
+  await page.keyboard.press("Tab");
+  await expect(first.getByRole("button")).toBeFocused();
+  expect((await focused()).visible).toBe(true);
+
+  // Tiles: Space and Enter toggle; the focus stays on the tile.
+  await page.keyboard.press("Shift+Tab");
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press("Shift+Tab");
+  await expect(tile.attention).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(tile.attention).toHaveAttribute("aria-pressed", "true");
+  await expect(tile.attention).toBeFocused();
+  await expect(list(page, locale).rows).toHaveCount(CONNECTED_COUNTS.attention);
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Enter");
+  await expect(tile.healthy).toHaveAttribute("aria-pressed", "true");
+  await expect(tile.healthy).toBeFocused();
+  await expect(list(page, locale).rows).toHaveCount(CONNECTED_COUNTS.healthy);
+  await page.keyboard.press("Enter");
+  await expect(tile.all).toHaveAttribute("aria-pressed", "true");
+
+  // Search typed and cleared by the keyboard; the focus stays in it.
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press("Tab");
+  await expect(search(page, locale)).toBeFocused();
+  await page.keyboard.type("railway");
+  await expect(list(page, locale).rows).toHaveCount(1);
+  await expect(search(page, locale)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(search(page, locale)).toHaveValue("");
+  await expect(search(page, locale)).toBeFocused();
+  await expect(list(page, locale).rows).toHaveCount(CONNECTED_COUNTS.all);
+
+  // Enter on a row's link opens the source.
+  await page.keyboard.type("railway");
+  await expect(list(page, locale).rows).toHaveCount(1);
+  for (let i = 0; i < 5; i += 1) await page.keyboard.press("Tab");
+  await expect(list(page, locale).rows.first().getByRole("link")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(
+    `${ORIGIN}/workspaces/${seed.workspaceId}/connections/${seed.connectionIds!.failing}`,
+  );
+});
+
+test("500 sources render whole, filter and search quickly", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { workspaceId } = await startWorkspace(page, locale);
+  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+  try {
+    await sql`
+      insert into connections
+        (workspace_id, connector_id, name, setup_pending, config,
+         credentials_encrypted)
+      select ${workspaceId}, 'demo', 'Source ' || lpad(i::text, 3, '0'),
+        i % 10 = 0, ${sql.json({})}, ${Buffer.from("not-a-real-envelope")}
+      from generate_series(1, 500) as i`;
+    await sql`
+      insert into connection_state
+        (connection_id, workspace_id, last_success_at, next_due_at,
+         auth_state, consecutive_failures)
+      select id, workspace_id, now() - interval '1 hour',
+        now() + interval '10 years',
+        case when name like '%7' then 'outage' else 'ok' end, 0
+      from connections where workspace_id = ${workspaceId}`;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  const started = Date.now();
+  await gotoReady(
+    page,
+    `/workspaces/${workspaceId}/sources`,
+    tiles(page, locale).all,
+  );
+  const { rows } = list(page, locale);
+  await expect(rows).toHaveCount(500);
+  const loaded = Date.now() - started;
+  /** Presses tile `index` in the page and times it until the table has `count` rows. */
+  const timed = (index: number, count: number) =>
+    page.evaluate(
+      async ([index, count]) => {
+        const rowsNow = () =>
+          document.querySelectorAll('tbody [data-slot="data-table-row"]')
+            .length;
+        const start = performance.now();
+        [
+          ...document.querySelectorAll<HTMLButtonElement>(
+            "button[aria-pressed]",
+          ),
+        ][index]!.click();
+        while (rowsNow() !== count)
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+        return Math.round(performance.now() - start);
+      },
+      [index, count] as const,
+    );
+  // Source …7 is in an outage: 50 of them.
+  const filtering = await timed(2, 50);
+  await expect(tiles(page, locale).attention).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // "Source 1" … ending in 7: 107, 117, …, 197.
+  const started2 = Date.now();
+  await search(page, locale).fill("source 1");
+  await expect(rows).toHaveCount(10);
+  const searching = Date.now() - started2;
+  // Back to all 500.
+  await search(page, locale).fill("");
+  const all = await timed(0, 500);
+  // Locally about 75 ms and 500 ms; generous bounds for loaded machines.
+  expect(filtering).toBeLessThan(1500);
+  expect(all).toBeLessThan(2500);
+  testInfo.annotations.push({
+    type: "timing",
+    description: `load ${loaded} ms, tile 500→50 ${filtering} ms, search ${searching} ms (with Playwright's polling), tile 50→500 ${all} ms`,
+  });
 });
 
 test("a workspace without sources shows the empty state with Add source", async ({

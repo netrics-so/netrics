@@ -33,19 +33,33 @@ export function sourceFilterOf(
 
 type Searchable = AttentionInput & { name: string; connectorName: string };
 
-/** The rows under a tile whose name or connector holds the search (any case). */
+/**
+ * Text as the search compares it: compatibility-normalised (NFKC: a
+ * decomposed "é" pasted from a file name, full-width letters) and case
+ * folded, "ß" as "ss", so "STRASSE" finds "Straße".
+ */
+export function searchKey(text: string): string {
+  return text
+    .normalize("NFKC")
+    .toLocaleLowerCase()
+    .replace(/ß/g, "ss")
+    .replace(/ς/g, "σ")
+    .trim();
+}
+
+/** The rows under a tile whose name or connector holds the search (searchKey). */
 export function filterSources<T extends Searchable>(
   rows: T[],
   filter: SourceFilter,
   search: string,
 ): T[] {
-  const needle = search.trim().toLocaleLowerCase();
+  const needle = searchKey(search);
   return rows.filter(
     (row) =>
       (filter === "all" || sourceFilterOf(row) === filter) &&
       (needle === "" ||
-        row.name.toLocaleLowerCase().includes(needle) ||
-        row.connectorName.toLocaleLowerCase().includes(needle)),
+        searchKey(row.name).includes(needle) ||
+        searchKey(row.connectorName).includes(needle)),
   );
 }
 
@@ -83,20 +97,13 @@ export function parseSourceQuery(
   };
 }
 
-/**
- * The page's URL for a filter and search: `search` (the current query
- * string) keeps its other parameters; defaults are left out.
- */
-export function sourcesHref(
-  pathname: string,
-  search: string,
-  { filter, search: text }: SourceQuery,
-): string {
-  const params = new URLSearchParams(search);
-  if (text === "") params.delete("q");
-  else params.set("q", text);
-  if (filter === "all") params.delete("filter");
-  else params.set("filter", filter);
-  const query = params.toString();
-  return query ? `${pathname}?${query}` : pathname;
+/** The query parameters of a filter and search; defaults are left out (null). */
+export function sourceQueryParams({ filter, search }: SourceQuery): {
+  filter: string | null;
+  q: string | null;
+} {
+  return {
+    filter: filter === "all" ? null : filter,
+    q: search === "" ? null : search,
+  };
 }

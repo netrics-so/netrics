@@ -24,14 +24,6 @@ export const workspaceEn = {
   },
   workspace: {
     connectTv: "Connect a TV",
-    keyRemoved:
-      "Connection deleted, together with netrics’ copy of its {name} key. The key itself stays valid until you revoke it.",
-    keyRemovedUnnamed:
-      "Connection deleted, together with netrics’ copy of its provider key. The key itself stays valid until you revoke it.",
-    keyRemovedAppleAds:
-      "Connection deleted, together with netrics’ copy of its private key. Now remove the public key under Account Settings → API in Apple Ads, unless another connection uses the same key.",
-    keyRemovedShared:
-      "Connection deleted. Other connections still use its key, so keep the public key in Apple Ads until the last of them is deleted.",
     yourRole: "Your role:",
     workspaces: "Workspaces",
     current: "{name} (current, {role})",

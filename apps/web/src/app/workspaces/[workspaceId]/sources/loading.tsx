@@ -1,3 +1,4 @@
+import { Button } from "@netrics/ui/components/button";
 import { Page } from "@netrics/ui/components/page";
 import { PageHeader } from "@netrics/ui/components/page-header";
 
@@ -18,7 +19,17 @@ export default async function SourcesLoading() {
   ]);
   return (
     <Page width="full">
-      <PageHeader title={items("sources")} description={t("description")} />
+      {/* Add source in its place, so the header does not move when the
+          page arrives (enabled or with its reason then). */}
+      <PageHeader
+        title={items("sources")}
+        description={t("description")}
+        primaryAction={
+          <Button icon="plus" disabled>
+            {t("addSource")}
+          </Button>
+        }
+      />
       <ConnectedListSkeleton />
     </Page>
   );

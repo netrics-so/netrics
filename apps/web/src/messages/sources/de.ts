@@ -95,12 +95,37 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
       filteredDescription:
         "Keine Quelle passt zu diesem Filter und dieser Suche.",
       clearFilters: "Filter zurücksetzen",
+      nextSyncPaused: "Pausiert",
       notices: {
         reauthorized: "{name} neu verbunden",
+        reauthorizedDetail:
+          "Die Synchronisierung läuft sofort weiter; die bisher gesammelten Daten bleiben.",
         disconnected: "Verbindung zu {name} getrennt",
-        disconnectUnconfirmed: "Getrennt, von {name} nicht bestätigt",
+        disconnectedRevoked:
+          "netrics hat keinen Zugriff mehr auf dein {name}-Konto.",
+        disconnectedKept:
+          "Der Zugriff bleibt in deinem {name}-Konto eingetragen, solange andere netrics-Verbindungen ihn nutzen.",
         keyRemoved: "Verbindung gelöscht",
+        keyRemovedShared:
+          "Andere Verbindungen nutzen ihren Schlüssel noch: Lass den öffentlichen Schlüssel in Apple Ads, bis die letzte davon gelöscht ist.",
+      },
+      banners: {
+        dismiss: "Schließen",
         oauthFailed: "Nicht mit {name} verbunden",
+        disconnectUnconfirmed: "Getrennt, von {name} nicht bestätigt",
+        disconnectUnconfirmedDetail:
+          "Damit netrics sicher keinen Zugriff mehr hat, entferne es aus den Apps mit Zugriff auf dein {name}-Konto.",
+        openPermissions: "{name}-Kontoberechtigungen öffnen",
+        keyRemoved: "Verbindung gelöscht",
+        keyRemovedNamed:
+          "Die Kopie ihres {name}-Schlüssels bei netrics ist gelöscht, der Schlüssel selbst bleibt gültig, bis du ihn widerrufst.",
+        keyRemovedUnnamed:
+          "Die Kopie ihres Anbieter-Schlüssels bei netrics ist gelöscht, der Schlüssel selbst bleibt gültig, bis du ihn widerrufst.",
+        keyRemovedAppleAds:
+          "Die Kopie ihres privaten Schlüssels bei netrics ist gelöscht. Entfern jetzt den öffentlichen Schlüssel unter Account Settings → API in Apple Ads, es sei denn, eine andere Verbindung nutzt denselben Schlüssel.",
+        revokeAtProvider: "Beim Anbieter widerrufen",
+        revokeIn: "In {name} widerrufen",
+        openAppleAds: "Apple Ads öffnen",
       },
     },
     syncHealth: {

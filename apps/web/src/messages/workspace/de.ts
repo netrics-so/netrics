@@ -31,14 +31,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
   },
   workspace: {
     connectTv: "TV verbinden",
-    keyRemoved:
-      "Verbindung gelöscht, zusammen mit der Kopie des Schlüssels für {name} bei netrics. Der Schlüssel selbst bleibt gültig, bis du ihn widerrufst.",
-    keyRemovedUnnamed:
-      "Verbindung gelöscht, zusammen mit der Kopie des Anbieter-Schlüssels bei netrics. Der Schlüssel selbst bleibt gültig, bis du ihn widerrufst.",
-    keyRemovedAppleAds:
-      "Verbindung gelöscht, zusammen mit der Kopie ihres privaten Schlüssels bei netrics. Entfern jetzt den öffentlichen Schlüssel unter Account Settings → API in Apple Ads, es sei denn, eine andere Verbindung nutzt denselben Schlüssel.",
-    keyRemovedShared:
-      "Verbindung gelöscht. Andere Verbindungen nutzen ihren Schlüssel noch, also lass den öffentlichen Schlüssel in Apple Ads, bis die letzte davon gelöscht ist.",
     yourRole: "Deine Rolle:",
     workspaces: "Workspaces",
     current: "{name} (aktuell, {role})",

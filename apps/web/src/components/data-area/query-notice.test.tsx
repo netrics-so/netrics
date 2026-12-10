@@ -7,14 +7,19 @@ import { mountI18n } from "@/lib/i18n/test-render";
 import { QueryNotice, type QueryNoticeEntry } from "./query-notice";
 
 const replace = vi.fn();
+const push = vi.fn();
 const notify = vi.fn();
 let search = "";
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: () => {}, replace, refresh: () => {} }),
+  useRouter: () => ({ push, replace, refresh: () => {} }),
   usePathname: () => "/workspaces/w1/sources",
   useSearchParams: () => new URLSearchParams(search),
 }));
+
+/** The URL's in-place writes (no navigation). */
+let writes: ReturnType<typeof vi.spyOn>;
+const url = () => window.location.pathname + window.location.search;
 vi.mock("@/lib/notify/notify-provider", () => ({
   useNotify: () => notify,
 }));
@@ -22,6 +27,7 @@ vi.mock("@/lib/notify/notify-provider", () => ({
 let unmount: (() => Promise<void>) | null = null;
 beforeEach(() => {
   replace.mockClear();
+  push.mockClear();
   notify.mockClear();
 });
 afterEach(async () => {
@@ -40,6 +46,8 @@ const SUCCESS: QueryNoticeEntry = {
 async function mount(notices: QueryNoticeEntry[], query: string) {
   search = query;
   window.history.replaceState(null, "", `/workspaces/w1/sources?${query}`);
+  writes?.mockRestore();
+  writes = vi.spyOn(window.history, "replaceState");
   ({ unmount } = await mountI18n(
     <StrictMode>
       <QueryNotice notices={notices} />
@@ -54,10 +62,11 @@ describe("QueryNotice", () => {
       kind: "success",
       title: "Railway reconnected",
     });
-    expect(replace).toHaveBeenCalledExactlyOnceWith(
-      "/workspaces/w1/sources?filter=setup&q=rail",
-      { scroll: false },
-    );
+    // In place: no navigation, so the page does not load again.
+    expect(writes).toHaveBeenCalledOnce();
+    expect(url()).toBe("/workspaces/w1/sources?filter=setup&q=rail");
+    expect(replace).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("passes the detail and the kind", async () => {
@@ -77,9 +86,7 @@ describe("QueryNotice", () => {
       title: "Disconnected",
       detail: "Remove access at the provider.",
     });
-    expect(replace).toHaveBeenCalledExactlyOnceWith("/workspaces/w1/sources", {
-      scroll: false,
-    });
+    expect(url()).toBe("/workspaces/w1/sources");
   });
 
   it("removes the parameters that belong to it, never the others", async () => {
@@ -94,10 +101,8 @@ describe("QueryNotice", () => {
       ],
       "disconnected=revoked&provider=google&filter=attention",
     );
-    expect(replace).toHaveBeenCalledExactlyOnceWith(
-      "/workspaces/w1/sources?filter=attention",
-      { scroll: false },
-    );
+    expect(writes).toHaveBeenCalledOnce();
+    expect(url()).toBe("/workspaces/w1/sources?filter=attention");
   });
 
   it("does nothing without its parameter, or with another value", async () => {
@@ -105,7 +110,7 @@ describe("QueryNotice", () => {
     await unmount?.();
     await mount([SUCCESS], "oauth=denied");
     expect(notify).not.toHaveBeenCalled();
-    expect(replace).not.toHaveBeenCalled();
+    expect(writes).not.toHaveBeenCalled();
   });
 
   it("strips several in one navigation", async () => {
@@ -117,8 +122,7 @@ describe("QueryNotice", () => {
       "oauth=reauthorized&keyRemoved=apple-ads",
     );
     expect(notify).toHaveBeenCalledTimes(2);
-    expect(replace).toHaveBeenCalledExactlyOnceWith("/workspaces/w1/sources", {
-      scroll: false,
-    });
+    expect(writes).toHaveBeenCalledOnce();
+    expect(url()).toBe("/workspaces/w1/sources");
   });
 });
