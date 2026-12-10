@@ -47,13 +47,31 @@ export const rowLink = (
     name: new RegExp("^" + escape(name)),
   });
 
-/** Opens a new preparation of the table `name` (its row link). */
-export async function prepareTable(page: Page, t: Labels, name: string) {
+/** Opens the read-only preview of the table `name` (its row link). */
+export async function previewTable(page: Page, t: Labels, name: string) {
   await rowLink(page, t, "datasets", name).click();
+  await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
+}
+
+/** Opens a new preparation of the table `name`: its preview, then Prepare. */
+export async function prepareTable(page: Page, t: Labels, name: string) {
+  await previewTable(page, t, name);
+  await page.getByRole("link", { name: t.list.preview.prepare }).click();
   await expect(
     page.getByRole("textbox", { name: t.preparationName }),
   ).toBeVisible();
 }
+
+/**
+ * The page's New button. PageHeader renders its primary action twice
+ * (the header and the pinned bar, inert until pinned); the one that can
+ * be reached is the one a user sees.
+ */
+export const newButton = (page: Page, t: Labels) =>
+  page
+    .getByRole("main")
+    .getByRole("button", { name: t.list.new, exact: true })
+    .filter({ visible: true });
 
 /** Opens a new model, preparation or reference table from the New menu. */
 export async function createNew(
@@ -61,10 +79,7 @@ export async function createNew(
   t: Labels,
   kind: "model" | "preparation" | "reference",
 ) {
-  await page
-    .locator('[data-slot="page-header"]')
-    .getByRole("button", { name: t.list.new, exact: true })
-    .click();
+  await newButton(page, t).click();
   await page.getByRole("menuitem", { name: t.list.newItems[kind] }).click();
 }
 
@@ -76,14 +91,8 @@ export async function rowAction(
   name: string,
   action: string,
 ) {
-  // A list refreshed meanwhile (after a save or delete) renders its rows
-  // anew and closes an open menu: open it again then.
-  await expect(async () => {
-    const item = page.getByRole("menuitem", { name: action, exact: true });
-    if (!(await item.isVisible()))
-      await dataTable(page, t, section)
-        .getByRole("button", { name: fill(t.list.menuLabel, { name }) })
-        .click();
-    await item.click({ timeout: 2_000 });
-  }).toPass({ timeout: 15_000 });
+  await dataTable(page, t, section)
+    .getByRole("button", { name: fill(t.list.menuLabel, { name }) })
+    .click();
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
 }

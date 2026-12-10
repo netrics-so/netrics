@@ -1,6 +1,6 @@
-import { Button } from "@netrics/ui/components/button";
 import { Page } from "@netrics/ui/components/page";
 import { PageHeader } from "@netrics/ui/components/page-header";
+import { Skeleton } from "@netrics/ui/components/skeleton";
 
 import { DataListsSkeleton } from "@/components/data/data-lists";
 import { getT } from "@/lib/i18n/server";
@@ -11,19 +11,15 @@ import { getT } from "@/lib/i18n/server";
  * states"). A tab, search or editor changes keep the page shown instead.
  */
 export default async function LoadingData() {
-  const [t, list] = await Promise.all([getT("data"), getT("data.list")]);
+  const t = await getT("data");
   return (
     <Page width="full">
-      {/* New in its place, so the header does not move when the page
-          arrives. */}
+      {/* New's place held by a skeleton of its size (not a disabled
+          button that would say nothing), so the header does not move. */}
       <PageHeader
         title={t("title")}
         description={t("subtitle")}
-        primaryAction={
-          <Button icon="plus" disabled>
-            {list("new")}
-          </Button>
-        }
+        primaryAction={<Skeleton className="h-10 w-24" />}
       />
       <DataListsSkeleton />
     </Page>

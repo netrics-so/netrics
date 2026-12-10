@@ -403,6 +403,7 @@ export const dataEn = {
       phoneMeasures: "{count, plural, one {# measure} other {# measures}}",
       menuLabel: "Actions for {name}",
       menu: {
+        preview: "Preview",
         prepare: "Prepare",
         editReference: "Edit reference table",
         open: "Open",
@@ -428,7 +429,15 @@ export const dataEn = {
       loading: "Loading the lists",
       referenceLoading: "Loading the reference table",
       referenceFailed: "The reference table could not load.",
+      preview: {
+        prepare: "New preparation from this table",
+        editReference: "Edit reference table",
+        back: "Back to tables",
+        failed: "The preview could not load.",
+        size: "{count, plural, one {# row} other {# rows}} · {fields, plural, one {# column} other {# columns}}",
+      },
       dismiss: "Dismiss",
+      recordFailed: "This item could not load.",
       backToList: "Back to the list",
     },
     editReference: "Edit table",
@@ -457,6 +466,8 @@ export const dataEn = {
     prepared: "Prepared",
     manual: "Reference table",
     allProjects: "in all projects",
+    aggregatedHint:
+      "This dataset includes already aggregated values. Review its grain before grouping or calculating totals.",
     sample: "Data preview",
     sampleHint:
       "Shows 100 rows at a time. Preparation steps use all available rows.",

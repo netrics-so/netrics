@@ -13,7 +13,7 @@ import { PageHeader } from "@netrics/ui/components/page-header";
 import { Spinner } from "@netrics/ui/components/spinner";
 import { LinkTab, LinkTabs } from "@netrics/ui/components/tabs";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
   Fragment,
   useCallback,
@@ -27,7 +27,10 @@ import {
 
 import { useConfirmation } from "@/components/confirm-dialog";
 import { DataRouteNotFound } from "@/components/data-area/route-states";
-import { UrlStateProvider } from "@/components/data-area/use-url-state";
+import {
+  UrlStateProvider,
+  useUrlState,
+} from "@/components/data-area/use-url-state";
 import { ProjectAssignment } from "@/components/project-select";
 import { StoreUpdateSummary } from "@/components/store-update-summary";
 import {
@@ -41,7 +44,7 @@ import {
 import { dataErrorKey } from "@/lib/data-editing";
 import { loadDataLists } from "@/lib/data-lists";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { useLeaveGuard } from "@/lib/leave-guard";
+import { releaseHistoryGuard, useLeaveGuard } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
 import type { SplitKey } from "@/lib/preferences";
 import { activeProjectName, projectScope } from "@/lib/project-scope";
@@ -58,7 +61,10 @@ import {
 import { ModelEditor } from "./model-editor";
 import { PreparationEditor } from "./preparation-editor";
 import { ReferenceEditor } from "./reference-editor";
-import { useDataEditor, type OpenRecord } from "./use-data-editor";
+import { DataNavContext, InPageLink, type DataNav } from "./in-page-link";
+import { useKindLabel } from "./list-frame";
+import { TablePreview } from "./table-preview";
+import { useDataEditor, type OpenRecord, type Opener } from "./use-data-editor";
 
 /*
  * The Data & measures page (spec "List page", plan Task 24): the three
@@ -162,7 +168,6 @@ function Workspace({
   const dashboardsT = useT("dashboardsPage");
   const updateT = useT("storeUpdate");
   const locale = useLocale();
-  const router = useRouter();
   const notify = useNotify();
   const params = useSearchParams();
   const section = sectionFromQuery(params);
@@ -177,12 +182,13 @@ function Workspace({
   const [pickerSources, setPickerSources] = useState(
     initialPickerSources ?? initial.sources,
   );
-  // A new active project (#641), however it changed (the sidebar, another
-  // tab, an archive by someone else): the lists follow the refreshed server
-  // data, while an open editor keeps its draft.
-  const [listedProject, setListedProject] = useState(activeProjectId);
-  if (listedProject !== activeProjectId) {
-    setListedProject(activeProjectId);
+  // The server's lists whenever it sends new ones (a refresh, a new
+  // active project #641, however it changed): the lists follow, while an
+  // open editor keeps its draft. Changes inside the page (a tab, an
+  // editor) ask the server nothing, so they keep the lists shown.
+  const [seen, setSeen] = useState(initial);
+  if (seen !== initial) {
+    setSeen(initial);
     setData(initial);
     setPickerSources(initialPickerSources ?? initial.sources);
   }
@@ -210,24 +216,70 @@ function Workspace({
     return () => container.removeEventListener("scroll", remember);
   }, []);
 
+  // In-page navigation (in-page-link.tsx): the row an item opens from is
+  // remembered with its neighbours and the list's scroll, for its return.
+  const opener = useRef<Opener | null>(null);
+  const nav = useMemo<DataNav>(
+    () => ({
+      open(href, rowId = null) {
+        opener.current = {
+          ...neighbours(anchor.current, rowId),
+          scroll: scrolled.current,
+        };
+        window.history.pushState(null, "", href);
+      },
+      show(href) {
+        window.history.replaceState(null, "", href);
+      },
+    }),
+    [],
+  );
+  const { shallow } = useUrlState();
+
   const editor = useDataEditor({
     workspaceId,
     data,
     openRecord,
     pickerSources,
     messageOf: (failure) => t(`errors.${dataErrorKey(failure)}`),
-    listScroll: () => scrolled.current,
+    takeOpener: () => {
+      const taken = opener.current ?? {
+        rowId: null,
+        next: null,
+        previous: null,
+        scroll: scrolled.current,
+      };
+      opener.current = null;
+      return taken;
+    },
+    writeUrl: shallow,
   });
   const session = editor.session;
 
-  // Back on the list from its editor: where it was scrolled to.
-  const { returnScroll, clearReturnScroll } = editor;
+  // Where the focus goes once the list shows again: the row an item was
+  // opened from (or, deleted, the next row, else the previous one), else
+  // the page's New action; never the document's body.
+  const [focusTo, setFocusTo] = useState<(string | null)[] | null>(null);
+  const { ended, clearEnded } = editor;
+  const [deletedId, setDeletedId] = useState<string | null>(null);
   useLayoutEffect(() => {
-    if (session || returnScroll === null) return;
+    if (session || !ended) return;
     const container = scrollContainer(anchor.current);
-    if (container) container.scrollTop = returnScroll;
-    clearReturnScroll();
-  }, [session, returnScroll, clearReturnScroll]);
+    if (container && ended.opener) container.scrollTop = ended.opener.scroll;
+    const own = ended.opener?.rowId ?? ended.param.id;
+    setFocusTo(
+      own === deletedId
+        ? [ended.opener?.next ?? null, ended.opener?.previous ?? null]
+        : [own],
+    );
+    setDeletedId(null);
+    clearEnded();
+  }, [session, ended, clearEnded, deletedId]);
+  useLayoutEffect(() => {
+    if (session || !focusTo) return;
+    setFocusTo(null);
+    focusRowOrNew(anchor.current, focusTo);
+  }, [session, focusTo]);
 
   // Unsaved changes of the open editor: in-app links ask first, and so
   // does its own Back.
@@ -237,14 +289,21 @@ function Workspace({
     setDirtyKey(session?.key);
     setDirty(false);
   }
-  const leaveDialog = useLeaveGuard(dirty, t("unsaved"));
+  // Browser Back asks too: opening an item pushes an entry, so Back is
+  // the natural way to close it.
+  const leaveDialog = useLeaveGuard(dirty, t("unsaved"), { history: true });
   const confirmation = useConfirmation();
 
-  /** To the list: Back when the editor opened from it, else its URL. */
-  const toList = useCallback(() => {
-    if (session?.fromList) router.back();
-    else router.push(listHref, { scroll: false });
-  }, [session?.fromList, router, listHref]);
+  /**
+   * Closes what is open: Back when it was opened in this page (the list
+   * with its search, sort and scroll), else the list in its place, so
+   * the history keeps no dead or doubled entry.
+   */
+  const toList = useCallback(async () => {
+    await releaseHistoryGuard();
+    if (session?.fromList) window.history.back();
+    else nav.show(listHref);
+  }, [session?.fromList, nav, listHref]);
 
   async function close() {
     const confirmed =
@@ -257,10 +316,16 @@ function Workspace({
       }));
     if (!confirmed) return;
     setDirty(false);
-    toList();
+    await toList();
     void refresh();
   }
 
+  const listNeighbours = useRef<Omit<Opener, "scroll">>({
+    rowId: null,
+    next: null,
+    previous: null,
+  });
+  const kindLabel = useKindLabel(projectName);
   const deleter = useDataDelete({
     workspaceId,
     onGone: (id) => {
@@ -269,10 +334,17 @@ function Workspace({
         preparations: value.preparations.filter((p) => p.id !== id),
         models: value.models.filter((m) => m.id !== id),
       }));
+      setDeletedId(id);
       if (editor.record?.id === id) {
-        setDirty(false);
         // Not back to an editor of something deleted.
-        router.replace(listHref, { scroll: false });
+        setDirty(false);
+        void toList();
+      } else {
+        // Deleted from its row's menu: the focus goes on down the list.
+        setFocusTo([
+          listNeighbours.current.next,
+          listNeighbours.current.previous,
+        ]);
       }
       void refresh();
     },
@@ -320,7 +392,7 @@ function Workspace({
           current={key === section}
           count={number.format(counts[key])}
           render={
-            <Link href={editorHref(workspaceId, null, key)} scroll={false} />
+            <InPageLink href={editorHref(workspaceId, null, key)} replace />
           }
         >
           {list(`tabs.${key}`)}
@@ -372,12 +444,29 @@ function Workspace({
         connectionNames={connectionNames}
         deleteBlocked={deleteBlocked}
         deleting={deleter.deleting}
-        onDelete={(kind, id, name) => void deleter.ask(kind, id, name)}
+        onDelete={(kind, id, name) => {
+          listNeighbours.current = neighbours(anchor.current, id);
+          void deleter.ask(kind, id, name);
+        }}
         updateOf={updateOf}
       />
     );
   else if (session.state === "missing")
-    body = <DataRouteNotFound backHref={listHref} headingLevel={2} />;
+    body = (
+      // Its way back closes in place of the link's push.
+      <div
+        className="contents"
+        onClickCapture={(event) => {
+          const link = (event.target as Element).closest("a");
+          if (!link || event.button !== 0 || event.metaKey || event.ctrlKey)
+            return;
+          event.preventDefault();
+          void toList();
+        }}
+      >
+        <DataRouteNotFound backHref={listHref} headingLevel={2} />
+      </div>
+    );
   else if (session.state === "loading")
     body = (
       <div className="flex flex-wrap items-center gap-3 text-sm text-ink-muted">
@@ -387,8 +476,8 @@ function Workspace({
             ? t("referenceLoadProgress", session.progress)
             : list("referenceLoading")}
         </span>
-        <Button variant="secondary" size="small" asChild>
-          <Link href={listHref}>{t("cancel")}</Link>
+        <Button variant="secondary" size="small" onClick={() => void toList()}>
+          {t("cancel")}
         </Button>
       </div>
     );
@@ -397,14 +486,18 @@ function Workspace({
       <Banner
         tone="error"
         role="alert"
-        title={list("referenceFailed")}
+        title={list(
+          session.param.kind === "reference"
+            ? "referenceFailed"
+            : "recordFailed",
+        )}
         action={
           <>
             <Button variant="secondary" size="small" onClick={editor.reload}>
               {t("retry")}
             </Button>
-            <Button variant="ghost" size="small" asChild>
-              <Link href={listHref}>{list("backToList")}</Link>
+            <Button variant="ghost" size="small" onClick={() => void toList()}>
+              {list("backToList")}
             </Button>
           </>
         }
@@ -412,7 +505,23 @@ function Workspace({
         {session.message}
       </Banner>
     );
-  else {
+  else if (session.param.kind === "table") {
+    const table = session.initial as DataSource;
+    body = (
+      <TablePreview
+        key={session.key}
+        workspaceId={workspaceId}
+        table={table}
+        kindLabel={kindLabel(table)}
+        source={
+          table.connectionId
+            ? (connectionNames[table.connectionId] ?? null)
+            : null
+        }
+        onBack={() => void toList()}
+      />
+    );
+  } else {
     const { param, initial: record, key } = session;
     const saved = editor.record;
     const name =
@@ -520,7 +629,7 @@ function Workspace({
             onClose={() => void close()}
             onSaved={() => {
               setDirty(false);
-              toList();
+              void toList();
               void refresh();
             }}
           />
@@ -530,20 +639,22 @@ function Workspace({
   }
 
   return (
-    <Page width="full">
-      {header}
-      {banners}
-      {deleter.notice}
-      {tabs}
-      {/* Finds the scroll container; takes no room. */}
-      <span ref={anchor} hidden />
-      {body}
-      {/* Each confirmation keys its dialog by its own question count:
+    <DataNavContext.Provider value={nav}>
+      <Page width="full">
+        {header}
+        {banners}
+        {deleter.notice}
+        {tabs}
+        {/* Finds the scroll container; takes no room. */}
+        <span ref={anchor} hidden />
+        {body}
+        {/* Each confirmation keys its dialog by its own question count:
           separate scopes, or two first questions would share a key. */}
-      <Fragment key="delete">{deleter.dialog}</Fragment>
-      <Fragment key="close">{confirmation.dialog}</Fragment>
-      <Fragment key="leave">{leaveDialog}</Fragment>
-    </Page>
+        <Fragment key="delete">{deleter.dialog}</Fragment>
+        <Fragment key="close">{confirmation.dialog}</Fragment>
+        <Fragment key="leave">{leaveDialog}</Fragment>
+      </Page>
+    </DataNavContext.Provider>
   );
 }
 
@@ -558,7 +669,11 @@ function NewMenu({ workspaceId }: { workspaceId: string }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button icon="plus">{list("new")}</Button>}
+        render={
+          <Button icon="plus" data-new-action="">
+            {list("new")}
+          </Button>
+        }
       />
       <DropdownMenuContent>
         {items.map((item) => (
@@ -566,7 +681,7 @@ function NewMenu({ workspaceId }: { workspaceId: string }) {
             key={item.kind}
             icon={item.icon}
             render={
-              <Link
+              <InPageLink
                 href={editorHref(
                   workspaceId,
                   { kind: item.kind, id: "new" },
@@ -581,4 +696,45 @@ function NewMenu({ workspaceId }: { workspaceId: string }) {
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/** The page's row links in order, without the hidden copies. */
+function rowLinks(anchor: Element | null): HTMLElement[] {
+  const page = anchor?.closest('[data-slot="page"]') ?? document;
+  return [
+    ...page.querySelectorAll<HTMLElement>(
+      'table a[data-row-id]:not([aria-hidden="true"])',
+    ),
+  ];
+}
+
+/** A row and the rows after and before it, as the list shows them now. */
+function neighbours(
+  anchor: Element | null,
+  rowId: string | null,
+): Omit<Opener, "scroll"> {
+  const ids = rowLinks(anchor).map((link) => link.dataset.rowId ?? "");
+  const at = rowId ? ids.indexOf(rowId) : -1;
+  return {
+    rowId,
+    next: at >= 0 ? (ids[at + 1] ?? null) : null,
+    previous: at > 0 ? (ids[at - 1] ?? null) : null,
+  };
+}
+
+/** Focuses the first of `ids` the list shows, else the New action. */
+function focusRowOrNew(anchor: Element | null, ids: (string | null)[]) {
+  const links = rowLinks(anchor);
+  for (const id of ids) {
+    const link = id ? links.find((row) => row.dataset.rowId === id) : null;
+    if (link) {
+      link.focus({ preventScroll: true });
+      return;
+    }
+  }
+  const page = anchor?.closest('[data-slot="page"]') ?? document;
+  const fallback = [
+    ...page.querySelectorAll<HTMLElement>("[data-new-action]"),
+  ].find((button) => !button.closest("[inert]"));
+  fallback?.focus({ preventScroll: true });
 }

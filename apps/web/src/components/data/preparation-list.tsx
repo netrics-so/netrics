@@ -1,0 +1,151 @@
+"use client";
+
+import { Button } from "@netrics/ui/components/button";
+import {
+  DataTableName,
+  type DataTableColumn,
+} from "@netrics/ui/components/data-table";
+import { EmptyState } from "@netrics/ui/components/empty-state";
+import { StatusChip } from "@netrics/ui/components/status-chip";
+import { useCallback, useMemo } from "react";
+
+import { RelativeTime } from "@/components/data-area/relative-time";
+import type {
+  PreparationDraft,
+  DataWorkspace as WorkspaceData,
+} from "@/lib/data-api";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { referencedSourceIds } from "@/lib/project-pickers";
+
+import { editorHref } from "./editor-param";
+import { InPageLink } from "./in-page-link";
+import {
+  DeleteItem,
+  ListFrame,
+  RecordItems,
+  recordDescription,
+  useStatus,
+  type DataListsProps,
+} from "./list-frame";
+
+/** The Preparations list: each opens its editor on this page. */
+
+/** The names of the tables a definition reads, as one line. */
+export function useSourceNames(data: WorkspaceData) {
+  return useCallback(
+    (definition: unknown) => {
+      const names = new Map(data.sources.map((s) => [s.id, s.name]));
+      return [...referencedSourceIds(definition)]
+        .map((id) => names.get(id))
+        .filter((name): name is string => !!name)
+        .join(", ");
+    },
+    [data.sources],
+  );
+}
+
+export function PreparationList(props: DataListsProps) {
+  const { workspaceId, data, updateOf } = props;
+  const t = useT("data.list");
+  const dataT = useT("data");
+  const locale = useLocale();
+  const status = useStatus();
+  const sourceNames = useSourceNames(data);
+  const open = (row: PreparationDraft) =>
+    editorHref(
+      workspaceId,
+      { kind: "preparation", id: row.id },
+      "preparations",
+    );
+  const columns = useMemo<DataTableColumn<PreparationDraft>[]>(
+    () => [
+      {
+        id: "name",
+        header: t("columns.name"),
+        role: "primary",
+        priority: "always",
+        cell: (row) => (
+          <DataTableName
+            title={row.name}
+            description={recordDescription(dataT, row, updateOf(row.id))}
+          />
+        ),
+        sortValue: (row) => row.name,
+      },
+      {
+        id: "source",
+        header: t("columns.source"),
+        cell: (row) => sourceNames(row.graph) || "—",
+        truncate: (row) => sourceNames(row.graph) || "—",
+      },
+      {
+        id: "status",
+        header: t("columns.status"),
+        role: "status",
+        cell: (row) => {
+          const { tone, label } = status(row);
+          return <StatusChip tone={tone}>{label}</StatusChip>;
+        },
+        sortValue: (row) => status(row).order,
+      },
+      {
+        id: "updated",
+        header: t("columns.updated"),
+        priority: "low",
+        cell: (row) => <RelativeTime value={row.updatedAt} locale={locale} />,
+        sortValue: (row) => Date.parse(row.updatedAt),
+      },
+    ],
+    [t, dataT, locale, status, sourceNames, updateOf],
+  );
+  return (
+    <ListFrame<PreparationDraft>
+      section="preparations"
+      rows={data.preparations}
+      columns={columns}
+      rowHref={open}
+      rowMenu={(row) => (
+        <>
+          <RecordItems
+            open={open(row)}
+            history={editorHref(
+              workspaceId,
+              { kind: "preparation", id: row.id },
+              "preparations",
+              { history: true },
+            )}
+            rowId={row.id}
+            update={updateOf(row.id)}
+          />
+          <DeleteItem kind="preparation" item={row} props={props} />
+        </>
+      )}
+      phoneDetail={(row) => (
+        <>
+          {sourceNames(row.graph) ? `${sourceNames(row.graph)} · ` : null}
+          <RelativeTime value={row.updatedAt} locale={locale} />
+        </>
+      )}
+      empty={
+        <EmptyState
+          icon="build"
+          title={dataT("emptyPreparations")}
+          description={dataT("emptyPreparationsHint")}
+          action={
+            <Button icon="plus" asChild>
+              <InPageLink
+                href={editorHref(
+                  workspaceId,
+                  { kind: "preparation", id: "new" },
+                  "preparations",
+                )}
+              >
+                {t("empty.preparationsAction")}
+              </InPageLink>
+            </Button>
+          }
+        />
+      }
+    />
+  );
+}

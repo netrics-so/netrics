@@ -87,20 +87,27 @@ export default async function DataPage({
   // (a store-template update links to its drafts).
   const editor = editorFromQuery(query);
   let openRecord: OpenRecord | null = null;
-  if (editor && editor.id !== "new" && isUuid(editor.id)) {
-    if (
-      editor.kind === "model" &&
-      !lists.data.models.some((model) => model.id === editor.id)
-    ) {
-      const record = await getModel(workspaceId, editor.id, forwarded);
-      if (record) openRecord = { kind: "model", record };
-    } else if (
-      editor.kind === "preparation" &&
-      !lists.data.preparations.some((item) => item.id === editor.id)
-    ) {
-      const record = await getPreparation(workspaceId, editor.id, forwarded);
-      if (record) openRecord = { kind: "preparation", record };
-    }
+  if (
+    (editor?.kind === "model" || editor?.kind === "preparation") &&
+    isUuid(editor.id)
+  ) {
+    const { kind, id } = editor;
+    const listed =
+      kind === "model"
+        ? lists.data.models.some((model) => model.id === id)
+        : lists.data.preparations.some((item) => item.id === id);
+    // A failed read of the one item keeps the lists: the page says it
+    // failed where the editor would be, with Try again.
+    if (!listed)
+      openRecord = await (
+        kind === "model"
+          ? getModel(workspaceId, id, forwarded).then((record) =>
+              record ? { kind, record } : null,
+            )
+          : getPreparation(workspaceId, id, forwarded).then((record) =>
+              record ? { kind, record } : null,
+            )
+      ).catch(() => ({ kind, id, failed: true as const }));
   }
   return (
     <DataWorkspace

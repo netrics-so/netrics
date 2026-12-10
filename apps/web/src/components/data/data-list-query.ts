@@ -1,6 +1,6 @@
 import type { SortState } from "@netrics/ui/components/data-table";
 
-import { searchKey } from "@/app/workspaces/[workspaceId]/sources/source-filters";
+import { searchKey } from "@/components/data-area/search-key";
 
 import type { DataSection } from "./editor-param";
 

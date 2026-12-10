@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { loadDataLists } from "@/lib/data-lists";
@@ -14,10 +15,18 @@ const getDataWorkspace = vi.hoisted(() =>
   vi.fn(async () => ({ sources: [], preparations: [], models: [] })),
 );
 const getDataSources = vi.hoisted(() => vi.fn(async () => []));
+const previewData = vi.hoisted(() =>
+  vi.fn(async () => ({
+    fields: [{ id: "country", name: "Country", type: "string" }],
+    rows: [{ country: "DE" }, { country: "AT" }],
+    warnings: [],
+  })),
+);
 vi.mock("@/lib/data-api", async (original) => ({
   ...(await original<typeof import("@/lib/data-api")>()),
   getDataWorkspace,
   getDataSources,
+  previewData,
 }));
 
 const router = vi.hoisted(() => ({
@@ -176,7 +185,7 @@ describe("the URL's list and editor", () => {
         /^Sales EU/,
         byRole("table", en.list.tabs.datasets),
       ).getAttribute("href"),
-    ).toBe(`${PAGE}?preparation=new&source=manual%3Asales`);
+    ).toBe(`${PAGE}?table=manual%3Asales`);
     await unmount!();
     await mount("?section=models", {
       initial: {
@@ -191,7 +200,7 @@ describe("the URL's list and editor", () => {
         /^Revenue/,
         byRole("table", en.list.tabs.models),
       ).getAttribute("href"),
-    ).toBe(`${PAGE}?section=models&model=${MODEL}`);
+    ).toBe(`${PAGE}?model=${MODEL}`);
     // The tabs go to each list's own URL.
     expect(tab(/^Tables/).getAttribute("href")).toBe(PAGE);
   });
@@ -258,6 +267,161 @@ describe("the tables list", () => {
       await unmount!();
       unmount = null;
     }
+  });
+});
+
+const salesTable = {
+  id: "manual:sales",
+  name: "Sales EU",
+  kind: "manual" as const,
+  fields: [
+    {
+      id: "country",
+      name: "Country",
+      type: "string" as const,
+      nullable: false,
+    },
+  ],
+  generationId: null,
+  rowCount: 2,
+  schemaVersion: 1,
+  aggregated: false,
+  expiresAt: null,
+  connectionId: null,
+};
+
+describe("deep links and their list", () => {
+  it("?model=<id> without a section shows the Models tab current", async () => {
+    await mount(`?model=${MODEL}`, {
+      initial: {
+        sources: [],
+        preparations: [],
+        models: [modelRow(MODEL, "Revenue")],
+      },
+    });
+    expect(tab(/^Models/).getAttribute("aria-current")).toBe("page");
+    expect((byRole("textbox", en.modelName) as HTMLInputElement).value).toBe(
+      "Revenue",
+    );
+  });
+
+  it("?preparation=<id> (a template update's link) shows Preparations current", async () => {
+    const PREP = "00000000-0000-4000-8000-0000000000d9";
+    await mount(`?preparation=${PREP}`, {
+      initial: {
+        sources: [],
+        models: [],
+        preparations: [
+          {
+            ...modelRow(PREP, "Cleaned"),
+            graph: { version: 1 as const, nodes: [], outputs: [] },
+          },
+        ],
+      },
+    });
+    expect(tab(/^Preparations/).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("two editors at once: the model wins, on its list", async () => {
+    await mount(`?preparation=new&model=${MODEL}`, {
+      initial: {
+        sources: [],
+        preparations: [],
+        models: [modelRow(MODEL, "Revenue")],
+      },
+    });
+    expect(byRole("textbox", en.modelName)).toBeTruthy();
+    expect(queryByRole("textbox", en.preparationName)).toBeNull();
+    expect(tab(/^Models/).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("?reference=<unknown> shows not found", async () => {
+    await mount("?reference=manual%3Anothing");
+    expect(
+      document
+        .querySelector('[data-slot="page-state"]')
+        ?.getAttribute("data-kind"),
+    ).toBe("not-found");
+  });
+
+  it("a failed read of the linked item keeps the page and offers Try again", async () => {
+    await mount(`?model=${MODEL}`, {
+      openRecord: { kind: "model", id: MODEL, failed: true },
+    });
+    const alert = byRole("alert");
+    expect(alert.textContent).toContain(en.list.recordFailed);
+    expect(byRole("button", en.retry, alert)).toBeTruthy();
+    expect(allByRole("link", /^(Tables|Preparations|Models)/)).toHaveLength(3);
+  });
+});
+
+describe("a table's preview (?table=)", () => {
+  it("shows its rows read-only, with an explicit new preparation", async () => {
+    await mount("?table=manual%3Asales", {
+      initial: { sources: [salesTable], preparations: [], models: [] },
+    });
+    for (let i = 0; i < 20 && !hasText("AT"); i++)
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+    expect(byRole("heading", "Sales EU").tagName).toBe("H2");
+    expect(hasText("AT")).toBe(true);
+    // No draft: no editor's name field.
+    expect(queryByRole("textbox", en.preparationName)).toBeNull();
+    expect(byRole("link", en.list.preview.prepare).getAttribute("href")).toBe(
+      `${PAGE}?section=datasets&preparation=new&source=manual%3Asales`,
+    );
+    expect(
+      byRole("link", en.list.preview.editReference).getAttribute("href"),
+    ).toBe(`${PAGE}?reference=manual%3Asales`);
+    expect(tab(/^Tables/).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("an unknown table is not found", async () => {
+    await mount("?table=nope");
+    expect(
+      document
+        .querySelector('[data-slot="page-state"]')
+        ?.getAttribute("data-kind"),
+    ).toBe("not-found");
+  });
+});
+
+describe("long lists", () => {
+  const many = Array.from({ length: 500 }, (_, i) =>
+    modelRow(
+      `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+      `Model ${String(i + 1).padStart(3, "0")}`,
+    ),
+  );
+  const rows = () =>
+    byRole("table", en.list.tabs.models).querySelectorAll("tbody tr").length;
+  it.each([
+    ["", "1–50 of 500", "Model 001"],
+    ["&page=3", "101–150 of 500", "Model 101"],
+    ["&page=99", "451–500 of 500", "Model 451"],
+    ["&page=0", "1–50 of 500", "Model 001"],
+    ["&page=abc", "1–50 of 500", "Model 001"],
+  ])("500 models%s: pages of 50 (%s)", async (page, range, first) => {
+    await mount(`?section=models${page}`, {
+      initial: { sources: [], preparations: [], models: many },
+    });
+    expect(rows()).toBe(50);
+    expect(byRole("navigation", en.list.pagesLabel).textContent).toContain(
+      range,
+    );
+    expect(
+      byRole("table", en.list.tabs.models).querySelector("tbody tr")
+        ?.textContent,
+    ).toContain(first);
+  });
+
+  it("one model: one row and no pages", async () => {
+    await mount("?section=models", {
+      initial: { sources: [], preparations: [], models: [many[0]!] },
+    });
+    expect(rows()).toBe(1);
+    expect(queryByRole("navigation", en.list.pagesLabel)).toBeNull();
   });
 });
 
@@ -436,12 +600,8 @@ describe("data workspace", () => {
   );
 
   it.each([
-    [
-      "preparations",
-      "preparationsAction",
-      "?section=preparations&preparation=new",
-    ],
-    ["models", "modelsAction", "?section=models&model=new"],
+    ["preparations", "preparationsAction", "?preparation=new"],
+    ["models", "modelsAction", "?model=new"],
   ] as const)(
     "a list of no %s shows its empty state with its action",
     async (section, action, href) => {

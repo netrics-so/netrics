@@ -16,6 +16,7 @@ import { ORIGIN } from "./support/origin.ts";
 import { becomeViewer } from "./support/viewer.ts";
 import {
   createNew,
+  newButton,
   dataTab,
   dataTable,
   openList,
@@ -673,7 +674,7 @@ test("opening a model changes the URL; Back returns to the Models list; a dirty 
   await search.fill("Reve");
   await expect(dataTable(page, t, "models").getByRole("row")).toHaveCount(2);
   await rowLink(page, t, "models", "Revenue").click();
-  await expect(page).toHaveURL(`${base}?section=models&model=${modelId}`);
+  await expect(page).toHaveURL(`${base}?model=${modelId}`);
   const name = page.getByRole("textbox", { name: t.modelName, exact: true });
   await expect(name).toHaveValue("Revenue");
 
@@ -697,7 +698,7 @@ test("opening a model changes the URL; Back returns to the Models list; a dirty 
   await leave.getByRole("button", { name: common.stay }).click();
   await expect(leave).toHaveCount(0);
   await expect(name).toHaveValue("Revenue changed");
-  await expect(page).toHaveURL(`${base}?section=models&model=${modelId}`);
+  await expect(page).toHaveURL(`${base}?model=${modelId}`);
   // The editor's own Back asks too.
   await page.getByRole("button", { name: t.back }).click();
   const discard = page.getByRole("alertdialog", { name: t.unsaved });
@@ -744,7 +745,7 @@ test("a list of no preparations shows the empty state with its action", async ({
   await page
     .getByRole("link", { name: t.list.empty.preparationsAction })
     .click();
-  await expect(page).toHaveURL(/\?section=preparations&preparation=new$/);
+  await expect(page).toHaveURL(/\?preparation=new$/);
   await expect(
     page.getByRole("textbox", { name: t.preparationName }),
   ).toBeVisible();
@@ -811,11 +812,9 @@ test("by the keyboard alone: header, tabs, toolbar, rows and a row's menu; Back 
   await expect(table.getByRole("row")).toHaveCount(31);
 
   // Header: New, then the three tabs, then the search.
-  const newButton = page
-    .locator('[data-slot="page-header"]')
-    .getByRole("button", { name: t.list.new, exact: true });
-  await newButton.focus();
-  await expect(newButton).toBeFocused();
+  const newAction = newButton(page, t);
+  await newAction.focus();
+  await expect(newAction).toBeFocused();
   for (const section of ["datasets", "preparations", "models"] as const) {
     await page.keyboard.press("Tab");
     await expect(dataTab(page, t, section)).toBeFocused();
@@ -881,10 +880,18 @@ test("by the keyboard alone: header, tabs, toolbar, rows and a row's menu; Back 
     "page",
   );
   await expect(row24).toBeVisible();
+  // The focus is back on the row it opened, not on the document.
+  await expect(row24).toBeFocused();
   await expect
     .poll(() => content(page).evaluate((main) => main.scrollTop))
     .toBeGreaterThan(scrolled - 40);
   expect(await content(page).evaluate((main) => main.scrollTop)).toBeLessThan(
     scrolled + 40,
   );
+
+  // The editor's own Back returns there too.
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: t.back }).click();
+  await expect(row24).toBeFocused();
+  await expect(page).toHaveURL(/\?section=models&q=Model$/);
 });

@@ -99,6 +99,48 @@ describe("editorFromQuery", () => {
   });
 });
 
+describe("a table's preview (?table=)", () => {
+  it("is the last of the editors' parameters, never new", () => {
+    expect(editorFromQuery(query("table=manual%3Asales"))).toEqual({
+      kind: "table",
+      id: "manual:sales",
+    });
+    expect(editorFromQuery(query(`table=t&reference=r`))).toEqual({
+      kind: "reference",
+      id: "r",
+    });
+    // "new" names no table: the page says it is not there.
+    expect(editorFromQuery(query("table=new"))).toEqual({
+      kind: "table",
+      id: "new",
+    });
+  });
+});
+
+describe("the list a deep link opens on (no ?section=)", () => {
+  it("is the editor's own list", () => {
+    expect(sectionFromQuery(query(`model=${M}`))).toBe("models");
+    expect(sectionFromQuery(query(`preparation=${P}`))).toBe("preparations");
+    expect(sectionFromQuery(query("preparation=new&source=s"))).toBe(
+      "preparations",
+    );
+    expect(sectionFromQuery(query("reference=r"))).toBe("datasets");
+    expect(sectionFromQuery(query("table=t"))).toBe("datasets");
+    // An explicit list wins.
+    expect(sectionFromQuery(query(`section=datasets&model=${M}`))).toBe(
+      "datasets",
+    );
+  });
+
+  it("matches the URLs other pages link with", () => {
+    // lib/compare-measure.ts and store-update-review.tsx link without it.
+    expect(sectionFromQuery(query(`model=${M}`))).toBe("models");
+    expect(editorHref(W, { kind: "model", id: M }, "models")).toBe(
+      `/workspaces/${W}/data?model=${M}`,
+    );
+  });
+});
+
 describe("sectionFromQuery", () => {
   it("reads the list, datasets by default and for anything unknown", () => {
     expect(sectionFromQuery(query(""))).toBe("datasets");
@@ -122,27 +164,37 @@ describe("editorHref", () => {
 
   it("writes the editor and its list", () => {
     expect(editorHref(W, { kind: "model", id: M }, "models")).toBe(
-      `${base}?section=models&model=${M}`,
+      `${base}?model=${M}`,
     );
+    // From another list: that list stays current.
+    expect(editorHref(W, { kind: "model", id: M }, "datasets")).toBe(
+      `${base}?section=datasets&model=${M}`,
+    );
+    expect(
+      editorHref(W, { kind: "model", id: M }, "models", { history: true }),
+    ).toBe(`${base}?model=${M}&history=1`);
     expect(
       editorHref(
         W,
         { kind: "preparation", id: "new", sourceId: "manual:sales eu" },
         "datasets",
       ),
-    ).toBe(`${base}?preparation=new&source=manual%3Asales+eu`);
+    ).toBe(`${base}?section=datasets&preparation=new&source=manual%3Asales+eu`);
     expect(editorHref(W, { kind: "reference", id: "new" }, "datasets")).toBe(
       `${base}?reference=new`,
     );
   });
 
   it.each<[EditorParam, "datasets" | "preparations" | "models"]>([
+    [{ kind: "model", id: M }, "models"],
     [null, "preparations"],
     [{ kind: "model", id: "new" }, "models"],
     [{ kind: "model", id: M }, "datasets"],
     [{ kind: "preparation", id: P }, "preparations"],
     [{ kind: "preparation", id: "new", sourceId: "a&b=c?d" }, "datasets"],
     [{ kind: "reference", id: "manual:x y/z" }, "datasets"],
+    [{ kind: "table", id: "manual:x" }, "datasets"],
+    [{ kind: "table", id: "manual:x" }, "models"],
   ])("round-trips %j in %s", (editor, section) => {
     const href = editorHref(W, editor, section);
     const parsed = query(href.split("?")[1] ?? "");

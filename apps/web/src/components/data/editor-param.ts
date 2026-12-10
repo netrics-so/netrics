@@ -8,6 +8,11 @@
  *   each an id or `new`; a new preparation may name the dataset it starts
  *   from (`&source=`). `?model=<id>` and `?preparation=<id>` are the links
  *   the Studio and the store-template updates have always used.
+ * - `?table=<id>`: a table's read-only preview, opened from the Tables
+ *   list (it never starts a draft).
+ * - Without `?section=` the list is the open item's own (a model's is
+ *   Models), so the links from elsewhere, which carry no section, show
+ *   and close onto the right list.
  *
  * Pure, so the server page and the client read the same thing.
  */
@@ -19,10 +24,11 @@ export type EditorParam =
   | { kind: "model"; id: string | "new" }
   | { kind: "preparation"; id: string | "new"; sourceId?: string }
   | { kind: "reference"; id: string | "new" }
+  | { kind: "table"; id: string }
   | null;
 
 /** The editors' parameters, in the order the first present wins. */
-const EDITOR_KINDS = ["model", "preparation", "reference"] as const;
+const EDITOR_KINDS = ["model", "preparation", "reference", "table"] as const;
 
 /** No id is longer (dataset ids are at most 240 characters). */
 const MAX_ID = 240;
@@ -57,30 +63,46 @@ export function editorFromQuery(query: URLSearchParams): EditorParam {
   return null;
 }
 
-/** The list the URL shows: datasets when missing or unknown. */
+/** The list an open item belongs to: shown when the URL names none. */
+export function ownSection(editor: EditorParam): DataSection {
+  return editor?.kind === "model"
+    ? "models"
+    : editor?.kind === "preparation"
+      ? "preparations"
+      : "datasets";
+}
+
+/**
+ * The list the URL shows: `?section=`, else the open item's own list;
+ * datasets when missing or unknown.
+ */
 export function sectionFromQuery(query: URLSearchParams): DataSection {
   const value = query.get("section");
-  return (DATA_SECTIONS as readonly string[]).includes(value ?? "")
-    ? (value as DataSection)
-    : "datasets";
+  if ((DATA_SECTIONS as readonly string[]).includes(value ?? ""))
+    return value as DataSection;
+  return value === null ? ownSection(editorFromQuery(query)) : "datasets";
 }
 
 /**
  * The page's URL for `section` with `editor` open (null: the list
- * alone). The default section is left out, as in every list's URL.
+ * alone). The section is left out when it is the one the URL would
+ * show anyway (datasets for a list, the item's own list for an editor).
+ * `history` opens the item's version history.
  */
 export function editorHref(
   workspaceId: string,
   editor: EditorParam,
   section: DataSection,
+  options: { history?: boolean } = {},
 ): string {
   const params = new URLSearchParams();
-  if (section !== "datasets") params.set("section", section);
+  if (section !== ownSection(editor)) params.set("section", section);
   if (editor) {
     params.set(editor.kind, editor.id);
     if (editor.kind === "preparation" && editor.sourceId)
       params.set("source", editor.sourceId);
   }
+  if (options.history) params.set("history", "1");
   const query = params.toString();
   const path = `/workspaces/${workspaceId}/data`;
   return query ? `${path}?${query}` : path;

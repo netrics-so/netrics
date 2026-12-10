@@ -405,6 +405,7 @@ export const dataDe: Catalog<typeof dataEn> = {
       phoneMeasures: "{count, plural, one {# Kennzahl} other {# Kennzahlen}}",
       menuLabel: "Aktionen für {name}",
       menu: {
+        preview: "Vorschau",
         prepare: "Aufbereiten",
         editReference: "Referenztabelle bearbeiten",
         open: "Öffnen",
@@ -430,7 +431,15 @@ export const dataDe: Catalog<typeof dataEn> = {
       loading: "Listen werden geladen",
       referenceLoading: "Referenztabelle wird geladen",
       referenceFailed: "Die Referenztabelle konnte nicht geladen werden.",
+      preview: {
+        prepare: "Neue Aufbereitung aus dieser Tabelle",
+        editReference: "Referenztabelle bearbeiten",
+        back: "Zurück zu den Tabellen",
+        failed: "Die Vorschau konnte nicht geladen werden.",
+        size: "{count, plural, one {# Zeile} other {# Zeilen}} · {fields, plural, one {# Spalte} other {# Spalten}}",
+      },
       dismiss: "Schließen",
+      recordFailed: "Dieses Element konnte nicht geladen werden.",
       backToList: "Zurück zur Liste",
     },
     editReference: "Tabelle bearbeiten",
@@ -460,6 +469,8 @@ export const dataDe: Catalog<typeof dataEn> = {
     prepared: "Aufbereitet",
     manual: "Referenztabelle",
     allProjects: "in allen Projekten",
+    aggregatedHint:
+      "Dieser Datensatz enthält bereits aggregierte Werte. Prüfe ihre Granularität, bevor du gruppierst oder Summen berechnest.",
     sample: "Datenvorschau",
     sampleHint:
       "Zeigt jeweils 100 Zeilen. Aufbereitungsschritte verwenden alle verfügbaren Zeilen.",

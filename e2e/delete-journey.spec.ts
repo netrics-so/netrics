@@ -93,8 +93,10 @@ test("deletes an unused model and names what still uses another", async ({
     .getByRole("button", { name: t.delete.confirm, ...exact })
     .click();
   await expect(
-    page.getByText(fill(t.delete.deleted, { name: "Scratch model" })).first(),
-  ).toBeVisible();
+    page
+      .getByRole("status")
+      .filter({ hasText: fill(t.delete.deleted, { name: "Scratch model" }) }),
+  ).toHaveCount(1);
   await expect(rows).toHaveCount(2);
   await expect(rowLink(page, t, "models", "Scratch model")).toHaveCount(0);
 

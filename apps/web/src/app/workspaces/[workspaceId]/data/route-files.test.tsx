@@ -33,12 +33,13 @@ function parse(html: string) {
 }
 
 describe("the Data & measures route's states", () => {
-  it("loading: the page's shape: header with New, the tabs, toolbar and the table's skeleton", async () => {
+  it("loading: the page's shape: header, the tabs, toolbar and the table's skeleton", async () => {
     const box = parse(renderI18n(await LoadingData()));
     expect(box.querySelector("h1")?.textContent).toBe(t.title);
-    expect(
-      box.querySelector('[data-slot="page-header"]')?.textContent,
-    ).toContain(t.list.new);
+    // New's place is a skeleton, not a disabled button without a reason.
+    const header = box.querySelector('[data-slot="page-header"]');
+    expect(header?.querySelector("button")).toBeNull();
+    expect(header?.querySelector('[data-slot="skeleton"]')).not.toBeNull();
     const tabs = box.querySelector(`nav[aria-label="${t.list.tabsLabel}"]`);
     expect(
       [...(tabs?.querySelectorAll("a") ?? [])].map((a) =>
