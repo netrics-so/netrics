@@ -1,9 +1,7 @@
 "use client";
 import { useId, useState } from "react";
 import {
-  reconcileComparison,
   type DataField,
-  type DataLiteral,
   type DataType,
   type VisualComparison,
   type VisualComparisonOperator,
@@ -12,14 +10,16 @@ import {
 } from "@netrics/domain";
 import type { BuilderChoices } from "@/lib/builder-choices";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { rowDisplayType } from "@/lib/literal-input";
-import { emptyLiteral, ListField, LiteralField } from "./literal-field";
+import {
+  comparisonRowView,
+  emptyComparison,
+  reconciledRow,
+  withDefaultRight,
+  type BuilderNoun,
+} from "./lib/builder-logic";
+import { ListField, LiteralField } from "./literal-field";
 
-export type BuilderNoun = "column" | "measure";
-
-export function emptyComparison(): VisualComparison {
-  return { kind: "comparison", fieldId: "", operator: "eq", negated: false };
-}
+export { emptyComparison, type BuilderNoun } from "./lib/builder-logic";
 
 /** Field options of a select: the offered fields, plus the chosen one if it is missing. */
 export function FieldOptions({
@@ -53,38 +53,6 @@ export function FieldOptions({
   );
 }
 
-/** The item type of a list literal whose column is missing: read from its items. */
-function listItemType(literal: DataLiteral | undefined): DataType {
-  const first: unknown = Array.isArray(literal?.value)
-    ? (literal.value as unknown[])[0]
-    : undefined;
-  return typeof first === "number"
-    ? "number"
-    : typeof first === "boolean"
-      ? "boolean"
-      : "string";
-}
-
-/** A boolean value starts as false (shown by the switch) rather than empty. */
-function withDefaultRight(
-  row: VisualComparison,
-  choices: BuilderChoices,
-): VisualComparison {
-  const field = choices.field(row.fieldId);
-  if (
-    row.right ||
-    !field ||
-    field.type !== "boolean" ||
-    row.operator === "is_null" ||
-    row.operator === "in"
-  )
-    return row;
-  return {
-    ...row,
-    right: { kind: "literal", literal: emptyLiteral("boolean") },
-  };
-}
-
 function ComparisonRow({
   row,
   number,
@@ -105,47 +73,25 @@ function ComparisonRow({
   const t = useT("data"),
     locale = useLocale(),
     id = useId();
-  const field = choices.field(row.fieldId);
-  const offered = field ? choices.operators(field) : [];
-  const operators: VisualComparisonOperator[] = offered.includes(row.operator)
-    ? offered
-    : [row.operator, ...offered];
-  const rightFields =
-    field && row.operator !== "in" && row.operator !== "is_null"
-      ? choices.rightFields(field, row.operator)
-      : [];
-  const right = row.right;
-  const literal = right?.kind === "literal" ? right.literal : undefined;
   // Decided when the row opens (or its column or operator changes), then
   // kept while the value is typed.
   const [display, setDisplay] = useState<
     { key: string; type: DataType } | undefined
   >();
-  const displayKey = [
-    row.fieldId,
-    row.operator,
-    right?.kind ?? "",
-    literal ? "literal" : "",
-  ].join("\u0000");
-  const shown = field
-    ? rowDisplayType(display, field.type, literal, locale, displayKey)
-    : undefined;
+  const {
+    field,
+    operators,
+    rightFields,
+    right,
+    literal,
+    display: shown,
+    literalType,
+    offerColumn,
+  } = comparisonRowView(row, choices, display, locale);
   if (shown && shown !== display) setDisplay(shown);
-  const literalType: DataType | null = field
-    ? field.type === "json"
-      ? null
-      : row.operator === "in"
-        ? field.type
-        : shown!.type
-    : row.operator === "in"
-      ? listItemType(literal)
-      : (literal?.type ?? null);
   const reconcile = (next: VisualComparison) =>
-    onChange(
-      withDefaultRight(reconcileComparison(next, choices.fields), choices),
-    );
+    onChange(reconciledRow(next, choices));
   const invalid = !!invalidFieldId && invalidFieldId === row.fieldId;
-  const offerColumn = rightFields.length > 0 || right?.kind === "field";
   return (
     <div
       role="group"

@@ -10,7 +10,7 @@ import {
   type CustomApiFieldSuggestion,
 } from "@netrics/contracts";
 
-import { DataTable } from "@/components/data/data-table";
+import { PreviewTable } from "@/components/data/preview-table";
 import {
   hostOf,
   imageHostsSeen,
@@ -306,7 +306,7 @@ export function StepResponse({
                 })}
               </p>
             ))}
-          <DataTable
+          <PreviewTable
             fields={fields
               .filter((f) => test.rows.some((row) => f.id in row))
               .map((f) => ({

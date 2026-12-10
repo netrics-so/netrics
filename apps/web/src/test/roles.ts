@@ -3,7 +3,7 @@
  * and assistive technology do, by role and accessible name, not by class
  * or markup. A small subset of the ARIA rules, enough for forms: explicit
  * roles, the implicit roles of form elements, names from aria-labelledby,
- * aria-label, <label>, <legend> and the text content. Elements hidden
+ * aria-label, <label>, <legend>, a table's <caption> and the text content. Elements hidden
  * from assistive technology (aria-hidden, hidden) are not found.
  */
 
@@ -64,6 +64,8 @@ export function accessibleName(element: Element): string {
     const labels = [...(element.labels ?? [])].map(text).join(" ").trim();
     if (labels) return labels;
   }
+  if (element instanceof HTMLTableElement && element.caption)
+    return text(element.caption);
   if (element instanceof HTMLFieldSetElement)
     return text(element.querySelector(":scope > legend"));
   if (element instanceof HTMLDetailsElement)

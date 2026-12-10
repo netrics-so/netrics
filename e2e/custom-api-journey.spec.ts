@@ -12,7 +12,7 @@ import { FIXTURE_SECRETS } from "../packages/connectors/src/custom-api/testing/f
 import { formatMessage } from "../packages/domain/src/i18n/message-format.ts";
 import { CUSTOM_API_ORIGIN } from "./support/custom-api-origin.ts";
 import { ORIGIN } from "./support/origin.ts";
-import type { Locale } from "./support/labels.ts";
+import { labels as dataLabels, type Locale } from "./support/labels.ts";
 import { startWorkspace } from "./support/session.ts";
 
 /** The fixture server's bearer token. */
@@ -143,7 +143,12 @@ test("a member builds, tests and connects a custom API", async ({
       name: formatMessage(locale, c.response.preview, { count: 3 }),
     }),
   ).toBeVisible();
-  await expect(page.locator(".data-table tbody tr")).toHaveCount(3);
+  // The preview table: its header row and three rows.
+  await expect(
+    page
+      .getByRole("table", { name: dataLabels(locale).previewRows })
+      .getByRole("row"),
+  ).toHaveCount(4);
   await noToken(page);
   await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
 

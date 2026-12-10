@@ -39,6 +39,13 @@ export type PageProps = {
   children: ReactNode;
   /** default: at most 1180 px wide, left-aligned (mockup); full: no cap. */
   width?: PageWidth;
+  /**
+   * As tall as its scroll container, the last child taking the height
+   * left (an editor's panes, which scroll themselves). The last child
+   * sets its own least height: on a short screen the page then scrolls,
+   * and PageHeader's bar pins as on any page.
+   */
+  fill?: boolean;
 } & NativeAttributes;
 
 /**
@@ -47,14 +54,21 @@ export type PageProps = {
  * PageHeader goes first and directly inside, so its pinned bar can stay
  * at the top for the whole page.
  */
-export function Page({ children, width = "default", ...native }: PageProps) {
+export function Page({
+  children,
+  width = "default",
+  fill = false,
+  ...native
+}: PageProps) {
   return (
     <div
       {...native}
       data-slot="page"
       data-width={width}
+      data-fill={fill || undefined}
       className={cn(
         "flex min-w-0 flex-col gap-6 animate-rise-in",
+        fill && "h-full [&>:last-child]:flex-1",
         width === "default" ? "[--page-max:1180px]" : "[--page-max:none]",
         // Every child is capped, except the pinned bar's anchor, which
         // spans the container and takes no room (no gap after it).

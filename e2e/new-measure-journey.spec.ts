@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { SemanticModelDefinition } from "@netrics/domain";
 import { salesEu } from "./fixtures/journey.ts";
 import { createModel, readModel } from "./support/api.ts";
+import { choose, optionsOf } from "./support/select.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 
@@ -54,18 +55,16 @@ test("a new measure is named by typing and sums only numbers", async ({
   const card = page.locator(".data-measure").nth(1);
   const column = card.getByRole("combobox", { name: t.field, ...exact });
   // Count reads any column.
-  await expect(column.getByRole("option")).toHaveText([
-    t.choose,
-    ...salesEu.fields.map((f) => f.name),
-  ]);
-  await column.selectOption({ label: "Country" });
+  expect(await optionsOf(column)).toEqual(salesEu.fields.map((f) => f.name));
+  await choose(column, "Country");
   // Sum offers numbers only, and drops the text column chosen for count.
-  await card
-    .getByRole("combobox", { name: t.aggregate, ...exact })
-    .selectOption({ label: t.sum });
-  await expect(column.getByRole("option")).toHaveText([t.choose, "Revenue"]);
-  await expect(column).toHaveValue("");
-  await column.selectOption({ label: "Revenue" });
+  await choose(
+    card.getByRole("combobox", { name: t.aggregate, ...exact }),
+    t.sum,
+  );
+  expect(await optionsOf(column)).toEqual(["Revenue"]);
+  await expect(column).toHaveText(t.choose);
+  await choose(column, "Revenue");
 
   await page.getByRole("button", { name: t.save, ...exact }).click();
   await expect(
@@ -129,12 +128,8 @@ test("a stored column that no longer fits stays and the model saves", async ({
   const card = page.locator(".data-measure").nth(1);
   const column = card.getByRole("combobox", { name: t.field, ...exact });
   const unfit = fill(t.unfitColumn, { name: "Country" });
-  await expect(column.getByRole("option")).toHaveText([
-    t.choose,
-    "Revenue",
-    unfit,
-  ]);
-  await expect(column).toHaveValue("country");
+  expect(await optionsOf(column)).toEqual(["Revenue", unfit]);
+  await expect(column).toHaveText(unfit);
   const hint = fill(t.unfitColumnHint, { name: "Country", aggregate: t.sum });
   await expect(card.getByText(hint)).toBeVisible();
   await expect(column).toHaveAccessibleDescription(hint);
@@ -155,7 +150,7 @@ test("a stored column that no longer fits stays and the model saves", async ({
   ]);
 
   // Choosing a number column clears the hint.
-  await column.selectOption({ label: "Revenue" });
+  await choose(column, "Revenue");
   await expect(card.getByText(hint)).toHaveCount(0);
-  await expect(column.getByRole("option")).toHaveText([t.choose, "Revenue"]);
+  expect(await optionsOf(column)).toEqual(["Revenue"]);
 });

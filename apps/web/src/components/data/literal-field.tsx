@@ -1,45 +1,23 @@
 "use client";
-import { useId, useState } from "react";
+import { useId } from "react";
 import type { DataLiteral, DataType } from "@netrics/domain";
 import { useLocale, useT } from "@/lib/i18n/client";
 import {
-  listFromInput,
   literalEdit,
   literalFromInput,
   literalInputText,
 } from "@/lib/literal-input";
+import {
+  listItemsText,
+  listLiteral,
+  literalInputMode,
+  literalInputType,
+  literalTextInvalid,
+} from "./lib/builder-logic";
 
-/** A literal not filled in yet: `fromVisual` reads it as incomplete. */
-export function emptyLiteral(type: DataType): DataLiteral {
-  return {
-    kind: "literal",
-    type,
-    value: type === "boolean" ? false : null,
-  };
-}
+import { useLiteralText } from "./lib/use-literal-text";
 
-/**
- * Local input text that follows the literal: when the literal changes from
- * outside (another column, a reset), the text is read from it again.
- */
-function useLiteralText<T>(
-  literal: T,
-  text: (literal: T) => string[],
-): [string[], (next: string[], emitted: T) => void] {
-  const [state, setState] = useState(() => ({
-    literal,
-    text: text(literal),
-  }));
-  let current = state;
-  if (state.literal !== literal) {
-    current = { literal, text: text(literal) };
-    setState(current);
-  }
-  return [
-    current.text,
-    (next, emitted) => setState({ literal: emitted, text: next }),
-  ];
-}
+export { emptyLiteral } from "./lib/builder-logic";
 
 /** A typed input for one literal: date, datetime (UTC), number, switch or text. */
 export function LiteralField({
@@ -72,10 +50,7 @@ export function LiteralField({
     setText([nextText, nextCode], next);
     onChange(next);
   };
-  const bad =
-    text !== "" &&
-    type !== "boolean" &&
-    literalFromInput(type, text, locale) === null;
+  const bad = literalTextInvalid(type, text, locale);
   const errorId = id + "-error";
   if (type === "boolean") {
     const on = literal?.value === true;
@@ -101,21 +76,9 @@ export function LiteralField({
       <span className="data-builder-inline">
         <input
           id={id}
-          type={
-            type === "date"
-              ? "date"
-              : type === "timestamp"
-                ? "datetime-local"
-                : "text"
-          }
+          type={literalInputType(type)}
           step={type === "timestamp" ? 1 : undefined}
-          inputMode={
-            type === "integer"
-              ? "numeric"
-              : type === "number" || type === "decimal"
-                ? "decimal"
-                : undefined
-          }
+          inputMode={literalInputMode(type)}
           value={text}
           aria-invalid={invalid || bad || undefined}
           aria-describedby={bad ? errorId : undefined}
@@ -162,21 +125,10 @@ export function ListField({
     locale = useLocale(),
     id = useId();
   const [items, setItems] = useLiteralText(literal, (l) =>
-    l && Array.isArray(l.value)
-      ? l.value.map((item) =>
-          literalInputText(
-            { kind: "literal", type, value: item as unknown },
-            locale,
-          ),
-        )
-      : [""],
+    listItemsText(l, type, locale),
   );
   const emit = (next: string[]) => {
-    const list = listFromInput(type, next, locale) ?? {
-      kind: "literal" as const,
-      type: "json" as const,
-      value: null,
-    };
+    const list = listLiteral(type, next, locale);
     setItems(next, list);
     onChange(list);
   };
@@ -202,13 +154,7 @@ export function ListField({
             <input
               id={index === 0 ? id : undefined}
               aria-label={label + " " + (index + 1)}
-              type={
-                type === "date"
-                  ? "date"
-                  : type === "timestamp"
-                    ? "datetime-local"
-                    : "text"
-              }
+              type={literalInputType(type)}
               step={type === "timestamp" ? 1 : undefined}
               value={item}
               aria-invalid={

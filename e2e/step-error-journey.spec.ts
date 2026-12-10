@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { salesEu } from "./fixtures/journey.ts";
+import { choose } from "./support/select.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 
@@ -45,9 +46,10 @@ test("a failing step is named, marked and fixable", async ({
   // 1. Country to an exact decimal, stopping on a failure: "DE" fails.
   await addStep.click();
   await operation.selectOption({ label: t.cast });
-  await page
-    .getByRole("combobox", { name: t.field, ...exact })
-    .selectOption({ label: "Country" });
+  await choose(
+    page.getByRole("combobox", { name: t.field, ...exact }),
+    "Country",
+  );
   await page
     .getByRole("combobox", { name: t.type, ...exact })
     .selectOption({ label: t.types.decimal });

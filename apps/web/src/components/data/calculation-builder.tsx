@@ -6,7 +6,6 @@ import {
   type DataType,
   type VisualArithmeticOperator,
   type VisualCalculation,
-  type VisualCondition,
   type VisualOperand,
   type VisualValue,
   type VisualWrap,
@@ -15,40 +14,24 @@ import type { BuilderChoices } from "@/lib/builder-choices";
 import { useT } from "@/lib/i18n/client";
 import {
   ConditionBuilder,
-  emptyComparison,
   FieldOptions,
   type BuilderNoun,
 } from "./condition-builder";
-import { fixedValueMode, typedNumericLiteral } from "@/lib/literal-input";
-import { emptyLiteral, LiteralField } from "./literal-field";
-
-const LITERAL_TYPES: readonly DataType[] = [
-  "decimal",
-  "integer",
-  "number",
-  "string",
-  "boolean",
-  "date",
-  "timestamp",
-];
-const emptyField = (): VisualOperand => ({ kind: "field", fieldId: "" });
-const emptyCondition = (): VisualCondition => ({
-  kind: "condition",
-  join: "and",
-  items: [emptyComparison()],
-});
-
-/** The type of an operand, when the builder knows it. */
-function operandType(
-  operand: VisualOperand | null,
-  choices: BuilderChoices,
-): DataType | undefined {
-  return operand?.kind === "field"
-    ? choices.field(operand.fieldId)?.type
-    : operand?.kind === "literal"
-      ? operand.literal.type
-      : undefined;
-}
+import {
+  asOperand,
+  editedFixedValue,
+  emptyLiteral,
+  fixedValueView,
+  literalTypeOptions,
+  newOperand,
+  offersCurrency,
+  roundDigits,
+  switchCalculationKind,
+  valueView,
+  withOperation,
+  wrapOf,
+} from "./lib/builder-logic";
+import { LiteralField } from "./literal-field";
 
 /** One operand: a column (from the offered ones) or a typed value. */
 function OperandField({
@@ -74,27 +57,12 @@ function OperandField({
   const t = useT("data"),
     id = useId();
   // A value opened with the builder keeps its type; one added here follows
-  // its neighbour or its text until a type is picked (#630). The mark lives
-  // on the operand, so it survives switching views or the calculation kind.
-  const mode =
-    operand.kind === "literal" && operand.typed
-      ? fixedValueMode(operandType(partner, choices))
-      : null;
-  const inputType =
-    operand.kind !== "literal"
-      ? null
-      : mode === null
-        ? operand.literal.type
-        : mode === "typed"
-          ? "decimal"
-          : mode;
-  // Before anything is typed, the type shown is the one the input reads.
-  const shownType =
-    operand.kind !== "literal"
-      ? null
-      : mode !== null && operand.literal.value === null
-        ? inputType!
-        : operand.literal.type;
+  // its neighbour or its text until a type is picked (#630).
+  const { mode, inputType, shownType } = fixedValueView(
+    operand,
+    partner,
+    choices,
+  );
   return (
     <div role="group" aria-label={label} className="data-builder-row">
       <div className="field">
@@ -102,18 +70,9 @@ function OperandField({
         <select
           id={id + "-source"}
           value={operand.kind}
-          onChange={(e) => {
-            const next = fixedValueMode(operandType(partner, choices));
-            onChange(
-              e.target.value === "field"
-                ? emptyField()
-                : {
-                    kind: "literal",
-                    literal: emptyLiteral(next === "typed" ? "decimal" : next),
-                    typed: true,
-                  },
-            );
-          }}
+          onChange={(e) =>
+            onChange(newOperand(e.target.value, partner, choices))
+          }
         >
           <option value="field">{t(`builder.${noun}`)}</option>
           <option value="literal">{t("builder.fixedValue")}</option>
@@ -154,10 +113,7 @@ function OperandField({
                 });
               }}
             >
-              {(LITERAL_TYPES.includes(shownType!)
-                ? LITERAL_TYPES
-                : [shownType!, ...LITERAL_TYPES]
-              ).map((type) => (
+              {literalTypeOptions(shownType!).map((type) => (
                 <option key={type} value={type}>
                   {t(`types.${type}`)}
                 </option>
@@ -168,18 +124,9 @@ function OperandField({
             label={t("builder.fixedValue")}
             type={inputType!}
             literal={operand.literal}
-            currency={
-              inputType === "decimal" &&
-              (operand.literal.currency !== undefined ||
-                choices.fields.some((field) => field.unit === "currency"))
-            }
+            currency={offersCurrency(inputType, operand.literal, choices)}
             onChange={(literal) =>
-              onChange({
-                kind: "literal",
-                literal:
-                  mode === "typed" ? typedNumericLiteral(literal) : literal,
-                ...(operand.typed ? { typed: true as const } : {}),
-              })
+              onChange(editedFixedValue(operand, mode, literal))
             }
           />
         </>
@@ -211,17 +158,12 @@ function ValueEditor({
 }) {
   const t = useT("data"),
     id = useId();
-  const left = value.kind === "arithmetic" ? value.left : value;
-  const right = value.kind === "arithmetic" ? value.right : null;
-  const offered = choices.arithmetic(left, right ?? emptyField());
-  const operator = value.kind === "arithmetic" ? value.operator : "";
-  const operators: VisualArithmeticOperator[] =
-    operator && !offered.includes(operator) ? [operator, ...offered] : offered;
-  const leftFields = right
-    ? choices.operandFields(right, "arithmetic")
-    : role === "branch"
-      ? choices.operandFields(partner, "branch")
-      : choices.fields;
+  const { left, right, operator, operators, leftFields } = valueView(
+    value,
+    partner,
+    role,
+    choices,
+  );
   return (
     <div className="data-builder-value">
       <OperandField
@@ -243,19 +185,15 @@ function ValueEditor({
         <select
           id={id}
           value={operator}
-          onChange={(e) => {
-            const next = e.target.value as VisualArithmeticOperator | "";
+          onChange={(e) =>
             onChange(
-              next === ""
-                ? left
-                : {
-                    kind: "arithmetic",
-                    operator: next,
-                    left,
-                    right: right ?? emptyField(),
-                  },
-            );
-          }}
+              withOperation(
+                left,
+                right,
+                e.target.value as VisualArithmeticOperator | "",
+              ),
+            )
+          }
         >
           <option value="">{t("builder.arithmetic.none")}</option>
           {VISUAL_ARITHMETIC.filter((op) => operators.includes(op)).map(
@@ -283,9 +221,6 @@ function ValueEditor({
   );
 }
 
-const asOperand = (value: VisualValue): VisualOperand | null =>
-  value.kind === "arithmetic" ? null : value;
-
 function WrapEditor({
   wrap,
   value,
@@ -310,18 +245,7 @@ function WrapEditor({
         <select
           id={id}
           value={wrap?.fn ?? "none"}
-          onChange={(e) => {
-            const fn = e.target.value;
-            onChange(
-              fn === "round"
-                ? { fn: "round", digits: 0 }
-                : fn === "abs"
-                  ? { fn: "abs" }
-                  : fn === "coalesce"
-                    ? { fn: "coalesce", fallback: emptyField() }
-                    : undefined,
-            );
-          }}
+          onChange={(e) => onChange(wrapOf(e.target.value))}
         >
           {(["none", "round", "abs", "coalesce"] as const).map((fn) => (
             <option key={fn} value={fn}>
@@ -340,19 +264,9 @@ function WrapEditor({
             max={18}
             step={1}
             value={Number.isSafeInteger(wrap.digits) ? wrap.digits : ""}
-            onChange={(e) => {
-              const digits = Number(e.target.value);
-              onChange({
-                fn: "round",
-                digits:
-                  e.target.value !== "" &&
-                  Number.isInteger(digits) &&
-                  digits >= 0 &&
-                  digits <= 18
-                    ? digits
-                    : Number.NaN,
-              });
-            }}
+            onChange={(e) =>
+              onChange({ fn: "round", digits: roundDigits(e.target.value) })
+            }
           />
         </div>
       ) : null}
@@ -388,23 +302,8 @@ export function CalculationBuilder({
 }) {
   const t = useT("data"),
     id = useId();
-  const switchKind = (kind: VisualCalculation["kind"]) => {
-    const value: VisualValue =
-      model.kind === "value"
-        ? model.value
-        : model.kind === "if"
-          ? model.then
-          : emptyField();
-    const condition =
-      model.kind === "value" ? emptyCondition() : model.condition;
-    onChange(
-      kind === "value"
-        ? { kind, value }
-        : kind === "if"
-          ? { kind, condition, then: value, else: emptyField() }
-          : { kind, condition },
-    );
-  };
+  const switchKind = (kind: VisualCalculation["kind"]) =>
+    onChange(switchCalculationKind(model, kind));
   return (
     <div className="data-builder">
       <div className="field">

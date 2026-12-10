@@ -550,3 +550,68 @@ export function EmptyTable() {
     />
   );
 }
+
+type GridRow = {
+  id: string;
+  day: string;
+  country: string;
+  campaign: string;
+  units: number;
+  revenue: string | null;
+  channel: string;
+  note: string | null;
+};
+
+/** Twelve rows, a 200-character campaign without spaces in the second. */
+const GRID_ROWS: GridRow[] = Array.from({ length: 12 }, (_, index) => ({
+  id: String(index),
+  day: `2026-03-${String(index + 1).padStart(2, "0")}`,
+  country: ["DE", "AT", "CH"][index % 3]!,
+  campaign: index === 1 ? "x".repeat(200) : `Spring ${index + 1}`,
+  units: 12 + index * 7,
+  revenue: index % 5 === 4 ? null : (index * 125.5).toFixed(2),
+  channel: index % 2 ? "Search" : "Social",
+  note: index % 3 ? null : "Checked",
+}));
+
+/**
+ * overflow="scroll": an editor's preview grid in a box of a fixed height
+ * (as a pane is): every column keeps its least width, the region scrolls
+ * both ways with the header held, a null is set apart in words and
+ * italics. A tab stop only while something overflows.
+ */
+export function ScrollGrid() {
+  const t = useT("gallery.tables");
+  const empty = <span className="text-ink-muted italic">{t("gridEmpty")}</span>;
+  const text = (column: keyof GridRow, header: string, description: string) =>
+    ({
+      id: column,
+      header,
+      description,
+      priority: "always",
+      truncate: (row: GridRow) => String(row[column] ?? t("gridEmpty")),
+      cell: (row: GridRow) =>
+        row[column] === null ? empty : String(row[column]),
+    }) satisfies DataTableColumn<GridRow>;
+  const columns: DataTableColumn<GridRow>[] = [
+    { ...text("day", t("gridDay"), t("gridDate")), role: "primary" },
+    text("country", t("gridCountry"), t("gridText")),
+    text("campaign", t("gridCampaign"), t("gridText")),
+    { ...text("units", t("gridUnits"), t("gridInteger")), align: "end" },
+    { ...text("revenue", t("gridRevenue"), t("gridDecimal")), align: "end" },
+    text("channel", t("gridChannel"), t("gridText")),
+    text("note", t("gridNote"), t("gridText")),
+  ];
+  return (
+    <div className="h-72 min-w-0" data-testid="gallery-table-grid">
+      <DataTable<GridRow>
+        label={t("gridLabel")}
+        overflow="scroll"
+        columns={columns}
+        rows={GRID_ROWS}
+        rowKey={(row) => row.id}
+        empty={null}
+      />
+    </div>
+  );
+}

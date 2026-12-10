@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { renderI18n } from "@/lib/i18n/test-render";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vitest";
+import { mountI18n } from "@/lib/i18n/test-render";
+import { optionsOf } from "@/test/interact";
+import { byRole } from "@/test/roles";
 import type { DataSource } from "./data-api";
 import { overlayDraftSources } from "./data-source-metadata";
 import { AggregateFields, ColumnSelect } from "@/components/data/fields";
@@ -30,15 +33,21 @@ const source = (id: string, prefix: string): DataSource => ({
   ],
 });
 
+let mounted: { unmount(): Promise<void> } | null = null;
+afterEach(async () => {
+  await mounted?.unmount();
+  mounted = null;
+});
+
 describe("restored authoring input metadata", () => {
-  it("replaces latest field options with historical identities in aggregate and dimension controls", () => {
+  it("replaces latest field options with historical identities in aggregate and dimension controls", async () => {
     const prepared = "prepared:preparation:output";
     const sources = overlayDraftSources(
       [source(prepared, "new")],
       [source(prepared, "old")],
     );
     const fields = sources[0]!.fields;
-    const html = renderI18n(
+    mounted = await mountI18n(
       <>
         <AggregateFields
           fields={fields}
@@ -58,13 +67,16 @@ describe("restored authoring input metadata", () => {
         />
       </>,
     );
-    expect(html).toContain(
-      '<option value="old_amount" selected="">old amount</option>',
-    );
-    expect(html).toContain(
-      '<option value="old_group" selected="">old group</option>',
-    );
-    expect(html).not.toContain("new_amount");
+    // The Selects (fields.tsx) show the historical columns, chosen, and
+    // offer no latest ones.
+    const column = byRole("combobox", "Column");
+    const group = byRole("combobox", "Group");
+    expect(column.textContent).toContain("old amount");
+    expect(group.textContent).toContain("old group");
+    expect(await optionsOf(column)).toEqual(["old amount"]);
+    expect(await optionsOf(group)).toEqual(["old group"]);
+    expect(document.body.innerHTML).not.toContain("new_amount");
+    expect(document.body.textContent).not.toContain("new amount");
     expect(fields.find((field) => field.id === "old_group")!.type).toBe(
       "string",
     );

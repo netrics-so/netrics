@@ -519,3 +519,149 @@ describe("DataTable", () => {
     expect(props.rowMenu).toBeDefined();
   });
 });
+
+describe('DataTable overflow="scroll" (an editor\'s preview grid)', () => {
+  const classes = (element: Element) => element.className.split(/\s+/);
+
+  it("grows with its columns so the box around it scrolls, never cutting the frame to the box", async () => {
+    await mount(<Table overflow="scroll" />);
+    const frame = document.querySelector<HTMLElement>(
+      '[data-slot="data-table"]',
+    )!;
+    expect(frame.getAttribute("data-overflow")).toBe("scroll");
+    expect(classes(frame)).toEqual(
+      expect.arrayContaining(["w-max", "min-w-full", "overflow-clip"]),
+    );
+    // overflow: hidden would make the frame the box the header sticks to.
+    expect(classes(frame)).not.toContain("overflow-hidden");
+  });
+
+  it("holds the header at the top of the box that scrolls", async () => {
+    await mount(<Table overflow="scroll" />);
+    for (const th of document.querySelectorAll('[role="columnheader"]'))
+      expect(classes(th)).toEqual(
+        expect.arrayContaining(["sticky", "top-0", "bg-subtle"]),
+      );
+  });
+
+  it("keeps the table form and every column at every width", async () => {
+    await mount(<Table overflow="scroll" phoneDetail={(row) => row.project} />);
+    expect(table().className).not.toMatch(/max-phone:block/);
+    for (const row of document.querySelectorAll("tr"))
+      expect(row.className).not.toMatch(/max-phone:grid/);
+    for (const cell of document.querySelectorAll("td, th"))
+      expect(cell.className).not.toMatch(
+        /max-(phone|narrow):(hidden|sr-only)|\bphone:/,
+      );
+    // No phone line: every value has its column.
+    expect(
+      document.querySelector('[data-slot="data-table-detail"]'),
+    ).toBeNull();
+  });
+
+  it("gives a cut column 10 rem whatever its text, so a long value cannot widen it", async () => {
+    const long = "x".repeat(200);
+    await mount(
+      <Table overflow="scroll" rows={[{ ...SOURCES[0]!, project: long }]} />,
+    );
+    const cut = bodyRows()[0]!.querySelector<HTMLElement>(
+      '[data-slot="truncate"]',
+    )!;
+    expect(cut.textContent).toBe(long);
+    expect(classes(cut.closest("td")!)).toEqual(
+      expect.arrayContaining(["max-w-0", "min-w-40"]),
+    );
+  });
+
+  it("scrolls in a region named like the table, a tab stop only while something overflows", async () => {
+    await mount(<Table overflow="scroll" />);
+    const region = document.querySelector<HTMLElement>(
+      '[data-slot="data-table-scroll"]',
+    )!;
+    expect(region.getAttribute("role")).toBe("region");
+    expect(region.getAttribute("aria-label")).toBe("Sources");
+    expect(region.contains(table())).toBe(true);
+    // Both ways, capped by a container with a height (an editor's pane).
+    expect(classes(region)).toEqual(
+      expect.arrayContaining([
+        "overflow-auto",
+        "max-h-full",
+        "min-w-0",
+        // Its table's width never widens what holds it.
+        "contain-inline-size",
+      ]),
+    );
+    // jsdom lays nothing out: everything fits, so no extra tab stop.
+    expect(region.hasAttribute("tabindex")).toBe(false);
+    await cleanup();
+
+    // Columns wider than the box: the arrow keys can scroll it once it
+    // has the focus (a tab stop, with the focus ring).
+    const width = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "scrollWidth",
+    );
+    Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
+      configurable: true,
+      get() {
+        return (this as HTMLElement).dataset.slot === "data-table-scroll"
+          ? 2000
+          : 0;
+      },
+    });
+    try {
+      await mount(<Table overflow="scroll" />);
+      const wide = document.querySelector<HTMLElement>(
+        '[data-slot="data-table-scroll"]',
+      )!;
+      expect(wide.tabIndex).toBe(0);
+      expect(wide.className).toMatch(/focus-visible:focus-ring/);
+      wide.focus();
+      expect(document.activeElement).toBe(wide);
+    } finally {
+      if (width)
+        Object.defineProperty(HTMLElement.prototype, "scrollWidth", width);
+      else
+        delete (HTMLElement.prototype as { scrollWidth?: number }).scrollWidth;
+    }
+  });
+
+  it("sets every value in ink, so a quieter one can stand apart", async () => {
+    await mount(<Table overflow="scroll" />);
+    for (const cell of bodyRows()[0]!.querySelectorAll("td"))
+      expect(cell.className).not.toMatch(/text-ink-muted/);
+  });
+
+  it("a table that cuts has no scroll region", async () => {
+    await mount(<Table />);
+    expect(
+      document.querySelector('[data-slot="data-table-scroll"]'),
+    ).toBeNull();
+  });
+
+  it("loading rows follow the same form", async () => {
+    await mount(<Table overflow="scroll" loading loadingRows={2} />);
+    expect(bodyRows()).toHaveLength(2);
+    for (const row of bodyRows())
+      expect(row.className).not.toMatch(/max-phone:grid/);
+  });
+});
+
+describe("DataTable column description", () => {
+  it("shows a quieter line under the header, part of the header's name", async () => {
+    await mount(
+      <Table
+        columns={COLUMNS.map((column) =>
+          column.id === "rows" ? { ...column, description: "Integer" } : column,
+        )}
+      />,
+    );
+    const rows = header("Rows");
+    expect(
+      rows.querySelector('[data-slot="data-table-header-description"]')
+        ?.textContent,
+    ).toBe("Integer");
+    // Sorting still works from its button.
+    expect(rows.querySelector("button")?.textContent).toBe("Rows");
+  });
+});

@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { can } from "@netrics/domain";
 import { DataWorkspace } from "@/components/data/data-workspace";
 import { listProjects, listWorkspaces } from "@/lib/api";
 import { getModel } from "@/lib/data-api";
 import { loadDataLists } from "@/lib/data-lists";
+import { SPLIT_COOKIE } from "@/lib/preference-cookies";
+import { parseSplit } from "@/lib/preferences";
 import { projectScope } from "@/lib/project-scope";
 import { requireSession } from "@/lib/session";
 import { getT } from "@/lib/i18n/server";
@@ -30,6 +33,8 @@ export default async function DataPage({
   const { workspaces } = await listWorkspaces(forwarded);
   const membership = workspaces.find((w) => w.id === workspaceId);
   if (!membership || !can(membership.role, "data:edit")) notFound();
+  // The editors' pane split, remembered per browser (EditorFrame).
+  const split = parseSplit((await cookies()).get(SPLIT_COOKIE)?.value);
   // Lists follow the active project (#573); the server reads an archived
   // one back as null ("All projects").
   const [{ projects }, lists] = await Promise.all([
@@ -60,6 +65,7 @@ export default async function DataPage({
       }))}
       activeProjectId={membership.activeProjectId}
       canDelete={can(membership.role, "data:delete")}
+      split={split}
       {...(typeof model === "string" ? { openModelId: model } : {})}
       {...(openModel ? { openModel } : {})}
       {...(typeof preparation === "string"

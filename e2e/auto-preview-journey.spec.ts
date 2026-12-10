@@ -1,5 +1,6 @@
 import { expect, test, type Request } from "@playwright/test";
 import { salesFields, salesKeyFields } from "./fixtures/journey.ts";
+import { choose } from "./support/select.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 
@@ -50,7 +51,7 @@ test("the preview follows a step as it is edited, with row count and paging", as
     .click();
   await page.getByRole("button", { name: t.prepare }).click();
   const preview = page.getByRole("table");
-  const pager = page.locator(".data-sample-pager");
+  const pager = page.getByRole("group", { name: t.samplePages });
 
   // 1. The full result's row count, and paging through it.
   await expect(preview.getByRole("row")).toHaveCount(101);
@@ -181,9 +182,10 @@ test("the preview follows a step as it is edited, with row count and paging", as
   const onError = page.getByRole("combobox", { name: t.onError });
   await addStep.click();
   await operation.selectOption({ label: t.cast });
-  await page
-    .getByRole("combobox", { name: t.field, ...exact })
-    .selectOption({ label: "Country" });
+  await choose(
+    page.getByRole("combobox", { name: t.field, ...exact }),
+    "Country",
+  );
   await page
     .getByRole("combobox", { name: t.type, ...exact })
     .selectOption({ label: t.types.decimal });

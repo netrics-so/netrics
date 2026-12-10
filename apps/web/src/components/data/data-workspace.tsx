@@ -28,7 +28,8 @@ import { ApiError } from "@/lib/api";
 import { useConfirmation } from "@/components/confirm-dialog";
 import { useT, useLocale } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
-import { DataTable } from "./data-table";
+import type { SplitKey } from "@/lib/preferences";
+import { PreviewTable } from "./preview-table";
 import { PreparationEditor } from "./preparation-editor";
 import { ModelEditor } from "./model-editor";
 import { ReferenceEditor } from "./reference-editor";
@@ -76,6 +77,12 @@ export function DataWorkspace({
   initialSection?: Section;
   /** Whether the caller may delete preparations and models (#671). */
   canDelete?: boolean;
+  /**
+   * Each editor's pane split from this browser's cookie (parseSplit), for
+   * the editors' EditorFrame (stage 2, Tasks 26–32); read by the server so
+   * the first paint has it.
+   */
+  split?: Record<SplitKey, number>;
 }) {
   const t = useT("data"),
     dashboardsT = useT("dashboardsPage"),
@@ -722,7 +729,7 @@ export function DataWorkspace({
                     {t("retry")}
                   </button>
                 ) : null}
-                <DataTable
+                <PreviewTable
                   fields={preview?.fields ?? selectedSource?.fields ?? []}
                   rows={preview?.rows ?? []}
                   loading={loading}
