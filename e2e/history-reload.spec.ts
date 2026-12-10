@@ -70,7 +70,8 @@ test("reloads a connection's history after a confirmation", async ({
   await expect(dialog).toContainText(locale === "de" ? "90 Tage" : "90 days");
   await dialog.getByRole("button", { name: t.confirm }).click();
 
-  await expect(page.getByText(t.queued)).toBeVisible();
+  // The result is a notice.
+  await expect(page.getByText(t.queued).first()).toBeVisible();
   await expect(page.getByText(t.loading)).toBeVisible();
   await expect(reload).toBeDisabled();
   expect(await pendingBackfills(connectionId)).toBe(1);

@@ -37,6 +37,30 @@ export function canReloadHistory(
 }
 
 /**
+ * Why a source's own settings (its datasets, retention and interval)
+ * cannot be changed now, or null when they can: the same rule as the
+ * header's actions up to the setup. A sign-in to repair does not block
+ * them: they apply once syncing runs again.
+ */
+export function editReason(
+  connection: Pick<HeaderInput, "canUpdate" | "setupPending">,
+  locale: Locale,
+): string | null {
+  const block = blockedBy({
+    ...connection,
+    canDelete: false,
+    needsReconnect: false,
+    oauthProvider: null,
+    customApi: false,
+  });
+  if (block === null) return null;
+  return webTranslator(
+    locale,
+    "sources.connectionPage.reasons",
+  )(block === "cannotUpdate" ? "cannotUpdate" : "finishSetupFirst");
+}
+
+/**
  * Why the header's actions cannot be used now (disabledReason), or null
  * when they can: a role that may not change or remove sources, a setup
  * not finished, or a sign-in to repair. The repair is worded by the kind

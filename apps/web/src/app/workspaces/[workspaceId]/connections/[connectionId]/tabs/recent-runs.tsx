@@ -6,18 +6,16 @@ import {
   type DataTableColumn,
 } from "@netrics/ui/components/data-table";
 import { EmptyState } from "@netrics/ui/components/empty-state";
-import { StatusChip } from "@netrics/ui/components/status-chip";
-import { useMemo, type ReactNode } from "react";
+import { useMemo } from "react";
 
 import { RelativeTime } from "@/components/data-area/relative-time";
-import { useLocale, useT } from "@/lib/i18n/client";
-
 import {
+  errorContent,
   errorText,
-  RESULT_TONES,
-  resultOf,
+  SyncRunResultChip,
   useErrorParts,
-} from "../../../sync/sync-runs-table";
+} from "@/components/data-area/sync-run-parts";
+import { useLocale, useT } from "@/lib/i18n/client";
 
 /*
  * The Overview tab's newest runs of one source (plan Task 13), with the
@@ -54,14 +52,7 @@ export function RecentRuns({
         id: "result",
         header: t("columns.result"),
         role: "status",
-        cell: (run) => {
-          const result = resultOf(run);
-          return (
-            <StatusChip tone={RESULT_TONES[result]}>
-              {health(`results.${result}`)}
-            </StatusChip>
-          );
-        },
+        cell: (run) => <SyncRunResultChip run={run} />,
       },
       {
         id: "mode",
@@ -80,18 +71,7 @@ export function RecentRuns({
         id: "error",
         header: t("columns.error"),
         priority: "low",
-        cell: (run): ReactNode => {
-          const parts = errorParts(run);
-          if (parts === null) return "—";
-          if (!parts.reason) return parts.label;
-          return parts.english ? (
-            <>
-              {parts.label}: <span lang="en">{parts.reason}</span>
-            </>
-          ) : (
-            errorText(parts)
-          );
-        },
+        cell: (run) => errorContent(errorParts(run)),
         truncate: (run) => errorText(errorParts(run)),
       },
     ];

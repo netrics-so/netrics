@@ -289,6 +289,46 @@ export const sourcesEn = {
           error: "Error",
         },
       },
+      /** The Datasets tab (plan Task 14). */
+      datasets: {
+        title: "Datasets",
+        titleStreams: "Streams",
+        tableLabel: "Datasets of this source",
+        tableLabelStreams: "Streams of this source",
+        columns: {
+          dataset: "Dataset",
+          stream: "Stream",
+          synced: "Synced",
+          rows: "Rows",
+          kept: "Kept",
+        },
+        switchLabel: "Synced",
+        menuLabel: "Actions for {name}",
+        changeRetention: "Change retention…",
+        removeData: "Remove stored data…",
+        noRetention: "This dataset keeps no data of its own.",
+        keptDays: "{days, plural, one {# day} other {# days}}",
+        emptyTitle: "No data tables",
+        emptyDescription:
+          "This source's values are metrics. The newest show under Latest observations.",
+        retentionTitle: "Retention of {name}",
+        retentionDescription: "How long netrics keeps this table's data.",
+        retentionSaveFailed: "Retention not saved",
+        close: "Close",
+        observationsTableLabel: "Latest observations of this source",
+      },
+      /** The Sync tab (plan Task 14). */
+      sync: {
+        scheduleTitle: "Schedule",
+        every: "Syncs",
+        historyTitle: "History",
+        historyDescription:
+          "Reload history reads the last {days, plural, one {# day} other {# days}} from the provider again.",
+        historyBusy: "The history is loading now.",
+        runsTitle: "Sync runs",
+        runsDescription: "Every sync of this source, newest first.",
+        runsTableLabel: "Sync runs of this source",
+      },
     },
     /** A custom API connection's item images per stream (#809). */
     recordSkips: {

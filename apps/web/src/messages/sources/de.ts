@@ -282,6 +282,48 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
           error: "Fehler",
         },
       },
+      /** Der Tab Datensätze (Plan Task 14). */
+      datasets: {
+        title: "Datensätze",
+        titleStreams: "Streams",
+        tableLabel: "Datensätze dieser Quelle",
+        tableLabelStreams: "Streams dieser Quelle",
+        columns: {
+          dataset: "Datensatz",
+          stream: "Stream",
+          synced: "Synchronisiert",
+          rows: "Zeilen",
+          kept: "Aufbewahrt",
+        },
+        switchLabel: "Synchronisiert",
+        menuLabel: "Aktionen für {name}",
+        changeRetention: "Aufbewahrung ändern…",
+        removeData: "Gespeicherte Daten entfernen…",
+        noRetention: "Dieser Datensatz speichert keine eigenen Daten.",
+        keptDays: "{days, plural, one {# Tag} other {# Tage}}",
+        emptyTitle: "Keine Datentabellen",
+        emptyDescription:
+          "Die Werte dieser Quelle sind Metriken. Die neuesten stehen unter „Neueste Messwerte“.",
+        retentionTitle: "Aufbewahrung von {name}",
+        retentionDescription:
+          "Wie lange netrics die Daten dieser Tabelle aufbewahrt.",
+        retentionSaveFailed: "Aufbewahrung nicht gespeichert",
+        close: "Schließen",
+        observationsTableLabel: "Neueste Messwerte dieser Quelle",
+      },
+      /** Der Tab Synchronisierung (Plan Task 14). */
+      sync: {
+        scheduleTitle: "Zeitplan",
+        every: "Synchronisiert",
+        historyTitle: "Verlauf",
+        historyDescription:
+          "„Verlauf neu laden“ liest die letzten {days, plural, one {# Tag} other {# Tage}} noch einmal vom Anbieter.",
+        historyBusy: "Der Verlauf wird gerade geladen.",
+        runsTitle: "Synchronisierungsläufe",
+        runsDescription:
+          "Jede Synchronisierung dieser Quelle, die neueste zuerst.",
+        runsTableLabel: "Synchronisierungsläufe dieser Quelle",
+      },
     },
     recordSkips: {
       title: "Übersprungene Einträge",

@@ -224,8 +224,10 @@ describe("custom API builder: Response", () => {
         />,
         locale,
       );
+      // The URL as the server redacted it, whole (cut in its cell, with
+      // the whole text as its title).
       expect(html).toContain(
-        "<code>https://api.example.test/builder/stats?key=[redacted]&amp;from=2026-11-01</code>",
+        ">https://api.example.test/builder/stats?key=[redacted]&amp;from=2026-11-01<",
       );
       expect(html).toContain(locale === "en" ? "Requests" : "Anfragen");
       expect(html).toContain("18 ms");

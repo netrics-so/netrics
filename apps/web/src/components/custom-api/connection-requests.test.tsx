@@ -1,9 +1,11 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 
 import type { Locale } from "@netrics/domain";
 
 import { CustomApiConnectionRequests } from "./connection-requests";
-import { renderI18n } from "@/lib/i18n/test-render";
+import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
+import { allByRole, byRole, hasText } from "@/test/roles";
 import { customApiDe } from "@/messages/custom-api/de";
 import { customApiEn } from "@/messages/custom-api/en";
 
@@ -62,6 +64,27 @@ describe("CustomApiConnectionRequests", () => {
       expect(html).toContain(c.graphql);
     },
   );
+
+  it("names each request by its stream and each body by what it is", async () => {
+    const { unmount } = await mountI18n(
+      <CustomApiConnectionRequests requests={REQUESTS} />,
+    );
+    const card = byRole("heading", "Requests").closest("section")!;
+    expect(
+      allByRole("heading", undefined, card)
+        .filter((heading) => heading.tagName === "H3")
+        .map((heading) => heading.textContent),
+    ).toEqual(["Daily", "Items", "Events"]);
+    // The code scrolls in regions named for the stream.
+    for (const name of [
+      "GraphQL query of Items",
+      "Variables of Items",
+      "JSON body of Events",
+    ])
+      expect(byRole("region", name, card)).toBeTruthy();
+    expect(hasText("POST /graphql", card)).toBe(true);
+    await unmount();
+  });
 
   it("renders nothing without requests", () => {
     expect(renderI18n(<CustomApiConnectionRequests requests={[]} />)).toBe("");

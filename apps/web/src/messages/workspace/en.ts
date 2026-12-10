@@ -321,12 +321,7 @@ export const workspaceEn = {
     },
     detail: {
       version: "Version",
-      dataTables: "Data tables",
-      dataTablesHelp:
-        "Explore raw reports, prepare data and create reusable measures for your dashboards.",
       openData: "Open Data & measures",
-      datasetRows: "{count, plural, one {# row} other {# rows}}",
-      noRecords: "No records stored yet.",
       setupFinished:
         "Setup finished. The first import is queued for the configured history; new data then arrives on this connection’s schedule.",
       pausedCredentials:
@@ -367,19 +362,8 @@ export const workspaceEn = {
       searchConsolePrivacy:
         "Search Console leaves out rare queries to protect searchers’ privacy (anonymized queries), and a breakdown keeps only its top rows per day, so breakdowns add up to less than the totals.",
       editConnection: "Edit connection",
-      syncRuns: "Sync runs",
       nothingSyncs: "Nothing syncs until the setup is finished.",
       noRuns: "No sync runs yet — the initial backfill is queued.",
-      runs: {
-        status: "Status",
-        mode: "Mode",
-        window: "Window",
-        observations: "Observations",
-        attempt: "Attempt",
-        error: "Error",
-        started: "Started",
-        finished: "Finished",
-      },
       /** A failed run's error class (#781), ahead of the provider's text. */
       errorClass: {
         auth: "Sign-in refused",
@@ -389,16 +373,6 @@ export const workspaceEn = {
         rate_limited: "Provider limit reached, continuing after the reset",
       },
       rateLimit: "Rate limit",
-      runStatus: {
-        running: "running",
-        continued: "continuing",
-        succeeded: "succeeded",
-        failed: "failed",
-      },
-      runMode: {
-        backfill: "backfill",
-        incremental: "incremental",
-      },
       latestObservations: "Latest observations",
       noObservations: "No observations ingested yet.",
       zeroObservationsHidden: "Values of 0 are not listed.",
@@ -727,7 +701,6 @@ export const workspaceEn = {
     },
     history: {
       reload: "Reload history",
-      reloading: "Requesting…",
       confirmTitle: "Reload the history of “{name}”?",
       confirmBody:
         "netrics reads the connector's whole history window again ({days, plural, one {# day} other {# days}}) and overwrites the stored days with what the provider answers now. Nothing is deleted. It can take a while; until it finishes, totals over longer periods may be incomplete.",
@@ -763,13 +736,10 @@ export const workspaceEn = {
         "The interval chosen for this connection ({chosen}) is shorter than its connector now allows. It syncs every {min} instead.",
     },
     datasets: {
-      title: "Synced data",
-      titleStreams: "Synced streams",
       intro:
         "Choose which of this connection's data tables netrics fetches. A table turned off is not fetched any more; the data it already stored stays readable, and widgets on it say it is not synced. Turned on again, its missed history is reloaded after the next sync.",
       introStreams:
         "Choose which streams of the custom API this connection fetches. A stream turned off is not requested any more; the data it already stored stays readable, and widgets on it say it is not synced. One stream always stays on.",
-      listLabel: "Data tables",
       required: "Always synced",
       synced: "Synced",
       lastStream: "Synced (one stream stays on)",
@@ -787,7 +757,6 @@ export const workspaceEn = {
       confirm: "Turn off",
       cancel: "Cancel",
       /** Removing a turned-off table's stored data (#1023). */
-      removeData: "Remove stored data",
       removeTitle: "Remove the stored data of {name}?",
       removeText:
         "netrics deletes the data this table stored for this connection now, instead of when retention removes it. This cannot be undone. The preparations, models and widgets below keep reading the table but show no data from it. Turned on again, it reloads its history like a new table.",

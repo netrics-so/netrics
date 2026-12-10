@@ -262,3 +262,47 @@ forEachPageVariant((v) => {
     await checkDataPage(page, "data-table-preview", v);
   });
 });
+
+// A source's Datasets tab (plan Task 14): the failing Railway source, so
+// its banner, the three data tables with their read-only switches
+// ("Always synced") and retention, and the empty latest values are in the
+// picture.
+forEachPageVariant((v) => {
+  test(`connection-datasets ${v.id}`, async ({ page, context }) => {
+    await openDataPage(
+      page,
+      context,
+      v,
+      (seed) => `/connections/${seed.connectionIds!.failing}?tab=datasets`,
+    );
+    const table = page.locator(`${CONTENT} table`).first();
+    await expect(table.locator('[data-slot="data-table-row"]')).toHaveCount(3);
+    await expect(
+      page.locator(`${CONTENT} [data-slot="switch"]`).first(),
+    ).toBeVisible();
+    await checkDataPage(page, "connection-datasets", v);
+  });
+});
+
+// A source's Sync tab (plan Task 14): the failing Railway source's
+// schedule (paused), its history with Reload history, and the first page
+// of its runs with the provider's errors (one 200 characters without a
+// space, cut) and the pagination.
+forEachPageVariant((v) => {
+  test(`connection-sync ${v.id}`, async ({ page, context }) => {
+    await openDataPage(
+      page,
+      context,
+      v,
+      (seed) => `/connections/${seed.connectionIds!.failing}?tab=sync`,
+    );
+    const runs = page.locator(`${CONTENT} table`);
+    await expect(runs.locator('[data-slot="data-table-row"]')).toHaveCount(25);
+    await expect(
+      page.locator(`${CONTENT} [data-slot="pagination"] a`).first(),
+    ).toBeAttached();
+    // Hydrated: the relative words stand in for the server's UTC times.
+    await expect(runs.locator("time").first()).toHaveText(/ago$/);
+    await checkDataPage(page, "connection-sync", v);
+  });
+});

@@ -1,15 +1,18 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import type {
   ConnectionDataset,
   ConnectionDatasetImpact,
   DataImpact,
 } from "@netrics/contracts";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { Modal } from "@netrics/ui/components/modal";
 
-import { ImpactList } from "@/components/data/publish-impact-dialog";
+import { ImpactList } from "@/components/data/fields/publish-impact";
 import {
   apiErrorMessage,
   connectionDatasetImpact,
@@ -18,15 +21,35 @@ import {
   toggleConnectionDataset,
 } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { useNotify } from "@/lib/notify/notify-provider";
 
-interface DatasetSettingsProps {
-  workspaceId: string;
-  connectionId: string;
-  datasets: ConnectionDataset[];
-  canUpdate: boolean;
-  /** A custom API connection: its datasets are the definition's streams. */
-  streams?: boolean;
-}
+/*
+ * Which datasets a connection syncs (#964) and removing a turned-off
+ * one's stored data (#1023): the logic behind the Datasets tab's
+ * switches and row menu (plan Task 14), apart from the table.
+ *
+ * - Turning one off first asks, with what reads it (the impact
+ *   confirmation); turning one on applies at once and reloads its history
+ *   after the next sync.
+ * - Removing stored data asks too, with the same list, as a destructive
+ *   question (the focus starts on Cancel).
+ * - The switch shows the new state while the request runs; a refused
+ *   change puts it back to the server's choice and says why (useNotify).
+ * - One change at a time: a second click while one runs (a double click)
+ *   sends nothing.
+ * - Only this dataset changes, against the server's choice as it applies
+ *   it (#1023): a change in another tab, even one at the same moment, is
+ *   kept.
+ */
+
+type Action = "off" | "remove";
+
+type Asking = {
+  dataset: ConnectionDataset;
+  action: Action;
+  impact: DataImpact | "loading" | "failed";
+  resolve: (confirmed: boolean) => void;
+};
 
 /** The impact list reads a dataset impact as a model's (no pinned notes). */
 function asDataImpact(
@@ -41,261 +64,202 @@ function asDataImpact(
   };
 }
 
-/**
- * Which datasets a connection syncs (#964): a switch per optional dataset
- * (every stream of a custom API). Turning one off first shows what reads
- * it; turning one on again applies at once and reloads its history after
- * the next sync. A dataset turned off with stored data can have that data
- * removed at once (#1023), after a confirmation that shows what reads it.
- */
-export function DatasetSettings({
+export function useDatasetChoice({
   workspaceId,
   connectionId,
   datasets: initial,
-  canUpdate,
-  streams = false,
-}: DatasetSettingsProps) {
+}: {
+  workspaceId: string;
+  connectionId: string;
+  datasets: ConnectionDataset[];
+}) {
   const t = useT("connections.datasets");
   const locale = useLocale();
   const router = useRouter();
+  const notify = useNotify();
   const [datasets, setDatasets] = useState(initial);
-  const [pending, setPending] = useState(false);
+  const [pendingKey, setPendingKey] = useState<string | null>(null);
+  const busy = useRef(false);
   // A refreshed page (router.refresh) brings the server's choice (#1023):
   // another tab may have changed it.
   const [shown, setShown] = useState(initial);
-  if (shown !== initial && !pending) {
+  if (shown !== initial && pendingKey === null) {
     setShown(initial);
     setDatasets(initial);
   }
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<{
-    dataset: ConnectionDataset;
-    impact: DataImpact | "loading" | "failed";
-    /** Turning it off, or removing its stored data (#1023). */
-    action: "off" | "remove";
-  } | null>(null);
+  const [asking, setAsking] = useState<Asking | null>(null);
 
-  async function save(dataset: ConnectionDataset, enabled: boolean) {
-    setError(null);
-    setNotice(null);
-    setPending(true);
-    // Only this dataset changes, against the server's choice as it
-    // applies it (#1023): a change in another tab, even one made at the
-    // same moment, is kept.
-    try {
-      const saved = await toggleConnectionDataset(
-        workspaceId,
-        connectionId,
-        dataset.key,
-        enabled,
+  /** Asks first, with what reads the dataset; true on confirm. */
+  function ask(dataset: ConnectionDataset, action: Action) {
+    return new Promise<boolean>((resolve) => {
+      setAsking({ dataset, action, impact: "loading", resolve });
+      connectionDatasetImpact(workspaceId, connectionId, [dataset.key]).then(
+        (impact) =>
+          setAsking((current) =>
+            current?.resolve === resolve
+              ? { ...current, impact: asDataImpact(impact, connectionId) }
+              : current,
+          ),
+        () =>
+          setAsking((current) =>
+            current?.resolve === resolve
+              ? { ...current, impact: "failed" }
+              : current,
+          ),
       );
-      setDatasets(saved.datasets);
-      setNotice(t(enabled ? "turnedOn" : "turnedOff", { name: dataset.name }));
-      router.refresh();
-    } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
-      // Show the choice the change was refused against.
-      await getConnectionDatasetsInBrowser(workspaceId, connectionId).then(
-        (current) => setDatasets(current.datasets),
-        () => undefined,
-      );
-    } finally {
-      setPending(false);
-    }
+    });
   }
 
-  async function removeData(dataset: ConnectionDataset) {
-    setError(null);
-    setNotice(null);
-    setPending(true);
-    try {
-      const saved = await removeConnectionDatasetData(
-        workspaceId,
-        connectionId,
-        dataset.key,
-      );
-      setDatasets(saved.datasets);
-      setNotice(t("removed", { name: dataset.name }));
-      router.refresh();
-    } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
-    } finally {
-      setPending(false);
-    }
+  function answer(confirmed: boolean) {
+    asking?.resolve(confirmed);
+    setAsking(null);
   }
 
-  /** Asks first, with what reads the dataset. */
-  function confirm(dataset: ConnectionDataset, action: "off" | "remove") {
-    setConfirming({ dataset, impact: "loading", action });
-    connectionDatasetImpact(workspaceId, connectionId, [dataset.key]).then(
-      (impact) =>
-        setConfirming((current) =>
-          current?.dataset.key === dataset.key && current.action === action
-            ? { ...current, impact: asDataImpact(impact, connectionId) }
-            : current,
-        ),
-      () =>
-        setConfirming((current) =>
-          current?.dataset.key === dataset.key && current.action === action
-            ? { ...current, impact: "failed" }
-            : current,
-        ),
-    );
+  /** Runs one change at a time; the rest is ignored while it runs. */
+  async function exclusive(key: string, run: () => Promise<void>) {
+    if (busy.current) return;
+    busy.current = true;
+    setPendingKey(key);
+    try {
+      await run();
+    } finally {
+      busy.current = false;
+      setPendingKey(null);
+    }
   }
 
   function toggle(dataset: ConnectionDataset, enabled: boolean) {
-    if (enabled) {
-      void save(dataset, true);
-      return;
-    }
-    confirm(dataset, "off");
+    void exclusive(dataset.key, async () => {
+      if (!enabled && !(await ask(dataset, "off"))) return;
+      // Shown at once; put back if refused.
+      setDatasets((current) =>
+        current.map((d) => (d.key === dataset.key ? { ...d, enabled } : d)),
+      );
+      try {
+        const saved = await toggleConnectionDataset(
+          workspaceId,
+          connectionId,
+          dataset.key,
+          enabled,
+        );
+        setDatasets(saved.datasets);
+        notify({
+          kind: "success",
+          title: t(enabled ? "turnedOn" : "turnedOff", { name: dataset.name }),
+        });
+        router.refresh();
+      } catch (cause) {
+        notify({ kind: "error", title: apiErrorMessage(cause, locale) });
+        // The choice the change was refused against, else the one before.
+        setDatasets((current) =>
+          current.map((d) =>
+            d.key === dataset.key ? { ...d, enabled: !enabled } : d,
+          ),
+        );
+        await getConnectionDatasetsInBrowser(workspaceId, connectionId).then(
+          (current) => setDatasets(current.datasets),
+          () => undefined,
+        );
+      }
+    });
   }
 
-  const onCount = datasets.filter((d) => d.enabled).length;
-  return (
-    <div className="stack">
-      <p className="muted">{t(streams ? "introStreams" : "intro")}</p>
-      <ul className="dataset-switches" aria-label={t("listLabel")}>
-        {datasets.map((dataset) => {
-          // A custom API keeps one stream on: it would sync nothing.
-          const lastOn = streams && dataset.enabled && onCount === 1;
-          return (
-            <li key={dataset.key} data-testid={`dataset-${dataset.key}`}>
-              <label>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={dataset.enabled}
-                  disabled={
-                    !canUpdate || !dataset.optional || pending || lastOn
-                  }
-                  onChange={(event) => toggle(dataset, event.target.checked)}
-                />{" "}
-                {dataset.name}
-              </label>
-              <span className="page-meta">
-                {" "}
-                {!dataset.optional
-                  ? t("required")
-                  : dataset.enabled
-                    ? lastOn
-                      ? t("lastStream")
-                      : t("synced")
-                    : dataset.hasData
-                      ? t("offWithData")
-                      : t("off")}
-              </span>
-              {canUpdate && !dataset.enabled && dataset.removable ? (
-                <>
-                  {" "}
-                  <button
-                    type="button"
-                    className="link-button"
-                    disabled={pending}
-                    onClick={() => confirm(dataset, "remove")}
-                  >
-                    {t("removeData")}
-                  </button>
-                </>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-      {!canUpdate ? <p className="muted">{t("readOnly")}</p> : null}
-      {notice ? (
-        <div className="notice" role="status">
-          {notice}
-        </div>
-      ) : null}
-      {error ? (
-        <div className="error" role="alert">
-          {error}
-        </div>
-      ) : null}
-      {confirming ? (
-        <ConfirmDialog
-          name={confirming.dataset.name}
-          impact={confirming.impact}
-          action={confirming.action}
-          onConfirm={() => {
-            const { dataset, action } = confirming;
-            setConfirming(null);
-            void (action === "remove"
-              ? removeData(dataset)
-              : save(dataset, false));
-          }}
-          onCancel={() => setConfirming(null)}
-        />
-      ) : null}
-    </div>
-  );
+  function removeData(dataset: ConnectionDataset) {
+    void exclusive(dataset.key, async () => {
+      if (!(await ask(dataset, "remove"))) return;
+      try {
+        const saved = await removeConnectionDatasetData(
+          workspaceId,
+          connectionId,
+          dataset.key,
+        );
+        setDatasets(saved.datasets);
+        notify({
+          kind: "success",
+          title: t("removed", { name: dataset.name }),
+        });
+        router.refresh();
+      } catch (cause) {
+        notify({ kind: "error", title: apiErrorMessage(cause, locale) });
+      }
+    });
+  }
+
+  const dialog = asking ? (
+    <DatasetImpactModal
+      name={asking.dataset.name}
+      action={asking.action}
+      impact={asking.impact}
+      onConfirm={() => answer(true)}
+      onCancel={() => answer(false)}
+    />
+  ) : null;
+
+  return { datasets, pendingKey, toggle, removeData, dialog };
 }
 
 /**
  * Asks before a dataset is turned off, or its stored data removed
  * (#1023), with what reads it. Never blocks: the action stays enabled
- * while the list loads and when it failed.
+ * while the list loads and when it failed. Removing is destructive: the
+ * danger tone, and the focus starts on Cancel.
  */
-function ConfirmDialog({
+export function DatasetImpactModal({
   name,
-  impact,
   action,
+  impact,
   onConfirm,
   onCancel,
 }: {
   name: string;
+  action: Action;
   impact: DataImpact | "loading" | "failed";
-  action: "off" | "remove";
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const remove = action === "remove";
   const t = useT("connections.datasets");
-  const titleId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current;
-    if (element && !element.open) element.showModal();
-  }, []);
+  const remove = action === "remove";
+  const cancel = useRef<HTMLButtonElement>(null);
+  const confirm = useRef<HTMLButtonElement>(null);
   return (
-    <dialog
-      ref={dialog}
-      className="studio-dialog publish-impact"
-      aria-labelledby={titleId}
-      onCancel={(event) => {
-        event.preventDefault();
-        onCancel();
+    <Modal
+      open
+      onOpenChange={(open) => {
+        if (!open) onCancel();
       }}
+      title={t(remove ? "removeTitle" : "confirmTitle", { name })}
+      description={t(remove ? "removeText" : "confirmText")}
+      tone={remove ? "danger" : "default"}
+      icon={remove ? "warning" : undefined}
+      initialFocus={remove ? cancel : confirm}
+      footer={
+        <>
+          <Button ref={cancel} variant="secondary" onClick={onCancel}>
+            {t("cancel")}
+          </Button>
+          <Button
+            ref={confirm}
+            variant={remove ? "danger" : "primary"}
+            onClick={onConfirm}
+          >
+            {t(remove ? "removeConfirm" : "confirm")}
+          </Button>
+        </>
+      }
     >
-      <h2 id={titleId}>
-        {t(remove ? "removeTitle" : "confirmTitle", { name })}
-      </h2>
-      <p>{t(remove ? "removeText" : "confirmText")}</p>
       {impact === "loading" ? (
-        <p role="status" className="muted">
+        <p role="status" className="m-0 text-ink-muted">
           {t("impactLoading")}
         </p>
       ) : impact === "failed" ? (
-        <p role="alert" className="notice">
-          {t(remove ? "removeImpactFailed" : "impactFailed")}
-        </p>
+        <Banner
+          tone="warning"
+          role="alert"
+          title={t(remove ? "removeImpactFailed" : "impactFailed")}
+        />
       ) : (
         <ImpactList impact={impact} changedWidgetIds={new Set()} />
       )}
-      <div className="actions">
-        <button
-          type="button"
-          className={remove ? "danger" : "primary"}
-          onClick={onConfirm}
-        >
-          {t(remove ? "removeConfirm" : "confirm")}
-        </button>
-        <button type="button" onClick={onCancel}>
-          {t("cancel")}
-        </button>
-      </div>
-    </dialog>
+    </Modal>
   );
 }

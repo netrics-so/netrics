@@ -242,26 +242,19 @@ export const LEGACY_WEB = [
   // a character class unless the brackets are escaped.
   ...[
     // Connections: the shared form parts are rebuilt (stage 2, Task 15),
-    // and the connection page's frame and Overview (Task 13); its other
-    // tabs and their panels are still legacy, file by file.
+    // and the connection page's frame, Overview (Task 13), Datasets and
+    // Sync tabs (Task 14); its Settings tab and its panels are still
+    // legacy, file by file.
     ...[
       "add-ad-account-panel.tsx",
       "app-store-analytics-panel.tsx",
       "app-store-reviews-panel.tsx",
       "connection-actions.tsx",
-      "connection-item-images.tsx",
       "connection-project.tsx",
-      "connection-record-skips.tsx",
       "custom-api-update/**",
-      "dataset-settings.tsx",
       "edit-connection-form.tsx",
-      "history-reload.tsx",
-      "retention-settings.tsx",
       "signed-key-panel.tsx",
-      "sync-interval-settings.tsx",
-      "tabs/datasets.tsx",
       "tabs/settings.tsx",
-      "tabs/sync.tsx",
     ].map((file) => `connections/\\[connectionId\\]/${file}`),
     "connections/new/**",
     "connections/disconnect-result.tsx",
@@ -282,7 +275,35 @@ export const LEGACY_WEB = [
     "device-scope.tsx",
     "health-badge.tsx",
   ].map((path) => `apps/web/src/app/workspaces/\\[workspaceId\\]/${path}`),
-  "apps/web/src/components/custom-api/**",
+  // Custom APIs: a connection's requests and a test's request log are
+  // rebuilt (stage 2, Task 14); the builder and the rest, file by file.
+  ...[
+    "builder-actions.ts",
+    "builder.tsx",
+    "connect-definition.tsx",
+    "connection-login.tsx",
+    "connection-update-review.tsx",
+    "definition-connections.tsx",
+    "definition-list.tsx",
+    "export-definition.tsx",
+    "field-mapping.tsx",
+    "import-definition.tsx",
+    "json-tree.tsx",
+    "oauth-outcome.tsx",
+    "read-only-confirm.tsx",
+    "request-body.tsx",
+    "step-basics.tsx",
+    "step-login.tsx",
+    "step-paging.tsx",
+    "step-props.ts",
+    "step-request.tsx",
+    "step-response.tsx",
+    "step-schedule.tsx",
+    "summary.tsx",
+    "test-fixtures.ts",
+    "test-panel.tsx",
+    "version-history.tsx",
+  ].map((file) => `apps/web/src/components/custom-api/${file}`),
   // Data editors: the building blocks are rebuilt (stage 2, Task 25);
   // the editors and the files shared with the Studio and the Build pages
   // (Finding 8) are still legacy.

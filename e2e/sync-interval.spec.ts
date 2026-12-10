@@ -6,6 +6,7 @@ import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
 import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
 import { type Locale } from "./support/labels.ts";
+import { choose } from "./support/select.ts";
 import { startWorkspace } from "./support/session.ts";
 import { ownerUrl } from "./support/store-template.ts";
 
@@ -75,13 +76,20 @@ test("an editor changes a connection's sync interval and the next sync moves", a
   await expect(nextSync).toHaveText(de ? "in 3 Minuten" : "in 3 minutes");
 
   await tab(p.tabs.sync).click();
-  const card = page.locator("#sync-interval");
-  await card
-    .getByLabel(t.syncInterval.label)
-    .selectOption({ label: de ? "1 Stunde" : "1 hour" });
+  // The schedule (Sync tab): the interval as on Overview, and its control.
+  const card = page.getByRole("region", { name: p.sync.scheduleTitle });
+  await expect(card.getByTestId("sync-interval-value")).toHaveText(
+    de ? "alle 5 Minuten" : "every 5 minutes",
+  );
+  const every = card.getByRole("combobox", { name: t.syncInterval.label });
+  await choose(every, de ? "1 Stunde" : "1 hour");
   await card.getByRole("button", { name: t.syncInterval.save }).click();
-  await expect(card.getByRole("status")).toContainText(
-    de ? /in 5[78] Minuten/ : /in 5[78] minutes/,
+  // The result is a notice.
+  await expect(
+    page.getByText(de ? /in 5[78] Minuten/ : /in 5[78] minutes/).first(),
+  ).toBeVisible();
+  await expect(card.getByTestId("sync-interval-value")).toHaveText(
+    de ? "jede Stunde" : "every hour",
   );
   await tab(p.tabs.overview).click();
   await expect(interval).toHaveText(de ? "jede Stunde" : "every hour");
@@ -92,21 +100,23 @@ test("an editor changes a connection's sync interval and the next sync moves", a
 
   // Below the connector's minimum: refused before it is sent.
   await tab(p.tabs.sync).click();
-  await card.getByLabel(t.syncInterval.label).selectOption("custom");
+  await choose(every, t.syncInterval.customOption);
   await card.getByLabel(t.syncInterval.minutes).fill("2");
   await card.getByRole("button", { name: t.syncInterval.save }).click();
-  await expect(card.getByRole("alert")).toHaveText(
-    de
-      ? "Diese Verbindung synchronisiert höchstens alle 5 Minuten."
-      : "This connection syncs every 5 minutes at the most.",
-  );
+  await expect(
+    card.getByText(
+      de
+        ? "Diese Verbindung synchronisiert höchstens alle 5 Minuten."
+        : "This connection syncs every 5 minutes at the most.",
+    ),
+  ).toBeVisible();
 
   // Back to the default: the next sync comes in again.
-  await card.getByLabel(t.syncInterval.label).selectOption({
-    label: de ? "Standard (5 Minuten)" : "Default (5 minutes)",
-  });
+  await choose(every, de ? "Standard (5 Minuten)" : "Default (5 minutes)");
   await card.getByRole("button", { name: t.syncInterval.save }).click();
-  await expect(card.getByRole("status")).toBeVisible();
+  await expect(
+    page.getByText(de ? /^Gespeichert\./ : /^Saved\./).first(),
+  ).toBeVisible();
   await tab(p.tabs.overview).click();
   await expect(interval).toHaveText(de ? "alle 5 Minuten" : "every 5 minutes");
   await expect(intervalTile).toContainText(p.tiles.intervalDefault);
