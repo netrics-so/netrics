@@ -18,6 +18,23 @@ type ControlProps = {
   "aria-invalid"?: boolean | "true" | "false" | "grammar" | "spelling";
 };
 
+/**
+ * The label's look, shared by Field and FieldGroup (its legend): 13 px,
+ * semibold ink, wrapping long words.
+ */
+export const FIELD_LABEL =
+  "text-[13px] leading-5 font-[560] break-words hyphens-auto text-ink";
+
+/** The quiet "optional" after a label (Field, FieldGroup). */
+export function OptionalMarker({ label }: { label?: string | undefined }) {
+  return label ? (
+    <>
+      {" "}
+      <span className="ml-0.5 font-normal text-ink-muted">{label}</span>
+    </>
+  ) : null;
+}
+
 export type FieldProps = {
   /** The visible label; it names the control. */
   label: string;
@@ -94,20 +111,13 @@ export function Field({
       <label
         htmlFor={id}
         className={cn(
-          "text-[13px] leading-5 font-[560] break-words hyphens-auto text-ink",
+          FIELD_LABEL,
           // Dims with its control, like the other rows (opacity .45).
           disabled && "opacity-45",
         )}
       >
         {label}
-        {optionalLabel ? (
-          <>
-            {" "}
-            <span className="ml-0.5 font-normal text-ink-muted">
-              {optionalLabel}
-            </span>
-          </>
-        ) : null}
+        <OptionalMarker label={optionalLabel} />
       </label>
       {control}
       {messages}

@@ -1,6 +1,20 @@
 "use client";
 
-import { useId, useState, type ChangeEvent, type ReactNode } from "react";
+import {
+  useId,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ReactNode,
+} from "react";
+
+import { Actions } from "@netrics/ui/components/actions";
+import { Button } from "@netrics/ui/components/button";
+import { Disclosure } from "@netrics/ui/components/disclosure";
+import { Field } from "@netrics/ui/components/field";
+import { FieldGroup } from "@netrics/ui/components/field-group";
+import { Input } from "@netrics/ui/components/input";
+import { Textarea } from "@netrics/ui/components/textarea";
 
 import type { SignedKeyPairResponse } from "@netrics/contracts";
 
@@ -97,10 +111,12 @@ export function SignedKeyFields({
         }
       : undefined;
   return (
-    <>
+    <div className="flex min-w-0 flex-col gap-5">
       {setup ? (
-        <details className="setup-guide" open={guideOpen}>
-          <summary>{guide?.summary ?? t("howToCreate", { name })}</summary>
+        <Disclosure
+          label={guide?.summary ?? t("howToCreate", { name })}
+          open={guideOpen}
+        >
           <ol>
             {setup.steps.map((step, index) => {
               const links = (setup.links ?? []).filter(
@@ -121,7 +137,7 @@ export function SignedKeyFields({
               );
             })}
           </ol>
-        </details>
+        </Disclosure>
       ) : null}
       {strategy.fields.map((field) =>
         field.input === "file" && strategy.generatedKeyPair && keyPair ? (
@@ -186,11 +202,11 @@ export function SignedKeyFields({
         ),
       )}
       {blockFilled ? (
-        <p className="help" role="status">
+        <p className="m-0 text-xs leading-4 text-ink-muted" role="status">
           ✓ {appleAds("blockFilled")}
         </p>
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -225,9 +241,12 @@ function KeyTextField({
       : null;
   const problem = error ?? hint;
   return (
-    <div className="field">
-      <label htmlFor={id}>{field.label}</label>
-      <input
+    <Field
+      label={field.label}
+      description={field.description}
+      {...(problem ? { error: problem } : {})}
+    >
+      <Input
         id={id}
         type="text"
         value={value}
@@ -235,8 +254,6 @@ function KeyTextField({
         autoComplete="off"
         spellCheck={false}
         disabled={disabled}
-        aria-invalid={problem ? true : undefined}
-        aria-describedby={`${id}-help`}
         onBlur={() => setTouched(true)}
         onPaste={(event) => {
           if (onPasteText?.(event.clipboardData.getData("text"))) {
@@ -245,15 +262,7 @@ function KeyTextField({
         }}
         onChange={(event) => onChange(event.target.value)}
       />
-      <p className="help" id={`${id}-help`}>
-        {field.description}
-      </p>
-      {problem ? (
-        <p className="field-error" role="alert">
-          {problem}
-        </p>
-      ) : null}
-    </div>
+    </Field>
   );
 }
 
@@ -280,6 +289,7 @@ function KeyFileField({
   const locale = useLocale();
   const t = useT("connections.signedKey");
   const id = useId();
+  const fileInput = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<"file" | "paste">("file");
   const [fileName, setFileName] = useState<string | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
@@ -324,88 +334,94 @@ function KeyFileField({
     onChange("");
   }
 
-  return (
-    <div className="field key-file">
-      <label htmlFor={id}>{field.label}</label>
-      {mode === "file" ? (
-        <>
-          <div className="key-file-row">
-            {/* The native picker would still say "no file chosen" after
-                the file is read, so a styled label opens it instead. */}
-            <input
-              id={id}
-              className="visually-hidden"
-              type="file"
-              accept=".p8,.pem,.txt,application/x-pem-file"
-              disabled={disabled}
-              aria-invalid={problem ? true : undefined}
-              aria-describedby={`${id}-help`}
-              onChange={onFile}
-            />
-            <label
-              htmlFor={id}
-              className={`file-button${disabled ? " disabled" : ""}`}
-            >
-              {fileName && value !== ""
-                ? t("chooseAnotherFile")
-                : t("chooseFile")}
-            </label>
-            {fileName && value !== "" ? (
-              <span className="key-file-loaded" role="status">
-                ✓{" "}
-                {t("fileRead", {
-                  file: fileName,
-                  bytes: new TextEncoder().encode(value).length,
-                })}
-              </span>
-            ) : null}
-          </div>
-          <p className="help" id={`${id}-help`}>
-            {field.description}{" "}
-            <button
-              type="button"
-              className="link-button"
-              disabled={disabled}
-              onClick={() => switchTo("paste")}
-            >
-              {t("pasteInstead")}
-            </button>
-          </p>
-        </>
-      ) : (
-        <>
-          <textarea
+  const loaded = fileName !== null && value !== "";
+  if (mode === "paste")
+    return (
+      <div className="flex min-w-0 flex-col gap-2">
+        <Field
+          label={field.label}
+          description={t("pasteHelp")}
+          {...(problem ? { error: problem } : {})}
+        >
+          <Textarea
             id={id}
-            className="key-paste"
             rows={6}
             value={value}
             placeholder={PEM_PLACEHOLDER}
             autoComplete="off"
             spellCheck={false}
             disabled={disabled}
-            aria-invalid={problem ? true : undefined}
-            aria-describedby={`${id}-help`}
+            className="font-mono"
             onChange={(event) => onChange(event.target.value)}
           />
-          <p className="help" id={`${id}-help`}>
-            {t("pasteHelp")}{" "}
-            <button
-              type="button"
-              className="link-button"
+        </Field>
+        <Actions>
+          <Button
+            variant="ghost"
+            size="small"
+            disabled={disabled}
+            onClick={() => switchTo("file")}
+          >
+            {t("fileInstead")}
+          </Button>
+        </Actions>
+      </div>
+    );
+  return (
+    <FieldGroup
+      label={field.label}
+      description={field.description}
+      {...(problem ? { error: problem } : {})}
+    >
+      {(describedBy) => (
+        <>
+          {/* The native picker would still say "no file chosen" after the
+              file is read: a button opens it instead. The input stays in
+              the page (hidden, out of the tab order) for the picker. */}
+          <input
+            ref={fileInput}
+            id={id}
+            className="sr-only"
+            type="file"
+            tabIndex={-1}
+            aria-hidden="true"
+            accept=".p8,.pem,.txt,application/x-pem-file"
+            disabled={disabled}
+            onChange={onFile}
+          />
+          <Actions>
+            <Button
+              variant="secondary"
+              icon="plus"
               disabled={disabled}
-              onClick={() => switchTo("file")}
+              aria-describedby={describedBy}
+              onClick={() => fileInput.current?.click()}
             >
-              {t("fileInstead")}
-            </button>
-          </p>
+              {loaded ? t("chooseAnotherFile") : t("chooseFile")}
+            </Button>
+            <Button
+              variant="ghost"
+              disabled={disabled}
+              onClick={() => switchTo("paste")}
+            >
+              {t("pasteInstead")}
+            </Button>
+          </Actions>
+          {loaded ? (
+            <p
+              className="m-0 text-[13px] leading-5 break-words hyphens-auto text-ink"
+              role="status"
+            >
+              ✓{" "}
+              {t("fileRead", {
+                file: fileName,
+                bytes: new TextEncoder().encode(value).length,
+              })}
+            </p>
+          ) : null}
         </>
       )}
-      {problem ? (
-        <p className="field-error" role="alert">
-          {problem}
-        </p>
-      ) : null}
-    </div>
+    </FieldGroup>
   );
 }
 
@@ -466,12 +482,12 @@ function GeneratedKeyPairField({
 
   if (mode === "existing") {
     return (
-      <>
+      <div className="flex min-w-0 flex-col gap-2">
         {children}
-        <p className="help">
-          <button
-            type="button"
-            className="link-button"
+        <Actions>
+          <Button
+            variant="ghost"
+            size="small"
             disabled={disabled}
             onClick={() => {
               onPaste();
@@ -479,89 +495,83 @@ function GeneratedKeyPairField({
             }}
           >
             {t("generateInstead")}
-          </button>
-        </p>
-      </>
+          </Button>
+        </Actions>
+      </div>
     );
   }
 
   const problem = generateError ?? (pair ? null : (error ?? null));
-  return (
-    <div className="field key-pair">
-      <label htmlFor={pair ? id : undefined}>{t("publicKey")}</label>
-      {pair ? (
-        <>
-          <textarea
-            id={id}
-            className="key-paste key-public"
-            rows={5}
-            readOnly
-            value={pair.publicKey}
-            spellCheck={false}
-            aria-describedby={`${id}-help`}
-            onFocus={(event) => event.currentTarget.select()}
-          />
-          <div className="actions">
-            <button
-              type="button"
-              className="primary"
-              disabled={disabled}
-              onClick={onCopy}
-            >
-              {t("copy")}
-            </button>
-            {copied ? (
-              <span className="muted" role="status">
-                {copied === "copied" ? t("copied") : t("copyFailed")}
-              </span>
-            ) : null}
-          </div>
-          <p className="help" id={`${id}-help`}>
-            {t("pasteAt", { name: providerName })}{" "}
-            {t("privateKeyStays", {
+  const haveKey = (
+    <Button
+      variant="ghost"
+      size="small"
+      disabled={disabled || pending}
+      onClick={() => {
+        keyPair.onChange(null);
+        setCopied(null);
+        setGenerateError(null);
+        setMode("existing");
+      }}
+    >
+      {t("haveKey")}
+    </Button>
+  );
+  if (pair)
+    return (
+      <div className="flex min-w-0 flex-col gap-3">
+        <Field
+          label={t("publicKey")}
+          description={`${t("pasteAt", { name: providerName })} ${t(
+            "privateKeyStays",
+            {
               expires: new Date(pair.expiresAt).toLocaleString(locale, {
                 dateStyle: "medium",
                 timeStyle: "short",
                 timeZone,
               }),
-            })}
-          </p>
-        </>
-      ) : (
-        <>
-          <p className="help">{t("intro", { name: providerName })}</p>
-          <div className="actions">
-            <button
-              type="button"
-              className="primary"
-              disabled={disabled || pending}
-              onClick={onGenerate}
-            >
-              {pending ? t("generating") : t("generate")}
-            </button>
-          </div>
-        </>
-      )}
-      <p className="help">
-        <button
-          type="button"
-          className="link-button"
-          disabled={disabled || pending}
-          onClick={() => {
-            keyPair.onChange(null);
-            setCopied(null);
-            setGenerateError(null);
-            setMode("existing");
-          }}
+            },
+          )}`}
+          {...(problem ? { error: problem } : {})}
         >
-          {t("haveKey")}
-        </button>
-      </p>
-      {problem ? (
-        <p className="field-error" role="alert">
-          {problem}
-        </p>
-      ) : null}
-    </div>
+          <Textarea
+            id={id}
+            rows={5}
+            readOnly
+            value={pair.publicKey}
+            spellCheck={false}
+            className="font-mono"
+            onFocus={(event) => event.currentTarget.select()}
+          />
+        </Field>
+        <Actions>
+          <Button icon="copy" disabled={disabled} onClick={onCopy}>
+            {t("copy")}
+          </Button>
+          {haveKey}
+        </Actions>
+        {copied ? (
+          <p
+            className="m-0 text-[13px] leading-5 break-words text-ink-muted"
+            role="status"
+          >
+            {copied === "copied" ? t("copied") : t("copyFailed")}
+          </p>
+        ) : null}
+      </div>
+    );
+  return (
+    <FieldGroup
+      label={t("publicKey")}
+      description={t("intro", { name: providerName })}
+      {...(problem ? { error: problem } : {})}
+    >
+      <Actions>
+        <Button loading={pending} disabled={disabled} onClick={onGenerate}>
+          {pending ? t("generating") : t("generate")}
+        </Button>
+        {haveKey}
+      </Actions>
+    </FieldGroup>
   );
 }

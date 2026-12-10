@@ -815,7 +815,9 @@ test("the project list's pages by keyboard: the ends keep the focus", async ({
   const indicator = pager.getByRole("status");
   const pageOf = (current: number) =>
     t.projects.page.replace("{page}", String(current)).replace("{pages}", "3");
-  const rows = panel.locator(".app-picker-list").getByRole("checkbox");
+  const rows = panel
+    .getByRole("list", { name: t.projects.listLabel })
+    .getByRole("checkbox");
   const first = (name: string) =>
     expect(rows.first()).toHaveAccessibleName(new RegExp(name));
 

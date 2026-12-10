@@ -1,11 +1,23 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+
+import { Actions } from "@netrics/ui/components/actions";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { Checkbox } from "@netrics/ui/components/checkbox";
+import { EmptyState } from "@netrics/ui/components/empty-state";
+import { RadioGroup } from "@netrics/ui/components/radio-group";
+import { Toolbar } from "@netrics/ui/components/toolbar";
+
 import type { DiscoveredResource } from "@netrics/contracts";
 import { useFocusKeeper } from "@/lib/focus-handoff";
 import { useT } from "@/lib/i18n/client";
 
 const PAGE_SIZE = 50;
+
+/** Marks the picker's fieldset, for the focus keepers of the forms around it. */
+export const APP_PICKER_ATTRIBUTE = "data-app-picker";
 
 /**
  * null follows all current and future apps; an empty list collects none.
@@ -62,12 +74,9 @@ export function AppPicker({
   // the whole picker is disabled it has nowhere to go here; the form around
   // it has its own keeper.
   const root = useRef<HTMLFieldSetElement>(null);
-  const list = useRef<HTMLDivElement>(null);
-  const searchField = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
   const boxes = () => [
-    ...(list.current?.querySelectorAll<HTMLInputElement>(
-      'input[type="checkbox"]',
-    ) ?? []),
+    ...(list.current?.querySelectorAll<HTMLElement>('[role="checkbox"]') ?? []),
   ];
   useFocusKeeper<number>(
     root,
@@ -76,11 +85,11 @@ export function AppPicker({
       const rows = boxes();
       return (
         (row >= 0 ? rows[Math.min(row, rows.length - 1)] : undefined) ??
-        searchField.current ??
+        root.current?.querySelector<HTMLElement>('input[type="search"]') ??
         root.current?.querySelector<HTMLElement>(
-          'input[type="radio"]:checked',
+          '[role="radio"][aria-checked="true"]',
         ) ??
-        root.current?.querySelector<HTMLElement>('input[type="radio"]')
+        root.current?.querySelector<HTMLElement>('[role="radio"]')
       );
     },
     // The row of a focused checkbox, while it is still in the list.
@@ -95,128 +104,152 @@ export function AppPicker({
     if (next >= 0 && next < pages) setPage(next);
   }
   return (
-    <fieldset className="stack app-picker" disabled={disabled} ref={root}>
-      <legend>{t("title")}</legend>
-      <label className="checkbox-row">
-        <input
-          type="radio"
-          name={id}
-          checked={value === null}
-          onChange={() => onChange(null)}
-        />
-        <span>
-          {t("all")}
-          <small className="help">{t("allHelp")}</small>
-        </span>
-      </label>
-      <label className="checkbox-row">
-        <input
-          type="radio"
-          name={id}
-          checked={value !== null}
-          onChange={() => onChange(resources.map((resource) => resource.id))}
-        />
-        {t("choose")}
-      </label>
+    // A fieldset, so that disabling it disables the native search field
+    // and buttons inside at once; the controls of @netrics/ui are disabled
+    // one by one, and inert takes them all out of the tab order (Base UI
+    // keeps a disabled radio focusable) and tells the focus keepers that
+    // a focused one went (lib/focus-handoff).
+    <fieldset
+      className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0"
+      disabled={disabled}
+      inert={disabled}
+      ref={root}
+      {...{ [APP_PICKER_ATTRIBUTE]: "" }}
+    >
+      <RadioGroup
+        label={t("title")}
+        options={[
+          { value: "all", label: t("all"), description: t("allHelp") },
+          { value: "choose", label: t("choose") },
+        ]}
+        value={value === null ? "all" : "choose"}
+        onValueChange={(mode) =>
+          onChange(
+            mode === "all" ? null : resources.map((resource) => resource.id),
+          )
+        }
+        disabled={disabled}
+      />
       {value !== null ? (
         <>
-          <div className="field">
-            <label htmlFor={`${id}-search`}>{t("search")}</label>
-            <input
-              id={`${id}-search`}
-              ref={searchField}
-              type="search"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
+          <Toolbar
+            label={t("search")}
+            search={{
+              value: search,
+              onValueChange: (next) => {
+                setSearch(next);
                 setPage(0);
-              }}
-            />
-          </div>
-          <div className="actions">
-            <button
-              type="button"
-              onClick={() =>
-                onChange([
-                  ...new Set([
-                    ...value,
-                    ...filtered.map((resource) => resource.id),
-                  ]),
-                ])
-              }
+              },
+              label: t("search"),
+              clearLabel: t("clearSearch"),
+            }}
+            count={t("selected", { count: value.length })}
+            actions={
+              <Actions>
+                <Button
+                  variant="secondary"
+                  size="small"
+                  disabled={disabled}
+                  onClick={() =>
+                    onChange([
+                      ...new Set([
+                        ...value,
+                        ...filtered.map((resource) => resource.id),
+                      ]),
+                    ])
+                  }
+                >
+                  {t("selectResults", { count: filtered.length })}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="small"
+                  disabled={disabled}
+                  onClick={() => onChange([])}
+                >
+                  {t("clear")}
+                </Button>
+              </Actions>
+            }
+          />
+          {visible.length > 0 ? (
+            <ul
+              ref={list}
+              id={`${id}list`}
+              aria-label={t("listLabel")}
+              className="m-0 flex max-h-80 min-w-0 list-none flex-col overflow-y-auto overscroll-contain rounded-card bg-background px-3.5 py-1"
             >
-              {t("selectResults", { count: filtered.length })}
-            </button>
-            <button type="button" onClick={() => onChange([])}>
-              {t("clear")}
-            </button>
-          </div>
-          <p className="muted" role="status">
-            {t("selected", { count: value.length })}
-          </p>
-          <div className="app-picker-list" ref={list}>
-            {visible.map((resource) => (
-              <label className="checkbox-row" key={resource.id}>
-                <input
-                  type="checkbox"
-                  checked={selected.has(resource.id)}
-                  onChange={() => toggle(resource.id)}
-                />
-                <span>
-                  {resource.name}
-                  {(() => {
-                    const help = [
-                      resource.name !== resource.id ? resource.id : null,
-                      missing.includes(resource.id) ? t("unlisted") : null,
-                      describe?.(resource) ?? null,
-                    ].filter((part) => part !== null);
-                    return help.length > 0 ? (
-                      <small className="help">{help.join(" · ")}</small>
-                    ) : null;
-                  })()}
-                </span>
-              </label>
-            ))}
-          </div>
-          {filtered.length === 0 ? (
-            <p className="muted">
-              {resources.length === 0 ? t("empty") : t("noResults")}
-            </p>
-          ) : null}
+              {visible.map((resource) => {
+                const notes = [
+                  resource.name !== resource.id ? resource.id : null,
+                  missing.includes(resource.id) ? t("unlisted") : null,
+                  describe?.(resource) ?? null,
+                ].filter((part) => part !== null);
+                return (
+                  <li key={resource.id} className="min-w-0">
+                    <Checkbox
+                      checked={selected.has(resource.id)}
+                      onCheckedChange={() => toggle(resource.id)}
+                      disabled={disabled}
+                      label={resource.name}
+                      {...(notes.length > 0
+                        ? { description: notes.join(" · ") }
+                        : {})}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <EmptyState
+              icon={resources.length === 0 ? "inbox" : "search"}
+              title={resources.length === 0 ? t("empty") : t("noResults")}
+            />
+          )}
           {pages > 1 ? (
-            <nav className="actions" aria-label={t("pages")}>
-              <button
-                type="button"
-                // Not disabled at the first page: a disabled button drops
-                // the keyboard focus that just pressed it.
-                disabled={disabled}
-                aria-disabled={current === 0}
-                onClick={() => show(current - 1)}
-              >
-                {t("previous")}
-              </button>
-              {/* Read out when the page changes. */}
-              <span role="status">
-                {t("page", { page: current + 1, pages })}
-              </span>
-              <button
-                type="button"
-                disabled={disabled}
-                aria-disabled={current + 1 === pages}
-                onClick={() => show(current + 1)}
-              >
-                {t("next")}
-              </button>
+            <nav
+              aria-label={t("pages")}
+              className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2"
+            >
+              <Actions>
+                <Button
+                  variant="secondary"
+                  // Not disabled at the first page: a disabled button drops
+                  // the keyboard focus that just pressed it.
+                  disabled={disabled}
+                  aria-disabled={current === 0}
+                  onClick={() => show(current - 1)}
+                >
+                  {t("previous")}
+                </Button>
+                {/* Read out when the page changes. */}
+                <span
+                  role="status"
+                  className="text-[13px] leading-5 text-ink-muted tabular-nums"
+                >
+                  {t("page", { page: current + 1, pages })}
+                </span>
+                <Button
+                  variant="secondary"
+                  disabled={disabled}
+                  aria-disabled={current + 1 === pages}
+                  onClick={() => show(current + 1)}
+                >
+                  {t("next")}
+                </Button>
+              </Actions>
             </nav>
           ) : null}
           {value.length === 0 ? (
-            <p className="notice" id={noneHelpId}>
-              {t("noneHelp")}
-            </p>
+            <Banner tone="warning" id={noneHelpId} title={t("noneHelp")} />
           ) : null}
         </>
       ) : null}
-      {missing.length ? <p className="help">{t("unlistedHelp")}</p> : null}
+      {missing.length ? (
+        <p className="m-0 text-xs leading-4 break-words hyphens-auto text-ink-muted">
+          {t("unlistedHelp")}
+        </p>
+      ) : null}
     </fieldset>
   );
 }

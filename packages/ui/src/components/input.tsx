@@ -19,6 +19,9 @@ export const FIELD_BOX =
   "transition-[box-shadow,background-color] duration-fast ease-standard " +
   "placeholder:text-ink-muted hover:shadow-[inset_0_0_0_1px_var(--line-strong)] " +
   "focus-visible:field-focus aria-invalid:field-invalid " +
+  // Filled in by the browser: still the field's own surface and ink, not
+  // the browser's (light) autofill colour in the dark theme.
+  "autofill:field-autofill " +
   // Read-only: still focusable and selectable, on a quieter ground, no
   // hover; it is :read-only and enabled (disabled fields match :read-only).
   // Inputs and textareas only: a <button> (the Select trigger) always

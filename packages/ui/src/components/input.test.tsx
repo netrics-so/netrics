@@ -22,6 +22,11 @@ describe("Input", () => {
     expect(html).toContain("aria-invalid:field-invalid");
   });
 
+  it("keeps its own surface and ink when the browser autofills it", () => {
+    const html = renderToStaticMarkup(<Input autoComplete="username" />);
+    expect(html).toContain("autofill:field-autofill");
+  });
+
   it("reads placeholders in ink-muted, not the 3:1 faint ink", () => {
     const html = renderToStaticMarkup(<Input />);
     expect(html).toContain("placeholder:text-ink-muted");

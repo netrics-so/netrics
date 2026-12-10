@@ -1,5 +1,9 @@
 "use client";
 
+import { Field } from "@netrics/ui/components/field";
+import { Input } from "@netrics/ui/components/input";
+import { Select } from "@netrics/ui/components/select";
+
 import type { ConnectorDatasetRetention } from "@netrics/contracts";
 
 import { useT } from "@/lib/i18n/client";
@@ -53,7 +57,7 @@ export function RetentionFields({
 }: RetentionFieldsProps) {
   const t = useT("connections.retention");
   return (
-    <div className="stack">
+    <div className="flex min-w-0 flex-col gap-5">
       {datasets.map((dataset) => {
         const value = values[dataset.key] ?? null;
         const forever = value === null;
@@ -61,46 +65,53 @@ export function RetentionFields({
         const capped =
           workspaceMaxDays !== null &&
           (value === null || value > workspaceMaxDays);
+        const noteId = `${id}-note`;
         return (
-          <fieldset key={dataset.key} className="stack retention-dataset">
-            <legend>
-              <strong>{dataset.name}</strong>
+          <fieldset
+            key={dataset.key}
+            className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0"
+            aria-describedby={noteId}
+          >
+            <legend className="m-0 p-0 pb-1.5 text-sm leading-5 font-semibold break-words hyphens-auto text-ink">
+              {dataset.name}
               {dataset.personal ? (
                 <>
                   {" "}
-                  <span className="muted">· {t("personal")}</span>
+                  <span className="font-normal text-ink-muted">
+                    · {t("personal")}
+                  </span>
                 </>
               ) : null}
             </legend>
-            <div className="retention-dataset-fields">
-              <label className="field" htmlFor={`${id}-mode`}>
-                {t("keepData")}
-                <select
+            <div className="grid min-w-0 gap-3 phone:grid-cols-2">
+              <Field label={t("keepData")}>
+                <Select
                   id={`${id}-mode`}
+                  options={[
+                    { value: "days", label: t("days") },
+                    { value: "forever", label: t("forever") },
+                  ]}
                   value={forever ? "forever" : "days"}
                   disabled={disabled}
-                  onChange={(event) =>
+                  onValueChange={(mode) =>
                     onChange({
                       ...values,
                       [dataset.key]:
-                        event.target.value === "forever"
+                        mode === "forever"
                           ? null
                           : (dataset.presetDays ??
                             dataset.connectorDefaultDays ??
                             90),
                     })
                   }
-                >
-                  <option value="days">{t("days")}</option>
-                  <option value="forever">{t("forever")}</option>
-                </select>
-              </label>
+                />
+              </Field>
               {forever ? null : (
-                <label className="field" htmlFor={`${id}-days`}>
-                  {t("daysLabel")}
-                  <input
+                <Field label={t("daysLabel")}>
+                  <Input
                     id={`${id}-days`}
                     type="number"
+                    inputMode="numeric"
                     min={1}
                     step={1}
                     required
@@ -115,10 +126,13 @@ export function RetentionFields({
                       });
                     }}
                   />
-                </label>
+                </Field>
               )}
             </div>
-            <p className="page-meta">
+            <p
+              id={noteId}
+              className="m-0 text-xs leading-4 break-words hyphens-auto text-ink-muted"
+            >
               {dataset.personal && dataset.presetDays !== null
                 ? t("personalPreset", { days: dataset.presetDays })
                 : dataset.connectorDefaultDays === null

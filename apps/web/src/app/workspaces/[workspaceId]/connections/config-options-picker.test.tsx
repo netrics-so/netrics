@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { act } from "react";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { editConnectionRequest } from "./[connectionId]/edit-connection-form";
 import {
@@ -16,7 +18,13 @@ import {
   parseConfigSchema,
   pickedEmptying,
 } from "@/lib/config-schema";
-import { renderI18n } from "@/lib/i18n/test-render";
+import { mountI18n } from "@/lib/i18n/test-render";
+import {
+  accessibleDescription,
+  allByRole,
+  byRole,
+  hasText,
+} from "@/test/roles";
 
 // A config field chosen from lists per resource (#891), such as PostHog's
 // saved insights: at most `maxSelected` in all, nothing chosen at first,
@@ -36,6 +44,20 @@ const [field] = parseConfigSchema({
 
 const noLoad = () => Promise.reject(new Error("not listed in this test"));
 
+let unmount: (() => Promise<void>) | null = null;
+afterEach(async () => {
+  await unmount?.();
+  unmount = null;
+  document.body.innerHTML = "";
+});
+async function show(ui: Parameters<typeof mountI18n>[0], locale?: "en" | "de") {
+  ({ unmount } = await mountI18n(ui, locale));
+}
+/** Disabled, by the attribute or (with a reason) aria-disabled. */
+const isDisabled = (element: HTMLElement) =>
+  element.hasAttribute("disabled") ||
+  element.getAttribute("aria-disabled") === "true";
+
 describe("config options picker (#891)", () => {
   it("toggles choices up to the limit, and writes them separated by spaces", () => {
     let picked = togglePicked(new Map(), "1000/a", "1000", 2);
@@ -53,8 +75,8 @@ describe("config options picker (#891)", () => {
 
   it.each(["en", "de"] as const)(
     "offers each resource's list, with nothing chosen (%s)",
-    (locale) => {
-      const html = renderI18n(
+    async (locale) => {
+      await show(
         <ConfigOptionsPicker
           field={field!}
           maxSelected={20}
@@ -68,26 +90,23 @@ describe("config options picker (#891)", () => {
         />,
         locale,
       );
-      expect(html).toContain("<legend>");
-      expect(html).toContain(
-        locale === "de" ? "In Site auswählen" : "Choose in Site",
+      const de = locale === "de";
+      const group = byRole("group", /^Saved insights/);
+      expect(accessibleDescription(group)).toContain(
+        de ? "Wähle höchstens 20." : "Choose at most 20.",
       );
-      expect(html).toContain(
-        locale === "de" ? "In App auswählen" : "Choose in App",
-      );
-      expect(html).toContain(
-        locale === "de" ? "Wähle höchstens 20." : "Choose at most 20.",
-      );
-      expect(html).toContain(
-        locale === "de" ? "Nichts ist ausgewählt." : "Nothing is chosen.",
-      );
+      byRole("button", de ? "In Site auswählen" : "Choose in Site", group);
+      byRole("button", de ? "In App auswählen" : "Choose in App", group);
+      expect(
+        hasText(de ? "Nichts ist ausgewählt." : "Nothing is chosen.", group),
+      ).toBe(true);
       // No list is open, so no choice is offered yet.
-      expect(html).not.toContain('type="checkbox"');
+      expect(allByRole("checkbox")).toHaveLength(0);
     },
   );
 
-  it("keeps a stored value until a list is loaded, and lists resources on request", () => {
-    const html = renderI18n(
+  it("keeps a stored value until a list is loaded, and lists resources on request", async () => {
+    await show(
       <ConfigOptionsPicker
         field={field!}
         maxSelected={20}
@@ -98,15 +117,52 @@ describe("config options picker (#891)", () => {
         load={noLoad}
       />,
     );
-    expect(html).toContain(
-      "The current choice stays as it is until you change it in a list below.",
-    );
-    expect(html).toContain("Show the lists");
+    expect(
+      hasText(
+        "The current choice stays as it is until you change it in a list below.",
+      ),
+    ).toBe(true);
+    byRole("button", "Show the lists");
     // Removable before any list is read, one by one or all (#891 review).
-    expect(html).toContain(
-      'aria-label="Remove https://us.posthog.com/project/1000/insights/AbCd1234"',
+    byRole(
+      "button",
+      "Remove https://us.posthog.com/project/1000/insights/AbCd1234",
     );
-    expect(html).toContain("Clear all");
+    byRole("button", "Clear all");
+  });
+
+  it("an option label of 200 characters is cut with a title (Review Focus 1)", async () => {
+    const long = "Weekly".repeat(34).slice(0, 200);
+    await show(
+      <ConfigOptionsPicker
+        field={field!}
+        maxSelected={20}
+        resources={[{ id: "1000", name: "Site" }]}
+        value="1000/a"
+        onChange={() => {}}
+        load={() =>
+          Promise.resolve({
+            options: [{ value: "1000/a", label: long }],
+            selected: [{ value: "1000/a", resourceId: "1000" }],
+          })
+        }
+      />,
+    );
+    // The listing (of the only resource) names the choice.
+    const chosen = byRole("list", "Chosen");
+    const name = [...chosen.querySelectorAll<HTMLElement>("*")].find(
+      (element) => element.textContent === long,
+    )!;
+    expect(name).toBeDefined();
+    // Cut where its box ends: the whole text is its title.
+    Object.defineProperty(name, "clientWidth", { value: 120 });
+    Object.defineProperty(name, "scrollWidth", { value: 1600 });
+    await act(async () => {
+      name.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    });
+    expect(name.getAttribute("title")).toBe(long);
+    // The checkbox in the open list keeps the whole label as its name.
+    byRole("checkbox", long);
   });
 
   it("reads typed choices, and drops those of resources left out (#891 review)", () => {
@@ -227,49 +283,31 @@ describe("config options picker (#891)", () => {
       expect(request).toEqual({ config: { reports: "" } });
     });
 
-    it("keeps the last choice of a field that cannot be empty", () => {
-      const html = renderI18n(
-        <ConfigOptionsPicker
-          field={keepOne!}
-          maxSelected={20}
-          resources={[{ id: "r1", name: "Site" }]}
-          value="r1/a"
-          onChange={() => {}}
-          load={noLoad}
-        />,
-      );
-      expect(html).toMatch(
-        /<button type="button" disabled="" aria-label="Remove r1\/a"/,
-      );
-      expect(html).not.toContain("Clear all");
-      expect(html).toContain("At least one must stay chosen.");
+    it("keeps the last choice of a field that cannot be empty", async () => {
+      const picker = (keep: typeof keepOne, value: string) =>
+        show(
+          <ConfigOptionsPicker
+            field={keep!}
+            maxSelected={20}
+            resources={[{ id: "r1", name: "Site" }]}
+            value={value}
+            onChange={() => {}}
+            load={noLoad}
+          />,
+        );
+      await picker(keepOne, "r1/a");
+      expect(isDisabled(byRole("button", "Remove r1/a"))).toBe(true);
+      expect(allByRole("button", "Clear all")).toHaveLength(0);
+      expect(hasText("At least one must stay chosen.")).toBe(true);
+      await unmount?.();
       // With two chosen, either can go.
-      const two = renderI18n(
-        <ConfigOptionsPicker
-          field={keepOne!}
-          maxSelected={20}
-          resources={[{ id: "r1", name: "Site" }]}
-          value="r1/a r1/b"
-          onChange={() => {}}
-          load={noLoad}
-        />,
-      );
-      expect(two).toMatch(/<button type="button" aria-label="Remove r1\/a"/);
+      await picker(keepOne, "r1/a r1/b");
+      expect(isDisabled(byRole("button", "Remove r1/a"))).toBe(false);
+      await unmount?.();
       // A field sent empty when cleared can be cleared.
-      const clearable = renderI18n(
-        <ConfigOptionsPicker
-          field={explicit!}
-          maxSelected={20}
-          resources={[{ id: "r1", name: "Site" }]}
-          value="r1/a"
-          onChange={() => {}}
-          load={noLoad}
-        />,
-      );
-      expect(clearable).toContain("Clear all");
-      expect(clearable).toMatch(
-        /<button type="button" aria-label="Remove r1\/a"/,
-      );
+      await picker(explicit, "r1/a");
+      byRole("button", "Clear all");
+      expect(isDisabled(byRole("button", "Remove r1/a"))).toBe(false);
     });
   });
 });

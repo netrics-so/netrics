@@ -40,7 +40,9 @@ test("a member creates HTTP checks against the fixture server", async ({
   await page.getByRole("button", { name: wizard.config.addItem }).click();
   await page.locator("#config-checks-1-name").fill("Fixture login");
   await page.locator("#config-checks-1-url").fill(`${CUSTOM_API_ORIGIN}/login`);
-  await page.locator("#config-checks-1-method").selectOption("HEAD");
+  // The method is a Select of @netrics/ui: open it, choose the option.
+  await page.locator("#config-checks-1-method").click();
+  await page.getByRole("option", { name: "HEAD", exact: true }).click();
   await page
     .locator("#config-checks-1-headers")
     .fill("Authorization: Bearer not-here");

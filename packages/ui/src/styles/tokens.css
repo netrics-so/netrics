@@ -81,6 +81,16 @@
   /* The focus ring's width: outside a control (focus-ring), or inside a
      box that must not paint beyond itself (focus-ring-inset). */
   --focus-ring-width: 2px;
+  /* A form field's border rings, drawn as inset box shadows: focused (the
+     accent with a soft halo), invalid, invalid and focused. Shared by
+     field-focus, field-invalid and field-autofill (styles.css). */
+  --field-ring-focus:
+    inset 0 0 0 1.5px var(--accent),
+    0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent);
+  --field-ring-invalid: inset 0 0 0 1.5px var(--bad);
+  --field-ring-invalid-focus:
+    inset 0 0 0 1.5px var(--bad),
+    0 0 0 4px color-mix(in srgb, var(--bad) 18%, transparent);
   /* Stacking: one level for every layer and popup (flyouts, modals, the
      palette, the drawer, menus, selects, popovers, tooltips). Among them
      the later-opened paints above the earlier-opened: each opens in a new

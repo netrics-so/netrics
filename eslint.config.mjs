@@ -241,7 +241,16 @@ export const LEGACY_WEB = [
   // every new folder under it are covered. A glob reads `[workspaceId]` as
   // a character class unless the brackets are escaped.
   ...[
-    "connections/**",
+    // Connections: the shared form parts are rebuilt (stage 2, Task 15);
+    // the rest of the folder is still legacy.
+    "connections/\\[connectionId\\]/**",
+    "connections/new/**",
+    "connections/disconnect-result.tsx",
+    "connections/finish-setup.tsx",
+    "connections/oauth-outcome.tsx",
+    "connections/reconnect-banner.tsx",
+    "connections/search-console-settings.tsx",
+    "connections/store-connection-settings.tsx",
     "custom-apis/**",
     "dashboards/**",
     "data/**",

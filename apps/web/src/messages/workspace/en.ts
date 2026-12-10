@@ -218,6 +218,8 @@ export const workspaceEn = {
         "New apps available to this account will be included automatically.",
       choose: "Choose apps",
       search: "Search apps by name or ID",
+      clearSearch: "Clear search",
+      listLabel: "Apps found",
       selectResults: "Select results ({count})",
       clear: "Clear selection",
       selected: "{count, plural, one {# app selected} other {# apps selected}}",
@@ -260,6 +262,8 @@ export const workspaceEn = {
         "New projects the token lists (for the Team ID in the settings, if one is set) are included automatically. Projects without Web Analytics are synced for their deployments only.",
       choose: "Choose projects",
       search: "Search projects by name or ID",
+      clearSearch: "Clear search",
+      listLabel: "Projects found",
       selectResults: "Select results ({count})",
       clear: "Clear selection",
       selected:
@@ -670,7 +674,7 @@ export const workspaceEn = {
     },
     config: {
       none: "This connector has no configuration.",
-      optionalLabel: "{label} (optional)",
+      optional: "optional",
       yes: "Yes",
       no: "No",
       /** A list of entries (#874), such as an HTTP check connection's checks. */
@@ -711,7 +715,7 @@ export const workspaceEn = {
     oauthButton: {
       otherAccount: "Use a different {name} account",
       otherAccountHint:
-        "— the connection then reads with that account; choose it at {name}.",
+        "The connection then reads with that account; choose it at {name}.",
       opening: "Opening {name}…",
       reconnect: "Reconnect {name}",
       connect: "Connect with {name}",

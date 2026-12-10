@@ -2,7 +2,8 @@
  * The Tailwind theme of @netrics/ui (ADR 0033): our tokens instead of
  * Tailwind's defaults. Imported by the app's Tailwind entry after
  * `@import "tailwindcss"`. It holds no base styles; its own utilities
- * (focus-ring, focus-ring-inset, eyebrow, field-focus, field-invalid, the duration names)
+ * (focus-ring, focus-ring-inset, eyebrow, field-focus, field-invalid,
+ * field-autofill, the duration names)
  * and the dark variant are below.
  *
  * Utilities: bg-background, bg-surface, text-ink, text-ink-muted,
@@ -145,17 +146,50 @@
  * chosen the accent is ink, so focus is an ink border.
  */
 @utility field-focus {
-  box-shadow:
-    inset 0 0 0 1.5px var(--accent),
-    0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: var(--field-ring-focus);
 }
 
 @utility field-invalid {
-  box-shadow: inset 0 0 0 1.5px var(--bad);
+  box-shadow: var(--field-ring-invalid);
+  &:focus-visible {
+    box-shadow: var(--field-ring-invalid-focus);
+  }
+}
+
+/*
+ * `autofill:field-autofill`: a field the browser filled in (a saved
+ * password, an address) keeps the field's look in both themes. Browsers
+ * paint such a field in their own colour with !important, which an
+ * author colour cannot beat: a surface-coloured inset shadow under the
+ * border covers it, the text keeps the ink, and Firefox's tint filter
+ * goes. Hover, focus and error draw their borders as usual on top.
+ */
+@utility field-autofill {
+  -webkit-text-fill-color: var(--ink);
+  caret-color: var(--ink);
+  filter: none;
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    inset 0 0 0 100vmax var(--surface);
+  &:hover {
+    box-shadow:
+      inset 0 0 0 1px var(--line-strong),
+      inset 0 0 0 100vmax var(--surface);
+  }
   &:focus-visible {
     box-shadow:
-      inset 0 0 0 1.5px var(--bad),
-      0 0 0 4px color-mix(in srgb, var(--bad) 18%, transparent);
+      var(--field-ring-focus),
+      inset 0 0 0 100vmax var(--surface);
+  }
+  &[aria-invalid="true"] {
+    box-shadow:
+      var(--field-ring-invalid),
+      inset 0 0 0 100vmax var(--surface);
+  }
+  &[aria-invalid="true"]:focus-visible {
+    box-shadow:
+      var(--field-ring-invalid-focus),
+      inset 0 0 0 100vmax var(--surface);
   }
 }
 

@@ -2,6 +2,11 @@
 
 import { useState } from "react";
 
+import { Actions } from "@netrics/ui/components/actions";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { Checkbox } from "@netrics/ui/components/checkbox";
+
 import { apiErrorMessage, startOAuthAuthorization } from "@/lib/api";
 import { oauthStartRequest, providerName } from "@/lib/oauth-connection";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -67,24 +72,18 @@ export function ConnectOAuthButton({
   return (
     <>
       {offerAccountChange ? (
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={otherAccount}
-            disabled={pending}
-            onChange={(event) => setOtherAccount(event.target.checked)}
-          />
-          <span>
-            {t("otherAccount", { name })}
-            <span className="muted"> {t("otherAccountHint", { name })}</span>
-          </span>
-        </label>
-      ) : null}
-      <div className="actions">
-        <button
-          type="button"
-          className={primary ? "primary" : undefined}
+        <Checkbox
+          checked={otherAccount}
+          onCheckedChange={setOtherAccount}
           disabled={pending}
+          label={t("otherAccount", { name })}
+          description={t("otherAccountHint", { name })}
+        />
+      ) : null}
+      <Actions>
+        <Button
+          variant={primary ? "primary" : "secondary"}
+          loading={pending}
           onClick={onClick}
         >
           {pending
@@ -92,9 +91,9 @@ export function ConnectOAuthButton({
             : connectionId
               ? t("reconnect", { name })
               : t("connect", { name })}
-        </button>
-      </div>
-      {error ? <div className="error">{error}</div> : null}
+        </Button>
+      </Actions>
+      {error ? <Banner tone="error" role="alert" title={error} /> : null}
     </>
   );
 }
