@@ -632,3 +632,47 @@ test("a row's menu stays open while the list refreshes", async ({
   await open.click();
   await expect(modelName(page, t)).toHaveValue("Revenue");
 });
+
+test("Back pressed again and again while asking, from a deep link: the draft and the URL stay; Leave lands where it came from", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  const modelId = await seedModel(page, workspaceId, "Revenue");
+  const dashboards = `/workspaces/${workspaceId}/dashboards`;
+  const editor = `/workspaces/${workspaceId}/data?model=${modelId}`;
+  await gotoReady(page, dashboards);
+  // Into the editor inside the app (another route below it), as a link
+  // from elsewhere does.
+  await page.evaluate(
+    (href) =>
+      (
+        window as unknown as {
+          next: { router: { push: (href: string) => void } };
+        }
+      ).next.router.push(href),
+    editor,
+  );
+  await expect(modelName(page, t)).toHaveValue("Revenue");
+  await modelName(page, t).fill("Revenue changed");
+  const leave = page.getByRole("alertdialog", { name: t.unsaved });
+  for (const presses of [2, 3]) {
+    for (let press = 0; press < presses; press++) {
+      await page.goBack({ timeout: 1500 }).catch(() => null);
+      await page.waitForTimeout(250);
+    }
+    await expect(leave).toHaveCount(1);
+    await expect(page).toHaveURL(editor);
+    await leave.getByRole("button", { name: common(locale).stay }).click();
+    await expect(leave).toHaveCount(0);
+    await expect(modelName(page, t)).toHaveValue("Revenue changed");
+    await expect(page).toHaveURL(editor);
+  }
+  // Leave: back on Dashboards, once (Back from there leaves Dashboards).
+  await page.goBack({ timeout: 1500 }).catch(() => null);
+  await expect(leave).toBeVisible();
+  await leave.getByRole("button", { name: common(locale).leave }).click();
+  await expect(page).toHaveURL(dashboards);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+});

@@ -103,6 +103,13 @@ describe("useUrlState", () => {
     replaced.mockRestore();
   });
 
+  it("pushes nothing when the URL would not change (the current tab again)", () => {
+    window.history.replaceState(null, "", "/workspaces/w1/data?section=models");
+    const length = window.history.length;
+    state?.shallow({ section: "models", q: null }, "push");
+    expect(window.history.length).toBe(length);
+  });
+
   it("replaces instead when asked, and leaves no bare ? behind", () => {
     act(() => state?.set({ result: null, page: null, keep: null }, "replace"));
     expect(replace).toHaveBeenCalledWith("/workspaces/w1/sync", {

@@ -15,7 +15,7 @@ import {
   type DataWorkspace as WorkspaceData,
 } from "@/lib/data-api";
 import { newDataId } from "@/lib/data-editing";
-import { historyQuestionOpen, releaseHistoryGuard } from "@/lib/leave-guard";
+import { releaseHistoryGuard } from "@/lib/leave-guard";
 import {
   editorSources,
   missingSources,
@@ -182,9 +182,7 @@ export function useDataEditor({
   // The session that just ended, for the list to restore its focus and
   // scroll from (once).
   const [ended, setEnded] = useState<EditorSession | null>(null);
-  // While the leave guard asks about a browser Back, the URL may pass over
-  // other entries on its way back: the open editor is held meanwhile.
-  if ((session?.identity ?? null) !== identity && !historyQuestionOpen()) {
+  if ((session?.identity ?? null) !== identity) {
     if (session && identity && alias === identity) {
       setSession({ ...session, identity, param: param! });
       setAlias(null);

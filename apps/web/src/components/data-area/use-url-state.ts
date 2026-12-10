@@ -111,12 +111,29 @@ export function useUrlState(): UrlState {
       }
       const query = next.toString();
       const path = window.location.pathname;
-      // The fragment stays: an old anchor may still be on its way.
-      const hash = window.location.hash;
-      const url = `${query ? `${path}?${query}` : path}${hash}`;
-      // The same URL again (the current tab clicked) adds no dead entry.
-      if (mode === "push" && url === path + window.location.search + hash)
-        return;
+      const shallow = useCallback(
+        (
+          changes: Record<string, string | null>,
+          mode: "replace" | "push" = "replace",
+        ) => {
+          const next = new URLSearchParams(window.location.search);
+          for (const [name, value] of Object.entries(changes)) {
+            if (value === null) next.delete(name);
+            else next.set(name, value);
+          }
+          const query = next.toString();
+          const path = window.location.pathname;
+          // The fragment stays: an old anchor may still be on its way.
+          const hash = window.location.hash;
+          const url = `${query ? `${path}?${query}` : path}${hash}`;
+          // The same URL again (the current tab clicked) adds no dead entry.
+          if (mode === "push" && url === path + window.location.search + hash)
+            return;
+          if (mode === "push") window.history.pushState(null, "", url);
+          else window.history.replaceState(null, "", url);
+        },
+        [],
+      );
       if (mode === "push") window.history.pushState(null, "", url);
       else window.history.replaceState(null, "", url);
     },

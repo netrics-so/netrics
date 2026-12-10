@@ -6,11 +6,7 @@ import { mountI18n } from "@/lib/i18n/test-render";
 import { confirmLeave } from "@/lib/leave-check";
 import { studioEn } from "@/messages/studio/en";
 
-import {
-  historyQuestionOpen,
-  releaseHistoryGuard,
-  useLeaveGuard,
-} from "./leave-guard";
+import { releaseHistoryGuard, useLeaveGuard } from "./leave-guard";
 
 let setDirty: (dirty: boolean) => void = () => {};
 function Page() {
@@ -90,9 +86,9 @@ describe("useLeaveGuard with { history: true }: browser Back", () => {
     for (let i = 0; i < 6; i++) await settle();
   };
   const marked = () =>
-    typeof (window.history.state as Record<string, unknown> | null)?.[
+    (window.history.state as Record<string, unknown> | null)?.[
       "netricsLeaveGuard"
-    ] === "number";
+    ] !== undefined;
 
   async function start() {
     // The history traversals an earlier test started have landed.
@@ -194,8 +190,7 @@ describe("useLeaveGuard history: Back while asking, refreshes, unmount", () => {
       last = path();
     }
   };
-  // A listener added after the guard's does not see the pops it absorbs
-  // (the router, added first, does: the page holds its view instead).
+  // What a router listening to popstate would see.
   const routerSaw: string[] = [];
   const router = () => routerSaw.push(path());
 
@@ -227,12 +222,10 @@ describe("useLeaveGuard history: Back while asking, refreshes, unmount", () => {
       await still();
       expect(path()).toBe("/editor?model=m");
       expect(dialogs()).toBe(1);
-      expect(routerSaw).toEqual([]);
-      // Meanwhile a page holds what it shows.
-      expect(historyQuestionOpen()).toBe(true);
+      // The router saw only this page's own URL meanwhile.
+      expect(new Set(routerSaw)).toEqual(new Set(["/editor?model=m"]));
       await answer("Stay");
       await still();
-      expect(historyQuestionOpen()).toBe(false);
       expect(path()).toBe("/editor?model=m");
       // Guarded again, on the same history position.
       window.history.back();
@@ -306,5 +299,29 @@ describe("useLeaveGuard history: Back while asking, refreshes, unmount", () => {
       ]),
     ).resolves.toBe("resolved");
     await pending;
+  });
+});
+
+describe("useLeaveGuard without history: a page that stays after a leave", () => {
+  it("asks the browser again at its next unsaved change", async () => {
+    ({ unmount } = await mountI18n(<Page />));
+    await act(async () => setDirty(true));
+    const link = document.createElement("a");
+    link.href = "/elsewhere";
+    // Stand-in for the router: the click goes nowhere in jsdom.
+    link.addEventListener("click", (event) => event.preventDefault());
+    document.body.append(link);
+    await act(async () => link.click());
+    await settle();
+    await answer("Leave");
+    await settle();
+    // The page stays (the navigation failed or was another view) and is
+    // edited again: a reload must be asked about.
+    await act(async () => setDirty(false));
+    await act(async () => setDirty(true));
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+    link.remove();
   });
 });
