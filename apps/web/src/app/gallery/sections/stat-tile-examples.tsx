@@ -61,7 +61,11 @@ const noop = () => {};
 /**
  * A filter tile's states side by side, for the snapshots: pressed,
  * focused, and focused while pressed (focus drawn without focus,
- * data-force-focus in gallery.css). Not interactive.
+ * data-force-focus in gallery.css), and a tile whose value is an element
+ * (a `<time>`, as a page's relative time), cut, with `valueText` as its
+ * title. Not interactive. These tiles' lines are whole pixels (the
+ * toggle's label is 20 px), so the tile adds whole pixels at any width
+ * and the sections below keep their sub-pixel position.
  */
 export function FilterTileStates({
   label,
@@ -69,12 +73,14 @@ export function FilterTileStates({
   focused,
   focusedPressed,
   value,
+  element,
 }: {
   label: string;
   pressed: string;
   focused: string;
   focusedPressed: string;
   value: string;
+  element: { label: string; value: string; dateTime: string };
 }) {
   return (
     <StatTileGroup label={label}>
@@ -92,6 +98,12 @@ export function FilterTileStates({
         pressed
         onPressedChange={noop}
         data-force-focus
+      />
+      <StatTile
+        label={element.label}
+        value={<time dateTime={element.dateTime}>{element.value}</time>}
+        valueText={element.value}
+        onPressedChange={noop}
       />
     </StatTileGroup>
   );

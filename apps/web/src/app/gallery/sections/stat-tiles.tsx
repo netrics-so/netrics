@@ -10,7 +10,8 @@ import { FilterTileStates, FilterTiles } from "./stat-tile-examples";
  * StatTile with a description, with a trend, and bare, as a summary row;
  * then as filter tiles, a single choice as the Connected list uses them
  * ("All sources" pressed while no status is chosen), and a filter tile's
- * states: pressed, focused, focused and pressed.
+ * states: pressed, focused, focused and pressed, and an element as the
+ * value (a cut <time> with valueText).
  */
 export async function StatTilesSection() {
   const t = await getT("gallery.statTiles");
@@ -73,6 +74,11 @@ export async function StatTilesSection() {
           focused={t("focusedState")}
           focusedPressed={t("focusedPressedState")}
           value={t("warningsValue")}
+          element={{
+            label: t("lastSync"),
+            value: t("lastSyncValue"),
+            dateTime: "2026-12-09T14:05:00Z",
+          }}
         />
       </GalleryGroup>
     </GallerySection>

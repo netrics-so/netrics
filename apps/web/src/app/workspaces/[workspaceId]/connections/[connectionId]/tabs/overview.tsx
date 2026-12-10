@@ -30,6 +30,7 @@ import { connectionTabHref } from "../anchor-tabs";
 import { ConnectionFreshness } from "../connection-freshness";
 import { connectorAccessNote, HETZNER_CLOUD_DOCS_URL } from "../connector-note";
 import { connectionSession, type ConnectionPageData } from "../load-connection";
+import { rowsFigure } from "./overview-figures";
 import { RecentRuns } from "./recent-runs";
 
 const SEARCH_CONSOLE_DOCS_URL =
@@ -87,7 +88,7 @@ export async function OverviewTab({
   ]);
 
   // Rows: what the datasets hold, for a role that may see them; else
-  // what the last run wrote.
+  // what the newest successful run wrote (rowsFigure).
   const hasDatasets = (connector?.datasetsCount ?? 0) > 0 || customApi !== null;
   const datasets =
     hasDatasets && can(role, "data:preview")
@@ -99,19 +100,16 @@ export async function OverviewTab({
           ).catch(() => [])
         ).filter((source) => source.kind === "source")
       : [];
-  const counted = datasets.filter((dataset) => dataset.rowCount !== null);
-  const lastRun = detail.syncRuns.find((run) => run.status !== "running");
   const numbers = new Intl.NumberFormat(locale);
+  const figure = rowsFigure(datasets, detail.syncRuns);
   const rows =
-    counted.length > 0
+    figure.kind === "datasets"
       ? {
-          value: numbers.format(
-            counted.reduce((sum, dataset) => sum + (dataset.rowCount ?? 0), 0),
-          ),
-          description: t("tiles.rowsInDatasets", { count: counted.length }),
+          value: numbers.format(figure.total),
+          description: t("tiles.rowsInDatasets", { count: figure.datasets }),
         }
       : {
-          value: lastRun ? numbers.format(lastRun.observationsWritten) : "—",
+          value: figure.written === null ? "—" : numbers.format(figure.written),
           description: t("tiles.rowsLastRun"),
         };
 

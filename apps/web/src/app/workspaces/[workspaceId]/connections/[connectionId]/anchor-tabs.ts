@@ -67,6 +67,7 @@ export function connectionTabHref(
  * HashRedirect's map for the tab shown: each anchor of another tab to
  * that tab's URL with the anchor. The shown tab's own anchors are left
  * out: they already land, and a redirect to the same URL would repeat.
+ * The page mounts it with `keepQuery`, so the URL's other parameters stay.
  */
 export function anchorRedirects(
   basePath: string,

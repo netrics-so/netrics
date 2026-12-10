@@ -233,12 +233,18 @@ export const sourcesEn = {
         cannotDelete:
           "Your role cannot remove sources. Ask a workspace owner or admin.",
         finishSetupFirst: "Finish the setup first: nothing syncs until then.",
+        signInFirst: "Sign in again first: syncing waits for it.",
+        repairSignInFirst: "Repair the sign-in first: syncing waits for it.",
         reconnectFirst: "Reconnect {name} first: syncing waits for it.",
       },
       problems: {
         setupTitle: "Finish setup",
         setupDetail:
           "This source is signed in but syncs nothing until its settings are saved.",
+        setupDetailCustomApi:
+          "Sign in to finish the setup: nothing syncs until then.",
+        setupDetailReconnect:
+          "Reconnect it and save its settings to finish the setup: nothing syncs until then.",
         setupAction: "Finish setup",
         fixKey: "Upload a new {name} key",
         fixToken: "Enter a new token",
@@ -256,7 +262,7 @@ export const sourcesEn = {
         rows: "Rows",
         rowsInDatasets:
           "In {count, plural, one {# dataset} other {# datasets}}",
-        rowsLastRun: "Written by the last run",
+        rowsLastRun: "Written by the last successful sync",
         interval: "Interval",
         nextSync: "Next sync",
         intervalDefault: "Default",

@@ -222,6 +222,10 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
           "Deine Rolle kann Quellen nicht entfernen. Frag eine Person mit der Rolle Inhaber oder Admin.",
         finishSetupFirst:
           "Schließ zuerst die Einrichtung ab: Bis dahin wird nichts synchronisiert.",
+        signInFirst:
+          "Melde dich zuerst erneut an: Die Synchronisierung wartet darauf.",
+        repairSignInFirst:
+          "Repariere zuerst die Anmeldung: Die Synchronisierung wartet darauf.",
         reconnectFirst:
           "Verbinde zuerst {name} neu: Die Synchronisierung wartet darauf.",
       },
@@ -229,6 +233,10 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
         setupTitle: "Einrichtung abschließen",
         setupDetail:
           "Diese Quelle ist angemeldet, synchronisiert aber nichts, bis ihre Einstellungen gespeichert sind.",
+        setupDetailCustomApi:
+          "Melde dich an, um die Einrichtung abzuschließen: Bis dahin wird nichts synchronisiert.",
+        setupDetailReconnect:
+          "Verbinde sie neu und speichere ihre Einstellungen, um die Einrichtung abzuschließen: Bis dahin wird nichts synchronisiert.",
         setupAction: "Einrichtung abschließen",
         fixKey: "Neuen {name}-Schlüssel hochladen",
         fixToken: "Neuen Token eingeben",
@@ -246,7 +254,8 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
         rows: "Zeilen",
         rowsInDatasets:
           "In {count, plural, one {# Datensatz} other {# Datensätzen}}",
-        rowsLastRun: "Vom letzten Lauf geschrieben",
+        rowsLastRun:
+          "Von der letzten erfolgreichen Synchronisierung geschrieben",
         interval: "Intervall",
         nextSync: "Nächste Synchronisierung",
         intervalDefault: "Standard",

@@ -82,4 +82,21 @@ describe("connectionQueryResults", () => {
       connectionQueryResults({ updated: "2" }, plain, "en").notices,
     ).toEqual([]);
   });
+
+  it("with the reconnect banner showing, a failed return is told once, not a second banner", () => {
+    const result = connectionQueryResults(
+      { oauth: "denied" },
+      { ...plain, reconnectBanner: true },
+      "en",
+    );
+    expect(result.banners).toEqual([]);
+    expect(result.notices).toEqual([
+      expect.objectContaining({
+        param: "oauth",
+        value: "denied",
+        kind: "error",
+        title: "Not connected to Google",
+      }),
+    ]);
+  });
 });

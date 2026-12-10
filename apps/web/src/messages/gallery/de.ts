@@ -166,6 +166,8 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       failingTrend: "Braucht Aufmerksamkeit",
       long: "Durchschnittlicher Bestellwert über alle Shops",
       longValue: "1.234.567.890,12 €",
+      lastSync: "Letzte erfolgreiche Synchronisierung",
+      lastSyncValue: "Dienstag, 9. Dezember 2026, 14:05 UTC",
       summary: "Übersicht",
       filters: "Filterkacheln",
       filtersLabel: "Quellen filtern",

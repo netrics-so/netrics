@@ -25,6 +25,11 @@ export function connectionQueryResults(
     /** A custom API connection's version now; null for others. */
     customApiVersion: number | null;
     setupPending: boolean;
+    /**
+     * The page shows the reconnect banner: a failed return is told once
+     * then (an error notice), so the page has one error banner, not two.
+     */
+    reconnectBanner?: boolean;
   },
   locale: Locale,
 ): { notices: QueryNoticeEntry[]; banners: QueryBannerProps[] } {
@@ -45,6 +50,14 @@ export function connectionQueryResults(
       kind: "success",
       title: list("notices.reauthorized", { name: providerName(provider) }),
       detail: list("notices.reauthorizedDetail"),
+    });
+  else if (message?.tone === "error" && connection.reconnectBanner)
+    notices.push({
+      param: "oauth",
+      value: outcome ?? undefined,
+      kind: "error",
+      title: list("banners.oauthFailed", { name: providerName(provider) }),
+      detail: message.text,
     });
   else if (message?.tone === "error")
     banners.push({

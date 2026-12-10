@@ -188,6 +188,48 @@ test("…#sync-interval opens the Sync tab at the interval setting; …#replace-
   await expect(f.current).toHaveText(t.tabs.overview);
 });
 
+test("an old anchor keeps the URL's result: the notice is told, and the switch never drops the header", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const seed = await seedDataWorkspace(page, { locale });
+  const pending = `/workspaces/${seed.workspaceId}/connections/${seed.connectionIds!.pending}`;
+  // From the first paint on: was the header's <h1> ever gone once shown?
+  await page.addInitScript(() => {
+    const w = window as unknown as {
+      headerShown: boolean;
+      headerLost: boolean;
+    };
+    w.headerShown = false;
+    w.headerLost = false;
+    new MutationObserver(() => {
+      const h1 = document.querySelector("h1");
+      if (h1) w.headerShown = true;
+      else if (w.headerShown) w.headerLost = true;
+    }).observe(document, { childList: true, subtree: true });
+  });
+  // Every RSC request of the switch takes a moment.
+  await page.route("**/*", async (route) => {
+    if (route.request().headers()["rsc"])
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  await page.goto(`${pending}?oauth=reauthorized#finish-setup`);
+  // Told once (the notice), then the anchor's tab without the result.
+  const reconnected = (
+    locale === "de" ? sourcesDe : sourcesEn
+  ).sources.connectedList.notices.reauthorized.replace("{name}", "Google");
+  await expect(page.getByText(reconnected).first()).toBeVisible();
+  await expect(page).toHaveURL(`${pending}?tab=settings#finish-setup`);
+  await expect(frame(page, locale).current).toHaveText(t.tabs.settings);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { headerLost: boolean }).headerLost,
+    ),
+  ).toBe(false);
+});
+
 test("a failing source shows one banner with its fix button and no second alert", async ({
   page,
 }, testInfo) => {

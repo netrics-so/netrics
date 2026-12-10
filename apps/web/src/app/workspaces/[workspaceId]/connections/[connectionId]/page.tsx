@@ -20,7 +20,6 @@ import { DataRouteNoAccess } from "@/components/data-area/route-states";
 import { tabFromParam } from "@/components/data-area/tab-param";
 import { connectorVersionLabel } from "@/lib/custom-api";
 import { getT } from "@/lib/i18n/server";
-import { providerName } from "@/lib/oauth-connection";
 
 import {
   anchorRedirects,
@@ -37,6 +36,8 @@ import {
   loadConnection,
   type ConnectionPageData,
 } from "./load-connection";
+import { headerReasons } from "./header-reasons";
+import { connectionProblem } from "./problem";
 import { ProblemBanner } from "./problem-banner";
 import { connectionQueryResults } from "./query-results";
 import { SyncNowButton, SyncNowProvider } from "./sync-now";
@@ -117,29 +118,33 @@ export default async function ConnectionPage({
       oauthProvider: connection.oauth?.provider ?? null,
       customApiVersion: connection.customApi?.version ?? null,
       setupPending: connection.setupPending,
+      reconnectBanner:
+        connectionProblem({
+          setupPending: connection.setupPending,
+          authState: connection.state.authState,
+          customApiUpdate: connection.customApi?.updateAvailable === true,
+          historyNote: data.historyNote,
+        }) === "reconnect",
     },
     locale,
   );
 
-  // Sync now: there for everyone, with the reason where it cannot run.
-  const syncReason = !data.canUpdate
-    ? t("reasons.cannotUpdate")
-    : connection.setupPending
-      ? t("reasons.finishSetupFirst")
-      : data.needsReconnect
-        ? t("reasons.reconnectFirst", {
-            name: providerName(connection.oauth?.provider ?? "google"),
-          })
-        : null;
+  // Sync now and the menu: there for everyone, with the reason where
+  // they cannot be used (worded by the kind of connection).
+  const reasons = headerReasons(
+    {
+      canUpdate: data.canUpdate,
+      canDelete: data.canDelete,
+      setupPending: connection.setupPending,
+      needsReconnect: data.needsReconnect,
+      oauthProvider: connection.oauth?.provider ?? null,
+      customApi: connection.customApi !== null,
+    },
+    locale,
+  );
   const historyReason = data.canReloadHistory
     ? undefined
-    : !data.canUpdate
-      ? t("reasons.cannotUpdate")
-      : connection.setupPending
-        ? t("reasons.finishSetupFirst")
-        : t("reasons.reconnectFirst", {
-            name: providerName(connection.oauth?.provider ?? "google"),
-          });
+    : (reasons.reloadHistory ?? undefined);
   const menuActions = (
     <>
       {detail.history.supportsBackfill ? (
@@ -160,8 +165,8 @@ export default async function ConnectionPage({
       ) : null}
       <PageAction
         icon="trash"
-        disabled={!data.canDelete}
-        disabledReason={data.canDelete ? undefined : t("reasons.cannotDelete")}
+        disabled={reasons.remove !== null}
+        disabledReason={reasons.remove ?? undefined}
         render={
           data.canDelete ? (
             <Link
@@ -181,7 +186,7 @@ export default async function ConnectionPage({
       workspaceId={data.workspaceId}
       connectionId={connection.id}
       connectionName={connection.name}
-      disabledReason={syncReason}
+      disabledReason={reasons.sync}
     >
       <Page width="full">
         <ConnectionRefresh
@@ -193,8 +198,10 @@ export default async function ConnectionPage({
             runs: detail.syncRuns,
           })}
         />
-        <HashRedirect map={anchorRedirects(basePath, tab)} />
+        {/* After QueryNotice: a told result has left the URL by then;
+            the other parameters go along to the anchor's tab. */}
         <QueryNotice notices={notices} />
+        <HashRedirect map={anchorRedirects(basePath, tab)} keepQuery />
         <PageHeader
           breadcrumb={
             <Breadcrumb

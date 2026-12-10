@@ -200,4 +200,60 @@ describe("ProblemBanner", () => {
       [...box.querySelectorAll("button")].map((b) => b.textContent),
     ).toContain("Reconnect Google");
   });
+
+  it("a custom API waiting for its login says to sign in, not that it is signed in", async () => {
+    const box = await render(
+      data({
+        connection: {
+          setupPending: true,
+          customApi: { version: 1, loginMissing: true },
+        },
+      }),
+    );
+    expect(box.textContent).toContain(
+      "Sign in to finish the setup: nothing syncs until then.",
+    );
+    expect(box.textContent).not.toContain("signed in");
+    expect(links(box)).toEqual([
+      ["Finish setup", `${BASE}?tab=settings#custom-api-login`],
+    ]);
+  });
+
+  it("a setup whose OAuth grant needs reconnecting does not say it is signed in", async () => {
+    const box = await render(
+      data({
+        connection: {
+          setupPending: true,
+          oauth: { provider: "google", accountEmail: null },
+        },
+        state: { authState: "needs_reauthorization" },
+      }),
+    );
+    expect(box.textContent).not.toContain("signed in");
+    expect(box.textContent).toContain("Reconnect it");
+  });
+
+  it("a custom API to sign in again links to its login panel", async () => {
+    const box = await render(
+      data({
+        connection: {
+          customApi: { version: 1 },
+          oauth: { provider: "custom", accountEmail: null },
+        },
+        state: { authState: "needs_reauthorization" },
+      }),
+    );
+    expect(links(box)).toEqual([
+      ["Sign in again", `${BASE}?tab=settings#custom-api-login`],
+    ]);
+  });
+
+  it("a connection without an OAuth grant gets no link to a panel it does not have", async () => {
+    const box = await render(
+      data({ state: { authState: "needs_reauthorization" } }),
+    );
+    expect(banners(box)).toHaveLength(1);
+    expect(links(box)).toEqual([]);
+    expect(box.querySelector('a[href*="custom-api-login"]')).toBeNull();
+  });
 });

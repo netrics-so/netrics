@@ -28,7 +28,7 @@ export default async function ConnectionLoading() {
       <StatTileGroup label={t("tilesLabel")}>
         {(["lastSuccess", "rows", "interval", "nextSync"] as const).map(
           (tile) => (
-            <StatTile key={tile} label={t(`tiles.${tile}`)} value="–" />
+            <StatTile key={tile} label={t(`tiles.${tile}`)} value="—" />
           ),
         )}
       </StatTileGroup>

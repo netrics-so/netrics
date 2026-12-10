@@ -85,12 +85,18 @@ export async function ProblemBanner({
           ) : undefined
         }
       >
-        {canUpdate ? t("setupDetail") : finishSetup("roleCannot")}
+        {!canUpdate
+          ? finishSetup("roleCannot")
+          : customApi
+            ? t("setupDetailCustomApi")
+            : data.needsReconnect
+              ? t("setupDetailReconnect")
+              : t("setupDetail")}
       </Banner>
     );
 
   if (problem === "reconnect") {
-    if (customApi || !connection.oauth)
+    if (customApi)
       // A custom API's OAuth sign-in lives in its login panel.
       return (
         <Banner
@@ -104,6 +110,14 @@ export async function ProblemBanner({
             ) : undefined
           }
         >
+          {canUpdate ? null : detail("askUpdateCredentials")}
+        </Banner>
+      );
+    if (!connection.oauth)
+      // Only OAuth grants need re-authorisation (the sync engine and the
+      // token refresh set it); without one there is no panel to link to.
+      return (
+        <Banner tone="error" title={detail("pausedCredentials")}>
           {canUpdate ? null : detail("askUpdateCredentials")}
         </Banner>
       );
