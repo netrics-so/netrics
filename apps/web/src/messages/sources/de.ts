@@ -131,6 +131,8 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
       noRunsTitle: "Keine Läufe in diesem Zeitraum",
       noRunsDescription:
         "Wähle einen längeren Zeitraum oder warte auf die nächste geplante Synchronisierung der Quellen.",
+      noRunsLongestDescription:
+        "Keine Quelle hat in den letzten 30 Tagen synchronisiert. Jeder Lauf erscheint hier, sobald eine es tut.",
       filteredTitle: "Keine passenden Läufe",
       filteredDescription: "Kein Lauf passt zu diesen Filtern.",
       clearFilters: "Filter zurücksetzen",

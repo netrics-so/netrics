@@ -124,3 +124,19 @@ forEachPageVariant((v) => {
     await checkDataPage(page, "sync-health", v);
   });
 });
+
+// Seven days: more runs than a page, so the Pagination controls (previous,
+// next, page entries; only previous and next on phones) are in the picture.
+forEachPageVariant((v) => {
+  test(`sync-health-paged ${v.id}`, async ({ page, context }) => {
+    const seed = await openDataPage(page, context, v, () => "/sync?range=7d");
+    expect(seed.runs.byRange["7d"].runs).toBeGreaterThan(25);
+    const table = page.locator(`${CONTENT} table`);
+    await expect(table.locator('[data-slot="data-table-row"]')).toHaveCount(25);
+    await expect(
+      page.locator(`${CONTENT} [data-slot="pagination"] a`).first(),
+    ).toBeAttached();
+    await expect(table.locator("time").first()).toHaveText(/ago$/);
+    await checkDataPage(page, "sync-health-paged", v);
+  });
+});

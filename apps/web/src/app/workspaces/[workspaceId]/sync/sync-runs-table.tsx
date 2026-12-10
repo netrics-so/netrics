@@ -443,7 +443,12 @@ export function SyncRunsTable({
       <EmptyState
         icon="activity"
         title={t("noRunsTitle")}
-        description={t("noRunsDescription")}
+        description={
+          // The longest period has no longer one to suggest.
+          filters.range === SYNC_RANGES[SYNC_RANGES.length - 1]
+            ? t("noRunsLongestDescription")
+            : t("noRunsDescription")
+        }
       />
     );
   return (

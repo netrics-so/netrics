@@ -134,6 +134,8 @@ export const sourcesEn = {
       noRunsTitle: "No runs in this period",
       noRunsDescription:
         "Choose a longer period, or wait for the sources' next scheduled sync.",
+      noRunsLongestDescription:
+        "No source has synced in the last 30 days. Each run shows here as soon as one does.",
       filteredTitle: "No runs match",
       filteredDescription: "No run matches these filters.",
       clearFilters: "Clear filters",
