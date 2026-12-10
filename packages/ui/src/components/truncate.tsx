@@ -1,13 +1,18 @@
 "use client";
 
-import { useCallback, useRef, useState, type Ref } from "react";
+import { useCallback, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 
 export type TruncateProps = {
   /** The full text: shown cut to one line, and whole in the title. */
-  children: string;
+  children: ReactNode;
+  /**
+   * The whole text for the title, when children is not plain text (a
+   * table cell's formatted content). Default: children, when a string.
+   */
+  text?: string;
   as?: "span" | "div";
   className?: string;
   ref?: Ref<HTMLElement>;
@@ -40,6 +45,7 @@ export function Truncate({
   className,
   ref,
   withTitle = true,
+  text = typeof children === "string" ? children : undefined,
   ...native
 }: TruncateProps) {
   const own = useRef<HTMLElement | null>(null);
@@ -70,7 +76,7 @@ export function Truncate({
       {...native}
       ref={merged}
       data-slot="truncate"
-      title={withTitle && cut ? children : undefined}
+      title={withTitle && cut ? text : undefined}
       onPointerEnter={withTitle ? measure : undefined}
       onFocus={withTitle ? measure : undefined}
       className={cn("block min-w-0 truncate", className)}

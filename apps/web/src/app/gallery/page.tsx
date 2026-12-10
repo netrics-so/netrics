@@ -20,6 +20,7 @@ import { SpinnerSection } from "./sections/spinner";
 import { SplitPaneSection } from "./sections/split-pane";
 import { StatTilesSection } from "./sections/stat-tiles";
 import { StatusChipsSection } from "./sections/status-chips";
+import { TablesSection } from "./sections/tables";
 import { TabsSection } from "./sections/tabs";
 import { TokensSection } from "./sections/tokens";
 import { TooltipSection } from "./sections/tooltip";
@@ -106,6 +107,9 @@ export default async function GalleryPage({
         </div>
         <div className="narrow:col-span-2">
           <WizardSection query={query} />
+        </div>
+        <div className="narrow:col-span-2">
+          <TablesSection />
         </div>
       </div>
     </main>
