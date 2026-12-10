@@ -46,6 +46,8 @@ import { Tooltip } from "./tooltip";
 import { Stepper } from "./stepper";
 import { WizardFrame } from "./wizard-frame";
 import { PageState } from "./page-state";
+import { StatTile, StatTileGroup } from "./stat-tile";
+import { LinkTab, LinkTabs } from "./tabs";
 
 /*
  * README "Rules": every component passes `data-*`, `aria-*` and `id` to
@@ -561,5 +563,62 @@ describe("the page states pass native attributes on", () => {
     expect(state.getAttribute("aria-describedby")).toBe("why");
     expect(state.getAttribute("data-kind")).toBe("not-found");
     expect(state.id).toBe("state");
+  });
+});
+
+describe("filter tiles and link tabs pass native attributes on", () => {
+  it("StatTile: to its dl or button; StatTileGroup and LinkTabs: to their root; LinkTab: to its link", async () => {
+    await mount(
+      <>
+        <StatTileGroup
+          label="Filters"
+          data-testid="tiles"
+          aria-describedby="why"
+        >
+          <StatTile
+            label="All"
+            value="3"
+            data-testid="tile"
+            aria-describedby="why"
+          />
+          <StatTile
+            label="Failing"
+            value="1"
+            onPressedChange={noop}
+            data-testid="toggle"
+            aria-describedby="why"
+            id="failing"
+          />
+        </StatTileGroup>
+        <LinkTabs label="Source" data-testid="link-tabs" aria-describedby="why">
+          <LinkTab
+            render={<a href="?" />}
+            current
+            data-testid="link-tab"
+            aria-describedby="why"
+          >
+            Overview
+          </LinkTab>
+        </LinkTabs>
+      </>,
+    );
+    expect(
+      byTestId("tiles", "stat-tile-group").getAttribute("aria-describedby"),
+    ).toBe("why");
+    expect(byTestId("tile", "stat-tile").tagName).toBe("DL");
+    expect(byTestId("tile", "stat-tile").getAttribute("aria-describedby")).toBe(
+      "why",
+    );
+    const toggle = byTestId("toggle", "stat-tile");
+    expect(toggle.tagName).toBe("BUTTON");
+    expect(toggle.getAttribute("aria-describedby")).toBe("why");
+    expect(toggle.id).toBe("failing");
+    const nav = byTestId("link-tabs", "link-tabs");
+    expect(nav.tagName).toBe("NAV");
+    expect(nav.getAttribute("aria-describedby")).toBe("why");
+    const tab = byTestId("link-tab", "link-tab");
+    expect(tab.tagName).toBe("A");
+    expect(tab.getAttribute("aria-describedby")).toBe("why");
+    expect(tab.getAttribute("aria-current")).toBe("page");
   });
 });

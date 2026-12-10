@@ -32,7 +32,7 @@ import { WizardSection, type GalleryQuery } from "./sections/wizard";
  * @netrics/ui in every state, in the request's language and theme. No
  * session needed and linked from nowhere; ?theme and ?locale force the
  * look for the visual checks (lib/gallery-request), ?wizardStep picks
- * the wizard example's step.
+ * the wizard example's step, ?galleryTab the link tabs' tab.
  *
  * A new section: a component in ./sections/ that renders a GallerySection
  * with its own name, listed here, and a snapshot of
@@ -76,7 +76,7 @@ export default async function GalleryPage({
         <KbdSection />
         <DrawerSection />
         <BannersSection />
-        <TabsSection />
+        <TabsSection query={query} />
         <div className="narrow:col-span-2">
           <StatTilesSection />
         </div>

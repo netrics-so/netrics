@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import {
+  LinkTab,
+  LinkTabs,
   Tabs,
   TabsContent,
   TabsList,
@@ -122,5 +124,63 @@ describe("revealScrollLeft", () => {
         24,
       ),
     ).toBe(0);
+  });
+});
+
+describe("LinkTabs", () => {
+  const links = (current: string) => (
+    <LinkTabs label="Source" data-testid="tabs" aria-describedby="why">
+      <LinkTab render={<a href="?" />} current={current === "overview"}>
+        Overview
+      </LinkTab>
+      <LinkTab
+        render={<a href="?tab=history" />}
+        current={current === "history"}
+        count="30"
+        data-testid="history"
+      >
+        Sync history
+      </LinkTab>
+    </LinkTabs>
+  );
+
+  it("LinkTabs is a nav named by label", () => {
+    const html = renderToStaticMarkup(links("overview"));
+    expect(html).toMatch(/^<nav[^>]*aria-label="Source"/);
+    expect(html).toMatch(/^<nav[^>]*data-slot="link-tabs"/);
+    expect(html).toMatch(/^<nav[^>]*data-testid="tabs"/);
+    expect(html).toMatch(/^<nav[^>]*aria-describedby="why"/);
+    expect(html).not.toContain('role="tablist"');
+    // The same look as TabsList: a hairline and a fade on each edge.
+    expect(html).toMatch(
+      /data-slot="link-tabs-list"[^>]*class="[^"]*\bborder-b\b[^"]*mask-image/,
+    );
+  });
+
+  it('LinkTab current has aria-current="page" and no role', () => {
+    const html = renderToStaticMarkup(links("history"));
+    const anchors = [...html.matchAll(/<a [^>]*>/g)].map((m) => m[0]);
+    expect(anchors).toHaveLength(2);
+    for (const anchor of anchors) {
+      expect(anchor).not.toContain("role=");
+      expect(anchor).not.toContain("aria-selected");
+      expect(anchor).toContain('data-slot="link-tab"');
+    }
+    expect(anchors[0]).not.toContain("aria-current");
+    expect(anchors[0]).toContain('href="?"');
+    expect(anchors[1]).toContain('aria-current="page"');
+    expect(anchors[1]).toContain('href="?tab=history"');
+    expect(anchors[1]).toContain('data-testid="history"');
+    // The count is part of the link, in tabular numerals.
+    expect(html).toMatch(
+      /<a [^>]*href="\?tab=history"[^>]*>Sync history<span[^>]*tabular-nums[^>]*>30<\/span><\/a>/,
+    );
+  });
+
+  it("is 44 px high on phones, as a touch target", () => {
+    const html = renderToStaticMarkup(links("overview"));
+    expect(html).toMatch(
+      /data-slot="link-tab"[^>]*class="[^"]*max-phone:min-h-11/,
+    );
   });
 });

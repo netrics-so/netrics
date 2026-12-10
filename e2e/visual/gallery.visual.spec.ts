@@ -117,14 +117,16 @@ forEachVariant({}, (v) => {
 
     // Client-side state the snapshots depend on: the sample avatar picture
     // has loaded, and each tab list's edge fade matches its scroll state
-    // (the Tabs section's and the split panes' stacked ones).
+    // (the Tabs section's, its link tabs' and the split panes' stacked ones).
     const pictures = page.getByTestId("gallery-avatars").locator("img");
     await expect(pictures).toHaveCount(2);
     for (const picture of await pictures.all())
       await expect
         .poll(() => picture.evaluate((img: HTMLImageElement) => img.complete))
         .toBe(true);
-    const tabLists = page.locator('[data-slot="tabs-list"]');
+    const tabLists = page.locator(
+      '[data-slot="tabs-list"], [data-slot="link-tabs-list"]',
+    );
     await expect
       .poll(() =>
         tabLists.evaluateAll(

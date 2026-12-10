@@ -1,44 +1,107 @@
 import {
+  LinkTab,
+  LinkTabs,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from "@netrics/ui/components/tabs";
+import Link from "next/link";
 
+import { tabFromParam } from "@/components/data-area/tab-param";
 import { getT } from "@/lib/i18n/server";
 
-import { GallerySection } from "../section";
+import { GalleryGroup, GallerySection } from "../section";
+import type { GalleryQuery } from "./wizard";
 
 const TABS = ["overview", "history", "settings", "advanced"] as const;
 
+/** The link tabs' tabs; the first is the default (no parameter). */
+const LINK_TABS = ["overview", "history", "settings"] as const;
+
+/** The link tabs' tab in the URL: ?galleryTab=, overview without one. */
+function galleryTab(query: GalleryQuery) {
+  return tabFromParam(query.galleryTab, LINK_TABS, "overview");
+}
+
 /**
- * Tabs with the first selected, the second drawn focused (it stays in
- * view on a phone) and the last disabled. On a phone the list scrolls,
- * with a fade on the side that has more tabs.
+ * The gallery's URL with the link tabs on `tab`: every other parameter
+ * kept (?theme, ?locale, ?wizardStep), none for the default tab, as
+ * tabHref does for `?tab=` on a detail page.
  */
-export async function TabsSection() {
+function galleryTabHref(query: GalleryQuery, tab: string): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (key === "galleryTab" || value === undefined) continue;
+    for (const one of Array.isArray(value) ? value : [value])
+      params.append(key, one);
+  }
+  if (tab !== LINK_TABS[0]) params.set("galleryTab", tab);
+  const search = params.toString();
+  return search ? `/gallery?${search}` : "/gallery";
+}
+
+/**
+ * Tabs in the page: the first selected, the second drawn focused (it
+ * stays in view on a phone) and the last disabled. On a phone the list
+ * scrolls, with a fade on the side that has more tabs.
+ *
+ * Tabs that are links, as a detail page uses them (`?tab=`): here the
+ * tab lives in `?galleryTab=` (overview without one; an unknown value
+ * shows overview too), so a tab link, reload and Back behave as in the
+ * app. The history tab carries a count. Journeys:
+ * e2e/shell-link-tabs.spec.ts.
+ */
+export async function TabsSection({ query }: { query: GalleryQuery }) {
   const t = await getT("gallery.tabs");
+  const current = galleryTab(query);
   return (
     <GallerySection name="tabs" heading={t("heading")}>
-      <Tabs defaultValue="overview">
-        <TabsList aria-label={t("label")}>
+      <GalleryGroup label={t("inPage")}>
+        <Tabs defaultValue="overview">
+          <TabsList aria-label={t("label")}>
+            {TABS.map((tab) => (
+              <TabsTrigger
+                key={tab}
+                value={tab}
+                data-force-focus={tab === "history" || undefined}
+                disabled={tab === "advanced"}
+              >
+                {t(tab)}
+              </TabsTrigger>
+            ))}
+          </TabsList>
           {TABS.map((tab) => (
-            <TabsTrigger
-              key={tab}
-              value={tab}
-              data-force-focus={tab === "history" || undefined}
-              disabled={tab === "advanced"}
-            >
-              {t(tab)}
-            </TabsTrigger>
+            <TabsContent key={tab} value={tab} className="text-ink-muted">
+              {t(`${tab}Text`)}
+            </TabsContent>
           ))}
-        </TabsList>
-        {TABS.map((tab) => (
-          <TabsContent key={tab} value={tab} className="text-ink-muted">
-            {t(`${tab}Text`)}
-          </TabsContent>
-        ))}
-      </Tabs>
+        </Tabs>
+      </GalleryGroup>
+      <GalleryGroup label={t("links")}>
+        <div className="flex min-w-0 flex-col gap-4">
+          <LinkTabs label={t("label")} data-testid="gallery-link-tabs">
+            {LINK_TABS.map((tab) => (
+              <LinkTab
+                key={tab}
+                render={
+                  <Link href={galleryTabHref(query, tab)} scroll={false} />
+                }
+                current={tab === current}
+                count={tab === "history" ? t("historyCount") : undefined}
+              >
+                {t(tab)}
+              </LinkTab>
+            ))}
+          </LinkTabs>
+          <p
+            data-testid="gallery-link-tabs-page"
+            className="m-0 text-sm text-ink-muted"
+          >
+            {t(`${current}Text`)}
+          </p>
+        </div>
+      </GalleryGroup>
     </GallerySection>
   );
 }
