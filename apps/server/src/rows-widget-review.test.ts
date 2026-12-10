@@ -13,6 +13,7 @@ import { createUpdatedDashboardCopy } from "./dashboards/service.js";
 import { normalizeDashboard } from "./dashboards/store-template-items.js";
 import {
   createItemsFixture,
+  FIXTURE_RETENTION_DAYS,
   ITEMS_NOW,
   type ItemsFixture,
 } from "./test-items.js";
@@ -33,7 +34,10 @@ const field = (id: string, type: string, extra: object = {}): Field => ({
   classification: "internal",
   ...extra,
 });
-const personal = { classification: "personal", retentionDays: 90 };
+const personal = {
+  classification: "personal",
+  retentionDays: FIXTURE_RETENTION_DAYS,
+};
 
 interface Manual {
   id: string;
@@ -57,6 +61,7 @@ async function manual(
         version: previous?.version ?? 1,
         mode: "snapshot",
         grain: `one ${key}`,
+        retentionDays: FIXTURE_RETENTION_DAYS,
         keyFields: ["id"],
         fields,
       },
