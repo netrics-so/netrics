@@ -1,49 +1,30 @@
 "use client";
-import { useId, useState } from "react";
+import { useId } from "react";
 import type { DataLiteral, DataType } from "@netrics/domain";
 import { Button } from "@netrics/ui/components/button";
 import { Field } from "@netrics/ui/components/field";
 import { FieldGroup } from "@netrics/ui/components/field-group";
-import { IconButton } from "@netrics/ui/components/icon-button";
+import { Actions } from "@netrics/ui/components/actions";
 import { Input } from "@netrics/ui/components/input";
 import { Select } from "@netrics/ui/components/select";
 import { Switch } from "@netrics/ui/components/switch";
 import { useLocale, useT } from "@/lib/i18n/client";
 import {
-  listFromInput,
   literalEdit,
   literalFromInput,
   literalInputText,
 } from "@/lib/literal-input";
+import {
+  listItemsText,
+  listLiteral,
+  literalInputMode,
+  literalInputType,
+  literalTextInvalid,
+  useLiteralText,
+} from "../lib/builder-logic";
+import { useListKeys, useRemoveFocus } from "./removable";
 
-// The legacy LiteralField stays for the legacy ExpressionEditor.
-export { emptyLiteral } from "../literal-field";
-
-/**
- * Local input text that follows the literal: when the literal changes from
- * outside (another column, a reset), the text is read from it again.
- */
-function useLiteralText<T>(
-  literal: T,
-  text: (literal: T) => string[],
-): [string[], (next: string[], emitted: T) => void] {
-  const [state, setState] = useState(() => ({
-    literal,
-    text: text(literal),
-  }));
-  let current = state;
-  if (state.literal !== literal) {
-    current = { literal, text: text(literal) };
-    setState(current);
-  }
-  return [
-    current.text,
-    (next, emitted) => setState({ literal: emitted, text: next }),
-  ];
-}
-
-const inputType = (type: DataType) =>
-  type === "date" ? "date" : type === "timestamp" ? "datetime-local" : "text";
+export { emptyLiteral } from "../lib/builder-logic";
 
 /**
  * A typed input for one literal: date, datetime (UTC), number, switch or
@@ -78,10 +59,7 @@ export function LiteralField({
     setText([nextText, nextCode], next);
     onChange(next);
   };
-  const bad =
-    text !== "" &&
-    type !== "boolean" &&
-    literalFromInput(type, text, locale) === null;
+  const bad = literalTextInvalid(type, text, locale);
   if (type === "boolean") {
     const on = literal?.value === true;
     return (
@@ -106,15 +84,9 @@ export function LiteralField({
             : {})}
       >
         <Input
-          type={inputType(type)}
+          type={literalInputType(type)}
           step={type === "timestamp" ? 1 : undefined}
-          inputMode={
-            type === "integer"
-              ? "numeric"
-              : type === "number" || type === "decimal"
-                ? "decimal"
-                : undefined
-          }
+          inputMode={literalInputMode(type)}
           autoComplete="off"
           value={text}
           aria-invalid={invalid || undefined}
@@ -155,21 +127,12 @@ export function ListField({
     locale = useLocale(),
     id = useId();
   const [items, setItems] = useLiteralText(literal, (l) =>
-    l && Array.isArray(l.value)
-      ? l.value.map((item) =>
-          literalInputText(
-            { kind: "literal", type, value: item as unknown },
-            locale,
-          ),
-        )
-      : [""],
+    listItemsText(l, type, locale),
   );
+  const keys = useListKeys(items.length);
+  const focus = useRemoveFocus();
   const emit = (next: string[]) => {
-    const list = listFromInput(type, next, locale) ?? {
-      kind: "literal" as const,
-      type: "json" as const,
-      value: null,
-    };
+    const list = listLiteral(type, next, locale);
     setItems(next, list);
     onChange(list);
   };
@@ -181,7 +144,10 @@ export function ListField({
         {items.map((item, index) => {
           const name = label + " " + (index + 1);
           return (
-            <div className="flex min-w-0 items-center gap-2" key={index}>
+            <div
+              className="flex min-w-0 items-center gap-2"
+              key={keys.keys[index]}
+            >
               <div className="min-w-0 flex-1">
                 {type === "boolean" ? (
                   <Select
@@ -199,7 +165,7 @@ export function ListField({
                   <Input
                     id={index === 0 ? id : undefined}
                     aria-label={name}
-                    type={inputType(type)}
+                    type={literalInputType(type)}
                     step={type === "timestamp" ? 1 : undefined}
                     autoComplete="off"
                     value={item}
@@ -213,26 +179,40 @@ export function ListField({
                 )}
               </div>
               {items.length > 1 ? (
-                <IconButton
-                  icon="trash"
-                  variant="ghost"
-                  label={t("builder.removeValue", { number: index + 1 })}
-                  onClick={() => emit(items.filter((_, i) => i !== index))}
-                />
+                <Actions>
+                  <Button
+                    {...focus.removeProps}
+                    variant="ghost"
+                    size="small"
+                    icon="trash"
+                    aria-label={t("builder.removeValue", { number: index + 1 })}
+                    onClick={() => {
+                      keys.removed(index);
+                      focus.removing(index);
+                      emit(items.filter((_, i) => i !== index));
+                    }}
+                  >
+                    {t("builder.remove")}
+                  </Button>
+                </Actions>
               ) : null}
             </div>
           );
         })}
-        <div>
+        <Actions>
           <Button
+            {...focus.addProps}
             variant="secondary"
             size="small"
             icon="plus"
-            onClick={() => emit([...items, ""])}
+            onClick={() => {
+              keys.added();
+              emit([...items, ""]);
+            }}
           >
             {t("builder.addValue")}
           </Button>
-        </div>
+        </Actions>
       </div>
     </FieldGroup>
   );

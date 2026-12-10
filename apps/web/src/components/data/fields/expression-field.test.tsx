@@ -379,3 +379,66 @@ describe("formula input", () => {
     ).toMatch(/\[Day\]$/);
   });
 });
+
+describe("expression field, removing keeps the focus", () => {
+  const removeIn = (name: string) => byRole("button", "Remove", group(name));
+  const focused = () => document.activeElement as HTMLElement;
+
+  it("moves to the next row's remove button, else the previous one's, else Add condition", async () => {
+    await render(undefined);
+    await click(byRole("button", "Add condition"));
+    await click(byRole("button", "Add condition"));
+    await choose(byRole("combobox", "Column", group("Condition 3")), "Paid");
+    // The middle row: the next one moves up and its button takes the focus.
+    await click(removeIn("Condition 2"));
+    expect(focused()).toBe(removeIn("Condition 2"));
+    expect(
+      byRole("combobox", "Column", group("Condition 2")).textContent,
+    ).toContain("Paid");
+    // The last row: the previous one's button.
+    await click(removeIn("Condition 2"));
+    expect(focused()).toBe(removeIn("Condition 1"));
+    // The only row: "Add condition".
+    await click(removeIn("Condition 1"));
+    expect(focused()).toBe(byRole("button", "Add condition"));
+  });
+
+  it("keeps each remaining row's own state when a row above it goes", async () => {
+    await render(undefined);
+    await click(byRole("button", "Add condition"));
+    await choose(byRole("combobox", "Column", group("Condition 2")), "Amount");
+    // Text that is no value yet lives only in the row's input.
+    await typeInto(byLabel("Value to compare", group("Condition 2")), "12x");
+    await click(removeIn("Condition 1"));
+    const value = byLabel("Value to compare", group("Condition 1"));
+    expect((value as HTMLInputElement).value).toBe("12x");
+    expect(value.getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("moves into the group's rows, and out to the top level when the group goes", async () => {
+    await render(undefined);
+    await click(byRole("button", "Add group"));
+    const inner = () => group("Group 1");
+    await click(byRole("button", "Add condition", inner()));
+    // Two rows in the group: removing the second focuses the first's.
+    const rows = () => allByRole("group", /^Condition \d$/, inner());
+    await click(byRole("button", "Remove", rows()[1]!));
+    expect(focused()).toBe(byRole("button", "Remove", rows()[0]!));
+    // Removing its last row removes the group: the focus goes to the
+    // previous top-level item's remove button (Condition 1's).
+    await click(byRole("button", "Remove", rows()[0]!));
+    expect(queryByRole("group", "Group 1")).toBeNull();
+    expect(focused()).toBe(removeIn("Condition 1"));
+  });
+
+  it("moves between list values, then to Add value", async () => {
+    await render(call("in", field("country"), literal("json", ["DE", "AT"])));
+    await click(byRole("button", "Remove value 1"));
+    // One value left: no remove button, so Add value.
+    expect(focused()).toBe(byRole("button", "Add value"));
+    await click(byRole("button", "Add value"));
+    await click(byRole("button", "Add value"));
+    await click(byRole("button", "Remove value 3"));
+    expect(focused()).toBe(byRole("button", "Remove value 2"));
+  });
+});

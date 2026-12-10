@@ -56,6 +56,29 @@ function Options({
 }
 
 describe("ReferenceFieldOptions", () => {
+  it("chooses a currency column whose id is none as itself", async () => {
+    const onCurrency = vi.fn();
+    mounted = await mountI18n(
+      <ReferenceFieldOptions
+        field={amount}
+        fields={[
+          ...FIELDS,
+          { id: "none", name: "None code", type: "string", nullable: true },
+        ]}
+        required={false}
+        onChange={() => {}}
+        onCurrency={onCurrency}
+      />,
+    );
+    await choose(byRole("combobox", "Currency column"), "None code");
+    expect(onCurrency).toHaveBeenLastCalledWith("none");
+    await choose(
+      byRole("combobox", "Currency column"),
+      "Not a monetary amount",
+    );
+    expect(onCurrency).toHaveBeenLastCalledWith("");
+  });
+
   it("opens from a named summary, with the unit explained", async () => {
     mounted = await mountI18n(<Options field={amount} />);
     const summary = byRole("button", "Column options");

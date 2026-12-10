@@ -25,6 +25,26 @@ describe("Page", () => {
     expect(html).toContain("[--page-max:none]");
   });
 
+  it("fill: as tall as its scroll container, the last part takes what is left", () => {
+    const html = renderToStaticMarkup(
+      <Page width="full" fill>
+        <p>Head</p>
+        <div>Panes</div>
+      </Page>,
+    );
+    expect(html).toContain('data-fill="true"');
+    expect(html).toMatch(/class="[^"]*\bh-full\b/);
+    expect(html).toContain("[&amp;&gt;:last-child]:flex-1");
+    // Not by default: a page as tall as its content.
+    expect(
+      renderToStaticMarkup(
+        <Page>
+          <p>Body</p>
+        </Page>,
+      ),
+    ).not.toMatch(/\bh-full\b|data-fill/);
+  });
+
   it("adds no padding of its own: the scroll container owns it", () => {
     const html = renderToStaticMarkup(
       <Page>

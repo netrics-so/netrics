@@ -2,7 +2,10 @@
 
 import {
   cloneElement,
+  useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ReactElement,
   type ReactNode,
@@ -184,7 +187,7 @@ export function DataTable<Row>({
   const menu = !!rowMenu;
   const showEmpty = !loading && rows.length === 0;
 
-  return (
+  const frame = (
     <div
       data-slot="data-table"
       data-overflow={overflow}
@@ -282,6 +285,64 @@ export function DataTable<Row>({
         </div>
       ) : null}
       {footer}
+    </div>
+  );
+  return overflow === "scroll" ? (
+    <ScrollRegion label={label}>{frame}</ScrollRegion>
+  ) : (
+    frame
+  );
+}
+
+/**
+ * The box a table of overflow="scroll" scrolls in, both ways: a region
+ * named like the table, at most as tall as its container when that has a
+ * height (an editor's pane), so the header sticks to its top; otherwise
+ * as tall as the table, scrolling sideways only. A tab stop only while
+ * something overflows, so the arrow keys can scroll it; a table that fits
+ * adds no stop. Inline-size containment: the table's width never reaches
+ * the containers around it, whatever they are (a grid track, a flex item).
+ */
+function ScrollRegion({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  // A tab stop until measured (the server's render, before layout): an
+  // overflowing region is never without one; one that fits drops it.
+  const [overflows, setOverflows] = useState(true);
+  const measure = () => {
+    const box = ref.current;
+    if (!box) return;
+    setOverflows(
+      box.scrollWidth > box.clientWidth + 1 ||
+        box.scrollHeight > box.clientHeight + 1,
+    );
+  };
+  // After every render (new rows or columns) and on every resize.
+  useLayoutEffect(measure);
+  useEffect(() => {
+    const box = ref.current;
+    if (!box || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => measure());
+    observer.observe(box);
+    if (box.firstElementChild) observer.observe(box.firstElementChild);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div
+      ref={ref}
+      role="region"
+      aria-label={label}
+      tabIndex={overflows ? 0 : undefined}
+      data-slot="data-table-scroll"
+      data-overflowing={overflows || undefined}
+      className="max-h-full min-h-0 min-w-0 overflow-auto overscroll-contain rounded-card outline-none contain-inline-size focus-visible:focus-ring"
+    >
+      {children}
     </div>
   );
 }

@@ -247,3 +247,110 @@ describe("WindowedMeasureFields", () => {
     );
   });
 });
+
+describe("a column whose id is none", () => {
+  const withNone: DataField[] = [
+    ...FIELDS,
+    { id: "none", name: "None column", type: "string", nullable: true },
+  ];
+
+  it("is chosen as itself, never read as no column", async () => {
+    mounted = await mountI18n(
+      <Stateful initial="app">
+        {(value, set) => (
+          <ColumnSelect
+            label="Column"
+            fields={withNone}
+            value={value}
+            empty
+            onChange={set}
+          />
+        )}
+      </Stateful>,
+    );
+    const column = byRole("combobox", "Column");
+    // "None" and the column are two options.
+    expect(await optionsOf(column)).toEqual([
+      "None",
+      "Day",
+      "App",
+      "Amount",
+      "None column",
+    ]);
+    await choose(column, "None column");
+    expect(latest).toBe("none");
+    expect(column.textContent).toContain("None column");
+    await choose(column, "None");
+    expect(latest).toBe("");
+  });
+});
+
+// A count reads every type (aggregateAcceptsField), so its column is never
+// "unfit"; its chosen column, structured data included, can be cleared.
+describe("a count's column", () => {
+  it("can be cleared with None", async () => {
+    mounted = await mountI18n(
+      <Stateful
+        initial={
+          {
+            id: "c",
+            name: "Count",
+            op: "count",
+            fieldId: "gone",
+          } as AggregateDefinition
+        }
+      >
+        {(value, set) => (
+          <AggregateFields
+            fields={[
+              ...FIELDS,
+              // Structured data: only a count reads it.
+              { id: "gone", name: "Payload", type: "json", nullable: true },
+            ]}
+            value={value}
+            onChange={set}
+            showName={false}
+          />
+        )}
+      </Stateful>,
+    );
+    await choose(byRole("combobox", "Column"), "None");
+    expect((latest as AggregateDefinition).fieldId).toBeUndefined();
+  });
+});
+
+describe("a required column in a form", () => {
+  it("blocks the form's submit while empty, as the native select did", async () => {
+    const submitted: string[] = [];
+    function Form({ value }: { value: string }) {
+      return (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            submitted.push(value);
+          }}
+        >
+          <ColumnSelect
+            label="Column"
+            fields={FIELDS}
+            value={value}
+            onChange={() => {}}
+          />
+          <button type="submit">Apply</button>
+        </form>
+      );
+    }
+    mounted = await mountI18n(<Form value="" />);
+    const form = document.querySelector("form")!;
+    expect(byRole("combobox", "Column").getAttribute("aria-required")).toBe(
+      "true",
+    );
+    // The Select's hidden input carries `required`: the form is invalid
+    // and the browser does not submit it (requestSubmit validates).
+    expect(form.checkValidity()).toBe(false);
+    expect(form.querySelector("input:invalid")).not.toBeNull();
+    await mounted.unmount();
+    mounted = await mountI18n(<Form value="day" />);
+    expect(document.querySelector("form")!.checkValidity()).toBe(true);
+  });
+});

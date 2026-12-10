@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
+import { Actions } from "@netrics/ui/components/actions";
 import { Button } from "@netrics/ui/components/button";
 import { Page } from "@netrics/ui/components/page";
 import { PageHeader } from "@netrics/ui/components/page-header";
@@ -59,13 +60,17 @@ function storedSplit(): string | undefined {
 
 /**
  * The frame of a Data editor (preparation, model, reference table): a
- * full-width page with its header (name, status, Save or Publish, the way
- * back) and an optional Banner, then a SplitPane that fills the height
- * left, the editor at the left and its live preview at the right (stacked
- * behind Edit and Preview tabs below 1020 px). The divider is remembered
- * per browser: each change writes this editor's share into the split
- * cookie, keeping the other editors'; the server reads it back for the
- * next first paint (`initialSplit`), so the panes never jump after load.
+ * full-width page that fills the height of its scroll container (Page
+ * `fill`), with its header (name, status, Save or Publish, the way back)
+ * and an optional Banner, then a SplitPane taking the height left, the
+ * editor at the left and its live preview at the right (stacked behind
+ * Edit and Preview tabs below 1020 px). Each pane scrolls on its own, so
+ * the header stays in view; on a screen too short for the panes' least
+ * height the page scrolls and the header's bar pins. The divider is
+ * remembered per browser: each change writes this editor's share into
+ * the split cookie, keeping the other editors'; the server reads it back
+ * for the next first paint (`initialSplit`), so the split does not jump
+ * after load where the panes are side by side.
  */
 export function EditorFrame({
   title,
@@ -95,26 +100,27 @@ export function EditorFrame({
   const more =
     actions || menuActions ? { actions, menuActions, moreLabel } : {};
   return (
-    <div
-      data-slot="editor-frame"
-      className="flex h-full min-h-[28rem] min-w-0 flex-col gap-6"
-    >
-      <Page width="full">
-        <PageHeader
-          breadcrumb={
+    <Page width="full" fill data-editor-frame="">
+      <PageHeader
+        breadcrumb={
+          // A row of actions: the link is 44 px high on phones.
+          <Actions>
             <Button asChild variant="ghost" size="small" icon="chevron-left">
               <Link href={back.href}>{back.label}</Link>
             </Button>
-          }
-          title={title}
-          status={status}
-          description={description}
-          primaryAction={primaryAction}
-          {...(more as { actions: ReactNode; moreLabel: string })}
-        />
-        {banner}
-      </Page>
-      <div data-slot="editor-frame-body" className="min-h-0 min-w-0 flex-1">
+          </Actions>
+        }
+        title={title}
+        status={status}
+        description={description}
+        primaryAction={primaryAction}
+        {...(more as { actions: ReactNode; moreLabel: string })}
+      />
+      {banner}
+      {/* The page's last child takes the height left; at least 15 rem,
+          so on a short screen the page scrolls and the header's bar pins
+          over the panes. */}
+      <div data-slot="editor-frame-body" className="min-h-60 min-w-0">
         <SplitPane
           label={labels.divider}
           ratio={ratio}
@@ -128,6 +134,6 @@ export function EditorFrame({
           }}
         />
       </div>
-    </div>
+    </Page>
   );
 }

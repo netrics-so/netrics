@@ -49,10 +49,10 @@ export function PreviewTable({
   /** The table's name; "Preview rows" by default. */
   label?: string;
   /**
-   * In a box that scrolls both ways (an EditorFrame pane): the table grows
-   * with its columns, that box scrolls it, and the header stays at its
-   * top. Otherwise (a page section) the table scrolls sideways in a
-   * region of its own, which the keyboard can scroll too.
+   * In a box with a height (an EditorFrame pane): the table's region
+   * takes that height and scrolls both ways, its header held at the top.
+   * Otherwise (a page section) it is as tall as its rows and scrolls
+   * sideways. Either way a tab stop only while something overflows.
    */
   inPane?: boolean;
 }) {
@@ -99,8 +99,11 @@ export function PreviewTable({
       truncate: (row) => text(value(row)),
       cell: (row) => {
         const shown = value(row);
+        // Not by colour alone: the words, muted and in italics.
         return shown === null || shown === undefined ? (
-          <span className="text-ink-muted">{text(shown)}</span>
+          <span data-null="" className="text-ink-muted italic">
+            {text(shown)}
+          </span>
         ) : (
           text(shown)
         );
@@ -131,6 +134,9 @@ export function PreviewTable({
       aria-busy={loading || refreshing}
       className={cn(
         "flex min-w-0 flex-col gap-3",
+        // In a pane: its height, so the table's region scrolls in it with
+        // the header held.
+        inPane && "h-full min-h-0",
         "transition-opacity duration-base ease-standard",
         refreshing && "opacity-60",
       )}
@@ -140,23 +146,7 @@ export function PreviewTable({
           {t("loading")}
         </p>
       ) : null}
-      {fields.length ? (
-        inPane ? (
-          table
-        ) : (
-          <div
-            role="region"
-            aria-label={name}
-            tabIndex={0}
-            data-slot="preview-table-scroll"
-            className="min-w-0 overflow-x-auto overscroll-x-contain rounded-card outline-none focus-visible:focus-ring"
-          >
-            {table}
-          </div>
-        )
-      ) : loading ? null : (
-        empty
-      )}
+      {fields.length ? table : loading ? null : empty}
     </div>
   );
 }

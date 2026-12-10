@@ -3,7 +3,6 @@ import { renderI18n } from "@/lib/i18n/test-render";
 import { projectScope } from "@/lib/project-scope";
 import { DataWorkspace } from "./data-workspace";
 import { loadDataLists } from "@/lib/data-lists";
-import { PreviewTable } from "./preview-table";
 
 const getDataWorkspace = vi.hoisted(() =>
   vi.fn(async () => ({ sources: [], preparations: [], models: [] })),
@@ -275,25 +274,6 @@ describe("data workspace", () => {
       expect(html).not.toContain("undefined");
     },
   );
-  it("escapes source values and keeps exact decimals readable", () => {
-    const html = renderI18n(
-      <PreviewTable
-        fields={[
-          { id: "text", name: "Name", type: "string", nullable: false },
-          { id: "amount", name: "Amount", type: "decimal", nullable: false },
-        ]}
-        rows={[
-          {
-            text: "<script>private</script>",
-            amount: "12345678901234567890.12",
-          },
-        ]}
-      />,
-    );
-    expect(html).toContain("&lt;script&gt;");
-    expect(html).not.toContain("<script>");
-    expect(html).toContain("12345678901234567890.12");
-  });
 });
 
 describe("list marks for unpublished changes (#697)", () => {

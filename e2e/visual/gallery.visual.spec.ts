@@ -71,7 +71,12 @@ const ONLY = (() => {
     .split(",")
     .map((name) => name.trim())
     .filter(Boolean);
-  const known = new Set<string>([...SECTIONS, ...LAYERS, "page-frame"]);
+  const known = new Set<string>([
+    ...SECTIONS,
+    ...LAYERS,
+    "page-frame",
+    "editor-frame",
+  ]);
   const unknown = names.filter((name) => !known.has(name));
   if (names.length === 0 || unknown.length > 0)
     throw new Error(
@@ -341,5 +346,38 @@ forEachVariant({}, (v) => {
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
     await snap(page, "page-frame-scrolled", v);
     await expectNoA11yViolations(page);
+  });
+});
+
+/**
+ * The Data editors' frame (/gallery/editor-frame): header, the edit pane
+ * with a filter, a format and steps, the preview pane with a twelve-column
+ * table, side by side or behind tabs. The reduced set of a rebuilt page:
+ * every size and theme in English in Chromium, the phone in German, and
+ * the laptop in WebKit and Firefox (11 images), each with axe.
+ */
+forEachVariant({}, (v) => {
+  test(`editor frame ${v.id}`, async ({ page }, testInfo) => {
+    test.skip(!wanted("editor-frame"), "not in NETRICS_VISUAL_SECTIONS");
+    const chromium = testInfo.project.name === "chromium";
+    const taken =
+      (chromium && v.locale === "en") ||
+      (chromium && v.id === "phone-de-light") ||
+      (!chromium && v.id === "laptop-en-light");
+    test.skip(!taken, "not in the editor frame's reduced set");
+    await useSize(page, v);
+    const response = await page.goto(
+      `/gallery/editor-frame?theme=${v.theme}&locale=${v.locale}`,
+    );
+    expect(response?.status()).toBe(200);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", v.theme);
+    const container = page.getByTestId("editor-frame-demo");
+    await expect(container.locator("h1")).toHaveCount(1);
+    await expect(container.locator('[role="separator"]')).toHaveCount(1);
+    // The pointer on the strip at the top, off anything with a hover look.
+    await page.mouse.move(2, 2);
+    await snap(page, "editor-frame", v);
+    await expectNoA11yViolations(page);
+    await expectNoHorizontalOverflow(page);
   });
 });

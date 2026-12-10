@@ -101,6 +101,27 @@ describe("EditorFrame", () => {
     ).toBe("full");
   });
 
+  it("keeps the panes inside the page, which fills the height, so the header's bar pins over them", async () => {
+    mounted = await mountI18n(frame());
+    const page = document.querySelector<HTMLElement>('[data-slot="page"]')!;
+    expect(page.getAttribute("data-fill")).toBe("true");
+    expect(page.contains(separator())).toBe(true);
+    // The pinned bar's anchor and the header are the page's own children.
+    expect(
+      page.querySelector(':scope > [data-slot="page-bar-anchor"]'),
+    ).not.toBeNull();
+    // The panes' box is the page's last child, with a least height.
+    const body = page.lastElementChild as HTMLElement;
+    expect(body.getAttribute("data-slot")).toBe("editor-frame-body");
+    expect(body.className).toMatch(/\bmin-h-/);
+  });
+
+  it("gives the way back a phone-sized target (a row of actions)", async () => {
+    mounted = await mountI18n(frame());
+    const back = byRole("link", /Data/);
+    expect(back.closest('[data-slot="actions"]')).not.toBeNull();
+  });
+
   it("puts the edit form beside the preview, divided by a named separator", async () => {
     mounted = await mountI18n(frame());
     expect(byRole("group", "Edit").textContent).toBe("The steps");

@@ -8,8 +8,11 @@ import { Select } from "@netrics/ui/components/select";
 import { useT } from "@/lib/i18n/client";
 import { FormatField } from "./fields/format-field";
 
-/** The Select value of "not a monetary amount" (never ""). */
-const NO_CURRENCY = "none";
+/**
+ * The Select value of "not a monetary amount": no field id holds a NUL,
+ * so it never stands for a column (one whose id is "none", say).
+ */
+const NO_CURRENCY = "\u0000none";
 
 /**
  * A reference table column's options, read on request: unit, currency

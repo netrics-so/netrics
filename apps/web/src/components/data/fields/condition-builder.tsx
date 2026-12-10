@@ -1,14 +1,11 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import {
-  reconcileComparison,
-  type DataField,
-  type DataLiteral,
-  type DataType,
-  type VisualComparison,
-  type VisualComparisonOperator,
-  type VisualCondition,
-  type VisualGroup,
+import type {
+  DataField,
+  VisualComparison,
+  VisualComparisonOperator,
+  VisualCondition,
+  VisualGroup,
 } from "@netrics/domain";
 import { Actions } from "@netrics/ui/components/actions";
 import { Button } from "@netrics/ui/components/button";
@@ -18,12 +15,18 @@ import { SegmentedControl } from "@netrics/ui/components/segmented-control";
 import { Select, type SelectOption } from "@netrics/ui/components/select";
 import type { BuilderChoices } from "@/lib/builder-choices";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { rowDisplayType } from "@/lib/literal-input";
-import { emptyLiteral, ListField, LiteralField } from "./literal-field";
+import {
+  comparisonRowView,
+  emptyComparison,
+  reconciledRow,
+  withDefaultRight,
+  type BuilderNoun,
+  type RowDisplay,
+} from "../lib/builder-logic";
+import { ListField, LiteralField } from "./literal-field";
+import { useListKeys, useRemoveFocus } from "./removable";
 
-// The legacy builder stays for the legacy ExpressionEditor (Studio).
-export { emptyComparison, type BuilderNoun } from "../condition-builder";
-import { emptyComparison, type BuilderNoun } from "../condition-builder";
+export { emptyComparison, type BuilderNoun } from "../lib/builder-logic";
 
 type T = ReturnType<typeof useT>;
 
@@ -78,38 +81,6 @@ export function BuilderRow({
   );
 }
 
-/** The item type of a list literal whose column is missing: read from its items. */
-function listItemType(literal: DataLiteral | undefined): DataType {
-  const first: unknown = Array.isArray(literal?.value)
-    ? (literal.value as unknown[])[0]
-    : undefined;
-  return typeof first === "number"
-    ? "number"
-    : typeof first === "boolean"
-      ? "boolean"
-      : "string";
-}
-
-/** A boolean value starts as false (shown by the switch) rather than empty. */
-function withDefaultRight(
-  row: VisualComparison,
-  choices: BuilderChoices,
-): VisualComparison {
-  const field = choices.field(row.fieldId);
-  if (
-    row.right ||
-    !field ||
-    field.type !== "boolean" ||
-    row.operator === "is_null" ||
-    row.operator === "in"
-  )
-    return row;
-  return {
-    ...row,
-    right: { kind: "literal", literal: emptyLiteral("boolean") },
-  };
-}
-
 function ComparisonRow({
   row,
   number,
@@ -119,6 +90,7 @@ function ComparisonRow({
   nested,
   onChange,
   onRemove,
+  removeProps,
 }: {
   row: VisualComparison;
   number: number;
@@ -128,50 +100,28 @@ function ComparisonRow({
   nested: boolean;
   onChange: (row: VisualComparison) => void;
   onRemove: () => void;
+  /** Marks the remove button for the focus after a removal. */
+  removeProps: Record<string, string>;
 }) {
   const t = useT("data"),
     locale = useLocale();
-  const field = choices.field(row.fieldId);
-  const offered = field ? choices.operators(field) : [];
-  const operators: VisualComparisonOperator[] = offered.includes(row.operator)
-    ? offered
-    : [row.operator, ...offered];
-  const rightFields =
-    field && row.operator !== "in" && row.operator !== "is_null"
-      ? choices.rightFields(field, row.operator)
-      : [];
-  const right = row.right;
-  const literal = right?.kind === "literal" ? right.literal : undefined;
   // Decided when the row opens (or its column or operator changes), then
   // kept while the value is typed.
-  const [display, setDisplay] = useState<
-    { key: string; type: DataType } | undefined
-  >();
-  const displayKey = [
-    row.fieldId,
-    row.operator,
-    right?.kind ?? "",
-    literal ? "literal" : "",
-  ].join("\u0000");
-  const shown = field
-    ? rowDisplayType(display, field.type, literal, locale, displayKey)
-    : undefined;
+  const [display, setDisplay] = useState<RowDisplay>();
+  const {
+    field,
+    operators,
+    rightFields,
+    right,
+    literal,
+    display: shown,
+    literalType,
+    offerColumn,
+  } = comparisonRowView(row, choices, display, locale);
   if (shown && shown !== display) setDisplay(shown);
-  const literalType: DataType | null = field
-    ? field.type === "json"
-      ? null
-      : row.operator === "in"
-        ? field.type
-        : shown!.type
-    : row.operator === "in"
-      ? listItemType(literal)
-      : (literal?.type ?? null);
   const reconcile = (next: VisualComparison) =>
-    onChange(
-      withDefaultRight(reconcileComparison(next, choices.fields), choices),
-    );
+    onChange(reconciledRow(next, choices));
   const invalid = !!invalidFieldId && invalidFieldId === row.fieldId;
-  const offerColumn = rightFields.length > 0 || right?.kind === "field";
   return (
     <BuilderRow label={t("builder.condition", { number })} nested={nested}>
       <div className="grid min-w-0 gap-3 phone:grid-cols-2">
@@ -273,7 +223,13 @@ function ComparisonRow({
         </>
       )}
       <Actions align="end">
-        <Button variant="ghost" size="small" icon="trash" onClick={onRemove}>
+        <Button
+          {...removeProps}
+          variant="ghost"
+          size="small"
+          icon="trash"
+          onClick={onRemove}
+        >
           {t("builder.remove")}
         </Button>
       </Actions>
@@ -303,7 +259,106 @@ function JoinSelect({
   );
 }
 
-/** Condition rows joined by all/any, with one level of groups. */
+/** One group: its join, its rows and its actions. */
+function GroupBlock({
+  group,
+  number,
+  firstRow,
+  choices,
+  noun,
+  invalidFieldId,
+  onChange,
+  onRemove,
+  removeProps,
+}: {
+  group: VisualGroup;
+  number: number;
+  /** The number of its first row among all rows. */
+  firstRow: number;
+  choices: BuilderChoices;
+  noun: BuilderNoun;
+  invalidFieldId?: string;
+  onChange: (group: VisualGroup) => void;
+  /** Removes the group (also when its last row goes). */
+  onRemove: () => void;
+  removeProps: Record<string, string>;
+}) {
+  const t = useT("data");
+  const keys = useListKeys(group.rows.length);
+  const focus = useRemoveFocus();
+  const setRow = (rowIndex: number, row: VisualComparison) =>
+    onChange({
+      ...group,
+      rows: group.rows.map((current, i) => (i === rowIndex ? row : current)),
+    });
+  const removeRow = (rowIndex: number) => {
+    if (group.rows.length === 1) return onRemove();
+    keys.removed(rowIndex);
+    focus.removing(rowIndex);
+    onChange({ ...group, rows: group.rows.filter((_, i) => i !== rowIndex) });
+  };
+  return (
+    <BuilderRow label={t("builder.group", { number })}>
+      <JoinSelect
+        value={group.join}
+        onChange={(join) => onChange({ ...group, join })}
+      />
+      {group.rows.map((row, rowIndex) => (
+        <ComparisonRow
+          key={keys.keys[rowIndex]}
+          row={row}
+          number={firstRow + rowIndex}
+          choices={choices}
+          noun={noun}
+          invalidFieldId={invalidFieldId}
+          nested
+          onChange={(next) => setRow(rowIndex, next)}
+          onRemove={() => removeRow(rowIndex)}
+          removeProps={focus.removeProps}
+        />
+      ))}
+      <Actions>
+        <Button
+          {...focus.addProps}
+          variant="secondary"
+          size="small"
+          icon="plus"
+          onClick={() => {
+            keys.added();
+            onChange({ ...group, rows: [...group.rows, emptyComparison()] });
+          }}
+        >
+          {t("builder.addCondition")}
+        </Button>
+        <Button
+          variant="secondary"
+          size="small"
+          icon="plus"
+          disabled
+          disabledReason={t("builder.groupDepth")}
+        >
+          {t("builder.addGroup")}
+        </Button>
+        <Button
+          {...removeProps}
+          variant="ghost"
+          size="small"
+          icon="trash"
+          onClick={onRemove}
+        >
+          {t("builder.remove")}
+        </Button>
+      </Actions>
+    </BuilderRow>
+  );
+}
+
+/**
+ * Condition rows joined by all/any, with one level of groups. Rows keep
+ * their key when another is removed, and a removal moves the focus to
+ * the next item's remove button, else the previous one's, else "Add
+ * condition".
+ */
 export function ConditionBuilder({
   condition,
   choices,
@@ -318,17 +373,27 @@ export function ConditionBuilder({
   onChange: (condition: VisualCondition) => void;
 }) {
   const t = useT("data");
-  const setItem = (
-    index: number,
-    item: VisualComparison | VisualGroup | null,
-  ) =>
+  const keys = useListKeys(condition.items.length);
+  const focus = useRemoveFocus();
+  const setItem = (index: number, item: VisualComparison | VisualGroup) =>
     onChange({
       ...condition,
-      items:
-        item === null
-          ? condition.items.filter((_, i) => i !== index)
-          : condition.items.map((current, i) => (i === index ? item : current)),
+      items: condition.items.map((current, i) =>
+        i === index ? item : current,
+      ),
     });
+  const removeItem = (index: number) => {
+    keys.removed(index);
+    focus.removing(index);
+    onChange({
+      ...condition,
+      items: condition.items.filter((_, i) => i !== index),
+    });
+  };
+  const add = (item: VisualComparison | VisualGroup) => {
+    keys.added();
+    onChange({ ...condition, items: [...condition.items, item] });
+  };
   let rowNumber = 0,
     groupNumber = 0;
   return (
@@ -341,7 +406,7 @@ export function ConditionBuilder({
         if (item.kind === "comparison")
           return (
             <ComparisonRow
-              key={index}
+              key={keys.keys[index]}
               row={item}
               number={++rowNumber}
               choices={choices}
@@ -349,87 +414,34 @@ export function ConditionBuilder({
               invalidFieldId={invalidFieldId}
               nested={false}
               onChange={(row) => setItem(index, row)}
-              onRemove={() => setItem(index, null)}
+              onRemove={() => removeItem(index)}
+              removeProps={focus.removeProps}
             />
           );
-        const group = item;
-        const setRow = (rowIndex: number, row: VisualComparison | null) => {
-          const rows =
-            row === null
-              ? group.rows.filter((_, i) => i !== rowIndex)
-              : group.rows.map((current, i) =>
-                  i === rowIndex ? row : current,
-                );
-          setItem(index, rows.length ? { ...group, rows } : null);
-        };
+        const firstRow = rowNumber + 1;
+        rowNumber += item.rows.length;
         return (
-          <BuilderRow
-            key={index}
-            label={t("builder.group", { number: ++groupNumber })}
-          >
-            <JoinSelect
-              value={group.join}
-              onChange={(join) => setItem(index, { ...group, join })}
-            />
-            {group.rows.map((row, rowIndex) => (
-              <ComparisonRow
-                key={rowIndex}
-                row={row}
-                number={++rowNumber}
-                choices={choices}
-                noun={noun}
-                invalidFieldId={invalidFieldId}
-                nested
-                onChange={(next) => setRow(rowIndex, next)}
-                onRemove={() => setRow(rowIndex, null)}
-              />
-            ))}
-            <Actions>
-              <Button
-                variant="secondary"
-                size="small"
-                icon="plus"
-                onClick={() =>
-                  setItem(index, {
-                    ...group,
-                    rows: [...group.rows, emptyComparison()],
-                  })
-                }
-              >
-                {t("builder.addCondition")}
-              </Button>
-              <Button
-                variant="secondary"
-                size="small"
-                icon="plus"
-                disabled
-                disabledReason={t("builder.groupDepth")}
-              >
-                {t("builder.addGroup")}
-              </Button>
-              <Button
-                variant="ghost"
-                size="small"
-                icon="trash"
-                onClick={() => setItem(index, null)}
-              >
-                {t("builder.remove")}
-              </Button>
-            </Actions>
-          </BuilderRow>
+          <GroupBlock
+            key={keys.keys[index]}
+            group={item}
+            number={++groupNumber}
+            firstRow={firstRow}
+            choices={choices}
+            noun={noun}
+            invalidFieldId={invalidFieldId}
+            onChange={(group) => setItem(index, group)}
+            onRemove={() => removeItem(index)}
+            removeProps={focus.removeProps}
+          />
         );
       })}
       <Actions>
         <Button
+          {...focus.addProps}
           variant="secondary"
           size="small"
           icon="plus"
-          onClick={() =>
-            onChange({
-              ...condition,
-              items: [...condition.items, emptyComparison()],
-            })
-          }
+          onClick={() => add(emptyComparison())}
         >
           {t("builder.addCondition")}
         </Button>
@@ -438,16 +450,10 @@ export function ConditionBuilder({
           size="small"
           icon="plus"
           onClick={() =>
-            onChange({
-              ...condition,
-              items: [
-                ...condition.items,
-                {
-                  kind: "group",
-                  join: condition.join === "and" ? "or" : "and",
-                  rows: [emptyComparison()],
-                },
-              ],
+            add({
+              kind: "group",
+              join: condition.join === "and" ? "or" : "and",
+              rows: [emptyComparison()],
             })
           }
         >

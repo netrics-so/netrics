@@ -573,6 +573,72 @@ describe('DataTable overflow="scroll" (an editor\'s preview grid)', () => {
     );
   });
 
+  it("scrolls in a region named like the table, a tab stop only while something overflows", async () => {
+    await mount(<Table overflow="scroll" />);
+    const region = document.querySelector<HTMLElement>(
+      '[data-slot="data-table-scroll"]',
+    )!;
+    expect(region.getAttribute("role")).toBe("region");
+    expect(region.getAttribute("aria-label")).toBe("Sources");
+    expect(region.contains(table())).toBe(true);
+    // Both ways, capped by a container with a height (an editor's pane).
+    expect(classes(region)).toEqual(
+      expect.arrayContaining([
+        "overflow-auto",
+        "max-h-full",
+        "min-w-0",
+        // Its table's width never widens what holds it.
+        "contain-inline-size",
+      ]),
+    );
+    // jsdom lays nothing out: everything fits, so no extra tab stop.
+    expect(region.hasAttribute("tabindex")).toBe(false);
+    await cleanup();
+
+    // Columns wider than the box: the arrow keys can scroll it once it
+    // has the focus (a tab stop, with the focus ring).
+    const width = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "scrollWidth",
+    );
+    Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
+      configurable: true,
+      get() {
+        return (this as HTMLElement).dataset.slot === "data-table-scroll"
+          ? 2000
+          : 0;
+      },
+    });
+    try {
+      await mount(<Table overflow="scroll" />);
+      const wide = document.querySelector<HTMLElement>(
+        '[data-slot="data-table-scroll"]',
+      )!;
+      expect(wide.tabIndex).toBe(0);
+      expect(wide.className).toMatch(/focus-visible:focus-ring/);
+      wide.focus();
+      expect(document.activeElement).toBe(wide);
+    } finally {
+      if (width)
+        Object.defineProperty(HTMLElement.prototype, "scrollWidth", width);
+      else
+        delete (HTMLElement.prototype as { scrollWidth?: number }).scrollWidth;
+    }
+  });
+
+  it("sets every value in ink, so a quieter one can stand apart", async () => {
+    await mount(<Table overflow="scroll" />);
+    for (const cell of bodyRows()[0]!.querySelectorAll("td"))
+      expect(cell.className).not.toMatch(/text-ink-muted/);
+  });
+
+  it("a table that cuts has no scroll region", async () => {
+    await mount(<Table />);
+    expect(
+      document.querySelector('[data-slot="data-table-scroll"]'),
+    ).toBeNull();
+  });
+
   it("loading rows follow the same form", async () => {
     await mount(<Table overflow="scroll" loading loadingRows={2} />);
     expect(bodyRows()).toHaveLength(2);

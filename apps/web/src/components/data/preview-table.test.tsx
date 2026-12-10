@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { DataField } from "@netrics/domain";
 
@@ -82,24 +82,74 @@ describe("PreviewTable", () => {
     );
     const frame = document.querySelector('[data-slot="data-table"]')!;
     expect(frame.getAttribute("data-overflow")).toBe("scroll");
-    // Outside a pane it scrolls sideways in a named region of its own,
-    // which the keyboard reaches; nothing of it sets a width of the page.
+    // It scrolls in a region named like the table (DataTable's), never
+    // the page.
     const region = byRole("region", "Preview rows");
-    expect(region.className).toMatch(/\boverflow-x-auto\b/);
+    expect(region.className).toMatch(/\boverflow-auto\b/);
     expect(region.className).toMatch(/\bmin-w-0\b/);
-    expect(region.tabIndex).toBe(0);
   });
 
-  it("in an editor's pane, leaves the scrolling to the pane", async () => {
+  it("in an editor's pane, takes the pane's height for its region", async () => {
     mounted = await mountI18n(
       <PreviewTable fields={FIELDS} rows={[{ name: "A" }]} inPane />,
     );
-    expect(allByRole("region")).toHaveLength(0);
     expect(
-      document
-        .querySelector('[data-slot="data-table"]')!
-        .getAttribute("data-overflow"),
-    ).toBe("scroll");
+      document.querySelector('[data-slot="preview-table"]')!.className,
+    ).toMatch(/\bh-full\b/);
+    expect(byRole("region", "Preview rows")).toBeTruthy();
+  });
+
+  it("sets an empty value apart by its words and italics, not colour alone", async () => {
+    mounted = await mountI18n(
+      <PreviewTable fields={FIELDS} rows={[{ name: "A", amount: null }]} />,
+    );
+    const cells = allByRole("cell", undefined, bodyRows()[0]!);
+    const empty = cells[1]!.querySelector("[data-null]")!;
+    expect(empty.textContent).toBe("Empty (null)");
+    expect(empty.className).toMatch(/\bitalic\b/);
+    expect(cells[0]!.querySelector("[data-null]")).toBeNull();
+  });
+
+  it("scrolls to a column only when asked, never when rows change", async () => {
+    const scrolled: string[] = [];
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled.push(this.textContent ?? "");
+    };
+    try {
+      type Props = {
+        rows: Array<Record<string, unknown>>;
+        focusRequest: number;
+      };
+      let setter: (next: Props) => void = () => {};
+      function Harness() {
+        const [props, setProps] = useState<Props>({
+          rows: [{ name: "A" }],
+          focusRequest: 0,
+        });
+        setter = setProps;
+        return (
+          <PreviewTable
+            fields={FIELDS}
+            rows={props.rows}
+            focusColumn="paid"
+            focusRequest={props.focusRequest}
+          />
+        );
+      }
+      mounted = await mountI18n(<Harness />);
+      expect(scrolled).toEqual([]);
+      await act(async () => setter({ rows: [{ name: "B" }], focusRequest: 0 }));
+      expect(scrolled).toEqual([]);
+      await act(async () => setter({ rows: [{ name: "B" }], focusRequest: 1 }));
+      expect(scrolled).toHaveLength(1);
+      expect(scrolled[0]).toContain("Paid");
+      // New rows with the same request: no scroll.
+      await act(async () => setter({ rows: [{ name: "C" }], focusRequest: 1 }));
+      expect(scrolled).toHaveLength(1);
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
   });
 
   it("names each column with its type and unit, and formats values", async () => {

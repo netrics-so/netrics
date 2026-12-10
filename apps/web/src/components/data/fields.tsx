@@ -21,8 +21,12 @@ import {
   type WindowedMeasure,
 } from "@/lib/model-measures";
 
-/** The Select value of "no column" where a column may stay empty. */
-const NO_COLUMN = "none";
+/**
+ * The Select value of "no column" where a column may stay empty: no
+ * field id holds a NUL, so it never stands for a column (one whose id is
+ * "none", say).
+ */
+const NO_COLUMN = "\u0000none";
 /** The Select value of a custom offset. */
 const CUSTOM = "custom";
 
@@ -39,6 +43,7 @@ export function ColumnSelect({
   empty = false,
   disabled = false,
   describedBy,
+  description,
   unfit,
 }: {
   label: string;
@@ -48,12 +53,14 @@ export function ColumnSelect({
   empty?: boolean;
   disabled?: boolean;
   describedBy?: string;
+  /** One line under it, tied to it. */
+  description?: string;
   /** The stored column, kept as a choice although it no longer fits. */
   unfit?: { id: string; label: string };
 }) {
   const t = useT("data");
   return (
-    <Field label={label}>
+    <Field label={label} description={description}>
       <Select
         value={value || null}
         placeholder={t("choose")}
@@ -192,41 +199,27 @@ export function AggregateFields({
           }
         />
       </Field>
-      {unfit ? (
-        <Field
-          label={t("field")}
-          description={t("unfitColumnHint", {
-            name: unfit.name,
-            aggregate: opLabel(value.op),
-          })}
-        >
-          <Select
-            value={value.fieldId ?? null}
-            placeholder={t("choose")}
-            required={value.op !== "count"}
-            options={[
-              ...fields
-                .filter((f) => aggregateAcceptsField(value.op, f.type))
-                .map((f) => ({ value: f.id, label: f.name })),
-              {
-                value: unfit.id,
+      <ColumnSelect
+        label={t("field")}
+        fields={fields.filter((f) => aggregateAcceptsField(value.op, f.type))}
+        value={value.fieldId ?? ""}
+        empty={value.op === "count"}
+        {...(unfit
+          ? {
+              unfit: {
+                id: unfit.id,
                 label: t("unfitColumn", { name: unfit.name }),
               },
-            ]}
-            onValueChange={(fieldId) => onChange({ ...value, fieldId })}
-          />
-        </Field>
-      ) : (
-        <ColumnSelect
-          label={t("field")}
-          fields={fields.filter((f) => aggregateAcceptsField(value.op, f.type))}
-          value={value.fieldId ?? ""}
-          empty={value.op === "count"}
-          onChange={(fieldId) =>
-            onChange({ ...value, fieldId: fieldId || undefined })
-          }
-        />
-      )}
+              description: t("unfitColumnHint", {
+                name: unfit.name,
+                aggregate: opLabel(value.op),
+              }),
+            }
+          : {})}
+        onChange={(fieldId) =>
+          onChange({ ...value, fieldId: fieldId || undefined })
+        }
+      />
       {value.op === "last" ? (
         <ColumnSelect
           label={t("orderBy")}

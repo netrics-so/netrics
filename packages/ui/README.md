@@ -338,6 +338,20 @@ the page, which turns serialisable rows and catalog text into columns.
 - Locate rows in journeys by role: `getByRole("table", { name })`, then
   `getByRole("row")`, the row's link and its menu button by name.
 
+- `overflow="scroll"` is the grid of an editor's preview: every column
+  keeps its least width (10 rem for a `truncate` one), the table keeps
+  its form at every width (no phone rows, no columns hidden by
+  priority, no `phoneDetail`), and all values are in ink, so a quieter
+  one (a null, said in words) stands apart. The table scrolls in a
+  region of its own named by `label` (`data-slot="data-table-scroll"`),
+  both ways and at most as tall as its container when that has a
+  height (a SplitPane pane, a box with a height), with the header held
+  at its top; in a container of no set height it is as tall as its
+  rows and scrolls sideways. The region is a tab stop only while
+  something overflows, so the arrow keys scroll it; a table that fits
+  adds none. A column's `description` is a quieter second line under
+  its header (a type, a unit).
+
 `Pagination` is a `<nav>` named by `label`: the range text at the start
 (built by the caller), previous and next, and from 720 px at most seven
 page entries (`1 … 9 10 11 … 20`). Pages are links from the caller's
@@ -366,6 +380,15 @@ Every dirty editor, a Flyout with unsaved changes included, registers a
 leave guard (`useLeaveGuard`, `apps/web/src/lib/leave-guard.ts`), so a
 navigation from the palette, the menu or a link asks before it drops the
 changes. The app's `GuardedFlyout` registers one for its `dirty` flyout.
+
+## Pages that fill the height
+
+`Page fill` makes a page as tall as its scroll container, its last child
+taking the height left: an editor whose panes scroll themselves (the Data
+editors' frame). The last child sets its own least height (`min-h-60`,
+say), so on a screen too short for it the page scrolls and PageHeader's
+bar pins as on any page; the panes stay inside the Page, where the bar's
+anchor can stick.
 
 ## Page states
 

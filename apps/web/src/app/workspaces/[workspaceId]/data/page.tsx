@@ -33,10 +33,10 @@ export default async function DataPage({
   const { workspaces } = await listWorkspaces(forwarded);
   const membership = workspaces.find((w) => w.id === workspaceId);
   if (!membership || !can(membership.role, "data:edit")) notFound();
-  // Lists follow the active project (#573); the server reads an archived
-  // one back as null ("All projects").
   // The editors' pane split, remembered per browser (EditorFrame).
   const split = parseSplit((await cookies()).get(SPLIT_COOKIE)?.value);
+  // Lists follow the active project (#573); the server reads an archived
+  // one back as null ("All projects").
   const [{ projects }, lists] = await Promise.all([
     listProjects(forwarded, workspaceId),
     loadDataLists(

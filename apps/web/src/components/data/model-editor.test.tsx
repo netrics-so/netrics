@@ -935,8 +935,9 @@ describe("model editor new measures and aggregate columns (#631)", () => {
     ]);
     expect(chosen(measureCard("Revenue"), "Column")).toBe("App (does not fit)");
     expect(en).toContain("App does not fit Sum.");
-    // The hint describes the column, which stays required.
+    // The hint describes the column, which stays required (a sum needs one).
     expect(accessibleDescription(column)).toMatch(/^App does not fit Sum\./);
+    expect(column.getAttribute("aria-required")).toBe("true");
     const de = card(render([textSum], "de"), "Revenue");
     expect(de).toContain("App (passt nicht)");
     expect(de).toContain("App passt nicht zu Summe.");

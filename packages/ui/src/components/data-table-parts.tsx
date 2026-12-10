@@ -90,8 +90,9 @@ export function cellClasses(
       // wide as their text.
       cut ? "max-w-0 min-w-40" : "whitespace-nowrap",
       column.align === "end" ? "text-end tabular-nums" : "text-start",
-      column.role !== "primary" && "text-ink-muted",
-      column.role === "status" && "text-ink",
+      // A grid of values: every column in ink, so a quieter value (a
+      // null) can stand apart.
+      "text-ink",
     );
   return cn(
     CELL,
