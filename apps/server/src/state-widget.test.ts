@@ -11,7 +11,11 @@ import {
   stateSourcesStale,
   stateWidgetStatus,
 } from "./dashboards/state.js";
-import { createItemsFixture, type ItemsFixture } from "./test-items.js";
+import {
+  createItemsFixture,
+  FIXTURE_RETENTION_DAYS,
+  type ItemsFixture,
+} from "./test-items.js";
 
 // The state widget (#875, ADR 0019 section 15): saved like a latest-items
 // widget, bound to a published model with a name and a state dimension
@@ -112,6 +116,7 @@ beforeAll(async () => {
       version: 1,
       mode: "snapshot",
       grain: "one service",
+      retentionDays: FIXTURE_RETENTION_DAYS,
       keyFields: ["id"],
       fields: [
         field("id", "string"),
@@ -444,6 +449,7 @@ describe("the state widget (#875)", () => {
         version: 1,
         mode: "snapshot",
         grain: "one host",
+        retentionDays: FIXTURE_RETENTION_DAYS,
         keyFields: ["id"],
         fields: [
           field("id", "string"),
@@ -593,6 +599,7 @@ describe("the state widget (#875)", () => {
         version: 1,
         mode: "snapshot",
         grain: "one row",
+        retentionDays: FIXTURE_RETENTION_DAYS,
         keyFields: ["id"],
         fields: Object.entries({ id: "string", ...fields }).map(
           ([id, type]) => ({
