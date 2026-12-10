@@ -1,5 +1,12 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+
+import { Actions } from "@netrics/ui/components/actions";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { Spinner } from "@netrics/ui/components/spinner";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useId, useRef, useState } from "react";
+
 import {
   readDefinitionHistory,
   type DefinitionHistory as History,
@@ -19,6 +26,13 @@ export function PublicationTime({ at }: { at: string }) {
   );
 }
 
+/**
+ * A preparation's or model's published versions, inside its editor: each
+ * can be restored as the draft, and a draft restored from an old version
+ * can take the latest published inputs. Opened by its toggle, or by the
+ * list's History item (`&history=1` in the editor's URL), which also
+ * brings it into view with the focus on its toggle.
+ */
 export function DefinitionHistory({
   workspaceId,
   kind,
@@ -41,11 +55,14 @@ export function DefinitionHistory({
   onAdoptLatest: () => Promise<void>;
 }) {
   const t = useT("data");
-  const [open, setOpen] = useState(false);
+  const asked = useSearchParams()?.get("history") === "1";
+  const [open, setOpen] = useState(asked);
   const [page, setPage] = useState<History | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sequence = useRef(0);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
   async function load(beforeVersion?: number) {
     const request = ++sequence.current;
     setLoading(true);
@@ -72,102 +89,138 @@ export function DefinitionHistory({
     };
     // Reload the first page when the active publication changes.
   }, [open, publishedVersion, id]);
+  // Asked for from the list: in view, with the focus on its toggle.
+  useEffect(() => {
+    if (!asked) return;
+    toggle.current?.scrollIntoView({ block: "center" });
+    toggle.current?.focus({ preventScroll: true });
+  }, [asked]);
+  const locked = disabled || unsaved;
   return (
-    <section className="data-history">
+    <section className="flex flex-col gap-3" aria-label={t("versionHistory")}>
       {restoredFromVersion ? (
-        <div className="stack">
-          <p className="help">
+        <div className="flex flex-col items-start gap-2">
+          <p className="m-0 text-[13px] text-ink-muted">
             {t("restoredInputs", { version: restoredFromVersion })}
           </p>
-          <div>
-            <button
-              type="button"
-              disabled={disabled || unsaved}
-              onClick={() => void onAdoptLatest()}
-            >
-              {t("adoptLatestInputs")}
-            </button>
-          </div>
+          <Button
+            variant="secondary"
+            size="small"
+            disabled={locked}
+            disabledReason={unsaved ? t("historyUnsaved") : undefined}
+            onClick={() => void onAdoptLatest()}
+          >
+            {t("adoptLatestInputs")}
+          </Button>
         </div>
       ) : null}
-      <button
-        type="button"
-        className="link-button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        {t("versionHistory")}
-      </button>
+      <div>
+        <Button
+          ref={toggle}
+          variant="ghost"
+          size="small"
+          icon={open ? "chevron-down" : "chevron-right"}
+          aria-expanded={open}
+          aria-controls={open ? panelId : undefined}
+          onClick={() => setOpen(!open)}
+        >
+          {t("versionHistory")}
+        </Button>
+      </div>
       {open ? (
-        <div className="stack">
-          <p className="help">{t("historyHint")}</p>
-          {unsaved ? <p className="help">{t("historyUnsaved")}</p> : null}
-          {loading ? (
-            <p role="status" className="page-meta">
-              {t("historyLoading")}
+        <div id={panelId} className="flex flex-col gap-3">
+          <p className="m-0 text-[13px] text-ink-muted">{t("historyHint")}</p>
+          {unsaved ? (
+            <p className="m-0 text-[13px] text-ink-muted">
+              {t("historyUnsaved")}
             </p>
           ) : null}
-          {error ? (
-            <div role="alert">
-              <p className="error">{error}</p>
-              <button type="button" onClick={() => void load()}>
-                {t("retry")}
-              </button>
+          {loading ? (
+            <div className="flex items-center gap-2 text-[13px] text-ink-muted">
+              <Spinner label={t("historyLoading")} />
+              <span role="status">{t("historyLoading")}</span>
             </div>
+          ) : null}
+          {error ? (
+            <Banner
+              tone="error"
+              role="alert"
+              title={error}
+              action={
+                <Button
+                  variant="secondary"
+                  size="small"
+                  onClick={() => void load()}
+                >
+                  {t("retry")}
+                </Button>
+              }
+            />
           ) : null}
           {page && !loading ? (
             <>
               {!page.versions.length ? (
-                <p className="page-meta">{t("historyEmpty")}</p>
+                <p className="m-0 text-[13px] text-ink-muted">
+                  {t("historyEmpty")}
+                </p>
               ) : (
-                <ul className="data-history-list">
+                <ul className="m-0 flex list-none flex-col divide-y divide-line-soft rounded-card p-0 ring-1 ring-line ring-inset">
                   {page.versions.map((publication) => (
-                    <li key={publication.version}>
-                      <div>
-                        <strong>
+                    <li
+                      key={publication.version}
+                      className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="m-0 font-semibold text-ink">
                           {t("historyVersion", {
                             version: publication.version,
                           })}
-                        </strong>
-                        {publication.active ? (
-                          <span className="page-meta">
-                            {" "}
-                            · {t("historyActive")}
-                          </span>
-                        ) : null}
-                        <p className="page-meta">
+                          {publication.active ? (
+                            <span className="font-normal text-ink-muted">
+                              {" · "}
+                              {t("historyActive")}
+                            </span>
+                          ) : null}
+                        </p>
+                        <p className="m-0 text-[13px] text-ink-muted">
                           <PublicationTime at={publication.createdAt} />
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        disabled={disabled || unsaved}
+                      <Button
+                        variant="secondary"
+                        size="small"
+                        disabled={locked}
+                        disabledReason={
+                          unsaved ? t("historyUnsaved") : undefined
+                        }
                         onClick={() => void onRestore(publication.version)}
                       >
                         {t("restoreDraft")}
-                      </button>
+                      </Button>
                     </li>
                   ))}
                 </ul>
               )}
-              <div className="data-form-actions">
-                <button
-                  type="button"
+              <Actions>
+                <Button
+                  variant="secondary"
+                  size="small"
                   disabled={
                     disabled || page.versions[0]?.version === publishedVersion
                   }
                   onClick={() => void load()}
                 >
                   {t("historyNewest")}
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="small"
                   disabled={disabled || !page.nextBeforeVersion}
                   onClick={() => void load(page.nextBeforeVersion!)}
                 >
                   {t("historyOlder")}
-                </button>
-              </div>
+                </Button>
+              </Actions>
             </>
           ) : null}
         </div>

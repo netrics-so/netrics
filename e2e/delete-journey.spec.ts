@@ -5,6 +5,12 @@ import { createMeasureDashboard, createModel } from "./support/api.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+import {
+  dataTable,
+  openList,
+  rowAction,
+  rowLink,
+} from "./support/data-page.ts";
 
 /**
  * Deleting models (#671): an unused one goes after the app's own
@@ -63,19 +69,16 @@ test("deletes an unused model and names what still uses another", async ({
   });
 
   await page.goto(`/workspaces/${workspaceId}/data`);
-  await page
-    .getByRole("navigation", { name: t.title })
-    .getByRole("button", { name: new RegExp("^" + t.models) })
-    .click();
-  const rows = page.getByRole("table").getByRole("row");
+  await openList(page, t, "models");
+  const rows = dataTable(page, t, "models").getByRole("row");
   await expect(rows).toHaveCount(3);
 
-  // 1. Cancel keeps the model.
-  const deleteScratch = page.getByRole("button", {
-    name: fill(t.delete.actionNamed, { name: "Scratch model" }),
-  });
-  await deleteScratch.click();
-  const scratchDialog = page.getByRole("dialog", {
+  // 1. Cancel keeps the model. Delete is in each row's menu; the
+  // confirmation is an alert dialog (it destroys).
+  const deleteScratch = () =>
+    rowAction(page, t, "models", "Scratch model", t.list.menu.delete);
+  await deleteScratch();
+  const scratchDialog = page.getByRole("alertdialog", {
     name: fill(t.delete.modelTitle, { name: "Scratch model" }),
   });
   await scratchDialog
@@ -85,7 +88,7 @@ test("deletes an unused model and names what still uses another", async ({
   await expect(rows).toHaveCount(3);
 
   // 2. Confirmed, an unused model goes.
-  await deleteScratch.click();
+  await deleteScratch();
   await scratchDialog
     .getByRole("button", { name: t.delete.confirm, ...exact })
     .click();
@@ -93,18 +96,14 @@ test("deletes an unused model and names what still uses another", async ({
     page
       .getByRole("status")
       .filter({ hasText: fill(t.delete.deleted, { name: "Scratch model" }) }),
-  ).toBeVisible();
+  ).toHaveCount(1);
   await expect(rows).toHaveCount(2);
-  await expect(deleteScratch).toHaveCount(0);
+  await expect(rowLink(page, t, "models", "Scratch model")).toHaveCount(0);
 
   // 3. A model a dashboard shows is refused, naming the dashboard.
+  await rowAction(page, t, "models", "Revenue model", t.list.menu.delete);
   await page
-    .getByRole("button", {
-      name: fill(t.delete.actionNamed, { name: "Revenue model" }),
-    })
-    .click();
-  await page
-    .getByRole("dialog", {
+    .getByRole("alertdialog", {
       name: fill(t.delete.modelTitle, { name: "Revenue model" }),
     })
     .getByRole("button", { name: t.delete.confirm, ...exact })

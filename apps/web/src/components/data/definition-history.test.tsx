@@ -1,4 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(query.value),
+}));
+const query = vi.hoisted(() => ({ value: "" }));
+
 import { renderI18n } from "@/lib/i18n/test-render";
 import { DefinitionHistory } from "./definition-history";
 
@@ -53,8 +59,34 @@ describe("published definition history controls", () => {
         onAdoptLatest={async () => {}}
       />,
     );
-    expect(html).toContain(
-      '<button type="button" disabled="">Use latest published inputs</button>',
+    // Disabled, and says why (focusable with its reason).
+    const button = html.slice(
+      html.lastIndexOf("<button", html.indexOf("Use latest published inputs")),
     );
+    expect(button.slice(0, button.indexOf(">"))).toContain(
+      'aria-disabled="true"',
+    );
+    expect(html).toContain(
+      "Save your changes before restoring a version or changing input versions.",
+    );
+  });
+
+  it("opens by itself when the list's History item asked for it", () => {
+    query.value = "section=models&model=m&history=1";
+    const html = renderI18n(
+      <DefinitionHistory
+        workspaceId="workspace"
+        kind="models"
+        id="model"
+        publishedVersion={2}
+        disabled={false}
+        unsaved={false}
+        onRestore={async () => {}}
+        onAdoptLatest={async () => {}}
+      />,
+    );
+    query.value = "";
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain("Restore published steps or model definitions");
   });
 });

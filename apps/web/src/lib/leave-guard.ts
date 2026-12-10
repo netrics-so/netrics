@@ -41,6 +41,139 @@ export function leavesPage(
   return url.pathname !== here.pathname || url.search !== here.search;
 }
 
+/*
+ * Browser Back (opt-in, `{ history: true }`). Back cannot be cancelled,
+ * so while there are unsaved changes the page stands on an extra history
+ * entry of its own URL (the sentinel) above the entry it was on (the
+ * base, marked). Back then only steps from the sentinel down to the base:
+ * the same URL, nothing changes. In that same popstate the guard puts the
+ * sentinel back and asks. A further Back while it asks again only steps
+ * off the sentinel (which is put back again), so the page never leaves
+ * its own URL while the question is open, whatever lies below the base
+ * (another route of the app, another site). The router sees every one of
+ * these pops (its popstate listener was added first and runs first), but
+ * each lands on this page's own URL, so nothing unmounts. Stay keeps the
+ * sentinel; Leave goes back past the base. Once the changes are saved or
+ * discarded the sentinel is taken back (releaseHistoryGuard), so no dead
+ * entry stays.
+ *
+ * A router refresh rewrites the current entry's state (Next.js keeps no
+ * custom state then), so the sentinel is also known by the module's
+ * record, its URL and, where the browser has the Navigation API, its
+ * index; its mark is put back after a render. Marks carry a token unique
+ * to this document, so an earlier document's marks never match.
+ */
+const SENTINEL = "netricsLeaveGuard";
+const BASE = "netricsLeaveGuardBase";
+/** This document's marks: unique per load, counted per arming. */
+const DOCUMENT = Math.random().toString(36).slice(2);
+let armed = 0;
+/** The sentinel the page stands on: its URL and mark. */
+let sentinel: { href: string; token: string } | null = null;
+/** The base below it: its mark and place. */
+let baseToken = "";
+let baseIndex: number | null = null;
+/** Back presses this module makes itself, with what waits for them. */
+let ownPops: (() => void)[] = [];
+let releasing: Promise<void> | null = null;
+
+const stateOf = () =>
+  (window.history.state as Record<string, unknown> | null) ?? null;
+
+/** The Navigation API's place in the history, where the browser has it. */
+function currentIndex(): number | null {
+  const navigation = (
+    window as unknown as {
+      navigation?: { currentEntry?: { index: number } | null };
+    }
+  ).navigation;
+  const index = navigation?.currentEntry?.index;
+  return typeof index === "number" && index >= 0 ? index : null;
+}
+
+/**
+ * The page stands on the base: by the history's index where the browser
+ * tells it, else by the base's mark, else by the sentinel's URL without
+ * the sentinel's mark (the router may have rewritten the base's state).
+ */
+function onBase(): boolean {
+  if (!baseToken) return false;
+  const index = currentIndex();
+  if (index !== null && baseIndex !== null) return index === baseIndex;
+  const state = stateOf();
+  if (state?.[BASE] === baseToken) return true;
+  return (
+    !!sentinel &&
+    window.location.href === sentinel.href &&
+    state?.[SENTINEL] !== sentinel.token
+  );
+}
+
+/** The page stands on the sentinel. */
+function onSentinel(): boolean {
+  if (!sentinel) return false;
+  const index = currentIndex();
+  if (index !== null && baseIndex !== null) return index === baseIndex + 1;
+  if (stateOf()?.[SENTINEL] === sentinel.token) return true;
+  return (
+    window.location.href === sentinel.href && stateOf()?.[BASE] !== baseToken
+  );
+}
+
+/** Marks the current entry as the base and puts the sentinel above it. */
+function armSentinel() {
+  if (sentinel) return;
+  const href = window.location.href;
+  armed += 1;
+  baseToken = `${DOCUMENT}:${armed}`;
+  baseIndex = currentIndex();
+  // The base keeps its state (Next.js's router state included), marked.
+  window.history.replaceState(
+    { ...(stateOf() ?? {}), [BASE]: baseToken },
+    "",
+    href,
+  );
+  pushSentinel(href);
+}
+
+/** The sentinel above the base (the base already marked). */
+function pushSentinel(href: string) {
+  // Only the marker: Next.js adds its own router state to the entry.
+  window.history.pushState({ [SENTINEL]: baseToken }, "", href);
+  sentinel = { href, token: baseToken };
+}
+
+/**
+ * Takes the history guard's extra entry back, if the page stands on it;
+ * resolves once it is gone. Call before changing the URL in place (a new
+ * item's first save) or navigating after a confirmed leave.
+ */
+export function releaseHistoryGuard(): Promise<void> {
+  if (releasing) return releasing;
+  if (typeof window === "undefined" || !onSentinel()) {
+    sentinel = null;
+    return Promise.resolve();
+  }
+  sentinel = null;
+  releasing = new Promise<void>((resolve) => {
+    ownPops.push(() => {
+      releasing = null;
+      resolve();
+    });
+    window.history.back();
+  });
+  return releasing;
+}
+
+/** Forgets the guard's history state (its page is gone). */
+function resetHistoryGuard() {
+  sentinel = null;
+  const waiting = ownPops;
+  ownPops = [];
+  releasing = null;
+  for (const done of waiting) done();
+}
+
 /**
  * Asks before unsaved changes are lost (ADR 0015: explicit Save, no
  * autosave). The contract: every dirty editor registers one while it has
@@ -51,15 +184,34 @@ export function leavesPage(
  * only be asked by the browser (beforeunload). Leaving from code (the
  * command palette, signing out) asks the same through lib/leave-check
  * (`confirmLeave()`), registered here. Render the returned dialog.
+ * With `{ history: true }` browser Back asks too (see the sentinel above):
+ * for a page whose editor is URL state on the route it shares with a list.
  */
 export function useLeaveGuard(
   dirty: boolean,
   overrideMessage?: string,
+  options: {
+    history?: boolean;
+    /**
+     * With `history`: Leave chosen at a browser Back when nothing lies
+     * below the page (it is the tab's first entry). The guard steps off
+     * its sentinel, then calls this to close the page's view in place
+     * (an editor onto its list). Without it the guard keeps guarding.
+     */
+    onLeaveInPlace?: () => void;
+  } = {},
 ): ReactNode {
+  const history = options.history === true;
+  const leaveInPlace = useRef(options.onLeaveInPlace);
+  leaveInPlace.current = options.onLeaveInPlace;
   const t = useT("studio.editor");
   const common = useT("common");
   const { ask, dialog } = useConfirmation();
   const dirtyRef = useRef(dirty);
+  /** A leave was confirmed: the sentinel is not put back meanwhile. */
+  const leaving = useRef(false);
+  /** Browser Back is being asked about (one question at a time). */
+  const asking = useRef(false);
   dirtyRef.current = dirty;
   const askRef = useRef<() => Promise<boolean>>(null);
   askRef.current = () => {
@@ -76,10 +228,75 @@ export function useLeaveGuard(
     // The link whose click was confirmed and is being repeated.
     let confirmed: HTMLAnchorElement | null = null;
     function onBeforeUnload(event: BeforeUnloadEvent) {
-      if (dirtyRef.current) {
+      // A leave already confirmed in the app is not asked again.
+      if (dirtyRef.current && !(history && leaving.current)) {
         event.preventDefault();
         event.returnValue = "";
       }
+    }
+    /** Unmounted, a cancelled question changes no history. */
+    let alive = true;
+    function onPopState() {
+      const own = ownPops.shift();
+      if (own) {
+        own();
+        return;
+      }
+      if (!sentinel) return;
+      if (!onBase()) {
+        // Left otherwise (a jump through the history list): it is history.
+        if (!onSentinel()) sentinel = null;
+        return;
+      }
+      // Back from the sentinel onto the base: the same URL. The sentinel
+      // goes back at once, so a further Back while the question is open
+      // only steps off it again.
+      const href = sentinel.href;
+      sentinel = null;
+      if (!dirtyRef.current) return;
+      pushSentinel(href);
+      if (asking.current) return;
+      asking.current = true;
+      void askRef.current?.().then((leave) => {
+        asking.current = false;
+        if (!alive || !leave) return;
+        leaving.current = true;
+        // Past the base: from the sentinel, two entries back.
+        const index = currentIndex();
+        if (index !== null && baseIndex !== null) {
+          if (baseIndex === 0) {
+            stayInPlace(href);
+            return;
+          }
+          sentinel = null;
+          window.history.go(baseIndex - 1 - index);
+          return;
+        }
+        // Without the Navigation API: a traversal that goes nowhere
+        // within a moment means there was no entry below.
+        const step = onSentinel() ? -2 : -1;
+        sentinel = null;
+        let moved = false;
+        const onMove = () => (moved = true);
+        window.addEventListener("popstate", onMove, { once: true });
+        window.history.go(step);
+        setTimeout(() => {
+          window.removeEventListener("popstate", onMove);
+          if (!moved && alive) stayInPlace(href);
+        }, 500);
+      });
+    }
+    /** Leave with nothing below: close in place, or keep guarding. */
+    function stayInPlace(href: string) {
+      sentinel = { href, token: baseToken };
+      const close = leaveInPlace.current;
+      if (!close) {
+        leaving.current = false;
+        return;
+      }
+      void releaseHistoryGuard().then(() => {
+        if (alive) close();
+      });
     }
     function onClick(event: MouseEvent) {
       if (!dirtyRef.current || event.defaultPrevented) return;
@@ -89,8 +306,11 @@ export function useLeaveGuard(
       if (!leavesPage(anchor, event, window.location)) return;
       event.preventDefault();
       event.stopPropagation();
-      void askRef.current?.().then((leave) => {
+      void askRef.current?.().then(async (leave) => {
         if (!leave) return;
+        leaving.current = true;
+        // Off the sentinel first, so the history keeps no dead entry.
+        if (history) await releaseHistoryGuard();
         // After the dialog is gone: the same click again, so the link
         // navigates the way it would have (Next's Link on the client).
         setTimeout(() => {
@@ -108,17 +328,59 @@ export function useLeaveGuard(
       });
     }
     window.addEventListener("beforeunload", onBeforeUnload);
+    // One page at a time guards Back (it owns the sentinel's pops).
+    if (history) window.addEventListener("popstate", onPopState);
     // Capture: runs before Next's Link handler navigates client-side.
     document.addEventListener("click", onClick, true);
     // Leaving from code: the same question, unless nothing would be lost.
-    const unregister = registerLeaveCheck(async () =>
-      dirtyRef.current ? ((await askRef.current?.()) ?? true) : true,
-    );
+    const unregister = registerLeaveCheck(async () => {
+      if (!dirtyRef.current) return true;
+      const leave = (await askRef.current?.()) ?? true;
+      if (leave && history) {
+        leaving.current = true;
+        await releaseHistoryGuard();
+      }
+      return leave;
+    });
     return () => {
+      alive = false;
+      asking.current = false;
       window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("popstate", onPopState);
       document.removeEventListener("click", onClick, true);
       unregister();
     };
-  }, []);
+  }, [history]);
+  // While dirty the page stands on its sentinel; clean again, it is taken
+  // back. After a confirmed leave nothing is armed again until the page is
+  // clean once more (for every caller: a page that stays after a leave
+  // asks again at its next unsaved change).
+  useEffect(() => {
+    if (dirty) {
+      if (history && !leaving.current) armSentinel();
+    } else {
+      leaving.current = false;
+      if (history) void releaseHistoryGuard();
+    }
+  }, [dirty, history]);
+  // A router refresh may have rewritten the sentinel's state: mark it again.
+  useEffect(() => {
+    if (!history || !sentinel || stateOf()?.[SENTINEL] === sentinel.token)
+      return;
+    if (window.location.href === sentinel.href && !onBase())
+      window.history.replaceState(
+        { ...(stateOf() ?? {}), [SENTINEL]: sentinel.token },
+        "",
+        sentinel.href,
+      );
+  });
+  useEffect(
+    () => () => {
+      // Gone (another page): its sentinel, if any, is history now, and
+      // nothing may wait on it.
+      if (history) resetHistoryGuard();
+    },
+    [history],
+  );
   return dialog;
 }

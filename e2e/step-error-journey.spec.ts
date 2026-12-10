@@ -3,6 +3,7 @@ import { salesEu } from "./fixtures/journey.ts";
 import { choose } from "./support/select.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+import { prepareTable } from "./support/data-page.ts";
 
 /**
  * A step that fails when the preview runs (#643, #629), in English and in
@@ -22,11 +23,7 @@ test("a failing step is named, marked and fixable", async ({
   const { workspaceId } = await startWorkspace(page, locale);
   await seedReferenceTable(page, workspaceId, salesEu);
   await page.goto(`/workspaces/${workspaceId}/data`);
-  await page
-    .getByRole("complementary")
-    .getByRole("button", { name: salesEu.name })
-    .click();
-  await page.getByRole("button", { name: t.prepare }).click();
+  await prepareTable(page, t, salesEu.name);
   const preview = page.getByRole("table");
   const rows = salesEu.rows.length + 1;
   await expect(preview.getByRole("row")).toHaveCount(rows);

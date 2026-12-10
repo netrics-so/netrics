@@ -1,4 +1,5 @@
 import { sourcesNeedingAttention, type AttentionInput } from "@/lib/app-nav";
+import { searchKey } from "@/components/data-area/search-key";
 
 /*
  * The Connected list's filters (spec "List page", plan Task 12): one
@@ -32,20 +33,6 @@ export function sourceFilterOf(
 }
 
 type Searchable = AttentionInput & { name: string; connectorName: string };
-
-/**
- * Text as the search compares it: compatibility-normalised (NFKC: a
- * decomposed "é" pasted from a file name, full-width letters) and case
- * folded, "ß" as "ss", so "STRASSE" finds "Straße".
- */
-export function searchKey(text: string): string {
-  return text
-    .normalize("NFKC")
-    .toLocaleLowerCase()
-    .replace(/ß/g, "ss")
-    .replace(/ς/g, "σ")
-    .trim();
-}
 
 /** The rows under a tile whose name or connector holds the search (searchKey). */
 export function filterSources<T extends Searchable>(

@@ -11,6 +11,7 @@ import { salesEu } from "./fixtures/journey.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+import { prepareTable } from "./support/data-page.ts";
 import { shortcutReady } from "./support/shortcuts.ts";
 import { becomeViewer } from "./support/viewer.ts";
 import { gotoReady } from "./support/ready.ts";
@@ -233,11 +234,7 @@ test("Cmd/Ctrl+B does nothing behind a native modal dialog", async ({
   const { workspaceId } = await startWorkspace(page, locale);
   await seedReferenceTable(page, workspaceId, salesEu);
   await gotoReady(page, `/workspaces/${workspaceId}/data`);
-  await page
-    .getByTestId("content")
-    .getByRole("button", { name: salesEu.name })
-    .click();
-  await page.getByRole("button", { name: t.prepare }).click();
+  await prepareTable(page, t, salesEu.name);
   await page
     .getByRole("textbox", { name: t.preparationName })
     .fill("Shell sales");

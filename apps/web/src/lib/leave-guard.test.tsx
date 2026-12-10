@@ -6,7 +6,7 @@ import { mountI18n } from "@/lib/i18n/test-render";
 import { confirmLeave } from "@/lib/leave-check";
 import { studioEn } from "@/messages/studio/en";
 
-import { useLeaveGuard } from "./leave-guard";
+import { releaseHistoryGuard, useLeaveGuard } from "./leave-guard";
 
 let setDirty: (dirty: boolean) => void = () => {};
 function Page() {
@@ -70,5 +70,259 @@ describe("useLeaveGuard and leaving from code", () => {
     await unmount!();
     unmount = null;
     expect(await confirmLeave()).toBe(true);
+  });
+});
+
+describe("useLeaveGuard with { history: true }: browser Back", () => {
+  let setGuarded: (dirty: boolean) => void = () => {};
+  function Guarded() {
+    const [dirty, set] = useState(false);
+    setGuarded = set;
+    return <>{useLeaveGuard(dirty, undefined, { history: true })}</>;
+  }
+  // A Back may land on the page's own URL (no navigation): wait for the
+  // location to settle instead of for a navigation.
+  const back = async () => {
+    window.history.back();
+    for (let i = 0; i < 6; i++) await settle();
+  };
+  const marked = () =>
+    (window.history.state as Record<string, unknown> | null)?.[
+      "netricsLeaveGuard"
+    ] !== undefined;
+
+  async function start() {
+    // The history traversals an earlier test started have landed.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    window.history.replaceState(null, "", "/list");
+    window.history.pushState(null, "", "/editor?model=m");
+    ({ unmount } = await mountI18n(<Guarded />));
+  }
+  afterEach(async () => {
+    await releaseHistoryGuard();
+  });
+
+  it("adds no entry and asks nothing while clean: Back leaves", async () => {
+    await start();
+    const length = window.history.length;
+    await back();
+    expect(question()).toBeNull();
+    expect(window.location.pathname).toBe("/list");
+    expect(window.history.length).toBe(length);
+  });
+
+  it("while dirty, Back asks: Stay keeps the page, its URL and the guard", async () => {
+    await start();
+    await act(async () => setGuarded(true));
+    await settle();
+    expect(marked()).toBe(true);
+    expect(window.location.pathname + window.location.search).toBe(
+      "/editor?model=m",
+    );
+    await back();
+    expect(question()).toContain(studioEn.studio.editor.leaveConfirm);
+    await answer("Stay");
+    await settle();
+    expect(window.location.pathname + window.location.search).toBe(
+      "/editor?model=m",
+    );
+    // Guarded again: the next Back asks again.
+    expect(marked()).toBe(true);
+    await back();
+    expect(question()).toContain(studioEn.studio.editor.leaveConfirm);
+  });
+
+  it("while dirty, Back then Leave goes back past the page", async () => {
+    await start();
+    await act(async () => setGuarded(true));
+    await settle();
+    await back();
+    await answer("Leave");
+    for (let i = 0; i < 6; i++) await settle();
+    expect(window.location.pathname).toBe("/list");
+  });
+
+  it("takes its entry back once the changes are saved", async () => {
+    await start();
+    const length = window.history.length;
+    await act(async () => setGuarded(true));
+    await settle();
+    expect(window.history.length).toBe(length + 1);
+    await act(async () => setGuarded(false));
+    for (let i = 0; i < 6; i++) await settle();
+    expect(marked()).toBe(false);
+    expect(window.location.pathname).toBe("/editor");
+    // Back now leaves without a question.
+    await back();
+    expect(question()).toBeNull();
+    expect(window.location.pathname).toBe("/list");
+  });
+
+  it("guards no history without the option", async () => {
+    window.history.replaceState(null, "", "/list");
+    window.history.pushState(null, "", "/editor");
+    ({ unmount } = await mountI18n(<Page />));
+    const length = window.history.length;
+    await act(async () => setDirty(true));
+    await settle();
+    expect(window.history.length).toBe(length);
+    expect(marked()).toBe(false);
+  });
+});
+
+describe("useLeaveGuard history: Back while asking, refreshes, unmount", () => {
+  let setGuarded: (dirty: boolean) => void = () => {};
+  function Guarded() {
+    const [dirty, set] = useState(false);
+    setGuarded = set;
+    return <>{useLeaveGuard(dirty, undefined, { history: true })}</>;
+  }
+  const pause = (ms = 30) =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    });
+  const path = () => window.location.pathname + window.location.search;
+  const dialogs = () => document.querySelectorAll('[data-slot="modal"]').length;
+  /** Waits until the location stops moving. */
+  const still = async () => {
+    for (let i = 0, last = ""; i < 40; i++) {
+      await pause(25);
+      if (path() === last) return;
+      last = path();
+    }
+  };
+  // What a router listening to popstate would see.
+  const routerSaw: string[] = [];
+  const router = () => routerSaw.push(path());
+
+  async function start() {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    window.history.replaceState(null, "", "/start");
+    window.history.pushState(null, "", "/list");
+    window.history.pushState(null, "", "/editor?model=m");
+    ({ unmount } = await mountI18n(<Guarded />));
+    window.addEventListener("popstate", router);
+    routerSaw.length = 0;
+    await act(async () => setGuarded(true));
+    await still();
+  }
+  afterEach(async () => {
+    window.removeEventListener("popstate", router);
+    await releaseHistoryGuard();
+  });
+
+  it.each([2, 3])(
+    "%i Back presses while asking each step off the re-pushed sentinel: one question, Stay keeps the page",
+    async (presses) => {
+      await start();
+      window.history.back();
+      await still();
+      expect(dialogs()).toBe(1);
+      routerSaw.length = 0;
+      for (let i = 1; i < presses; i++) window.history.back();
+      await still();
+      expect(path()).toBe("/editor?model=m");
+      expect(dialogs()).toBe(1);
+      // The router saw only this page's own URL meanwhile.
+      expect(new Set(routerSaw)).toEqual(new Set(["/editor?model=m"]));
+      await answer("Stay");
+      await still();
+      expect(path()).toBe("/editor?model=m");
+      // Guarded again, on the same history position.
+      window.history.back();
+      await still();
+      expect(path()).toBe("/editor?model=m");
+      expect(question()).toContain(studioEn.studio.editor.leaveConfirm);
+    },
+  );
+
+  it("after a second Back while asking, Leave goes exactly one page back", async () => {
+    await start();
+    window.history.back();
+    await still();
+    window.history.back();
+    await still();
+    await answer("Leave");
+    await still();
+    expect(path()).toBe("/list");
+  });
+
+  it("Back then Forward while asking stay on the page's URL", async () => {
+    await start();
+    window.history.back();
+    await still();
+    window.history.back();
+    window.history.forward();
+    await still();
+    expect(path()).toBe("/editor?model=m");
+    expect(dialogs()).toBe(1);
+    await answer("Leave");
+    await still();
+    expect(path()).toBe("/list");
+  });
+
+  it("survives a router refresh rewriting the entry's state", async () => {
+    await start();
+    // Next.js rewrites the current entry's state on a refresh.
+    window.history.replaceState({ __NA: true }, "", window.location.href);
+    await act(async () => setGuarded(true));
+    const length = window.history.length;
+    await act(async () => setGuarded(false));
+    await still();
+    // The sentinel was taken back: Back now leaves the editor.
+    expect(window.history.length).toBe(length);
+    window.history.back();
+    await still();
+    expect(path()).toBe("/list");
+    expect(question()).toBeNull();
+  });
+
+  it("does not ask again in the browser once Leave was chosen", async () => {
+    await start();
+    window.history.back();
+    await still();
+    await answer("Leave");
+    await still();
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(false);
+  });
+
+  it("a release cut short by unmounting does not hang later ones", async () => {
+    await start();
+    const pending = releaseHistoryGuard();
+    await unmount!();
+    unmount = null;
+    await expect(
+      Promise.race([
+        releaseHistoryGuard().then(() => "resolved"),
+        new Promise((resolve) => setTimeout(() => resolve("hung"), 500)),
+      ]),
+    ).resolves.toBe("resolved");
+    await pending;
+  });
+});
+
+describe("useLeaveGuard without history: a page that stays after a leave", () => {
+  it("asks the browser again at its next unsaved change", async () => {
+    ({ unmount } = await mountI18n(<Page />));
+    await act(async () => setDirty(true));
+    const link = document.createElement("a");
+    link.href = "/elsewhere";
+    // Stand-in for the router: the click goes nowhere in jsdom.
+    link.addEventListener("click", (event) => event.preventDefault());
+    document.body.append(link);
+    await act(async () => link.click());
+    await settle();
+    await answer("Leave");
+    await settle();
+    // The page stays (the navigation failed or was another view) and is
+    // edited again: a reload must be asked about.
+    await act(async () => setDirty(false));
+    await act(async () => setDirty(true));
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+    link.remove();
   });
 });

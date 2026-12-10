@@ -104,8 +104,7 @@ test("projects are easy to find and assignments confirm", async ({
   // 3. Assigning the model to the project says where it was saved.
   await page.goto(`/workspaces/${workspaceId}/data?model=${modelId}`);
   await page
-    .locator(".data-editor-project")
-    .getByLabel(t.dashboards.projects.project, exact)
+    .getByRole("combobox", { name: t.dashboards.projects.project, ...exact })
     .selectOption({ label: "Marketing" });
   await expect(
     page.getByRole("status").filter({

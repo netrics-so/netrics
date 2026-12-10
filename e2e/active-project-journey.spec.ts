@@ -4,6 +4,7 @@ import { salesEu } from "./fixtures/journey.ts";
 import { labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+import { dataTab } from "./support/data-page.ts";
 import { chooseProject, workspaceSwitcher } from "./support/switcher.ts";
 import { shellDe } from "../apps/web/src/messages/shell/de.ts";
 import { shellEn } from "../apps/web/src/messages/shell/en.ts";
@@ -60,8 +61,7 @@ test("switching projects refreshes the page; un-archiving does not switch back",
   });
 
   await page.goto(`/workspaces/${workspaceId}/data`);
-  const tabs = page.getByRole("navigation", { name: t.title });
-  const models = tabs.getByRole("button", { name: new RegExp(t.models) });
+  const models = dataTab(page, t, "models");
   await expect(models).toContainText("2");
   await models.click();
   await expect(page.getByText("Unassigned", { exact: true })).toBeVisible();
@@ -98,11 +98,7 @@ test("switching projects refreshes the page; un-archiving does not switch back",
   const other = await page.context().newPage();
   await other.goto(`/workspaces/${workspaceId}/data`);
   await chooseProject(other, "Marketing");
-  await expect(
-    other
-      .getByRole("navigation", { name: t.title })
-      .getByRole("button", { name: new RegExp(t.models) }),
-  ).toContainText("1");
+  await expect(dataTab(other, t, "models")).toContainText("1");
   await other.close();
   await routerRefresh(page);
   await expect(switcher).toContainText("Marketing");

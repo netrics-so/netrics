@@ -5,6 +5,7 @@ import { createModel, readModel, readPreparation } from "./support/api.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+import { openList, prepareTable } from "./support/data-page.ts";
 
 /**
  * "Unpublished changes" compares what the editor shows with the published
@@ -23,11 +24,7 @@ test("undoing back to the published definition clears the mark", async ({
   const { workspaceId } = await startWorkspace(page, locale);
   await seedReferenceTable(page, workspaceId, salesEu);
   await page.goto(`/workspaces/${workspaceId}/data`);
-  await page
-    .getByRole("complementary")
-    .getByRole("button", { name: salesEu.name })
-    .click();
-  await page.getByRole("button", { name: t.prepare }).click();
+  await prepareTable(page, t, salesEu.name);
   await page.getByRole("textbox", { name: t.preparationName }).fill(name);
   const preview = page.getByRole("table");
   await expect(preview.getByRole("row")).toHaveCount(salesEu.rows.length + 1);
@@ -193,10 +190,7 @@ test("the list marks drafts that differ from the release", async ({
   };
   const row = async () => {
     await page.goto(`/workspaces/${workspaceId}/data`);
-    await page
-      .getByRole("navigation", { name: t.title })
-      .getByRole("button", { name: t.models })
-      .click();
+    await openList(page, t, "models");
     return page.getByRole("row").filter({ hasText: name });
   };
   const published = fill(t.published, { version: 1 });
@@ -213,7 +207,9 @@ test("the list marks drafts that differ from the release", async ({
   renamed.measures[0]!.name = "All orders";
   await save(2, renamed);
   listed = await row();
-  await expect(listed).toContainText(`${published} · ${t.changed}`);
+  // The state, and the live version under the name.
+  await expect(listed).toContainText(t.changed);
+  await expect(listed).toContainText(published);
 
   // Saved back to the released definition: unmarked again.
   await save(3, definition);

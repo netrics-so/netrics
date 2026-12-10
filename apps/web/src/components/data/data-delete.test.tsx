@@ -1,14 +1,29 @@
+// @vitest-environment jsdom
+import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { renderI18n } from "@/lib/i18n/test-render";
+
 import { ApiError } from "@/lib/api";
 import { deleteDataItem } from "@/lib/data-api";
-import {
-  DataInUseNotice,
-  DataWorkspace,
-  deleteFailure,
-} from "./data-workspace";
+import { mountI18n } from "@/lib/i18n/test-render";
+import { click, settle } from "@/test/interact";
+import { allByRole, byRole, queryByRole } from "@/test/roles";
+
+import { DataInUseNotice, deleteFailure } from "./data-delete";
+import { DataWorkspace } from "./data-workspace";
 
 // Deleting preparations and models (#671).
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    back: vi.fn(),
+    refresh: vi.fn(),
+  }),
+  useParams: () => ({ workspaceId: "workspace" }),
+}));
 
 const PREP = "00000000-0000-4000-8000-0000000000a1";
 const MODEL = "00000000-0000-4000-8000-0000000000b1";
@@ -44,42 +59,121 @@ const model = {
   updatedAt: "2026-11-16T00:00:00.000Z",
 };
 
-afterEach(() => vi.unstubAllGlobals());
+let unmount: (() => Promise<void>) | null = null;
+afterEach(async () => {
+  await unmount?.();
+  unmount = null;
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
+
+async function mount(
+  ui: React.ReactNode,
+  query = "",
+  locale: "en" | "de" = "en",
+) {
+  window.history.replaceState(null, "", `/workspaces/workspace/data${query}`);
+  ({ unmount } = await mountI18n(ui, locale));
+}
+
+/** Opens the row menu of `name` and returns its Delete item. */
+async function deleteItemOf(name: string) {
+  await click(byRole("button", `Actions for ${name}`));
+  for (let i = 0; i < 20 && !document.querySelector('[role="menu"]'); i++)
+    await settle();
+  return byRole("menuitem", "Delete");
+}
 
 describe("the delete action", () => {
-  it("is offered per preparation and model to those who may delete", () => {
-    const initial = { sources: [], preparations: [preparation], models: [] };
-    const allowed = renderI18n(
-      <DataWorkspace
-        workspaceId="workspace"
-        initial={initial}
-        initialSection="preparations"
-        canDelete
-      />,
+  const initial = { sources: [], preparations: [preparation], models: [] };
+
+  it("is in each row's menu for those who may delete, and confirms first (an alert dialog)", async () => {
+    const fetch = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetch);
+    await mount(
+      <DataWorkspace workspaceId="workspace" initial={initial} canDelete />,
+      "?section=preparations",
     );
-    expect(allowed).toContain('aria-label="Delete Orders cleaned"');
-    const editor = renderI18n(
-      <DataWorkspace
-        workspaceId="workspace"
-        initial={initial}
-        initialSection="preparations"
-      />,
+    const item = await deleteItemOf("Orders cleaned");
+    expect(item.getAttribute("aria-disabled")).toBeNull();
+    await click(item);
+    const dialog = byRole(
+      "alertdialog",
+      "Delete the preparation “Orders cleaned”?",
     );
-    expect(editor).not.toContain("Delete Orders cleaned");
+    expect(dialog.textContent).toContain("It can’t be undone.");
+    // Cancel keeps it.
+    await click(byRole("button", "Cancel", dialog));
+    expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("is offered in an open model's editor, also of another project", () => {
-    const html = renderI18n(
+  it("is disabled with the reason for those who may not", async () => {
+    await mount(
+      <DataWorkspace workspaceId="workspace" initial={initial} />,
+      "?section=preparations",
+    );
+    const item = await deleteItemOf("Orders cleaned");
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+    const reason = document.getElementById(
+      item.getAttribute("aria-describedby")!.split(" ").at(-1)!,
+    );
+    expect(reason?.textContent).toContain("owners and admins");
+  });
+
+  it("is offered in an open model's editor, also of another project", async () => {
+    await mount(
       <DataWorkspace
         workspaceId="workspace"
         initial={{ sources: [], preparations: [], models: [] }}
-        openModelId={MODEL}
-        openModel={model}
+        openRecord={{ kind: "model", record: model }}
         canDelete
       />,
+      `?section=models&model=${MODEL}`,
       "de",
     );
-    expect(html).toContain('aria-label="Revenue löschen"');
+    expect(byRole("button", "Revenue löschen")).toBeTruthy();
+  });
+
+  it("names what still uses it when the server refuses", async () => {
+    const usedBy = {
+      preparations: [],
+      models: [],
+      dashboards: [{ id: BOARD, name: "Sales" }],
+      storeTemplates: [],
+      hidden: { preparations: 0, models: 0, dashboards: 0 },
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: "data_in_use", usedBy }), {
+            status: 409,
+            headers: { "content-type": "application/json" },
+          }),
+      ),
+    );
+    await mount(
+      <DataWorkspace workspaceId="workspace" initial={initial} canDelete />,
+      "?section=preparations",
+    );
+    await click(await deleteItemOf("Orders cleaned"));
+    const dialog = byRole(
+      "alertdialog",
+      "Delete the preparation “Orders cleaned”?",
+    );
+    await click(byRole("button", "Delete", dialog));
+    await settle(50);
+    const alert = allByRole("alert").find((element) =>
+      element.textContent?.includes("“Orders cleaned” is still used"),
+    )!;
+    expect(
+      byRole("link", "Dashboard “Sales”", alert).getAttribute("href"),
+    ).toBe(`/workspaces/workspace/dashboards/${BOARD}`);
+    // The row stays; the alert goes when dismissed.
+    expect(byRole("link", /^Orders cleaned/)).toBeTruthy();
+    await click(byRole("button", "Dismiss", alert));
+    await act(async () => {});
+    expect(queryByRole("button", "Dismiss")).toBeNull();
   });
 });
 
@@ -92,29 +186,40 @@ describe("what still uses an item", () => {
     hidden: { preparations: 0, models: 0, dashboards: 2 },
   };
 
-  it("names every user, links dashboards and counts the hidden (en)", () => {
-    const html = renderI18n(
+  it("names every user, links dashboards and counts the hidden (en)", async () => {
+    await mount(
       <DataInUseNotice workspaceId="w1" name="Base" usedBy={usedBy} />,
     );
-    expect(html).toContain('role="alert"');
-    expect(html).toContain("“Base” is still used, so it can’t be deleted.");
-    expect(html).toContain("Preparation “Orders cleaned”");
-    expect(html).toContain("Model “Revenue”");
-    expect(html).toContain(`href="/workspaces/w1/dashboards/${BOARD}"`);
-    expect(html).toContain("Dashboard “Sales”");
-    expect(html).toContain("Template “My apps”");
-    expect(html).toContain("2 more you can&#x27;t open");
+    const alert = byRole("alert");
+    expect(alert.textContent).toContain(
+      "“Base” is still used, so it can’t be deleted.",
+    );
+    const items = allByRole("listitem", undefined, alert).map(
+      (item) => item.textContent,
+    );
+    expect(items).toEqual([
+      "Preparation “Orders cleaned”",
+      "Model “Revenue”",
+      "Dashboard “Sales”",
+      "Template “My apps”",
+      "2 more you can't open",
+    ]);
+    expect(
+      byRole("link", "Dashboard “Sales”", alert).getAttribute("href"),
+    ).toBe(`/workspaces/w1/dashboards/${BOARD}`);
   });
 
-  it("names them in German", () => {
-    const html = renderI18n(
+  it("names them in German", async () => {
+    await mount(
       <DataInUseNotice workspaceId="w1" name="Basis" usedBy={usedBy} />,
+      "",
       "de",
     );
-    expect(html).toContain("„Basis“ wird noch verwendet");
-    expect(html).toContain("Aufbereitung „Orders cleaned“");
-    expect(html).toContain("Modell „Revenue“");
-    expect(html).toContain("Vorlage „My apps“");
+    const text = byRole("alert").textContent;
+    expect(text).toContain("„Basis“ wird noch verwendet");
+    expect(text).toContain("Aufbereitung „Orders cleaned“");
+    expect(text).toContain("Modell „Revenue“");
+    expect(text).toContain("Vorlage „My apps“");
   });
 });
 

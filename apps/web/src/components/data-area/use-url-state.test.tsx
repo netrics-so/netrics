@@ -89,6 +89,27 @@ describe("useUrlState", () => {
     ).toBe("/workspaces/w1/connections/c1#finish-setup");
   });
 
+  it("pushes a shallow change as its own history entry when asked (a tab)", () => {
+    window.history.replaceState(null, "", "/workspaces/w1/data?q=a&page=2");
+    const length = window.history.length;
+    const replaced = vi.spyOn(window.history, "replaceState");
+    state?.shallow({ section: "models", q: null, page: null }, "push");
+    expect(window.history.length).toBe(length + 1);
+    expect(window.location.pathname + window.location.search).toBe(
+      "/workspaces/w1/data?section=models",
+    );
+    expect(replaced).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    replaced.mockRestore();
+  });
+
+  it("pushes nothing when the URL would not change (the current tab again)", () => {
+    window.history.replaceState(null, "", "/workspaces/w1/data?section=models");
+    const length = window.history.length;
+    state?.shallow({ section: "models", q: null }, "push");
+    expect(window.history.length).toBe(length);
+  });
+
   it("replaces instead when asked, and leaves no bare ? behind", () => {
     act(() => state?.set({ result: null, page: null, keep: null }, "replace"));
     expect(replace).toHaveBeenCalledWith("/workspaces/w1/sync", {

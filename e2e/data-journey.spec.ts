@@ -1,14 +1,28 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { PreparationNode } from "@netrics/domain";
 import { apps, expected, salesEu, salesUs } from "./fixtures/journey.ts";
+import { commonDe } from "../apps/web/src/messages/common/de.ts";
+import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import {
   createMeasureDashboard,
+  createModel,
   readDashboardValue,
   readModel,
   readPreparation,
 } from "./support/api.ts";
 import { choose } from "./support/select.ts";
-import { fill, labels, type Locale } from "./support/labels.ts";
+import { fill, labels, projectLabels, type Locale } from "./support/labels.ts";
+import { ORIGIN } from "./support/origin.ts";
+import { becomeViewer } from "./support/viewer.ts";
+import {
+  createNew,
+  newButton,
+  dataTab,
+  dataTable,
+  openList,
+  prepareTable,
+  rowLink,
+} from "./support/data-page.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 
 /**
@@ -37,21 +51,17 @@ test("a customer builds and publishes without code", async ({
   ).toBeVisible();
 
   // The mapping table is pasted into the reference editor.
-  await page.getByRole("button", { name: t.newReference }).click();
+  await createNew(page, t, "reference");
   await page.getByRole("textbox", { name: t.referenceName }).fill(apps.name);
   // The disclosure's summary; its text area's label repeats the text.
   await page.getByText(t.pasteTable, exact).first().click();
   await page.getByRole("textbox", { name: t.pasteTable }).fill(apps.tsv);
   await page.getByRole("button", { name: t.importTable }).click();
   await page.getByRole("button", { name: t.saveReference }).click();
-  const sourceList = page.getByRole("complementary");
-  await expect(
-    sourceList.getByRole("button", { name: apps.name }),
-  ).toBeVisible();
+  await expect(rowLink(page, t, "datasets", apps.name)).toBeVisible();
 
   // 1. A preparation from Sales EU, with Sales US appended.
-  await sourceList.getByRole("button", { name: salesEu.name }).click();
-  await page.getByRole("button", { name: t.prepare }).click();
+  await prepareTable(page, t, salesEu.name);
   await page
     .getByRole("textbox", { name: t.preparationName })
     .fill(preparationName);
@@ -256,11 +266,8 @@ test("a customer builds and publishes without code", async ({
 
   // 7. A model on the published output with three named measures.
   await page.getByRole("button", { name: t.back }).click();
-  await page
-    .getByRole("navigation", { name: t.title })
-    .getByRole("button", { name: t.models })
-    .click();
-  await page.getByRole("button", { name: t.newModel }).click();
+  await openList(page, t, "models");
+  await createNew(page, t, "model");
   await page.getByRole("textbox", { name: t.modelName }).fill("Sales");
   await page.getByRole("checkbox", { name: preparationName }).check();
 
@@ -476,11 +483,7 @@ test("the step form opens beside the steps, not below a wide sample", async ({
   await seedReferenceTable(page, workspaceId, wide);
 
   await page.goto(`/workspaces/${workspaceId}/data`);
-  await page
-    .getByRole("complementary")
-    .getByRole("button", { name: wide.name })
-    .click();
-  await page.getByRole("button", { name: t.prepare }).click();
+  await prepareTable(page, t, wide.name);
   const preview = page.getByRole("table");
   await expect(preview.getByRole("row")).toHaveCount(101);
 
@@ -610,3 +613,285 @@ async function operand(
     .getByRole("combobox", { name: noun, exact: true })
     .selectOption({ label: measure });
 }
+
+/** A model counting a table's rows (its own copy of Sales EU), as a draft. */
+async function seedModel(
+  page: Page,
+  workspaceId: string,
+  name: string,
+  table?: string,
+) {
+  const datasetId =
+    table ??
+    (await seedReferenceTable(page, workspaceId, {
+      ...salesEu,
+      key: `${salesEu.key}_${name.toLowerCase().replace(/\W+/g, "_")}`,
+      name: `${salesEu.name} ${name}`,
+    }));
+  return createModel(page, workspaceId, {
+    name,
+    definition: {
+      version: 1,
+      datasets: [datasetId],
+      relationships: [],
+      dimensions: [],
+      measures: [
+        {
+          id: "orders",
+          name: "Orders",
+          kind: "aggregate",
+          datasetId,
+          aggregate: { id: "orders", name: "Orders", op: "count" },
+        },
+      ],
+    },
+  });
+}
+
+/** The shell's scroll container (the page's <main>). */
+const content = (page: Page) => page.getByTestId("content");
+
+/**
+ * The editors are URL state on this page (stage 2, Task 24): opening one
+ * pushes its URL, Back returns to the list as it was, and a dirty editor
+ * asks before an in-app link leaves it.
+ */
+test("opening a model changes the URL; Back returns to the Models list; a dirty editor asks first", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  const common = (locale === "de" ? commonDe : commonEn).common;
+  const { workspaceId } = await startWorkspace(page, locale);
+  const modelId = await seedModel(page, workspaceId, "Revenue");
+  await seedModel(page, workspaceId, "Retention");
+  const base = `/workspaces/${workspaceId}/data`;
+
+  await page.goto(`${base}?section=models`);
+  const search = page.getByRole("searchbox", {
+    name: t.list.toolbarLabels.models,
+  });
+  await search.fill("Reve");
+  await expect(dataTable(page, t, "models").getByRole("row")).toHaveCount(2);
+  await rowLink(page, t, "models", "Revenue").click();
+  await expect(page).toHaveURL(`${base}?model=${modelId}`);
+  const name = page.getByRole("textbox", { name: t.modelName, exact: true });
+  await expect(name).toHaveValue("Revenue");
+
+  // Back: the Models list with its search, one row.
+  await page.goBack();
+  await expect(page).toHaveURL(`${base}?section=models&q=Reve`);
+  await expect(search).toHaveValue("Reve");
+  await expect(dataTab(page, t, "models")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(dataTable(page, t, "models").getByRole("row")).toHaveCount(2);
+
+  // Forward opens it again; once changed, a tab link asks first.
+  await page.goForward();
+  await expect(name).toHaveValue("Revenue");
+  await name.fill("Revenue changed");
+  await dataTab(page, t, "datasets").click();
+  const leave = page.getByRole("alertdialog", { name: t.unsaved });
+  await expect(leave).toBeVisible();
+  await leave.getByRole("button", { name: common.stay }).click();
+  await expect(leave).toHaveCount(0);
+  await expect(name).toHaveValue("Revenue changed");
+  await expect(page).toHaveURL(`${base}?model=${modelId}`);
+  // The editor's own Back asks too.
+  await page.getByRole("button", { name: t.back }).click();
+  const discard = page.getByRole("alertdialog", { name: t.unsaved });
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: t.stay }).click();
+  await expect(discard).toHaveCount(0);
+  await expect(name).toHaveValue("Revenue changed");
+  await dataTab(page, t, "datasets").click();
+  await leave.getByRole("button", { name: common.leave }).click();
+  await expect(page).toHaveURL(base);
+  await expect(dataTable(page, t, "datasets")).toBeVisible();
+});
+
+test("?section=models survives reload", async ({ page }, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await seedModel(page, workspaceId, "Revenue");
+  await page.goto(`/workspaces/${workspaceId}/data`);
+  await openList(page, t, "models");
+  await expect(page).toHaveURL(/\?section=models$/);
+  await page.reload();
+  await expect(dataTab(page, t, "models")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(rowLink(page, t, "models", "Revenue")).toBeVisible();
+  // An unknown list shows the tables.
+  await page.goto(`/workspaces/${workspaceId}/data?section=nope`);
+  await expect(dataTab(page, t, "datasets")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+});
+
+test("a list of no preparations shows the empty state with its action", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await page.goto(`/workspaces/${workspaceId}/data?section=preparations`);
+  await expect(page.getByText(t.emptyPreparations)).toBeVisible();
+  await page
+    .getByRole("link", { name: t.list.empty.preparationsAction })
+    .click();
+  await expect(page).toHaveURL(/\?preparation=new$/);
+  await expect(
+    page.getByRole("textbox", { name: t.preparationName }),
+  ).toBeVisible();
+});
+
+test("?model= of a deleted model says it is not there, with the way back", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  const states = projectLabels(locale).workspace.routeStates;
+  const { workspaceId } = await startWorkspace(page, locale);
+  const modelId = await seedModel(page, workspaceId, "Gone");
+  const removed = await page.request.delete(
+    `/v1/workspaces/${workspaceId}/data/models/${modelId}`,
+    { headers: { origin: ORIGIN } },
+  );
+  expect(removed.status(), await removed.text()).toBe(204);
+  await page.goto(`/workspaces/${workspaceId}/data?model=${modelId}`);
+  await expect(
+    page.getByRole("heading", { level: 2, name: states.notFoundTitle }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(t.title);
+  await openList(page, t, "models");
+  await expect(page.getByText(t.emptyModels)).toBeVisible();
+});
+
+test("a member without data:edit gets the no-access state", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const states = projectLabels(locale).workspace.routeStates;
+  const { workspaceId } = await startWorkspace(page, locale);
+  const modelId = await seedModel(page, workspaceId, "Revenue");
+  await becomeViewer(workspaceId);
+  for (const path of ["", `?model=${modelId}`, "?reference=new"]) {
+    await page.goto(`/workspaces/${workspaceId}/data${path}`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: states.noAccessTitle }),
+    ).toBeVisible();
+    // Nothing of the lists or the editor reaches the page.
+    await expect(page.getByRole("table")).toHaveCount(0);
+    await expect(page.getByText("Revenue")).toHaveCount(0);
+  }
+});
+
+test("by the keyboard alone: header, tabs, toolbar, rows and a row's menu; Back keeps tab, search and scroll", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  const sales = await seedReferenceTable(page, workspaceId, salesEu);
+  for (let i = 1; i <= 30; i++)
+    await seedModel(
+      page,
+      workspaceId,
+      `Model ${String(i).padStart(2, "0")}`,
+      sales,
+    );
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(`/workspaces/${workspaceId}/data?section=models`);
+  const table = dataTable(page, t, "models");
+  await expect(table.getByRole("row")).toHaveCount(31);
+
+  // Header: New, then the three tabs, then the search.
+  const newAction = newButton(page, t);
+  await newAction.focus();
+  await expect(newAction).toBeFocused();
+  for (const section of ["datasets", "preparations", "models"] as const) {
+    await page.keyboard.press("Tab");
+    await expect(dataTab(page, t, section)).toBeFocused();
+  }
+  await page.keyboard.press("Tab");
+  const search = page.getByRole("searchbox", {
+    name: t.list.toolbarLabels.models,
+  });
+  await expect(search).toBeFocused();
+  await page.keyboard.type("Model");
+  // The sort buttons of the header, then the first row's link and menu.
+  for (let stop = 0; stop < 8; stop++) {
+    await page.keyboard.press("Tab");
+    if (
+      await rowLink(page, t, "models", "Model 01").evaluate(
+        (link) => link === document.activeElement,
+      )
+    )
+      break;
+  }
+  await expect(rowLink(page, t, "models", "Model 01")).toBeFocused();
+  await page.keyboard.press("Tab");
+  const menu = table.getByRole("button", {
+    name: fill(t.list.menuLabel, { name: "Model 01" }),
+  });
+  await expect(menu).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("menuitem", { name: t.list.menu.open }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+
+  // Down the list to row 24 (each row: its link, then its menu), which
+  // scrolls the page.
+  const row24 = rowLink(page, t, "models", "Model 24");
+  const stops: string[] = [];
+  for (let stop = 0; stop < 60; stop++) {
+    await page.keyboard.press("Tab");
+    const focused = await page.evaluate(
+      () =>
+        document.activeElement?.getAttribute("aria-label") ??
+        document.activeElement?.textContent ??
+        "",
+    );
+    stops.push(focused);
+    if (await row24.evaluate((link) => link === document.activeElement)) break;
+  }
+  await expect(row24, stops.join(" | ")).toBeFocused();
+  // Link and menu of each row in between, nothing else.
+  expect(stops).toHaveLength(2 * 23 - 1);
+  const scrolled = await content(page).evaluate((main) => main.scrollTop);
+  expect(scrolled).toBeGreaterThan(200);
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("textbox", { name: t.modelName, exact: true }),
+  ).toHaveValue("Model 24");
+
+  await page.goBack();
+  await expect(search).toHaveValue("Model");
+  await expect(dataTab(page, t, "models")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(row24).toBeVisible();
+  // The focus is back on the row it opened, not on the document.
+  await expect(row24).toBeFocused();
+  await expect
+    .poll(() => content(page).evaluate((main) => main.scrollTop))
+    .toBeGreaterThan(scrolled - 40);
+  expect(await content(page).evaluate((main) => main.scrollTop)).toBeLessThan(
+    scrolled + 40,
+  );
+
+  // The editor's own Back returns there too.
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: t.back }).click();
+  await expect(row24).toBeFocused();
+  await expect(page).toHaveURL(/\?section=models&q=Model$/);
+});

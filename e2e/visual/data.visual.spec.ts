@@ -67,6 +67,18 @@ const FULL_CONTENT = `
 `;
 
 /**
+ * For a page taller than the viewport with a primary action: PageHeader's
+ * pinned bar watches the title in the container that no longer scrolls
+ * for the shot, and Firefox may pin it meanwhile. The page is shown from
+ * its top, where the bar is not pinned.
+ */
+const UNPINNED = `
+  [data-testid="page-bar"] {
+    visibility: hidden !important;
+  }
+`;
+
+/**
  * A seeded workspace (`seed`: what the state needs), opened at `path`
  * (below the workspace) in the variant's size and theme, with the page's
  * clock at the seed's.
@@ -99,8 +111,15 @@ async function openDataPage(
  * reacts to the pointer meanwhile), then, once per state in Chromium, axe
  * and the 320 px check.
  */
-async function checkDataPage(page: Page, name: string, v: Variant) {
-  const full = await page.addStyleTag({ content: FULL_CONTENT });
+async function checkDataPage(
+  page: Page,
+  name: string,
+  v: Variant,
+  options: { unpinned?: boolean } = {},
+) {
+  const full = await page.addStyleTag({
+    content: options.unpinned ? FULL_CONTENT + UNPINNED : FULL_CONTENT,
+  });
   await snap(page, name, v, page.getByTestId("content"));
   await full.evaluate((style) => (style as Element).remove());
 
@@ -202,5 +221,44 @@ forEachPageVariant((v) => {
     // Hydrated: the relative words stand in for the server's UTC times.
     await expect(runs.locator("time").first()).toHaveText(/ago$/);
     await checkDataPage(page, "connection-overview", v);
+  });
+});
+
+// Data & measures: the Tables list of a workspace with sources and a
+// reference table (Sales EU), and the model "Sales overview" counted in
+// its tab.
+forEachPageVariant((v) => {
+  test(`data-workspace ${v.id}`, async ({ page, context }) => {
+    await openDataPage(page, context, v, () => "/data", {
+      runs: false,
+      data: true,
+    });
+    const table = page.locator(`${CONTENT} table`);
+    await expect(
+      table.locator('[data-slot="data-table-row"]').first(),
+    ).toBeVisible();
+    await expect(
+      page.locator(`${CONTENT} [data-slot="link-tab"][aria-current="page"]`),
+    ).toBeVisible();
+    await checkDataPage(page, "data-workspace", v, { unpinned: true });
+  });
+});
+
+// A table's read-only preview (?table=): Sales EU's rows in the preview
+// grid, with the way to a new preparation and to the reference editor.
+forEachPageVariant((v) => {
+  test(`data-table-preview ${v.id}`, async ({ page, context }) => {
+    await openDataPage(
+      page,
+      context,
+      v,
+      (seed) => `/data?table=${encodeURIComponent(seed.referenceTableId!)}`,
+      { sources: false, runs: false, data: true },
+    );
+    // The rows, not the loading skeleton: no busy table, a value shown.
+    const table = page.locator(`${CONTENT} table`);
+    await expect(table).not.toHaveAttribute("aria-busy", "true");
+    await expect(table.getByText("DE", { exact: true }).first()).toBeVisible();
+    await checkDataPage(page, "data-table-preview", v);
   });
 });

@@ -125,6 +125,25 @@ export async function getModel(
     throw failure;
   }
 }
+/** One preparation by id, whatever its project; null when it is gone. */
+export async function getPreparation(
+  workspaceId: string,
+  id: string,
+  forwarded?: Headers,
+): Promise<PreparationDraft | null> {
+  try {
+    return (
+      await read(
+        preparationResponseSchema,
+        base(workspaceId) + "/preparations/" + encodeURIComponent(id),
+        forwarded,
+      )
+    ).preparation;
+  } catch (failure) {
+    if (failure instanceof ApiError && failure.status === 404) return null;
+    throw failure;
+  }
+}
 /** The datasets alone, e.g. for the editors' source picker (#573). */
 export async function getDataSources(
   workspaceId: string,
