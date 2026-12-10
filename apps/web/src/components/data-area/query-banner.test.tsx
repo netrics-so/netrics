@@ -68,4 +68,41 @@ describe("QueryBanner", () => {
     expect(document.querySelector('[data-slot="banner"]')).toBeNull();
     expect(url()).toBe("/workspaces/w1/sources?filter=setup");
   });
+
+  it("Dismiss moves the focus to the next banner's Dismiss, then to the page's title", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/workspaces/w1/sources?keyRemoved=apple-ads&oauth=denied",
+    );
+    ({ unmount } = await mountI18n(
+      <>
+        <h1>Connected</h1>
+        <QueryBanner
+          param="keyRemoved"
+          tone="warning"
+          title="Connection deleted"
+          dismissLabel="Dismiss key"
+        />
+        <QueryBanner
+          param="oauth"
+          tone="error"
+          title="Not connected"
+          dismissLabel="Dismiss oauth"
+        />
+      </>,
+    ));
+    const button = (label: string) =>
+      document.querySelector<HTMLButtonElement>(
+        `button[aria-label="${label}"]`,
+      );
+    button("Dismiss key")!.focus();
+    await act(async () => button("Dismiss key")!.click());
+    expect(document.activeElement).toBe(button("Dismiss oauth"));
+    await act(async () => button("Dismiss oauth")!.click());
+    const title = document.querySelector("h1")!;
+    expect(document.activeElement).toBe(title);
+    expect(title.getAttribute("tabindex")).toBe("-1");
+    expect(url()).toBe("/workspaces/w1/sources");
+  });
 });

@@ -112,7 +112,9 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
           "Der Zugriff bleibt in deinem {name}-Konto eingetragen, solange andere netrics-Verbindungen ihn nutzen.",
         keyRemoved: "Verbindung gelöscht",
         keyRemovedShared:
-          "Andere Verbindungen nutzen ihren Schlüssel noch: Lass den öffentlichen Schlüssel in Apple Ads, bis die letzte davon gelöscht ist.",
+          "Andere Verbindungen nutzen ihren Schlüssel noch: Lass ihn in {name}, bis die letzte davon gelöscht ist.",
+        keyRemovedSharedUnnamed:
+          "Andere Verbindungen nutzen ihren Schlüssel noch: Lass ihn beim Anbieter, bis die letzte davon gelöscht ist.",
       },
       banners: {
         dismiss: "Schließen",

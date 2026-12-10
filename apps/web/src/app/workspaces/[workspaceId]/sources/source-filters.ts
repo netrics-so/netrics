@@ -6,7 +6,7 @@ import { sourcesNeedingAttention, type AttentionInput } from "@/lib/app-nav";
  * is no pause, plan Finding 4) and a search over name and connector. The
  * list is whole on the client, so the tiles and the table are counted
  * from the same rows by these functions: a pressed tile's figure is the
- * table's total. Both live in the URL (`?filter=&q=`), with the page of a long list (`?page=`), defaults left out.
+ * table's total. Both live in the URL (`?filter=&q=`), with the page of a long list (`?page=`) and the sort (`?sort=`), defaults left out.
  */
 
 export type SourceFilter = "all" | "healthy" | "attention" | "setup";
@@ -79,12 +79,35 @@ export function sourceCounts(
   return counts;
 }
 
+/** The columns the list sorts by. */
+export const SORT_COLUMNS = ["name", "status", "lastSuccess"] as const;
+export type SourceSort = {
+  columnId: (typeof SORT_COLUMNS)[number];
+  direction: "asc" | "desc";
+};
+/** Name, A–Z: left out of the URL. */
+export const DEFAULT_SORT: SourceSort = { columnId: "name", direction: "asc" };
+
 export type SourceQuery = {
   filter: SourceFilter;
   search: string;
   /** From 1; clamped to the last page by the list. */
   page: number;
+  sort: SourceSort;
 };
+
+/** `?sort=status` (ascending) or `?sort=-status` (descending). */
+function parseSort(value: string | undefined): SourceSort {
+  const match = value === undefined ? null : /^(-?)(\w+)$/.exec(value);
+  const column = match?.[2] as SourceSort["columnId"] | undefined;
+  if (
+    !match ||
+    !column ||
+    !(SORT_COLUMNS as readonly string[]).includes(column)
+  )
+    return DEFAULT_SORT;
+  return { columnId: column, direction: match[1] === "-" ? "desc" : "asc" };
+}
 
 const single = (value: string | string[] | undefined) =>
   typeof value === "string" ? value : undefined;
@@ -102,18 +125,30 @@ export function parseSourceQuery(
       : "all",
     search: (single(query.q) ?? "").slice(0, MAX_SEARCH),
     page: Number.isSafeInteger(number) && number >= 1 ? number : 1,
+    sort: parseSort(single(query.sort)),
   };
 }
 
-/** The query parameters of a filter, search and page; defaults are left out (null). */
-export function sourceQueryParams({ filter, search, page }: SourceQuery): {
+/** The query parameters of a filter, search, page and sort; defaults are left out (null). */
+export function sourceQueryParams({
+  filter,
+  search,
+  page,
+  sort,
+}: SourceQuery): {
   filter: string | null;
   q: string | null;
   page: string | null;
+  sort: string | null;
 } {
   return {
     filter: filter === "all" ? null : filter,
     q: search === "" ? null : search,
     page: page === 1 ? null : String(page),
+    sort:
+      sort.columnId === DEFAULT_SORT.columnId &&
+      sort.direction === DEFAULT_SORT.direction
+        ? null
+        : `${sort.direction === "desc" ? "-" : ""}${sort.columnId}`,
   };
 }

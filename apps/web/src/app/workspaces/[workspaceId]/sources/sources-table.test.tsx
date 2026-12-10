@@ -71,15 +71,13 @@ async function mount(query = "", rows = ROWS) {
 
 const url = () => window.location.pathname + window.location.search;
 
-/** The row links' names (without the decorative connector mark). */
+/** The rows' names: the first line of each name cell. */
 const names = () =>
-  [...document.querySelectorAll('tbody [data-slot="data-table-link"]')].map(
-    (link) => {
-      const copy = link.cloneNode(true) as Element;
-      copy.querySelectorAll('[aria-hidden="true"]').forEach((e) => e.remove());
-      return copy.textContent;
-    },
-  );
+  [
+    ...document.querySelectorAll(
+      'tbody [data-slot="data-table-link"] [data-slot="data-table-name"] [data-slot="truncate"]:first-child',
+    ),
+  ].map((name) => name.textContent);
 const tile = (label: string) =>
   [
     ...document.querySelectorAll<HTMLButtonElement>("button[aria-pressed]"),
@@ -174,14 +172,49 @@ describe("ConnectedList", () => {
     expect(images).toHaveLength(1);
   });
 
-  it("says Paused for a source whose credentials failed, with the reason as its title", async () => {
+  it("says Paused for a source whose credentials failed, the reason readable under its name", async () => {
     await mount();
-    const paused = [...document.querySelectorAll("tbody span[title]")].find(
-      (span) => span.textContent === t.nextSyncPaused,
+    const cells = [...document.querySelectorAll("tbody td")];
+    expect(cells.some((cell) => cell.textContent === t.nextSyncPaused)).toBe(
+      true,
     );
-    expect(paused?.getAttribute("title")).toBe(
+    // Not a hover-only title: text in the row, for keyboard and touch.
+    const name = [
+      ...document.querySelectorAll('[data-slot="data-table-name"]'),
+    ].find((cell) => cell.textContent?.includes("Railway apps"));
+    expect(name?.textContent).toContain(
       formatsEn.formats.nextSync.pausedCredentials,
     );
+    expect(document.querySelector("tbody span[title]")).toBeNull();
+    // Whole on phones, where the line under the name is cut.
+    const detail = [
+      ...document.querySelectorAll('[data-slot="data-table-detail"]'),
+    ].find((cell) => cell.textContent?.startsWith("Railway"));
+    expect(detail?.textContent).toBe(
+      `Railway · ${formatsEn.formats.nextSync.pausedCredentials}`,
+    );
+  });
+
+  it("puts the sort in the URL, and starts from it", async () => {
+    await mount("?keep=1");
+    const header = (label: string) =>
+      [...document.querySelectorAll("thead button")].find(
+        (button) => button.textContent === label,
+      ) as HTMLButtonElement;
+    await act(async () => header(t.columns.status).click());
+    expect(url()).toBe("/workspaces/w1/sources?keep=1&sort=status");
+    expect(names()[0]).toBe("Railway apps");
+    await act(async () => header(t.columns.status).click());
+    expect(url()).toBe("/workspaces/w1/sources?keep=1&sort=-status");
+    expect(names()[0]).toBe("Website");
+    await unmount?.();
+    await mount("?sort=-name");
+    expect(names()).toEqual(["Website", "Railway apps", "Product"]);
+    expect(
+      document
+        .querySelector('th[aria-sort="descending"]')
+        ?.textContent?.includes(t.columns.name),
+    ).toBe(true);
   });
 
   it("pages a long list by 50, sorted across all pages; the page is in the URL and a filter goes back to page 1", async () => {

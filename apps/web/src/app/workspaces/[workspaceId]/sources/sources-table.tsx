@@ -18,7 +18,6 @@ import {
   type StatTileTone,
 } from "@netrics/ui/components/stat-tile";
 import { Toolbar } from "@netrics/ui/components/toolbar";
-import { Tooltip } from "@netrics/ui/components/tooltip";
 import { sortRows } from "@netrics/ui/lib/sort-rows";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -68,6 +67,15 @@ import {
  * when the field loses the focus.
  */
 
+/** A query as one comparable value (the URL's, or this list's last write). */
+const keyOf = (query: SourceQuery) =>
+  JSON.stringify({
+    filter: query.filter,
+    search: query.search,
+    page: query.page,
+    sort: query.sort,
+  });
+
 /** How long typing must pause before the search goes into the URL. */
 const SEARCH_WRITE_MS = 250;
 
@@ -78,8 +86,6 @@ const SEARCH_WRITE_MS = 250;
  * then paged.
  */
 const PAGE_SIZE = 50;
-
-const DEFAULT_SORT: SortState = { columnId: "name", direction: "asc" };
 
 /** A source as the list shows it; serialisable, from the server page. */
 export type SourceRow = {
@@ -121,27 +127,32 @@ function useListText() {
 const connectionHref = (workspaceId: string, id: string, tab?: string) =>
   `/workspaces/${workspaceId}/connections/${id}${tab ? `?tab=${tab}` : ""}`;
 
+/** Why a source does not sync until someone acts, or null. */
+function usePausedReason() {
+  const t = useT("formats.nextSync");
+  return useCallback(
+    (row: SourceRow): string | null =>
+      row.setupPending
+        ? null
+        : row.state.authState === "needs_reauthorization"
+          ? t("pausedReconnect")
+          : row.state.authState === "auth_failed"
+            ? t("pausedCredentials")
+            : null,
+    [t],
+  );
+}
+
 /**
  * When the next sync runs, none before setup. While credentials fail it
- * is "Paused", short so the column leaves the name its room; why, and
- * until when, is its tooltip and title.
+ * is "Paused", short so the column leaves the name its room; why is the
+ * line under the row's name, in reach of every reader.
  */
 function NextSync({ row, locale }: { row: SourceRow; locale: string }) {
-  const t = useT("formats.nextSync");
   const list = useListText();
+  const paused = usePausedReason();
   if (row.setupPending) return <>—</>;
-  const why =
-    row.state.authState === "needs_reauthorization"
-      ? t("pausedReconnect")
-      : row.state.authState === "auth_failed"
-        ? t("pausedCredentials")
-        : null;
-  if (why)
-    return (
-      <Tooltip content={why}>
-        <span title={why}>{list("nextSyncPaused")}</span>
-      </Tooltip>
-    );
+  if (paused(row)) return <>{list("nextSyncPaused")}</>;
   return <RelativeTime value={row.state.nextDueAt} locale={locale} />;
 }
 
@@ -151,6 +162,7 @@ function useColumns(
 ): DataTableColumn<SourceRow>[] {
   const t = useListText();
   const locale = useLocale();
+  const paused = usePausedReason();
   return useMemo(
     () => [
       {
@@ -167,6 +179,7 @@ function useColumns(
               />
             }
             title={row.name}
+            description={paused(row) ?? undefined}
           />
         ),
         sortValue: (row) => row.name,
@@ -214,7 +227,7 @@ function useColumns(
         cell: (row) => <NextSync row={row} locale={locale} />,
       },
     ],
-    [t, locale, logos],
+    [t, locale, logos, paused],
   );
 }
 
@@ -242,8 +255,9 @@ export function ConnectedList({
     filter: params.get("filter") ?? undefined,
     q: params.get("q") ?? undefined,
     page: params.get("page") ?? undefined,
+    sort: params.get("sort") ?? undefined,
   });
-  const urlKey = JSON.stringify([inUrl.filter, inUrl.search, inUrl.page]);
+  const urlKey = keyOf(inUrl);
   const [query, setQuery] = useState<SourceQuery>(inUrl);
   // What the URL holds as far as this list knows: its own writes are not
   // news; anything else (Back, a link, a refresh) is adopted.
@@ -251,8 +265,7 @@ export function ConnectedList({
   useEffect(() => {
     if (urlKey === known.current) return;
     known.current = urlKey;
-    const [filter, q, page] = JSON.parse(urlKey) as [string, string, number];
-    setQuery(parseSourceQuery({ filter, q, page: String(page) }));
+    setQuery(JSON.parse(urlKey) as SourceQuery);
   }, [urlKey]);
 
   const pendingWrite = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -260,7 +273,7 @@ export function ConnectedList({
     (next: SourceQuery) => {
       if (pendingWrite.current !== null) clearTimeout(pendingWrite.current);
       pendingWrite.current = null;
-      known.current = JSON.stringify([next.filter, next.search, next.page]);
+      known.current = keyOf(next);
       shallow(sourceQueryParams(next));
     },
     [shallow],
@@ -270,8 +283,17 @@ export function ConnectedList({
   const flush = useCallback(() => {
     if (pendingWrite.current !== null) write(latest.current);
   }, [write]);
-  // Leaving the page drops a write still waiting: the URL is another
-  // page's by then.
+  // A search still waiting is written when the document goes away (a
+  // reload, a link to another site, the tab closed): the entry is still
+  // this page's then. Browser Back inside the app cannot be caught before
+  // the entry changes (popstate fires after), so a search typed less than
+  // 250 ms before it, with the focus still in the field, is not kept.
+  useEffect(() => {
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, [flush]);
+  // Leaving the page in the app drops a write still waiting: the URL is
+  // another page's by then.
   useEffect(
     () => () => {
       if (pendingWrite.current !== null) clearTimeout(pendingWrite.current);
@@ -293,7 +315,6 @@ export function ConnectedList({
   const choose = (filter: SourceFilter) => {
     if (filter !== query.filter) change({ ...query, filter, page: 1 });
   };
-  const [sort, setSort] = useState<SortState>(DEFAULT_SORT);
 
   // One search for the rows, the tiles and the count in each render;
   // typing stays quick in a long list, the rows follow a moment later.
@@ -304,7 +325,9 @@ export function ConnectedList({
     [rows, query.filter, search],
   );
   const columns = useColumns(logos);
+  const paused = usePausedReason();
   // Sorted across the whole list, then the page of it.
+  const sort = query.sort;
   const sorted = useMemo(() => {
     const column = columns.find((c) => c.id === sort.columnId);
     return column?.sortValue
@@ -342,7 +365,9 @@ export function ConnectedList({
       action={
         <Button
           variant="secondary"
-          onClick={() => change({ filter: "all", search: "", page: 1 })}
+          onClick={() =>
+            change({ ...query, filter: "all", search: "", page: 1 })
+          }
         >
           {t("clearFilters")}
         </Button>
@@ -398,10 +423,15 @@ export function ConnectedList({
         rowKey={(row) => row.id}
         locale={locale}
         sort={sort}
-        onSortChange={(next) => {
-          setSort(next);
-          if (page !== 1) change({ ...query, page: 1 });
-        }}
+        onSortChange={(next: SortState) =>
+          change({
+            ...query,
+            page: 1,
+            sort: parseSourceQuery({
+              sort: `${next.direction === "desc" ? "-" : ""}${next.columnId}`,
+            }).sort,
+          })
+        }
         rowLink={(row, content) => (
           <Link href={connectionHref(workspaceId, row.id)} prefetch={false}>
             {content}
@@ -434,17 +464,26 @@ export function ConnectedList({
           </>
         )}
         rowMenuLabel={(row) => t("menuLabel", { name: row.name })}
-        phoneDetail={(row) =>
-          row.state.lastSuccessAt ? (
+        // Phones: the connector and last success, and a paused source's
+        // reason whole (the line under its name is cut there).
+        phoneDetail={(row) => {
+          const reason = paused(row);
+          return (
             <>
               {row.connectorName}
-              {" · "}
-              <RelativeTime value={row.state.lastSuccessAt} locale={locale} />
+              {row.state.lastSuccessAt ? (
+                <>
+                  {" · "}
+                  <RelativeTime
+                    value={row.state.lastSuccessAt}
+                    locale={locale}
+                  />
+                </>
+              ) : null}
+              {reason ? ` · ${reason}` : null}
             </>
-          ) : (
-            row.connectorName
-          )
-        }
+          );
+        }}
         empty={empty}
         footer={
           pageCount > 1 ? (

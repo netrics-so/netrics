@@ -4,7 +4,7 @@ import { Banner, type BannerTone } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
 import { IconButton } from "@netrics/ui/components/icon-button";
 import { useSearchParams } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { useUrlState } from "./use-url-state";
 
@@ -14,8 +14,28 @@ import { useUrlState } from "./use-url-state";
  * not confirmed gone): a Banner that stays until dismissed, with the
  * provider's page as a link. Dismiss takes its parameters out of the URL
  * in place (useUrlState().shallow), so neither a reload nor Back brings
- * it again. A plain success is a QueryNotice instead.
+ * it again, and gives the focus on: to the next banner's Dismiss, else
+ * to the page's title (focusable by script only), never to the page's
+ * body. A plain success is a QueryNotice instead.
  */
+
+/** Marks each banner's Dismiss, to hand the focus on to the next one. */
+const DISMISS = "data-query-banner-dismiss";
+
+/** Where the focus goes once `button`'s banner is gone. */
+function focusAfter(button: HTMLElement | null) {
+  const all = [...document.querySelectorAll<HTMLElement>(`[${DISMISS}]`)];
+  const index = button ? all.indexOf(button) : -1;
+  const next = all[index + 1] ?? (index > 0 ? all[index - 1] : undefined);
+  if (next) {
+    next.focus();
+    return;
+  }
+  const title = document.querySelector<HTMLElement>("h1");
+  if (!title) return;
+  if (!title.hasAttribute("tabindex")) title.setAttribute("tabindex", "-1");
+  title.focus({ preventScroll: true });
+}
 
 export type QueryBannerProps = {
   /** The query parameter that carries the result. */
@@ -44,8 +64,10 @@ export function QueryBanner({
   const params = useSearchParams();
   const { shallow } = useUrlState();
   const [dismissed, setDismissed] = useState(false);
+  const own = useRef<HTMLButtonElement>(null);
   if (dismissed || params.get(param) === null) return null;
   const dismiss = () => {
+    focusAfter(own.current);
     setDismissed(true);
     shallow(
       Object.fromEntries([param, ...companions].map((name) => [name, null])),
@@ -71,6 +93,8 @@ export function QueryBanner({
             </Button>
           ) : null}
           <IconButton
+            ref={own}
+            {...{ [DISMISS]: "" }}
             icon="close"
             variant="ghost"
             label={dismissLabel}

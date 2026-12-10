@@ -132,13 +132,19 @@ describe("parseSourceQuery", () => {
       filter: "all",
       search: "",
       page: 1,
+      sort: { columnId: "name", direction: "asc" },
     });
   });
 
   it("reads a known filter, the search and the page", () => {
     expect(
       parseSourceQuery({ filter: "attention", q: "rail", page: "3" }),
-    ).toEqual({ filter: "attention", search: "rail", page: 3 });
+    ).toEqual({
+      filter: "attention",
+      search: "rail",
+      page: 3,
+      sort: { columnId: "name", direction: "asc" },
+    });
   });
 
   it("drops an unknown filter, arrays, an overlong search and a page that is not a whole number from 1", () => {
@@ -151,17 +157,37 @@ describe("parseSourceQuery", () => {
     for (const page of ["0", "-1", "abc", "2.5", "1e3", "99999999999999999"])
       expect(parseSourceQuery({ page }).page).toBe(1);
   });
+
+  it("reads the sort: a column, descending with a minus; anything else is Name, A–Z", () => {
+    expect(parseSourceQuery({ sort: "status" }).sort).toEqual({
+      columnId: "status",
+      direction: "asc",
+    });
+    expect(parseSourceQuery({ sort: "-lastSuccess" }).sort).toEqual({
+      columnId: "lastSuccess",
+      direction: "desc",
+    });
+    for (const sort of ["nextSync", "--name", "Status", "", "connector"])
+      expect(parseSourceQuery({ sort }).sort).toEqual({
+        columnId: "name",
+        direction: "asc",
+      });
+  });
 });
 
 describe("sourceQueryParams", () => {
   it("leaves defaults out", () => {
-    expect(sourceQueryParams({ filter: "all", search: "", page: 1 })).toEqual({
-      filter: null,
-      q: null,
-      page: null,
-    });
+    const name = { columnId: "name", direction: "asc" } as const;
     expect(
-      sourceQueryParams({ filter: "setup", search: "a b", page: 2 }),
-    ).toEqual({ filter: "setup", q: "a b", page: "2" });
+      sourceQueryParams({ filter: "all", search: "", page: 1, sort: name }),
+    ).toEqual({ filter: null, q: null, page: null, sort: null });
+    expect(
+      sourceQueryParams({
+        filter: "setup",
+        search: "a b",
+        page: 2,
+        sort: { columnId: "status", direction: "desc" },
+      }),
+    ).toEqual({ filter: "setup", q: "a b", page: "2", sort: "-status" });
   });
 });

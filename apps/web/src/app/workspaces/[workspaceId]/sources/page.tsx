@@ -8,14 +8,8 @@ import { Page } from "@netrics/ui/components/page";
 import { PageHeader } from "@netrics/ui/components/page-header";
 
 import { HashRedirect } from "@/components/data-area/hash-redirect";
-import {
-  QueryBanner,
-  type QueryBannerProps,
-} from "@/components/data-area/query-banner";
-import {
-  QueryNotice,
-  type QueryNoticeEntry,
-} from "@/components/data-area/query-notice";
+import { QueryBanner } from "@/components/data-area/query-banner";
+import { QueryNotice } from "@/components/data-area/query-notice";
 import { DataRouteNoAccess } from "@/components/data-area/route-states";
 import {
   listConnections,
@@ -27,19 +21,13 @@ import { workspacePath } from "@/lib/app-nav";
 import { connectorVersionLabel } from "@/lib/custom-api";
 import { getLocale, getT } from "@/lib/i18n/server";
 import {
-  oauthOutcomeMessage,
-  parseDisconnected,
-  parseOAuthOutcome,
-  providerName,
-} from "@/lib/oauth-connection";
-import {
   activeProjectName,
   navigationQuery,
   projectScope,
 } from "@/lib/project-scope";
 import { requireSession } from "@/lib/session";
-import { APPLE_ADS_PROVIDER, parseKeyRemoved } from "@/lib/signed-key";
 
+import { queryResults } from "./query-results";
 import { ConnectedList, type SourceRow } from "./sources-table";
 
 export const dynamic = "force-dynamic";
@@ -53,9 +41,6 @@ interface SourcesPageProps {
   params: Promise<{ workspaceId: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
-
-/** The provider the OAuth outcomes on this page speak of. */
-const OAUTH_PROVIDER = "google";
 
 /**
  * The Connected list (spec "List page", plan Task 12): the sources of the
@@ -134,106 +119,12 @@ export default async function SourcesPage({
     if (connector.logo && listed.has(connector.id))
       logos[connector.id] = connector.logo;
 
-  // What ended here: a plain success is told once (QueryNotice); what
-  // asks for something at the provider stays as a banner until
-  // dismissed (QueryBanner).
-  const notices: QueryNoticeEntry[] = [];
-  const banners: QueryBannerProps[] = [];
-  const dismiss = t("banners.dismiss");
-  const outcome = parseOAuthOutcome(query.oauth);
-  const outcomeText = oauthOutcomeMessage(outcome, locale, OAUTH_PROVIDER);
-  const oauthName = providerName(OAUTH_PROVIDER);
-  if (outcome === "reauthorized")
-    notices.push({
-      param: "oauth",
-      value: "reauthorized",
-      kind: "success",
-      title: t("notices.reauthorized", { name: oauthName }),
-      detail: t("notices.reauthorizedDetail"),
-    });
-  else if (outcomeText?.tone === "error")
-    banners.push({
-      param: "oauth",
-      tone: "error",
-      title: t("banners.oauthFailed", { name: oauthName }),
-      children: outcomeText.text,
-      dismissLabel: dismiss,
-    });
-  const revocation = parseDisconnected(query);
-  if (revocation) {
-    const name = providerName(revocation.provider);
-    if (revocation.status === "failed")
-      banners.push({
-        param: "disconnected",
-        companions: ["provider"],
-        tone: "warning",
-        title: t("banners.disconnectUnconfirmed", { name }),
-        children: t("banners.disconnectUnconfirmedDetail", { name }),
-        link: revocation.accountPermissionsUrl
-          ? {
-              href: revocation.accountPermissionsUrl,
-              label: t("banners.openPermissions", { name }),
-            }
-          : undefined,
-        dismissLabel: dismiss,
-      });
-    else
-      notices.push({
-        param: "disconnected",
-        companions: ["provider"],
-        kind: "success",
-        title: t("notices.disconnected", { name }),
-        detail:
-          revocation.status === "revoked"
-            ? t("notices.disconnectedRevoked", { name })
-            : t("notices.disconnectedKept", { name }),
-      });
-  }
-  const keyRemoved = parseKeyRemoved(query);
-  const removedKey = keyRemoved
-    ? connectors
-        .flatMap((connector) => connector.authStrategies)
-        .find(
-          (strategy) =>
-            strategy.strategy === "signed-key" &&
-            strategy.provider === keyRemoved,
-        )
-    : undefined;
-  if (removedKey && query.keyShared === "1")
-    // Other connections keep the key: nothing to do at the provider.
-    notices.push({
-      param: "keyRemoved",
-      companions: ["keyShared"],
-      kind: "success",
-      title: t("notices.keyRemoved"),
-      detail: t("notices.keyRemovedShared"),
-    });
-  else if (removedKey) {
-    const appleAds = removedKey.provider === APPLE_ADS_PROVIDER;
-    const revokeUrl = removedKey.setup?.url;
-    banners.push({
-      param: "keyRemoved",
-      companions: ["keyShared"],
-      tone: "warning",
-      title: t("banners.keyRemoved"),
-      children: appleAds
-        ? t("banners.keyRemovedAppleAds")
-        : removedKey.providerName
-          ? t("banners.keyRemovedNamed", { name: removedKey.providerName })
-          : t("banners.keyRemovedUnnamed"),
-      link: revokeUrl
-        ? {
-            href: revokeUrl,
-            label: appleAds
-              ? t("banners.openAppleAds")
-              : removedKey.providerName
-                ? t("banners.revokeIn", { name: removedKey.providerName })
-                : t("banners.revokeAtProvider"),
-          }
-        : undefined,
-      dismissLabel: dismiss,
-    });
-  }
+  // What ended here (query-results.ts): told once, or a lasting banner.
+  const { notices, banners } = queryResults(
+    query,
+    connectors.flatMap((connector) => connector.authStrategies),
+    locale,
+  );
 
   const addHref = `/workspaces/${workspaceId}/connections/new`;
   const description = projectName

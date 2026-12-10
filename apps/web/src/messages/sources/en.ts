@@ -116,7 +116,9 @@ export const sourcesEn = {
           "Access stays listed in your {name} account while other netrics connections use it.",
         keyRemoved: "Connection deleted",
         keyRemovedShared:
-          "Other connections still use its key: keep the public key in Apple Ads until the last of them is deleted.",
+          "Other connections still use its key: keep it in {name} until the last of them is deleted.",
+        keyRemovedSharedUnnamed:
+          "Other connections still use its key: keep it at the provider until the last of them is deleted.",
       },
       /** Results that ask for something at the provider (QueryBanner). */
       banners: {
