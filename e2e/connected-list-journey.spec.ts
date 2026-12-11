@@ -11,6 +11,7 @@ import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { formatsDe } from "../apps/web/src/messages/formats/de.ts";
 import { formatsEn } from "../apps/web/src/messages/formats/en.ts";
+import { clientRendered } from "./support/client-rendered.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { ownerUrl } from "./support/owner-db.ts";
@@ -100,10 +101,12 @@ test("a 60-character source name is cut in the table, readable by title, and the
   const wide = seed.connected!.names.wide;
   if (locale === "en") expect(wide).toHaveLength(60);
   await gotoReady(page, `/workspaces/${seed.workspaceId}/sources`);
-  const name = list(page, locale)
-    .row(wide)
+  const row = list(page, locale).row(wide);
+  const name = row
     .locator('[data-slot="data-table-name"]')
     .getByText(wide, { exact: true });
+  // Point once the rows stop moving (#1132).
+  await clientRendered(row);
   await name.hover();
   await expect(name).toHaveAttribute("title", wide);
   expect(

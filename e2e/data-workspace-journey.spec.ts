@@ -4,6 +4,7 @@ import { commonDe } from "../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { salesEu } from "./fixtures/journey.ts";
 import { createModel } from "./support/api.ts";
+import { clientRendered } from "./support/client-rendered.ts";
 import {
   dataTab,
   dataTable,
@@ -380,9 +381,12 @@ test("a 70-character name is cut, with the whole name as its title", async ({
   await seedModel(page, workspaceId, long);
   await page.setViewportSize({ width: 768, height: 800 });
   await gotoReady(page, `/workspaces/${workspaceId}/data?section=models`);
-  const name = dataTable(page, t, "models")
+  const table = dataTable(page, t, "models");
+  const name = table
     .locator('[data-slot="data-table-name"]')
     .getByText(long, { exact: true });
+  // Point once the rows stop moving (#1132).
+  await clientRendered(table);
   await name.hover();
   await expect(name).toHaveAttribute("title", long);
   expect(
