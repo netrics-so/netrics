@@ -226,6 +226,9 @@ forEachVariant({}, (v) => {
       // The searchable Select opens by keyboard with the focus in its
       // search field; a search leaves the two datasets of one name, told
       // apart by their source. Escape closes it and focus returns.
+      // The page goes back to where it was afterwards: the layers below
+      // are snapped over the same part of the page as before.
+      const scrolled = await page.evaluate(() => window.scrollY);
       const section = page.getByTestId("gallery-combobox-open");
       const zone = section.locator('[data-slot="combobox-trigger"]').first();
       await section.evaluate((el) => el.scrollIntoView({ block: "start" }));
@@ -245,6 +248,7 @@ forEachVariant({}, (v) => {
       await expect(popup).toHaveCount(0);
       await expect(zone).toBeFocused();
       await zone.blur();
+      await page.evaluate((y) => window.scrollTo(0, y), scrolled);
     }
 
     // Each layer open (flyout, modals, menu, popover): the layer itself

@@ -104,7 +104,6 @@ export default async function GalleryPage({
         </div>
         <SelectOpenSection />
         <CommandSection />
-        <ComboboxOpenSection />
         <div className="narrow:col-span-2">
           <LayersSection />
         </div>
@@ -120,6 +119,9 @@ export default async function GalleryPage({
         <div className="narrow:col-span-2">
           <PageStateSection query={query} />
         </div>
+        {/* Last, so that opening it moves nothing the other layers'
+            snapshots show behind them. */}
+        <ComboboxOpenSection />
       </div>
     </main>
   );
