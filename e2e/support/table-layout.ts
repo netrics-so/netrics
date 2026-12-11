@@ -21,6 +21,10 @@ export type ColumnReport = {
   least: number;
   /** One of its values is cut (an ellipsis) now. */
   cutNow: boolean;
+  /** A fill column with a maxWidth (it takes up to it, not a share). */
+  capped: boolean;
+  /** A content header whose whole text fits its one-line cap (7 rem). */
+  headerFits: boolean;
 };
 
 export type TableReport = {
@@ -32,6 +36,8 @@ export type TableReport = {
   columns: ColumnReport[];
   /** Texts shown cut with an ellipsis. */
   cut: string[];
+  /** The name comes first (data-name-first: another fill column shares). */
+  nameFirst: boolean;
 };
 
 export async function tableReport(table: Locator): Promise<TableReport> {
@@ -144,6 +150,18 @@ export async function tableReport(table: Locator): Promise<TableReport> {
               spare,
               headerLines: lines(label),
               least: parseFloat(th.dataset.least ?? "0") * rem,
+              capped: th.dataset.max !== undefined,
+              // The header's text on one line, against the 7 rem cap.
+              headerFits: (() => {
+                const probe = document.createElement("span");
+                probe.style.cssText =
+                  "position:absolute;visibility:hidden;white-space:nowrap";
+                probe.textContent = (label.textContent ?? "").trim();
+                label.parentElement!.append(probe);
+                const fits = probe.getBoundingClientRect().width <= 7 * rem + 1;
+                probe.remove();
+                return fits;
+              })(),
               cutNow: cells.some((cell) =>
                 [...cell.querySelectorAll<HTMLElement>("*")].some(
                   (node) =>
@@ -169,6 +187,7 @@ export async function tableReport(table: Locator): Promise<TableReport> {
       overflow: element.scrollWidth - frame.clientWidth,
       columns,
       cut,
+      nameFirst: !!element.closest("[data-name-first]"),
     } as const;
   });
 }
@@ -204,25 +223,51 @@ export function widthProblems(report: TableReport): string[] {
     if (column.headerLines > 2)
       problems.push(`header "${column.name}" on ${column.headerLines} lines`);
   // The name comes first: while a name is cut, every other column that
-  // can be cut keeps only its least width.
-  if (primary?.cutNow)
+  // shares the spare width keeps only its least width (one with a
+  // maxWidth takes up to it by design).
+  if (report.nameFirst && primary?.cutNow)
     for (const column of report.columns)
-      if (column.kind === "fill" && column.width > column.least + 2)
+      if (
+        column.kind === "fill" &&
+        !column.capped &&
+        column.width > column.least + 2
+      )
         problems.push(
           `"${column.name}" is ${Math.round(column.width - column.least)}px over its least width while a name is cut`,
         );
+  // A header longer than its one-line cap (7 rem of text) wraps, so it
+  // never takes the name's width ("Nächste Synchronisierung").
+  if (primary?.cutNow)
+    for (const column of report.columns)
+      if (
+        column.kind === "content" &&
+        !column.headerFits &&
+        column.headerLines < 2
+      )
+        problems.push(
+          `header "${column.name}" on one line, past its 7 rem cap, while a name is cut`,
+        );
   // A header wraps only when the table is short of space: while a column
-  // that can be cut is wider than its least width, every content
-  // column's header is on one line.
+  // that can be cut is wider than its floor and nothing in it is cut,
+  // every content header that fits its one-line cap is on one line. The
+  // primary column's floor is max(12 rem, 25%).
+  const floor = (column: ColumnReport) =>
+    column.kind === "primary"
+      ? Math.max(column.least, report.width / 4)
+      : column.least;
   const roomy = report.columns.some(
     (column) =>
       (column.kind === "fill" || column.kind === "primary") &&
       !column.cutNow &&
-      column.width > column.least + 2,
+      column.width > floor(column) + 2,
   );
   if (roomy)
     for (const column of report.columns)
-      if (column.kind === "content" && column.headerLines > 1)
+      if (
+        column.kind === "content" &&
+        column.headerFits &&
+        column.headerLines > 1
+      )
         problems.push(
           `header "${column.name}" wraps while the table has spare width`,
         );

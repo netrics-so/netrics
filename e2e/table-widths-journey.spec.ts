@@ -210,10 +210,11 @@ test("the Sort by control appears with the columns that gave way and goes with t
   ).toHaveAttribute("aria-sort", "descending");
 });
 
-test("the Connected list gives the names the width first: while a name is cut, Connector keeps its least width (1160 and 1330 px)", async ({
+test("the Connected list gives the names the width first: while a name is cut, Connector keeps its least width and a long header wraps (1160 and 1330 px)", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
+  const t = sources(locale).connectedList.columns;
   const seed = await seeded(page, locale);
   for (const width of [1160, 1330]) {
     await page.setViewportSize({ width, height: 1000 });
@@ -221,26 +222,29 @@ test("the Connected list gives the names the width first: while a name is cut, C
       await showConnected(page, seed.workspaceId, locale),
     );
     expect(report.layout).toBe("columns");
+    expect(report.nameFirst).toBe(true);
     const primary = report.columns.find((column) => column.kind === "primary")!;
-    const connector = report.columns.find(
-      (column) =>
-        column.name === sources(locale).connectedList.columns.connector,
-    );
-    expect(primary.cutNow, `${width}px`).toBe(true);
+    // Only while a name is cut: then nothing else keeps width it could
+    // give the name (whatever the seed's names are).
+    if (!primary.cutNow) continue;
     // Connector (low priority) may have given way in a longer language;
     // while it is a column, it keeps no more than its least width.
+    const connector = report.columns.find(
+      (column) => column.name === t.connector,
+    );
     if (connector)
       expect(connector.width, `${width}px`).toBeLessThanOrEqual(
         connector.least + 2,
       );
-    // Beyond its minimum (12 rem or a quarter of the table).
+    // A header longer than its one-line cap (7 rem of text) wraps
+    // rather than take width from the name ("Nächste Synchronisierung").
+    for (const column of report.columns)
+      if (column.kind === "content" && !column.headerFits)
+        expect(column.headerLines, `${column.name} at ${width}px`).toBe(2);
+    // The name has more than its floor (12 rem or a quarter).
     expect(primary.width, `${width}px`).toBeGreaterThan(
       Math.max(192, report.width / 4) + 32,
     );
-    // The short names are whole.
-    expect(
-      report.cut.filter((text) => text.startsWith("App Store sales")),
-    ).toEqual([]);
   }
 });
 

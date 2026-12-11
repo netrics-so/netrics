@@ -222,8 +222,10 @@ function useColumns(
         // name before this one gets spare width). Gives way first, then
         // on the row's line.
         priority: "low",
-        cell: (row) => `${row.connectorName} ${row.version}`,
-        truncate: (row) => `${row.connectorName} ${row.version}`,
+        // The connector's name only: its version is on the source's own
+        // page (header and Settings).
+        cell: (row) => row.connectorName,
+        truncate: (row) => row.connectorName,
       },
       {
         id: "status",

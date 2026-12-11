@@ -305,6 +305,8 @@ export type CellLayout = {
   "data-cut"?: "";
   /** On the header: the column's least width (rem), for journeys. */
   "data-least"?: number;
+  /** On a fill column's header: its maxWidth (rem), for journeys. */
+  "data-max"?: number;
 };
 
 export function cellLayout(
@@ -325,6 +327,10 @@ export function cellLayout(
     "data-least":
       part === "header"
         ? Math.round(leastWidth(column) * 100) / 100
+        : undefined,
+    "data-max":
+      part === "header" && columnWidth(column) === "fill"
+        ? column.maxWidth
         : undefined,
   };
 }
@@ -388,9 +394,9 @@ export function HeaderCell({
   // A content column's header (in a cut table) is on one line while the
   // table has room, and wraps, balanced, onto two lines when it is short
   // of space: invisible copies give the column its least width (the
-  // longer half, on one line) and its natural width (the whole header,
-  // which a fit-content track grows to while there is spare width); the
-  // label itself takes none.
+  // longer half, on one line) and its natural width (the whole header up
+  // to 7 rem of text, which a fit-content track grows to while there is
+  // spare width; a longer header always wraps); the label takes none.
   const wraps = cut && columnWidth(column) === "content";
   const label = (
     <span
@@ -420,7 +426,12 @@ export function HeaderCell({
     <span
       aria-hidden="true"
       data-slot="data-table-header-natural"
-      className={cn("invisible block h-0 overflow-hidden", sortable && "pe-5")}
+      className={cn(
+        "invisible block h-0 overflow-hidden",
+        // At most 7 rem of header text (and the sort icon): a longer
+        // header wraps rather than take that width from the name.
+        sortable ? "max-w-33 pe-5" : "max-w-28",
+      )}
     >
       {column.header}
     </span>
@@ -510,10 +521,19 @@ export function HeaderCell({
 function CellSkeleton({ column }: { column: Column }) {
   if (column.role === "primary")
     return (
-      <div className="flex h-9 flex-col justify-center gap-2">
-        <Skeleton className="h-3 w-3/5 max-w-60" />
-        <Skeleton className="h-2.5 w-2/5 max-w-36" />
-      </div>
+      <>
+        <div className="flex h-9 flex-col justify-center gap-2">
+          <Skeleton className="h-3 w-3/5 max-w-60" />
+          <Skeleton className="h-2.5 w-2/5 max-w-36" />
+        </div>
+        {/* A typical name's width (15 rem), for a name that comes first
+            (its track grows to its widest value): the loaded names'
+            width is not known yet, so the columns move less on load. */}
+        <span
+          aria-hidden="true"
+          className="invisible block h-0 w-60 max-w-full"
+        />
+      </>
     );
   if (column.role === "status")
     return <Skeleton className="inline-block h-6 w-20 align-middle" />;

@@ -800,6 +800,9 @@ describe("DataTable column widths (#1109)", () => {
       expect.arrayContaining(["invisible", "h-0"]),
     );
     expect(classes(natural)).not.toContain("whitespace-nowrap");
+    // At most 7 rem of text (8.25 with the sort icon): a longer header
+    // wraps rather than take width from the name.
+    expect(classes(natural)).toContain("max-w-33");
   });
 
   it("longerHalf splits a header at its most balanced space", () => {

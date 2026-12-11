@@ -417,8 +417,10 @@ its columns (subgrid), one track per column.
   token breaks anywhere, so it never forces the table wider); a chip
   or a `truncate` value is cut instead.
 - A content column's header is on one line while the table has room
-  (it counts as one of the column's values); when the table is short
-  of space it wraps, balanced, onto two lines, down to its longer half.
+  (it counts as one of the column's values, up to 7 rem of text); when
+  the table is short of space it wraps, balanced, onto two lines, down
+  to its longer half. A header longer than 7 rem always wraps, so a
+  header costs the name at most that much.
 - `"fill"` (default for the primary column and `truncate` ones): at
   least `minWidth` (10 rem), then a share of the spare width; its text
   never widens it (a long value is cut with its title, or wraps). The
@@ -431,10 +433,14 @@ its columns (subgrid), one track per column.
   name is never cut while such a column keeps spare width. Free text
   that can be cut beside the name is a fill column (the default for
   `truncate`), not a content one.
-- Who gets room: every fill column its minimum, then content columns
-  up to their values and the primary column up to its widest value (if
-  another fill column shares the spare width), then the fill columns
-  share the rest.
+- Who gets room: every fill column its minimum; then content columns
+  up to their values (headers up to 7 rem, each up to its `maxWidth`,
+  15 rem by default) and, if another fill column shares the spare
+  width, the primary column up to its widest value, all growing
+  together (CSS grid shares that width out equally, so while the name
+  is cut a content column can still grow to its values); then the fill
+  columns share the rest. Values in content columns are short by
+  design; free text that should yield to the name is a fill column.
 
 When the table's box is narrow, it gives way in steps, decided by CSS
 alone, so the server's render is the final layout (no shift after the
