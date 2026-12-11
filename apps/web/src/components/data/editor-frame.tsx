@@ -7,6 +7,7 @@ import { Page } from "@netrics/ui/components/page";
 import { PageHeader } from "@netrics/ui/components/page-header";
 import { SplitPane } from "@netrics/ui/components/split-pane";
 import { clampRatio } from "@netrics/ui/lib/split-ratio";
+import { LEAVE_GUARD_SELF } from "@/lib/leave-guard";
 import { SPLIT_COOKIE } from "@/lib/preference-cookies";
 import { parseSplit, splitCookie, type SplitKey } from "@/lib/preferences";
 
@@ -113,6 +114,11 @@ export function EditorFrame({
             <Button asChild variant="ghost" size="small" icon="chevron-left">
               <Link
                 href={back.href}
+                // With onFollow the page closes its editor itself and asks
+                // about unsaved changes there: the leave guard, which hears
+                // the click first (document, capture phase), leaves this
+                // link alone, so the question comes once.
+                {...(back.onFollow ? { [LEAVE_GUARD_SELF]: "" } : {})}
                 onClick={(event) => {
                   // A plain click only: the others open the link as usual.
                   if (

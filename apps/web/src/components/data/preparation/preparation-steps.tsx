@@ -142,17 +142,15 @@ export function PreparationSteps({
             disabled={!!busy}
           />
         </Field>
-        {!initial || graph.nodes.length <= 1 ? (
+        {/* Until there is a source; then the source's row and its menu
+            (Change dataset) hold it. */}
+        {!initialSource ? (
           <Field label={t("sourceName")}>
             <Select
               id={sourceSelectId}
-              value={
-                initialSource?.type === "source"
-                  ? initialSource.datasetId
-                  : null
-              }
+              value={null}
               placeholder={t("chooseSource")}
-              disabled={unavailable || graph.nodes.length > 1}
+              disabled={unavailable}
               onValueChange={changeSource}
               options={sources
                 .filter(
@@ -241,7 +239,9 @@ export function PreparationSteps({
               };
               return (
                 <>
-                  {node.id === selected && !formOpen ? (
+                  {node.id === selected &&
+                  !formOpen &&
+                  node.type !== "source" ? (
                     <Button
                       variant="secondary"
                       size="small"
@@ -270,31 +270,45 @@ export function PreparationSteps({
                       }
                     />
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem
-                        disabled={formOpen || !!up}
-                        disabledReason={reason(up)}
-                        onClick={() => move("up")}
-                      >
-                        {t("moveStepUp")}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        disabled={formOpen || !!down}
-                        disabledReason={reason(down)}
-                        onClick={() => move("down")}
-                      >
-                        {t("moveStepDown")}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        disabled={formOpen || !!copy}
-                        disabledReason={
-                          copy
-                            ? t("preparationEditor.duplicateUnavailable")
-                            : reason(null)
-                        }
-                        onClick={() => void duplicateStep(node.id)}
-                      >
-                        {t("preparationEditor.duplicateStep")}
-                      </DropdownMenuItem>
+                      {node.type === "source" ? (
+                        // A source changes its dataset (its form opens
+                        // under it); it does not move or duplicate.
+                        <DropdownMenuItem
+                          disabled={formOpen || unavailable}
+                          disabledReason={reason(null)}
+                          onClick={() => void editSelected(node.id)}
+                        >
+                          {t("preparationEditor.changeDataset")}
+                        </DropdownMenuItem>
+                      ) : (
+                        <>
+                          <DropdownMenuItem
+                            disabled={formOpen || !!up}
+                            disabledReason={reason(up)}
+                            onClick={() => move("up")}
+                          >
+                            {t("moveStepUp")}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            disabled={formOpen || !!down}
+                            disabledReason={reason(down)}
+                            onClick={() => move("down")}
+                          >
+                            {t("moveStepDown")}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            disabled={formOpen || !!copy}
+                            disabledReason={
+                              copy
+                                ? t("preparationEditor.duplicateUnavailable")
+                                : reason(null)
+                            }
+                            onClick={() => void duplicateStep(node.id)}
+                          >
+                            {t("preparationEditor.duplicateStep")}
+                          </DropdownMenuItem>
+                        </>
+                      )}
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
                         tone="danger"
@@ -446,6 +460,11 @@ function RemoveStep({
       className="flex flex-col gap-4 p-4"
     >
       <p className="m-0 text-ink-muted">{t("removeStepHint")}</p>
+      {graph.outputs.includes(selectedNode.id) ? (
+        // Where the person decides: what removing the output's last
+        // operation does to the output models read.
+        <p className="m-0 text-ink-muted">{t("outputRemovalHint")}</p>
+      ) : null}
       {inputs.length > 1 ? (
         <Field label={t("continueInput")}>
           <Select

@@ -5,8 +5,19 @@ import type { DataField, PreparationGraph } from "@netrics/domain";
 import type { PreparationDraft } from "@/lib/data-api";
 import { mountI18n } from "@/lib/i18n/test-render";
 import { allByRole, byRole, hasText, queryByRole } from "@/test/roles";
-import { click, settle } from "@/test/interact";
+import { settle } from "@/test/interact";
 import { PreparationEditor } from "./preparation-editor";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    refresh: vi.fn(),
+    prefetch: vi.fn(),
+  }),
+}));
 
 const sources = [
   { id: "sales", name: "Sales", fields: [] },
@@ -296,6 +307,52 @@ describe("PreparationEditor", () => {
     expect(preview.textContent).not.toContain("This step failed.");
   });
 
+  it("sends one save for two clicks before the busy state renders", async () => {
+    const fetch = stubApi(answers);
+    await open(draft());
+    await act(async () => {
+      const name = byRole("textbox", "Preparation name") as HTMLInputElement;
+      const set = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!;
+      set.call(name, "Sales cleaned again");
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle(20);
+    const header = document.querySelector('[data-slot="page-header"]')!;
+    const save = [...header.querySelectorAll("button")].find(
+      (button) => button.textContent === "Save draft",
+    )!;
+    const saves = () =>
+      fetch.mock.calls.filter(
+        ([url, init]) =>
+          !String(url).endsWith("/preview") &&
+          (init as RequestInit | undefined)?.method !== undefined &&
+          (init as RequestInit).method !== "GET",
+      ).length;
+    // Both clicks land in the same task, before React renders it busy.
+    await act(async () => {
+      save.click();
+      save.click();
+    });
+    await settle(30);
+    expect(saves()).toBe(1);
+  });
+
+  it("opens History from `&history=1` once and takes it out of the URL", async () => {
+    stubApi(answers);
+    window.history.replaceState(
+      null,
+      "",
+      "/workspaces/workspace/data?preparation=p&history=1",
+    );
+    await open(draft());
+    expect(byRole("dialog", "Version history")).toBeTruthy();
+    expect(window.location.search).toBe("?preparation=p");
+    window.history.replaceState(null, "", "/");
+  });
+
   it("moving a step by its menu with the keyboard keeps focus on the moved step", async () => {
     const fetch = stubApi(answers);
     await open(draft());
@@ -308,11 +365,16 @@ describe("PreparationEditor", () => {
     menu.focus();
     await act(async () => {
       menu.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+        new KeyboardEvent("keydown", {
+          key: "ArrowDown",
+          bubbles: true,
+          cancelable: true,
+        }),
       );
     });
     await settle(30);
-    if (!queryByRole("menuitem", "Move step earlier")) await click(menu);
+    // Opened by the key alone.
+    expect(queryByRole("menuitem", "Move step earlier")).not.toBeNull();
     const earlier = byRole("menuitem", "Move step earlier");
     const calls = fetch.mock.calls.length;
     await act(async () => {

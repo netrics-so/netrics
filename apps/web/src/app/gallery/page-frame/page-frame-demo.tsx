@@ -95,8 +95,11 @@ export function PageFrameDemo({
               >
                 {t("openGallery")}
               </PageAction>
+              {/* A destructive action: the danger tone (packages/ui
+                  PageAction tone). */}
               <PageAction
                 icon="trash"
+                tone="danger"
                 onClick={run(t("remove"))}
                 disabled
                 disabledReason={t("removeReason")}

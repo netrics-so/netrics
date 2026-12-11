@@ -546,6 +546,8 @@ export const dataDe: Catalog<typeof dataEn> = {
     removeStep: "Schritt entfernen",
     finishStep:
       "Wende diesen Schritt an oder brich ihn ab, bevor du einen anderen Schritt auswählst oder speicherst.",
+    outputRemovalHint:
+      "Die Ausgabe behält ihre veröffentlichte Identität. Beim Entfernen dieses letzten Vorgangs übernimmt der vorherige Schritt die Ausgabe; alle abhängigen Ausgaben werden geprüft.",
     removeStepHint:
       "Entferne diesen Vorgang und behalte die anderen Schritte. Ihre Vorschauen werden vor dem Anwenden geprüft. Rückgängig stellt diesen Vorgang wieder her.",
     continueInput: "Mit diesen Daten fortfahren",
@@ -611,6 +613,7 @@ export const dataDe: Catalog<typeof dataEn> = {
       historyNeedsSave:
         "Speichere zuerst den Entwurf: Die Versionen beginnen damit.",
       stepActions: "Aktionen für {name}",
+      changeDataset: "Datensatz ändern",
       duplicateStep: "Schritt duplizieren",
       duplicateUnavailable:
         "Nur ein Schritt mit einer Eingabe kann hier dupliziert werden.",

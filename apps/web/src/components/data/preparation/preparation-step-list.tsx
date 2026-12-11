@@ -1,14 +1,18 @@
 "use client";
 import { useId, type ReactNode, type Ref } from "react";
 import type { PreparationNode } from "@netrics/domain";
+import { Icon } from "@netrics/ui/components/icon";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import { cn } from "@netrics/ui/lib/cn";
 import { useT } from "@/lib/i18n/client";
 import type { PreparationStepState } from "@/lib/preparation-editing";
 
 /**
- * The preparation's steps, one row each: its number, its kind and what it
- * works on, its state (failed, or affected by a failed step) in words,
+ * The preparation's steps, one row each. A dataset the preparation reads
+ * (a source) is a row of its own kind: a table icon and the label
+ * "Source" over the dataset's name, no number. The operations are
+ * numbered from 1: their kind and what they work on, their state
+ * (failed, or affected by a failed step) in words,
  * and at the end of the row whatever the editor puts there (the step's
  * Edit button and its menu). Under a failed or affected row a line says
  * why; under the selected row the editor may open the step's form.
@@ -52,6 +56,11 @@ export function PreparationStepList({
       data-slot="step-list"
     >
       {nodes.map((node, index) => {
+        const source = node.type === "source";
+        // Operations count from 1; sources have no number.
+        const number = nodes
+          .slice(0, index + 1)
+          .filter((other) => other.type !== "source").length;
         const state = states.get(node.id);
         const { title: name, detail } = label(node);
         const current = node.id === selected;
@@ -95,17 +104,20 @@ export function PreparationStepList({
                     current ? "bg-accent text-on-accent" : "bg-fill text-ink",
                   )}
                 >
-                  {index + 1}
+                  {source ? <Icon name="database" size={14} /> : number}
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate font-semibold text-ink">
+                  {source ? (
+                    <span className="eyebrow text-ink-muted">
+                      {t("source")}
+                    </span>
+                  ) : null}
+                  {/* Wraps rather than cuts: the kind is the row's name. */}
+                  <span className="font-semibold break-words hyphens-auto text-ink">
                     {name}
                   </span>
                   {detail ? (
-                    <span
-                      className="truncate text-[13px] text-ink-muted"
-                      title={detail}
-                    >
+                    <span className="text-[13px] break-words hyphens-auto text-ink-muted">
                       {detail}
                     </span>
                   ) : null}

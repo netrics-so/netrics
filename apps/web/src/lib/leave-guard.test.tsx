@@ -6,7 +6,11 @@ import { mountI18n } from "@/lib/i18n/test-render";
 import { confirmLeave } from "@/lib/leave-check";
 import { studioEn } from "@/messages/studio/en";
 
-import { releaseHistoryGuard, useLeaveGuard } from "./leave-guard";
+import {
+  LEAVE_GUARD_SELF,
+  releaseHistoryGuard,
+  useLeaveGuard,
+} from "./leave-guard";
 
 let setDirty: (dirty: boolean) => void = () => {};
 function Page() {
@@ -62,6 +66,35 @@ describe("useLeaveGuard and leaving from code", () => {
     await settle();
     await answer("Leave");
     expect(await leaving).toBe(true);
+  });
+
+  it("asks at a link while dirty, but not at a link the page closes itself", async () => {
+    ({ unmount } = await mountI18n(<Page />));
+    await act(async () => setDirty(true));
+    const link = (self: boolean) => {
+      const anchor = document.createElement("a");
+      anchor.href = "/elsewhere";
+      if (self) anchor.setAttribute(LEAVE_GUARD_SELF, "");
+      document.body.append(anchor);
+      return anchor;
+    };
+    const click = async (anchor: HTMLAnchorElement) => {
+      const event = new MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
+      });
+      await act(async () => anchor.dispatchEvent(event));
+      await settle();
+      return event;
+    };
+    // Its own close asks (once); the guard leaves it alone.
+    const own = await click(link(true));
+    expect(own.defaultPrevented).toBe(false);
+    expect(question()).toBeNull();
+    const other = await click(link(false));
+    expect(other.defaultPrevented).toBe(true);
+    expect(question()).toContain(studioEn.studio.editor.leaveConfirm);
+    await answer("Stay");
   });
 
   it("no longer asks once the page is gone", async () => {

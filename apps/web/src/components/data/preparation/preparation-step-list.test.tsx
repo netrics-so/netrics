@@ -85,7 +85,13 @@ describe("preparation step list", () => {
       const list = byRole("list", "Steps");
       const rows = [...list.querySelectorAll<HTMLElement>(":scope > li")];
       expect(rows).toHaveLength(6);
-      const button = (id: string) => byRole("button", new RegExp(`^\\d?${id}`));
+      // A step's button: the one showing its title.
+      const button = (id: string) =>
+        allByRole("button").find((element) =>
+          [...element.querySelectorAll("span")].some(
+            (span) => span.textContent === id,
+          ),
+        )!;
       // The failed step says so in words, with the message and the column.
       expect(rows[1]!.dataset.state).toBe("failed");
       expect(rows[1]!.textContent).toContain(failed);
@@ -105,6 +111,26 @@ describe("preparation step list", () => {
       expect(accessibleDescription(button("b"))).toContain(column);
     },
   );
+
+  it("shows sources as their own rows and numbers the operations from 1", async () => {
+    mounted = await mountI18n(
+      <PreparationStepList
+        title="Steps"
+        nodes={graph.nodes}
+        selected="a"
+        states={new Map()}
+        failure={null}
+        label={(node) => ({ title: node.id })}
+        disabled={false}
+        onSelect={() => {}}
+      />,
+    );
+    const rows = [
+      ...byRole("list", "Steps").querySelectorAll<HTMLElement>(":scope > li"),
+    ].map((row) => row.querySelector("button")!.textContent);
+    // a and d are datasets: "Source", no number.
+    expect(rows).toEqual(["Sourcea", "1b", "2c", "Sourced", "3e", "4f"]);
+  });
 
   it("marks the selected step as the current one", async () => {
     mounted = await mountI18n(

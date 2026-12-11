@@ -315,8 +315,13 @@ export function usePreparationEditor({
     // form's edits preview automatically (below).
   }, []);
   /** Saves the draft, or saves and publishes it (after its impact check). */
+  // A save or publish under way: a second click (before the busy state
+  // renders the buttons disabled) sends nothing.
+  const persisting = useRef(false);
   async function persist(publish: boolean) {
     if (inputMetadata.loading || inputMetadata.error) return;
+    if (persisting.current) return;
+    persisting.current = true;
     setError(null);
     setNotice(null);
     setBusy(publish ? "publish" : "save");
@@ -372,6 +377,7 @@ export function usePreparationEditor({
       // Publishing checks every step and can fail at one.
       reportFailure(failure, graph);
     } finally {
+      persisting.current = false;
       setBusy(null);
     }
   }
@@ -441,17 +447,18 @@ export function usePreparationEditor({
       selectedNode,
       busy,
     });
-  async function editSelected() {
-    if (!selectedNode) return;
+  /** Opens the form of a step (the selected one by default) and selects it. */
+  async function editSelected(nodeId = selected) {
+    const node = graph.nodes.find((node) => node.id === nodeId);
+    if (!node) return;
+    if (nodeId !== selected) setSelected(nodeId);
     const sequence = ++request.current;
     setBusy("preview");
     setError(null);
     setNotice(null);
     try {
       const inputId =
-        selectedNode.type === "append"
-          ? undefined
-          : preparationStepInputs(selectedNode)[0];
+        node.type === "append" ? undefined : preparationStepInputs(node)[0];
       const input = inputId
         ? await previewPreparation(
             workspaceId,
@@ -461,9 +468,9 @@ export function usePreparationEditor({
         : null;
       if (sequence === request.current)
         setEditing({
-          node: selectedNode,
+          node,
           fields:
-            selectedNode.type === "append"
+            node.type === "append"
               ? (preview?.fields ?? [])
               : inputId
                 ? input!.outputs[inputId]!.fields

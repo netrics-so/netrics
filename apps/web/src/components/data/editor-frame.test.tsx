@@ -6,6 +6,7 @@ import { Button } from "@netrics/ui/components/button";
 import { PageAction } from "@netrics/ui/components/page-header";
 
 import { mountI18n } from "@/lib/i18n/test-render";
+import { LEAVE_GUARD_SELF } from "@/lib/leave-guard";
 import { SPLIT_COOKIE } from "@/lib/preference-cookies";
 import { allByRole, byRole, hasText } from "@/test/roles";
 
@@ -134,6 +135,8 @@ describe("EditorFrame", () => {
       }),
     );
     const back = byRole("link", /Data/);
+    // The page asks about unsaved changes itself: the leave guard skips it.
+    expect(back.hasAttribute(LEAVE_GUARD_SELF)).toBe(true);
     const event = new MouseEvent("click", { bubbles: true, cancelable: true });
     await act(async () => back.dispatchEvent(event));
     expect(followed).toBe(1);

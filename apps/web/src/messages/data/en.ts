@@ -542,6 +542,8 @@ export const dataEn = {
     removeStep: "Remove step",
     finishStep:
       "Apply or cancel this step before selecting another step or saving.",
+    outputRemovalHint:
+      "The output keeps its published identity. Removing this final operation promotes the preceding step and checks all dependent outputs.",
     removeStepHint:
       "Remove this operation and keep the other steps. Their previews are checked before the change is applied. Undo restores this operation.",
     continueInput: "Continue with data from",
@@ -606,6 +608,7 @@ export const dataEn = {
       history: "Version history",
       historyNeedsSave: "Save the draft first: versions start with it.",
       stepActions: "Actions for {name}",
+      changeDataset: "Change dataset",
       duplicateStep: "Duplicate step",
       duplicateUnavailable:
         "Only a step with one input can be duplicated here.",

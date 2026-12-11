@@ -348,20 +348,23 @@ test("a customer builds and publishes without code", async ({
     }),
   ).toBeVisible();
 
+  // The model's results are read from the stored model: the
+  // preparation's notices (toasts, a few seconds) may still be up, so a
+  // "Draft saved" or "Published" on the page would prove nothing here.
+  const storedModel = async () => {
+    try {
+      return await readModel(page, workspaceId, "Sales");
+    } catch {
+      return null;
+    }
+  };
   const modelTitle = fill(t.impact.title, { name: "Sales" });
   await saveDraft.click();
-  await expect(
-    page.getByRole("status").filter({ hasText: t.saved }),
-  ).toBeVisible();
+  await expect.poll(async () => (await storedModel())?.version).toBe(1);
   // Saved first, so the dialog opens; nothing uses the model yet.
   await publish(page, t, modelTitle, (dialog) =>
     expect(dialog.getByText(t.impact.none)).toBeVisible(),
   );
-  await expect(
-    page.getByRole("status").filter({ hasText: t.publishedNotice }),
-  ).toBeVisible();
-  // The preparation's notices (a toast, a few seconds) may still be up:
-  // the stored model says when the model's own publish is done.
   await expect
     .poll(
       async () =>
@@ -391,9 +394,6 @@ test("a customer builds and publishes without code", async ({
     t.max,
   );
   await saveDraft.click();
-  await expect(
-    page.getByRole("status").filter({ hasText: t.saved }),
-  ).toBeVisible();
   await expect
     .poll(async () => (await readModel(page, workspaceId, "Sales")).version)
     .toBeGreaterThan(firstModel.version);
@@ -413,9 +413,6 @@ test("a customer builds and publishes without code", async ({
       dialog.getByRole("listitem").filter({ hasText: dashboardName }),
     ).toBeVisible(),
   );
-  await expect(
-    page.getByRole("status").filter({ hasText: t.publishedNotice }),
-  ).toBeVisible();
   await expect
     .poll(
       async () =>
@@ -1071,4 +1068,62 @@ test("a failed save keeps the steps and shows the error; a double click on Save 
     "Kept after a failure",
   );
   expect(saved.value.nodes).toHaveLength(1);
+});
+
+/**
+ * "Back to data" from a dirty preparation asks once (Review Focus 5): the
+ * editor's own question, not the leave guard's as well. Stay keeps the
+ * edits, and the guard still covers browser Back and a reload; Discard
+ * leaves once, onto the list.
+ */
+test("Back to data from a dirty preparation asks once; Stay keeps it guarded", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  const common = (locale === "de" ? commonDe : commonEn).common;
+  const { workspaceId } = await startWorkspace(page, locale);
+  await seedReferenceTable(page, workspaceId, salesEu);
+  await page.goto(`/workspaces/${workspaceId}/data`);
+  await prepareTable(page, t, salesEu.name);
+  const name = page.getByRole("textbox", { name: t.preparationName });
+  await name.fill("Unsaved work");
+  const questions = page.getByRole("alertdialog");
+
+  await backToData(page, t).click();
+  await expect(questions).toHaveCount(1);
+  await questions.getByRole("button", { name: t.stay }).click();
+  await expect(questions).toHaveCount(0);
+  // No second question comes after the first is answered.
+  await page.waitForTimeout(300);
+  await expect(questions).toHaveCount(0);
+  await expect(name).toHaveValue("Unsaved work");
+
+  // Still guarded: browser Back asks, and so does a reload.
+  await page.goBack();
+  await expect(questions).toHaveCount(1);
+  await questions.getByRole("button", { name: common.stay }).click();
+  await expect(name).toHaveValue("Unsaved work");
+  // Discard leaves once, back where it was opened (the table's preview).
+  await backToData(page, t).click();
+  await expect(questions).toHaveCount(1);
+  await questions.getByRole("button", { name: t.discard }).click();
+  await expect(page).not.toHaveURL(/preparation=/);
+  await expect(questions).toHaveCount(0);
+  await expect(name).toHaveCount(0);
+
+  // Again dirty, Stay at Back to data: a reload still asks (the browser's
+  // own question, beforeunload).
+  await page.getByRole("link", { name: t.list.preview.prepare }).click();
+  await name.fill("Unsaved again");
+  await backToData(page, t).click();
+  await questions.getByRole("button", { name: t.stay }).click();
+  await expect(questions).toHaveCount(0);
+  let unloadAsked = false;
+  page.once("dialog", (dialog) => {
+    unloadAsked = dialog.type() === "beforeunload";
+    void dialog.dismiss();
+  });
+  await page.reload({ timeout: 3_000 }).catch(() => undefined);
+  await expect.poll(() => unloadAsked).toBe(true);
 });

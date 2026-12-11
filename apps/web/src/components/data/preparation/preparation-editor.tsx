@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
-import { useSearchParams } from "next/navigation";
 import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
+import { useUrlState } from "@/components/data-area/use-url-state";
 import { GuardedFlyout } from "@/components/guarded-flyout";
 import { dataErrorKey } from "@/lib/data-editing";
 import { useNotify } from "@/lib/notify/notify-provider";
@@ -65,8 +65,16 @@ export function PreparationEditor({
     if (notice) notify({ kind: "success", title: notice });
   }, [notice, notify]);
   // Opened by the list's History item (`&history=1`), or from the menu.
-  const asked = useSearchParams()?.get("history") === "1";
+  // The parameter is taken once, as the editor opens (before anything is
+  // unsaved): out of the URL at once, so closing the flyout and reloading
+  // never opens it again.
+  const url = useUrlState();
+  const asked = url.get("history") === "1";
   const [historyOpen, setHistoryOpen] = useState(asked && !!record);
+  const { shallow } = url;
+  useEffect(() => {
+    if (asked) shallow({ history: null });
+  }, [asked, shallow]);
   const header = preparationHeader(editor, {
     onHistory: () => setHistoryOpen(true),
     menuActions,
