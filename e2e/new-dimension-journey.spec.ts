@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { SemanticModelDefinition } from "@netrics/domain";
 import { salesEu } from "./fixtures/journey.ts";
 import { createModel, readModel } from "./support/api.ts";
+import { openModelTab } from "./support/data-page.ts";
 import { choose } from "./support/select.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
@@ -37,6 +38,8 @@ test("a new dimension is named by typing", async ({ page }, testInfo) => {
     definition,
   });
   await page.goto(`/workspaces/${workspaceId}/data?model=${modelId}`);
+  // The model editor opens at its measures; dimensions are their own tab.
+  await openModelTab(page, t, "dimensions");
 
   const names = page.getByRole("textbox", { name: t.dimensionName, ...exact });
   await expect(names).toHaveCount(0);

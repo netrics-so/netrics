@@ -137,3 +137,46 @@ export async function stepAction(
 /** The editor's way back to the list (a link). */
 export const backToData = (page: Page, t: Labels) =>
   page.getByRole("link", { name: t.back, exact: true });
+
+/*
+ * The model editor (stage 2, Task 30): its parts are tabs in a list
+ * named "Parts of the model", each with its count and, while it holds
+ * something to fix, the words of its error mark.
+ */
+
+/** A tab of the model editor's parts ("Measures 2"), by its label. */
+export const modelTab = (
+  page: Page,
+  t: Labels,
+  part: "tables" | "relationships" | "measures" | "dimensions",
+) =>
+  page.getByRole("tablist", { name: t.modelEditor.parts }).getByRole("tab", {
+    name: new RegExp("^" + escape(t.modelEditor.tabs[part])),
+  });
+
+/** Shows a part of the model editor (its tab). */
+export async function openModelTab(
+  page: Page,
+  t: Labels,
+  part: "tables" | "relationships" | "measures" | "dimensions",
+) {
+  const tab = modelTab(page, t, part);
+  await hydrated(tab);
+  await tab.click();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+}
+
+/** Adds the table `name` to the model (Tables tab, Add table). */
+export async function addModelTable(page: Page, t: Labels, name: string) {
+  await openModelTab(page, t, "tables");
+  await page.getByRole("combobox", { name: t.modelEditor.addTable }).click();
+  // An option's name is the table's and its source line's.
+  await page
+    .getByRole("option", { name: new RegExp("^" + escape(name)) })
+    .click();
+  await expect(
+    page
+      .getByRole("list", { name: t.modelEditor.tabs.tables })
+      .getByRole("heading", { name, exact: true }),
+  ).toBeVisible();
+}

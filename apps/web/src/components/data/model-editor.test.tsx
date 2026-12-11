@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DataImpact } from "@netrics/contracts";
 import {
   emptyVisualModel,
@@ -26,6 +26,44 @@ import {
   renameMeasure,
 } from "./model-editor";
 import { changeAggregateOperation, unfitAggregateField } from "./fields";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    refresh: vi.fn(),
+    prefetch: vi.fn(),
+  }),
+}));
+
+beforeEach(() => {
+  // jsdom has no matchMedia: the panes are side by side.
+  window.matchMedia = ((query: string) => ({
+    matches: true,
+    media: query,
+    onchange: null,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
+  globalThis.IntersectionObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+    takeRecords() {
+      return [];
+    }
+  } as unknown as typeof IntersectionObserver;
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+});
 
 const source: DataSource = {
   id: "sales",
@@ -116,6 +154,7 @@ const render = (
 ) =>
   renderI18n(
     <ModelEditor
+      backHref="/workspaces/workspace/data?section=models"
       workspaceId="workspace"
       sources={[source]}
       initial={draft(measures)}
@@ -150,6 +189,7 @@ async function mountEditor(
   await mounted?.unmount();
   mounted = await mountI18n(
     <ModelEditor
+      backHref="/workspaces/workspace/data?section=models"
       workspaceId="workspace"
       sources={[source]}
       initial={initial}
@@ -417,6 +457,7 @@ describe("model editor windowed measures", () => {
   it("explains how to anchor a window when no date dimension exists", async () => {
     const html = renderI18n(
       <ModelEditor
+        backHref="/workspaces/workspace/data?section=models"
         workspaceId="workspace"
         sources={[source]}
         initial={{
@@ -454,14 +495,10 @@ describe("model editor windowed measures", () => {
     ["de", "Rückgängig", "Wiederholen"],
   ] as const)(
     "offers disabled undo and redo before any edit (%s)",
-    (locale, undo, redo) => {
-      const html = render([revenue], locale);
-      expect(html).toContain(
-        `<button type="button" disabled="">${undo}</button>`,
-      );
-      expect(html).toContain(
-        `<button type="button" disabled="">${redo}</button>`,
-      );
+    async (locale, undo, redo) => {
+      await mountEditor([revenue], locale);
+      expect(byRole("button", undo).hasAttribute("disabled")).toBe(true);
+      expect(byRole("button", redo).hasAttribute("disabled")).toBe(true);
     },
   );
 });
@@ -545,6 +582,7 @@ describe("model editor visual builder", () => {
     const model = definition([filtered, share]);
     const html = renderI18n(
       <ModelEditor
+        backHref="/workspaces/workspace/data?section=models"
         workspaceId="workspace"
         sources={[source]}
         initial={{ ...draft([]), name: "M", definition: model }}
@@ -697,6 +735,7 @@ describe("model editor publish confirmation", () => {
     expect(
       renderI18n(
         <ModelEditor
+          backHref="/workspaces/workspace/data?section=models"
           workspaceId="w"
           sources={[source]}
           initial={null}
@@ -727,63 +766,60 @@ describe("model editor preview scope", () => {
     expect(grouped("Reporting day")).toBe(true);
     expect(grouped("App dimension")).toBe(false);
   });
-  it("names the date a window needs, and describes the Preview button", () => {
-    const en = renderI18n(
-      <PreviewScopeHint
-        id="scope-hint"
-        dimensions={[]}
-        dates={["Day"]}
-        onFix={() => {}}
-      />,
+  /** The scope hint, mounted; its text and its one button. */
+  const hint = async (
+    props: { id: string; dimensions: string[]; dates: string[] },
+    locale: "en" | "de" = "en",
+  ) => {
+    await mounted?.unmount();
+    mounted = await mountI18n(
+      <PreviewScopeHint {...props} onFix={() => {}} />,
+      locale,
     );
-    expect(en).toContain('id="scope-hint"');
-    expect(en).toContain("have one value per date. Show results by Day");
-    expect(en).not.toContain("keep");
-    expect(en).toContain(">Group by Day to preview</button>");
-    const de = renderI18n(
-      <PreviewScopeHint
-        id="scope-hint"
-        dimensions={["Store"]}
-        dates={["Tag"]}
-        onFix={() => {}}
-      />,
+    const status = byRole("status");
+    return { status, button: byRole("button", undefined, status) };
+  };
+  it("names the date a window needs, and describes the Preview button", async () => {
+    const en = await hint({ id: "scope-hint", dimensions: [], dates: ["Day"] });
+    expect(en.status.id).toBe("scope-hint");
+    expect(en.status.textContent).toContain(
+      "have one value per date. Show results by Day",
+    );
+    expect(en.status.textContent).not.toContain("keep");
+    expect(en.button.textContent).toBe("Group by Day to preview");
+    const de = await hint(
+      { id: "scope-hint", dimensions: ["Store"], dates: ["Tag"] },
       "de",
     );
-    expect(de).toContain("Deine Kennzahlen halten Store getrennt");
-    expect(de).toContain(
+    expect(de.status.textContent).toContain(
+      "Deine Kennzahlen halten Store getrennt",
+    );
+    expect(de.status.textContent).toContain(
       "haben einen Wert pro Datum. Zeige die Ergebnisse nach Tag",
     );
-    expect(de).toContain(
-      ">Nach Store, Tag gruppieren und Vorschau zeigen</button>",
+    expect(de.button.textContent).toBe(
+      "Nach Store, Tag gruppieren und Vorschau zeigen",
     );
   });
   it("starts ungrouped when no measure needs a scope", async () => {
     await mountEditor([revenue]);
     expect(grouped("App dimension")).toBe(false);
   });
-  it("explains a missing scope and offers the grouping as one click, en and de", () => {
-    const en = renderI18n(
-      <PreviewScopeHint
-        id="h"
-        dimensions={["Store"]}
-        dates={[]}
-        onFix={() => {}}
-      />,
+  it("explains a missing scope and offers the grouping as one click, en and de", async () => {
+    const en = await hint({ id: "h", dimensions: ["Store"], dates: [] });
+    expect(en.status.textContent).toContain(
+      "Your measures keep Store separate",
     );
-    expect(en).toContain("Your measures keep Store separate");
-    expect(en).toContain(">Group by Store to preview</button>");
-    const de = renderI18n(
-      <PreviewScopeHint
-        id="h"
-        dimensions={["Store", "Land"]}
-        dates={[]}
-        onFix={() => {}}
-      />,
+    expect(en.button.textContent).toBe("Group by Store to preview");
+    const de = await hint(
+      { id: "h", dimensions: ["Store", "Land"], dates: [] },
       "de",
     );
-    expect(de).toContain("Deine Kennzahlen halten Store, Land getrennt");
-    expect(de).toContain(
-      ">Nach Store, Land gruppieren und Vorschau zeigen</button>",
+    expect(de.status.textContent).toContain(
+      "Deine Kennzahlen halten Store, Land getrennt",
+    );
+    expect(de.button.textContent).toBe(
+      "Nach Store, Land gruppieren und Vorschau zeigen",
     );
   });
 });
@@ -801,6 +837,7 @@ describe("model editor new dimensions (#698)", () => {
   ) =>
     renderI18n(
       <ModelEditor
+        backHref="/workspaces/workspace/data?section=models"
         workspaceId="workspace"
         sources={[source]}
         initial={withDimensions(dimensions)}
@@ -952,6 +989,7 @@ describe("model editor unpublished mark (#632)", () => {
   ) =>
     renderI18n(
       <ModelEditor
+        backHref="/workspaces/workspace/data?section=models"
         workspaceId="workspace"
         sources={[source]}
         initial={{
@@ -983,22 +1021,20 @@ describe("model editor Publish button (#835)", () => {
     publishedVersion: number | null,
     extra: Partial<ModelDraft> = {},
   ) => ({ ...draft([revenue]), version, publishedVersion, ...extra });
-  const publishButton = (html: string) =>
-    /<button type="button" class="primary"[^>]*>(Publish[^<]*|Veröffentlichen|Aktualisierte[^<]*)<\/button>/.exec(
-      html,
-    )![0];
+  /** The header's Publish button (the copy in the header, not the bar). */
+  const publishButton = () =>
+    [
+      ...document
+        .querySelector('[data-slot="page-header"]')!
+        .querySelectorAll("button"),
+    ].find((button) =>
+      /^(Publish|Veröffentlichen|Aktualisierte)/.test(button.textContent ?? ""),
+    )!;
+  const unavailable = (button: HTMLElement) =>
+    button.hasAttribute("disabled") ||
+    button.getAttribute("aria-disabled") === "true";
   const open = (initial: ModelDraft, locale: "en" | "de" = "en") =>
-    renderI18n(
-      <ModelEditor
-        workspaceId="workspace"
-        sources={[source]}
-        initial={initial}
-        onSaved={() => {}}
-        onClose={() => {}}
-        onDirty={() => {}}
-      />,
-      locale,
-    );
+    mountEditor(initial.definition.measures, locale, initial);
 
   it("offers to publish updated inputs only when they changed", () => {
     expect(modelPublishKind(null, false)).toBe("publish");
@@ -1017,26 +1053,29 @@ describe("model editor Publish button (#835)", () => {
     ).toBe("nothing");
   });
 
-  it("does not offer a republish right after publishing", () => {
-    const html = open(record(2, 2));
-    expect(html).not.toContain("Publish updated inputs");
-    expect(publishButton(html)).toContain("disabled");
-    expect(html).not.toContain("Preview now");
-    expect(publishButton(open(record(2, 2, { inputsDiffer: true })))).toContain(
-      "Publish updated inputs",
+  it("does not offer a republish right after publishing, and says why", async () => {
+    await open(record(2, 2));
+    expect(publishButton().textContent).toBe("Publish");
+    expect(unavailable(publishButton())).toBe(true);
+    expect(accessibleDescription(publishButton())).toBe(
+      "This draft is the live release.",
     );
+    await open(record(2, 2, { inputsDiffer: true }));
+    expect(publishButton().textContent).toBe("Publish updated inputs");
   });
 
-  it("says why Publish waits for a preview, in English and German", () => {
-    const html = open(record(2, 1));
-    const button = publishButton(html);
-    expect(button).toContain("disabled");
-    const described = /aria-describedby="([^"]+)"/.exec(button)![1]!;
-    expect(html).toContain(`id="${described}"`);
-    expect(html).toContain("preview the current draft first.");
-    expect(html).toContain(">Preview now</button>");
-    const de = open(record(2, 1), "de");
-    expect(de).toContain("Zeige zuerst die Vorschau des aktuellen Entwurfs.");
-    expect(de).toContain(">Vorschau zeigen</button>");
-  });
+  it.each([
+    ["en", "Publish uses a checked preview: preview the current draft first."],
+    [
+      "de",
+      "Veröffentlicht wird nur, was eine Vorschau geprüft hat: Zeige zuerst die Vorschau des aktuellen Entwurfs.",
+    ],
+  ] as const)(
+    "says why Publish waits for a preview (%s)",
+    async (locale, reason) => {
+      await open(record(2, 1), locale);
+      expect(unavailable(publishButton())).toBe(true);
+      expect(accessibleDescription(publishButton())).toBe(reason);
+    },
+  );
 });

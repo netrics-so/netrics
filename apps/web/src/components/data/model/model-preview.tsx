@@ -1,16 +1,25 @@
 "use client";
 import type { DataField } from "@netrics/domain";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { EmptyState } from "@netrics/ui/components/empty-state";
+import { Field } from "@netrics/ui/components/field";
+import { Textarea } from "@netrics/ui/components/textarea";
 import { useT } from "@/lib/i18n/client";
-import { withMeasureScope } from "@/lib/model-measures";
 import { ColumnChecks } from "../fields";
 import { ModelPreviewTable } from "../model-preview-table";
 import { PreviewNotes } from "../preview-notes";
 import { FilterValueNotes } from "../filter-value-notes";
 import type { ModelEditorController } from "./use-model-editor";
 
-/** The preview: measures, grouping, shared filter, scope hint and rows. */
-export function ModelPreview({ editor }: { editor: ModelEditorController }) {
-  const {
+/**
+ * The editor's right pane: what to preview (measures, grouping, shared
+ * filter), the scope hint, the preview's own failure, its notes and its
+ * rows in the pane's height. Before a table, a measure or a first
+ * preview, an empty state in the pane says what makes rows appear.
+ */
+export function ModelPreview({
+  editor: {
     t,
     filterId,
     scopeHintId,
@@ -18,7 +27,7 @@ export function ModelPreview({ editor }: { editor: ModelEditorController }) {
     sources,
     definition,
     measureIds,
-    setMeasureIds,
+    chooseMeasures,
     groupBy,
     setGroupBy,
     filterText,
@@ -26,6 +35,7 @@ export function ModelPreview({ editor }: { editor: ModelEditorController }) {
     result,
     previewed,
     busy,
+    locked,
     previewError,
     fresh,
     missingScope,
@@ -34,8 +44,12 @@ export function ModelPreview({ editor }: { editor: ModelEditorController }) {
     dimensionName,
     fieldsFor,
     preview,
+    fixScope,
     labels,
-  } = editor;
+  },
+}: {
+  editor: ModelEditorController;
+}) {
   const dimensionFields: DataField[] = definition.dimensions.map((d) => ({
     ...(fieldsFor(d.datasetId).find((f) => f.id === d.fieldId) ?? {
       type: "string",
@@ -50,15 +64,27 @@ export function ModelPreview({ editor }: { editor: ModelEditorController }) {
     type: "decimal",
     nullable: true,
   }));
+  const empty = !definition.datasets.length
+    ? t("modelEditor.previewNeedsTable")
+    : !definition.measures.length
+      ? t("modelEditor.previewNeedsMeasure")
+      : !result || !previewed
+        ? t("modelEditor.previewNotRun")
+        : null;
   return (
     <section
-      className="data-model-preview"
       aria-labelledby="model-preview-title"
+      className="flex h-full min-h-0 min-w-0 flex-col gap-4 p-1"
     >
-      <div className="data-section-heading">
-        <div>
-          <h3 id="model-preview-title">{t("preview")}</h3>
-          <p className="page-meta">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0">
+          <h2
+            id="model-preview-title"
+            className="m-0 text-[17px] font-semibold tracking-[-0.01em] text-ink"
+          >
+            {t("preview")}
+          </h2>
+          <p className="m-0 text-[13px] text-ink-muted">
             {t(
               !result
                 ? "previewInitial"
@@ -68,59 +94,45 @@ export function ModelPreview({ editor }: { editor: ModelEditorController }) {
             )}
           </p>
         </div>
-        <button
-          type="button"
-          className="primary"
-          disabled={
-            !!busy ||
-            inputMetadata.loading ||
-            !!inputMetadata.error ||
-            !measureIds.length
-          }
+        <Button
+          variant="secondary"
+          size="small"
+          icon="refresh"
+          loading={busy === "preview"}
+          disabled={locked || !measureIds.length}
           aria-describedby={scopeHintShown ? scopeHintId : undefined}
           onClick={() => void preview()}
         >
           {t(busy === "preview" ? "previewing" : "preview")}
-        </button>
+        </Button>
       </div>
-      {!definition.measures.length ? (
-        <p>{t("noMeasures")}</p>
-      ) : (
-        <div className="data-form-grid">
+      {definition.measures.length ? (
+        <div className="grid min-w-0 gap-4 compact:grid-cols-2">
           <ColumnChecks
             label={t("queryMeasures")}
             fields={measureFields}
             value={measureIds}
-            onChange={(ids) => {
-              const added = ids.filter((id) => !measureIds.includes(id));
-              setMeasureIds(ids);
-              setGroupBy((current) =>
-                withMeasureScope(definition, added, current),
-              );
-            }}
+            onChange={chooseMeasures}
           />
-          <ColumnChecks
-            label={t("groupBy")}
-            fields={dimensionFields}
-            value={groupBy}
-            onChange={setGroupBy}
-          />
+          {definition.dimensions.length ? (
+            <ColumnChecks
+              label={t("groupBy")}
+              fields={dimensionFields}
+              value={groupBy}
+              onChange={setGroupBy}
+            />
+          ) : null}
         </div>
-      )}
-      <div className="field">
-        <label htmlFor={filterId}>{t("sharedFilter")}</label>
-        <textarea
+      ) : null}
+      <Field label={t("sharedFilter")} description={t("sharedFilterHelp")}>
+        <Textarea
           id={filterId}
           rows={2}
           maxLength={10000}
           value={filterText}
           onChange={(e) => setFilterText(e.target.value)}
-          aria-describedby={filterId + "-help"}
         />
-        <p className="help" id={filterId + "-help"}>
-          {t("sharedFilterHelp")}
-        </p>
-      </div>
+      </Field>
       {scopeHintShown ? (
         <PreviewScopeHint
           id={scopeHintId}
@@ -131,19 +143,13 @@ export function ModelPreview({ editor }: { editor: ModelEditorController }) {
             .filter((id) => dateScope.includes(id))
             .map(dimensionName)}
           disabled={!!busy || inputMetadata.loading || !!inputMetadata.error}
-          onFix={() => {
-            const next = [...groupBy, ...missingScope];
-            setGroupBy(next);
-            void preview(next);
-          }}
+          onFix={fixScope}
         />
       ) : null}
       {previewError ? (
-        <p role="alert" className="error">
-          {previewError}
-        </p>
+        <Banner tone="error" role="alert" title={previewError} />
       ) : null}
-      {result?.stale ? <p className="notice">{t("stale")}</p> : null}
+      {result?.stale ? <Banner tone="warning" title={t("stale")} /> : null}
       {result ? (
         <PreviewNotes
           warnings={result.warnings.filter(
@@ -161,14 +167,24 @@ export function ModelPreview({ editor }: { editor: ModelEditorController }) {
           dimensionName={dimensionName}
         />
       ) : null}
-      {result && previewed ? (
-        <ModelPreviewTable
-          query={previewed}
-          result={result}
-          sources={sources}
-          loading={busy === "preview"}
-        />
-      ) : null}
+      {empty !== null || !result || !previewed ? (
+        // Nothing to show yet: says what makes rows appear, centred in
+        // the pane.
+        <div className="flex min-h-60 flex-1 flex-col justify-center">
+          <EmptyState icon="table" title={empty ?? ""} />
+        </div>
+      ) : (
+        <div className="min-h-60 flex-1">
+          <ModelPreviewTable
+            inPane
+            label={t("preview")}
+            query={previewed}
+            result={result}
+            sources={sources}
+            loading={busy === "preview"}
+          />
+        </div>
+      )}
     </section>
   );
 }
@@ -193,19 +209,34 @@ export function PreviewScopeHint({
   onFix: () => void;
 }) {
   const t = useT("data");
+  const lines = [
+    ...(dimensions.length
+      ? [t("previewScope", { dimensions: dimensions.join(", ") })]
+      : []),
+    ...(dates.length
+      ? [t("previewScopeDate", { dimensions: dates.join(", ") })]
+      : []),
+  ];
   return (
-    <div className="notice data-preview-scope" role="status" id={id}>
-      {dimensions.length ? (
-        <p>{t("previewScope", { dimensions: dimensions.join(", ") })}</p>
-      ) : null}
-      {dates.length ? (
-        <p>{t("previewScopeDate", { dimensions: dates.join(", ") })}</p>
-      ) : null}
-      <button type="button" disabled={disabled} onClick={onFix}>
-        {t("previewScopeFix", {
-          dimensions: [...dimensions, ...dates].join(", "),
-        })}
-      </button>
-    </div>
+    <Banner
+      tone="info"
+      role="status"
+      id={id}
+      title={lines[0] ?? ""}
+      action={
+        <Button
+          variant="secondary"
+          size="small"
+          disabled={disabled}
+          onClick={onFix}
+        >
+          {t("previewScopeFix", {
+            dimensions: [...dimensions, ...dates].join(", "),
+          })}
+        </Button>
+      }
+    >
+      {lines[1]}
+    </Banner>
   );
 }

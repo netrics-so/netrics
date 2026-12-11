@@ -291,6 +291,31 @@ forEachPageVariant((v) => {
   });
 });
 
+// The model editor (?model=, Task 30): "Sales overview", one table (Sales
+// EU), a dimension and a measure, at its Measures tab beside the preview
+// before a first preview; below 1020 px the model's tab. The frame fills
+// the window, its panes scroll.
+forEachPageVariant((v) => {
+  test(`model-editor ${v.id}`, async ({ page, context }) => {
+    await openDataPage(
+      page,
+      context,
+      v,
+      (seed) => `/data?model=${seed.modelId!}`,
+      { sources: false, runs: false, data: true },
+    );
+    await expect(page.locator(`${CONTENT} h1`)).toHaveText("Sales overview");
+    // Hydrated: the parts' tabs answer, the Measures tab is chosen.
+    await expect(
+      page.locator(`${CONTENT} [role="tab"][aria-selected="true"]`),
+    ).toBeVisible();
+    await expect(
+      page.locator(`${CONTENT} [data-slot="empty-state"]`).last(),
+    ).toBeAttached();
+    await checkDataPage(page, "model-editor", v, { window: true });
+  });
+});
+
 // A table's read-only preview (?table=): Sales EU's rows in the preview
 // grid, with the way to a new preparation and to the reference editor.
 forEachPageVariant((v) => {

@@ -12,7 +12,11 @@ import {
   previewTable,
   rowAction,
   rowLink,
+  addModelTable,
+  backToData,
+  openModelTab,
 } from "./support/data-page.ts";
+import { hydrated } from "./support/hydrated.ts";
 import { fill, labels, projectLabels, type Locale } from "./support/labels.ts";
 import { gotoReady } from "./support/ready.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
@@ -262,11 +266,9 @@ test("links from elsewhere open on the item's own list and close onto it", async
   // As compare-measure.ts and store-update-review.tsx link: no section.
   await page.goto(`/workspaces/${workspaceId}/dashboards`);
   await gotoReady(page, `${base}?model=${modelId}`);
-  await expect(dataTab(page, t, "models")).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
-  await page.getByRole("button", { name: t.back }).click();
+  // The editor is the page; its way back names the Models list.
+  await expect(backToData(page, t)).toHaveAttribute("href", /section=models$/);
+  await backToData(page, t).click();
   await expect(page).toHaveURL(`${base}?section=models`);
   await expect(rowLink(page, t, "models", "Revenue")).toBeFocused();
   // Closing replaced the entry: Back goes to the page before.
@@ -348,13 +350,17 @@ test("after a delete the focus moves on down the list, never to the page", async
   // document, with no row it was opened from (support/client-rendered.ts).
   await clientRendered(dataTable(page, t, "models"));
   await rowLink(page, t, "models", "Delta").click();
-  await confirmDelete(page, t, "Delta", () =>
-    page
-      .getByRole("button", {
-        name: fill(t.delete.actionNamed, { name: "Delta" }),
-      })
-      .click(),
-  );
+  // Delete is in the editor's "…" menu.
+  await confirmDelete(page, t, "Delta", async () => {
+    const more = page
+      .locator('[data-slot="page-header"]')
+      .getByRole("button", { name: t.modelEditor.more, exact: true });
+    await hydrated(more);
+    await more.click();
+    await page
+      .getByRole("menuitem", { name: t.delete.action, exact: true })
+      .click();
+  });
   await expect(page).toHaveURL(/\?section=models$/);
   await expect(rowLink(page, t, "models", "Epsilon")).toBeFocused();
   // No entry of the deleted item's editor is left behind Back... except
@@ -375,7 +381,8 @@ test("a new model's first save gives it its URL: a reload opens it again", async
   await page.getByRole("menuitem", { name: t.list.newItems.model }).click();
   await expect(page).toHaveURL(/\?model=new$/);
   await modelName(page, t).fill("Fresh model");
-  await page.getByRole("checkbox", { name: salesEu.name }).check();
+  await addModelTable(page, t, salesEu.name);
+  await openModelTab(page, t, "measures");
   await page.getByRole("button", { name: t.addMeasure }).click();
   await page
     .getByRole("textbox", { name: t.measureName })
@@ -462,14 +469,17 @@ test("a legacy editor in the shell: one scrollbar, its actions reachable", async
   const locale = testInfo.project.name as Locale;
   const t = labels(locale);
   const { workspaceId } = await startWorkspace(page, locale);
-  const modelId = await seedModel(page, workspaceId, "Revenue");
+  // The reference editor: the one still inside the list page (the model
+  // and preparation editors are the page, with panes that scroll).
   for (const viewport of [
     { width: 1280, height: 720 },
     { width: 375, height: 600 },
   ]) {
     await page.setViewportSize(viewport);
-    await gotoReady(page, `/workspaces/${workspaceId}/data?model=${modelId}`);
-    await expect(modelName(page, t)).toHaveValue("Revenue");
+    await gotoReady(page, `/workspaces/${workspaceId}/data?reference=new`);
+    await expect(
+      page.getByRole("textbox", { name: t.referenceName, exact: true }),
+    ).toBeVisible();
     // The window never scrolls; the content container does, alone.
     const scrollers = await page.evaluate(() => {
       const root = document.scrollingElement!;
@@ -487,7 +497,7 @@ test("a legacy editor in the shell: one scrollbar, its actions reachable", async
       return found;
     });
     expect(scrollers).toEqual(["content"]);
-    for (const name of [t.save, t.publish, t.back]) {
+    for (const name of [t.saveReference, t.back]) {
       const action = page.getByRole("button", { name, exact: true });
       await action.scrollIntoViewIfNeeded();
       await expect(action).toBeInViewport();
@@ -568,7 +578,7 @@ test("a refresh while an editor is dirty keeps its own Back working", async ({
   await routerRefresh(page);
   await page.waitForTimeout(800);
   await expect(modelName(page, t)).toHaveValue("Revenue changed");
-  await page.getByRole("button", { name: t.back }).click();
+  await backToData(page, t).click();
   await page
     .getByRole("alertdialog", { name: t.unsaved })
     .getByRole("button", { name: common(locale).leave })
@@ -620,9 +630,12 @@ test("tabs are history entries: Back and Forward reach them, the focus follows",
   await expect(page).toHaveURL(`${base}?section=models`);
   await current("models");
 
-  // Closing an editor by a tab keeps the focus on that tab.
-  await rowLink(page, t, "models", "Revenue").click();
-  await expect(modelName(page, t)).toHaveValue("Revenue");
+  // Closing an editor by a tab keeps the focus on that tab (the
+  // reference editor: the others are the page, without the tabs).
+  await gotoReady(page, `${base}?reference=new`);
+  await expect(
+    page.getByRole("textbox", { name: t.referenceName, exact: true }),
+  ).toBeVisible();
   await dataTab(page, t, "preparations").click();
   await expect(page).toHaveURL(`${base}?section=preparations`);
   await expect(dataTab(page, t, "preparations")).toBeFocused();

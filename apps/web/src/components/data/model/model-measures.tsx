@@ -20,7 +20,7 @@ import { AggregateFields, WindowedMeasureFields } from "../fields";
 import { FormatEditor } from "../format-editor";
 import { ExpressionEditor } from "../expression-editor";
 import { newAggregateMeasure, renameMeasure } from "./model-logic";
-import { sourceSelectFor } from "./model-tables";
+import { sourceSelectFor } from "./source-select";
 import type { ModelEditorController } from "./use-model-editor";
 
 /** The model's measures, one card each. */

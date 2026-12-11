@@ -141,14 +141,15 @@ describe("data lists follow the active project (#573)", () => {
     await mount(`?section=models&model=${MODEL}`, {
       openRecord: { kind: "model", record: model },
     });
-    // The editor is open on it…
+    // The editor is open on it, as the page (no list tabs), and closes
+    // onto the Models list.
     expect((byRole("textbox", en.modelName) as HTMLInputElement).value).toBe(
       "Revenue elsewhere",
     );
-    // …and the models tab is current, counting the navigation list only.
-    const models = tab(/^Models/);
-    expect(models.getAttribute("aria-current")).toBe("page");
-    expect(models.textContent).toBe("Models0");
+    expect(queryByRole("link", /^Models/)).toBeNull();
+    expect(byRole("link", en.back).getAttribute("href")).toMatch(
+      /section=models$/,
+    );
   });
 
   it("names the active project in the header", async () => {
@@ -310,9 +311,14 @@ describe("deep links and their list", () => {
         models: [modelRow(MODEL, "Revenue")],
       },
     });
-    expect(tab(/^Models/).getAttribute("aria-current")).toBe("page");
+    // The editor is the page: its name is the one h1; it closes onto
+    // Models.
+    expect(byRole("heading", "Revenue").tagName).toBe("H1");
     expect((byRole("textbox", en.modelName) as HTMLInputElement).value).toBe(
       "Revenue",
+    );
+    expect(byRole("link", en.back).getAttribute("href")).toMatch(
+      /section=models$/,
     );
   });
 
@@ -348,7 +354,9 @@ describe("deep links and their list", () => {
     });
     expect(byRole("textbox", en.modelName)).toBeTruthy();
     expect(queryByRole("textbox", en.preparationName)).toBeNull();
-    expect(tab(/^Models/).getAttribute("aria-current")).toBe("page");
+    expect(byRole("link", en.back).getAttribute("href")).toMatch(
+      /section=models$/,
+    );
   });
 
   it("?reference=<unknown> shows not found", async () => {

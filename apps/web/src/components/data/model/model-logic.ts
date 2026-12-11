@@ -1,13 +1,20 @@
 import { recordChange, type EditHistory } from "@/lib/edit-history";
 import {
   canonicalJson,
+  missingModelMeasureScope,
+  parseDataFormula,
+  type DataExpression,
+  type DataField,
   type SemanticModelDefinition,
   type ModelMeasure,
   type ModelDimension,
 } from "@netrics/domain";
 import { readDataImpact, type ModelDraft } from "@/lib/data-api";
 import type { ImpactCheck } from "../publish-impact-dialog";
-import type { ExpressionDraft } from "@/lib/expression-draft";
+import {
+  resolveExpressionDraft,
+  type ExpressionDraft,
+} from "@/lib/expression-draft";
 
 /**
  * What undo and redo restore: the definition and the expression drafts not
@@ -19,11 +26,6 @@ export interface ModelEdit {
   expressionDrafts: Record<string, ExpressionDraft>;
 }
 
-/**
- * The editor's state as compared for unsaved changes. Only edited drafts
- * count: switching views without typing is no change, and neither is key
- * order.
- */
 /**
  * What Publish does for the editor's record: "publish" a draft, "republish"
  * a release whose input preparations were published again since (#697), or
@@ -41,6 +43,11 @@ export function modelPublishKind(
   if (record.restoredFromVersion || !record.inputsDiffer) return "nothing";
   return "republish";
 }
+/**
+ * The editor's state as compared for unsaved changes. Only edited drafts
+ * count: switching views without typing is no change, and neither is key
+ * order.
+ */
 export function modelEditorState(
   name: string,
   definition: SemanticModelDefinition,
@@ -199,4 +206,107 @@ export const dimensionLabels = measureLabels;
  */
 export function newDimension(id: string, datasetId: string): ModelDimension {
   return { id, name: "", datasetId, fieldId: "", labelFieldId: undefined };
+}
+
+/**
+ * The definition with every draft resolved. Unedited drafts keep the
+ * stored expression object, so saving without edits changes nothing. A
+ * draft that cannot be resolved throws, after `onProblem` heard its key.
+ */
+export function resolveModelDrafts(
+  definition: SemanticModelDefinition,
+  drafts: Record<string, ExpressionDraft>,
+  formulaFields: ReadonlyMap<string, readonly DataField[]>,
+  fieldsFor: (datasetId: string) => readonly DataField[],
+  onProblem: (key: string, failure: unknown) => void,
+): SemanticModelDefinition {
+  const resolve = (
+    key: string,
+    initial: DataExpression | undefined,
+    target: "condition" | "calculation",
+    fields: readonly DataField[],
+  ) => {
+    try {
+      return resolveExpressionDraft(drafts[key], initial, target, fields);
+    } catch (failure) {
+      onProblem(key, failure);
+      throw failure;
+    }
+  };
+  return {
+    ...definition,
+    measures: definition.measures.map((m) => {
+      if (m.kind === "formula" && drafts[`${m.id}:formula`]) {
+        const expression = resolve(
+          `${m.id}:formula`,
+          m.expression,
+          "calculation",
+          formulaFields.get(m.id) ?? [],
+        );
+        return expression === m.expression ? m : { ...m, expression };
+      }
+      if (m.kind === "aggregate" && drafts[`${m.id}:filter`]) {
+        const filter = resolve(
+          `${m.id}:filter`,
+          m.aggregate.filter,
+          "condition",
+          fieldsFor(m.datasetId),
+        );
+        return filter === m.aggregate.filter
+          ? m
+          : { ...m, aggregate: { ...m.aggregate, filter } };
+      }
+      return m;
+    }),
+  };
+}
+
+/**
+ * Sets an aggregate's filter draft, or removes the filter with its draft
+ * (`draft` null), as one undo step.
+ */
+export function withMeasureFilter(
+  history: EditHistory<ModelEdit>,
+  measure: ModelMeasure,
+  draft: ExpressionDraft | null,
+): EditHistory<ModelEdit> {
+  const key = `${measure.id}:filter`;
+  const { [key]: _removed, ...drafts } = history.present.expressionDrafts;
+  return recordChange(history, {
+    definition: draft
+      ? history.present.definition
+      : {
+          ...history.present.definition,
+          measures: history.present.definition.measures.map((m) => {
+            if (m.id !== measure.id || m.kind !== "aggregate") return m;
+            const { filter: _filter, ...aggregate } = m.aggregate;
+            return { ...m, aggregate };
+          }),
+        },
+    expressionDrafts: draft ? { ...drafts, [key]: draft } : drafts,
+  });
+}
+
+/**
+ * The required dimensions a preview of `measureIds` neither groups by nor
+ * filters to one value: the server refuses such a preview (and so
+ * publishing). A filter that does not parse filters nothing here.
+ */
+export function previewMissingScope(
+  definition: SemanticModelDefinition,
+  query: { measureIds: string[]; groupBy: string[]; filterText: string },
+): string[] {
+  let filter: DataExpression | undefined;
+  try {
+    filter = query.filterText.trim()
+      ? parseDataFormula(query.filterText, definition.dimensions)
+      : undefined;
+  } catch {
+    filter = undefined;
+  }
+  return missingModelMeasureScope(definition, {
+    measureIds: query.measureIds,
+    groupBy: query.groupBy,
+    ...(filter ? { filter } : {}),
+  });
 }

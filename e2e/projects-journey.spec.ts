@@ -2,8 +2,10 @@ import { expect, test, type Page } from "@playwright/test";
 import type { SemanticModelDefinition } from "@netrics/domain";
 import { salesEu } from "./fixtures/journey.ts";
 import { createModel } from "./support/api.ts";
-import { fill, projectLabels, type Locale } from "./support/labels.ts";
+import { hydrated } from "./support/hydrated.ts";
+import { fill, labels, projectLabels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
+import { choose } from "./support/select.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 import {
   chooseProject,
@@ -15,7 +17,7 @@ import {
  * Projects are managed from an obvious place, and moving an item into one
  * says so (#640): Settings and the menu's workspace switcher lead to the
  * projects page; the Dashboards page counts archived projects and says
- * what they hide; the project select of a data item shows "Saved to …".
+ * what they hide; moving a data item to a project says "Saved to …".
  */
 test("projects are easy to find and assignments confirm", async ({
   page,
@@ -101,11 +103,29 @@ test("projects are easy to find and assignments confirm", async ({
   await page.keyboard.press("Escape");
   await expect(popover).toHaveCount(0);
 
-  // 3. Assigning the model to the project says where it was saved.
+  // 3. Moving the model to the project (its editor's "…" menu) says
+  // where it was saved.
   await page.goto(`/workspaces/${workspaceId}/data?model=${modelId}`);
+  const data = labels(locale);
+  const more = page
+    .locator('[data-slot="page-header"]')
+    .getByRole("button", { name: data.modelEditor.more, ...exact });
+  await hydrated(more);
+  await more.click();
   await page
-    .getByRole("combobox", { name: t.dashboards.projects.project, ...exact })
-    .selectOption({ label: "Marketing" });
+    .getByRole("menuitem", { name: data.moveToProject.action, ...exact })
+    .click();
+  const move = page.getByRole("dialog");
+  await choose(
+    move.getByRole("combobox", {
+      name: t.dashboards.projects.project,
+      ...exact,
+    }),
+    "Marketing",
+  );
+  await move
+    .getByRole("button", { name: data.moveToProject.move, ...exact })
+    .click();
   await expect(
     page.getByRole("status").filter({
       hasText: fill(t.dashboards.projects.savedTo, { name: "Marketing" }),

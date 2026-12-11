@@ -10,14 +10,11 @@ import {
   canonicalJson,
   DataProcessingError,
   formulaMeasureFields,
-  missingModelMeasureScope,
   modelMeasureDateScope,
   parseDataFormula,
   probeModelMeasures,
-  type DataExpression,
   type SemanticModelDefinition,
   type ModelMeasure,
-  type DataField,
 } from "@netrics/domain";
 import {
   previewModelDefinition,
@@ -39,13 +36,10 @@ import type { ModelPreviewQuery } from "../model-preview-table";
 import { ApiError } from "@/lib/api";
 import {
   publishAfterConfirmation,
-  useImpactConfirmation,
-} from "../publish-impact-dialog";
+  usePublishImpact,
+} from "../fields/publish-impact";
 import { useDraftSources } from "@/lib/data-source-metadata";
-import {
-  resolveExpressionDraft,
-  type ExpressionDraft,
-} from "@/lib/expression-draft";
+import type { ExpressionDraft } from "@/lib/expression-draft";
 import {
   changeModelDefinition,
   dimensionLabels,
@@ -54,8 +48,17 @@ import {
   modelEditorState,
   modelImpact,
   modelPublishKind,
+  previewMissingScope,
+  resolveModelDrafts,
+  withMeasureFilter,
   type ModelEdit,
 } from "./model-logic";
+import {
+  breakingImpact,
+  initialModelTab,
+  modelTabProblems,
+  type ModelTab,
+} from "./model-checks";
 
 export interface ModelEditorProps {
   workspaceId: string;
@@ -81,22 +84,30 @@ export function useModelEditor({
   const t = useT("data"),
     nameId = useId(),
     filterId = useId(),
-    scopeHintId = useId(),
-    publishHintId = useId();
-  const fieldsRef = useRef<HTMLFieldSetElement>(null);
+    scopeHintId = useId();
+  const fieldsRef = useRef<HTMLDivElement>(null);
+  // The left pane's tab; an invalid field shows its own tab first.
+  const [tab, setTab] = useState<ModelTab>(() =>
+    initialModelTab(initial?.definition ?? EMPTY),
+  );
   const valid = () => {
     const input = fieldsRef.current?.querySelector<
       HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
     >("input:invalid,select:invalid,textarea:invalid");
-    if (input) {
-      input.reportValidity();
-      return false;
-    }
-    return true;
+    if (!input) return true;
+    const panel = input.closest<HTMLElement>("[data-model-tab]");
+    const owner = panel?.dataset.modelTab as ModelTab | undefined;
+    if (owner && owner !== tab) {
+      setTab(owner);
+      requestAnimationFrame(() => input.reportValidity());
+    } else input.reportValidity();
+    return false;
   };
   const [record, setRecord] = useState(initial),
     [name, setName] = useState(initial?.name ?? t("defaultModel"));
-  const confirmation = useImpactConfirmation(name.trim() || t("defaultModel"));
+  // An empty or spaces-only name reads as the default wherever it shows.
+  const title = name.trim() || t("defaultModel");
+  const confirmation = usePublishImpact(title);
   const inputMetadata = useDraftSources(
     workspaceId,
     "models",
@@ -146,7 +157,7 @@ export function useModelEditor({
     "preview" | "save" | "publish" | "history" | null
   >(null);
   const [error, setError] = useState<string | null>(null),
-    // Shown beside the Preview button, which sits far below the page header.
+    // The preview's own failure, shown in the preview pane.
     [previewError, setPreviewError] = useState<string | null>(null),
     [notice, setNotice] = useState<string | null>(null);
   // The expression whose draft failed to save, to mark its rows.
@@ -183,33 +194,28 @@ export function useModelEditor({
   const dirty = current !== savedState,
     fresh = previewState === current + queryState;
   const publishKind = modelPublishKind(record, dirty);
-  // Publish needs a preview of the current draft; when that is all it
-  // waits for, a hint says so (#835).
-  const publishBlocked =
-    !!busy ||
-    inputMetadata.loading ||
-    !!inputMetadata.error ||
-    !!error ||
-    !name.trim() ||
-    publishKind === "nothing";
-  const previewFirst = !publishBlocked && !fresh;
+  // A save, publish, preview or restore runs, or the input versions are
+  // not there (yet): the fields wait.
+  const locked = !!busy || inputMetadata.loading || !!inputMetadata.error;
+  const fieldsFor = (id: string) =>
+    sources.find((s) => s.id === id)?.fields ?? [];
+  // The tabs holding something to fix; Publish names the first.
+  const problems = useMemo(
+    () =>
+      modelTabProblems(
+        definition,
+        new Set(sources.map((s) => s.id)),
+        (id) => sources.find((s) => s.id === id)?.fields ?? [],
+        expressionProblem?.key,
+      ),
+    [definition, sources, expressionProblem?.key],
+  );
   // The required dimensions the chosen preview neither groups by nor filters
   // to one value: the server refuses such a preview (and so publishing).
-  const missingScope = useMemo(() => {
-    let filter: DataExpression | undefined;
-    try {
-      filter = filterText.trim()
-        ? parseDataFormula(filterText, definition.dimensions)
-        : undefined;
-    } catch {
-      filter = undefined;
-    }
-    return missingModelMeasureScope(definition, {
-      measureIds,
-      groupBy,
-      ...(filter ? { filter } : {}),
-    });
-  }, [definition, measureIds, groupBy, filterText]);
+  const missingScope = useMemo(
+    () => previewMissingScope(definition, { measureIds, groupBy, filterText }),
+    [definition, measureIds, groupBy, filterText],
+  );
   const scopeHintShown = missingScope.length > 0 && measureIds.length > 0;
   const dateScope = modelMeasureDateScope(definition, measureIds);
   const dimensionNames = dimensionLabels(definition.dimensions, (number) =>
@@ -223,8 +229,6 @@ export function useModelEditor({
   const selectedSources = sources.filter((s) =>
     definition.datasets.includes(s.id),
   );
-  const fieldsFor = (id: string) =>
-    sources.find((s) => s.id === id)?.fields ?? [];
   // The measures each calculated measure may use, typed by the checker.
   // One probe of the model per definition; each formula's fields derive from it.
   // The same probe types each measure's result: only numbers take a
@@ -274,23 +278,7 @@ export function useModelEditor({
     measure: ModelMeasure,
     draft: ExpressionDraft | null,
   ) {
-    const key = `${measure.id}:filter`;
-    setEdits((h) => {
-      const { [key]: _removed, ...drafts } = h.present.expressionDrafts;
-      return recordChange(h, {
-        definition: draft
-          ? h.present.definition
-          : {
-              ...h.present.definition,
-              measures: h.present.definition.measures.map((m) => {
-                if (m.id !== measure.id || m.kind !== "aggregate") return m;
-                const { filter: _filter, ...aggregate } = m.aggregate;
-                return { ...m, aggregate };
-              }),
-            },
-        expressionDrafts: draft ? { ...drafts, [key]: draft } : drafts,
-      });
-    });
+    setEdits((h) => withMeasureFilter(h, measure, draft));
     setExpressionProblem(null);
     setNotice(null);
   }
@@ -308,61 +296,28 @@ export function useModelEditor({
     setError(null);
     setPreviewError(null);
   }
-  /**
-   * The definition with every draft resolved. Unedited drafts keep the stored
-   * expression object, so saving without edits changes nothing.
-   */
-  function build(): SemanticModelDefinition {
-    const resolve = (
-      key: string,
-      initial: DataExpression | undefined,
-      target: "condition" | "calculation",
-      fields: readonly DataField[],
-    ) => {
-      try {
-        return resolveExpressionDraft(
-          expressionDrafts[key],
-          initial,
-          target,
-          fields,
-        );
-      } catch (failure) {
+  /** The measures to preview; one just ticked brings its scope along. */
+  function chooseMeasures(ids: string[]) {
+    const added = ids.filter((id) => !measureIds.includes(id));
+    setMeasureIds(ids);
+    setGroupBy((now) => withMeasureScope(definition, added, now));
+  }
+  /** The definition with every draft resolved (see resolveModelDrafts). */
+  const build = () =>
+    resolveModelDrafts(
+      definition,
+      expressionDrafts,
+      formulaFields,
+      fieldsFor,
+      (key, failure) => {
         if (failure instanceof DataProcessingError)
           setExpressionProblem({
             key,
             code: failure.code,
             ...(failure.fieldId ? { fieldId: failure.fieldId } : {}),
           });
-        throw failure;
-      }
-    };
-    return {
-      ...definition,
-      measures: definition.measures.map((m) => {
-        if (m.kind === "formula" && expressionDrafts[`${m.id}:formula`]) {
-          const expression = resolve(
-            `${m.id}:formula`,
-            m.expression,
-            "calculation",
-            formulaFields.get(m.id) ?? [],
-          );
-          return expression === m.expression ? m : { ...m, expression };
-        }
-        if (m.kind === "aggregate" && expressionDrafts[`${m.id}:filter`]) {
-          const filter = resolve(
-            `${m.id}:filter`,
-            m.aggregate.filter,
-            "condition",
-            fieldsFor(m.datasetId),
-          );
-          return filter === m.aggregate.filter
-            ? m
-            : { ...m, aggregate: { ...m.aggregate, filter } };
-        }
-        return m;
-      }),
-    };
-  }
+      },
+    );
   /** `grouping` previews with another grouping, which the editor then shows. */
   async function preview(grouping = groupBy) {
     if (inputMetadata.loading || inputMetadata.error || !valid()) return;
@@ -417,8 +372,19 @@ export function useModelEditor({
       setBusy(null);
     }
   }
+  /** Groups by the missing scope and previews (the scope hint's fix). */
+  function fixScope() {
+    const next = [...groupBy, ...missingScope];
+    setGroupBy(next);
+    void preview(next);
+  }
+  // A save or publish under way: a second click (before the busy state
+  // renders the buttons disabled) sends nothing.
+  const persisting = useRef(false);
   async function persist(publish: boolean) {
+    if (persisting.current) return;
     if (inputMetadata.loading || inputMetadata.error || !valid()) return;
+    persisting.current = true;
     setBusy(publish ? "publish" : "save");
     setError(null);
     setPreviewError(null);
@@ -459,10 +425,15 @@ export function useModelEditor({
       }
       const outcome = await publishAfterConfirmation({
         save,
-        confirm: (draft) =>
-          confirmation.ask(() =>
-            modelImpact(workspaceId, draft.id, draft.definition),
-          ),
+        // Only a publish that changes what dashboards or screens show
+        // asks, with them listed; an unreadable impact asks too.
+        confirm: async (draft) => {
+          const load = () =>
+            modelImpact(workspaceId, draft.id, draft.definition);
+          const check = await load().catch(() => null);
+          if (check && !breakingImpact(check.impact)) return true;
+          return confirmation.ask(check ? async () => check : load);
+        },
         publish: async (draft) => {
           const published = await publishModel(
             workspaceId,
@@ -481,6 +452,7 @@ export function useModelEditor({
     } catch (failure) {
       setError(t(`errors.${dataErrorKey(failure)}`));
     } finally {
+      persisting.current = false;
       setBusy(null);
     }
   }
@@ -496,7 +468,8 @@ export function useModelEditor({
           ? await saveModel(
               workspaceId,
               {
-                name,
+                // As Save sends it: never with spaces around it.
+                name: name.trim(),
                 definition,
                 version: record.version,
                 adoptLatestInputs: true,
@@ -539,10 +512,12 @@ export function useModelEditor({
     nameId,
     filterId,
     scopeHintId,
-    publishHintId,
     fieldsRef,
+    tab,
+    setTab,
     record,
     name,
+    title,
     setName,
     confirmation,
     inputMetadata,
@@ -552,6 +527,7 @@ export function useModelEditor({
     expressionDrafts,
     measureIds,
     setMeasureIds,
+    chooseMeasures,
     groupBy,
     setGroupBy,
     filterText,
@@ -563,6 +539,7 @@ export function useModelEditor({
     addedDimensionId,
     setAddedDimensionId,
     busy,
+    locked,
     error,
     previewError,
     notice,
@@ -573,8 +550,7 @@ export function useModelEditor({
     dirty,
     fresh,
     publishKind,
-    publishBlocked,
-    previewFirst,
+    problems,
     missingScope,
     scopeHintShown,
     dateScope,
@@ -588,6 +564,7 @@ export function useModelEditor({
     changeMeasureFilter,
     stepHistory,
     preview,
+    fixScope,
     persist,
     restore,
     labels,

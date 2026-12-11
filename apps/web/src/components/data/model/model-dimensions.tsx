@@ -4,7 +4,7 @@ import { newDataId } from "@/lib/data-editing";
 import { isWindowedMeasure } from "@/lib/model-measures";
 import { ColumnSelect } from "../fields";
 import { newDimension } from "./model-logic";
-import { sourceSelectFor } from "./model-tables";
+import { sourceSelectFor } from "./source-select";
 import type { ModelEditorController } from "./use-model-editor";
 
 /** The model's dimensions, each on a column of one of its tables. */

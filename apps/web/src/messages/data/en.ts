@@ -561,7 +561,6 @@ export const dataEn = {
     republish: "Publish updated inputs",
     previewBeforePublish:
       "Publish uses a checked preview: preview the current draft first.",
-    previewNow: "Preview now",
     unit: "Unit",
     unitHint:
       "Optional unit, such as visits or currency. Use a currency column for monetary amounts.",
@@ -670,6 +669,56 @@ export const dataEn = {
       publishFixStep: "Fix the failed step first.",
       chooseSourceFirst: "Choose a dataset first.",
       nameFirst: "Enter a name first.",
+    },
+    modelEditor: {
+      panes: "Model and preview",
+      divider: "Resize the model and the preview",
+      edit: "Model",
+      preview: "Preview",
+      more: "More actions",
+      history: "Version history",
+      historyNeedsSave: "Save the draft first: versions start with it.",
+      parts: "Parts of the model",
+      tabs: {
+        tables: "Tables",
+        relationships: "Relationships",
+        measures: "Measures",
+        dimensions: "Dimensions",
+      },
+      problem: "needs attention",
+      nameFirst: "Enter a name first.",
+      nothingToSave: "No unsaved changes.",
+      measureFirst: "Add a measure first.",
+      nothingToPublish: "This draft is the live release.",
+      publishFixTab: "Fix what is marked on the {tab} tab first.",
+      publishAfterError: "Preview again after the error above.",
+      waiting: "Available once the input versions are loaded.",
+      addTable: "Add table",
+      noTableMatch: "No table matches.",
+      noTables: "No tables yet",
+      noTablesHint:
+        "Add the tables this model reads: measures count their rows.",
+      tableActions: "Actions for {name}",
+      removeTable: "Remove table",
+      tableInUse:
+        "In use by its relationships, dimensions or measures: remove those first.",
+      tableGone:
+        "This table is not available any more. Remove it from the model.",
+      relationshipActions: "Actions for {name}",
+      editRelationship: "Edit",
+      editRelationshipNamed: "Edit {name}",
+      doneRelationship: "Done",
+      removeRelationship: "Remove relationship",
+      incomplete: "Incomplete",
+      relationshipNeedsTables:
+        "Add a second table first: a relationship joins two.",
+      noRelationships: "No relationships yet",
+      noRelationshipsHint:
+        "Relate two tables by a shared key when a measure reads one and groups by the other.",
+      keyMissing: "…",
+      previewNeedsTable: "The preview appears once a table is chosen.",
+      previewNeedsMeasure: "The preview appears once the model has a measure.",
+      previewNotRun: "Choose what to preview, then Preview.",
     },
     moveToProject: {
       action: "Move to project",
@@ -799,8 +848,6 @@ export const dataEn = {
     addRelationship: "Add relationship",
     addDimension: "Add dimension",
     addMeasure: "Add measure",
-    modelHint:
-      "Relate shared entities, then define measures. Each fact is aggregated separately before results are combined.",
     factDataset: "Data with repeated keys",
     dimensionDataset: "Data with unique keys",
     dimensionLabel: "Display name column (optional)",
