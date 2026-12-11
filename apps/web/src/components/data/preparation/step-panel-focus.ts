@@ -66,7 +66,7 @@ export function useStepPanelFocus({
   const openers = useRef<
       Partial<Record<NonNullable<typeof openForm>, HTMLButtonElement | null>>
     >({}),
-    stepsAside = useRef<HTMLElement>(null),
+    stepsAside = useRef<HTMLDivElement>(null),
     lastForm = useRef(openForm);
   const [returnFocus, setReturnFocus] = useState<typeof openForm>(null);
   useEffect(() => {

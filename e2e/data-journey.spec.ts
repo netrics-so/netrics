@@ -15,8 +15,11 @@ import { fill, labels, projectLabels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { becomeViewer } from "./support/viewer.ts";
 import {
+  addStep as addStepOf,
+  backToData,
   createNew,
   newButton,
+  stepRows,
   dataTab,
   dataTable,
   openList,
@@ -71,8 +74,11 @@ test("a customer builds and publishes without code", async ({
   const operation = page.getByRole("combobox", { name: t.operation });
   const applyStep = page.getByRole("button", { name: t.applyStep });
   const addStep = async (kind: string) => {
-    await page.getByRole("button", { name: t.addStep }).click();
-    await operation.selectOption({ label: kind });
+    // The kind is chosen from the menu; the form opens on it.
+    await addStepOf(page, t, kind);
+    await expect(
+      operation.locator("option:checked", { hasText: kind }),
+    ).toHaveCount(1);
   };
 
   await addStep(t.append);
@@ -265,7 +271,7 @@ test("a customer builds and publishes without code", async ({
   expect(reapplied.json).toBe(published.json);
 
   // 7. A model on the published output with three named measures.
-  await page.getByRole("button", { name: t.back }).click();
+  await backToData(page, t).click();
   await openList(page, t, "models");
   await createNew(page, t, "model");
   await page.getByRole("textbox", { name: t.modelName }).fill("Sales");
@@ -354,6 +360,14 @@ test("a customer builds and publishes without code", async ({
   await expect(
     page.getByRole("status").filter({ hasText: t.publishedNotice }),
   ).toBeVisible();
+  // The preparation's notices (a toast, a few seconds) may still be up:
+  // the stored model says when the model's own publish is done.
+  await expect
+    .poll(
+      async () =>
+        (await readModel(page, workspaceId, "Sales")).publishedVersion,
+    )
+    .toBe(1);
 
   // 8. A dashboard shows the published German share.
   const firstModel = await readModel(page, workspaceId, "Sales");
@@ -380,9 +394,9 @@ test("a customer builds and publishes without code", async ({
   await expect(
     page.getByRole("status").filter({ hasText: t.saved }),
   ).toBeVisible();
-  expect((await readModel(page, workspaceId, "Sales")).version).toBeGreaterThan(
-    firstModel.version,
-  );
+  await expect
+    .poll(async () => (await readModel(page, workspaceId, "Sales")).version)
+    .toBeGreaterThan(firstModel.version);
   expect(await readDashboardValue(page, workspaceId, dashboardId)).toBe(
     expected.germanShare,
   );
@@ -402,6 +416,12 @@ test("a customer builds and publishes without code", async ({
   await expect(
     page.getByRole("status").filter({ hasText: t.publishedNotice }),
   ).toBeVisible();
+  await expect
+    .poll(
+      async () =>
+        (await readModel(page, workspaceId, "Sales")).publishedVersion,
+    )
+    .toBe(2);
   expect(await readDashboardValue(page, workspaceId, dashboardId)).toBe(
     expected.changedGermanShare,
   );
@@ -445,11 +465,11 @@ test("a customer builds and publishes without code", async ({
 
 /**
  * The step form opens where it was asked for (#628): with a sample wider
- * than the screen and a hundred rows, "Add a step" opens the form above the
- * sample, in view and focused, and nothing scrolls sideways with the wide
- * table. On a desktop screen and on a phone, in English and in German.
+ * than the screen and a hundred rows, "Add a step" opens the form in the
+ * steps' pane, in view and focused, and nothing scrolls sideways with the
+ * wide table. On a desktop screen and on a phone, in English and in German.
  */
-test("the step form opens beside the steps, not below a wide sample", async ({
+test("the step form opens in the steps' pane, not below a wide sample", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
@@ -492,13 +512,19 @@ test("the step form opens beside the steps, not below a wide sample", async ({
     { width: 390, height: 844 },
   ]) {
     await page.setViewportSize(viewport);
-    await page.getByRole("button", { name: t.addStep }).click();
-    // In view without scrolling, and above the sample, not after its rows.
+    await addStepOf(page, t, t.calculate);
+    // In view without scrolling, in the steps' pane (side by side with the
+    // sample on a desktop, its tab on a phone), never below the sample.
     const operation = page.getByRole("combobox", { name: t.operation });
     await expect(operation).toBeInViewport();
-    const form = (await page.locator("form.data-step-form").boundingBox())!;
-    const table = (await preview.boundingBox())!;
-    expect(form.y).toBeLessThan(table.y);
+    const stepsPane = page.getByRole(
+      viewport.width < 1020 ? "tabpanel" : "group",
+      { name: t.preparationEditor.edit, exact: true },
+    );
+    await expect(
+      stepsPane.getByRole("region", { name: t.addStep, ...exact }),
+    ).toBeVisible();
+    const form = (await stepsPane.boundingBox())!;
     // Within the screen's width: the wide table scrolls on its own.
     expect(form.x).toBeGreaterThanOrEqual(0);
     expect(form.x + form.width).toBeLessThanOrEqual(viewport.width);
@@ -526,25 +552,29 @@ test("the step form opens beside the steps, not below a wide sample", async ({
   // A step whose check fails (#643): the form stays open, in view and with
   // focus in it, and the step is marked failed. On a desktop screen.
   await page.setViewportSize({ width: 1280, height: 720 });
-  const steps = page.locator(".data-step-list > li");
-  const failed = steps.filter({ hasText: t.stepStatus.failed });
+  const steps = stepRows(page, t);
+  const failed = steps.filter({
+    has: page.getByText(t.stepStatus.failed, { exact: true }),
+  });
   const onError = page.getByRole("combobox", { name: t.onError });
   const focusIn = (region: Locator) =>
     expect
       .poll(() => region.evaluate((el) => el.contains(document.activeElement)))
       .toBe(true);
-  const staysInView = async (region: Locator) => {
+  const stepsPane = page.getByRole("group", {
+    name: t.preparationEditor.edit,
+    exact: true,
+  });
+  // In view, with the focus in it, in the steps' pane.
+  const staysInView = async (region: Locator, name: string) => {
     await expect(region).toBeInViewport();
     await focusIn(region);
-    expect((await region.boundingBox())!.y).toBeLessThan(
-      (await preview.boundingBox())!.y,
-    );
+    await expect(
+      stepsPane.getByRole("region", { name, exact: true }),
+    ).toBeVisible();
   };
   const adding = page.getByRole("region", { name: t.addStep, ...exact });
-  await page.getByRole("button", { name: t.addStep }).click();
-  await adding
-    .getByRole("combobox", { name: t.operation })
-    .selectOption({ label: t.cast });
+  await addStepOf(page, t, t.cast);
   await choose(
     adding.getByRole("combobox", { name: t.field, ...exact }),
     "Column 1",
@@ -555,7 +585,7 @@ test("the step form opens beside the steps, not below a wide sample", async ({
   await onError.selectOption({ label: t.reject });
   await adding.getByRole("button", { name: t.applyStep }).click();
   await expect(failed).toHaveCount(1);
-  await staysInView(adding);
+  await staysInView(adding, t.addStep);
 
   // Empty values for what does not convert: it applies, the form closes and
   // focus is back on "Add a step".
@@ -566,15 +596,15 @@ test("the step form opens beside the steps, not below a wide sample", async ({
   await expect(page.getByRole("button", { name: t.addStep })).toBeFocused();
 
   // The edit form opens in the same place; a failing change keeps it open.
-  await steps.nth(1).getByRole("button").click();
+  await steps.nth(1).getByRole("button").first().click();
   await page.getByRole("button", { name: t.editStep }).click();
   const editing = page.getByRole("region", { name: t.editStep, ...exact });
   await expect(editing).toBeFocused();
-  await staysInView(editing);
+  await staysInView(editing, t.editStep);
   await onError.selectOption({ label: t.reject });
   await editing.getByRole("button", { name: t.applyStepChanges }).click();
   await expect(failed).toHaveCount(1);
-  await staysInView(editing);
+  await staysInView(editing, t.editStep);
   await editing.getByRole("button", { name: t.cancel, ...exact }).click();
   await expect(editing).toHaveCount(0);
   await expect(failed).toHaveCount(0);
@@ -894,4 +924,151 @@ test("by the keyboard alone: header, tabs, toolbar, rows and a row's menu; Back 
   await page.getByRole("button", { name: t.back }).click();
   await expect(row24).toBeFocused();
   await expect(page).toHaveURL(/\?section=models&q=Model$/);
+});
+
+/**
+ * The preparation editor's divider (Task 27): it moves by keyboard alone,
+ * and its place is the browser's (the split cookie), read again by the
+ * server, so a reload paints it where it was left.
+ */
+test("the divider moves by keyboard and its place survives reload", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await seedReferenceTable(page, workspaceId, salesEu);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`/workspaces/${workspaceId}/data`);
+  await prepareTable(page, t, salesEu.name);
+  const divider = page.getByRole("separator", {
+    name: t.preparationEditor.divider,
+  });
+  const before = Number(await divider.getAttribute("aria-valuenow"));
+  await divider.focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowLeft");
+  await expect(divider).toHaveAttribute("aria-valuenow", String(before - 8));
+  await page.reload();
+  await expect(divider).toHaveAttribute("aria-valuenow", String(before - 8));
+});
+
+/**
+ * Below 1020 px the editor's panes are tabs (Task 27): at 900 px the steps
+ * and the preview take turns, and the preview shows what the last edit
+ * did once its tab is chosen.
+ */
+test("at 900 px Edit and Preview are tabs and the preview follows an edit", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  const b = t.builder;
+  const exact = { exact: true } as const;
+  const { workspaceId } = await startWorkspace(page, locale);
+  await seedReferenceTable(page, workspaceId, salesEu);
+  await page.setViewportSize({ width: 900, height: 800 });
+  await page.goto(`/workspaces/${workspaceId}/data`);
+  await prepareTable(page, t, salesEu.name);
+
+  const stepsTab = page.getByRole("tab", {
+    name: t.preparationEditor.edit,
+    ...exact,
+  });
+  const previewTab = page.getByRole("tab", {
+    name: t.preparationEditor.preview,
+    ...exact,
+  });
+  await expect(stepsTab).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("separator")).toHaveCount(0);
+  const preview = page.getByRole("table", { name: t.sample });
+  await previewTab.click();
+  await expect(preview.getByRole("row")).toHaveCount(salesEu.rows.length + 1);
+  await stepsTab.click();
+  await expect(preview).toBeHidden();
+
+  // Keep rows with revenue above zero: one of four goes.
+  await addStepOf(page, t, t.filter);
+  const condition = page.getByRole("group", {
+    name: fill(b.condition, { number: 1 }),
+  });
+  await condition
+    .getByRole("combobox", { name: b.column, ...exact })
+    .selectOption({ label: "Revenue" });
+  await condition
+    .getByRole("combobox", { name: b.operator })
+    .selectOption({ label: b.operators.gt });
+  await condition.getByRole("textbox", { name: b.literal }).fill("0");
+  await page.getByRole("button", { name: t.applyStep }).click();
+  await expect(stepRows(page, t)).toHaveCount(2);
+  await previewTab.click();
+  await expect(preview.getByRole("row")).toHaveCount(salesEu.rows.length);
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <=
+        document.documentElement.clientWidth,
+    ),
+  ).toBe(true);
+});
+
+/**
+ * Unsaved work survives a failed save (Review Focus 5): the steps and the
+ * name stay, the error shows in the editor's banner, and Save, clicked
+ * twice in a row, sends one request. The next save goes through.
+ */
+test("a failed save keeps the steps and shows the error; a double click on Save sends one request", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  const exact = { exact: true } as const;
+  const { workspaceId } = await startWorkspace(page, locale);
+  await seedReferenceTable(page, workspaceId, salesEu);
+  await page.goto(`/workspaces/${workspaceId}/data`);
+  await prepareTable(page, t, salesEu.name);
+  const name = page.getByRole("textbox", { name: t.preparationName });
+  await name.fill("Kept after a failure");
+  await expect(page.getByRole("table").getByRole("row")).toHaveCount(
+    salesEu.rows.length + 1,
+  );
+
+  // The first save fails, slowly enough for a second click to land.
+  let saves = 0;
+  const saveUrl = new RegExp(
+    `/v1/workspaces/${workspaceId}/data/preparations(/[^/]+)?$`,
+  );
+  await page.route(saveUrl, async (route) => {
+    if (route.request().method() === "GET") return route.continue();
+    saves++;
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "internal" }),
+    });
+  });
+  const save = page.getByRole("button", { name: t.save, ...exact });
+  await save.dblclick();
+  // The editor's banner (a @netrics/ui part), saying what failed.
+  const banner = page.locator('[data-slot="banner"][role="alert"]');
+  await expect(banner).toBeVisible();
+  expect(saves).toBe(1);
+  await expect(name).toHaveValue("Kept after a failure");
+  await expect(stepRows(page, t)).toHaveCount(1);
+  await expect(page.getByRole("table").getByRole("row")).toHaveCount(
+    salesEu.rows.length + 1,
+  );
+
+  // Once the server answers again, the same draft saves.
+  await page.unroute(saveUrl);
+  await save.click();
+  await expect(
+    page.getByRole("status").filter({ hasText: t.saved }),
+  ).toBeVisible();
+  const saved = await readPreparation(
+    page,
+    workspaceId,
+    "Kept after a failure",
+  );
+  expect(saved.value.nodes).toHaveLength(1);
 });

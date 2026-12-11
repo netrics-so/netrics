@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
-import { prepareTable } from "./support/data-page.ts";
+import { addStep, prepareTable } from "./support/data-page.ts";
 
 const orders = {
   name: "Order counts",
@@ -39,10 +39,7 @@ test("a typed 0 reads as 0 in the formula", async ({ page }, testInfo) => {
   await prepareTable(page, t, orders.name);
   await expect(page.getByRole("table").getByRole("row")).toHaveCount(3);
 
-  await page.getByRole("button", { name: t.addStep }).click();
-  await page
-    .getByRole("combobox", { name: t.operation })
-    .selectOption({ label: t.calculate });
+  await addStep(page, t, t.calculate);
   await page.getByRole("textbox", { name: t.newName }).fill("Units plus");
 
   const first = page.getByRole("group", { name: b.value, ...exact });

@@ -1,7 +1,10 @@
 import { expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 
-import type { SemanticModelDefinition } from "@netrics/domain";
+import type {
+  PreparationGraph,
+  SemanticModelDefinition,
+} from "@netrics/domain";
 
 import { salesEu } from "../fixtures/journey.ts";
 import type { Locale } from "../support/labels.ts";
@@ -33,6 +36,9 @@ import { seedReferenceTable, startWorkspace } from "../support/session.ts";
  *   differently. No run is within 30 minutes of a period's edge.
  * - `data` (default false): one reference table (Sales EU) and one data
  *   model over it.
+ * - `preparation` (default false, needs data): a draft preparation of
+ *   Sales EU, "Clean sales", with four steps: the table, a calculated
+ *   column, a filter and a deduplication (the preparation editor, Task 27).
  * - `connected` (default false, needs sources): three more sources for
  *   the Connected list (plan Task 12), so each of its tiles has more
  *   than one: "Search performance" (Search Console, never synced:
@@ -66,6 +72,7 @@ export type DataSeedOptions = {
   sources?: boolean;
   runs?: boolean;
   data?: boolean;
+  preparation?: boolean;
   connected?: boolean;
 };
 
@@ -104,6 +111,8 @@ export type DataWorkspace = {
   /** Null without `data`. */
   referenceTableId: string | null;
   modelId: string | null;
+  /** Null without `preparation`. */
+  preparationId: string | null;
 };
 
 const LONG_NAMES: Record<Locale, string> = {
@@ -495,6 +504,57 @@ export async function seedDataWorkspace(
     );
     modelId = model.model.id;
   }
+  let preparationId: string | null = null;
+  if (options.data && options.preparation) {
+    const graph: PreparationGraph = {
+      version: 1,
+      nodes: [
+        { id: "source", type: "source", datasetId: referenceTableId! },
+        {
+          id: "net",
+          type: "calculate",
+          input: "source",
+          fieldId: "net_revenue",
+          name: "Net revenue after refunds and store fees",
+          expression: {
+            kind: "call",
+            fn: "multiply",
+            args: [
+              { kind: "field", fieldId: "revenue" },
+              { kind: "literal", type: "decimal", value: "0.7" },
+            ],
+          },
+        },
+        {
+          id: "positive",
+          type: "filter",
+          input: "net",
+          expression: {
+            kind: "call",
+            fn: "gt",
+            args: [
+              { kind: "field", fieldId: "revenue" },
+              { kind: "literal", type: "decimal", value: "0" },
+            ],
+          },
+        },
+        {
+          id: "unique",
+          type: "deduplicate",
+          input: "positive",
+          keys: ["day", "app"],
+          keep: "first",
+        },
+      ],
+      outputs: ["unique"],
+    };
+    const preparation = await post<{ preparation: { id: string } }>(
+      page,
+      `/v1/workspaces/${workspaceId}/data/preparations`,
+      { name: "Clean sales", graph },
+    );
+    preparationId = preparation.preparation.id;
+  }
 
   return {
     workspaceId,
@@ -517,5 +577,6 @@ export async function seedDataWorkspace(
     connected,
     referenceTableId,
     modelId,
+    preparationId,
   };
 }

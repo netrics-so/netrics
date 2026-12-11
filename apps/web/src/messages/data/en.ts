@@ -540,10 +540,6 @@ export const dataEn = {
     moveStepUp: "Move step earlier",
     moveStepDown: "Move step later",
     removeStep: "Remove step",
-    outputRemovalHint:
-      "The output keeps its published identity. Removing this final operation promotes the preceding step and checks all dependent outputs.",
-    stepMoveHint:
-      "Move steps within a single pipeline. Each change checks every output; branches keep their existing inputs.",
     finishStep:
       "Apply or cancel this step before selecting another step or saving.",
     removeStepHint:
@@ -600,6 +596,32 @@ export const dataEn = {
         "This would append the same step twice and duplicate its rows. Change or remove the append first.",
     },
     addStep: "Add a step",
+    preparationEditor: {
+      panes: "Steps and preview",
+      divider: "Resize the steps and the preview",
+      edit: "Steps",
+      editShort: "Edit",
+      preview: "Preview",
+      more: "More actions",
+      history: "Version history",
+      historyNeedsSave: "Save the draft first: versions start with it.",
+      stepActions: "Actions for {name}",
+      duplicateStep: "Duplicate step",
+      duplicateUnavailable:
+        "Only a step with one input can be duplicated here.",
+      copyName: "{name} (copy)",
+      addStepOutputOnly: "Select the last step first: new steps go after it.",
+      nothingToSave: "No unsaved changes.",
+      publishFixStep: "Fix the failed step first.",
+      chooseSourceFirst: "Choose a dataset first.",
+      nameFirst: "Enter a name first.",
+    },
+    moveToProject: {
+      action: "Move to project",
+      title: "Move {name} to a project",
+      move: "Move",
+      cancel: "Cancel",
+    },
     applyStep: "Apply step",
     operation: "What should this step do?",
     select: "Choose columns",

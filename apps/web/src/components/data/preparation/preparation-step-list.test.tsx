@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vitest";
 import type { PreparationGraph } from "@netrics/domain";
-import { renderI18n } from "@/lib/i18n/test-render";
+import { mountI18n } from "@/lib/i18n/test-render";
 import { preparationStepStates } from "@/lib/preparation-editing";
+import { accessibleDescription, allByRole, byRole } from "@/test/roles";
 import { PreparationStepList } from "./preparation-step-list";
 
 const graph: PreparationGraph = {
@@ -38,6 +40,12 @@ const graph: PreparationGraph = {
   outputs: ["e", "f"],
 };
 
+let mounted: { unmount(): Promise<void> } | null = null;
+afterEach(async () => {
+  await mounted?.unmount();
+  mounted = null;
+});
+
 describe("preparation step list", () => {
   it.each([
     [
@@ -56,9 +64,10 @@ describe("preparation step list", () => {
     ],
   ] as const)(
     "shows the failure on its step and marks later steps (%s)",
-    (locale, failed, message, column, affected) => {
-      const html = renderI18n(
+    async (locale, failed, message, column, affected) => {
+      mounted = await mountI18n(
         <PreparationStepList
+          title="Steps"
           nodes={graph.nodes}
           selected="a"
           states={preparationStepStates(graph, "b")}
@@ -73,24 +82,47 @@ describe("preparation step list", () => {
         />,
         locale,
       );
-      expect(html).toContain('data-state="failed"');
-      expect(html).toContain(failed);
-      expect(html).toContain(message);
-      expect(html).toContain(column);
-      expect(html.match(/data-state="affected"/g)).toHaveLength(2);
-      expect(html).toContain(affected);
-      expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>\s*<span>a</); // earlier steps stay usable
+      const list = byRole("list", "Steps");
+      const rows = [...list.querySelectorAll<HTMLElement>(":scope > li")];
+      expect(rows).toHaveLength(6);
+      const button = (id: string) => byRole("button", new RegExp(`^\\d?${id}`));
+      // The failed step says so in words, with the message and the column.
+      expect(rows[1]!.dataset.state).toBe("failed");
+      expect(rows[1]!.textContent).toContain(failed);
+      expect(rows[1]!.textContent).toContain(message);
+      expect(rows[1]!.textContent).toContain(column);
+      // Later steps that read its result are affected.
+      expect(
+        rows.filter((row) => row.dataset.state === "affected"),
+      ).toHaveLength(2);
+      expect(rows[2]!.textContent).toContain(affected);
+      // Earlier steps stay usable and unmarked.
+      expect(button("a").hasAttribute("disabled")).toBe(false);
+      expect(accessibleDescription(button("a"))).toBe("");
       // Each marked step's button is described by its note.
-      for (const id of ["b", "c", "e"]) {
-        const note = html.match(
-          new RegExp(
-            `<button[^>]*aria-describedby="([^"]+)"[^>]*><span>${id}<`,
-          ),
-        )?.[1];
-        expect(note).toBeTruthy();
-        expect(html).toContain(`<p id="${note}"`);
-      }
-      expect(html).not.toMatch(/aria-describedby="[^"]*"[^>]*><span>a</);
+      for (const id of ["b", "c", "e"])
+        expect(accessibleDescription(button(id))).not.toBe("");
+      expect(accessibleDescription(button("b"))).toContain(column);
     },
   );
+
+  it("marks the selected step as the current one", async () => {
+    mounted = await mountI18n(
+      <PreparationStepList
+        title="Steps"
+        nodes={graph.nodes}
+        selected="c"
+        states={new Map()}
+        failure={null}
+        label={(node) => ({ title: node.id })}
+        disabled={false}
+        onSelect={() => {}}
+      />,
+    );
+    const current = allByRole("button").filter(
+      (button) => button.getAttribute("aria-current") === "step",
+    );
+    expect(current).toHaveLength(1);
+    expect(current[0]!.textContent).toContain("c");
+  });
 });

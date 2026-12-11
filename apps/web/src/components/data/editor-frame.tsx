@@ -17,8 +17,13 @@ export type EditorFrameProps = {
   status?: ReactNode;
   /** One line under the title. */
   description?: ReactNode;
-  /** The way back to the list (`?model=` dropped). */
-  back: { href: string; label: string };
+  /**
+   * The way back to the list (`?model=` dropped). With `onFollow`, a
+   * plain click runs it instead of following the link (the Data page
+   * closes its editor in place: Back, or the list in its entry); other
+   * clicks open the link as usual.
+   */
+  back: { href: string; label: string; onFollow?: () => void };
   /** Save or Publish: rendered twice by PageHeader, so stateless. */
   primaryAction: ReactNode;
   /** PageActions beside it (the overflow menu on phones). */
@@ -106,7 +111,25 @@ export function EditorFrame({
           // A row of actions: the link is 44 px high on phones.
           <Actions>
             <Button asChild variant="ghost" size="small" icon="chevron-left">
-              <Link href={back.href}>{back.label}</Link>
+              <Link
+                href={back.href}
+                onClick={(event) => {
+                  // A plain click only: the others open the link as usual.
+                  if (
+                    !back.onFollow ||
+                    event.button !== 0 ||
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey
+                  )
+                    return;
+                  event.preventDefault();
+                  back.onFollow();
+                }}
+              >
+                {back.label}
+              </Link>
             </Button>
           </Actions>
         }

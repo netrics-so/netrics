@@ -4,6 +4,7 @@ import { labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 import { createNew, dataTab, openList, rowLink } from "./support/data-page.ts";
+import { optionsOf } from "./support/select.ts";
 
 /**
  * Reference tables are workspace-wide (#644): inside a project the Data
@@ -38,7 +39,7 @@ test("reference tables stay visible inside a project", async ({
   // A new preparation in the project can read it.
   await openList(page, t, "preparations");
   await createNew(page, t, "preparation");
-  await expect(
-    page.locator("select option", { hasText: salesEu.name }).first(),
-  ).toBeAttached();
+  expect(
+    await optionsOf(page.getByRole("combobox", { name: t.sourceName })),
+  ).toContain(salesEu.name);
 });

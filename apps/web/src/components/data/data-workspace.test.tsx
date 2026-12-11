@@ -70,6 +70,17 @@ const modelRow = (id: string, name: string, extra = {}) => ({
 let unmount: (() => Promise<void>) | null = null;
 beforeEach(() => {
   for (const fn of Object.values(router)) fn.mockClear();
+  // jsdom has no matchMedia (the preparation editor's SplitPane asks it).
+  window.matchMedia = ((query: string) => ({
+    matches: true,
+    media: query,
+    onchange: null,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
 });
 afterEach(async () => {
   await unmount?.();
@@ -305,7 +316,7 @@ describe("deep links and their list", () => {
     );
   });
 
-  it("?preparation=<id> (a template update's link) shows Preparations current", async () => {
+  it("?preparation=<id> (a template update's link) opens the editor, which closes onto Preparations", async () => {
     const PREP = "00000000-0000-4000-8000-0000000000d9";
     await mount(`?preparation=${PREP}`, {
       initial: {
@@ -319,7 +330,12 @@ describe("deep links and their list", () => {
         ],
       },
     });
-    expect(tab(/^Preparations/).getAttribute("aria-current")).toBe("page");
+    // The editor is the page: its name is the one h1, without the tabs.
+    expect(byRole("heading", "Cleaned").tagName).toBe("H1");
+    expect(queryByRole("link", /^Preparations/)).toBeNull();
+    expect(byRole("link", en.back).getAttribute("href")).toMatch(
+      /section=preparations$/,
+    );
   });
 
   it("two editors at once: the model wins, on its list", async () => {

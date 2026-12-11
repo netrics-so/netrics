@@ -37,6 +37,7 @@ import { JoinStep, useJoinFields } from "./steps/join-step";
 import { RenameStep } from "./steps/rename-step";
 import { ReplaceStep } from "./steps/replace-step";
 import { SourceStep } from "./steps/source-step";
+import type { StepKind } from "./step-kinds";
 import { operations, useStepFormState } from "./steps/step-state";
 
 export function StepForm({
@@ -48,6 +49,7 @@ export function StepForm({
   graph,
   initial,
   draft,
+  kind,
   onApply,
   onCancel,
   onDraft,
@@ -60,6 +62,8 @@ export function StepForm({
   graph?: PreparationGraph;
   initial?: PreparationNode;
   draft?: { id: string; version: number };
+  /** A new step's kind, as chosen from "Add a step". */
+  kind?: StepKind;
   onApply: (nodes: PreparationNode[]) => Promise<void>;
   onCancel: () => void;
   /**
@@ -73,7 +77,7 @@ export function StepForm({
     opId = useId(),
     nameId = useId(),
     otherId = useId();
-  const state = useStepFormState({ input, fields, initial, t });
+  const state = useStepFormState({ input, fields, initial, kind, t });
   const {
     operation,
     setOperation,
@@ -342,7 +346,7 @@ export function StepForm({
     }
   }
   return (
-    <form className="data-step-form" onSubmit={(e) => void submit(e)}>
+    <form className="data-step-form data-page" onSubmit={(e) => void submit(e)}>
       <fieldset disabled={busy} className="data-editor-fields">
         <div className="field">
           <label htmlFor={opId}>{t("operation")}</label>

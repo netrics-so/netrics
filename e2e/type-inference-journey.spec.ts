@@ -2,7 +2,12 @@ import { expect, test, type Page } from "@playwright/test";
 import { readPreparation } from "./support/api.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
-import { createNew, prepareTable, rowLink } from "./support/data-page.ts";
+import {
+  addStep,
+  createNew,
+  prepareTable,
+  rowLink,
+} from "./support/data-page.ts";
 
 /** The pasted table's columns and the types they are expected to get. */
 const pasted = [
@@ -109,10 +114,7 @@ test("pasted data and preparations detect column types", async ({
   await page.reload();
   await prepareTable(page, t, "Text export");
   await page.getByRole("textbox", { name: t.preparationName }).fill("Typed");
-  await page.getByRole("button", { name: t.addStep }).click();
-  await page
-    .getByRole("combobox", { name: t.operation })
-    .selectOption({ label: t.detect });
+  await addStep(page, t, t.detect);
   const detected = (name: string) =>
     page.getByRole("combobox", { name: `${name} · ${t.type}`, ...exact });
   await expect(detected("Code")).toHaveValue("string");

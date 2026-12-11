@@ -11,7 +11,7 @@ import { salesEu } from "./fixtures/journey.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
-import { prepareTable } from "./support/data-page.ts";
+import { createModel } from "./support/api.ts";
 import { shortcutReady } from "./support/shortcuts.ts";
 import { becomeViewer } from "./support/viewer.ts";
 import { gotoReady } from "./support/ready.ts";
@@ -232,13 +232,39 @@ test("Cmd/Ctrl+B does nothing behind a native modal dialog", async ({
   const locale = testInfo.project.name as Locale;
   const t = labels(locale);
   const { workspaceId } = await startWorkspace(page, locale);
-  await seedReferenceTable(page, workspaceId, salesEu);
-  await gotoReady(page, `/workspaces/${workspaceId}/data`);
-  await prepareTable(page, t, salesEu.name);
-  await page
-    .getByRole("textbox", { name: t.preparationName })
-    .fill("Shell sales");
-  // Publishing asks in a native <dialog> opened with showModal().
+  const datasetId = await seedReferenceTable(page, workspaceId, salesEu);
+  // The model editor (not rebuilt yet) asks before publishing in a native
+  // <dialog> opened with showModal(); the rebuilt editors use a Modal of
+  // the layer stack, which the shortcut also respects.
+  const modelId = await createModel(page, workspaceId, {
+    name: "Shell sales",
+    definition: {
+      version: 1,
+      datasets: [datasetId],
+      relationships: [],
+      dimensions: [],
+      measures: [
+        {
+          id: "revenue",
+          name: "Revenue",
+          kind: "aggregate",
+          datasetId,
+          aggregate: {
+            id: "revenue",
+            name: "Revenue",
+            op: "sum",
+            fieldId: "revenue",
+          },
+        },
+      ],
+    },
+  });
+  await gotoReady(page, `/workspaces/${workspaceId}/data?model=${modelId}`);
+  // Publish needs a checked preview first.
+  await page.getByRole("button", { name: t.previewNow }).click();
+  await expect(
+    page.getByRole("button", { name: t.publish, exact: true }),
+  ).toBeEnabled();
   await page.getByRole("button", { name: t.publish, exact: true }).click();
   const dialog = page.getByRole("dialog", {
     name: fill(t.impact.title, { name: "Shell sales" }),

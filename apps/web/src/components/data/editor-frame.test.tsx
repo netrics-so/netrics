@@ -122,6 +122,33 @@ describe("EditorFrame", () => {
     expect(back.closest('[data-slot="actions"]')).not.toBeNull();
   });
 
+  it("runs the way back's onFollow on a plain click, not the link", async () => {
+    let followed = 0;
+    mounted = await mountI18n(
+      frame({
+        back: {
+          href: "/workspaces/w/data",
+          label: "Data",
+          onFollow: () => followed++,
+        },
+      }),
+    );
+    const back = byRole("link", /Data/);
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+    await act(async () => back.dispatchEvent(event));
+    expect(followed).toBe(1);
+    expect(event.defaultPrevented).toBe(true);
+    expect(back.getAttribute("href")).toBe("/workspaces/w/data");
+    // A Cmd click opens the link elsewhere, as any link.
+    const elsewhere = new MouseEvent("click", {
+      bubbles: true,
+      cancelable: true,
+      metaKey: true,
+    });
+    await act(async () => back.dispatchEvent(elsewhere));
+    expect(followed).toBe(1);
+  });
+
   it("puts the edit form beside the preview, divided by a named separator", async () => {
     mounted = await mountI18n(frame());
     expect(byRole("group", "Edit").textContent).toBe("The steps");

@@ -15,6 +15,7 @@ import type { ExpressionDraft } from "@/lib/expression-draft";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import type { DetectedColumn } from "@/lib/type-detection";
 import type { operations } from "../step-kinds";
+import { FORMAT_TYPES } from "./format-step";
 
 export { operations } from "../step-kinds";
 
@@ -33,25 +34,40 @@ export function useStepFormState({
   input,
   fields,
   initial,
+  kind = "calculate",
   t,
 }: {
   input: string;
   fields: DataField[];
   initial?: PreparationNode;
+  /** A new step's kind, as chosen from "Add a step". */
+  kind?: (typeof operations)[number];
   t: WebTranslator<"data">;
 }) {
+  // A new format step starts on the first numeric column (as choosing
+  // the kind in the form does).
+  const numeric =
+    !initial && kind === "format"
+      ? fields.find((field) => FORMAT_TYPES.has(field.type))
+      : undefined;
   const [operation, setOperation] = useState<
     (typeof operations)[number] | "source"
-  >(initial?.type ?? "calculate");
+  >(initial?.type ?? kind);
   const [fieldId, setFieldId] = useState(
-    initial && "fieldId" in initial ? initial.fieldId : (fields[0]?.id ?? ""),
+    initial && "fieldId" in initial
+      ? initial.fieldId
+      : !initial && kind === "format"
+        ? (numeric?.id ?? "")
+        : (fields[0]?.id ?? ""),
   );
   const [keys, setKeys] = useState(
-    initial?.type === "select"
-      ? initial.fields
-      : initial && "keys" in initial && initial.type !== "join"
-        ? initial.keys
-        : fields.map((f) => f.id),
+    !initial && kind === "group"
+      ? []
+      : initial?.type === "select"
+        ? initial.fields
+        : initial && "keys" in initial && initial.type !== "join"
+          ? initial.keys
+          : fields.map((f) => f.id),
   );
   const [renames, setRenames] = useState<
     Array<{ fieldId: string; name: string }>
@@ -103,7 +119,7 @@ export function useStepFormState({
       initial?.type === "replace" && initial.to === null,
     );
   const [format, setFormat] = useState<FieldFormat | null>(
-    initial?.type === "format" ? initial.format : null,
+    initial?.type === "format" ? initial.format : (numeric?.format ?? null),
   );
   const [keep, setKeep] = useState<"first" | "last">(
     initial?.type === "deduplicate" ? initial.keep : "first",

@@ -43,6 +43,7 @@ export function DefinitionHistory({
   unsaved,
   onRestore,
   onAdoptLatest,
+  embedded = false,
 }: {
   workspaceId: string;
   kind: "preparations" | "models";
@@ -53,10 +54,16 @@ export function DefinitionHistory({
   unsaved: boolean;
   onRestore: (version: number) => Promise<void>;
   onAdoptLatest: () => Promise<void>;
+  /**
+   * Inside a layer of its own (the preparation editor's History flyout):
+   * always open, without its toggle; the restored-inputs line is the
+   * editor's.
+   */
+  embedded?: boolean;
 }) {
   const t = useT("data");
   const asked = useSearchParams()?.get("history") === "1";
-  const [open, setOpen] = useState(asked);
+  const [open, setOpen] = useState(asked || embedded);
   const [page, setPage] = useState<History | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,14 +98,14 @@ export function DefinitionHistory({
   }, [open, publishedVersion, id]);
   // Asked for from the list: in view, with the focus on its toggle.
   useEffect(() => {
-    if (!asked) return;
+    if (!asked || embedded) return;
     toggle.current?.scrollIntoView({ block: "center" });
     toggle.current?.focus({ preventScroll: true });
   }, [asked]);
   const locked = disabled || unsaved;
   return (
     <section className="flex flex-col gap-3" aria-label={t("versionHistory")}>
-      {restoredFromVersion ? (
+      {restoredFromVersion && !embedded ? (
         <div className="flex flex-col items-start gap-2">
           <p className="m-0 text-[13px] text-ink-muted">
             {t("restoredInputs", { version: restoredFromVersion })}
@@ -114,19 +121,21 @@ export function DefinitionHistory({
           </Button>
         </div>
       ) : null}
-      <div>
-        <Button
-          ref={toggle}
-          variant="ghost"
-          size="small"
-          icon={open ? "chevron-down" : "chevron-right"}
-          aria-expanded={open}
-          aria-controls={open ? panelId : undefined}
-          onClick={() => setOpen(!open)}
-        >
-          {t("versionHistory")}
-        </Button>
-      </div>
+      {embedded ? null : (
+        <div>
+          <Button
+            ref={toggle}
+            variant="ghost"
+            size="small"
+            icon={open ? "chevron-down" : "chevron-right"}
+            aria-expanded={open}
+            aria-controls={open ? panelId : undefined}
+            onClick={() => setOpen(!open)}
+          >
+            {t("versionHistory")}
+          </Button>
+        </div>
+      )}
       {open ? (
         <div id={panelId} className="flex flex-col gap-3">
           <p className="m-0 text-[13px] text-ink-muted">{t("historyHint")}</p>

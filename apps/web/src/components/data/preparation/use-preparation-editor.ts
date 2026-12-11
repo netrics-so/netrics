@@ -17,6 +17,7 @@ import {
 } from "@/lib/data-api";
 import {
   appendPreparation,
+  newDataId,
   preparationAt,
   dataErrorKey,
   dataErrorLocation,
@@ -33,6 +34,7 @@ import {
 } from "@/lib/edit-history";
 import { useDraftSources } from "@/lib/data-source-metadata";
 import {
+  duplicatePreparationStep,
   movePreparationStep,
   PreparationEditError,
   removePreparationStep,
@@ -47,14 +49,15 @@ import {
 import type { SamplePage } from "../sample-pager";
 import {
   publishAfterConfirmation,
-  useImpactConfirmation,
-} from "../publish-impact-dialog";
+  usePublishImpact,
+} from "../fields/publish-impact";
 import {
   useDraftPreview,
   useDraftReset,
   useDraftState,
 } from "./preparation-drafts";
 import { useStepPanelFocus, type StepEditing } from "./step-panel-focus";
+import type { StepKind } from "./step-kinds";
 
 export type PreparationEditorProps = {
   workspaceId: string;
@@ -121,6 +124,8 @@ export function usePreparationEditor({
   const [editing, setEditing] = useState<StepEditing | null>(null);
   const [removing, setRemoving] = useState(false),
     [bypass, setBypass] = useState("");
+  // The kind of step "Add a step" was opened for.
+  const [addingKind, setAddingKind] = useState<StepKind>("calculate");
   const [adding, setAdding] = useState(false),
     // A graph with an output is checked once the editor mounts, so it starts
     // busy: the server markup, and the page until that check returns, offer
@@ -148,9 +153,7 @@ export function usePreparationEditor({
   const [focusRequest, setFocusRequest] = useState(0);
   const drafts = useDraftState();
   const { setDraftLoading, draftFailure, scheduler } = drafts;
-  const confirmation = useImpactConfirmation(
-    name.trim() || t("defaultPreparation"),
-  );
+  const confirmation = usePublishImpact(name.trim() || t("defaultPreparation"));
   const current = useMemo(() => canonicalJson({ name, graph }), [name, graph]),
     dirty = current !== savedState || (!record && graph.nodes.length > 0);
   const graphSignature = useMemo(() => canonicalJson(graph), [graph]);
@@ -600,9 +603,15 @@ export function usePreparationEditor({
     );
     setEditing(null);
   }
-  function startRemoving() {
-    if (!selectedNode) return;
-    setBypass(preparationStepInputs(selectedNode)[0] ?? "");
+  /** Opens the removal of a step (the selected one by default). */
+  function startRemoving(nodeId = selected) {
+    const node = graph.nodes.find((node) => node.id === nodeId);
+    if (!node) return;
+    if (nodeId !== selected) {
+      setSelected(nodeId);
+      void show(graph, nodeId).catch(() => undefined);
+    }
+    setBypass(preparationStepInputs(node)[0] ?? "");
     setRemoving(true);
   }
   function cancelRemoving() {
@@ -626,12 +635,43 @@ export function usePreparationEditor({
         setError(t(`editErrors.${failure.problem}`));
     }
   }
-  async function moveSelected(direction: "up" | "down") {
+  /** Moves a step (the selected one by default) and selects it. */
+  async function moveStep(direction: "up" | "down", nodeId = selected) {
+    try {
+      await changeGraph(movePreparationStep(graph, nodeId, direction), nodeId, [
+        nodeId,
+      ]);
+    } catch (failure) {
+      if (failure instanceof PreparationEditError)
+        setError(t(`editErrors.${failure.problem}`));
+    }
+  }
+  /**
+   * Duplicates a step with one input: the copy goes right before it, so
+   * the outputs keep their identity; a copied calculation gets a column
+   * of its own. The copy is selected.
+   */
+  async function duplicateStep(nodeId: string) {
+    const node = graph.nodes.find((node) => node.id === nodeId);
+    if (!node) return;
+    const taken = new Set(graph.nodes.map((node) => node.id));
+    let id = newDataId();
+    while (taken.has(id)) id = newDataId();
     try {
       await changeGraph(
-        movePreparationStep(graph, selected, direction),
-        selected,
-        [selected],
+        duplicatePreparationStep(
+          graph,
+          nodeId,
+          node.type === "calculate"
+            ? {
+                id,
+                fieldId: newDataId(),
+                name: t("preparationEditor.copyName", { name: node.name }),
+              }
+            : { id },
+        ),
+        id,
+        [id],
       );
     } catch (failure) {
       if (failure instanceof PreparationEditError)
@@ -698,7 +738,11 @@ export function usePreparationEditor({
     undo: () => travel(undoEdit),
     redo: () => travel(redoEdit),
     changeSource,
-    startAdding: () => setAdding(true),
+    addingKind,
+    startAdding: (kind: StepKind = "calculate") => {
+      setAddingKind(kind);
+      setAdding(true);
+    },
     cancelAdding,
     applyAdding,
     cancelEditing,
@@ -706,7 +750,8 @@ export function usePreparationEditor({
     startRemoving,
     cancelRemoving,
     confirmRemoving,
-    moveSelected,
+    moveStep,
+    duplicateStep,
   };
 }
 
