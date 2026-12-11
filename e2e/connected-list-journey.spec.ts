@@ -11,6 +11,7 @@ import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { formatsDe } from "../apps/web/src/messages/formats/de.ts";
 import { formatsEn } from "../apps/web/src/messages/formats/en.ts";
+import { NOTICE_MS } from "../apps/web/src/lib/notify/notice-queue.ts";
 import { clientRendered } from "./support/client-rendered.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
@@ -377,7 +378,9 @@ test("what asks for a step at the provider stays as a banner with its link until
   const { workspaceId } = await startWorkspace(page, locale);
   const banner = page.locator('[data-slot="banner"]');
 
-  // A disconnect the provider did not confirm: its permissions page.
+  // A disconnect the provider did not confirm: its permissions page. On
+  // Playwright's clock: "a while" is fast-forwarded.
+  await page.clock.install();
   await gotoReady(
     page,
     `/workspaces/${workspaceId}/sources?disconnected=failed&provider=google`,
@@ -390,8 +393,8 @@ test("what asks for a step at the provider stays as a banner with its link until
       name: fill(t.banners.openPermissions, { name: "Google" }),
     }),
   ).toHaveAttribute("href", "https://myaccount.google.com/permissions");
-  // It stays (a notice would be gone after five seconds).
-  await page.waitForTimeout(6000);
+  // It stays (a notice would be gone after NOTICE_MS).
+  await page.clock.fastForward(NOTICE_MS + 1000);
   await expect(banner).toBeVisible();
   await page
     .locator('[data-slot="page-header"]')

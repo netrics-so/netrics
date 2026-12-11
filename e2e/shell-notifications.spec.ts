@@ -18,7 +18,10 @@ import { expectNoHorizontalOverflow } from "./visual/variants.ts";
  * the pill and the bottom bar with trigger buttons; one test proves the
  * pill in the real top bar with a real caller (a project switch refused
  * after its popover closed). Time runs on Playwright's clock: the 5 s
- * timer is fast-forwarded, never waited for.
+ * timer is fast-forwarded, never waited for. The clock still runs with
+ * the wall clock between the steps; a test that checks a notice is still
+ * there before its time is up stops it (stopTime), so a slow runner
+ * cannot use up the time in between (#1153).
  */
 
 const galleryText = (locale: Locale) =>
@@ -54,6 +57,20 @@ async function openGallery(page: Page, locale: Locale) {
   };
 }
 
+/**
+ * Stops the page's clock: from here on only fastForward moves it. For a
+ * test that checks a notice still shows shortly before it is due to go
+ * (NOTICE_MS - 1000): with the clock running, the wall-clock time the
+ * test's own steps take (a second and more on a busy runner) counts
+ * towards the 5 s too, and the notice is gone early (#1153). Not for
+ * tests whose next notice waits for the pill's rest (a timer too).
+ */
+async function stopTime(page: Page) {
+  // A little ahead of now: pauseAt cannot go back, and time moves on
+  // while the call travels. Nothing is due at rest.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+}
+
 /** The notice in the pill (from 900 px up). */
 const pillNotice = (pill: Locator) => pill.getByTestId("notice");
 
@@ -74,6 +91,7 @@ test("a success shows title, detail and action, then search again after about 5 
     page,
     testInfo.project.name as Locale,
   );
+  await stopTime(page);
   await trigger("success").click();
   await expectShowing(pill, t.savedTitle, "success");
   await expect(pillNotice(pill)).toContainText(t.savedDetail);
@@ -176,6 +194,7 @@ test("progress stays until it is updated to success, which then times out", asyn
     page,
     testInfo.project.name as Locale,
   );
+  await stopTime(page);
   await trigger("sync").click();
   await expectShowing(pill, t.syncingTitle, "progress");
   // Progress does not time out (the demo finishes after 8 s).
