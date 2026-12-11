@@ -55,6 +55,8 @@ interface SearchConsoleSettingsProps {
   connectorName: string;
   /** "finish": the first config of a new connection; "edit": later changes. */
   mode: "finish" | "edit";
+  /** Where a finished setup goes (Add source's done step); else its page. */
+  finishedHref?: string;
 }
 
 type Properties =
@@ -85,6 +87,7 @@ export function SearchConsoleSettings({
   connection,
   connectorName,
   mode,
+  finishedHref,
 }: SearchConsoleSettingsProps) {
   const locale = useLocale();
   const t = useT("connections.searchConsole");
@@ -236,7 +239,8 @@ export function SearchConsoleSettings({
       initial.current = { siteUrl, dimensions, rowLimit };
       if (mode === "finish") {
         router.replace(
-          `/workspaces/${workspaceId}/connections/${connection.id}?setup=finished`,
+          finishedHref ??
+            `/workspaces/${workspaceId}/connections/${connection.id}?setup=finished`,
         );
         return;
       }

@@ -211,7 +211,7 @@ export const galleryEn = {
       customDescription: "Any JSON endpoint, with your own sign-in",
       long: "Warehouse export with an unusually long source name for reports",
       longDescription:
-        "A description long enough to wrap onto a second and a third line on narrow screens",
+        "A description long enough to be cut after its second line on narrow screens, the whole text in its title",
       locked: "Google Analytics",
       lockedDescription: "Sessions, users and conversions",
       lockedReason: "Ask a workspace admin to add sources.",

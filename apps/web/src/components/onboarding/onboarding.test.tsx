@@ -15,8 +15,11 @@ import { OnboardingFrame } from "./onboarding-frame";
 import { ScreenStep } from "./screen-step";
 import { SourceStep, sourceAccess, sourceChoices } from "./source-step";
 
+const search = vi.hoisted(() => ({ query: "" }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
+  usePathname: () => "/workspaces/w/connections/new",
+  useSearchParams: () => new URLSearchParams(search.query),
 }));
 
 function connector(
@@ -260,20 +263,15 @@ describe("screen step", () => {
 });
 
 describe("new-connection wizard", () => {
-  it("preselects the connector chosen in onboarding", () => {
+  it("opens the connect step of the connector chosen in onboarding", () => {
+    // connectSourcePath links to `connections/new?connector=<id>`.
+    search.query = "connector=vercel";
     const html = renderI18n(
-      <NewConnectionWizard
-        workspaceId="w"
-        connectors={[DEMO, VERCEL]}
-        initialConnectorId="vercel"
-      />,
+      <NewConnectionWizard workspaceId="w" connectors={[DEMO, VERCEL]} />,
     );
-    const selected = [
-      ...html.matchAll(
-        /<article class="catalogue-card catalogue-card--selected"[\s\S]*?<\/article>/g,
-      ),
-    ].map((match) => match[0]);
-    expect(selected).toHaveLength(1);
-    expect(selected[0]).toContain("Vercel");
+    search.query = "";
+    expect(html).toContain("Connect Vercel");
+    expect(html).toContain('aria-current="step"');
+    expect(html).toContain("Step 2 of 3");
   });
 });

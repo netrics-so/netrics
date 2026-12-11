@@ -7,9 +7,10 @@ import type {
 import { sourcesNeedingAttention } from "./app-nav";
 
 /**
- * The connector catalogue (ADR 0018, design 3c, #306): which connections
- * need someone to act, the catalogue's categories and call to action, and
- * the connector icon tile.
+ * The connectors as Add source lists them (ADR 0018, design 3c, #306,
+ * plan Task 19): which connections need someone to act, how each
+ * connector stands in the workspace, its categories, and the connector
+ * icon tile.
  */
 
 /** Categories in the order the filter lists them. */
@@ -61,25 +62,6 @@ export function connectorStandings(
     }
   }
   return standings;
-}
-
-/** The catalogue card's call to action. */
-export type CatalogueCta = "connect" | "addAnother" | "fix";
-
-export function catalogueCta(
-  standing: ConnectorStanding | undefined,
-): CatalogueCta {
-  if (!standing || standing.connections === 0) {
-    return "connect";
-  }
-  return standing.attentionId !== null ? "fix" : "addAnother";
-}
-
-/** How the connector signs in, for the card's footer. */
-export function primaryAuthStrategy(
-  connector: Pick<ConnectorCatalogEntry, "authStrategies">,
-): ConnectorCatalogEntry["authStrategies"][number] | null {
-  return connector.authStrategies[0] ?? null;
 }
 
 /** A refresh interval as a count of its largest whole unit. */
@@ -144,13 +126,4 @@ export function iconTileStyle(brandColor: string | null): {
     background: brandColor!,
     color: withWhite >= 3 ? "#ffffff" : "var(--text)",
   };
-}
-
-/** The catalogue's connectors under a category filter ("all" keeps every one). */
-export function filterCatalogue<
-  T extends Pick<ConnectorCatalogEntry, "category">,
->(connectors: readonly T[], filter: ConnectorCategory | "all"): readonly T[] {
-  return filter === "all"
-    ? connectors
-    : connectors.filter((connector) => connector.category === filter);
 }

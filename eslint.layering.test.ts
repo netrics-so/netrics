@@ -292,6 +292,11 @@ describe("tokens only, outside the legacy parts", () => {
       "apps/web/src/app/workspaces/[workspaceId]/connections/store-connection-settings.tsx",
       "apps/web/src/app/workspaces/[workspaceId]/connections/new/apple-ads-setup.tsx",
       "apps/web/src/components/custom-api/connection-update-review.tsx",
+      // Add source (Task 19): the wizard, its page and the connector grid.
+      "apps/web/src/app/workspaces/[workspaceId]/connections/new/page.tsx",
+      "apps/web/src/app/workspaces/[workspaceId]/connections/new/new-connection-wizard.tsx",
+      "apps/web/src/app/workspaces/[workspaceId]/connections/new/step-choose.tsx",
+      "apps/web/src/components/sources/connector-grid.tsx",
       // A folder that did not exist when the list was made: covered.
       "apps/web/src/app/workspaces/[workspaceId]/reports/page.tsx",
       "apps/web/src/app/reports/page.tsx",
@@ -418,7 +423,8 @@ describe("tokens only, outside the legacy parts", () => {
 
   it.each([
     "apps/web/src/app/workspaces/[workspaceId]/custom-apis/page.tsx",
-    "apps/web/src/app/workspaces/[workspaceId]/connections/new/new-connection-wizard.tsx",
+    "apps/web/src/app/workspaces/[workspaceId]/connections/oauth-outcome.tsx",
+    "apps/web/src/components/sources/connector-icon.tsx",
     "apps/web/src/app/workspaces/[workspaceId]/device-controls.tsx",
     "apps/web/src/components/studio/x.ts",
     "apps/web/src/messages/settings/en.ts",

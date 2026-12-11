@@ -1,14 +1,19 @@
-import { describe, expect, it, vi } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { Connection, ConnectorCatalogEntry } from "@netrics/contracts";
+import type { Locale } from "@netrics/domain";
 
-import { ConnectorCatalogue } from "./connector-catalogue";
-import { renderI18n } from "@/lib/i18n/test-render";
+import { ConnectorGrid, CustomApiCards } from "./connector-grid";
+import { mountI18n } from "@/lib/i18n/test-render";
+import { LEAVE_GUARD_SELF } from "@/lib/leave-guard";
 import { connectorStandings } from "@/lib/sources";
+import { allByRole, byRole, queryByRole } from "@/test/roles";
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
-}));
+// The connector grid of Add source's first step (plan Task 19) as the
+// wizard fills it: the workspace's connections become each card's
+// standing, logos stand in for initials, and the custom API cards leave
+// the wizard for the builder.
 
 function entry(
   overrides: Partial<ConnectorCatalogEntry> & { id: string },
@@ -36,44 +41,22 @@ const CONNECTORS = [
     id: "google-search-console",
     name: "Google Search Console",
     category: "seo",
-    brandColor: "#4285f4",
     authStrategies: [{ strategy: "oauth2", provider: "google", scopes: ["s"] }],
-    metrics: [
-      { key: "gsc.clicks", name: "Clicks" },
-      { key: "gsc.impressions", name: "Impressions" },
-      { key: "gsc.ctr", name: "CTR" },
-      { key: "gsc.position", name: "Average position" },
-      { key: "gsc.queries", name: "Queries" },
-    ],
   }),
-  entry({
-    id: "vercel",
-    name: "Vercel Web Analytics",
-    category: "web",
-    brandColor: "#000000",
-    authStrategies: [{ strategy: "token" }],
-    minRefreshIntervalSeconds: 3600,
-  }),
-  entry({
-    id: "app-store-connect",
-    name: "App Store Connect",
-    category: "apps",
-    authStrategies: [{ strategy: "signed-key", provider: "app-store-connect" }],
-  }),
+  entry({ id: "vercel", name: "Vercel Web Analytics", category: "web" }),
+  entry({ id: "app-store-connect", name: "App Store Connect" }),
 ];
 
 function connection(
   id: string,
   connectorId: string,
-  name: string,
   health: Connection["state"]["health"],
-  extra: Partial<Connection> = {},
 ): Connection {
   return {
     id,
-    name,
+    name: id,
     connectorId,
-    connectorName: name,
+    connectorName: connectorId,
     connectorVersion: "1.0.0",
     projectId: null,
     hasCredentials: true,
@@ -86,195 +69,111 @@ function connection(
       health,
       authState: health === "pending" ? "ok" : health,
       authReason: null,
-      lastSuccessAt: health === "ok" ? "2026-10-04T11:51:00Z" : null,
+      lastSuccessAt: null,
       nextDueAt: null,
       consecutiveFailures: 0,
       pollIntervalSeconds: 300,
     },
-    ...extra,
   };
 }
 
-const CONNECTIONS = [
-  connection("c1", "vercel", "Marketing site", "ok"),
-  connection("c2", "app-store-connect", "App Store Connect", "auth_failed"),
-  connection("c3", "google-search-console", "Search Console", "pending", {
-    setupPending: true,
-    customApi: null,
-  }),
-];
+let unmount: (() => Promise<void>) | null = null;
+afterEach(async () => {
+  await unmount?.();
+  unmount = null;
+  document.body.innerHTML = "";
+});
 
-describe("ConnectorCatalogue", () => {
-  const standings = connectorStandings(CONNECTIONS.slice(0, 2));
+async function mount(ui: Parameters<typeof mountI18n>[0], locale?: Locale) {
+  await unmount?.();
+  ({ unmount } = await mountI18n(ui, locale));
+}
 
-  function render(
-    props: Partial<Parameters<typeof ConnectorCatalogue>[0]> = {},
-  ) {
-    return renderI18n(
-      <ConnectorCatalogue
-        workspaceId="w"
-        connectors={CONNECTORS}
-        standings={standings}
-        mode={{ kind: "links", canCreate: true }}
-        {...props}
-      />,
+const grid = (
+  props: Partial<Parameters<typeof ConnectorGrid>[0]> = {},
+  locale: Locale = "en",
+) =>
+  mount(
+    <ConnectorGrid
+      connectors={CONNECTORS}
+      standings={{}}
+      search=""
+      category="all"
+      hrefFor={(id) => `/w/new?connector=${id}`}
+      onClearFilters={() => {}}
+      {...props}
+    />,
+    locale,
+  );
+
+describe("ConnectorGrid with the workspace's sources", () => {
+  it("counts each connector's connections and the ones that need attention", async () => {
+    const standings = connectorStandings([
+      connection("c1", "vercel", "ok"),
+      connection("c2", "vercel", "ok"),
+      connection("c3", "app-store-connect", "auth_failed"),
+    ]);
+    await grid({ standings });
+    expect(byRole("link", /Vercel Web Analytics/).textContent).toContain(
+      "2 connected",
     );
-  }
-
-  it("lists category pills for the categories present", () => {
-    const html = render();
-    expect(html).toContain('aria-pressed="true">All</button>');
-    expect(html).toContain(">SEO</button>");
-    expect(html).toContain(">Web</button>");
-    expect(html).toContain(">Apps</button>");
-    expect(html).not.toContain(">Revenue</button>");
+    expect(byRole("link", /App Store Connect/).textContent).toContain(
+      "1 connected, needs attention",
+    );
+    expect(byRole("link", /Google Search Console/).textContent).not.toContain(
+      "connected",
+    );
+    // Adding another one is the card itself: no Fix link to the broken one.
+    expect(
+      allByRole("link").map((link) => link.getAttribute("href")),
+    ).not.toContain("/workspaces/w/connections/c3");
+    await grid({ standings }, "de");
+    expect(byRole("link", /App Store Connect/).textContent).toContain(
+      "1 verbunden, braucht Aufmerksamkeit",
+    );
   });
 
-  it("offers Connect, Add another and Fix by how the connector stands", () => {
-    const html = render();
-    expect(html).toContain(
-      'href="/workspaces/w/connections/new?connector=google-search-console"',
-    );
-    expect(html).toMatch(/class="catalogue-cta primary"[^>]*>Connect</);
-    expect(html).toMatch(/aria-label="Add another Vercel Web Analytics/);
-    expect(html).toContain('href="/workspaces/w/connections/c2"');
-    expect(html).toMatch(/catalogue-cta--fix[^>]*>Fix</);
-  });
-
-  it("shows metric chips, auth and refresh", () => {
-    const html = render();
-    expect(html).toContain("<li>Clicks</li>");
-    expect(html).toContain("<li>+1</li>");
-    expect(html).toContain("Google sign-in");
-    expect(html).toContain("every 5 min");
-    expect(html).toContain("hourly");
-    expect(html).toContain("API key");
-  });
-
-  it("filters by category but always shows the custom API card", () => {
-    const html = render({ initialFilter: "seo" });
-    expect(html).toContain("Google Search Console");
-    expect(html).not.toContain("Vercel Web Analytics");
-    expect(html).toContain("Custom API");
-  });
-
-  it("offers Build and Connect existing on the Custom API card (en, de)", () => {
-    const none = render();
-    expect(none).toMatch(
-      /aria-label="Build a custom API" href="\/workspaces\/w\/custom-apis\/new">Build</,
-    );
-    expect(none).not.toContain("Connect existing");
-    const some = render({ customApiDefinitionCount: 2 });
-    expect(some).toMatch(
-      /aria-label="Connect an existing custom API" href="\/workspaces\/w\/custom-apis">Connect existing</,
-    );
-    const de = renderI18n(
-      <ConnectorCatalogue
-        workspaceId="w"
-        connectors={CONNECTORS}
-        standings={standings}
-        mode={{ kind: "links", canCreate: true }}
-        customApiDefinitionCount={1}
-      />,
-      "de",
-    );
-    expect(de).toContain("Selbst gebaut");
-    expect(de).toMatch(/aria-label="Eigene API bauen"[^>]*>Bauen</);
-    expect(de).toMatch(/>Vorhandene verbinden</);
-    // The wizard's pick mode links the same way.
-    const pick = render({
-      mode: { kind: "pick", selectedId: null, onPick: () => {} },
-      customApiDefinitionCount: 1,
-    });
-    expect(pick).toContain('href="/workspaces/w/custom-apis/new"');
-    expect(pick).toContain('href="/workspaces/w/custom-apis"');
-  });
-
-  it("shows logos on the cards that have one, initials otherwise (#965)", () => {
+  it("shows a logo where the connector has one, its initials otherwise", async () => {
     const logo =
       '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>';
-    const html = render({
+    await grid({
       connectors: CONNECTORS.map((connector) =>
-        connector.id === "google-search-console"
-          ? { ...connector, logo }
-          : connector,
+        connector.id === "vercel" ? { ...connector, logo } : connector,
       ),
     });
-    expect(html.match(/<img [^>]*>/g)).toHaveLength(1);
-    expect(html).toMatch(
-      /connector-icon--large connector-icon--logo"[^>]*><img [^>]*src="data:image\/svg\+xml/,
+    const vercel = byRole("link", /Vercel Web Analytics/);
+    const image = vercel.querySelector("img")!;
+    expect(image.getAttribute("src")).toMatch(/^data:image\/svg\+xml/);
+    // Decorative: the name is the link's.
+    expect(image.getAttribute("alt")).toBe("");
+    expect(byRole("link", /Google Search Console/).querySelector("img")).toBe(
+      null,
     );
-    expect(html).toMatch(/connector-icon--large"[^>]*>VW</);
-    // Custom API keeps its neutral tile.
-    expect(html).toMatch(/background:var\(--chip\)[^>]*>CA</);
-    expect(render()).not.toContain("<img");
+    expect(byRole("link", /Google Search Console/).textContent).toMatch(/^GS/);
+  });
+});
+
+describe("CustomApiCards", () => {
+  it("offers Build, and Connect existing once the workspace has one (en, de)", async () => {
+    await mount(<CustomApiCards workspaceId="w" definitionCount={0} />);
+    expect(byRole("link", /Build a custom API/).getAttribute("href")).toBe(
+      "/workspaces/w/custom-apis/new",
+    );
+    expect(queryByRole("link", /Connect an existing custom API/)).toBeNull();
+
+    await mount(<CustomApiCards workspaceId="w" definitionCount={2} />);
+    const existing = byRole("link", /Connect an existing custom API/);
+    expect(existing.getAttribute("href")).toBe("/workspaces/w/custom-apis");
+    expect(existing.textContent).toContain("The workspace has 2 custom APIs.");
+
+    await mount(<CustomApiCards workspaceId="w" definitionCount={1} />, "de");
+    expect(byRole("link", /Eigene API bauen/)).toBeTruthy();
+    expect(byRole("link", /Vorhandene eigene API verbinden/)).toBeTruthy();
   });
 
-  it("offers Add another next to Fix when a connection is broken (#966)", () => {
-    const html = render();
-    const card = html.slice(
-      html.indexOf("<h3>App Store Connect</h3>"),
-      html.indexOf("</article>", html.indexOf("<h3>App Store Connect</h3>")),
-    );
-    expect(card).toMatch(/catalogue-cta--fix[^>]*>Fix</);
-    expect(card).toContain(
-      'href="/workspaces/w/connections/new?connector=app-store-connect"',
-    );
-    expect(card).toMatch(
-      /aria-label="Add another App Store Connect connection"[^>]*>Add another</,
-    );
-  });
-
-  it("shows the card without actions to viewers", () => {
-    const html = render({
-      mode: { kind: "links", canCreate: false },
-      customApiDefinitionCount: 3,
-    });
-    expect(html).toContain("Turn your own JSON API into a source");
-    expect(html).not.toContain("custom-apis");
-  });
-
-  it("offers no create actions to roles that cannot create", () => {
-    const html = render({ mode: { kind: "links", canCreate: false } });
-    expect(html).not.toContain("connections/new");
-    // Fixing a connection stays available: its page says what the role may do.
-    expect(html).toContain('href="/workspaces/w/connections/c2"');
-  });
-
-  it("marks a preview connector, in English and German (#378)", () => {
-    const connectors = [
-      ...CONNECTORS,
-      // No connector of the bundle is a preview at the moment (#378).
-      entry({
-        id: "example-ads",
-        name: "Example Ads",
-        category: "ads",
-        preview: true,
-      }),
-    ];
-    const html = render({ connectors });
-    expect(html.match(/class="catalogue-preview"/g)).toHaveLength(1);
-    expect(html).toMatch(
-      /Ads<span aria-hidden="true"> · <\/span><span class="catalogue-preview" title="Not final yet: this connector may still change.">Preview<\/span>/,
-    );
-    const de = renderI18n(
-      <ConnectorCatalogue
-        workspaceId="w"
-        connectors={connectors}
-        standings={standings}
-        mode={{ kind: "links", canCreate: true }}
-      />,
-      "de",
-    );
-    expect(de).toMatch(/class="catalogue-preview"[^>]*>Vorschau</);
-  });
-
-  it("picks a connector in place in the wizard", () => {
-    const html = render({
-      mode: { kind: "pick", selectedId: "vercel", onPick: () => {} },
-    });
-    expect(html).not.toContain("connections/new");
-    expect(html).toContain("catalogue-card catalogue-card--selected");
-    expect(html).toMatch(/aria-pressed="true"[^>]*>Selected</);
+  it("leaves the wizard: the leave guard asks about a typed draft", async () => {
+    await mount(<CustomApiCards workspaceId="w" definitionCount={1} />);
+    for (const link of allByRole("link"))
+      expect(link.hasAttribute(LEAVE_GUARD_SELF)).toBe(false);
   });
 });

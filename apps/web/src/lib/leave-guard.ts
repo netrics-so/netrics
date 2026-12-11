@@ -1,6 +1,15 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
 import { useConfirmation, type Question } from "@/components/confirm-dialog";
 import { useT } from "@/lib/i18n/client";
@@ -13,6 +22,41 @@ import { announceLeave, registerLeaveCheck } from "@/lib/leave-check";
  * link's own handler must ask (with leaveQuestion) before it leaves.
  */
 export const LEAVE_GUARD_SELF = "data-leave-guard-self";
+
+/** Where the guards inside an UnsavedWorkScope say whether they are dirty. */
+const UnsavedWork = createContext<
+  ((guard: object, dirty: boolean) => void) | null
+>(null);
+
+/**
+ * Tells `onChange` whether any leave guard inside it (useLeaveGuard, a
+ * GuardedFlyout) has unsaved work: true while one is dirty, false once
+ * none is, a guard that unmounts counting as clean. For a page whose
+ * part holds work the page cannot keep (Add source: a step's own form),
+ * so that its exits that would drop that part (a step link, browser
+ * Back) know to ask. The guards inside keep asking as they always do.
+ * A scope inside another one keeps its guards to itself: the outer scope
+ * does not hear them.
+ */
+export function UnsavedWorkScope({
+  onChange,
+  children,
+}: {
+  onChange: (dirty: boolean) => void;
+  children: ReactNode;
+}): ReactNode {
+  const dirtyGuards = useRef(new Set<object>());
+  const changed = useRef(onChange);
+  changed.current = onChange;
+  const report = useCallback((guard: object, dirty: boolean) => {
+    const set = dirtyGuards.current;
+    const before = set.size > 0;
+    if (dirty) set.add(guard);
+    else set.delete(guard);
+    if (set.size > 0 !== before) changed.current(set.size > 0);
+  }, []);
+  return createElement(UnsavedWork, { value: report }, children);
+}
 
 /**
  * The question about unsaved changes, as the guard asks it (Leave, Stay):
@@ -90,6 +134,12 @@ export function leavesPage(
  */
 const SENTINEL = "netricsLeaveGuard";
 const BASE = "netricsLeaveGuardBase";
+/**
+ * Marks an entry the page put above another entry of itself
+ * (pushPageState): Back from it stays on the page. Read only where the
+ * browser cannot tell what lies below an entry (backLeavesPage).
+ */
+const STEP = "netricsPageStep";
 /** This document's marks: unique per load, counted per arming. */
 const DOCUMENT = Math.random().toString(36).slice(2);
 let armed = 0;
@@ -98,9 +148,17 @@ let sentinel: { href: string; token: string } | null = null;
 /** The base below it: its mark and place. */
 let baseToken = "";
 let baseIndex: number | null = null;
+/** The base is itself an entry the page put above another of its own. */
+let baseIsStep = false;
 /** Back presses this module makes itself, with what waits for them. */
 let ownPops: (() => void)[] = [];
 let releasing: Promise<void> | null = null;
+/**
+ * The guard is stepping off its extra entry itself (it lets go, or a
+ * leave was confirmed): the sentinel is forgotten already, but until the
+ * history has moved the page still stands on that entry.
+ */
+let steppingOff = false;
 /**
  * The link whose leave was confirmed and whose click is being repeated:
  * every guard of the page lets it pass (one question for all of them).
@@ -110,15 +168,34 @@ let repeating: HTMLAnchorElement | null = null;
 const stateOf = () =>
   (window.history.state as Record<string, unknown> | null) ?? null;
 
-/** The Navigation API's place in the history, where the browser has it. */
-function currentIndex(): number | null {
-  const navigation = (
+/** A history entry as the Navigation API tells it. */
+export type HistoryEntryBelow = { sameDocument: boolean; url: string | null };
+
+/** The Navigation API, where the browser has it. */
+function navigationApi() {
+  return (
     window as unknown as {
-      navigation?: { currentEntry?: { index: number } | null };
+      navigation?: {
+        currentEntry?: { index: number } | null;
+        entries?: () => HistoryEntryBelow[];
+        addEventListener?: (type: string, listener: () => void) => void;
+        removeEventListener?: (type: string, listener: () => void) => void;
+      };
     }
   ).navigation;
-  const index = navigation?.currentEntry?.index;
+}
+
+/** The Navigation API's place in the history, where the browser has it. */
+function currentIndex(): number | null {
+  const index = navigationApi()?.currentEntry?.index;
   return typeof index === "number" && index >= 0 ? index : null;
+}
+
+/** Whether an entry marks itself as put above another entry of its page. */
+function isStep(state: Record<string, unknown> | null): boolean {
+  // A guard's extra entry left in the history is one too: it was put
+  // above its base, an entry of the same page.
+  return state?.[STEP] === true || typeof state?.[SENTINEL] === "string";
 }
 
 /**
@@ -157,6 +234,7 @@ function armSentinel() {
   armed += 1;
   baseToken = `${DOCUMENT}:${armed}`;
   baseIndex = currentIndex();
+  baseIsStep = isStep(stateOf());
   // The base keeps its state (Next.js's router state included), marked.
   window.history.replaceState(
     { ...(stateOf() ?? {}), [BASE]: baseToken },
@@ -171,6 +249,7 @@ function pushSentinel(href: string) {
   // Only the marker: Next.js adds its own router state to the entry.
   window.history.pushState({ [SENTINEL]: baseToken }, "", href);
   sentinel = { href, token: baseToken };
+  steppingOff = false;
 }
 
 /**
@@ -185,6 +264,7 @@ export function releaseHistoryGuard(): Promise<void> {
     return Promise.resolve();
   }
   sentinel = null;
+  steppingOff = true;
   releasing = new Promise<void>((resolve) => {
     ownPops.push(() => {
       releasing = null;
@@ -195,9 +275,142 @@ export function releaseHistoryGuard(): Promise<void> {
   return releasing;
 }
 
+/**
+ * A new history entry for another state of the same page (a wizard's
+ * next step), in place of `history.pushState(null, "", href)`. Standing
+ * on the guard's extra entry, that entry becomes the new one (replaced,
+ * and the guard forgets it), so walking back never meets a twin of the
+ * page; the guard arms again wherever the new state needs it.
+ */
+export function pushPageState(href: string): void {
+  // Marked as an entry above another entry of the page (see STEP); the
+  // router adds its own state.
+  if (sentinel && onSentinel()) {
+    sentinel = null;
+    window.history.replaceState({ [STEP]: true }, "", href);
+  } else {
+    window.history.pushState({ [STEP]: true }, "", href);
+  }
+  for (const moved of [...positionListeners]) moved();
+}
+
+/**
+ * Changes the current entry's URL in place (a search typed into the
+ * page), in place of `history.replaceState(null, "", href)`. On the
+ * guard's extra entry the entry keeps its mark and the guard its new URL,
+ * so after a Back question the page and its URL still agree.
+ */
+export function replacePageState(href: string): void {
+  if (sentinel && onSentinel()) {
+    // Only the marker, as pushSentinel: Next.js adds its own router state
+    // and learns the new URL (with its keys in the state it would not).
+    window.history.replaceState({ [SENTINEL]: sentinel.token }, "", href);
+    sentinel = { ...sentinel, href: window.location.href };
+    return;
+  }
+  // The entry stays what it is: one put above another of the page, or not.
+  window.history.replaceState(
+    stateOf()?.[STEP] === true ? { [STEP]: true } : null,
+    "",
+    href,
+  );
+}
+
+/**
+ * Whether browser Back from an entry leaves the page, by the entry below
+ * it (the Navigation API's): it leaves when nothing lies below, when what
+ * lies below is another document (Back loads it anew) or another path
+ * (another page of the app). An entry of the same document and path is
+ * the same page in another state: the router keeps the page mounted
+ * across its search parameters, so Back onto it loses nothing.
+ */
+export function backLeavesFrom(
+  below: HistoryEntryBelow | null | undefined,
+  pathname: string,
+): boolean {
+  if (!below || !below.sameDocument || below.url === null) return true;
+  try {
+    return new URL(below.url).pathname !== pathname;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * The page stands on the guard's extra entry: the sentinel it holds, or
+ * the one it is stepping off until the history has moved.
+ */
+function onExtraEntry(): boolean {
+  if (sentinel !== null) return onSentinel();
+  return steppingOff && stateOf()?.[SENTINEL] === baseToken;
+}
+
+/**
+ * Whether browser Back, from where the page stands now, leaves the page
+ * (and so drops what the page holds in memory), for a page of several
+ * states in the URL (Add source's steps), whose Back between states
+ * loses nothing. Read from the history as it is at the call: nothing is
+ * remembered about how the page was entered, so a full load, a link in
+ * the app, a reload, Back or Forward into the page all read the same.
+ * On the guard's extra entry the answer is the one for the entry it
+ * stands for, also while the guard steps off it.
+ *
+ * Where the browser has the Navigation API, the entry below tells
+ * (backLeavesFrom). Without it, the entry's own mark does: an entry the
+ * page put above another of its own (pushPageState) stays, any other
+ * counts as leaving. So an entry whose mark is lost (a router refresh
+ * rewrites the entry it is on) or that the router pushed itself asks
+ * once too often there, never too seldom.
+ */
+export function backLeavesPage(): boolean {
+  if (typeof window === "undefined") return true;
+  const onExtra = onExtraEntry();
+  const index = currentIndex();
+  const entries = navigationApi()?.entries?.();
+  if (index !== null && entries) {
+    const at = onExtra ? index - 1 : index;
+    return backLeavesFrom(entries[at - 1], window.location.pathname);
+  }
+  return !(onExtra ? baseIsStep : isStep(stateOf()));
+}
+
+/** Told when the page's place in the history may have changed. */
+const positionListeners = new Set<() => void>();
+function subscribePosition(changed: () => void): () => void {
+  let subscribed = true;
+  // After the caller's own work is done: the router writes the history
+  // while React commits, and React takes no update from inside that.
+  const moved = () =>
+    queueMicrotask(() => {
+      if (subscribed) changed();
+    });
+  positionListeners.add(moved);
+  // Every push, replace and traversal, by whoever made it.
+  const navigation = navigationApi();
+  navigation?.addEventListener?.("currententrychange", moved);
+  window.addEventListener("popstate", moved);
+  return () => {
+    subscribed = false;
+    positionListeners.delete(moved);
+    navigation?.removeEventListener?.("currententrychange", moved);
+    window.removeEventListener("popstate", moved);
+  };
+}
+
+/**
+ * backLeavesPage for a render, kept current: the page renders again when
+ * the answer changes, whoever moved the history (the router, the guard,
+ * the browser), also when its URL stays the same. On the server and
+ * while hydrating, Back counts as leaving.
+ */
+export function useBackLeavesPage(): boolean {
+  return useSyncExternalStore(subscribePosition, backLeavesPage, () => true);
+}
+
 /** Forgets the guard's history state (its page is gone). */
 function resetHistoryGuard() {
   sentinel = null;
+  steppingOff = false;
   const waiting = ownPops;
   ownPops = [];
   releasing = null;
@@ -229,6 +442,14 @@ export function useLeaveGuard(
      * (an editor onto its list). Without it the guard keeps guarding.
      */
     onLeaveInPlace?: () => void;
+    /**
+     * With `history`, for a page of several states in the URL (a
+     * wizard's steps): which entry the guard stands for. When it changes
+     * while dirty, the guard stands for the entry the page is on now: an
+     * earlier leave is forgotten, an extra entry the page no longer
+     * stands on is let go, and the guard arms again here.
+     */
+    entryKey?: string | null;
   } = {},
 ): ReactNode {
   const history = options.history === true;
@@ -238,6 +459,16 @@ export function useLeaveGuard(
   const common = useT("common");
   const { ask, dialog } = useConfirmation();
   const dirtyRef = useRef(dirty);
+  // Inside an UnsavedWorkScope: say whether this guard holds unsaved work.
+  const report = useContext(UnsavedWork);
+  const self = useRef({});
+  useEffect(() => {
+    report?.(self.current, dirty);
+  }, [report, dirty]);
+  useEffect(() => {
+    const guard = self.current;
+    return () => report?.(guard, false);
+  }, [report]);
   /** A leave was confirmed: the sentinel is not put back meanwhile. */
   const leaving = useRef(false);
   /** Browser Back is being asked about (one question at a time). */
@@ -258,6 +489,8 @@ export function useLeaveGuard(
     /** Unmounted, a cancelled question changes no history. */
     let alive = true;
     function onPopState() {
+      // The history has moved: a step off the extra entry has landed.
+      steppingOff = false;
       const own = ownPops.shift();
       if (own) {
         own();
@@ -290,6 +523,7 @@ export function useLeaveGuard(
             return;
           }
           sentinel = null;
+          steppingOff = true;
           window.history.go(baseIndex - 1 - index);
           return;
         }
@@ -297,6 +531,7 @@ export function useLeaveGuard(
         // within a moment means there was no entry below.
         const step = onSentinel() ? -2 : -1;
         sentinel = null;
+        steppingOff = true;
         let moved = false;
         const onMove = () => (moved = true);
         window.addEventListener("popstate", onMove, { once: true });
@@ -310,6 +545,7 @@ export function useLeaveGuard(
     /** Leave with nothing below: close in place, or keep guarding. */
     function stayInPlace(href: string) {
       sentinel = { href, token: baseToken };
+      steppingOff = false;
       const close = leaveInPlace.current;
       if (!close) {
         leaving.current = false;
@@ -378,14 +614,23 @@ export function useLeaveGuard(
   // back. After a confirmed leave nothing is armed again until the page is
   // clean once more (for every caller: a page that stays after a leave
   // asks again at its next unsaved change).
+  const entryKey = options.entryKey;
+  const guardedEntry = useRef(entryKey);
   useEffect(() => {
+    const moved = !Object.is(guardedEntry.current, entryKey);
+    guardedEntry.current = entryKey;
     if (dirty) {
+      if (history && moved) {
+        // Another entry to guard: what was left behind is not this one.
+        leaving.current = false;
+        if (sentinel && !onSentinel()) sentinel = null;
+      }
       if (history && !leaving.current) armSentinel();
     } else {
       leaving.current = false;
       if (history) void releaseHistoryGuard();
     }
-  }, [dirty, history]);
+  }, [dirty, history, entryKey]);
   // A router refresh may have rewritten the sentinel's state: mark it again.
   useEffect(() => {
     if (!history || !sentinel || stateOf()?.[SENTINEL] === sentinel.token)

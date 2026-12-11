@@ -214,7 +214,7 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       customDescription: "Jeder JSON-Endpunkt, mit deiner eigenen Anmeldung",
       long: "Data-Warehouse-Export mit einem ungewöhnlich langen Quellennamen für Berichte",
       longDescription:
-        "Eine Beschreibung, die auf schmalen Bildschirmen in eine zweite und dritte Zeile umbricht",
+        "Eine Beschreibung, lang genug, um auf schmalen Bildschirmen nach der zweiten Zeile gekürzt zu werden, der ganze Text im Titel",
       locked: "Google Analytics",
       lockedDescription: "Sitzungen, Nutzer und Conversions",
       lockedReason:

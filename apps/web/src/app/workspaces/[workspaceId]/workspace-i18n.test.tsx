@@ -20,6 +20,8 @@ import { signedKeyStrategyOf } from "@/lib/signed-key";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
+  usePathname: () => "/workspaces/w/connections/new",
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 const CONNECTORS: ConnectorCatalogEntry[] = [
@@ -164,10 +166,10 @@ describe("workspace, connections and devices", () => {
     const html = render("en");
     expect(html).toContain("Needs reconnect");
     expect(html).toContain("No dashboard");
-    expect(html).toContain("1. Choose a connector");
-    expect(html).toContain(
-      'No sign-in<span aria-hidden="true">·</span>every 5 min',
-    );
+    // Add source's first step (plan Task 19).
+    expect(html).toContain("Choose source");
+    expect(html).toContain("Step 1 of 4");
+    expect(html).toContain("Search connectors");
     expect(html).toContain("Needs Google sign-in set up by an administrator");
     expect(html).toContain("Sync now");
     expect(html).toContain("Disconnect");
@@ -208,10 +210,9 @@ describe("workspace, connections and devices", () => {
     expect(html).toContain("Neu verbinden");
     expect(html).toContain("Kein Dashboard");
     expect(html).toContain("Widerrufen");
-    expect(html).toContain("1. Connector auswählen");
-    expect(html).toContain(
-      'Ohne Anmeldung<span aria-hidden="true">·</span>alle 5 Min.',
-    );
+    expect(html).toContain("Quelle wählen");
+    expect(html).toContain("Schritt 1 von 4");
+    expect(html).toContain("Connectoren durchsuchen");
     expect(html).toContain(
       "Die Anmeldung mit Google muss erst ein Administrator einrichten",
     );
@@ -245,7 +246,8 @@ describe("workspace, connections and devices", () => {
       "Screen view",
       "Scroll view",
       "Sync now",
-      "Choose a connector",
+      "Choose source",
+      "Search connectors",
       "Revoke",
       "Private key",
       "Connect TV",

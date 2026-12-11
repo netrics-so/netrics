@@ -2,9 +2,12 @@ import { expect, test } from "@playwright/test";
 
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
+import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
+import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
 import { httpCheckManifest } from "../packages/connectors/src/http-check/index.ts";
 import { providerMessageForCode } from "../packages/domain/src/i18n/shared/index.ts";
 import { CUSTOM_API_ORIGIN } from "./support/custom-api-origin.ts";
+import { openAddSource } from "./support/add-source.ts";
 import { type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
@@ -25,12 +28,10 @@ test("a member creates HTTP checks against the fixture server", async ({
   const locale = testInfo.project.name as Locale;
   const { workspaceId } = await startWorkspace(page, locale);
   const wizard = (locale === "de" ? workspaceDe : workspaceEn).connections;
+  const add = (locale === "de" ? sourcesDe : sourcesEn).sources.addSource;
   const name = httpCheckManifest.translations?.[locale]?.name ?? "HTTP checks";
-  await page.goto(`/workspaces/${workspaceId}/connections/new`);
-  await page
-    .getByRole("button", { name: new RegExp(name) })
-    .first()
-    .click();
+  await openAddSource(page, `/workspaces/${workspaceId}/connections/new`);
+  await page.getByRole("link", { name: new RegExp(name) }).click();
 
   // The first entry is there; a second one is added.
   await page.locator("#config-checks-0-name").fill("Fixture health");
@@ -47,37 +48,49 @@ test("a member creates HTTP checks against the fixture server", async ({
     .locator("#config-checks-1-headers")
     .fill("Authorization: Bearer not-here");
 
-  await page.getByRole("button", { name: wizard.wizard.test }).click();
-  await expect(page.locator("div.error[role=alert]")).toContainText(
-    providerMessageForCode("http_check.headers_invalid", locale)!,
-  );
+  await page.getByRole("button", { name: add.checkAndContinue }).click();
+  // At the field the reason names, else in the step's banner.
+  await expect(
+    page
+      .getByText(providerMessageForCode("http_check.headers_invalid", locale)!)
+      .first(),
+  ).toBeVisible();
 
   // A secret in the URL's query is refused too (#874 review).
   await page.locator("#config-checks-1-headers").fill("Accept: text/html");
   await page
     .locator("#config-checks-1-url")
     .fill(`${CUSTOM_API_ORIGIN}/login?api_key=not-here`);
-  await page.getByRole("button", { name: wizard.wizard.test }).click();
-  await expect(page.locator("div.error[role=alert]")).toContainText(
-    providerMessageForCode("http_check.url_secret", locale)!,
-  );
+  await page.getByRole("button", { name: add.checkAndContinue }).click();
+  // At the field the reason names, else in the step's banner.
+  await expect(
+    page
+      .getByText(providerMessageForCode("http_check.url_secret", locale)!)
+      .first(),
+  ).toBeVisible();
 
   // So is a fragment, which may carry a token (#898).
   await page
     .locator("#config-checks-1-url")
     .fill(`${CUSTOM_API_ORIGIN}/login#access_token=not-here`);
-  await page.getByRole("button", { name: wizard.wizard.test }).click();
-  await expect(page.locator("div.error[role=alert]")).toContainText(
-    providerMessageForCode("http_check.url_fragment", locale)!,
-  );
+  await page.getByRole("button", { name: add.checkAndContinue }).click();
+  // At the field the reason names, else in the step's banner.
+  await expect(
+    page
+      .getByText(providerMessageForCode("http_check.url_fragment", locale)!)
+      .first(),
+  ).toBeVisible();
 
   await page.locator("#config-checks-1-url").fill(`${CUSTOM_API_ORIGIN}/login`);
-  await page.getByRole("button", { name: wizard.wizard.test }).click();
+  await page.getByRole("button", { name: add.checkAndContinue }).click();
   // The checks are listed, not offered for selection: every one is synced.
   await expect(page.getByText("Fixture health")).toBeVisible();
   await expect(page.getByText("Fixture login")).toBeVisible();
   await expect(page.getByRole("checkbox")).toHaveCount(0);
-  await page.getByRole("button", { name: wizard.wizard.create }).click();
+  await page.getByRole("button", { name: add.create }).click();
+  // Done says what was created; Open source goes to it.
+  await expect(page).toHaveURL(/\?connection=[0-9a-f-]{36}&step=done$/);
+  await page.getByRole("link", { name: add.openSource }).click();
   await page.waitForURL(/\/connections\/[0-9a-f-]{36}$/);
   const connectionId = page.url().split("/").at(-1)!;
 

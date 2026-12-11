@@ -1,31 +1,30 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { can } from "@netrics/domain";
 
-import { FinishSetup } from "../finish-setup";
-import { ReconnectBanner } from "../reconnect-banner";
-import { OAuthOutcomeBanner } from "../oauth-outcome";
-import { NewConnectionWizard } from "./new-connection-wizard";
-import "@/app/styles/sources.css";
+import {
+  NewConnectionWizard,
+  type WizardConnection,
+} from "./new-connection-wizard";
+import { DataRouteNoAccess } from "@/components/data-area/route-states";
 import {
   getConnection,
-  getWorkspace,
   listConnections,
   listConnectors,
   listCustomApiDefinitions,
+  listProjects,
   listWorkspaces,
 } from "@/lib/api";
+import { workspacePath } from "@/lib/app-nav";
 import { getT } from "@/lib/i18n/server";
-import { parseOAuthOutcome } from "@/lib/oauth-connection";
 import { requireSession } from "@/lib/session";
 import { connectorStandings } from "@/lib/sources";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const t = await getT("connections.newPage");
+  const t = await getT("sources.addSource");
   return { title: t("pageTitle") };
 }
 
@@ -36,6 +35,16 @@ interface NewConnectionPageProps {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+/**
+ * Add source (plan Task 19): the wizard of four steps in the URL
+ * (new-connection-wizard.tsx, wizard-steps.ts). The page loads what the
+ * steps need: the connectors with how each stands in the workspace, the
+ * custom APIs' count, and the connection `?connection=` names (back from
+ * the provider's sign-in, pending: pick; created: done). A finished
+ * connection without `step=done` goes to its page, as it always did. A
+ * role without connections:create gets the no-access state, which says
+ * who can grant it.
+ */
 export default async function NewConnectionPage({
   params,
   searchParams,
@@ -43,99 +52,66 @@ export default async function NewConnectionPage({
   const { workspaceId } = await params;
   const query = await searchParams;
   const { forwarded } = await requireSession();
-  const t = await getT("connections.newPage");
-  const roles = await getT("common.roles");
-  const outcome = parseOAuthOutcome(query.oauth);
-  const connectionParam =
-    typeof query.connection === "string" && UUID.test(query.connection)
-      ? query.connection
-      : null;
 
-  const connectorParam =
-    typeof query.connector === "string" ? query.connector : null;
+  const { workspaces } = await listWorkspaces(forwarded);
+  const membership = workspaces.find((w) => w.id === workspaceId);
+  if (!membership) notFound();
+  const role = membership.role;
+  if (!can(role, "connections:create"))
+    return (
+      <DataRouteNoAccess
+        backHref={workspacePath(workspaceId, "sources")}
+        role={role}
+      />
+    );
 
-  const [{ workspaces }, workspaceResult, { connectors }, detail] =
+  // As the browser reads `?connection=` (the first one).
+  const asked =
+    (Array.isArray(query.connection)
+      ? query.connection[0]
+      : query.connection) ?? null;
+  const connectionParam = asked !== null && UUID.test(asked) ? asked : null;
+  const [{ connectors }, { connections }, definitions, detail, projects] =
     await Promise.all([
-      listWorkspaces(forwarded),
-      getWorkspace(forwarded, workspaceId),
       listConnectors(forwarded),
+      listConnections(forwarded, workspaceId),
+      listCustomApiDefinitions(forwarded, workspaceId).catch(() => ({
+        definitions: [],
+      })),
       connectionParam
         ? getConnection(forwarded, workspaceId, connectionParam)
         : Promise.resolve(null),
+      connectionParam
+        ? listProjects(forwarded, workspaceId).catch(() => ({ projects: [] }))
+        : Promise.resolve({ projects: [] }),
     ]);
-  const membership = workspaces.find((w) => w.id === workspaceId);
-  if (!workspaceResult || !membership) {
-    notFound();
-  }
 
-  if (!can(membership.role, "connections:create")) {
-    return (
-      <>
-        <h1>{t("title")}</h1>
-        <p className="muted">
-          {t("roleCannot", { role: roles(membership.role) })}
-        </p>
-        <p className="muted">
-          <Link href={`/workspaces/${workspaceId}/sources`}>{t("back")}</Link>
-        </p>
-      </>
-    );
-  }
-
-  // Back from the provider with a new connection: finish its setup here.
+  let connection: WizardConnection | null = null;
   if (detail) {
-    const { connection } = detail;
-    if (!connection.setupPending) {
-      redirect(`/workspaces/${workspaceId}/connections/${connection.id}`);
-    }
-    return (
-      <>
-        <h1>{t("finishSetup")}</h1>
-        <p className="subtitle">{workspaceResult.workspace.name}</p>
-        {query.projectNotice === "unassigned" ? (
-          <div className="notice page-alert" role="status">
-            {t("projectUnassigned")}
-          </div>
-        ) : null}
-        <ReconnectBanner
-          workspaceId={workspaceId}
-          connection={connection}
-          canUpdate={can(membership.role, "connections:update")}
-          returnPath={`/workspaces/${workspaceId}/connections/${connection.id}`}
-        />
-        <FinishSetup
-          workspaceId={workspaceId}
-          connection={connection}
-          connector={connectors.find((c) => c.id === connection.connectorId)}
-          canUpdate={can(membership.role, "connections:update")}
-          returnPath={`/workspaces/${workspaceId}/connections/${connection.id}`}
-          reconnect={false}
-        />
-      </>
-    );
+    // Set up already: its page, unless the wizard just made it (done).
+    if (!detail.connection.setupPending && query.step !== "done")
+      redirect(
+        `/workspaces/${workspaceId}/connections/${detail.connection.id}`,
+      );
+    connection = {
+      connection: detail.connection,
+      projectName:
+        projects.projects.find(
+          (project) => project.id === detail.connection.projectId,
+        )?.name ?? null,
+      canUpdate: can(role, "connections:update"),
+    };
   }
 
   return (
-    <>
-      <h1>{t("title")}</h1>
-      <p className="subtitle">{workspaceResult.workspace.name}</p>
-      <OAuthOutcomeBanner outcome={outcome} />
-      <NewConnectionWizard
-        workspaceId={workspaceId}
-        connectors={connectors}
-        standings={connectorStandings(
-          (await listConnections(forwarded, workspaceId)).connections,
-        )}
-        initialConnectorId={connectorParam}
-        projectId={membership.activeProjectId}
-        customApiDefinitionCount={
-          (
-            await listCustomApiDefinitions(forwarded, workspaceId).catch(
-              () => ({ definitions: [] }),
-            )
-          ).definitions.length
-        }
-      />
-    </>
+    <NewConnectionWizard
+      workspaceId={workspaceId}
+      connectors={connectors}
+      standings={connectorStandings(connections)}
+      projectId={membership.activeProjectId}
+      customApiDefinitionCount={definitions.definitions.length}
+      connection={connection}
+      connectionAsked={asked}
+    />
   );
 }

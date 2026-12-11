@@ -2,6 +2,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { THEME_COOKIE } from "../../apps/web/src/lib/preference-cookies.ts";
 import { layoutBeforeAndAfterHydration } from "../support/first-paint.ts";
+import { hydrated } from "../support/hydrated.ts";
 import { ORIGIN } from "../support/origin.ts";
 import {
   CONNECTED_COUNTS,
@@ -80,6 +81,17 @@ const UNPINNED = `
 `;
 
 /**
+ * For a wizard (Add source): its footer is pinned to the bottom of the
+ * container that no longer scrolls for the shot, where it would cover
+ * the step. It is shown after the step, where it ends.
+ */
+const WIZARD = `
+  [data-slot="wizard-footer"] {
+    position: static !important;
+  }
+`;
+
+/**
  * A seeded workspace (`seed`: what the state needs), opened at `path`
  * (below the workspace) in the variant's size and theme, with the page's
  * clock at the seed's.
@@ -116,14 +128,17 @@ async function checkDataPage(
   page: Page,
   name: string,
   v: Variant,
-  options: { unpinned?: boolean; window?: boolean } = {},
+  options: { unpinned?: boolean; window?: boolean; wizard?: boolean } = {},
 ) {
   // `window`: a page that fills the height and scrolls in its own panes
   // (an editor's frame) is snapped as the window shows it.
   const full = options.window
     ? null
     : await page.addStyleTag({
-        content: options.unpinned ? FULL_CONTENT + UNPINNED : FULL_CONTENT,
+        content:
+          FULL_CONTENT +
+          (options.unpinned ? UNPINNED : "") +
+          (options.wizard ? WIZARD : ""),
       });
   await snap(page, name, v, page.getByTestId("content"));
   await full?.evaluate((style) => (style as Element).remove());
@@ -384,6 +399,43 @@ for (const [name, tab] of [
       await checkDataPage(page, name, v, { unpinned: true });
     });
   });
+
+// Add source (plan Task 19), step 1: the connector grid over the whole
+// width, a search and the category, the standing of the connectors the
+// seeded workspace already has (one needs attention), the custom API
+// cards and the pinned footer.
+forEachPageVariant((v) => {
+  test(`add-source-choose ${v.id}`, async ({ page, context }) => {
+    await openDataPage(page, context, v, () => "/connections/new", {
+      runs: false,
+      connected: true,
+    });
+    const grid = page.locator(`${CONTENT} [data-slot="card-link"]`);
+    await expect(grid.first()).toBeVisible();
+    // Hydrated: the search field takes input.
+    await hydrated(page.locator(`${CONTENT} input[type="search"]`));
+    await checkDataPage(page, "add-source-choose", v, { wizard: true });
+  });
+});
+
+// Add source, step 2 for a token connector (Vercel): the Stepper on step
+// 2 of 4 (its phone form below 720 px), the name, the token with its
+// setup guide open, in the 720 px column, and the footer's one primary
+// action.
+forEachPageVariant((v) => {
+  test(`add-source-connect ${v.id}`, async ({ page, context }) => {
+    await openDataPage(
+      page,
+      context,
+      v,
+      () => "/connections/new?connector=vercel&step=connect",
+      { runs: false },
+    );
+    await expect(page.locator(`${CONTENT} #connection-token`)).toBeVisible();
+    await hydrated(page.locator(`${CONTENT} #connection-token`));
+    await checkDataPage(page, "add-source-connect", v, { wizard: true });
+  });
+});
 
 /**
  * No layout shift after load (#1109), in every engine: the cut tables of

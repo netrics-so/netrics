@@ -71,11 +71,14 @@ export function StoreConnectionSettings({
   connection,
   connector,
   mode = "edit",
+  finishedHref,
 }: {
   workspaceId: string;
   connection: ConnectionDetail;
   connector: ConnectorCatalogEntry;
   mode?: "edit" | "finish";
+  /** Where a finished setup goes (Add source's done step); else its page. */
+  finishedHref?: string;
 }) {
   const t = useT("connections.apps");
   const common = useT("common");
@@ -248,7 +251,8 @@ export function StoreConnectionSettings({
       notify({ kind: "success", title: t("saved") });
       if (connection.setupPending)
         router.replace(
-          `/workspaces/${workspaceId}/connections/${connection.id}?setup=finished`,
+          finishedHref ??
+            `/workspaces/${workspaceId}/connections/${connection.id}?setup=finished`,
         );
       router.refresh();
     } catch (cause) {

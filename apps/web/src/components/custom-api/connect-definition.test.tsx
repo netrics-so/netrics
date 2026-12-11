@@ -166,15 +166,17 @@ describe("connect an existing custom API", () => {
     "asks for the secret connection values as secrets (%s)",
     (locale) => {
       const html = render(locale);
+      // Masked secret fields, no password fields (#1124).
       expect(html).toMatch(
-        /<label for="custom-api-connect-secret-signing_key">Signing key<\/label><input id="custom-api-connect-secret-signing_key" type="password"/,
+        /<label for="custom-api-connect-secret-signing_key">Signing key<\/label><input(?=[^>]*id="custom-api-connect-secret-signing_key")(?=[^>]*data-1p-ignore="true")/,
       );
       expect(html).toMatch(
         /<label for="custom-api-connect-account_id">Account ID<\/label><input id="custom-api-connect-account_id" value=""/,
       );
       expect(html).toMatch(
-        /id="custom-api-connect-secret-token" type="password"/,
+        /<input(?=[^>]*id="custom-api-connect-secret-token")(?=[^>]*data-1p-ignore="true")/,
       );
+      expect(html).not.toContain('type="password"');
       expect(html).toContain(
         locale === "en" ? "Connection values" : "Verbindungswerte",
       );

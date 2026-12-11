@@ -332,16 +332,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       saved:
         "Gespeichert. Der Import der ausgewählten Projekte ist eingeplant; bereits importierte Daten bleiben erhalten.",
     },
-    newPage: {
-      pageTitle: "Verbindung hinzufügen · netrics",
-      title: "Verbindung hinzufügen",
-      roleCannot:
-        "Deine Rolle ({role}) kann in diesem Workspace keine Verbindungen anlegen.",
-      back: "Zurück zu den Quellen",
-      finishSetup: "Einrichtung abschließen",
-      projectUnassigned:
-        "Das Projekt wurde archiviert, während du beim Anbieter warst. Diese Verbindung ist deshalb in keinem Projekt. Nach der Einrichtung kannst du auf ihrer Seite ein Projekt wählen.",
-    },
     detail: {
       version: "Version",
       openData: "Daten & Kennzahlen öffnen",
@@ -533,37 +523,9 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       generateOrPaste:
         "Erzeug ein Schlüsselpaar oder füg deinen privaten Schlüssel ein.",
       fieldRequired: "{field} ist erforderlich.",
-      checkFailed: "Die Prüfung der Verbindung ist fehlgeschlagen.",
-      selectApp: "Wähl mindestens eine der gefundenen Apps aus.",
-      selectResource: "Wähl mindestens eine der gefundenen Ressourcen aus.",
-      chooseConnector: "1. Connector auswählen",
-      connectWith: "2. Mit {provider} verbinden",
-      oauthIntro:
-        "Du meldest dich bei {provider} an und erlaubst netrics den reinen Lesezugriff auf deine {connector}-Daten. netrics sieht dein {provider}-Passwort nie. Danach wählst du aus, was diese Verbindung liest.",
-      addKey: "2. Deinen Schlüssel für {name} hinzufügen",
-      configure: "2. Einrichten",
       appStoreIntro:
         "App Store Connect hat für seine Daten kein „Mit Apple anmelden“, daher liest netrics sie mit einem Team-API-Schlüssel, den du einmal erstellst. Das dauert etwa zwei Minuten; netrics speichert den Schlüssel verschlüsselt und prüft ihn vor dem Speichern bei Apple.",
       moreAboutConnector: "Mehr über den Connector",
-      name: "Name",
-      checkingWithApple: "Wird bei Apple geprüft…",
-      testing: "Wird getestet…",
-      checkKey: "Schlüssel prüfen und Apps finden",
-      test: "Verbindung testen",
-      chooseApps: "3. Apps auswählen und anlegen",
-      review: "3. Prüfen und anlegen",
-      checkPassed: "Prüfung der Verbindung bestanden.",
-      checkPassedWith: "Prüfung der Verbindung bestanden: {message}",
-      foundApps:
-        "{count, plural, one {# App gefunden} other {# Apps gefunden}} – entferne das Häkchen bei allem, was nicht synchronisiert werden soll.",
-      foundResources:
-        "{count, plural, one {# Ressource gefunden} other {# Ressourcen gefunden}} – entferne das Häkchen bei allem, was nicht synchronisiert werden soll.",
-      configResources:
-        "{count, plural, one {# Eintrag} other {# Einträge}}, jeder wird synchronisiert: Entferne einen aus der Liste oben, um ihn auszulassen.",
-      create: "Verbindung anlegen",
-      unavailableTitle: "{name} ist hier nicht verfügbar",
-      selfHosting: "Betreibst du netrics selbst?",
-      setupGuide: "Lies die Anleitung zur Einrichtung.",
     },
     config: {
       none: "Dieser Connector hat keine Einstellungen.",
