@@ -292,9 +292,10 @@ forEachPageVariant((v) => {
 });
 
 // The model editor (?model=, Task 30): "Sales overview", one table (Sales
-// EU), a dimension and a measure, at its Measures tab beside the preview
-// before a first preview; below 1020 px the model's tab. The frame fills
-// the window, its panes scroll.
+// EU), a dimension and a measure, at its Tables tab (the Measures and
+// Dimensions bodies are legacy until Task 31) beside the preview before a
+// first preview; below 1020 px the model's tab. The frame fills the
+// window, its panes scroll.
 forEachPageVariant((v) => {
   test(`model-editor ${v.id}`, async ({ page, context }) => {
     await openDataPage(
@@ -305,10 +306,22 @@ forEachPageVariant((v) => {
       { sources: false, runs: false, data: true },
     );
     await expect(page.locator(`${CONTENT} h1`)).toHaveText("Sales overview");
-    // Hydrated: the parts' tabs answer, the Measures tab is chosen.
-    await expect(
-      page.locator(`${CONTENT} [role="tab"][aria-selected="true"]`),
-    ).toBeVisible();
+    // Hydrated (the parts' tabs answer): the Tables tab, the first.
+    // (English: the reduced matrix; not the Model/Preview tabs.)
+    const tables = page
+      .locator(`${CONTENT} [role="tablist"][aria-label="Parts of the model"]`)
+      .locator('[role="tab"]')
+      .first();
+    await expect(tables).toBeVisible();
+    await expect(async () => {
+      await tables.click();
+      await expect(tables).toHaveAttribute("aria-selected", "true", {
+        timeout: 500,
+      });
+    }).toPass();
+    // Nothing keeps the focus ring or a hover on the tab for the shot.
+    await page.mouse.move(0, 0);
+    await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
     await expect(
       page.locator(`${CONTENT} [data-slot="empty-state"]`).last(),
     ).toBeAttached();
