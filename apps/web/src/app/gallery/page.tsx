@@ -9,7 +9,11 @@ import { CardsSection } from "./sections/cards";
 import { CommandSection } from "./sections/command";
 import { DrawerSection } from "./sections/drawer";
 import { EmptyStateSection } from "./sections/empty-state";
-import { FormSection, SelectOpenSection } from "./sections/form";
+import {
+  ComboboxOpenSection,
+  FormSection,
+  SelectOpenSection,
+} from "./sections/form";
 import { IconButtonsSection } from "./sections/icon-buttons";
 import { IconsSection } from "./sections/icons";
 import { KbdSection } from "./sections/kbd";
@@ -100,6 +104,7 @@ export default async function GalleryPage({
         </div>
         <SelectOpenSection />
         <CommandSection />
+        <ComboboxOpenSection />
         <div className="narrow:col-span-2">
           <LayersSection />
         </div>

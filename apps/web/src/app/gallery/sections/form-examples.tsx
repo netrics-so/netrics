@@ -3,6 +3,7 @@
 import { Actions } from "@netrics/ui/components/actions";
 import { Button } from "@netrics/ui/components/button";
 import { Checkbox } from "@netrics/ui/components/checkbox";
+import { Combobox } from "@netrics/ui/components/combobox";
 import { Disclosure } from "@netrics/ui/components/disclosure";
 import { Field } from "@netrics/ui/components/field";
 import { FieldGroup } from "@netrics/ui/components/field-group";
@@ -518,6 +519,66 @@ export function TimeZoneSelect() {
           }))}
           value={zone}
           onValueChange={setZone}
+        />
+      </Field>
+    </div>
+  );
+}
+
+/**
+ * Searchable choices (Combobox): a dataset among many, two of the same
+ * name told apart by their source on a second line, and a multiple
+ * choice of columns. The visual check opens the first and searches it.
+ */
+export function SearchableChoices() {
+  const t = useText();
+  const [dataset, setDataset] = useState<string | null>("visitors-web");
+  const [columns, setColumns] = useState<string[]>(["day", "country"]);
+  const sources = {
+    web: t("searchable.website"),
+    shop: t("searchable.shop"),
+    manual: t("searchable.manual"),
+  };
+  const datasets = [
+    ["visitors-web", t("searchable.visitors"), sources.web],
+    ["visitors-shop", t("searchable.visitors"), sources.shop],
+    ["orders", t("searchable.orders"), sources.shop],
+    ["refunds", t("searchable.refunds"), sources.shop],
+    ["sessions", t("searchable.sessions"), sources.web],
+    ["targets", t("searchable.targets"), sources.manual],
+  ].map(([value, label, description]) => ({
+    value: value!,
+    label: label!,
+    description: description!,
+  }));
+  const fields = (["day", "country", "store", "units", "revenue"] as const).map(
+    (value) => ({ value, label: t(`searchable.columns.${value}`) }),
+  );
+  return (
+    <div className="flex w-full max-w-80 flex-col gap-5">
+      <Field label={t("searchable.dataset")}>
+        <Combobox
+          options={datasets}
+          value={dataset}
+          onValueChange={setDataset}
+          searchLabel={t("searchable.searchDatasets")}
+          emptyLabel={t("searchable.noDataset")}
+        />
+      </Field>
+      <Field label={t("searchable.keyColumns")}>
+        <Combobox
+          multiple
+          options={fields}
+          value={columns}
+          onValueChange={setColumns}
+          summary={t("searchable.chosen", {
+            count: columns.length,
+            total: fields.length,
+          })}
+          selectShownLabel={t("searchable.selectShown")}
+          clearShownLabel={t("searchable.clearShown")}
+          searchLabel={t("searchable.searchColumns")}
+          emptyLabel={t("searchable.noColumn")}
         />
       </Field>
     </div>

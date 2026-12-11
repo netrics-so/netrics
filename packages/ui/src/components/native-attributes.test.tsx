@@ -40,6 +40,7 @@ import { RadioGroup } from "./radio-group";
 import { Section } from "./section";
 import { SegmentedControl } from "./segmented-control";
 import { Select } from "./select";
+import { Combobox } from "./combobox";
 import { SpinnerMark } from "./spinner";
 import { Switch } from "./switch";
 import { Tooltip } from "./tooltip";
@@ -96,6 +97,24 @@ describe("form controls pass native attributes on", () => {
     const trigger = byTestId("interval", "select-trigger");
     expect(trigger.getAttribute("aria-label")).toBe("Interval");
     expect(trigger.getAttribute("data-row")).toBe("3");
+  });
+
+  it("Combobox: to its trigger", async () => {
+    await mount(
+      <Combobox
+        options={OPTIONS}
+        value="a"
+        onValueChange={noop}
+        searchLabel="Search"
+        emptyLabel="None"
+        aria-label="Interval"
+        data-testid="interval-search"
+        data-row="4"
+      />,
+    );
+    const trigger = byTestId("interval-search", "combobox-trigger");
+    expect(trigger.getAttribute("aria-label")).toBe("Interval");
+    expect(trigger.getAttribute("data-row")).toBe("4");
   });
 
   it("RadioGroup and SegmentedControl: to the radiogroup, keeping their own description", async () => {

@@ -53,6 +53,7 @@ const LAYERS = [
   "tooltip",
   "disabled-reason-open",
   "select-open",
+  "combobox-open",
   ...LAYER_STEPS.map(([name]) => name),
 ];
 
@@ -214,6 +215,31 @@ forEachVariant({}, (v) => {
         v,
         page.getByTestId("gallery-select-open"),
       );
+      await expectNoA11yViolations(page);
+      await page.keyboard.press("Escape");
+      await expect(popup).toHaveCount(0);
+      await expect(zone).toBeFocused();
+      await zone.blur();
+    }
+
+    if (wanted("combobox-open")) {
+      // The searchable Select opens by keyboard with the focus in its
+      // search field; a search leaves the two datasets of one name, told
+      // apart by their source. Escape closes it and focus returns.
+      const section = page.getByTestId("gallery-combobox-open");
+      const zone = section.locator('[data-slot="combobox-trigger"]').first();
+      await section.evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await zone.evaluate((el: HTMLElement) =>
+        el.focus({ preventScroll: true }),
+      );
+      await page.keyboard.press("Enter");
+      const popup = page.locator('[data-slot="combobox-content"][data-open]');
+      await expectLayerOpen(popup);
+      const search = popup.locator('[data-slot="combobox-search"]');
+      await expect(search).toBeFocused();
+      await search.fill(text.form.searchable.visitors);
+      await expect(popup.locator('[data-slot="combobox-item"]')).toHaveCount(2);
+      await snap(page, "combobox-open", v, section);
       await expectNoA11yViolations(page);
       await page.keyboard.press("Escape");
       await expect(popup).toHaveCount(0);
