@@ -25,12 +25,13 @@ import { SignedKeyPanel } from "./signed-key-panel";
  *    SyncedProjectsReadOnly for everyone else.
  * 2. Search Console's property or a store's apps (`#provider-settings`):
  *    SearchConsoleSettings / StoreConnectionSettings (Task 18), editors.
- * 3. An uploaded key (`#replace-key`): SignedKeyPanel (Task 17).
+ * 3. An uploaded key (`#replace-key`): SignedKeyPanel (Task 17, a Card
+ *    with its state as a chip and "Replace key" in a flyout).
  * 4. Another Apple Ads account (`#add-ad-account`): AddAdAccountPanel
  *    (Task 18).
  * 5. App Store analytics and reviews (`#app-store-analytics`,
  *    `#app-store-reviews`): AppStoreAnalyticsPanel, AppStoreReviewsPanel
- *    (Task 17).
+ *    (Task 17, Cards like the key's; their key forms in flyouts).
  *
  * While the setup is pending only the key panel shows (FinishSetup holds
  * the rest).

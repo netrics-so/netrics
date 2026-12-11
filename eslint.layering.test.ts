@@ -280,6 +280,10 @@ describe("tokens only, outside the legacy parts", () => {
       "apps/web/src/app/workspaces/[workspaceId]/connections/[connectionId]/tabs/settings.tsx",
       "apps/web/src/app/workspaces/[workspaceId]/connections/finish-setup.tsx",
       "apps/web/src/components/custom-api/connection-login.tsx",
+      // Its key panels (Task 17).
+      "apps/web/src/app/workspaces/[workspaceId]/connections/[connectionId]/signed-key-panel.tsx",
+      "apps/web/src/app/workspaces/[workspaceId]/connections/[connectionId]/app-store-analytics-panel.tsx",
+      "apps/web/src/app/workspaces/[workspaceId]/connections/[connectionId]/app-store-reviews-panel.tsx",
       // A folder that did not exist when the list was made: covered.
       "apps/web/src/app/workspaces/[workspaceId]/reports/page.tsx",
       "apps/web/src/app/reports/page.tsx",
@@ -406,7 +410,7 @@ describe("tokens only, outside the legacy parts", () => {
 
   it.each([
     "apps/web/src/app/workspaces/[workspaceId]/custom-apis/page.tsx",
-    "apps/web/src/app/workspaces/[workspaceId]/connections/[connectionId]/signed-key-panel.tsx",
+    "apps/web/src/app/workspaces/[workspaceId]/connections/[connectionId]/add-ad-account-panel.tsx",
     "apps/web/src/app/workspaces/[workspaceId]/device-controls.tsx",
     "apps/web/src/components/studio/x.ts",
     "apps/web/src/messages/settings/en.ts",

@@ -917,9 +917,16 @@ export const workspaceEn = {
       replace: "Replace key",
       checksFirst:
         "netrics checks the new key with {name} first. If the check fails, the stored key stays as it is.",
-      checking: "Checking with {name}…",
       checkAndReplace: "Check and replace key",
       notChanged: "The stored key was not changed.",
+      description:
+        "The key netrics signs its requests to {name} with. Only the fields below are shown; the private key never is.",
+      noKey: "No key yet",
+      discardTitle: "Discard this key?",
+      discardText:
+        "What you entered here is not stored, and netrics keeps no copy of it.",
+      discard: "Discard",
+      keepEditing: "Keep editing",
     },
     appStoreAnalytics: {
       title: "App Store analytics",
@@ -959,7 +966,6 @@ export const workspaceEn = {
         "Ask a workspace owner, admin or editor to enable App Store analytics.",
       uploadKeyFirst:
         "Upload a new App Store Connect key first: the status is read with it.",
-      pausedTitle: "App Store analytics paused — enable again.",
       pausedDetail:
         "Apple stopped the report request of {apps} because its reports were not read for a long time. Enabling again creates a new request; sales are not affected.",
       requested:
@@ -976,19 +982,28 @@ export const workspaceEn = {
       notStored: "netrics did not store it, and nothing needs it any more.",
       openKeys: "Open App Store Connect API keys",
       asking: "Asking App Store Connect…",
-      app: "App",
-      analytics: "Analytics",
       noApps: "This connection reads no apps yet.",
       enable: "Enable App Store analytics",
       enableIntro:
         "Requesting analytics reports needs a team key with the Admin role, once. Use a temporary one: netrics uses it in memory for this request only and never stores it. Revoke it right after.",
       chooseAdminFile: "Choose the .p8 file of the Admin key, or paste it.",
       fieldRequired: "{field} is required.",
-      requesting: "Requesting with App Store Connect…",
       request: "Request analytics reports",
       nothingStored: "Nothing was stored.",
-      checking: "Checking…",
       checkAgain: "Check again",
+      chip: {
+        keyRefused: "Paused",
+        noApps: "No apps",
+        stopped: "Paused",
+        not_enabled: "Not enabled",
+        requested: "Requested",
+        unknown: "Unknown",
+        available: "Available",
+      },
+      salesKey: "Sales key",
+      goToKey: "Go to the key",
+      appId: "App ID {id}",
+      loadFailed: "The status could not be read",
       status: {
         not_enabled: "Not enabled",
         stopped: "App Store analytics paused — enable again",
@@ -1044,15 +1059,22 @@ export const workspaceEn = {
         "Use a team key of the same App Store Connect team with the Customer Support role. It can also edit App Store details and answer reviews, which netrics never does; netrics only reads reviews with it. Admin keys are refused.",
       chooseFile:
         "Choose the .p8 file of the Customer Support key, or paste it.",
-      checkingKey: "Checking with App Store Connect…",
       checkAndStore: "Check and store the key",
-      confirmRemove:
-        "Remove the Customer Support key? Review metrics stop updating; sales are not affected.",
-      confirmRemoveKey:
-        "Remove the Customer Support key {keyId}? Review metrics stop updating; sales are not affected.",
+      removeText:
+        "netrics deletes its copy of the Customer Support key. Review metrics stop updating; sales are not affected.",
+      removeTextKey:
+        "netrics deletes its copy of the Customer Support key {keyId}. Review metrics stop updating; sales are not affected.",
       remove: "Remove reviews key",
       uploadNew: "Upload a new reviews key",
       replace: "Replace reviews key",
+      chip: {
+        not_configured: "Not set up",
+        active: "Active",
+        paused: "Paused",
+        unknown: "Unknown",
+      },
+      removeTitle: "Remove the reviews key?",
+      removeFailed: "Not removed",
       status: {
         not_configured: "Not set up. Ratings and reviews are optional.",
         active: "Reading ratings and reviews{key}.",

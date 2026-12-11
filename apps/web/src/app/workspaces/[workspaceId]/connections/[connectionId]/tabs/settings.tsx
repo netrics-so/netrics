@@ -40,6 +40,9 @@ const FOCUS_ANCHORS = [
   "edit-connection",
   "sign-in",
   "custom-api-login",
+  "replace-key",
+  "app-store-analytics",
+  "app-store-reviews",
   "danger-zone",
 ] as const;
 

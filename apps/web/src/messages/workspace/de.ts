@@ -829,9 +829,16 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       replace: "Schlüssel ersetzen",
       checksFirst:
         "netrics prüft den neuen Schlüssel zuerst bei {name}. Schlägt die Prüfung fehl, bleibt der gespeicherte Schlüssel, wie er ist.",
-      checking: "Wird bei {name} geprüft…",
       checkAndReplace: "Schlüssel prüfen und ersetzen",
       notChanged: "Der gespeicherte Schlüssel wurde nicht geändert.",
+      description:
+        "Der Schlüssel, mit dem netrics seine Anfragen an {name} signiert. Angezeigt werden nur die Felder unten, der private Schlüssel nie.",
+      noKey: "Noch kein Schlüssel",
+      discardTitle: "Diesen Schlüssel verwerfen?",
+      discardText:
+        "Was du hier eingegeben hast, wird nicht gespeichert, und netrics behält keine Kopie davon.",
+      discard: "Verwerfen",
+      keepEditing: "Weiter bearbeiten",
     },
     signedKey: {
       openKeys: "API-Schlüssel in App Store Connect öffnen",
@@ -984,7 +991,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "Bitte einen Inhaber, Admin oder Bearbeiter des Workspaces, die App-Store-Analysen zu aktivieren.",
       uploadKeyFirst:
         "Lade zuerst einen neuen Schlüssel für App Store Connect hoch: Der Status wird damit gelesen.",
-      pausedTitle: "App-Store-Analysen pausiert – aktiviere sie erneut.",
       pausedDetail:
         "Apple hat die Berichtsanforderung für {apps} gestoppt, weil die Berichte lange nicht gelesen wurden. Eine erneute Aktivierung legt eine neue Anforderung an; Verkäufe sind nicht betroffen.",
       requested:
@@ -1003,8 +1009,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "netrics hat ihn nicht gespeichert, und nichts braucht ihn mehr.",
       openKeys: "API-Schlüssel in App Store Connect öffnen",
       asking: "App Store Connect wird abgefragt…",
-      app: "App",
-      analytics: "Analysen",
       noApps: "Diese Verbindung liest noch keine Apps.",
       enable: "App-Store-Analysen aktivieren",
       enableIntro:
@@ -1012,11 +1016,22 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       chooseAdminFile:
         "Wähl die .p8-Datei des Admin-Schlüssels aus oder füge sie ein.",
       fieldRequired: "{field} ist erforderlich.",
-      requesting: "Wird bei App Store Connect angefordert…",
       request: "Analyseberichte anfordern",
       nothingStored: "Es wurde nichts gespeichert.",
-      checking: "Wird geprüft…",
       checkAgain: "Erneut prüfen",
+      chip: {
+        keyRefused: "Pausiert",
+        noApps: "Keine Apps",
+        stopped: "Pausiert",
+        not_enabled: "Nicht aktiviert",
+        requested: "Angefordert",
+        unknown: "Unbekannt",
+        available: "Verfügbar",
+      },
+      salesKey: "Sales-Schlüssel",
+      goToKey: "Zum Schlüssel",
+      appId: "App-ID {id}",
+      loadFailed: "Der Status konnte nicht gelesen werden",
       status: {
         not_enabled: "Nicht aktiviert",
         stopped: "App-Store-Analysen pausiert – erneut aktivieren",
@@ -1077,15 +1092,22 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "Verwende einen Teamschlüssel desselben App-Store-Connect-Teams mit der Rolle Customer Support. Er kann auch App-Store-Angaben bearbeiten und Rezensionen beantworten, was netrics nie tut; netrics liest damit nur Rezensionen. Admin-Schlüssel werden abgelehnt.",
       chooseFile:
         "Wähl die .p8-Datei des Customer-Support-Schlüssels aus oder füge sie ein.",
-      checkingKey: "Wird bei App Store Connect geprüft…",
       checkAndStore: "Schlüssel prüfen und speichern",
-      confirmRemove:
-        "Customer-Support-Schlüssel entfernen? Die Rezensionsmetriken werden nicht mehr aktualisiert; Verkäufe sind nicht betroffen.",
-      confirmRemoveKey:
-        "Customer-Support-Schlüssel {keyId} entfernen? Die Rezensionsmetriken werden nicht mehr aktualisiert; Verkäufe sind nicht betroffen.",
+      removeText:
+        "netrics löscht seine Kopie des Customer-Support-Schlüssels. Die Rezensionsmetriken werden nicht mehr aktualisiert; Verkäufe sind nicht betroffen.",
+      removeTextKey:
+        "netrics löscht seine Kopie des Customer-Support-Schlüssels {keyId}. Die Rezensionsmetriken werden nicht mehr aktualisiert; Verkäufe sind nicht betroffen.",
       remove: "Rezensionsschlüssel entfernen",
       uploadNew: "Neuen Rezensionsschlüssel hochladen",
       replace: "Rezensionsschlüssel ersetzen",
+      chip: {
+        not_configured: "Nicht eingerichtet",
+        active: "Aktiv",
+        paused: "Pausiert",
+        unknown: "Unbekannt",
+      },
+      removeTitle: "Rezensionsschlüssel entfernen?",
+      removeFailed: "Nicht entfernt",
       status: {
         not_configured:
           "Nicht eingerichtet. Bewertungen und Rezensionen sind optional.",
