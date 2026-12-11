@@ -141,6 +141,8 @@ let sentinel: { href: string; token: string } | null = null;
 /** The base below it: its mark and place. */
 let baseToken = "";
 let baseIndex: number | null = null;
+/** The base's URL when it was marked. */
+let baseHref = "";
 /** Back presses this module makes itself, with what waits for them. */
 let ownPops: (() => void)[] = [];
 let releasing: Promise<void> | null = null;
@@ -200,6 +202,7 @@ function armSentinel() {
   armed += 1;
   baseToken = `${DOCUMENT}:${armed}`;
   baseIndex = currentIndex();
+  baseHref = href;
   // The base keeps its state (Next.js's router state included), marked.
   window.history.replaceState(
     { ...(stateOf() ?? {}), [BASE]: baseToken },
@@ -262,15 +265,30 @@ export function pushPageState(href: string): void {
  */
 export function replacePageState(href: string): void {
   if (sentinel && onSentinel()) {
-    window.history.replaceState(
-      { ...(stateOf() ?? {}), [SENTINEL]: sentinel.token },
-      "",
-      href,
-    );
+    // Only the marker, as pushSentinel: Next.js adds its own router state
+    // and learns the new URL (with its keys in the state it would not).
+    window.history.replaceState({ [SENTINEL]: sentinel.token }, "", href);
     sentinel = { ...sentinel, href: window.location.href };
     return;
   }
   window.history.replaceState(null, "", href);
+}
+
+/**
+ * While the page stands on the guard's extra entry: the entry it stands
+ * for (its history index where the browser has the Navigation API, and
+ * its URL when it was marked); else null. For a page that asks "am I on
+ * my first entry?": armed there, it stands one entry above it.
+ */
+export function guardEntryBase(): {
+  index: number | null;
+  href: string;
+} | null {
+  if (!sentinel || !onSentinel()) return null;
+  return {
+    index: baseIndex,
+    href: new URL(baseHref).pathname + new URL(baseHref).search,
+  };
 }
 
 /** Forgets the guard's history state (its page is gone). */

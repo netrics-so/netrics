@@ -21,7 +21,7 @@ import { Button } from "@netrics/ui/components/button";
 import { Stepper, type StepState } from "@netrics/ui/components/stepper";
 import { WizardFrame } from "@netrics/ui/components/wizard-frame";
 
-import { backGuard } from "./back-guard";
+import { backGuard, onFirstEntry, type HistoryEntry } from "./back-guard";
 import { hasPreview, newDraft, type Draft } from "./draft";
 import { StepChoose } from "./step-choose";
 import {
@@ -58,6 +58,7 @@ import {
 } from "@/lib/config-schema";
 import { useLocale, useT } from "@/lib/i18n/client";
 import {
+  guardEntryBase,
   pushPageState,
   releaseHistoryGuard,
   replacePageState,
@@ -278,35 +279,42 @@ export function NewConnectionWizard({
   // and every exit off that step asks, the wizard's own step links and
   // browser Back included.
   const draftDirty = !created && Object.values(drafts).some((one) => one.typed);
-  const [stepDirty, setStepDirty] = useState(false);
+  // The step's own form's unsaved work, as its guards last reported it,
+  // for the step it was reported on: a report from the step just left
+  // does not count for the next one.
+  const stepId = `${step}|${connector?.id ?? ""}|${active?.connection.id ?? ""}`;
+  const [stepWork, setStepWork] = useState({ id: "", dirty: false });
+  const stepDirty = stepWork.dirty && stepWork.id === stepId;
   const leaveDialog = useLeaveGuard(draftDirty, common("leaveUnsaved"));
   // Browser Back (backGuard): asks where it would lose work, from the
-  // entry the page stands on. The wizard's first history entry is noted
-  // once; whether the page stands on it is read after each URL change,
-  // before paint.
-  const firstEntry = useRef<{ index: number | null; href: string } | null>(
-    null,
+  // entry the page stands on, decided for this render (onFirstEntry: the
+  // guard's own extra entry above the first entry counts as it). The
+  // wizard's first history entry is noted once, at its first render in
+  // the browser.
+  const [firstEntry] = useState<HistoryEntry | null>(() =>
+    typeof window === "undefined"
+      ? null
+      : {
+          index: historyIndex(),
+          href: window.location.pathname + window.location.search,
+        },
   );
-  const [atFirstEntry, setAtFirstEntry] = useState(true);
-  useLayoutEffect(() => {
-    const here = {
-      index: historyIndex(),
-      href: window.location.pathname + window.location.search,
-    };
-    firstEntry.current ??= here;
-    const first = firstEntry.current;
-    setAtFirstEntry(
-      here.index !== null && first.index !== null
-        ? here.index === first.index
-        : here.href === first.href,
-    );
-  }, [params]);
+  const atFirstEntry =
+    typeof window === "undefined" ||
+    onFirstEntry({
+      first: firstEntry,
+      here: {
+        index: historyIndex(),
+        href: window.location.pathname + window.location.search,
+      },
+      guardBase: guardEntryBase(),
+    });
   const backRule = backGuard({
     created,
     stepDirty,
     draftDirty,
     atFirstEntry,
-    entry: `${step}|${connector?.id ?? ""}|${active?.connection.id ?? ""}`,
+    entry: stepId,
   });
   const backDialog = useLeaveGuard(backRule.guarded, common("leaveUnsaved"), {
     history: true,
@@ -793,7 +801,9 @@ export function NewConnectionWizard({
         ) : null}
         {/* A just-created source's step on its way to done: nothing of it
             shows meanwhile. */}
-        <UnsavedWorkScope onChange={setStepDirty}>
+        <UnsavedWorkScope
+          onChange={(dirty) => setStepWork({ id: stepId, dirty })}
+        >
           {stale ? null : content}
         </UnsavedWorkScope>
       </div>

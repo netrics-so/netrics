@@ -8,6 +8,7 @@ import { studioEn } from "@/messages/studio/en";
 
 import {
   LEAVE_GUARD_SELF,
+  guardEntryBase,
   pushPageState,
   releaseHistoryGuard,
   replacePageState,
@@ -560,6 +561,32 @@ describe("useLeaveGuard history: one page of several steps (entryKey, pushPageSt
     window.history.back();
     await still();
     expect(dialogs()).toBe(1);
+  });
+
+  it("says what entry its extra entry stands for, only while the page stands on it", async () => {
+    await start();
+    expect(guardEntryBase()).toBeNull();
+    await act(async () => setState({ dirty: true, key: "a" }));
+    await still();
+    expect(guardEntryBase()).toEqual(
+      expect.objectContaining({ href: expect.stringMatching(/\/wizard$/) }),
+    );
+    await act(async () => pushPageState("/wizard?step=two"));
+    expect(guardEntryBase()).toBeNull();
+  });
+
+  it("replacePageState on the extra entry writes only the guard's mark, for the router to add its own", async () => {
+    await start();
+    await act(async () => setState({ dirty: true, key: "a" }));
+    await still();
+    // What a router keeps in an entry (Next.js: `__NA`, its tree).
+    window.history.replaceState(
+      { ...(window.history.state as object), __NA: true },
+      "",
+    );
+    replacePageState("/wizard?q=vercel");
+    const state = window.history.state as Record<string, unknown>;
+    expect(Object.keys(state)).toEqual(["netricsLeaveGuard"]);
   });
 
   it("replacePageState on the extra entry keeps it the guard's, with the new URL", async () => {

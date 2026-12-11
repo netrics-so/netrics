@@ -617,3 +617,68 @@ test("after a confirmed step link, a typed draft still asks once at Back off the
   await dialog.getByRole("button", { name: common.leave }).click();
   await expect(page).toHaveURL(sources);
 });
+
+test("a search typed while Back is guarded on choose: after Stay the URL and the box still agree, one question each time", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { t, common } = text(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await gotoReady(page, `/workspaces/${workspaceId}/sources`);
+  await openWizard(page, workspaceId);
+  await page.getByRole("link", { name: /Vercel/ }).click();
+  await tokenField(page, locale).fill("vercel_not_a_real_token");
+  // Back on the wizard's first entry with a typed draft: guarded there.
+  await page.goBack();
+  await expect(current(page, t)).toContainText(t.steps.choose);
+  const search = page.getByRole("searchbox", { name: t.searchLabel });
+  await search.fill("Vercel");
+  await expect(page).toHaveURL(/[?&]q=Vercel(&|$)/);
+
+  const dialog = page.getByRole("alertdialog");
+  await page.goBack();
+  await expect(dialog).toHaveCount(1);
+  await dialog.getByRole("button", { name: common.stay }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/[?&]q=Vercel(&|$)/);
+  await expect(search).toHaveValue("Vercel");
+  await expect(page.getByRole("link", { name: /Vercel/ })).toHaveCount(1);
+
+  // Guarded still: the next Back asks again, once.
+  await page.goBack();
+  await expect(dialog).toHaveCount(1);
+  await dialog.getByRole("button", { name: common.leave }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/workspaces/${workspaceId}/sources$`),
+  );
+});
+
+test("following a step from the guarded choose adds no history entry of its own", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { t } = text(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await openWizard(page, workspaceId);
+  await page.getByRole("link", { name: /Vercel/ }).click();
+  await tokenField(page, locale).fill("vercel_not_a_real_token");
+  await page.goBack();
+  await expect(current(page, t)).toContainText(t.steps.choose);
+  /** History's length once the page has had time to settle. */
+  const settledLength = () =>
+    page.evaluate(
+      () =>
+        new Promise<number>((resolve) =>
+          // An observation window: an arm and release would show here.
+          setTimeout(() => resolve(window.history.length), 500),
+        ),
+    );
+  const armed = await settledLength();
+
+  // The guard's extra entry becomes Apple Ads' entry: no push of its own,
+  // no arm and release behind it (which would leave a twin to go Forward
+  // to).
+  await page.getByRole("link", { name: /Apple Ads/ }).click();
+  await expect(current(page, t)).toContainText(t.steps.connect);
+  expect(await settledLength()).toBe(armed);
+});
