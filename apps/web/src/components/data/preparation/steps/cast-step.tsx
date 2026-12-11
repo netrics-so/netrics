@@ -1,7 +1,13 @@
 "use client";
 import { DATA_TYPES, type DataType, type Locale } from "@netrics/domain";
+import { Checkbox } from "@netrics/ui/components/checkbox";
+import { Field } from "@netrics/ui/components/field";
+import { Select } from "@netrics/ui/components/select";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
+import { OnErrorField } from "./on-error-field";
 import type { StepFormState } from "./step-state";
+
+const GRID = "grid min-w-0 gap-4 phone:grid-cols-2";
 
 /** A cast step: the type a column becomes and how its text is read. */
 export function CastStep({
@@ -17,86 +23,68 @@ export function CastStep({
   t: WebTranslator<"data">;
 }) {
   return (
-    <div className="data-form-grid">
-      <label className="field">
-        {t("type")}
-        <select
-          value={toType}
-          onChange={(e) => setToType(e.target.value as DataType)}
-        >
-          {DATA_TYPES.map((type) => (
-            <option key={type} value={type}>
-              {t(`types.${type}`)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="field">
-        {t("onError")}
-        <select
-          value={onError}
-          onChange={(e) => setOnError(e.target.value as typeof onError)}
-        >
-          <option value="reject">{t("reject")}</option>
-          <option value="null">{t("useNull")}</option>
-        </select>
-      </label>
+    <>
+      <div className={GRID}>
+        <Field label={t("type")}>
+          <Select
+            value={toType}
+            onValueChange={(next) => setToType(next as DataType)}
+            options={DATA_TYPES.map((type) => ({
+              value: type,
+              label: t(`types.${type}`),
+            }))}
+          />
+        </Field>
+        <OnErrorField value={onError} onChange={setOnError} t={t} />
+      </div>
       {castReadable ? (
-        <div className="field">
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={!!castRead}
-              onChange={(e) =>
-                setCastRead(
-                  e.target.checked
-                    ? {
-                        decimalSeparator: locale === "de" ? "," : ".",
-                        dateOrder: "dmy",
-                      }
-                    : null,
-                )
-              }
-            />
-            {t("readValues")}
-          </label>
-          <p className="help">{t("readValuesHint")}</p>
-        </div>
+        <Checkbox
+          label={t("readValues")}
+          description={t("readValuesHint")}
+          checked={!!castRead}
+          onCheckedChange={(checked) =>
+            setCastRead(
+              checked
+                ? {
+                    decimalSeparator: locale === "de" ? "," : ".",
+                    dateOrder: "dmy",
+                  }
+                : null,
+            )
+          }
+        />
       ) : null}
       {castReadable && castRead ? (
-        <>
-          <label className="field">
-            {t("decimalSeparator")}
-            <select
+        <div className={GRID}>
+          <Field label={t("decimalSeparator")}>
+            <Select
               value={castRead.decimalSeparator ?? "."}
-              onChange={(e) =>
+              onValueChange={(next) =>
                 setCastRead({
                   ...castRead,
-                  decimalSeparator: e.target.value as "." | ",",
+                  decimalSeparator: next as "." | ",",
                 })
               }
-            >
-              <option value=".">{t("decimalPointOption")}</option>
-              <option value=",">{t("decimalCommaOption")}</option>
-            </select>
-          </label>
-          <label className="field">
-            {t("dateOrder")}
-            <select
+              options={[
+                { value: ".", label: t("decimalPointOption") },
+                { value: ",", label: t("decimalCommaOption") },
+              ]}
+            />
+          </Field>
+          <Field label={t("dateOrder")}>
+            <Select
               value={castRead.dateOrder ?? "dmy"}
-              onChange={(e) =>
-                setCastRead({
-                  ...castRead,
-                  dateOrder: e.target.value as "dmy" | "mdy",
-                })
+              onValueChange={(next) =>
+                setCastRead({ ...castRead, dateOrder: next as "dmy" | "mdy" })
               }
-            >
-              <option value="dmy">{t("dayFirstOption")}</option>
-              <option value="mdy">{t("monthFirstOption")}</option>
-            </select>
-          </label>
-        </>
+              options={[
+                { value: "dmy", label: t("dayFirstOption") },
+                { value: "mdy", label: t("monthFirstOption") },
+              ]}
+            />
+          </Field>
+        </div>
       ) : null}
-    </div>
+    </>
   );
 }

@@ -63,6 +63,7 @@ import {
   type DataSection,
 } from "./editor-param";
 import { ModelEditor } from "./model-editor";
+import { ConnectionNamesContext } from "./fields/dataset-select";
 import { PreparationEditor } from "./preparation/preparation-editor";
 import { ReferenceEditor } from "./reference-editor";
 import {
@@ -145,17 +146,20 @@ export function DataWorkspace({
 }) {
   return (
     <UrlStateProvider>
-      <Workspace
-        workspaceId={workspaceId}
-        initial={initial}
-        initialPickerSources={initialPickerSources}
-        projects={projects}
-        activeProjectId={activeProjectId}
-        canDelete={canDelete}
-        openRecord={openRecord}
-        connectionNames={connectionNames}
-        split={split}
-      />
+      {/* For the editors' dataset pickers: where each dataset comes from. */}
+      <ConnectionNamesContext.Provider value={connectionNames}>
+        <Workspace
+          workspaceId={workspaceId}
+          initial={initial}
+          initialPickerSources={initialPickerSources}
+          projects={projects}
+          activeProjectId={activeProjectId}
+          canDelete={canDelete}
+          openRecord={openRecord}
+          connectionNames={connectionNames}
+          split={split}
+        />
+      </ConnectionNamesContext.Provider>
     </UrlStateProvider>
   );
 }

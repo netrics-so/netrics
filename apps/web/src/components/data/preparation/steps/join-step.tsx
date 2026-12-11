@@ -1,10 +1,20 @@
 "use client";
-import { useEffect, type ReactNode } from "react";
-import type { DataField, PreparationGraph } from "@netrics/domain";
+import { useEffect } from "react";
+import type {
+  DataField,
+  PreparationGraph,
+  PreparationNode,
+} from "@netrics/domain";
+import { Field } from "@netrics/ui/components/field";
+import { Input } from "@netrics/ui/components/input";
+import { Select } from "@netrics/ui/components/select";
+import type { DataSource } from "@/lib/data-api";
 import { previewData, previewPreparation } from "@/lib/data-api";
 import { dataErrorKey, preparationAt } from "@/lib/data-editing";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { ColumnSelect } from "../../fields";
+import { InputSelect } from "../../fields/dataset-select";
+import { AddRowButton, RepeatRow } from "./repeat-row";
 import type { StepFormState } from "./step-state";
 
 /** Reads the other input's columns while the join step is chosen. */
@@ -81,50 +91,61 @@ export function JoinStep({
     setMode,
     cardinality,
     setCardinality,
+    fieldErrors,
   },
   fields,
-  otherId,
-  inputOptions,
+  inputNodes,
+  nodeName,
+  sources,
   t,
 }: {
   state: StepFormState;
   fields: DataField[];
-  otherId: string;
-  inputOptions: () => ReactNode;
+  inputNodes: PreparationNode[];
+  nodeName: (node: PreparationNode) => string;
+  sources: DataSource[];
   t: WebTranslator<"data">;
 }) {
+  const changeKey = (index: number, next: Partial<(typeof joinKeys)[number]>) =>
+    setJoinKeys((list) =>
+      list.map((item, at) => (at === index ? { ...item, ...next } : item)),
+    );
   return (
     <>
-      <label className="field" htmlFor={otherId}>
-        {t("otherDataset")}
-        <select
-          id={otherId}
-          required
-          value={other}
-          onChange={(event) => {
-            setOther(event.target.value);
-            setJoinKeys((current) =>
-              current.map((pair) => ({ ...pair, right: "" })),
-            );
-          }}
+      <InputSelect
+        label={t("otherDataset")}
+        inputNodes={inputNodes}
+        nodeName={nodeName}
+        sources={sources}
+        value={other}
+        error={fieldErrors.other}
+        onChange={(next) => {
+          setOther(next);
+          setJoinKeys((current) =>
+            current.map((pair) => ({ ...pair, right: "" })),
+          );
+        }}
+      />
+      {joinKeys.map((pair, index) => (
+        <RepeatRow
+          key={index}
+          label={t("stepForm.joinKeyRow", { number: index + 1 })}
+          onRemove={
+            joinKeys.length > 1
+              ? () =>
+                  setJoinKeys((list) => list.filter((_, at) => at !== index))
+              : undefined
+          }
+          t={t}
         >
-          {inputOptions()}
-        </select>
-      </label>
-      <div className="data-aggregations">
-        {joinKeys.map((pair, index) => (
-          <div className="data-aggregation" key={index}>
+          <div className="grid min-w-0 gap-4 phone:grid-cols-2">
             <ColumnSelect
               label={t("leftKey")}
               fields={fields.filter((field) => field.type !== "json")}
               value={pair.left}
-              onChange={(left) =>
-                setJoinKeys((list) =>
-                  list.map((item, at) =>
-                    at === index ? { ...item, left } : item,
-                  ),
-                )
-              }
+              onChange={(left) => changeKey(index, { left })}
+              error={fieldErrors[`left:${index}`]}
+              searchable
             />
             <ColumnSelect
               label={t("rightKey")}
@@ -135,70 +156,53 @@ export function JoinStep({
                 );
               })}
               value={pair.right}
-              onChange={(right) =>
-                setJoinKeys((list) =>
-                  list.map((item, at) =>
-                    at === index ? { ...item, right } : item,
-                  ),
-                )
-              }
+              onChange={(right) => changeKey(index, { right })}
               disabled={loadingOther}
+              error={fieldErrors[`right:${index}`]}
+              searchable
             />
-            {joinKeys.length > 1 ? (
-              <button
-                type="button"
-                onClick={() =>
-                  setJoinKeys((list) => list.filter((_, at) => at !== index))
-                }
-              >
-                {t("remove")}
-              </button>
-            ) : null}
           </div>
-        ))}
-        <button
-          type="button"
-          disabled={joinKeys.length >= 10}
-          onClick={() =>
-            setJoinKeys((list) => [...list, { left: "", right: "" }])
-          }
-        >
-          {t("addJoinKey")}
-        </button>
-      </div>
-      <label className="field">
-        {t("mergedNamePrefix")}
-        <input
+        </RepeatRow>
+      ))}
+      <AddRowButton
+        disabled={joinKeys.length >= 10}
+        disabledReason={t("stepForm.joinKeysMax")}
+        onClick={() =>
+          setJoinKeys((list) => [...list, { left: "", right: "" }])
+        }
+      >
+        {t("addJoinKey")}
+      </AddRowButton>
+      <Field label={t("mergedNamePrefix")}>
+        <Input
           maxLength={100}
+          autoComplete="off"
           value={namePrefix}
           onChange={(event) => setNamePrefix(event.target.value)}
         />
-      </label>
-      <div className="data-form-grid">
-        <label className="field">
-          {t("joinMode")}
-          <select
+      </Field>
+      <div className="grid min-w-0 gap-4 phone:grid-cols-2">
+        <Field label={t("joinMode")}>
+          <Select
             value={mode}
-            onChange={(e) => setMode(e.target.value as typeof mode)}
-          >
-            <option value="left">{t("leftJoin")}</option>
-            <option value="inner">{t("innerJoin")}</option>
-          </select>
-        </label>
-        <label className="field">
-          {t("cardinality")}
-          <select
+            onValueChange={(next) => setMode(next as typeof mode)}
+            options={[
+              { value: "left", label: t("leftJoin") },
+              { value: "inner", label: t("innerJoin") },
+            ]}
+          />
+        </Field>
+        <Field label={t("cardinality")} description={t("joinHint")}>
+          <Select
             value={cardinality}
-            onChange={(e) =>
-              setCardinality(e.target.value as typeof cardinality)
-            }
-          >
-            <option value="many_to_one">{t("manyToOne")}</option>
-            <option value="one_to_one">{t("oneToOne")}</option>
-          </select>
-        </label>
+            onValueChange={(next) => setCardinality(next as typeof cardinality)}
+            options={[
+              { value: "many_to_one", label: t("manyToOne") },
+              { value: "one_to_one", label: t("oneToOne") },
+            ]}
+          />
+        </Field>
       </div>
-      <p className="page-meta">{t("joinHint")}</p>
     </>
   );
 }

@@ -9,6 +9,7 @@ import {
   type ModelWindowUnit,
 } from "@netrics/domain";
 import { Checkbox } from "@netrics/ui/components/checkbox";
+import { Combobox } from "@netrics/ui/components/combobox";
 import { Field } from "@netrics/ui/components/field";
 import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Input } from "@netrics/ui/components/input";
@@ -31,9 +32,17 @@ const NO_COLUMN = "\u0000none";
 const CUSTOM = "custom";
 
 /**
+ * From this many columns on, a `searchable` column choice gets a search
+ * field (Combobox); a shorter list stays a Select or checkboxes, all of
+ * it in view.
+ */
+export const SEARCH_COLUMNS_FROM = 13;
+
+/**
  * One column of `fields`, labelled. Empty shows "Choose…"; with `empty`
  * a "None" option clears it again. A stored column that no longer fits
- * stays as a choice (`unfit`).
+ * stays as a choice (`unfit`). `searchable`: a long list (a table of 500
+ * columns) gets a search field. `error` marks it and says why, at it.
  */
 export function ColumnSelect({
   label,
@@ -44,7 +53,9 @@ export function ColumnSelect({
   disabled = false,
   describedBy,
   description,
+  error,
   unfit,
+  searchable = false,
 }: {
   label: string;
   fields: DataField[];
@@ -55,27 +66,44 @@ export function ColumnSelect({
   describedBy?: string;
   /** One line under it, tied to it. */
   description?: string;
+  /** What is wrong with the choice (it is then aria-invalid). */
+  error?: string;
   /** The stored column, kept as a choice although it no longer fits. */
   unfit?: { id: string; label: string };
+  searchable?: boolean;
 }) {
   const t = useT("data");
+  const options = [
+    ...(empty && value ? [{ value: NO_COLUMN, label: t("noColumn") }] : []),
+    ...fields.map((f) => ({ value: f.id, label: f.name })),
+    ...(unfit ? [{ value: unfit.id, label: unfit.label }] : []),
+  ];
+  const change = (next: string) => onChange(next === NO_COLUMN ? "" : next);
   return (
-    <Field label={label} description={description}>
-      <Select
-        value={value || null}
-        placeholder={t("choose")}
-        disabled={disabled}
-        required={!empty}
-        aria-describedby={describedBy}
-        options={[
-          ...(empty && value
-            ? [{ value: NO_COLUMN, label: t("noColumn") }]
-            : []),
-          ...fields.map((f) => ({ value: f.id, label: f.name })),
-          ...(unfit ? [{ value: unfit.id, label: unfit.label }] : []),
-        ]}
-        onValueChange={(next) => onChange(next === NO_COLUMN ? "" : next)}
-      />
+    <Field label={label} description={description} error={error}>
+      {searchable && fields.length >= SEARCH_COLUMNS_FROM ? (
+        <Combobox
+          value={value || null}
+          placeholder={t("choose")}
+          disabled={disabled}
+          required={!empty}
+          aria-describedby={describedBy}
+          options={options}
+          onValueChange={change}
+          searchLabel={t("stepForm.searchColumns")}
+          emptyLabel={t("stepForm.noColumn")}
+        />
+      ) : (
+        <Select
+          value={value || null}
+          placeholder={t("choose")}
+          disabled={disabled}
+          required={!empty}
+          aria-describedby={describedBy}
+          options={options}
+          onValueChange={change}
+        />
+      )}
     </Field>
   );
 }
@@ -93,20 +121,52 @@ export function unfitAggregateField(
     ? field
     : undefined;
 }
-/** Columns to tick, as a named group of checkboxes. */
+/**
+ * Columns to tick, as a named group of checkboxes. `searchable`: a long
+ * list (500 columns) is one control instead, which opens to a search
+ * field over the columns, each ticked or not, and says how many are
+ * chosen. `error` marks it and says why.
+ */
 export function ColumnChecks({
   label,
   fields,
   value,
   onChange,
+  error,
+  searchable = false,
 }: {
   label: string;
   fields: DataField[];
   value: string[];
   onChange: (value: string[]) => void;
+  error?: string;
+  searchable?: boolean;
 }) {
+  const t = useT("data");
+  if (searchable && fields.length >= SEARCH_COLUMNS_FROM)
+    return (
+      <Field label={label} error={error}>
+        <Combobox
+          multiple
+          options={fields.map((field) => ({
+            value: field.id,
+            label: field.name,
+          }))}
+          value={value}
+          onValueChange={onChange}
+          summary={t("stepForm.columnsChosen", {
+            count: value.length,
+            total: fields.length,
+          })}
+          selectShownLabel={t("stepForm.selectShown")}
+          clearShownLabel={t("stepForm.clearShown")}
+          searchLabel={t("stepForm.searchColumns")}
+          emptyLabel={t("stepForm.noColumn")}
+        />
+      </Field>
+    );
   return (
-    <FieldGroup label={label}>
+    <FieldGroup label={label} error={error}>
       <div className="grid min-w-0 gap-x-4 phone:grid-cols-2">
         {fields.map((field) => (
           <Checkbox

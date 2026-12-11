@@ -25,6 +25,7 @@ import {
   preparationStepInputs,
   preparationStepStates,
 } from "@/lib/preparation-editing";
+import { DatasetSelect } from "../fields/dataset-select";
 import { PreparationStepList } from "./preparation-step-list";
 import { operations } from "./step-kinds";
 import { StepForm } from "./step-form";
@@ -108,9 +109,14 @@ export function PreparationSteps({
       : formOpen
         ? t("finishStep")
         : undefined;
+  // A source's form changes its dataset, as its menu item says.
+  const panelTitle: PanelTitle | null =
+    stepFormTitle === "editStep" && editing?.node.type === "source"
+      ? "preparationEditor.changeDataset"
+      : stepFormTitle;
   const panel = (content: ReactNode) =>
-    stepFormTitle ? (
-      <StepPanel editor={editor} title={stepFormTitle}>
+    panelTitle ? (
+      <StepPanel editor={editor} title={panelTitle}>
         {content}
       </StepPanel>
     ) : null;
@@ -151,22 +157,18 @@ export function PreparationSteps({
         {/* Until there is a source; then the source's row and its menu
             (Change dataset) hold it. */}
         {!initialSource ? (
-          <Field label={t("sourceName")}>
-            <Select
-              id={sourceSelectId}
-              value={null}
-              placeholder={t("chooseSource")}
-              disabled={unavailable}
-              onValueChange={changeSource}
-              options={sources
-                .filter(
-                  (source) =>
-                    !initial ||
-                    !source.id.startsWith("prepared:" + initial.id + ":"),
-                )
-                .map((source) => ({ value: source.id, label: source.name }))}
-            />
-          </Field>
+          <DatasetSelect
+            id={sourceSelectId}
+            label={t("sourceName")}
+            value={null}
+            disabled={unavailable}
+            onChange={changeSource}
+            sources={sources.filter(
+              (source) =>
+                !initial ||
+                !source.id.startsWith("prepared:" + initial.id + ":"),
+            )}
+          />
         ) : null}
       </div>
       <section
@@ -401,6 +403,9 @@ export function PreparationSteps({
   );
 }
 
+type PanelTitle =
+  "addStep" | "editStep" | "removeStep" | "preparationEditor.changeDataset";
+
 /**
  * The open step form's panel (add, edit or remove): named by its title,
  * it takes the focus when it opens and keeps it through a failed check.
@@ -411,7 +416,7 @@ function StepPanel({
   children,
 }: {
   editor: PreparationEditorController;
-  title: "addStep" | "editStep" | "removeStep";
+  title: PanelTitle;
   children: ReactNode;
 }) {
   return (
@@ -502,7 +507,7 @@ function RemoveStep({
   );
 }
 
-/** The selected step's form (its legacy body until Task 28). */
+/** The selected step's form. */
 function EditStep({
   editor: {
     workspaceId,
@@ -540,7 +545,7 @@ function EditStep({
   );
 }
 
-/** A new step's form, after the last step (its legacy body until Task 28). */
+/** A new step's form, after the last step. */
 function AddStep({
   editor: {
     workspaceId,

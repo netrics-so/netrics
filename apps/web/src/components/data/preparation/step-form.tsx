@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   DataProcessingError,
   parseDataFormula,
@@ -8,6 +8,11 @@ import {
   type PreparationNode,
   type PreparationGraph,
 } from "@netrics/domain";
+import { Actions } from "@netrics/ui/components/actions";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { Field } from "@netrics/ui/components/field";
+import { Select } from "@netrics/ui/components/select";
 import type { DataSource } from "@/lib/data-api";
 import { dataErrorKey, enteredValue, newDataId } from "@/lib/data-editing";
 import {
@@ -32,12 +37,12 @@ import { DetectStep, useDetectedColumns } from "./steps/detect-step";
 import { CalculationName, ExpressionStep } from "./steps/expression-step";
 import { FORMAT_TYPES, FormatStep } from "./steps/format-step";
 import { GroupStep } from "./steps/group-step";
-import { renderInputOptions } from "./steps/input-options";
 import { JoinStep, useJoinFields } from "./steps/join-step";
 import { RenameStep } from "./steps/rename-step";
 import { ReplaceStep } from "./steps/replace-step";
 import { SourceStep } from "./steps/source-step";
 import type { StepKind } from "./step-kinds";
+import { stepFieldErrors } from "./step-validation";
 import { operations, useStepFormState } from "./steps/step-state";
 
 export function StepForm({
@@ -74,9 +79,8 @@ export function StepForm({
 }) {
   const t = useT("data"),
     locale = useLocale(),
-    opId = useId(),
     nameId = useId(),
-    otherId = useId();
+    form = useRef<HTMLFormElement>(null);
   const state = useStepFormState({ input, fields, initial, kind, t });
   const {
     operation,
@@ -117,6 +121,8 @@ export function StepForm({
     error,
     setError,
     loadingOther,
+    fieldErrors,
+    setFieldErrors,
   } = state;
   const initialExpression =
     initial && "expression" in initial ? initial.expression : undefined;
@@ -142,9 +148,6 @@ export function StepForm({
   useAppendSchemas({ state, workspaceId, graph, initial, draft, t });
   function mappingFor(choice: string): Record<string, string> {
     return appendMapping(state, initial, choice);
-  }
-  function inputOptions() {
-    return renderInputOptions({ inputNodes, nodeName, sources, t });
   }
   // IDs a new step keeps while its form is open, so every draft of it (and
   // the applied step) is the same step to the preview (#950).
@@ -320,9 +323,57 @@ export function StepForm({
     // Only a changed draft is reported (draftKey stands for draftNodes);
     // onDraft can change on every render.
   }, [draftKey]);
+  // A field's error goes once the form is edited again; the typed text
+  // stays as it was.
+  const edits = JSON.stringify([
+    operation,
+    fieldId,
+    keys,
+    renames,
+    name,
+    from,
+    to,
+    fromNull,
+    toNull,
+    sourceId,
+    other,
+    joinKeys,
+    appendInputs,
+    aggregateFilters,
+  ]);
+  const [checked, setChecked] = useState(edits);
+  if (checked !== edits) {
+    setChecked(edits);
+    if (Object.keys(fieldErrors).length) setFieldErrors({});
+  }
+  // After a failed apply, the focus goes to the first field it marked.
+  const [focusInvalid, setFocusInvalid] = useState(0);
+  useEffect(() => {
+    if (!focusInvalid) return;
+    form.current
+      ?.querySelector<HTMLElement>('[aria-invalid="true"]:not([disabled])')
+      ?.focus();
+  }, [focusInvalid]);
+  // Why Apply waits or cannot run yet, in words (disabledReason).
+  const waitReason =
+    loadingOther || (operation === "append" && matchColumns && loadingAppend)
+      ? t("stepForm.loadingColumns")
+      : operation === "detect" && loadingDetect
+        ? t("detectLoading")
+        : operation === "detect" && !detectCasts.length
+          ? t("detectNothing")
+          : undefined;
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (busy || waitReason) return;
     setError(null);
+    setExpressionProblem(undefined);
+    const missing = stepFieldErrors(state, fields, t);
+    if (Object.keys(missing).length) {
+      setFieldErrors(missing);
+      setFocusInvalid((count) => count + 1);
+      return;
+    }
     try {
       await onApply(buildStep());
     } catch (failure) {
@@ -337,50 +388,64 @@ export function StepForm({
         setError(null);
         return;
       }
+      const message = t(`errors.${dataErrorKey(failure)}`);
+      // A formula that does not read marks the formula itself.
       setExpressionProblem(
-        failure instanceof DataProcessingError && failure.fieldId
-          ? { code: failure.code, fieldId: failure.fieldId }
+        failure instanceof DataProcessingError &&
+          (failure.fieldId ||
+            operation === "filter" ||
+            operation === "calculate")
+          ? {
+              code: failure.code,
+              ...(failure.fieldId ? { fieldId: failure.fieldId } : {}),
+            }
           : undefined,
       );
-      setError(t(`errors.${dataErrorKey(failure)}`));
+      setError(message);
     }
   }
+  const editingSource = initial?.type === "source";
+  const many = { searchable: true };
   return (
-    <form className="data-step-form data-page" onSubmit={(e) => void submit(e)}>
-      <fieldset disabled={busy} className="data-editor-fields">
-        <div className="field">
-          <label htmlFor={opId}>{t("operation")}</label>
-          <select
-            id={opId}
-            value={operation}
-            disabled={!!initial}
-            onChange={(e) => {
-              setOperation(e.target.value as typeof operation);
-              setExpressionDraft(undefined);
-              setExpressionProblem(undefined);
-              setKeys(
-                e.target.value === "group" ? [] : fields.map((f) => f.id),
-              );
-              if (e.target.value === "format") {
-                const numeric = fields.find((field) =>
-                  FORMAT_TYPES.has(field.type),
-                );
-                setFieldId(numeric?.id ?? "");
-                setFormat(numeric?.format ?? null);
-              }
-              setError(null);
-            }}
-          >
-            {(initial?.type === "source"
-              ? ["source" as const]
-              : operations
-            ).map((op) => (
-              <option key={op} value={op}>
-                {t(op)}
-              </option>
-            ))}
-          </select>
-        </div>
+    // noValidate: the form checks its fields itself and says what is
+    // missing at each (Field's error), not in the browser's bubble.
+    <form
+      ref={form}
+      noValidate
+      aria-busy={busy || undefined}
+      // data-page: data.css's rules still reach the calculation, condition
+      // and format editors (legacy until they are rebuilt here).
+      className="data-page flex min-w-0 flex-col gap-5 p-4"
+      onSubmit={(e) => void submit(e)}
+    >
+      <fieldset
+        disabled={busy}
+        className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0"
+      >
+        {editingSource ? null : (
+          <Field label={t("operation")}>
+            {/* An existing step keeps its kind: shown, read-only. */}
+            <Select
+              value={operation}
+              readOnly={!!initial}
+              onValueChange={(next) => {
+                setOperation(next as typeof operation);
+                setExpressionDraft(undefined);
+                setExpressionProblem(undefined);
+                setKeys(next === "group" ? [] : fields.map((f) => f.id));
+                if (next === "format") {
+                  const numeric = fields.find((field) =>
+                    FORMAT_TYPES.has(field.type),
+                  );
+                  setFieldId(numeric?.id ?? "");
+                  setFormat(numeric?.format ?? null);
+                }
+                setError(null);
+              }}
+              options={operations.map((op) => ({ value: op, label: t(op) }))}
+            />
+          </Field>
+        )}
         {["select", "deduplicate", "group"].includes(operation) ? (
           <ColumnChecks
             label={t(
@@ -393,6 +458,8 @@ export function StepForm({
             fields={fields}
             value={keys}
             onChange={setKeys}
+            error={fieldErrors.keys}
+            {...many}
           />
         ) : null}
         {operation === "source" ? (
@@ -404,6 +471,8 @@ export function StepForm({
             fields={fields}
             value={fieldId}
             onChange={setFieldId}
+            error={fieldErrors.field}
+            {...many}
           />
         ) : null}
         {operation === "format" ? (
@@ -447,7 +516,9 @@ export function StepForm({
           <AppendStep
             state={state}
             mappingFor={mappingFor}
-            inputOptions={inputOptions}
+            inputNodes={inputNodes}
+            nodeName={nodeName}
+            sources={sources}
             t={t}
           />
         ) : null}
@@ -455,40 +526,35 @@ export function StepForm({
           <JoinStep
             state={state}
             fields={fields}
-            otherId={otherId}
-            inputOptions={inputOptions}
+            inputNodes={inputNodes}
+            nodeName={nodeName}
+            sources={sources}
             t={t}
           />
         ) : null}
         {operation === "group" ? (
           <GroupStep state={state} fields={fields} t={t} />
         ) : null}
-        {error ? (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        ) : null}
-        <div className="data-form-actions">
-          <button
-            type="submit"
-            className="primary"
-            disabled={
-              busy ||
-              loadingOther ||
-              (operation === "detect" &&
-                (loadingDetect || !detectCasts.length)) ||
-              (operation === "append" && matchColumns && loadingAppend)
-            }
-          >
-            {t(
-              busy ? "previewing" : initial ? "applyStepChanges" : "applyStep",
-            )}
-          </button>
-          <button type="button" onClick={onCancel} disabled={busy}>
-            {t("cancel")}
-          </button>
-        </div>
       </fieldset>
+      {error ? <Banner role="alert" tone="error" title={error} /> : null}
+      <Actions>
+        <Button
+          type="submit"
+          loading={!!busy}
+          disabled={!!waitReason}
+          disabledReason={waitReason}
+        >
+          {t(busy ? "previewing" : initial ? "applyStepChanges" : "applyStep")}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={busy}
+          onClick={onCancel}
+        >
+          {t("cancel")}
+        </Button>
+      </Actions>
     </form>
   );
 }

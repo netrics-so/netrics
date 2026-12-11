@@ -6,6 +6,7 @@ import { createModel } from "./support/api.ts";
 import { labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+import { pick } from "./support/select.ts";
 
 /**
  * "New photos per day" without a preparation (#838): a table grouped by a
@@ -158,12 +159,12 @@ test("a timestamp grouped per day in Studio shows one row per day", async ({
   await expect(grain).toHaveValue("day");
   await expect(rows).toHaveCount(3);
   // "Each time" stays a choice, and stays chosen.
-  await grain.selectOption({ label: t.grain.none });
+  await pick(grain, t.grain.none);
   await expect(grain).toHaveValue("");
   await expect(rows).toHaveCount(5);
 
   // Per day, chosen by hand.
-  await grain.selectOption({ label: t.grain.day });
+  await pick(grain, t.grain.day);
   await expect(rows).toHaveCount(3);
   const day = (n: number) =>
     de ? `${String(n).padStart(2, "0")}.11.2026` : `Nov ${n}, 2026`;
@@ -175,7 +176,7 @@ test("a timestamp grouped per day in Studio shows one row per day", async ({
   await expect(canvas).not.toContainText("08:00");
 
   // Per week (Monday): the week of 2 November, then that of 9 November.
-  await grain.selectOption({ label: t.grain.week });
+  await pick(grain, t.grain.week);
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText(day(2));
   await expect(rows.nth(0)).toContainText("4");
@@ -206,7 +207,7 @@ test("a timestamp grouped per day in Studio shows one row per day", async ({
     t.grain.fixed.replace("{name}", "Upload day"),
   );
   await uploadDay.check();
-  await dayGrain.selectOption({ label: t.grain.month });
+  await pick(dayGrain, t.grain.month);
   await expect(dayGrain).toHaveValue("month");
   await expect(fixedHelp).toHaveCount(0);
   await measures.getByRole("checkbox", { name: "Photos in 7 days" }).check();
@@ -236,7 +237,7 @@ test("a timestamp grouped per day in Studio shows one row per day", async ({
   await expect(rows).toHaveCount(2);
 
   // Saved with the widget: viewers and screens get a row per day.
-  await grain.selectOption({ label: t.grain.day });
+  await pick(grain, t.grain.day);
   await expect(rows).toHaveCount(3);
   const saved = page.waitForResponse(
     (response) =>

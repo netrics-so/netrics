@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 import { addStep, prepareTable } from "./support/data-page.ts";
+import { pick } from "./support/select.ts";
 
 const orders = {
   name: "Order counts",
@@ -51,15 +52,15 @@ test("a typed 0 reads as 0 in the formula", async ({ page }, testInfo) => {
     group.getByRole("combobox", { name: t.type, ...exact });
 
   // [Units] plus a fixed 0: a whole number next to a whole-number column.
-  await first
-    .getByRole("combobox", { name: b.column, ...exact })
-    .selectOption({ label: "Units" });
-  await page
-    .getByRole("combobox", { name: b.operation })
-    .selectOption({ label: b.arithmetic.add });
-  await second
-    .getByRole("combobox", { name: b.source })
-    .selectOption({ label: b.fixedValue });
+  await pick(
+    first.getByRole("combobox", { name: b.column, ...exact }),
+    "Units",
+  );
+  await pick(
+    page.getByRole("combobox", { name: b.operation }),
+    b.arithmetic.add,
+  );
+  await pick(second.getByRole("combobox", { name: b.source }), b.fixedValue);
   // Before anything is typed, the type is the one the input reads.
   await expect(typeOf(second)).toHaveValue("decimal");
   await second.getByRole("textbox", { name: b.fixedValue }).fill("0");
@@ -80,28 +81,21 @@ test("a typed 0 reads as 0 in the formula", async ({ page }, testInfo) => {
   await expect(typeOf(second)).toHaveValue("integer");
 
   // If empty, use 0.
-  await page
-    .getByRole("combobox", { name: b.result })
-    .selectOption({ label: b.wrap.coalesce });
+  await pick(page.getByRole("combobox", { name: b.result }), b.wrap.coalesce);
   const fallback = page.getByRole("group", { name: b.wrap.coalesce });
-  await fallback
-    .getByRole("combobox", { name: b.source })
-    .selectOption({ label: b.fixedValue });
+  await pick(fallback.getByRole("combobox", { name: b.source }), b.fixedValue);
   await fallback.getByRole("textbox", { name: b.fixedValue }).fill("0");
   await formulaView.check();
   await expect(formula).toHaveValue("COALESCE(ADD([Units], 0), 0)");
   await visualView.check();
 
   // Next to a decimal column, 0 is a decimal and still reads as 0.
-  await first
-    .getByRole("combobox", { name: b.column, ...exact })
-    .selectOption({ label: "Revenue" });
-  await second
-    .getByRole("combobox", { name: b.source })
-    .selectOption({ label: b.column });
-  await second
-    .getByRole("combobox", { name: b.source })
-    .selectOption({ label: b.fixedValue });
+  await pick(
+    first.getByRole("combobox", { name: b.column, ...exact }),
+    "Revenue",
+  );
+  await pick(second.getByRole("combobox", { name: b.source }), b.column);
+  await pick(second.getByRole("combobox", { name: b.source }), b.fixedValue);
   await expect(typeOf(second)).toHaveValue("decimal");
   await second.getByRole("textbox", { name: b.fixedValue }).fill("0");
   await formulaView.check();

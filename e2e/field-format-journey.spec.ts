@@ -9,7 +9,7 @@ import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
-import { choose } from "./support/select.ts";
+import { choose, pick } from "./support/select.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 import { rowAction, rowLink } from "./support/data-page.ts";
 import { ownerUrl } from "./support/store-template.ts";
@@ -201,9 +201,10 @@ test("fields and widgets show numbers in their formats", async ({
   await page.locator('.editor-widget[aria-label*="Share"]').click();
   const formats = page.locator(".measure-formats");
   await formats.getByText(t.dashboard.numberFormats, { exact: true }).click();
-  await formats
-    .getByRole("combobox", { name: "Share", exact: true })
-    .selectOption({ label: t.fieldFormat.kinds.percentRatio });
+  await pick(
+    formats.getByRole("combobox", { name: "Share", exact: true }),
+    t.fieldFormat.kinds.percentRatio,
+  );
   await formats
     .getByRole("combobox", { name: t.fieldFormat.decimals, exact: true })
     .selectOption("1");

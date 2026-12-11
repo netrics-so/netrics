@@ -1,4 +1,6 @@
 "use client";
+import { Field } from "@netrics/ui/components/field";
+import { Select } from "@netrics/ui/components/select";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import type { StepFormState } from "./step-state";
 
@@ -11,15 +13,15 @@ export function DeduplicateStep({
   t: WebTranslator<"data">;
 }) {
   return (
-    <label className="field">
-      {t("keep")}
-      <select
+    <Field label={t("keep")}>
+      <Select
         value={keep}
-        onChange={(e) => setKeep(e.target.value as typeof keep)}
-      >
-        <option value="first">{t("first")}</option>
-        <option value="last">{t("last")}</option>
-      </select>
-    </label>
+        onValueChange={(next) => setKeep(next as typeof keep)}
+        options={[
+          { value: "first", label: t("first") },
+          { value: "last", label: t("last") },
+        ]}
+      />
+    </Field>
   );
 }

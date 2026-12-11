@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readPreparation } from "./support/api.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+import { choose } from "./support/select.ts";
 import {
   addStep,
   createNew,
@@ -117,11 +118,11 @@ test("pasted data and preparations detect column types", async ({
   await addStep(page, t, t.detect);
   const detected = (name: string) =>
     page.getByRole("combobox", { name: `${name} · ${t.type}`, ...exact });
-  await expect(detected("Code")).toHaveValue("string");
-  await expect(detected("Betrag")).toHaveValue("decimal");
-  await expect(detected("Tag")).toHaveValue("date");
+  await expect(detected("Code")).toHaveText(t.types.string);
+  await expect(detected("Betrag")).toHaveText(t.types.decimal);
+  await expect(detected("Tag")).toHaveText(t.types.date);
   // A type no value reads as names the row and value.
-  await detected("Code").selectOption("integer");
+  await choose(detected("Code"), t.types.integer);
   await expect(
     page.getByText(
       fill(t.inference.failure, {
@@ -131,7 +132,7 @@ test("pasted data and preparations detect column types", async ({
       }),
     ),
   ).toBeVisible();
-  await detected("Code").selectOption("string");
+  await choose(detected("Code"), t.types.string);
   await page.getByRole("button", { name: t.applyStep }).click();
   await expect(page.getByRole("button", { name: t.applyStep })).toBeHidden();
   await page.getByRole("button", { name: t.save, ...exact }).click();

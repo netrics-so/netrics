@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { StepForm } from "@/components/data/step-form";
+import { StepForm } from "@/components/data/preparation/step-form";
 import { describe, expect, it } from "vitest";
 import {
   DataProcessingError,
@@ -412,7 +412,8 @@ it("renders every existing rename, append input and composite join key for editi
     inputs: ["source", "rename", "filter"],
   });
   expect(append).toContain("Input 3");
-  expect(append).toContain('value="step:filter" selected');
+  // The third input's picker shows the chosen step.
+  expect(append).toContain(">Step 3: Filter rows<");
   expect(append).toContain("Match columns before appending");
   const merge = render({
     id: "merged",
@@ -430,7 +431,7 @@ it("renders every existing rename, append input and composite join key for editi
   });
   expect(merge.match(/Column in this data/g)).toHaveLength(2);
   expect(merge).toContain('value="Account / "');
-  expect(merge).toContain('value="inner" selected');
+  expect(merge).toContain(">Only matching rows<");
 });
 
 it("shows the existing aggregate filter instead of silently removing it", () => {

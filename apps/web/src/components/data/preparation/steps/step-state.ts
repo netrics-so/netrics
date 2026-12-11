@@ -186,6 +186,9 @@ export function useStepFormState({
   );
   const [error, setError] = useState<string | null>(null),
     [loadingOther, setLoadingOther] = useState(false);
+  // What is wrong with a field, by its key ("name", "from", "input:1"…),
+  // shown at the field (Field's error): set on apply, cleared on an edit.
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   return {
     operation,
     setOperation,
@@ -259,6 +262,8 @@ export function useStepFormState({
     setError,
     loadingOther,
     setLoadingOther,
+    fieldErrors,
+    setFieldErrors,
   };
 }
 

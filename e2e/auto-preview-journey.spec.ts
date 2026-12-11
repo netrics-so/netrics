@@ -1,6 +1,6 @@
 import { expect, test, type Request } from "@playwright/test";
 import { salesFields, salesKeyFields } from "./fixtures/journey.ts";
-import { choose } from "./support/select.ts";
+import { choose, pick } from "./support/select.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 import { addStep, prepareTable, stepRows } from "./support/data-page.ts";
@@ -78,12 +78,14 @@ test("the preview follows a step as it is edited, with row count and paging", as
   const condition = page.getByRole("group", {
     name: fill(t.builder.condition, { number: 1 }),
   });
-  await condition
-    .getByRole("combobox", { name: t.builder.column, ...exact })
-    .selectOption({ label: "Revenue" });
-  await condition
-    .getByRole("combobox", { name: t.builder.operator })
-    .selectOption({ label: t.builder.operators.gt });
+  await pick(
+    condition.getByRole("combobox", { name: t.builder.column, ...exact }),
+    "Revenue",
+  );
+  await pick(
+    condition.getByRole("combobox", { name: t.builder.operator }),
+    t.builder.operators.gt,
+  );
   const literal = condition.getByRole("textbox", { name: t.builder.literal });
   await literal.fill("119");
   await expect(pager.getByRole("status")).toHaveText(rowsText(30));
@@ -134,12 +136,14 @@ test("the preview follows a step as it is edited, with row count and paging", as
   await auto.check();
   await addStep(page, t, t.filter);
   // A complete condition switches to the formula, which is then rewritten.
-  await condition
-    .getByRole("combobox", { name: t.builder.column, ...exact })
-    .selectOption({ label: "Revenue" });
-  await condition
-    .getByRole("combobox", { name: t.builder.operator })
-    .selectOption({ label: t.builder.operators.gt });
+  await pick(
+    condition.getByRole("combobox", { name: t.builder.column, ...exact }),
+    "Revenue",
+  );
+  await pick(
+    condition.getByRole("combobox", { name: t.builder.operator }),
+    t.builder.operators.gt,
+  );
   await literal.fill("0");
   await page.getByRole("radio", { name: t.formula }).check();
   await page
@@ -174,14 +178,15 @@ test("the preview follows a step as it is edited, with row count and paging", as
     page.getByRole("combobox", { name: t.field, ...exact }),
     "Country",
   );
-  await page
-    .getByRole("combobox", { name: t.type, ...exact })
-    .selectOption({ label: t.types.decimal });
-  await onError.selectOption({ label: t.reject });
+  await pick(
+    page.getByRole("combobox", { name: t.type, ...exact }),
+    t.types.decimal,
+  );
+  await pick(onError, t.reject);
   await page.getByRole("button", { name: t.applyStep }).click();
   await expect(failed).toHaveCount(1);
   await expect(page.getByText(t.sampleOutdated)).toBeVisible();
-  await onError.selectOption({ label: t.useNull });
+  await pick(onError, t.useNull);
   await expect(failed).toHaveCount(0);
   await expect(page.getByText(t.sampleOutdated)).toBeHidden();
   await expect(pager.getByRole("status")).toHaveText(rowsText(50));
@@ -193,15 +198,12 @@ test("the preview follows a step as it is edited, with row count and paging", as
   const b = t.builder;
   await addStep(page, t, t.calculate);
   await page.getByRole("textbox", { name: t.newName }).fill("Germany");
-  await page
-    .getByRole("combobox", { name: b.kind })
-    .selectOption({ label: b.kinds.boolean });
-  await page
-    .getByRole("combobox", { name: b.column, ...exact })
-    .selectOption({ label: "Country" });
-  await page
-    .getByRole("combobox", { name: b.operator })
-    .selectOption({ label: b.operators.eq });
+  await pick(page.getByRole("combobox", { name: b.kind }), b.kinds.boolean);
+  await pick(
+    page.getByRole("combobox", { name: b.column, ...exact }),
+    "Country",
+  );
+  await pick(page.getByRole("combobox", { name: b.operator }), b.operators.eq);
   await page.getByRole("textbox", { name: b.literal }).fill("DE");
   await page.getByRole("button", { name: t.applyStep }).click();
   await expect(page.getByRole("button", { name: t.applyStep })).toBeHidden();

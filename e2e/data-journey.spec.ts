@@ -10,7 +10,7 @@ import {
   readModel,
   readPreparation,
 } from "./support/api.ts";
-import { choose } from "./support/select.ts";
+import { choose, pick } from "./support/select.ts";
 import { fill, labels, projectLabels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { becomeViewer } from "./support/viewer.ts";
@@ -76,23 +76,22 @@ test("a customer builds and publishes without code", async ({
   const addStep = async (kind: string) => {
     // The kind is chosen from the menu; the form opens on it.
     await addStepOf(page, t, kind);
-    await expect(
-      operation.locator("option:checked", { hasText: kind }),
-    ).toHaveCount(1);
+    await expect(operation).toHaveText(kind);
   };
 
   await addStep(t.append);
-  await page
-    .getByRole("combobox", { name: fill(t.appendInput, { number: 2 }) })
-    .selectOption({ label: fill(t.datasetInput, { name: salesUs.name }) });
+  await pick(
+    page.getByRole("combobox", { name: fill(t.appendInput, { number: 2 }) }),
+    salesUs.name,
+  );
   await page.getByRole("checkbox", { name: t.matchAppendColumns }).check();
   // The suggested matches by name are accepted as they are.
   const secondInput = page.getByRole("group", {
-    name: fill(t.appendInput, { number: 2 }),
+    name: fill(t.stepForm.columnMapping, { number: 2 }),
   });
   await expect(
     secondInput.getByRole("combobox", { name: "Revenue" }),
-  ).toHaveValue("revenue");
+  ).toHaveText("Revenue");
   await applyStep.click();
   await expect(preview.getByRole("row")).toHaveCount(expected.appendedRows + 1);
 
@@ -102,15 +101,12 @@ test("a customer builds and publishes without code", async ({
   await expect(
     page.getByRole("combobox", { name: b.newValue }),
   ).not.toBeVisible();
-  await page
-    .getByRole("combobox", { name: b.kind })
-    .selectOption({ label: b.kinds.boolean });
-  await page
-    .getByRole("combobox", { name: b.column, ...exact })
-    .selectOption({ label: "Country" });
-  await page
-    .getByRole("combobox", { name: b.operator })
-    .selectOption({ label: b.operators.eq });
+  await pick(page.getByRole("combobox", { name: b.kind }), b.kinds.boolean);
+  await pick(
+    page.getByRole("combobox", { name: b.column, ...exact }),
+    "Country",
+  );
+  await pick(page.getByRole("combobox", { name: b.operator }), b.operators.eq);
   await page.getByRole("textbox", { name: b.literal }).fill("DE");
   await applyStep.click();
   await expect(
@@ -138,34 +134,34 @@ test("a customer builds and publishes without code", async ({
   ).not.toBeVisible();
   const condition = (number: number) =>
     page.getByRole("group", { name: fill(b.condition, { number }) });
-  await condition(1)
-    .getByRole("combobox", { name: b.column, ...exact })
-    .selectOption({ label: "Revenue" });
-  await condition(1)
-    .getByRole("combobox", { name: b.operator })
-    .selectOption({ label: b.operators.gt });
+  await pick(
+    condition(1).getByRole("combobox", { name: b.column, ...exact }),
+    "Revenue",
+  );
+  await pick(
+    condition(1).getByRole("combobox", { name: b.operator }),
+    b.operators.gt,
+  );
   await condition(1).getByRole("textbox", { name: b.literal }).fill("0");
   await page.getByRole("button", { name: b.addCondition }).click();
-  await condition(2)
-    .getByRole("combobox", { name: b.column, ...exact })
-    .selectOption({ label: "Day" });
-  await condition(2)
-    .getByRole("combobox", { name: b.operator })
-    .selectOption({ label: b.operators.gte });
+  await pick(
+    condition(2).getByRole("combobox", { name: b.column, ...exact }),
+    "Day",
+  );
+  await pick(
+    condition(2).getByRole("combobox", { name: b.operator }),
+    b.operators.gte,
+  );
   await condition(2).getByLabel(b.literal).fill("2026-01-01");
   await applyStep.click();
   await expect(preview.getByRole("row")).toHaveCount(expected.filteredRows + 1);
 
   // 4. Confirm the entity mapping: merge Apps, one match per source row.
   await addStep(t.join);
-  await page
-    .getByRole("combobox", { name: t.otherDataset })
-    .selectOption({ label: fill(t.datasetInput, { name: apps.name }) });
+  await pick(page.getByRole("combobox", { name: t.otherDataset }), apps.name);
   await choose(page.getByRole("combobox", { name: t.leftKey }), "App");
   await choose(page.getByRole("combobox", { name: t.rightKey }), "id");
-  await page
-    .getByRole("combobox", { name: t.cardinality })
-    .selectOption({ label: t.manyToOne });
+  await pick(page.getByRole("combobox", { name: t.cardinality }), t.manyToOne);
   await applyStep.click();
   await expect(
     page.getByRole("columnheader", { name: /^Product/ }),
@@ -302,38 +298,37 @@ test("a customer builds and publishes without code", async ({
   await expect(
     page.getByRole("combobox", { name: t.measureFilter }),
   ).not.toBeVisible();
-  await page
-    .getByRole("combobox", { name: b.column, ...exact })
-    .last()
-    .selectOption({ label: "Germany" });
-  await page
-    .getByRole("combobox", { name: b.operator })
-    .last()
-    .selectOption({ label: b.operators.eq });
+  await pick(
+    page.getByRole("combobox", { name: b.column, ...exact }).last(),
+    "Germany",
+  );
+  await pick(
+    page.getByRole("combobox", { name: b.operator }).last(),
+    b.operators.eq,
+  );
   const germany = page.getByRole("switch", { name: b.literal }).last();
   await germany.click();
   await expect(germany).toHaveAttribute("aria-checked", "true");
 
   await addMeasure("German share");
-  await page
-    .getByRole("combobox", { name: t.measureKind, ...exact })
-    .last()
-    .selectOption({ label: t.formulaMeasure });
+  await pick(
+    page.getByRole("combobox", { name: t.measureKind, ...exact }).last(),
+    t.formulaMeasure,
+  );
   await expect(page.getByRole("combobox", { name: t.formula })).toHaveCount(0);
   await operand(page.getByRole("group", { name: b.value, ...exact }), b, {
     measure: "German revenue",
     noun: b.measure,
   });
-  await page
-    .getByRole("combobox", { name: b.operation })
-    .selectOption({ label: b.arithmetic.divide });
+  await pick(
+    page.getByRole("combobox", { name: b.operation }),
+    b.arithmetic.divide,
+  );
   await operand(page.getByRole("group", { name: b.secondValue }), b, {
     measure: "Revenue",
     noun: b.measure,
   });
-  await page
-    .getByRole("combobox", { name: b.result })
-    .selectOption({ label: b.wrap.round });
+  await pick(page.getByRole("combobox", { name: b.result }), b.wrap.round);
   await page.getByRole("spinbutton", { name: b.digits, ...exact }).fill("2");
 
   await page.getByRole("button", { name: t.preview, ...exact }).click();
@@ -576,17 +571,18 @@ test("the step form opens in the steps' pane, not below a wide sample", async ({
     adding.getByRole("combobox", { name: t.field, ...exact }),
     "Column 1",
   );
-  await adding
-    .getByRole("combobox", { name: t.type, ...exact })
-    .selectOption({ label: t.types.decimal });
-  await onError.selectOption({ label: t.reject });
+  await pick(
+    adding.getByRole("combobox", { name: t.type, ...exact }),
+    t.types.decimal,
+  );
+  await pick(onError, t.reject);
   await adding.getByRole("button", { name: t.applyStep }).click();
   await expect(failed).toHaveCount(1);
   await staysInView(adding, t.addStep);
 
   // Empty values for what does not convert: it applies, the form closes and
   // focus is back on "Add a step".
-  await onError.selectOption({ label: t.useNull });
+  await pick(onError, t.useNull);
   await adding.getByRole("button", { name: t.applyStep }).click();
   await expect(adding).toHaveCount(0);
   await expect(failed).toHaveCount(0);
@@ -598,7 +594,7 @@ test("the step form opens in the steps' pane, not below a wide sample", async ({
   const editing = page.getByRole("region", { name: t.editStep, ...exact });
   await expect(editing).toBeFocused();
   await staysInView(editing, t.editStep);
-  await onError.selectOption({ label: t.reject });
+  await pick(onError, t.reject);
   await editing.getByRole("button", { name: t.applyStepChanges }).click();
   await expect(failed).toHaveCount(1);
   await staysInView(editing, t.editStep);
@@ -633,12 +629,8 @@ async function operand(
   b: ReturnType<typeof labels>["builder"],
   { measure, noun }: { measure: string; noun: string },
 ) {
-  await group
-    .getByRole("combobox", { name: b.source })
-    .selectOption({ label: noun });
-  await group
-    .getByRole("combobox", { name: noun, exact: true })
-    .selectOption({ label: measure });
+  await pick(group.getByRole("combobox", { name: b.source }), noun);
+  await pick(group.getByRole("combobox", { name: noun, exact: true }), measure);
 }
 
 /** A model counting a table's rows (its own copy of Sales EU), as a draft. */
@@ -988,12 +980,14 @@ test("at 900 px Edit and Preview are tabs and the preview follows an edit", asyn
   const condition = page.getByRole("group", {
     name: fill(b.condition, { number: 1 }),
   });
-  await condition
-    .getByRole("combobox", { name: b.column, ...exact })
-    .selectOption({ label: "Revenue" });
-  await condition
-    .getByRole("combobox", { name: b.operator })
-    .selectOption({ label: b.operators.gt });
+  await pick(
+    condition.getByRole("combobox", { name: b.column, ...exact }),
+    "Revenue",
+  );
+  await pick(
+    condition.getByRole("combobox", { name: b.operator }),
+    b.operators.gt,
+  );
   await condition.getByRole("textbox", { name: b.literal }).fill("0");
   await page.getByRole("button", { name: t.applyStep }).click();
   await expect(stepRows(page, t)).toHaveCount(2);
