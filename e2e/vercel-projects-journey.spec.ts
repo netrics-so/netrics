@@ -320,7 +320,13 @@ test("a refused check still lets the selection be reduced and saved", async ({
 
   // The refusal, and the stored selection to repair below it.
   await expect(panel.getByRole("alert")).toContainText(refusal);
-  await expect(panel.getByRole("alert")).toContainText(t.projects.refusedHelp);
+  // Vercel's own name where the token's access is restored.
+  await expect(panel.getByRole("alert")).toContainText(
+    t.projects.refusedHelp.replace(
+      "{where}",
+      t.projects.providerAt.replace("{name}", "Vercel"),
+    ),
+  );
   const beta = panel.getByRole("checkbox", { name: /prj_beta/ });
   await expect(beta).toBeChecked();
   await expect(
@@ -543,7 +549,10 @@ test("a long selection opens in place, and a viewer sees what is selected", asyn
     panel.getByRole("heading", { name: t.projects.heading }),
   ).toBeVisible();
   await opensAndCloses();
-  await expect(panel.getByText(t.projects.syncedHelpViewer)).toBeVisible();
+  // Vercel's own note (Web Analytics) for Vercel's projects.
+  await expect(
+    panel.getByText(t.projects.syncedHelpViewerVercel),
+  ).toBeVisible();
   await saveSelection(connectionId, long);
   await page.goto(url);
   await stepsThrough();
@@ -567,7 +576,8 @@ test("a long selection opens in place, and a viewer sees what is selected", asyn
   await expect(
     panel.getByRole("button", { name: t.projects.save }),
   ).toHaveCount(0);
-  await expect(page.locator("#edit-connection")).toHaveCount(0);
+  // General shows the facts read-only (plan Task 16): no form.
+  await expect(page.locator("#edit-connection form")).toHaveCount(0);
 
   // A stored empty selection: why nothing syncs, and whom to ask.
   await saveSelection(connectionId, []);

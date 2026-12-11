@@ -187,7 +187,7 @@ describe("ProblemBanner", () => {
     );
     expect(box.textContent).toContain("The provider rejected the token (401).");
     expect(links(box)).toEqual([
-      ["Enter a new token", `${BASE}?tab=settings#edit-connection`],
+      ["Enter a new token", `${BASE}?tab=settings#sign-in`],
     ]);
   });
 

@@ -95,3 +95,19 @@ describe("AppPicker", () => {
     expect(queryByRole("navigation", "Project list pages")).toBeNull();
   });
 });
+
+describe("AppPicker's own unlisted line (re-review N5)", () => {
+  it("never shows a raw placeholder when the caller passes no line", async () => {
+    ({ unmount } = await mountI18n(
+      <AppPicker
+        texts="connections.projects"
+        resources={[]}
+        value={["prj_gone"]}
+        onChange={() => {}}
+      />,
+    ));
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("in the provider’s settings");
+    expect(text).not.toMatch(/\{\w+\}/);
+  });
+});

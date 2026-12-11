@@ -1,6 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { ConnectionDetail } from "@netrics/contracts";
+import type {
+  ConnectionDetail,
+  ConnectorCatalogEntry,
+} from "@netrics/contracts";
 import type { Locale } from "@netrics/domain";
 
 import {
@@ -8,10 +12,20 @@ import {
   customApiConfigFields,
   editConnectionRequest,
 } from "./edit-connection-form";
-import { renderI18n } from "@/lib/i18n/test-render";
+import { ApiError, apiErrorMessage } from "@/lib/api";
+import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
+import { confirmLeave } from "@/lib/leave-check";
+import { NotifyProvider } from "@/lib/notify/notify-provider";
+import { click, settle, typeInto } from "@/test/interact";
+import { accessibleDescription, byLabel, byRole } from "@/test/roles";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
+}));
+const update = vi.fn();
+vi.mock("@/lib/api", async (original) => ({
+  ...(await original<typeof import("@/lib/api")>()),
+  updateConnection: (...args: unknown[]) => update(...args),
 }));
 
 // A custom API connection (#808) is not in the connector catalogue: its
@@ -173,5 +187,131 @@ describe("editConnectionRequest (#830)", () => {
         configValues: {},
       }),
     ).toEqual({ config: {} });
+  });
+});
+
+/** A catalogue connector with one plain setting (its host). */
+const CONNECTOR = {
+  id: "unknown-connector",
+  name: "Shop API",
+  authStrategies: [],
+  configSchema: {
+    type: "object",
+    properties: { host: { type: "string", title: "Host" } },
+  },
+} as unknown as ConnectorCatalogEntry;
+
+describe("EditConnectionForm in Settings (General)", () => {
+  let unmount: (() => Promise<void>) | null = null;
+  afterEach(async () => {
+    await unmount?.();
+    unmount = null;
+    update.mockReset();
+    document.body.innerHTML = "";
+  });
+
+  async function mount() {
+    const settled = { ...connection(false, { host: "a.example" }) };
+    settled.setupPending = false;
+    ({ unmount } = await mountI18n(
+      <NotifyProvider>
+        <EditConnectionForm
+          workspaceId={W}
+          connection={settled}
+          connector={CONNECTOR}
+        />
+      </NotifyProvider>,
+      "en",
+    ));
+  }
+  const save = () => byRole("button", "Save changes");
+  const name = () => byLabel("Name") as HTMLInputElement;
+
+  it("Save is disabled until something changed", async () => {
+    await mount();
+    expect(save().getAttribute("aria-disabled")).toBe("true");
+    await typeInto(name(), "Renamed shop");
+    expect(save().getAttribute("aria-disabled")).not.toBe("true");
+    await typeInto(name(), "OAuth shop");
+    expect(save().getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("a failed save keeps the typed values and shows the error at the field", async () => {
+    await mount();
+    const refusal = new ApiError(400, "invalid_name");
+    update.mockRejectedValue(refusal);
+    await typeInto(name(), "Renamed shop");
+    await click(save());
+    await settle();
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(name().value).toBe("Renamed shop");
+    expect(name().getAttribute("aria-invalid")).toBe("true");
+    expect(accessibleDescription(name())).toContain(
+      apiErrorMessage(refusal, "en"),
+    );
+    // Still unsaved: leaving asks.
+    expect(save().getAttribute("aria-disabled")).not.toBe("true");
+  });
+
+  it("keeps the keyboard's place: a refused save puts the focus on the refused field", async () => {
+    await mount();
+    update.mockRejectedValue(new ApiError(400, "Host is not reachable"));
+    const host = byLabel(/^Host/) as HTMLInputElement;
+    await typeInto(host, "b.example");
+    name().focus();
+    await click(save());
+    await settle();
+    expect(document.activeElement).toBe(host);
+  });
+
+  it("keeps the keyboard's place: after a save the focus is where it was", async () => {
+    await mount();
+    update.mockResolvedValue({ connection: connection(false) });
+    await typeInto(name(), "Renamed shop");
+    name().focus();
+    // Enter in the field submits the form.
+    name().form!.requestSubmit();
+    await settle();
+    expect(document.activeElement).toBe(name());
+  });
+
+  it("a provider message naming a setting shows at that setting", async () => {
+    await mount();
+    update.mockRejectedValue(new ApiError(400, "Host is not reachable"));
+    const host = byLabel(/^Host/) as HTMLInputElement;
+    await typeInto(host, "b.example");
+    await click(save());
+    await settle();
+    expect(host.value).toBe("b.example");
+    expect(host.getAttribute("aria-invalid")).toBe("true");
+    expect(accessibleDescription(host)).toContain("Host is not reachable");
+    expect(name().getAttribute("aria-invalid")).not.toBe("true");
+  });
+
+  it("a saved form is clean again: leaving asks nothing", async () => {
+    await mount();
+    update.mockResolvedValue({
+      connection: { ...connection(false), name: "Renamed shop" },
+    });
+    await typeInto(name(), "Renamed shop");
+    await click(save());
+    await settle();
+    expect(update).toHaveBeenCalledWith(W, expect.any(String), {
+      name: "Renamed shop",
+    });
+    expect(await confirmLeave()).toBe(true);
+    expect(save().getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("a double click saves once", async () => {
+    await mount();
+    let resolve!: (value: unknown) => void;
+    update.mockReturnValue(new Promise((done) => (resolve = done)));
+    await typeInto(name(), "Renamed shop");
+    await click(save());
+    await click(save());
+    resolve({ connection: connection(false) });
+    await settle();
+    expect(update).toHaveBeenCalledTimes(1);
   });
 });

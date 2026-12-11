@@ -66,7 +66,7 @@ describe("useSignOut", () => {
     signOut.mockResolvedValue({ data: { success: true }, error: null });
     let answer = false;
     const asked = vi.fn(async () => answer);
-    const unregister = registerLeaveCheck(asked);
+    const unregister = registerLeaveCheck({ dirty: () => true, ask: asked });
     try {
       let outcome: string | undefined;
       await act(async () => {

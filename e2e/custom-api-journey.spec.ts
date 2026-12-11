@@ -489,7 +489,9 @@ test("a member changes a custom API connection's values on its page", async ({
   await page
     .getByRole("button", { name: w.connections.edit.saveChanges })
     .click();
-  await expect(page.getByText(w.connections.edit.updated)).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: w.connections.edit.updated }),
+  ).toHaveCount(1);
   await page.reload();
   await expect(page.locator("#config-shop")).toHaveValue("south");
   const stored = await page.request.get(

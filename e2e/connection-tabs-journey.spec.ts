@@ -1,6 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import postgres from "postgres";
 
+import { commonDe } from "../apps/web/src/messages/common/de.ts";
+import { commonEn } from "../apps/web/src/messages/common/en.ts";
+import { shellDe } from "../apps/web/src/messages/shell/de.ts";
+import { shellEn } from "../apps/web/src/messages/shell/en.ts";
 import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
 import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
@@ -9,6 +13,8 @@ import { fill, type Locale } from "./support/labels.ts";
 import { gotoReady } from "./support/ready.ts";
 import { ownerUrl } from "./support/owner-db.ts";
 import { becomeViewer } from "./support/viewer.ts";
+import { createModel } from "./support/api.ts";
+import { shortcutReady } from "./support/shortcuts.ts";
 import { seedDataWorkspace } from "./visual/data-seed.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 
@@ -246,14 +252,19 @@ test("a failing source shows one banner with its fix button and no second alert"
   await expect(f.banners).toContainText(c.detail.pausedCredentials);
   await expect(page.getByTestId("content").getByRole("alert")).toHaveCount(0);
   const fix = f.banners.getByRole("link", { name: t.problems.fixToken });
-  await expect(fix).toHaveAttribute(
-    "href",
-    `${base}?tab=settings#edit-connection`,
-  );
+  await expect(fix).toHaveAttribute("href", `${base}?tab=settings#sign-in`);
   await fix.click();
-  await expect(page).toHaveURL(`${base}?tab=settings#edit-connection`);
+  await expect(page).toHaveURL(`${base}?tab=settings#sign-in`);
   await expect(f.current).toHaveText(t.tabs.settings);
-  await expect(page.locator("#edit-connection")).toBeInViewport();
+  await expect(page.locator("#sign-in")).toBeInViewport();
+  // The refused token's field is open there; the card holds no alert of
+  // its own (the banner says it).
+  await expect(
+    page
+      .getByRole("region", { name: t.settings.signInTitle })
+      .getByRole("textbox"),
+  ).toBeVisible();
+  await expect(page.getByTestId("content").getByRole("alert")).toHaveCount(0);
   // The same banner on every tab, still only one.
   await expect(f.banners).toHaveCount(1);
 
@@ -267,6 +278,9 @@ test("a failing source shows one banner with its fix button and no second alert"
   await f.banners.getByRole("link", { name: t.problems.setupAction }).click();
   await expect(page).toHaveURL(/\?tab=settings#finish-setup$/);
   await expect(page.locator("#finish-setup")).toBeInViewport();
+  // One message for the problem: the card holds the form, no alert.
+  await expect(page.getByTestId("content").getByRole("alert")).toHaveCount(0);
+  await expect(f.banners).toHaveCount(1);
 });
 
 test("a failed reconnect attempt shows its reason inside the one reconnect banner, until dismissed", async ({
@@ -346,7 +360,11 @@ test("a viewer sees Overview without latest values and no forms in Settings", as
   const content = page.getByTestId("content");
   await expect(content.getByRole("textbox")).toHaveCount(0);
   await expect(content.locator("form")).toHaveCount(0);
-  await expect(page.locator("#edit-connection")).toHaveCount(0);
+  // General shows the facts read-only (plan Task 16), no form.
+  await expect(page.locator("#edit-connection")).toContainText(
+    seed.names.healthy,
+  );
+  await expect(page.locator("#edit-connection form")).toHaveCount(0);
 
   // The menu's Disconnect stays, disabled with the reason.
   await f.more.click();
@@ -482,4 +500,384 @@ test("another workspace's connection, or an id that is none, is not found", asyn
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(notFound);
     await expect(page.getByText(other.names.healthy)).toHaveCount(0);
   }
+});
+
+// ── Settings (plan Task 16) ──────────────────────────────────────────
+
+const common = (locale: Locale) =>
+  (locale === "de" ? commonDe : commonEn).common as typeof commonEn.common;
+const shell = (locale: Locale) =>
+  (locale === "de" ? shellDe : shellEn).shell as typeof shellEn.shell;
+
+/** The Settings tab of `connectionId`, loaded and ready. */
+async function openSettings(
+  page: Page,
+  workspaceId: string,
+  connectionId: string,
+  anchor = "",
+) {
+  const base = `/workspaces/${workspaceId}/connections/${connectionId}`;
+  await gotoReady(
+    page,
+    `${base}?tab=settings${anchor}`,
+    page.locator("#danger-zone, #edit-connection").first(),
+  );
+  return base;
+}
+
+const leaveQuestion = (page: Page, locale: Locale) =>
+  page.getByRole("alertdialog", { name: common(locale).leaveUnsaved });
+
+test("Settings: a dirty name then the Sync tab link asks; Stay keeps the text and the tab; Leave switches", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const c = common(locale);
+  const seed = await seedDataWorkspace(page, { locale });
+  const base = await openSettings(
+    page,
+    seed.workspaceId,
+    seed.connectionIds!.healthy,
+  );
+  const f = frame(page, locale);
+  const name = page.getByRole("textbox", {
+    name: t.settings.name,
+    exact: true,
+  });
+  await name.fill("Website analytics EU");
+  await f.tab("sync").click();
+  const question = leaveQuestion(page, locale);
+  await expect(question).toBeVisible();
+  await question.getByRole("button", { name: c.stay, exact: true }).click();
+  await expect(question).toHaveCount(0);
+  await expect(page).toHaveURL(`${base}?tab=settings`);
+  await expect(f.current).toHaveText(t.tabs.settings);
+  await expect(name).toHaveValue("Website analytics EU");
+
+  await f.tab("sync").click();
+  await question.getByRole("button", { name: c.leave, exact: true }).click();
+  await expect(page).toHaveURL(`${base}?tab=sync`);
+  await expect(f.current).toHaveText(t.tabs.sync);
+  await expect(leaveQuestion(page, locale)).toHaveCount(0);
+});
+
+test("Settings: two dirty forms then the palette ask once, and Stay returns focus to the palette's trigger", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const c = common(locale);
+  const seed = await seedDataWorkspace(page, { locale });
+  // Railway apps: its token was refused, so Sign-in's field is open.
+  const base = await openSettings(
+    page,
+    seed.workspaceId,
+    seed.connectionIds!.failing,
+  );
+  const name = page.getByRole("textbox", {
+    name: t.settings.name,
+    exact: true,
+  });
+  await name.fill("Railway apps EU");
+  const token = page
+    .getByRole("region", { name: t.settings.signInTitle })
+    .getByRole("textbox");
+  await token.fill("not-a-real-token");
+
+  // Count every leave question that ever opens from now on.
+  await page.evaluate(() => {
+    const w = window as unknown as { questions: Set<Element> };
+    w.questions = new Set();
+    new MutationObserver(() => {
+      for (const dialog of document.querySelectorAll('[role="alertdialog"]'))
+        w.questions.add(dialog);
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  const trigger = page.getByTestId("search-open");
+  await trigger.focus();
+  await shortcutReady(page, "palette");
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByTestId("command-palette");
+  await expect(palette.getByRole("combobox")).toBeFocused();
+  await palette.getByRole("combobox").fill(shell(locale).items.goals);
+  await page.keyboard.press("Enter");
+  const question = leaveQuestion(page, locale);
+  await expect(question).toBeVisible();
+  await question.getByRole("button", { name: c.stay, exact: true }).click();
+  await expect(question).toHaveCount(0);
+  // No second question after Stay.
+  await page.waitForTimeout(600);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { questions: Set<Element> }).questions.size,
+    ),
+  ).toBe(1);
+  await expect(trigger).toBeFocused();
+  await expect(page).toHaveURL(`${base}?tab=settings`);
+  await expect(name).toHaveValue("Railway apps EU");
+  await expect(token).toHaveValue("not-a-real-token");
+  // Masked, but no password field: no password manager fills, generates
+  // or saves an API token as this site's password (SecretInput).
+  await expect(token).toHaveAttribute("type", "text");
+  await expect(token).toHaveAttribute("autocomplete", "off");
+  await expect(token).toHaveCSS("-webkit-text-security", "disc");
+});
+
+test("Settings: Delete asks in a modal that names the source; the typed name enables the button; the Connected list tells the result", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const c = common(locale);
+  const list = (locale === "de" ? sourcesDe : sourcesEn).sources
+    .connectedList as typeof sourcesEn.sources.connectedList;
+  // A workspace of this test's own: the source really goes.
+  const seed = await seedDataWorkspace(page, { locale });
+  await openSettings(page, seed.workspaceId, seed.connectionIds!.healthy);
+  const zone = page.getByRole("region", { name: t.settings.dangerTitle });
+  await expect(zone).toBeVisible();
+  await zone.getByRole("button", { name: t.settings.delete }).click();
+  const name = seed.names.healthy;
+  const dialog = page.getByRole("alertdialog", {
+    name: connections(locale).actions.confirmDelete.replace("{name}", name),
+  });
+  await expect(dialog).toBeVisible();
+  const confirm = dialog.getByRole("button", { name: c.delete, exact: true });
+  // Nothing destructive has the focus, and it cannot run yet.
+  await expect(confirm).toBeDisabled();
+  await expect(confirm).not.toBeFocused();
+  await expect(
+    dialog.getByRole("button", { name: c.cancel, exact: true }),
+  ).toBeVisible();
+  const typed = dialog.getByRole("textbox");
+  await expect(typed).toBeFocused();
+  await typed.fill(name.slice(0, 5));
+  await expect(confirm).toBeDisabled();
+  await typed.fill(name);
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+  await expect(page).toHaveURL(`/workspaces/${seed.workspaceId}/sources`);
+  await expect(
+    page.getByRole("status").filter({ hasText: list.notices.deleted }),
+  ).toHaveCount(1);
+  await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
+});
+
+test("Settings: a viewer sees stored-credential facts and no form, no danger zone", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const d = connections(locale).detail;
+  const seed = await seedDataWorkspace(page, { locale });
+  await becomeViewer(seed.workspaceId);
+  await gotoReady(
+    page,
+    `/workspaces/${seed.workspaceId}/connections/${seed.connectionIds!.failing}?tab=settings`,
+    page.locator("#sign-in"),
+  );
+  const content = page.getByTestId("content");
+  const signIn = page.getByRole("region", { name: t.settings.signInTitle });
+  await expect(signIn).toContainText(d.credentialsStored);
+  await expect(signIn).toContainText(d.signInStates.auth_failed);
+  const general = page.getByRole("region", { name: t.settings.generalTitle });
+  await expect(general).toContainText(seed.names.failing);
+  await expect(content.locator("form")).toHaveCount(0);
+  await expect(content.getByRole("textbox")).toHaveCount(0);
+  await expect(content.locator('input[type="password"]')).toHaveCount(0);
+  await expect(page.locator("#danger-zone")).toHaveCount(0);
+  const replace = signIn.getByRole("button", { name: t.settings.replaceToken });
+  await expect(replace).toHaveAttribute("aria-disabled", "true");
+  await expect(replace).toHaveAccessibleDescription(t.reasons.cannotUpdate);
+  await expectNoHorizontalOverflow(page);
+});
+
+test("Settings: the menu's Delete connection… lands on the danger zone with the focus on it", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const seed = await seedDataWorkspace(page, { locale });
+  const base = `/workspaces/${seed.workspaceId}/connections/${seed.connectionIds!.healthy}`;
+  await gotoReady(page, base);
+  const f = frame(page, locale);
+  await f.more.click();
+  await page.getByRole("menuitem", { name: t.menu.delete }).click();
+  await expect(page).toHaveURL(`${base}?tab=settings#danger-zone`);
+  const heading = page.getByRole("heading", { name: t.settings.dangerTitle });
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
+  // An old link to the anchor does the same.
+  await page.goto(`${base}#danger-zone`);
+  await expect(page).toHaveURL(`${base}?tab=settings#danger-zone`);
+  await expect(heading).toBeFocused();
+});
+
+test("Settings by the keyboard alone: save the name, then the danger zone up to the last question", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const c = common(locale);
+  const seed = await seedDataWorkspace(page, { locale });
+  const base = await openSettings(
+    page,
+    seed.workspaceId,
+    seed.connectionIds!.long,
+  );
+  const f = frame(page, locale);
+  await f.tab("settings").focus();
+  const name = page.getByRole("textbox", {
+    name: t.settings.name,
+    exact: true,
+  });
+  // Tab into the General form: the name is its first field.
+  for (
+    let i = 0;
+    i < 10 && !(await name.evaluate((el) => el === document.activeElement));
+    i++
+  )
+    await page.keyboard.press("Tab");
+  await expect(name).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Keyboard source");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("status").filter({
+      hasText: connections(locale).edit.updated,
+    }),
+  ).toHaveCount(1);
+  await expect(f.title).toHaveText("Keyboard source");
+  await expect(name).toHaveValue("Keyboard source");
+
+  // On to the danger zone's button by Tab.
+  const remove = page
+    .getByRole("region", { name: t.settings.dangerTitle })
+    .getByRole("button", { name: t.settings.delete });
+  for (
+    let i = 0;
+    i < 30 && !(await remove.evaluate((el) => el === document.activeElement));
+    i++
+  )
+    await page.keyboard.press("Tab");
+  await expect(remove).toBeFocused();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toBeVisible();
+  // The focus starts in the name field (nothing destructive has it).
+  await expect(dialog.getByRole("textbox")).toBeFocused();
+  await page.keyboard.type("Keyboard source");
+  await expect(dialog.getByRole("textbox")).toHaveValue("Keyboard source");
+  await expect(
+    dialog.getByRole("button", { name: c.delete, exact: true }),
+  ).toBeEnabled();
+  // Not through: Escape closes it, and the source stays.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(remove).toBeFocused();
+  await expect(page).toHaveURL(`${base}?tab=settings`);
+});
+
+test("Settings at 320 px: no sideways scroll", async ({ page }, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  await page.setViewportSize({ width: 320, height: 700 });
+  const seed = await seedDataWorkspace(page, { locale });
+  await openSettings(page, seed.workspaceId, seed.connectionIds!.failing);
+  await expectNoHorizontalOverflow(page);
+});
+
+test("Settings: the delete question names the model that reads the source's data", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  // A workspace of this test's own: Railway apps' deployments table, and a
+  // model that reads it.
+  const seed = await seedDataWorkspace(page, { locale });
+  const connectionId = seed.connectionIds!.failing;
+  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+  let datasetId: string;
+  try {
+    const [row] = await sql<{ id: string }[]>`
+      insert into data_datasets (workspace_id, connection_id, kind, key, name)
+      values (${seed.workspaceId}, ${connectionId}, 'source', 'deployments',
+        'Deployments')
+      returning id`;
+    datasetId = row!.id;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  await createModel(page, seed.workspaceId, {
+    name: "Deploy model",
+    definition: {
+      version: 1,
+      datasets: [datasetId],
+      relationships: [],
+      dimensions: [],
+      // A row count needs no field of the table.
+      measures: [
+        {
+          id: "deploys",
+          name: "Deploys",
+          kind: "aggregate",
+          datasetId,
+          aggregate: { id: "deploys", name: "Deploys", op: "count" },
+        },
+      ],
+    },
+  });
+  await openSettings(page, seed.workspaceId, connectionId);
+  await page
+    .getByRole("region", { name: t.settings.dangerTitle })
+    .getByRole("button", { name: t.settings.delete })
+    .click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(
+    locale === "de"
+      ? "Das Modell „Deploy model“ liest ihre Daten."
+      : "The model “Deploy model” reads its data.",
+  );
+});
+
+test("Settings: a 120-character unbroken name wraps in the delete question at 320 px", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  await page.setViewportSize({ width: 320, height: 700 });
+  const seed = await seedDataWorkspace(page, { locale });
+  // No space, no hyphen: no break opportunity of its own.
+  const long = "Railway".repeat(18).slice(0, 120);
+  expect(long).toHaveLength(120);
+  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+  try {
+    await sql`update connections set name = ${long}
+      where id = ${seed.connectionIds!.healthy}`;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  await openSettings(page, seed.workspaceId, seed.connectionIds!.healthy);
+  const remove = page
+    .getByRole("region", { name: t.settings.dangerTitle })
+    .getByRole("button", { name: t.settings.delete });
+  await remove.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("heading")).toContainText(long);
+  // The title wraps inside the dialog; nothing scrolls sideways.
+  const fits = await dialog.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const heading = element.querySelector("h2, h3, [id]") as HTMLElement;
+    return (
+      box.right <= document.documentElement.clientWidth + 1 &&
+      element.scrollWidth <= element.clientWidth + 1 &&
+      (heading?.scrollWidth ?? 0) <= (heading?.clientWidth ?? 0) + 1
+    );
+  });
+  expect(fits).toBe(true);
+  await expectNoHorizontalOverflow(page);
 });

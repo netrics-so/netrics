@@ -265,12 +265,12 @@ test("a custom OAuth connection waiting for its sign-in offers only the sign-in"
   await page.goto(
     `/workspaces/${workspaceId}/connections/${connectionId}?tab=settings`,
   );
-  const panel = page.locator(".custom-api-connection-login");
+  const panel = page.getByRole("region", { name: c.connectionLogin.client });
   await expect(
     panel.getByRole("button", { name: c.connectionLogin.signIn }),
   ).toBeVisible();
   await expect(page.locator("#finish-setup")).toHaveCount(0);
-  await expect(page.locator("#edit-token")).toHaveCount(0);
+  await expect(page.locator("#edit-token, #replace-token")).toHaveCount(0);
   // Visible text only (the page's scripts carry every message).
   const text = await page.locator("main, body").first().innerText();
   expect(text).not.toContain(

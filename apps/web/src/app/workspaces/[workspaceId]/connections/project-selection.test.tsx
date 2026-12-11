@@ -390,7 +390,11 @@ describe("the synced projects up front, and at least one required (#854)", () =>
     const viewer = (
       locale: Locale,
       selection: SelectedResource[] | null | undefined,
-    ) => renderI18n(<SyncedProjectsReadOnly selection={selection} />, locale);
+    ) =>
+      renderI18n(
+        <SyncedProjectsReadOnly connectorId="vercel" selection={selection} />,
+        locale,
+      );
     const en = viewer("en", [
       { id: "prj_a", name: "alpha-site" },
       { id: "prj_b", name: null },
@@ -399,6 +403,7 @@ describe("the synced projects up front, and at least one required (#854)", () =>
     expect(en).toContain("Selected projects (2):");
     const card = await view(
       <SyncedProjectsReadOnly
+        connectorId="vercel"
         selection={[
           { id: "prj_a", name: "alpha-site" },
           { id: "prj_b", name: null },
@@ -447,6 +452,8 @@ describe("the synced projects up front, and at least one required (#854)", () =>
   ) =>
     view(
       <ProjectSelectionEditor
+        connectorId="vercel"
+        providerName="Vercel"
         resources={[{ id: "prj_a", name: "alpha-site", kind: "project" }]}
         refusal={options.refusal ?? null}
         selection={selection}
@@ -518,7 +525,7 @@ describe("the synced projects up front, and at least one required (#854)", () =>
     ).toBe(true);
     const de = (await editor("de", ["prj_a"], { refusal })).textContent;
     expect(de).toContain(
-      "Stelle den Zugriff des Tokens darauf in Vercel wieder her und lade die Liste neu, oder wähle ein anderes Projekt",
+      "Stelle den Zugriff des Tokens darauf bei Vercel wieder her und lade die Liste neu, oder wähle ein anderes Projekt",
     );
     expect(de).toContain(
       "Wenn du stattdessen diese Verbindung löschst, werden auch ihre importierten Daten gelöscht.",
@@ -564,6 +571,8 @@ describe("the synced projects up front, and at least one required (#854)", () =>
     const refused = (role: (typeof WORKSPACE_ROLES)[number], locale: Locale) =>
       renderI18n(
         <ProjectSelectionEditor
+          connectorId="vercel"
+          providerName="Vercel"
           resources={[]}
           refusal="The token no longer has access to a selected project."
           selection={["prj_a"]}
@@ -641,5 +650,59 @@ describe("the synced projects up front, and at least one required (#854)", () =>
             expect(none).not.toContain(OWN[locale]);
           }
         });
+  });
+});
+
+// Each connector with project selection speaks of itself (fix round 1 of
+// plan Task 16): Vercel's Team ID and Web Analytics only for Vercel.
+describe.each(["en", "de"] as const)("wording per connector (%s)", (locale) => {
+  const vercelOnly = /Team|Web Analytics/;
+  const editor = (connectorId: string, providerName: string) =>
+    renderI18n(
+      <ProjectSelectionEditor
+        connectorId={connectorId}
+        providerName={providerName}
+        resources={[{ id: "1000", name: "Default project", kind: "project" }]}
+        refusal="Refused"
+        selection={null}
+        dirty={false}
+        pending={null}
+        onChange={() => {}}
+        onCancel={() => {}}
+      />,
+      locale,
+    );
+
+  it("PostHog: no Vercel words; the provider by name where access is restored", () => {
+    const html = editor("posthog", "PostHog");
+    expect(html).not.toMatch(vercelOnly);
+    expect(html).not.toContain("Vercel");
+    expect(html).toContain("PostHog");
+    const synced = renderI18n(
+      <SyncedProjects selection={null} connectorId="posthog" />,
+      locale,
+    );
+    expect(synced).not.toMatch(vercelOnly);
+    const listed = renderI18n(
+      <SyncedProjects
+        selection={[{ id: "1000", name: "Default project" }]}
+        connectorId="posthog"
+        canChange={false}
+      />,
+      locale,
+    );
+    expect(listed).not.toMatch(vercelOnly);
+  });
+
+  it("Vercel: the Team ID and Web Analytics notes stay", () => {
+    const html = editor("vercel", "Vercel");
+    expect(html).toMatch(/Team/);
+    expect(html).toContain("Vercel");
+    expect(
+      renderI18n(
+        <SyncedProjects selection={null} connectorId="vercel" />,
+        locale,
+      ),
+    ).toMatch(/Web Analytics/);
   });
 });

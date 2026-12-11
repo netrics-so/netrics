@@ -245,13 +245,17 @@ export const workspaceEn = {
         "Saved. The selected data is queued for import; existing history is kept.",
     },
     projects: {
+      /** Where the token's access is restored: at a named provider, or not named. */
+      providerAt: "in {name}",
+      theProvider: "in the provider’s settings",
       heading: "Synced projects",
       intro:
         "Choose which projects this connection syncs. A project you remove is no longer synced and no longer offered in pickers; the data already collected is kept. A project you add gets its history with the next import.",
       unsaved: "Your project selection has not been saved. Leave this page?",
       title: "Projects to sync",
       all: "All current and future projects",
-      allHelp:
+      allHelp: "New projects the token lists are included automatically.",
+      allHelpVercel:
         "New projects the token lists (for the Team ID in the settings, if one is set) are included automatically. Projects without Web Analytics are synced for their deployments only.",
       choose: "Choose projects",
       search: "Search projects by name or ID",
@@ -263,18 +267,24 @@ export const workspaceEn = {
         "{count, plural, one {# project selected} other {# projects selected}}",
       unlisted: "Not currently listed",
       unlistedHelp:
-        "The token does not list these selected projects. Remove them from the selection, or restore access in Vercel. Their collected data is kept.",
+        "The token does not list these selected projects. Remove them from the selection, or restore the token’s access to them {where}. Their collected data is kept.",
       empty: "No projects found. Check the token’s scope.",
       noResults: "No matching projects.",
       noneHelp:
         "Select at least one project, or choose all projects: an empty selection cannot be saved.",
       syncedAll:
+        "Selection: all current and future projects. Synced are the projects the token lists.",
+      syncedAllVercel:
         "Selection: all current and future projects. Synced are the projects the token lists (for the Team ID in the settings, if one is set); projects without Web Analytics are synced for their deployments only.",
       syncedList:
         "{count, plural, one {Selected project (#):} other {Selected projects (#):}}",
       syncedHelp:
+        "A selected project is only synced while the token can see it. “{action}” loads the current list and marks selected projects that are not listed.",
+      syncedHelpVercel:
         "A selected project is only synced while the token can see it; its Web Analytics only while they are enabled. “{action}” loads the current list and marks selected projects that are not listed.",
       syncedHelpViewer:
+        "A selected project is only synced while the token can see it.",
+      syncedHelpViewerVercel:
         "A selected project is only synced while the token can see it; its Web Analytics only while they are enabled.",
       syncedMore: "and {count} more",
       syncedShowAll: "Show all {count}",
@@ -295,9 +305,9 @@ export const workspaceEn = {
       checking: "Loading projects…",
       accessFailed: "The project list could not be loaded.",
       refusedHelp:
-        "If a selected project can no longer be synced: restore the token’s access to it in Vercel and load the list again, or choose another project; the data already collected is kept either way. Deleting this connection instead also deletes the data it collected. You can still remove projects from the selection below; at least one has to stay selected.",
+        "If a selected project can no longer be synced: restore the token’s access to it {where} and load the list again, or choose another project; the data already collected is kept either way. Deleting this connection instead also deletes the data it collected. You can still remove projects from the selection below; at least one has to stay selected.",
       refusedHelpNoDelete:
-        "If a selected project can no longer be synced: restore the token’s access to it in Vercel and load the list again, or choose another project; the data already collected is kept either way. If the connection should be deleted instead, ask an owner or admin: deleting it also deletes the data it collected. You can still remove projects from the selection below; at least one has to stay selected.",
+        "If a selected project can no longer be synced: restore the token’s access to it {where} and load the list again, or choose another project; the data already collected is kept either way. If the connection should be deleted instead, ask an owner or admin: deleting it also deletes the data it collected. You can still remove projects from the selection below; at least one has to stay selected.",
       save: "Save project selection",
       cancel: "Cancel",
       saved:
@@ -361,7 +371,6 @@ export const workspaceEn = {
         "Search Console data appears with a 2–3 day delay; the newest days are filled in once Google finalises them, so today and yesterday are usually empty. Click-through rate and average position are daily values: over several days they are not added up.",
       searchConsolePrivacy:
         "Search Console leaves out rare queries to protect searchers’ privacy (anonymized queries), and a breakdown keeps only its top rows per day, so breakdowns add up to less than the totals.",
-      editConnection: "Edit connection",
       nothingSyncs: "Nothing syncs until the setup is finished.",
       noRuns: "No sync runs yet — the initial backfill is queued.",
       /** A failed run's error class (#781), ahead of the provider's text. */
@@ -420,15 +429,7 @@ export const workspaceEn = {
         detail:
           "Access was removed in the {name} account, its password changed, or the authorization expired (while an instance’s {name} app is in testing, {name} ends authorizations after 7 days). Reconnect {name} to continue; the data collected so far is kept.",
       },
-      openPermissions: "Open your {name} account permissions",
       askToReconnect: "Ask a workspace owner, admin or editor to reconnect it.",
-      revocation: {
-        revoked:
-          "Disconnected. netrics no longer has access to your {name} account.",
-        kept: "Disconnected. {name} access stays listed in your {name} account while other netrics connections use it; removing it there would stop those connections too.",
-        failed:
-          "Disconnected, but {name} did not confirm that access was removed. To be sure, remove netrics from the apps with access to your {name} account.",
-      },
     },
     searchConsole: {
       chooseProperty: "Choose a Search Console property.",
@@ -685,18 +686,18 @@ export const workspaceEn = {
       /** The same in the command palette, while the connection's page is open. */
       paletteSyncNow: "Sync {name} now",
       disconnect: "Disconnect",
-      deleteConnection: "Delete connection",
       confirmDisconnect: "Disconnect “{name}”?",
       confirmDelete: "Delete “{name}”?",
       removesData:
-        "Its state, observations and sync history are removed. Dashboard tiles that use it show that the connection is gone.",
+        "Deleting this connection removes its state, observations and sync history. Dashboard tiles that use it then show that the connection is gone.",
+      removesDataDisconnect:
+        "Disconnecting this connection removes its state, observations and sync history. Dashboard tiles that use it then show that the connection is gone.",
       removesAccess:
         "netrics also removes its access to your {name} account, unless other netrics connections still use that account; then the access stays until the last one is disconnected.",
       deletesKeyCopy:
         "netrics deletes its copy of the {name} key. The key itself stays valid at {name} until you revoke it there.",
       deletesKeyCopyId:
         "netrics deletes its copy of the {name} key {keyId}. The key itself stays valid at {name} until you revoke it there.",
-      apiKeys: "API keys",
     },
     history: {
       reload: "Reload history",
@@ -807,6 +808,10 @@ export const workspaceEn = {
       saveChanges: "Save changes",
       /** Listing what a picked setting can choose in failed its check (#891). */
       checkFailed: "The connection check failed.",
+      /** The General form of a connection's Settings (plan Task 16). */
+      formLabel: "General settings",
+      saveFailed: "Not saved",
+      nothingChanged: "Change something first: there is nothing to save yet.",
     },
     appleAds: {
       title: "2. Connect Apple Ads",

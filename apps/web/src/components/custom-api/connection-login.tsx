@@ -1,19 +1,41 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 
 import type {
   ConnectionDetail,
   CustomApiAuth,
   CustomApiVariable,
 } from "@netrics/contracts";
+import { Actions } from "@netrics/ui/components/actions";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { Card } from "@netrics/ui/components/card";
+import { Field } from "@netrics/ui/components/field";
+import { Input } from "@netrics/ui/components/input";
+import { KeyValueList } from "@netrics/ui/components/key-value-list";
 
 import { apiErrorMessage, updateConnection } from "@/lib/api";
 import { startCustomOAuth } from "@/lib/custom-api";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { fieldOfMessage } from "@/lib/signed-key";
+import { useKeepFocus } from "@/lib/keep-focus";
+import { useLeaveGuard } from "@/lib/leave-guard";
+import { useNotify } from "@/lib/notify/notify-provider";
 
-import { SecretInputs, type SecretEntry } from "./step-login";
+import { SecretInput } from "@/components/secret-input";
+
+import type { SecretEntry } from "./step-login";
+
+/** Credentials that are names, not secrets: shown as typed. */
+const PLAIN = new Set(["username", "clientId"]);
 
 /** The credential names of a login method (secret variables aside). */
 export function credentialNames(method: CustomApiAuth["type"]): string[] {
@@ -101,9 +123,17 @@ export async function saveConnectionLogin(
 }
 
 /**
- * The login of a custom API connection on its page (#808): entered again
- * after an update dropped it, replaced at any time, and for custom OAuth
- * the client (ID and secret) with the sign-in it then needs.
+ * The login of a custom API connection in the Sign-in part of its
+ * Settings (#808, plan Task 16): a Card (`#custom-api-login`) with the
+ * method and whether a login is stored, "Replace the login" (an update
+ * that dropped it opens the form at once), and for custom OAuth the
+ * client (ID and secret) with the sign-in it then needs. Secrets are
+ * write-only: never shown, never filled in; the form starts empty, and a
+ * browser's saved password is never put in (`autocomplete`). The form
+ * saves on its own, keeps what was typed when refused, says why under
+ * it, and asks before the page is left while something is typed. With
+ * `disabledReason` (a role that may not change sources) it shows the
+ * facts and the actions disabled with the reason.
  */
 export function CustomApiConnectionLogin({
   workspaceId,
@@ -111,17 +141,25 @@ export function CustomApiConnectionLogin({
   method,
   variables,
   client = { updateConnection, startCustomOAuth },
+  disabledReason = null,
+  headingLevel = 2,
 }: {
   workspaceId: string;
   connection: ConnectionDetail;
   method: CustomApiAuth["type"];
   variables: readonly CustomApiVariable[];
   client?: ConnectionLoginClient;
+  disabledReason?: string | null;
+  headingLevel?: 2 | 3;
 }) {
   const t = useT("customApi.connectionLogin");
   const login = useT("customApi.login");
+  const d = useT("connections.detail");
+  const common = useT("common");
   const locale = useLocale();
   const router = useRouter();
+  const notify = useNotify();
+  const blocked = disabledReason !== null;
   const missing = connection.customApi?.loginMissing === true;
   const oauth = isOAuthMethod(method);
   const [signInShown, setSignInShown] = useState(false);
@@ -131,34 +169,71 @@ export function CustomApiConnectionLogin({
       (connection.state.authState === "needs_reauthorization" ||
         connection.setupPending) &&
       !missing);
-  const [open, setOpen] = useState(missing);
+  const [open, setOpen] = useState(missing && !blocked);
   const [values, setValues] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  if (method === "none" && !variables.some((v) => v.secret)) return null;
+  const busy = useRef(false);
+  /** A refused save (at the field the server names) or a sign-in that did not start. */
+  const [error, setError] = useState<{
+    kind: "save" | "signIn";
+    message: string;
+    field: string | null;
+  } | null>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const [moveFocus, setMoveFocus] = useState<
+    "form" | "opener" | `field:${string}` | null
+  >(null);
+  const typed = Object.values(values).some((value) => value !== "");
+  const leaveDialog = useLeaveGuard(typed, common("leaveUnsaved"));
+  const focus = useKeepFocus();
   const entries = loginEntries(method, variables, (name) =>
     login(name as "apiKey"),
   );
+  const change = (name: string) => (event: ChangeEvent<HTMLInputElement>) => {
+    setError(null);
+    setValues((current) => ({ ...current, [name]: event.target.value }));
+  };
+  useEffect(() => {
+    if (moveFocus === "form" && entries[0])
+      document
+        .getElementById(`custom-api-connection-secret-${entries[0].name}`)
+        ?.focus();
+    if (moveFocus === "opener") opener.current?.focus();
+    if (moveFocus?.startsWith("field:"))
+      document
+        .getElementById(`custom-api-connection-secret-${moveFocus.slice(6)}`)
+        ?.focus();
+    setMoveFocus(null);
+  }, [moveFocus, entries]);
+  if (method === "none" && !variables.some((v) => v.secret)) return null;
   const complete = entries.every((entry) => values[entry.name]);
 
   async function signIn() {
+    if (busy.current) return;
+    busy.current = true;
     setPending(true);
     setError(null);
     try {
       const started = await client.startCustomOAuth(workspaceId, connection.id);
       window.location.assign(started.authorizationUrl);
     } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
+      setError({
+        kind: "signIn",
+        message: apiErrorMessage(cause, locale),
+        field: null,
+      });
+      busy.current = false;
       setPending(false);
     }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy.current || !complete) return;
+    busy.current = true;
+    focus.remember();
     setPending(true);
     setError(null);
-    setNotice(null);
     try {
       const saved = await saveConnectionLogin(client, {
         workspaceId,
@@ -169,81 +244,177 @@ export function CustomApiConnectionLogin({
       });
       setValues({});
       setSignInShown(saved.needsSignIn);
-      setNotice(t("saved"));
       setOpen(false);
+      setMoveFocus("opener");
+      notify({ kind: "success", title: t("saved") });
       router.refresh();
     } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
+      // What was typed stays, to correct and send again; the reason
+      // shows at the field the server names, which takes the focus.
+      const message = apiErrorMessage(cause, locale);
+      const field = fieldOfMessage(
+        message,
+        entries.map(({ name, label }) => ({ key: name, label })),
+      );
+      setError({ kind: "save", message, field });
+      if (field) setMoveFocus(`field:${field}`);
+      else focus.restore();
     } finally {
+      busy.current = false;
       setPending(false);
     }
   }
 
+  const facts = [
+    { id: "method", term: t("method"), value: login(`methods.${method}`) },
+    {
+      id: "stored",
+      term: d("credentials"),
+      value:
+        missing || !connection.hasCredentials
+          ? d("credentialsNone")
+          : d("credentialsStored"),
+    },
+  ];
+  const reason = blocked ? { disabledReason } : {};
+
   return (
-    <div
-      className="card stack custom-api-connection-login"
+    <Card
       id="custom-api-login"
+      title={oauth ? t("client") : t("title")}
+      headingLevel={headingLevel}
     >
-      <h2>{oauth ? t("client") : t("title")}</h2>
-      {missing ? (
-        <p className="error" role="alert">
-          {t("missing")}
-        </p>
-      ) : null}
+      <KeyValueList items={facts} />
+      {missing ? <Banner tone="warning" title={t("missing")} /> : null}
       {needsSignIn ? (
-        <div className="stack">
-          <p>{t("signInNeeded")}</p>
-          <div className="actions">
-            <button
-              type="button"
-              className="primary"
-              disabled={pending}
+        <div className="flex min-w-0 flex-col gap-2">
+          <p className="m-0 text-sm">{t("signInNeeded")}</p>
+          <Actions>
+            <Button
+              loading={pending && !open}
+              disabled={blocked}
+              {...reason}
               onClick={() => void signIn()}
             >
               {t("signIn")}
-            </button>
-          </div>
+            </Button>
+          </Actions>
         </div>
-      ) : null}
-      {notice ? (
-        <p className="notice" role="status">
-          {notice}
-        </p>
       ) : null}
       {open ? (
-        <form className="stack" onSubmit={submit}>
-          {oauth ? <p className="help">{t("clientHelp")}</p> : null}
-          <SecretInputs
-            entries={entries}
-            stored={[]}
-            values={values}
-            idPrefix="custom-api-connection-secret"
-            onChange={(name, value) =>
-              setValues((current) => ({ ...current, [name]: value ?? "" }))
-            }
-          />
-          <div className="actions">
-            <button
-              type="submit"
-              className="primary"
-              disabled={pending || !complete}
+        <form
+          className="flex min-w-0 flex-col gap-4"
+          aria-label={oauth ? t("client") : t("replace")}
+          onSubmit={submit}
+          noValidate
+        >
+          {oauth ? (
+            <p className="m-0 text-[13px] leading-5 text-ink-muted">
+              {t("clientHelp")}
+            </p>
+          ) : null}
+          {entries.map(({ name, label }) => (
+            <Field
+              key={name}
+              label={label}
+              {...(error?.kind === "save" && error.field === name
+                ? { error: error.message }
+                : {})}
             >
-              {pending ? t("saving") : oauth ? t("saveClient") : t("save")}
-            </button>
-          </div>
+              {PLAIN.has(name) ? (
+                <Input
+                  id={`custom-api-connection-secret-${name}`}
+                  type="text"
+                  // A third party's account name, not netrics': no manager
+                  // offers or stores it as this site's username.
+                  autoComplete="off"
+                  data-1p-ignore="true"
+                  data-lpignore="true"
+                  data-bwignore="true"
+                  data-form-type="other"
+                  spellCheck={false}
+                  readOnly={pending}
+                  aria-busy={pending || undefined}
+                  value={values[name] ?? ""}
+                  onChange={change(name)}
+                />
+              ) : (
+                <SecretInput
+                  id={`custom-api-connection-secret-${name}`}
+                  readOnly={pending}
+                  aria-busy={pending || undefined}
+                  value={values[name] ?? ""}
+                  onChange={change(name)}
+                />
+              )}
+            </Field>
+          ))}
+          {error && error.field === null ? (
+            <Banner
+              tone="error"
+              role="alert"
+              title={
+                error.kind === "signIn" ? t("signInFailed") : t("saveFailed")
+              }
+            >
+              {error.message}
+            </Banner>
+          ) : null}
+          <Actions>
+            <Button
+              type="submit"
+              loading={pending}
+              disabled={!complete}
+              {...(!complete ? { disabledReason: t("fillAll") } : {})}
+            >
+              {oauth ? t("saveClient") : t("save")}
+            </Button>
+            {missing ? null : (
+              <Button
+                variant="secondary"
+                disabled={pending}
+                onClick={() => {
+                  setValues({});
+                  setError(null);
+                  setOpen(false);
+                  setMoveFocus("opener");
+                }}
+              >
+                {common("cancel")}
+              </Button>
+            )}
+          </Actions>
         </form>
       ) : (
-        <div className="actions">
-          <button type="button" onClick={() => setOpen(true)}>
-            {t("replace")}
-          </button>
-        </div>
+        <>
+          {error ? (
+            <Banner
+              tone="error"
+              role="alert"
+              title={
+                error.kind === "signIn" ? t("signInFailed") : t("saveFailed")
+              }
+            >
+              {error.message}
+            </Banner>
+          ) : null}
+          <Actions>
+            <Button
+              ref={opener}
+              variant="secondary"
+              disabled={blocked}
+              {...reason}
+              onClick={() => {
+                setOpen(true);
+                setMoveFocus("form");
+              }}
+            >
+              {oauth ? t("replaceClient") : t("replace")}
+            </Button>
+          </Actions>
+        </>
       )}
-      {error ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      ) : null}
-    </div>
+      {leaveDialog}
+    </Card>
   );
 }

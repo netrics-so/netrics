@@ -253,7 +253,10 @@ test("existing PostHog connection: a pasted insight shows as chosen and the choi
   await expect(signups).not.toBeChecked();
   await revenue.check();
   await form.getByRole("button", { name: t.edit.saveChanges }).click();
-  await expect(form.getByText(t.edit.updated)).toBeVisible();
+  // The result is told by the app's notice (plan Task 16).
+  await expect(
+    page.getByRole("status").filter({ hasText: t.edit.updated }),
+  ).toHaveCount(1);
   expect(saved).toHaveLength(1);
   expect((saved[0]!.config as Record<string, unknown>).insights).toBe(
     "1000/EfGh5678",

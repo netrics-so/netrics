@@ -586,13 +586,17 @@ export const customApiEn = {
       copyFailed: "Copy failed: the code is selected",
     },
     connectionLogin: {
+      method: "Method",
+      replaceClient: "Replace the client",
+      fillAll: "Fill in every field first.",
+      saveFailed: "Login not saved",
+      signInFailed: "Sign-in could not start",
       enterAgain: "Enter the login again in the Login panel.",
       title: "Login",
       missing:
         "This connection has no login for its current version. Enter it again to continue syncing.",
       replace: "Replace the login",
       save: "Save login",
-      saving: "Saving…",
       saved: "The login is saved.",
       client: "OAuth client",
       clientHelp:

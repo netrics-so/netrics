@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { can } from "@netrics/domain";
 
 import { FinishSetup } from "../finish-setup";
+import { ReconnectBanner } from "../reconnect-banner";
 import { OAuthOutcomeBanner } from "../oauth-outcome";
 import { NewConnectionWizard } from "./new-connection-wizard";
 import "@/app/styles/sources.css";
@@ -96,12 +97,19 @@ export default async function NewConnectionPage({
             {t("projectUnassigned")}
           </div>
         ) : null}
+        <ReconnectBanner
+          workspaceId={workspaceId}
+          connection={connection}
+          canUpdate={can(membership.role, "connections:update")}
+          returnPath={`/workspaces/${workspaceId}/connections/${connection.id}`}
+        />
         <FinishSetup
           workspaceId={workspaceId}
           connection={connection}
           connector={connectors.find((c) => c.id === connection.connectorId)}
           canUpdate={can(membership.role, "connections:update")}
           returnPath={`/workspaces/${workspaceId}/connections/${connection.id}`}
+          reconnect={false}
         />
       </>
     );

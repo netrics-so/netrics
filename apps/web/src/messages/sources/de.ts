@@ -107,6 +107,9 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
       page: "Seite {page}",
       nextSyncPaused: "Pausiert",
       notices: {
+        deleted: "Verbindung gelöscht",
+        deletedDetail:
+          "Die Daten und der Synchronisierungsverlauf der Quelle sind entfernt. Dashboards, die sie gezeigt haben, sagen, dass die Verbindung fehlt.",
         reauthorized: "{name} neu verbunden",
         reauthorizedDetail:
           "Die Synchronisierung läuft sofort weiter; die bisher gesammelten Daten bleiben.",
@@ -333,6 +336,43 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
         observationsTableLabel: "Neueste Messwerte dieser Quelle",
       },
       /** Der Tab Synchronisierung (Plan Task 14). */
+      settings: {
+        generalTitle: "Allgemein",
+        generalDescription:
+          "Der Name dieser Quelle, das Projekt, zu dem sie gehört, und was sie liest.",
+        name: "Name",
+        projectsFailed: "Projekte konnten nicht geladen werden",
+        projectsFailedDetail:
+          "Das Projekt wird nicht angezeigt und kann erst geändert werden, wenn sie geladen sind. Die anderen Einstellungen funktionieren.",
+        environment: "Umgebung",
+        signInTitle: "Anmeldung",
+        signInDescription:
+          "Wie sich netrics für diese Quelle bei {connector} anmeldet. Gespeicherte Geheimnisse werden nie angezeigt.",
+        replaceToken: "Token ersetzen",
+        saveToken: "Token speichern",
+        enterToken: "Gib zuerst das neue Token ein.",
+        tokenSaved:
+          "Neues Token gespeichert. Die Synchronisierung läuft damit weiter.",
+        providerTitle: "Einstellungen für {connector}",
+        dangerTitle: "Gefahrenbereich",
+        disconnect: "Trennen…",
+        delete: "Verbindung löschen…",
+        typeName: "Gib zur Bestätigung den Namen der Quelle „{name}“ ein",
+        impactPreparations:
+          "{count, plural, one {Die Aufbereitung {names} liest} other {Die Aufbereitungen {names} lesen}} ihre Daten.",
+        impactModels:
+          "{count, plural, one {Das Modell {names} liest} other {Die Modelle {names} lesen}} ihre Daten.",
+        impactDashboards:
+          "{count, plural, one {Das Dashboard} other {Die Dashboards}} {names} {count, plural, one {zeigt} other {zeigen}} ihre Daten.",
+        impactScreens:
+          "{count, plural, one {Der Bildschirm} other {Die Bildschirme}} {names} {count, plural, one {zeigt} other {zeigen}} sie.",
+        impactHidden:
+          "{count, plural, one {# weiteres Element, das du nicht sehen kannst, nutzt} other {# weitere Elemente, die du nicht sehen kannst, nutzen}} sie.",
+        impactHiddenUpTo:
+          "Bis zu {count, plural, one {# weiteres Element, das du nicht sehen kannst, nutzt} other {# weitere Elemente, die du nicht sehen kannst, nutzen}} sie.",
+        openKeys: "{name}-Schlüssel öffnen",
+        removeFailed: "Nicht entfernt",
+      },
       sync: {
         scheduleTitle: "Zeitplan",
         every: "Synchronisiert",

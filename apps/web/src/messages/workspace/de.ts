@@ -253,6 +253,9 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "Gespeichert. Der Import der ausgewählten Daten ist eingeplant; bisherige Daten bleiben erhalten.",
     },
     projects: {
+      /** Where the token's access is restored: at a named provider, or not named. */
+      providerAt: "bei {name}",
+      theProvider: "beim Anbieter",
       heading: "Synchronisierte Projekte",
       intro:
         "Wähle, welche Projekte diese Verbindung synchronisiert. Ein entferntes Projekt wird nicht mehr synchronisiert und in Auswahllisten nicht mehr angeboten; bereits importierte Daten bleiben erhalten. Ein neu ausgewähltes Projekt erhält seinen Verlauf mit dem nächsten Import.",
@@ -260,6 +263,8 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       title: "Projekte für die Synchronisierung",
       all: "Alle aktuellen und zukünftigen Projekte",
       allHelp:
+        "Neue Projekte, die das Token auflistet, werden automatisch einbezogen.",
+      allHelpVercel:
         "Neue Projekte, die das Token auflistet (für die Team-ID in den Einstellungen, falls gesetzt), werden automatisch einbezogen. Von Projekten ohne Web Analytics werden nur die Deployments synchronisiert.",
       choose: "Projekte auswählen",
       search: "Projekte nach Name oder ID suchen",
@@ -271,18 +276,24 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "{count, plural, one {# Projekt ausgewählt} other {# Projekte ausgewählt}}",
       unlisted: "Derzeit nicht aufgelistet",
       unlistedHelp:
-        "Das Token listet diese ausgewählten Projekte nicht auf. Entferne sie aus der Auswahl oder stelle den Zugriff in Vercel wieder her. Bereits importierte Daten bleiben erhalten.",
+        "Das Token listet diese ausgewählten Projekte nicht auf. Entferne sie aus der Auswahl oder stelle den Zugriff des Tokens darauf {where} wieder her. Bereits importierte Daten bleiben erhalten.",
       empty: "Keine Projekte gefunden. Prüfe den Scope des Tokens.",
       noResults: "Keine passenden Projekte.",
       noneHelp:
         "Wähle mindestens ein Projekt aus oder alle Projekte: Eine leere Auswahl kann nicht gespeichert werden.",
       syncedAll:
+        "Auswahl: alle aktuellen und zukünftigen Projekte. Synchronisiert werden die Projekte, die das Token auflistet.",
+      syncedAllVercel:
         "Auswahl: alle aktuellen und zukünftigen Projekte. Synchronisiert werden die Projekte, die das Token auflistet (für die Team-ID in den Einstellungen, falls gesetzt); von Projekten ohne Web Analytics nur die Deployments.",
       syncedList:
         "{count, plural, one {Ausgewähltes Projekt (#):} other {Ausgewählte Projekte (#):}}",
       syncedHelp:
+        "Ein ausgewähltes Projekt wird nur synchronisiert, solange das Token es sehen kann. „{action}“ lädt die aktuelle Liste und kennzeichnet ausgewählte Projekte, die nicht aufgelistet sind.",
+      syncedHelpVercel:
         "Ein ausgewähltes Projekt wird nur synchronisiert, solange das Token es sehen kann; seine Web Analytics nur, solange sie aktiviert sind. „{action}“ lädt die aktuelle Liste und kennzeichnet ausgewählte Projekte, die nicht aufgelistet sind.",
       syncedHelpViewer:
+        "Ein ausgewähltes Projekt wird nur synchronisiert, solange das Token es sehen kann.",
+      syncedHelpViewerVercel:
         "Ein ausgewähltes Projekt wird nur synchronisiert, solange das Token es sehen kann; seine Web Analytics nur, solange sie aktiviert sind.",
       syncedMore: "und {count} weitere",
       syncedShowAll: "Alle {count} anzeigen",
@@ -303,9 +314,9 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       checking: "Projekte werden geladen…",
       accessFailed: "Die Projektliste konnte nicht geladen werden.",
       refusedHelp:
-        "Wenn sich ein ausgewähltes Projekt nicht mehr synchronisieren lässt: Stelle den Zugriff des Tokens darauf in Vercel wieder her und lade die Liste neu, oder wähle ein anderes Projekt; bereits importierte Daten bleiben in beiden Fällen erhalten. Wenn du stattdessen diese Verbindung löschst, werden auch ihre importierten Daten gelöscht. Du kannst unten weiterhin Projekte aus der Auswahl entfernen; mindestens eines muss ausgewählt bleiben.",
+        "Wenn sich ein ausgewähltes Projekt nicht mehr synchronisieren lässt: Stelle den Zugriff des Tokens darauf {where} wieder her und lade die Liste neu, oder wähle ein anderes Projekt; bereits importierte Daten bleiben in beiden Fällen erhalten. Wenn du stattdessen diese Verbindung löschst, werden auch ihre importierten Daten gelöscht. Du kannst unten weiterhin Projekte aus der Auswahl entfernen; mindestens eines muss ausgewählt bleiben.",
       refusedHelpNoDelete:
-        "Wenn sich ein ausgewähltes Projekt nicht mehr synchronisieren lässt: Stelle den Zugriff des Tokens darauf in Vercel wieder her und lade die Liste neu, oder wähle ein anderes Projekt; bereits importierte Daten bleiben in beiden Fällen erhalten. Soll die Verbindung stattdessen gelöscht werden, bitte einen Inhaber oder Admin darum: Dabei werden auch ihre importierten Daten gelöscht. Du kannst unten weiterhin Projekte aus der Auswahl entfernen; mindestens eines muss ausgewählt bleiben.",
+        "Wenn sich ein ausgewähltes Projekt nicht mehr synchronisieren lässt: Stelle den Zugriff des Tokens darauf {where} wieder her und lade die Liste neu, oder wähle ein anderes Projekt; bereits importierte Daten bleiben in beiden Fällen erhalten. Soll die Verbindung stattdessen gelöscht werden, bitte einen Inhaber oder Admin darum: Dabei werden auch ihre importierten Daten gelöscht. Du kannst unten weiterhin Projekte aus der Auswahl entfernen; mindestens eines muss ausgewählt bleiben.",
       save: "Projektauswahl speichern",
       cancel: "Abbrechen",
       saved:
@@ -368,7 +379,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "Daten der Search Console erscheinen mit 2–3 Tagen Verzögerung; die neuesten Tage werden ergänzt, sobald Google sie abschließt, daher sind heute und gestern meist leer. Klickrate und durchschnittliche Position sind Tageswerte: Über mehrere Tage werden sie nicht addiert.",
       searchConsolePrivacy:
         "Die Search Console lässt seltene Suchanfragen weg, um die Privatsphäre der Suchenden zu schützen (anonymisierte Suchanfragen), und eine Aufschlüsselung behält nur ihre obersten Zeilen pro Tag; daher ergeben Aufschlüsselungen in Summe weniger als die Gesamtwerte.",
-      editConnection: "Verbindung bearbeiten",
       nothingSyncs:
         "Es wird nichts synchronisiert, bis die Einrichtung abgeschlossen ist.",
       noRuns:
@@ -431,16 +441,8 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         detail:
           "Der Zugriff wurde im {name}-Konto entfernt, das Passwort wurde geändert, oder die Autorisierung ist abgelaufen (solange die {name}-App einer Instanz im Testmodus ist, beendet {name} Autorisierungen nach 7 Tagen). Verbinde {name} neu, um weiterzumachen; die bisher gesammelten Daten bleiben erhalten.",
       },
-      openPermissions: "Berechtigungen deines {name}-Kontos öffnen",
       askToReconnect:
         "Bitte einen Inhaber, Admin oder Bearbeiter des Workspaces, sie neu zu verbinden.",
-      revocation: {
-        revoked:
-          "Getrennt. netrics hat keinen Zugriff mehr auf dein {name}-Konto.",
-        kept: "Getrennt. Der Zugriff bleibt in deinem {name}-Konto aufgeführt, solange andere netrics-Verbindungen ihn verwenden; ihn dort zu entfernen, würde auch diese Verbindungen stoppen.",
-        failed:
-          "Getrennt, aber {name} hat nicht bestätigt, dass der Zugriff entfernt wurde. Um sicherzugehen, entferne netrics aus den Apps mit Zugriff auf dein {name}-Konto.",
-      },
     },
     searchConsole: {
       chooseProperty: "Wähl eine Property der Search Console.",
@@ -587,18 +589,18 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       syncNow: "Jetzt synchronisieren",
       paletteSyncNow: "{name} jetzt synchronisieren",
       disconnect: "Trennen",
-      deleteConnection: "Verbindung löschen",
       confirmDisconnect: "„{name}“ trennen?",
       confirmDelete: "„{name}“ löschen?",
       removesData:
-        "Ihr Zustand, ihre Messwerte und ihr Synchronisierungsverlauf werden entfernt. Dashboard-Kacheln, die sie verwenden, zeigen an, dass die Verbindung weg ist.",
+        "Das Löschen dieser Verbindung entfernt ihren Zustand, ihre Messwerte und ihren Synchronisierungsverlauf. Dashboard-Kacheln, die sie verwenden, zeigen dann an, dass die Verbindung weg ist.",
+      removesDataDisconnect:
+        "Das Trennen dieser Verbindung entfernt ihren Zustand, ihre Messwerte und ihren Synchronisierungsverlauf. Dashboard-Kacheln, die sie verwenden, zeigen dann an, dass die Verbindung weg ist.",
       removesAccess:
         "netrics entfernt außerdem seinen Zugriff auf dein {name}-Konto, außer andere netrics-Verbindungen verwenden dieses Konto noch; dann bleibt der Zugriff, bis die letzte getrennt wird.",
       deletesKeyCopy:
         "netrics löscht seine Kopie des Schlüssels für {name}. Der Schlüssel selbst bleibt bei {name} gültig, bis du ihn dort widerrufst.",
       deletesKeyCopyId:
         "netrics löscht seine Kopie des Schlüssels {keyId} für {name}. Der Schlüssel selbst bleibt bei {name} gültig, bis du ihn dort widerrufst.",
-      apiKeys: "API-Schlüssel",
     },
     history: {
       reload: "Verlauf neu laden",
@@ -713,6 +715,9 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "Der Connector {connector} ist nicht im installierten Paket enthalten; die Einstellungen können nicht bearbeitet werden.",
       saveChanges: "Änderungen speichern",
       checkFailed: "Die Prüfung der Verbindung ist fehlgeschlagen.",
+      formLabel: "Allgemeine Einstellungen",
+      saveFailed: "Nicht gespeichert",
+      nothingChanged: "Ändere zuerst etwas: Es gibt noch nichts zu speichern.",
     },
     appleAds: {
       title: "2. Apple Ads verbinden",

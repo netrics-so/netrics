@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  oauthCallbackOutcomeSchema,
-  type ConnectionRevocation,
-} from "@netrics/contracts";
+import { oauthCallbackOutcomeSchema } from "@netrics/contracts";
 
 import {
   GOOGLE_OAUTH_SETUP_GUIDE,
@@ -18,7 +15,6 @@ import {
   propertyView,
   providerName,
   reauthorizationCopy,
-  revocationMessage,
   toDimensionsValue,
   unavailableCopy,
 } from "./oauth-connection";
@@ -130,23 +126,6 @@ describe("reconnect and disconnect copy", () => {
       "one more Google permission",
     );
   });
-
-  it("reports what the disconnect did at the provider", () => {
-    const base: Omit<ConnectionRevocation, "status"> = {
-      provider: "google",
-      accountPermissionsUrl: "https://myaccount.google.com/permissions",
-    };
-    expect(revocationMessage({ ...base, status: "revoked" }, "en")).toEqual({
-      tone: "notice",
-      text: "Disconnected. netrics no longer has access to your Google account.",
-    });
-    expect(revocationMessage({ ...base, status: "kept" }, "en").text).toContain(
-      "stays listed in your Google account while other netrics connections use it",
-    );
-    expect(revocationMessage({ ...base, status: "failed" }, "en").tone).toBe(
-      "error",
-    );
-  });
 });
 
 describe("Search Console settings", () => {
@@ -255,12 +234,6 @@ describe("in German", () => {
     expect(reauthorizationCopy(null, "de").title).toContain(
       "Autorisierung bei Google funktioniert nicht mehr",
     );
-    expect(
-      revocationMessage(
-        { provider: "google", status: "revoked", accountPermissionsUrl: null },
-        "de",
-      ).text,
-    ).toBe("Getrennt. netrics hat keinen Zugriff mehr auf dein Google-Konto.");
     expect(
       propertyView(
         {

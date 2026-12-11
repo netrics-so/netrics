@@ -41,6 +41,9 @@ const OLD_IDS: Record<string, string> = {
   "add-ad-account": "settings",
   "app-store-analytics": "settings",
   "app-store-reviews": "settings",
+  // New in Settings (plan Task 16): Sign-in and the provider's settings.
+  "sign-in": "settings",
+  "provider-settings": "settings",
 };
 
 describe("CONNECTION_TABS", () => {
