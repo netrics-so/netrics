@@ -111,7 +111,9 @@ describe("the Sync tab's runs (plan Task 14)", () => {
     await mount();
     expect(bodyRows()).toHaveLength(25);
     const headers = allByRole("columnheader", undefined, table()).map((th) =>
-      th.textContent?.trim(),
+      th
+        .querySelector('[data-slot="data-table-header-label"]')
+        ?.textContent?.trim(),
     );
     // The error is no column: a failed run's whole error is a line
     // under its start.
@@ -177,59 +179,26 @@ describe("the Sync tab's runs (plan Task 14)", () => {
     expect(queryByRole("navigation", "Seiten der Läufe")).toBeNull();
   });
 
-  it("offers Show the whole error by the error's rendered height: over four lines yes, within them no", async () => {
-    // jsdom has no layout: an error line is as tall as its text needs,
-    // 20 px a line at about 60 characters, in a box clamped to 4 lines.
-    const lines = (element: HTMLElement) =>
-      Math.ceil((element.textContent ?? "").length / 60);
-    const height = vi
-      .spyOn(HTMLElement.prototype, "scrollHeight", "get")
-      .mockImplementation(function (this: HTMLElement) {
-        return lines(this) * 20;
-      });
-    const box = vi
-      .spyOn(HTMLElement.prototype, "clientHeight", "get")
-      .mockImplementation(function (this: HTMLElement) {
-        return Math.min(lines(this), 4) * 20;
-      });
-    const words = (n: number) =>
-      Array.from({ length: n }, (_, i) => `w${i}`).join(" ");
-    const short = words(40); // about 160 characters: 3 lines
-    const long = words(80); // about 350 characters: 6 lines
-    try {
-      await mount({
-        runs: [
-          run(0, {
-            status: "failed",
-            errorClass: "contract",
-            errorMessage: short,
-          }),
-          run(1, {
-            status: "failed",
-            errorClass: "contract",
-            errorMessage: long,
-          }),
-        ],
-        page: 1,
-        total: 2,
-      });
-      const [shortRow, longRow] = bodyRows();
-      expect(hasText(short, shortRow!)).toBe(true);
-      expect(
-        queryByRole("button", "Show the whole error", shortRow!),
-      ).toBeNull();
-      const more = byRole("button", "Show the whole error", longRow!);
-      expect(more.getAttribute("aria-expanded")).toBe("false");
-      // The whole text is in the row (clamped until opened).
-      expect(hasText(long, longRow!)).toBe(true);
-      await click(more);
-      expect(
-        byRole("button", "Show less", longRow!).getAttribute("aria-expanded"),
-      ).toBe("true");
-    } finally {
-      height.mockRestore();
-      box.mockRestore();
-    }
+  it("shows a long error whole under its row, with no control and nothing measured after load", async () => {
+    const words = Array.from({ length: 80 }, (_, i) => `w${i}`).join(" ");
+    await mount({
+      runs: [
+        run(0, {
+          status: "failed",
+          errorClass: "contract",
+          errorMessage: words,
+        }),
+      ],
+      page: 1,
+      total: 1,
+    });
+    const row = bodyRows()[0]!;
+    const line = row.querySelector('[data-slot="data-table-row-detail"]')!;
+    expect(line.textContent).toContain(words);
+    // In the row's first cell, describing the row (no row link).
+    expect(line.closest("td")).toBe(allByRole("cell", undefined, row)[0]);
+    expect(row.getAttribute("aria-describedby")).toBe(line.id);
+    expect(row.querySelector("button")).toBeNull();
   });
 
   it("says why there is no run yet", async () => {

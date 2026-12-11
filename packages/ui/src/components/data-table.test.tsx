@@ -11,6 +11,7 @@ import {
   type DataTableProps,
   type SortState,
 } from "./data-table";
+import { longerHalf } from "./data-table-parts";
 import { DropdownMenuItem } from "./dropdown-menu";
 
 afterEach(cleanup);
@@ -135,9 +136,9 @@ describe("DataTable", () => {
     });
     expect(cut.getAttribute("title")).toBe(long);
     const td = cut.closest("td")!;
-    // The cell takes no width from its text from 720 px (on phones the
-    // row grid sizes it): exactly this token.
-    expect(td.className.split(/\s+/)).toContain("phone:max-w-0");
+    // A fill cell: as wide as its track, taking no width from its text
+    // (styles.css "DataTable layouts": width 0, at least the track).
+    expect(td.getAttribute("data-width")).toBe("fill");
     expect(cut.className).toMatch(/\bmin-w-0\b/);
     expect(cut.className).toMatch(/\btruncate\b/);
     const frame = document.querySelector<HTMLElement>(
@@ -278,19 +279,20 @@ describe("DataTable", () => {
     expect(bodyRows()).toHaveLength(5);
   });
 
-  it("low priority columns carry the narrow-hidden class, normal ones the phone-hidden class", async () => {
+  it("a low priority column gives way first, the others when the rows stack; both stay cells for assistive technology", async () => {
     await mount(<Table />);
     const cells = (index: number) => [
       header(COLUMNS[index]!.header),
       ...bodyRows().map((row) => row.cells[index]!),
     ];
-    for (const cell of cells(3))
-      expect(cell.className).toMatch(/\bmax-narrow:hidden\b/);
-    for (const cell of cells(2))
-      expect(cell.className).toMatch(/\bmax-phone:hidden\b/);
-    // Primary: every width; status: beside it on phones.
+    // styles.css hides them (visually, still cells) by these attributes.
+    for (const cell of cells(3)) expect(cell.dataset.give).toBe("low");
+    for (const cell of cells(2)) expect(cell.dataset.give).toBe("normal");
+    // Primary and status: columns in every layout.
     for (const cell of [...cells(0), ...cells(1)])
-      expect(cell.className).not.toMatch(/\bmax-(phone|narrow):hidden\b/);
+      expect(cell.hasAttribute("data-give")).toBe(false);
+    expect(cells(0)[1]!.dataset.place).toBe("primary");
+    expect(cells(1)[1]!.dataset.place).toBe("status");
   });
 
   it("keeps table roles at every width", async () => {
@@ -328,7 +330,19 @@ describe("DataTable", () => {
       '[data-slot="data-table-detail"]',
     )!;
     expect(detail.textContent).toBe("120 rows");
-    expect(detail.className).toMatch(/\bphone:hidden\b/);
+    // In the primary cell, under its link; styles.css shows it in
+    // stacked rows only.
+    expect(detail.closest("td")).toBe(bodyRows()[0]!.cells[0]);
+  });
+
+  it("a phoneDetail that is null for a row adds no line there", async () => {
+    await mount(
+      <Table phoneDetail={(row) => (row.rows === null ? null : "rows")} />,
+    );
+    const lines = bodyRows().map(
+      (row) => !!row.querySelector('[data-slot="data-table-detail"]'),
+    );
+    expect(lines).toEqual([true, false, true]);
   });
 
   it("DataTableName shows an icon tile, the name and a second line, each cut", async () => {
@@ -558,20 +572,21 @@ describe('DataTable overflow="scroll" (an editor\'s preview grid)', () => {
 
   it("holds the header at the top of the box that scrolls", async () => {
     await mount(<Table overflow="scroll" />);
-    for (const th of document.querySelectorAll('[role="columnheader"]'))
-      expect(classes(th)).toEqual(
-        expect.arrayContaining(["sticky", "top-0", "bg-subtle"]),
-      );
+    // The head as a whole: a grid row's cell could only stick inside
+    // its own row.
+    expect(classes(document.querySelector("thead")!)).toEqual(
+      expect.arrayContaining(["sticky", "top-0", "bg-subtle"]),
+    );
   });
 
   it("keeps the table form and every column at every width", async () => {
     await mount(<Table overflow="scroll" phoneDetail={(row) => row.project} />);
-    expect(table().className).not.toMatch(/max-phone:block/);
+    expect(table().className).not.toMatch(/table-stacked:block/);
     for (const row of document.querySelectorAll("tr"))
-      expect(row.className).not.toMatch(/max-phone:grid/);
+      expect(row.className).not.toMatch(/table-stacked:grid/);
     for (const cell of document.querySelectorAll("td, th"))
       expect(cell.className).not.toMatch(
-        /max-(phone|narrow):(hidden|sr-only)|\bphone:/,
+        /max-narrow:hidden|table-stacked:|table-columns:/,
       );
     // No phone line: every value has its column.
     expect(
@@ -588,8 +603,13 @@ describe('DataTable overflow="scroll" (an editor\'s preview grid)', () => {
       '[data-slot="truncate"]',
     )!;
     expect(cut.textContent).toBe(long);
+    // Its track is minmax(10rem, 1fr) (see "column widths"); the cell
+    // takes no width from its text.
     expect(classes(cut.closest("td")!)).toEqual(
-      expect.arrayContaining(["max-w-0", "min-w-40"]),
+      expect.arrayContaining(["w-0", "min-w-full"]),
+    );
+    expect(table().style.getPropertyValue("--data-table-columns")).toMatch(
+      /^minmax\(10rem, 1fr\) .* minmax\(10rem, 1fr\) 3\.5rem$/,
     );
   });
 
@@ -663,7 +683,7 @@ describe('DataTable overflow="scroll" (an editor\'s preview grid)', () => {
     await mount(<Table overflow="scroll" loading loadingRows={2} />);
     expect(bodyRows()).toHaveLength(2);
     for (const row of bodyRows())
-      expect(row.className).not.toMatch(/max-phone:grid/);
+      expect(row.className).not.toMatch(/table-stacked:grid/);
   });
 });
 
@@ -683,5 +703,532 @@ describe("DataTable column description", () => {
     ).toBe("Integer");
     // Sorting still works from its button.
     expect(rows.querySelector("button")?.textContent).toBe("Rows");
+  });
+});
+
+describe("DataTable column widths (#1109)", () => {
+  const classes = (element: Element) => element.className.split(/\s+/);
+  const tracks = (name = "--data-table-columns") =>
+    table().style.getPropertyValue(name);
+  const frame = () =>
+    document.querySelector<HTMLElement>('[data-slot="data-table"]')!;
+  const box = () => document.querySelector<HTMLElement>("[data-dt]")!;
+
+  it("the primary column keeps max(12 rem, 25%) and takes the spare width; short columns size to their content", async () => {
+    await mount(<Table />);
+    // name (primary), status, rows (a figure), project (truncate), menu.
+    // With another fill column the name comes first: it grows to its
+    // widest value before project gets spare width (the name is never
+    // cut while project keeps more than its least width).
+    expect(tracks()).toBe(
+      "minmax(max(12rem, 25%), max-content) fit-content(15rem) fit-content(15rem) minmax(10rem, 1fr) 3.5rem",
+    );
+    expect(box().hasAttribute("data-name-first")).toBe(true);
+    // Without the low priority project column, once it gives way.
+    expect(tracks("--data-table-columns-compact")).toBe(
+      "minmax(max(12rem, 25%), 1fr) fit-content(15rem) fit-content(15rem) 3.5rem",
+    );
+    // The table is laid out by styles.css, inside the box that holds the
+    // layout switches; no layout utilities on it.
+    expect(table().parentElement).toBe(box());
+    expect(table().className).not.toMatch(/table-(stacked|columns|dropped):/);
+  });
+
+  it("without another fill column the name takes the spare width (1fr), its cells sized by their track", async () => {
+    await mount(
+      <Table columns={COLUMNS.filter((column) => column.id !== "project")} />,
+    );
+    expect(tracks()).toBe(
+      "minmax(max(12rem, 25%), 1fr) fit-content(15rem) fit-content(15rem) 3.5rem",
+    );
+    expect(box().hasAttribute("data-name-first")).toBe(false);
+  });
+
+  it("decides its layout by CSS: the frame is a container named after the widths, in rem, below which it drops low columns and stacks", async () => {
+    await mount(<Table />);
+    // Status: its header needs max(6, 6 x 0.4 + 2 + 1.25 sort) = 6;
+    // rows: max(4, 4 x 0.4 + 3.25) = 4.85. Without project: 12 + 6 +
+    // 4.85 + 3.5 + 0.5 = 26.85 -> 27; the name a quarter: 14.85 / 0.75
+    // = 19.8. With project (10): 36.85 -> 37.
+    expect(frame().style.containerName).toBe("dt-s-27 dt-d-37");
+    expect(box().dataset.need).toBe("36.85");
+    expect(classes(frame())).toContain("@container");
+    // Nothing is measured: the same markup on the server and after it.
+    expect(frame().hasAttribute("data-layout")).toBe(false);
+  });
+
+  it("content columns never widen past their track: values wrap (a long token anywhere), chips and cut text shrink", async () => {
+    await mount(<Table rows={[{ ...SOURCES[0]!, status: "x".repeat(80) }]} />);
+    const row = bodyRows()[0]!;
+    expect(row.cells[2]!.dataset.width).toBe("content");
+    expect(classes(row.cells[2]!)).toContain("[overflow-wrap:anywhere]");
+    expect(row.cells[2]!.className).not.toMatch(/whitespace-nowrap|max-w-0/);
+  });
+
+  it("a header sizes its column by its longer half at most: it wraps onto two lines instead of widening the column", async () => {
+    await mount(
+      <Table
+        columns={COLUMNS.map((column) =>
+          column.id === "rows"
+            ? { ...column, header: "Last successful synchronisation" }
+            : column,
+        )}
+      />,
+    );
+    const th = header("Last successful");
+    const label = th.querySelector('[data-slot="data-table-header-label"]')!;
+    // Takes no width itself, wraps balanced, inside the sort button.
+    expect(classes(label)).toEqual(
+      expect.arrayContaining(["w-0", "text-balance", "break-words"]),
+    );
+    expect(label.closest("button")).not.toBeNull();
+    // The invisible copy of the longer half gives the column its width.
+    const size = th.querySelector('[data-slot="data-table-header-size"]')!;
+    expect(size.textContent).toBe("Last successful");
+    expect(size.getAttribute("aria-hidden")).toBe("true");
+    expect(classes(size)).toEqual(
+      expect.arrayContaining(["invisible", "h-0", "whitespace-nowrap"]),
+    );
+    // A second copy, the whole header wrapping freely, gives the column
+    // its natural width: one line while the table has room.
+    const natural = th.querySelector(
+      '[data-slot="data-table-header-natural"]',
+    )!;
+    expect(natural.textContent).toBe("Last successful synchronisation");
+    expect(natural.getAttribute("aria-hidden")).toBe("true");
+    expect(classes(natural)).toEqual(
+      expect.arrayContaining(["invisible", "h-0"]),
+    );
+    expect(classes(natural)).not.toContain("whitespace-nowrap");
+    // At most 7 rem of text (8.25 with the sort icon): a longer header
+    // wraps rather than take width from the name.
+    expect(classes(natural)).toContain("max-w-33");
+  });
+
+  it("longerHalf splits a header at its most balanced space", () => {
+    expect(longerHalf("Rows written")).toBe("written");
+    expect(longerHalf("Nächste Synchronisierung")).toBe("Synchronisierung");
+    expect(longerHalf("Last success")).toBe("success");
+    expect(longerHalf("Last successful sync")).toBe("successful sync");
+    expect(longerHalf("Status")).toBe("Status");
+  });
+
+  it("fill columns take no width from their text, so a long value cannot widen them", async () => {
+    await mount(
+      <Table rows={[{ ...SOURCES[0]!, project: "x".repeat(200) }]} />,
+    );
+    for (const cell of [bodyRows()[0]!.cells[0]!, bodyRows()[0]!.cells[3]!])
+      expect(cell.dataset.width).toBe("fill");
+  });
+
+  it("width, minWidth and maxWidth set a column's track and its least width", async () => {
+    await mount(
+      <Table
+        columns={[
+          { ...COLUMNS[0]!, minWidth: 16 },
+          { ...COLUMNS[1]!, maxWidth: 8 },
+          { ...COLUMNS[2]!, width: "fill", minWidth: 6, maxWidth: 12 },
+          // A truncate column sized to its text, cut only when room runs out.
+          { ...COLUMNS[3]!, width: "content", maxWidth: 20, minWidth: 6 },
+        ]}
+      />,
+    );
+    expect(tracks()).toBe(
+      "minmax(max(16rem, 25%), 1fr) fit-content(8rem) minmax(6rem, 12rem) fit-content(20rem) 3.5rem",
+    );
+    // 16 + 6 (status) + 6 + 3.5 + 0.5 = 32; with project (6): 38.
+    expect(frame().style.containerName).toBe("dt-s-32 dt-d-38");
+  });
+
+  it("without a row menu there is no menu track", async () => {
+    await mount(
+      <DataTable<Source>
+        label="Sources"
+        columns={COLUMNS.slice(0, 3)}
+        rows={SOURCES}
+        rowKey={(row) => row.id}
+        empty={null}
+      />,
+    );
+    expect(tracks()).toBe(
+      "minmax(max(12rem, 25%), 1fr) fit-content(15rem) fit-content(15rem)",
+    );
+  });
+
+  it("logs an error in development when the columns need more than a cut table can lay out", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await mount(
+        <Table
+          columns={[
+            COLUMNS[0]!,
+            ...Array.from({ length: 12 }, (_, index) => ({
+              ...COLUMNS[3]!,
+              id: `wide-${index}`,
+              priority: "normal" as const,
+            })),
+          ]}
+        />,
+      );
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining('overflow="scroll"'),
+      );
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it('overflow="scroll": fill columns get their least width (10 rem), content columns their text, at every width', async () => {
+    await mount(<Table overflow="scroll" />);
+    expect(tracks()).toBe(
+      "minmax(10rem, 1fr) max-content max-content minmax(10rem, 1fr) 3.5rem",
+    );
+    expect(classes(table())).toEqual(
+      expect.arrayContaining([
+        "grid",
+        "[grid-template-columns:var(--data-table-columns)]",
+      ]),
+    );
+    // No layout container and no switches: a table that scrolls never
+    // stacks.
+    expect(frame().style.containerName).toBe("");
+    expect(document.querySelector("[data-dt]")).toBeNull();
+    const row = bodyRows()[0]!;
+    expect(classes(row.cells[3]!)).toEqual(
+      expect.arrayContaining(["w-0", "min-w-full"]),
+    );
+    expect(classes(row.cells[2]!)).toContain("whitespace-nowrap");
+  });
+});
+
+describe("DataTable sorting by a column that gave way (#1109 N-3)", () => {
+  const SORT_BY = {
+    label: "Sort by",
+    ascending: "ascending",
+    descending: "descending",
+  };
+
+  it("a sortable column that can give way has a header text for assistive technology beside its button; styles.css swaps them", async () => {
+    await mount(<Table sortBy={SORT_BY} />);
+    const rows = header("Rows");
+    expect(rows.dataset.give).toBe("normal");
+    expect(rows.querySelector('[data-slot="data-table-sort"]')).not.toBeNull();
+    expect(
+      rows.querySelector('[data-slot="data-table-header-text"]')?.textContent,
+    ).toBe("Rows");
+    // The name's header never gives way: no extra text.
+    expect(
+      header("Name").querySelector('[data-slot="data-table-header-text"]'),
+    ).toBeNull();
+  });
+
+  it('offers a "Sort by" control naming every sortable column and both directions, which sorts', async () => {
+    const onSortChange = vi.fn();
+    await mount(<Table sortBy={SORT_BY} onSortChange={onSortChange} />);
+    const bar = document.querySelector<HTMLElement>(
+      '[data-slot="data-table-sort-by"]',
+    )!;
+    // Shown by styles.css once a sortable column has given way: rows
+    // when stacked (normal), none low here.
+    expect(bar.hasAttribute("data-normal")).toBe(true);
+    expect(bar.hasAttribute("data-low")).toBe(false);
+    const trigger = bar.querySelector<HTMLElement>('[aria-label="Sort by"]')!;
+    expect(trigger).not.toBeNull();
+    await click(trigger);
+    const options = [...document.querySelectorAll('[role="option"]')].map(
+      (option) => option.textContent,
+    );
+    expect(options).toEqual([
+      "Name, ascending",
+      "Name, descending",
+      "Rows, ascending",
+      "Rows, descending",
+    ]);
+    await click(
+      [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+        (option) => option.textContent === "Rows, descending",
+      )!,
+    );
+    expect(onSortChange).toHaveBeenLastCalledWith({
+      columnId: "rows",
+      direction: "desc",
+    });
+    expect(names()).toEqual(["Billing", "Crashes", "Analytics"]);
+  });
+
+  it("without sortBy there is no control", async () => {
+    await mount(<Table />);
+    expect(
+      document.querySelector('[data-slot="data-table-sort-by"]'),
+    ).toBeNull();
+  });
+});
+
+describe("DataTable row line: the values of columns that gave way (#1109)", () => {
+  const line = (row: HTMLTableRowElement) =>
+    row.querySelector<HTMLElement>('[data-slot="data-table-secondary"]');
+  const items = (row: HTMLTableRowElement) => [
+    ...row.querySelectorAll<HTMLElement>(
+      '[data-slot="data-table-secondary-item"]',
+    ),
+  ];
+
+  it('shows "Header: value" for every column beside the name and status, in the primary cell, hidden from assistive technology and never focusable', async () => {
+    await mount(<Table />);
+    const row = bodyRows()[0]!;
+    expect(line(row)!.closest("td")).toBe(row.cells[0]);
+    expect(line(row)!.getAttribute("aria-hidden")).toBe("true");
+    expect(line(row)!.hasAttribute("inert")).toBe(true);
+    expect(items(row).map((item) => item.textContent)).toEqual([
+      "Rows: 120",
+      "Project: Core",
+    ]);
+    // Rows (normal): when the rows stack; project (low): once low
+    // columns give way, stacked or not (styles.css reads these).
+    expect(items(row).map((item) => item.dataset.give)).toEqual([
+      "normal",
+      "low",
+    ]);
+    expect(line(row)!.hasAttribute("data-normal")).toBe(true);
+    expect(line(row)!.hasAttribute("data-low")).toBe(true);
+    // The cells stay, visually hidden, for assistive technology.
+    expect(row.cells[2]!.textContent).toBe("120");
+  });
+
+  it("leaves out omittable columns", async () => {
+    await mount(
+      <Table
+        columns={COLUMNS.map((column) =>
+          column.id === "rows" ? { ...column, omittable: true } : column,
+        )}
+      />,
+    );
+    expect(items(bodyRows()[0]!).map((item) => item.textContent)).toEqual([
+      "Project: Core",
+    ]);
+    expect(line(bodyRows()[0]!)!.hasAttribute("data-normal")).toBe(false);
+  });
+
+  it("is not there for a table of only a name and a status, or one that scrolls", async () => {
+    await mount(<Table columns={COLUMNS.slice(0, 2)} />);
+    expect(line(bodyRows()[0]!)).toBeNull();
+    await cleanup();
+    await mount(<Table overflow="scroll" />);
+    expect(line(bodyRows()[0]!)).toBeNull();
+  });
+
+  it("the primary cell lays its content and lines on grid rows of its own, so the other cells stay level with its first line", async () => {
+    await mount(<Table />);
+    const cell = bodyRows()[0]!.cells[0]!;
+    // styles.css: four subgrid rows (content, phoneDetail, row line,
+    // rowDetail).
+    expect(cell.hasAttribute("data-lines")).toBe(true);
+  });
+
+  it("warns in development when a column that can give way holds a control", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await mount(
+        <Table
+          columns={COLUMNS.map((column) =>
+            column.id === "rows"
+              ? { ...column, cell: () => <button type="button">Go</button> }
+              : column,
+          )}
+        />,
+      );
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining("a column that can give way"),
+      );
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("warns in development also for an omittable column that holds a control", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await mount(
+        <Table
+          columns={COLUMNS.map((column) =>
+            column.id === "rows"
+              ? {
+                  ...column,
+                  omittable: true,
+                  cell: () => <button type="button">Go</button>,
+                }
+              : column,
+          )}
+        />,
+      );
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining("a column that can give way"),
+      );
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("a loading table offers no Sort by control", async () => {
+    await mount(
+      <Table
+        loading
+        rows={[]}
+        sortBy={{ label: "Sort by", ascending: "asc", descending: "desc" }}
+      />,
+    );
+    expect(
+      document.querySelector('[data-slot="data-table-sort-by"]'),
+    ).toBeNull();
+  });
+});
+
+describe("DataTable rowDetail", () => {
+  const ERROR = "Sign-in refused: the token expired on the provider's side";
+  const detail = (row: Source) =>
+    row.status === "Failing" ? (
+      <>
+        Sign-in refused: <span lang="en">{ERROR}</span>
+      </>
+    ) : null;
+  const line = () =>
+    document.querySelector<HTMLElement>('[data-slot="data-table-row-detail"]')!;
+
+  it("adds a wrapping line in the row's first cell, after the link and outside it, describing the link", async () => {
+    await mount(<Table rowDetail={detail} />);
+    // The same rows: counts, sorting and paging do not change.
+    expect(bodyRows()).toHaveLength(3);
+    const row = bodyRows()[1]!;
+    const cell = row.cells[0]!;
+    expect(line().closest("td")).toBe(cell);
+    const link = cell.querySelector("a")!;
+    expect(link.textContent).toBe("Analytics");
+    expect(link.contains(line())).toBe(false);
+    expect(link.compareDocumentPosition(line())).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(link.getAttribute("aria-describedby")).toBe(line().id);
+    expect(line().id).not.toBe("");
+    expect(line().querySelector('[lang="en"]')?.textContent).toBe(ERROR);
+    // Wraps, never cut, across the table (100cqi of the table).
+    expect(line().className).toMatch(/\bbreak-words\b/);
+    expect(line().className).not.toMatch(/\btruncate\b/);
+    // As wide as the table (100cqi of the frame): styles.css.
+    // Its width query's container: the frame.
+    expect(
+      document
+        .querySelector('[data-slot="data-table"]')!
+        .className.split(/\s+/),
+    ).toContain("@container");
+    // The cell spans the row's two lines; other rows have none.
+    expect(cell.hasAttribute("data-lines")).toBe(true);
+    expect(
+      bodyRows()[0]!.querySelector('[data-slot="data-table-row-detail"]'),
+    ).toBeNull();
+    expect(
+      bodyRows()[0]!.querySelector("a")!.hasAttribute("aria-describedby"),
+    ).toBe(false);
+  });
+
+  it("is shown at every width and moves with its row when sorted", async () => {
+    await mount(<Table rowDetail={detail} />);
+    expect(line().className).not.toMatch(
+      /(^|\s)(max-narrow|table-stacked|table-columns):hidden/,
+    );
+    await click(header("Name").querySelector("button")!);
+    expect(bodyRows()[0]!.contains(line())).toBe(true);
+    expect(bodyRows()[0]!.textContent).toContain("Analytics");
+  });
+
+  it("comes after the phone detail and the row's line", async () => {
+    await mount(
+      <Table rowDetail={detail} phoneDetail={(row) => row.project} />,
+    );
+    const cell = bodyRows()[1]!.cells[0]!;
+    const order = [...cell.children].map((child) =>
+      child.getAttribute("data-slot"),
+    );
+    expect(order).toEqual([
+      "data-table-link",
+      "data-table-detail",
+      "data-table-secondary",
+      "data-table-row-detail",
+    ]);
+  });
+
+  it("warns in development when a linked row's detail holds a control", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await mount(
+        <Table
+          rowDetail={(row) =>
+            row.status === "Failing" ? (
+              <button type="button">More</button>
+            ) : null
+          }
+        />,
+      );
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining("rowDetail holds a control"),
+      );
+      error.mockClear();
+      await cleanup();
+      await mount(
+        <Table
+          rowLink={undefined}
+          rowDetail={(row) =>
+            row.status === "Failing" ? (
+              <button type="button">More</button>
+            ) : null
+          }
+        />,
+      );
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("with a rowLink it is plain text under the stretched link, never above it", async () => {
+    await mount(<Table rowDetail={detail} />);
+    // Not raised over the link (cells that must take clicks are z-[1]).
+    expect(line().className).not.toMatch(/\bz-|\brelative\b/);
+  });
+
+  it("without a rowLink it describes the row and may hold a control (a Show more disclosure)", async () => {
+    const onToggle = vi.fn();
+    await mount(
+      <Table
+        rowLink={undefined}
+        rowDetail={(row) =>
+          row.status === "Failing" ? (
+            <>
+              {ERROR}{" "}
+              <button type="button" onClick={onToggle}>
+                Show more
+              </button>
+            </>
+          ) : null
+        }
+      />,
+    );
+    expect(bodyRows()[1]!.getAttribute("aria-describedby")).toBe(line().id);
+    const more = line().querySelector("button")!;
+    more.focus();
+    expect(document.activeElement).toBe(more);
+    await click(more);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it('works in a table of overflow="scroll"', async () => {
+    await mount(<Table overflow="scroll" rowDetail={detail} />);
+    expect(line().textContent).toContain(ERROR);
+    // The cell spans the row's two grid rows: content, then the line.
+    expect(line().closest("td")!.className).toMatch(/\brow-span-2\b/);
+    expect(
+      document
+        .querySelector('[data-slot="data-table-scroll"]')!
+        .className.split(/\s+/),
+    ).toContain("@container");
   });
 });

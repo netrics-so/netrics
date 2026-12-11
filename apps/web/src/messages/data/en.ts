@@ -402,6 +402,11 @@ export const dataEn = {
       phoneRows: "{count, plural, one {# row} other {# rows}}",
       phoneMeasures: "{count, plural, one {# measure} other {# measures}}",
       menuLabel: "Actions for {name}",
+      sortBy: {
+        label: "Sort by",
+        ascending: "ascending",
+        descending: "descending",
+      },
       menu: {
         preview: "Preview",
         prepare: "Prepare",

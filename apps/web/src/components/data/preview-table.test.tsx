@@ -75,11 +75,18 @@ describe("PreviewTable", () => {
       cut.dispatchEvent(new PointerEvent("pointerenter"));
     });
     expect(cut.getAttribute("title")).toBe(long);
-    // The cell is 10 rem whatever its text; the table grows with its
-    // columns and the box it sits in (the editor's pane) scrolls.
+    // The column is 10 rem whatever its text (its track; the cell takes
+    // no width from its text); the table grows with its columns and the
+    // box it sits in (the editor's pane) scrolls.
     expect(cut.closest("td")!.className.split(/\s+/)).toEqual(
-      expect.arrayContaining(["max-w-0", "min-w-40"]),
+      expect.arrayContaining(["w-0", "min-w-full"]),
     );
+    expect(
+      cut
+        .closest("table")!
+        .style.getPropertyValue("--data-table-columns")
+        .startsWith("minmax(10rem, 1fr)"),
+    ).toBe(true);
     const frame = document.querySelector('[data-slot="data-table"]')!;
     expect(frame.getAttribute("data-overflow")).toBe("scroll");
     // It scrolls in a region named like the table (DataTable's), never

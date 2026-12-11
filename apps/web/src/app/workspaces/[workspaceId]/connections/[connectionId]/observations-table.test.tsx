@@ -39,7 +39,12 @@ describe("ObservationsTable", () => {
     const table = byRole("table", "Latest observations of this source");
     const firstCells = allByRole("row", undefined, table)
       .filter((each) => each.closest("tbody") !== null)
-      .map((each) => allByRole("cell", undefined, each)[0]!.textContent);
+      .map(
+        (each) =>
+          allByRole("cell", undefined, each)[0]!.querySelector(
+            '[data-slot="data-table-name"]',
+          )!.textContent,
+      );
     expect(firstCells).toEqual(["DownloadsCountry DE", "DownloadsCountry FR"]);
     // It wraps, never cut to a tooltip (phones).
     const line = [...table.querySelectorAll("*")].find(

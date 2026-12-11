@@ -4,11 +4,11 @@ import { useMemo } from "react";
 
 import {
   DataTable,
+  DataTableName,
   type DataTableColumn,
 } from "@netrics/ui/components/data-table";
 import { EmptyState } from "@netrics/ui/components/empty-state";
 
-import { NameWithLine } from "@/components/data-area/name-with-line";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 /** One latest value, as the server formatted it for the viewer. */
@@ -56,12 +56,13 @@ export function ObservationsTable({
         cell: (row) => (
           // The breakdown is the second line, at every width: rows per
           // country differ only there. Without one, the metric's key.
-          <NameWithLine
+          <DataTableName
             title={row.metric}
-            line={
+            description={
               row.breakdown ||
               (row.metric !== row.metricKey ? row.metricKey : undefined)
             }
+            wrapDescription
           />
         ),
       },

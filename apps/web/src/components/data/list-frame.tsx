@@ -263,6 +263,11 @@ export function ListFrame<Row extends { id: string; name: string }>({
       ) : null}
       <DataTable<Row>
         label={t(`tabs.${section}`)}
+        sortBy={{
+          label: t("sortBy.label"),
+          ascending: t("sortBy.ascending"),
+          descending: t("sortBy.descending"),
+        }}
         columns={columns}
         rows={visible}
         rowKey={(row) => row.id}

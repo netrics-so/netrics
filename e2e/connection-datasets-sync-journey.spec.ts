@@ -322,11 +322,10 @@ async function shownWhole(locator: Locator, text: string): Promise<boolean> {
   }, text);
 }
 
-test("a failed run's 300-character error reads whole without hover at 375, 768, 1024 and 1330 px, on Sync and Overview", async ({
+test("a failed run's 300-character error reads whole under its row at 375, 768, 1024 and 1330 px, on Sync and Overview", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
-  const t = text(locale);
   const seed = await seedDataWorkspace(page, { locale, connected: true });
   const base = `/workspaces/${seed.workspaceId}/connections/${seed.connected!.ids.outage}`;
   expect(OUTAGE_ERROR.length).toBe(300);
@@ -337,19 +336,8 @@ test("a failed run's 300-character error reads whole without hover at 375, 768, 
       const row = bodyRows(page.getByRole("table")).first();
       const error = row.getByText(OUTAGE_ERROR);
       await expect(error).toBeVisible();
-      // Taller than four lines at this width: one press shows it whole.
-      const more = row.getByRole("button", { name: t.runs.showMore });
-      // By the keyboard (a click's scrolling meets the pinned header bar).
-      if (await more.isVisible()) {
-        await more.focus();
-        await page.keyboard.press("Enter");
-      }
+      // Whole, wrapping under the row: no control, nothing measured.
       await expect.poll(() => shownWhole(error, OUTAGE_ERROR)).toBe(true);
-      const less = row.getByRole("button", { name: t.runs.showLess });
-      if (await less.isVisible()) {
-        await less.focus();
-        await page.keyboard.press("Enter");
-      }
     }
   }
 });

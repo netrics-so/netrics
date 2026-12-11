@@ -4,6 +4,7 @@ import { useMemo } from "react";
 
 import type { SyncRun } from "@netrics/contracts";
 import {
+  chipLeastWidth,
   DataTable,
   type DataTableColumn,
 } from "@netrics/ui/components/data-table";
@@ -12,10 +13,12 @@ import { Pagination } from "@netrics/ui/components/pagination";
 import { Spinner } from "@netrics/ui/components/spinner";
 
 import { PageLink } from "@/components/data-area/page-link";
+import { RelativeTime } from "@/components/data-area/relative-time";
 import {
-  RunStartedCell,
+  errorContent,
   SyncRunResultChip,
   useDuration,
+  useErrorParts,
 } from "@/components/data-area/sync-run-parts";
 import { useUrlState } from "@/components/data-area/use-url-state";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -26,13 +29,14 @@ import { connectionRunsHref } from "./runs-page";
  * The Sync tab's run history (spec "Detail page": the full run history,
  * paged; plan Task 14): every run of this source, newest first, 25 to a
  * page on the server (`?tab=sync&page=N`), with the Sync health table's
- * columns but the source and the error: Started, with a failed run's
- * whole error wrapping under it at every width (fix round 1: never cut,
- * never only a tooltip), Result, Mode, Duration and Rows written (not
- * for a custom API, which writes no observations). Below 1020 px Mode,
- * Duration and Rows go; on phones the second line is mode · duration. Pages are links followed in the
- * tab's transition, the current page staying, with a spinner, until the
- * next is there.
+ * columns but the source and the error: Started (as wide as its
+ * times), Result, Mode, Duration and Rows written (not for a custom API,
+ * which writes no observations), and a failed run's whole error as a
+ * line under its row at every width (rowDetail; never cut, never only a
+ * tooltip, nothing measured after load). Where the table is narrow,
+ * Mode, Duration and Rows give way first, to the row's line. Pages are
+ * links followed in the tab's transition, the current page staying,
+ * with a spinner, until the next is there.
  */
 export function ConnectionRunsTable({
   basePath,
@@ -60,6 +64,7 @@ export function ConnectionRunsTable({
   const runsText = useT("sources.connectionPage.sync");
   const locale = useLocale();
   const duration = useDuration();
+  const errorParts = useErrorParts();
   const url = useUrlState();
   const columns = useMemo((): DataTableColumn<SyncRun>[] => {
     const number = new Intl.NumberFormat(locale);
@@ -69,25 +74,33 @@ export function ConnectionRunsTable({
         header: t("columns.started"),
         role: "primary",
         priority: "always",
-        // When it started, and a failed run's whole error under it.
-        cell: (run) => <RunStartedCell run={run} />,
+        // As wide as its times: the room goes to the error line.
+        width: "content",
+        minWidth: 5.5,
+        cell: (run) => <RelativeTime value={run.startedAt} locale={locale} />,
       },
       {
         id: "result",
         header: t("columns.result"),
         role: "status",
+        minWidth: chipLeastWidth([
+          t("results.succeeded"),
+          t("results.failed"),
+          t("results.running"),
+        ]),
         cell: (run) => <SyncRunResultChip run={run} />,
       },
       {
         id: "mode",
         header: t("columns.mode"),
         priority: "low",
+        minWidth: 7,
         cell: (run) => t(`modes.${run.mode}`),
       },
       {
         id: "duration",
         header: t("columns.duration"),
-        // From 1020 px: below it the start, its error and the result.
+        minWidth: 5,
         priority: "low",
         align: "end",
         cell: (run) => duration(run) ?? "—",
@@ -96,6 +109,7 @@ export function ConnectionRunsTable({
         ? {
             id: "rows",
             header: t("columns.rows"),
+            minWidth: 5,
             priority: "low",
             align: "end",
             cell: (run) => number.format(run.observationsWritten),
@@ -121,11 +135,11 @@ export function ConnectionRunsTable({
         rows={runs}
         rowKey={(run) => run.id}
         locale={locale}
-        phoneDetail={(run) =>
-          [t(`modes.${run.mode}`), duration(run)]
-            .filter((part) => part)
-            .join(" · ")
-        }
+        // A failed run's whole error, under its row.
+        rowDetail={(run) => {
+          const parts = errorParts(run);
+          return parts ? errorContent(parts) : null;
+        }}
         empty={<EmptyState icon="activity" title={emptyText} />}
         footer={
           runs.length > 0 && total > pageSize ? (

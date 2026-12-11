@@ -6,6 +6,7 @@ import type {
 } from "@netrics/contracts";
 import { Button } from "@netrics/ui/components/button";
 import {
+  chipLeastWidth,
   DataTable,
   DataTableName,
   type DataTableColumn,
@@ -23,7 +24,6 @@ import { PageLink } from "@/components/data-area/page-link";
 import { RelativeTime } from "@/components/data-area/relative-time";
 import {
   errorContent,
-  errorText,
   SyncRunResultChip,
   useDuration,
   useErrorParts,
@@ -185,7 +185,6 @@ function useColumns(): DataTableColumn<WorkspaceSyncRun>[] {
   const t = useSyncText();
   const locale = useLocale();
   const duration = useDuration();
-  const errorParts = useErrorParts();
   return useMemo(() => {
     const number = new Intl.NumberFormat(locale);
     return [
@@ -205,44 +204,48 @@ function useColumns(): DataTableColumn<WorkspaceSyncRun>[] {
         id: "result",
         header: t("columns.result"),
         role: "status",
+        // Its longest chip: the table stacks before a chip is cut.
+        minWidth: chipLeastWidth([
+          t("results.succeeded"),
+          t("results.failed"),
+          t("results.running"),
+        ]),
         cell: (run) => <SyncRunResultChip run={run} />,
       },
       {
         id: "mode",
         header: t("columns.mode"),
-        // From 1020 px: between the phone and narrow breakpoints the
-        // source, result, start and duration fill the frame.
+        minWidth: 7,
+        // Gives way first; then on the row's line ("Mode: Incremental").
         priority: "low",
         cell: (run) => t(`modes.${run.mode}`),
       },
       {
         id: "started",
         header: t("columns.started"),
+        minWidth: 5.5,
+        // Stacked rows say it in their phoneDetail.
+        omittable: true,
         cell: (run) => <RelativeTime value={run.startedAt} locale={locale} />,
       },
       {
         id: "duration",
         header: t("columns.duration"),
+        minWidth: 5,
         align: "end",
+        omittable: true,
         cell: (run) => duration(run) ?? "—",
       },
       {
         id: "rows",
         header: t("columns.rows"),
+        minWidth: 5.25,
         priority: "low",
         align: "end",
         cell: (run) => number.format(run.observationsWritten),
       },
-      {
-        id: "error",
-        header: t("columns.error"),
-        priority: "low",
-        // The provider's English words are marked lang="en".
-        cell: (run) => errorContent(errorParts(run)),
-        truncate: (run) => errorText(errorParts(run)),
-      },
     ];
-  }, [t, locale, duration, errorParts]);
+  }, [t, locale, duration]);
 }
 
 export type SyncTableState =
@@ -270,6 +273,7 @@ export function SyncRunsTable({
   const locale = useLocale();
   const columns = useColumns();
   const duration = useDuration();
+  const errorParts = useErrorParts();
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const from = (filters.page - 1) * pageSize;
   const empty =
@@ -333,6 +337,11 @@ export function SyncRunsTable({
           {content}
         </Link>
       )}
+      // A run's error whole, under its row at every width (#1109).
+      rowDetail={(run) => {
+        const parts = errorParts(run);
+        return parts ? errorContent(parts) : null;
+      }}
       phoneDetail={(run) => {
         const took = duration(run);
         return took ? (

@@ -57,12 +57,19 @@ export function DatasetList(props: DataListsProps) {
       {
         id: "source",
         header: t("columns.source"),
+        minWidth: 7,
+        // A fill column: the name comes first (it grows to its widest
+        // name before this one gets spare width). Stacked rows say it in
+        // their phoneDetail.
+        omittable: true,
         cell: (row) => source(row) ?? "—",
         truncate: (row) => source(row) ?? "—",
       },
       {
         id: "rows",
         header: t("columns.rows"),
+        minWidth: 5,
+        omittable: true,
         align: "end",
         cell: (row) =>
           row.rowCount === null ? "—" : number.format(row.rowCount),
@@ -131,7 +138,7 @@ export function DatasetList(props: DataListsProps) {
             : t("phoneRows", { count: row.rowCount }),
         ]
           .filter(Boolean)
-          .join(" · ")
+          .join(" · ") || null
       }
       empty={
         <EmptyState

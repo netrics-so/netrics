@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { THEME_COOKIE } from "../../apps/web/src/lib/preference-cookies.ts";
+import { layoutBeforeAndAfterHydration } from "../support/first-paint.ts";
 import { ORIGIN } from "../support/origin.ts";
 import {
   CONNECTED_COUNTS,
@@ -333,4 +334,37 @@ for (const [name, tab] of [
       await expect(runs.locator("time").first()).toHaveText(/ago$/);
       await checkDataPage(page, name, v, { unpinned: true });
     });
+  });
+
+/**
+ * No layout shift after load (#1109), in every engine: the cut tables of
+ * Sync health and the Connected list decide their layout by CSS, so the
+ * server's render (measured with the page's scripts held back) shows the
+ * same columns, the same stacked or column layout and the same row lines
+ * as after hydration, at 768 and 1024 px, in English and German. No
+ * snapshot.
+ */
+for (const locale of ["en", "de"] as const)
+  test(`table layout without a shift ${locale}`, async ({ page }) => {
+    test.setTimeout(240_000);
+    const seed = await seedDataWorkspace(page, { locale, connected: true });
+    const labels =
+      locale === "de"
+        ? ["Synchronisierungsläufe", "Verbundene Quellen"]
+        : ["Sync runs", "Connected sources"];
+    for (const width of [768, 1024]) {
+      await page.setViewportSize({ width, height: 1000 });
+      for (const [path, label] of [
+        ["/sync?range=7d", labels[0]!],
+        ["/sources", labels[1]!],
+      ] as const) {
+        const { before, after } = await layoutBeforeAndAfterHydration(
+          page,
+          `/workspaces/${seed.workspaceId}${path}`,
+          label,
+        );
+        expect(before, `${path} at ${width}px`).not.toBeNull();
+        expect(after, `${path} at ${width}px`).toEqual(before);
+      }
+    }
   });

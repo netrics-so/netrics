@@ -404,6 +404,11 @@ export const dataDe: Catalog<typeof dataEn> = {
       phoneRows: "{count, plural, one {# Zeile} other {# Zeilen}}",
       phoneMeasures: "{count, plural, one {# Kennzahl} other {# Kennzahlen}}",
       menuLabel: "Aktionen für {name}",
+      sortBy: {
+        label: "Sortieren nach",
+        ascending: "aufsteigend",
+        descending: "absteigend",
+      },
       menu: {
         preview: "Vorschau",
         prepare: "Aufbereiten",
