@@ -13,7 +13,7 @@ import { suggestAppendColumnMapping } from "@/lib/preparation-editing";
 import { Checkbox } from "@netrics/ui/components/checkbox";
 import { Field } from "@netrics/ui/components/field";
 import { FieldGroup } from "@netrics/ui/components/field-group";
-import { Select } from "@netrics/ui/components/select";
+import { ColumnPicker } from "../../fields";
 import { InputSelect } from "../../fields/dataset-select";
 import { AddRowButton, RepeatRow, useRepeatRows } from "./repeat-row";
 import type { StepFormState } from "./step-state";
@@ -232,7 +232,8 @@ export function AppendStep({
                       )?.[0] ?? NO_MATCH;
                     return (
                       <Field key={target.id} label={target.name}>
-                        <Select
+                        <ColumnPicker
+                          columns={source.length}
                           value={selected}
                           disabled={loadingAppend}
                           onValueChange={(next) => {

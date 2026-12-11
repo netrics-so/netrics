@@ -220,7 +220,8 @@ container and how baselines are made.
   browser's own message would point at Base UI's hidden input). The
   options are compared by content, so a list rebuilt on every render
   costs no new search work. Parts: `combobox-trigger`,
-  `combobox-content`, `combobox-search`, `combobox-item`
+  `combobox-content` (as wide as the trigger, at least 20 rem, never
+  wider than the window), `combobox-search`, `combobox-item`
   (`combobox-item-label`, `combobox-item-description`).
 - `Actions` is the row of buttons under a form or part of one: it wraps,
   `align="end"` puts the buttons at the end, and below 720 px its

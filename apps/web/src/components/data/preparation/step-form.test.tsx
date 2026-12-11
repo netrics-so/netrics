@@ -79,6 +79,22 @@ const sources = [
     fields: [fields[0], fields[1]],
   },
   {
+    id: "c1",
+    name: "Copy",
+    kind: "manual",
+    connectionId: null,
+    rowCount: 1,
+    fields: [fields[0]],
+  },
+  {
+    id: "c2",
+    name: "Copy",
+    kind: "manual",
+    connectionId: null,
+    rowCount: 2,
+    fields: [fields[0]],
+  },
+  {
     id: "prepared:p1:output",
     name: "Clean sales",
     kind: "prepared",
@@ -271,13 +287,15 @@ describe("step form: plain fields", () => {
       "Visitors by country · Website analytics",
       "Visitors by country · Online shop",
       "Targets · Reference table",
-      "Regions · Reference table · 12 rows · 1 column",
-      "Regions · Reference table · 3 rows · 2 columns",
+      "Regions · Reference table · Country",
+      "Regions · Reference table · Country, Revenue",
+      // Alike even in their columns: they say so.
+      "Copy · Reference table · Country · same name and columns as another dataset",
+      "Copy · Reference table · Country · same name and columns as another dataset",
       "Clean sales · Prepared · EU sales",
       "Clean sales · Prepared · US sales",
     ]);
-    // No two options read the same.
-    expect(new Set(options().map(describe)).size).toBe(options().length);
+
     await typeInto(search(), "visitors shop");
     expect(options().map(describe)).toEqual([
       "Visitors by country · Online shop",
@@ -376,6 +394,77 @@ describe("step form: plain fields", () => {
     expect(accessibleDescription(dataset)).toBe(
       "This dataset is not available any more. Choose another one.",
     );
+  });
+
+  it("a column gone from the data is shown as missing and refused, in a Select", async () => {
+    const onApply = vi.fn(async () => undefined);
+    await render({
+      onApply,
+      initial: {
+        id: "c",
+        type: "cast",
+        input: "src",
+        fieldId: "gone",
+        to: "decimal",
+        onError: "reject",
+      },
+    });
+    const column = byLabel("Column");
+    expect(column.textContent).toBe("Not in this data any more");
+    await apply();
+    expect(onApply).not.toHaveBeenCalled();
+    expect(column.getAttribute("aria-invalid")).toBe("true");
+    expect(accessibleDescription(column)).toBe(
+      "This column is not in this data any more. Choose another one.",
+    );
+  });
+
+  it("a column gone from the data is shown as missing and refused, in a Combobox", async () => {
+    const onApply = vi.fn(async () => undefined);
+    await render({
+      onApply,
+      columns: wide,
+      initial: {
+        id: "c",
+        type: "cast",
+        input: "src",
+        fieldId: "gone",
+        to: "decimal",
+        onError: "reject",
+      },
+    });
+    const column = byLabel("Column");
+    expect(column.getAttribute("data-slot")).toBe("combobox-trigger");
+    expect(column.textContent).toBe("Not in this data any more");
+    await apply();
+    expect(onApply).not.toHaveBeenCalled();
+    expect(column.getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("chosen key columns gone from the data are said, refused, and can be removed", async () => {
+    const onApply = vi.fn(async () => undefined);
+    await render({
+      onApply,
+      initial: {
+        id: "d",
+        type: "deduplicate",
+        input: "src",
+        keys: ["country", "gone1", "gone2"],
+        keep: "first",
+      },
+    });
+    const keys = byRole("group", "Key columns");
+    expect(accessibleDescription(keys)).toBe(
+      "2 chosen columns are not in this data any more.",
+    );
+    await apply();
+    expect(onApply).not.toHaveBeenCalled();
+    expect(keys.getAttribute("aria-invalid")).toBe("true");
+    await click(byRole("button", "Remove the 2 missing columns"));
+    await apply();
+    expect(onApply).toHaveBeenCalledWith([
+      expect.objectContaining({ type: "deduplicate", keys: ["country"] }),
+    ]);
   });
 
   it("removing a rename keeps the focus in the list", async () => {

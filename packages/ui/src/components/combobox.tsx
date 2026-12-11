@@ -32,6 +32,10 @@ import { FIELD_BOX } from "./input";
  * hidden behind the placeholder: the trigger reads `unavailableLabel`, so
  * the form can say what to do about it.
  *
+ * The popup is as wide as the trigger and at least 20 rem (a narrow
+ * trigger in an editor pane does not squeeze the second lines), never
+ * wider than the window.
+ *
  * `required` only marks the trigger (aria-required): the form checks the
  * value and says what is missing through Field, at the visible trigger.
  * A browser's own message would point at Base UI's hidden input.
@@ -275,7 +279,7 @@ export function Combobox(props: ComboboxProps) {
             data-slot="combobox-content"
             aria-label={searchLabel}
             className={cn(
-              "flex w-(--anchor-width) max-w-(--available-width) min-w-0 origin-(--transform-origin) flex-col rounded-card bg-surface text-ink shadow-menu outline-none",
+              "flex w-[max(var(--anchor-width),20rem)] max-w-(--available-width) min-w-0 origin-(--transform-origin) flex-col rounded-card bg-surface text-ink shadow-menu outline-none",
               "transition-[opacity,scale] duration-fast ease-standard data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0",
             )}
           >

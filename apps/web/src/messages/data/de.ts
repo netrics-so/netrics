@@ -636,10 +636,18 @@ export const dataDe: Catalog<typeof dataEn> = {
         "Dieser Schritt oder Datensatz ist nicht mehr verfügbar. Wähle einen anderen.",
       integerInvalid: "Gib eine ganze Zahl ein, etwa 12.",
       preparedFrom: "Aufbereitet · {name}",
-      datasetFacts:
-        "{kind} · {rows, plural, one {# Zeile} other {# Zeilen}} · {columns, plural, one {# Spalte} other {# Spalten}}",
-      datasetColumns:
-        "{kind} · {columns, plural, one {# Spalte} other {# Spalten}}",
+      columnGoneError:
+        "Diese Spalte gibt es in diesen Daten nicht mehr. Wähle eine andere.",
+      columnsGone:
+        "{count, plural, one {# gewählte Spalte gibt} other {# gewählte Spalten gibt}} es in diesen Daten nicht mehr.",
+      columnsGoneError:
+        "{count, plural, one {# gewählte Spalte gibt} other {# gewählte Spalten gibt}} es in diesen Daten nicht mehr. Entferne sie oder wähle neu.",
+      dropGoneColumns:
+        "{count, plural, one {Fehlende Spalte entfernen} other {Die # fehlenden Spalten entfernen}}",
+      datasetColumnNames: "{kind} · {names}",
+      moreColumns: "+{count}",
+      sameAsAnother:
+        "gleicher Name und gleiche Spalten wie ein anderer Datensatz",
       loadingColumns: "Verfügbar, sobald die Spalten gelesen sind.",
     },
     preparationEditor: {

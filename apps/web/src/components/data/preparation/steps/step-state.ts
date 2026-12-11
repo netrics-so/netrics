@@ -12,6 +12,7 @@ import {
   type TextReading,
 } from "@netrics/domain";
 import { newDataId } from "@/lib/data-editing";
+import { literalInputText } from "@/lib/literal-input";
 import type { ExpressionDraft } from "@/lib/expression-draft";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import type { DetectedColumn } from "@/lib/type-detection";
@@ -24,13 +25,18 @@ export { operations } from "../step-kinds";
  * A stored Replace value as its input shows it: a number of a number
  * column in the UI language's notation (de "3,5"), as the form reads it.
  */
-const valueText = (value: unknown, numeric: boolean, locale: Locale) =>
+const valueText = (
+  value: unknown,
+  type: DataType | undefined,
+  locale: Locale,
+) =>
   value === null
     ? ""
     : typeof value === "object"
       ? JSON.stringify(value)
-      : numeric
-        ? String(value).replace(".", locale === "de" ? "," : ".")
+      : type === "integer" || type === "number" || type === "decimal"
+        ? // The inverse of the parser the form reads it with.
+          literalInputText({ kind: "literal", type, value }, locale)
         : String(value);
 
 /**
@@ -120,18 +126,14 @@ export function useStepFormState({
     initial?.type === "replace"
       ? fields.find((field) => field.id === initial.fieldId)?.type
       : undefined;
-  const replaceNumeric =
-    replaceType === "integer" ||
-    replaceType === "number" ||
-    replaceType === "decimal";
   const [from, setFrom] = useState(
     initial?.type === "replace"
-      ? valueText(initial.from, replaceNumeric, locale)
+      ? valueText(initial.from, replaceType, locale)
       : "",
   );
   const [to, setTo] = useState(
     initial?.type === "replace"
-      ? valueText(initial.to, replaceNumeric, locale)
+      ? valueText(initial.to, replaceType, locale)
       : "",
   );
   const [fromNull, setFromNull] = useState(

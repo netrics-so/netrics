@@ -632,10 +632,17 @@ export const dataEn = {
         "This step or dataset is not available any more. Choose another one.",
       integerInvalid: "Enter a whole number, such as 12.",
       preparedFrom: "Prepared · {name}",
-      datasetFacts:
-        "{kind} · {rows, plural, one {# row} other {# rows}} · {columns, plural, one {# column} other {# columns}}",
-      datasetColumns:
-        "{kind} · {columns, plural, one {# column} other {# columns}}",
+      columnGoneError:
+        "This column is not in this data any more. Choose another one.",
+      columnsGone:
+        "{count, plural, one {# chosen column is} other {# chosen columns are}} not in this data any more.",
+      columnsGoneError:
+        "{count, plural, one {# chosen column is} other {# chosen columns are}} not in this data any more. Remove them, or choose again.",
+      dropGoneColumns:
+        "{count, plural, one {Remove the missing column} other {Remove the # missing columns}}",
+      datasetColumnNames: "{kind} · {names}",
+      moreColumns: "+{count}",
+      sameAsAnother: "same name and columns as another dataset",
       loadingColumns: "Available once the columns are read.",
     },
     preparationEditor: {

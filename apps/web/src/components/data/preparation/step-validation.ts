@@ -88,13 +88,29 @@ export function stepFieldErrors(
       : inputs.has(choice)
         ? null
         : t("stepForm.inputGoneError");
+  // A chosen column that is gone from the data (the step was made on
+  // other columns): said at its picker, which shows it as missing.
+  const known = new Set(fields.map((field) => field.id));
+  const columnProblem = (fieldId: string, among = known) =>
+    !fieldId
+      ? column
+      : among.has(fieldId)
+        ? null
+        : t("stepForm.columnGoneError");
   if (operation === "select" && !state.keys.length)
     errors.keys = t("stepForm.chooseColumns");
-  if ((operation === "cast" || operation === "replace") && !state.fieldId)
-    errors.field = column;
+  if (["select", "deduplicate", "group"].includes(operation)) {
+    const gone = state.keys.filter((id) => !known.has(id)).length;
+    if (gone) errors.keys = t("stepForm.columnsGoneError", { count: gone });
+  }
+  if (operation === "cast" || operation === "replace") {
+    const problem = columnProblem(state.fieldId);
+    if (problem) errors.field = problem;
+  }
   if (operation === "rename")
     state.renames.forEach((rename, index) => {
-      if (!rename.fieldId) errors[`renameField:${index}`] = column;
+      const problem = columnProblem(rename.fieldId);
+      if (problem) errors[`renameField:${index}`] = problem;
       if (!rename.name.trim())
         errors[`rename:${index}`] = t("stepForm.required");
     });
@@ -121,9 +137,20 @@ export function stepFieldErrors(
   if (operation === "join") {
     const problem = input(state.other);
     if (problem) errors.other = problem;
+    // The other input's columns, once read (none while they load).
+    const other = state.otherFields.length
+      ? new Set(state.otherFields.map((field) => field.id))
+      : null;
     state.joinKeys.forEach((pair, index) => {
-      if (!pair.left) errors[`left:${index}`] = column;
-      if (state.other && !pair.right) errors[`right:${index}`] = column;
+      const left = columnProblem(pair.left);
+      if (left) errors[`left:${index}`] = left;
+      if (!state.other) return;
+      const right = !pair.right
+        ? column
+        : other && !other.has(pair.right)
+          ? t("stepForm.columnGoneError")
+          : null;
+      if (right) errors[`right:${index}`] = right;
     });
   }
   if (operation === "group")

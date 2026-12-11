@@ -52,11 +52,15 @@ export function useDatasetOrigin(): (source: DataSource) => string {
   );
 }
 
+/** How many column names a second line names before "+N". */
+const NAMED_COLUMNS = 3;
+
 /**
  * The second line of every dataset, told apart from its namesakes: the
- * origin, and where two datasets of one name still read the same, the
- * facts the listing has (rows, columns). Two datasets that match even in
- * those stay alike: the listing holds nothing else to tell them apart.
+ * origin, and where two datasets of one name still read the same, their
+ * first column names ("Country, Visits, Day +2"): they do not change on
+ * a sync, unlike a row count. Two that match even in those say so
+ * ("same name and columns as another dataset") rather than read alike.
  */
 function useDatasetLines(
   sources: DataSource[],
@@ -65,28 +69,39 @@ function useDatasetLines(
   const t = useT("data");
   return useMemo(() => {
     const lines = new Map(sources.map((source) => [source.id, origin(source)]));
-    const seen = new Map<string, number>();
+    const clashes = () => {
+      const seen = new Map<string, number>();
+      for (const source of sources) {
+        const key = source.name + "\u0000" + lines.get(source.id);
+        seen.set(key, (seen.get(key) ?? 0) + 1);
+      }
+      return (source: DataSource) =>
+        seen.get(source.name + "\u0000" + lines.get(source.id))! > 1;
+    };
+    const first = clashes();
     for (const source of sources) {
-      const key = source.name + "\u0000" + lines.get(source.id);
-      seen.set(key, (seen.get(key) ?? 0) + 1);
-    }
-    for (const source of sources) {
-      const kind = lines.get(source.id)!;
-      if (seen.get(source.name + "\u0000" + kind)! < 2) continue;
+      if (!first(source)) continue;
+      const names = source.fields
+        .slice(0, NAMED_COLUMNS)
+        .map((field) => field.name);
+      const more = source.fields.length - names.length;
       lines.set(
         source.id,
-        source.rowCount === null
-          ? t("stepForm.datasetColumns", {
-              kind,
-              columns: source.fields.length,
-            })
-          : t("stepForm.datasetFacts", {
-              kind,
-              rows: source.rowCount,
-              columns: source.fields.length,
-            }),
+        t("stepForm.datasetColumnNames", {
+          kind: lines.get(source.id)!,
+          names:
+            names.join(", ") +
+            (more > 0 ? " " + t("stepForm.moreColumns", { count: more }) : ""),
+        }),
       );
     }
+    const second = clashes();
+    for (const source of sources)
+      if (second(source))
+        lines.set(
+          source.id,
+          lines.get(source.id) + " · " + t("stepForm.sameAsAnother"),
+        );
     return (source: DataSource) => lines.get(source.id) ?? origin(source);
   }, [sources, origin, t]);
 }
