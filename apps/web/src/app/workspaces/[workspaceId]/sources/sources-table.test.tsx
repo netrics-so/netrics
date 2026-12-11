@@ -6,7 +6,11 @@ import { mountI18n } from "@/lib/i18n/test-render";
 import { formatsEn } from "@/messages/formats/en";
 import { sourcesEn } from "@/messages/sources/en";
 
-import { ConnectedList, type SourceRow } from "./sources-table";
+import {
+  ConnectedList,
+  ConnectedListSkeleton,
+  type SourceRow,
+} from "./sources-table";
 
 const push = vi.fn();
 const replace = vi.fn();
@@ -100,6 +104,25 @@ async function type(value: string) {
 }
 
 describe("ConnectedList", () => {
+  it("gives way at the same widths as its skeleton, whatever the rows' states, and the skeleton has no Sort by control", async () => {
+    const frame = () =>
+      (document.querySelector('[data-slot="data-table"]') as HTMLElement).style
+        .containerName;
+    ({ unmount } = await mountI18n(<ConnectedListSkeleton />));
+    const skeleton = frame();
+    expect(skeleton).toMatch(/^dt-s-\d+ dt-d-\d+$/);
+    expect(
+      document.querySelector('[data-slot="data-table-sort-by"]'),
+    ).toBeNull();
+    await unmount();
+    for (const rows of [[ROWS[0]!], ROWS]) {
+      await mount("", rows);
+      expect(frame()).toBe(skeleton);
+      await unmount!();
+      unmount = null;
+    }
+  });
+
   it("a tile filters the rows, writes the URL in place, and its figure is the table's total", async () => {
     await mount("?keep=1");
     expect(names()).toEqual(["Product", "Railway apps", "Website"]);
@@ -189,14 +212,21 @@ describe("ConnectedList", () => {
     // Whole on phones, where the line under the name is cut.
     const detail = [
       ...document.querySelectorAll('[data-slot="data-table-detail"]'),
-    ].find((cell) => cell.textContent?.startsWith("Railway"));
-    expect(detail?.textContent).toBe(
-      `Railway · ${formatsEn.formats.nextSync.pausedCredentials}`,
+    ].find((cell) =>
+      cell.textContent?.endsWith(formatsEn.formats.nextSync.pausedCredentials),
     );
+    expect(detail).toBeDefined();
     // Shown, but announced once (the link's name holds it already).
-    expect(detail?.querySelector('[aria-hidden="true"]')?.textContent).toBe(
-      ` · ${formatsEn.formats.nextSync.pausedCredentials}`,
-    );
+    expect(
+      detail?.querySelector('[aria-hidden="true"]')?.textContent,
+    ).toContain(formatsEn.formats.nextSync.pausedCredentials);
+    // The connector moved to the row's line ("Connector: Railway 0.1.0").
+    const row = detail!.closest("tr")!;
+    expect(
+      [...row.querySelectorAll('[data-slot="data-table-secondary-item"]')].map(
+        (item) => item.textContent?.split(":")[0],
+      ),
+    ).toEqual([t.columns.connector, t.columns.nextSync]);
   });
 
   it("puts the sort in the URL, and starts from it", async () => {

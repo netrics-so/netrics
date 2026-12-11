@@ -45,6 +45,8 @@ export function DataLists(props: DataListsProps) {
 export function DataListsSkeleton() {
   const t = useT("data.list");
   const { workspaceId } = useParams<{ workspaceId: string }>();
+  // The Tables list's columns, with the same widths and priorities, so
+  // the skeleton gives way at the width the loaded list does.
   const columns: DataTableColumn<{ id: string }>[] = [
     {
       id: "name",
@@ -52,19 +54,26 @@ export function DataListsSkeleton() {
       role: "primary",
       priority: "always",
       cell: () => null,
-    },
-    { id: "source", header: t("columns.source"), cell: () => null },
-    {
-      id: "status",
-      header: t("columns.status"),
-      role: "status",
-      cell: () => null,
+      sortValue: () => null,
     },
     {
-      id: "updated",
-      header: t("columns.updated"),
-      priority: "low",
+      id: "source",
+      header: t("columns.source"),
+      minWidth: 7,
+      width: "content",
+      maxWidth: 40,
+      omittable: true,
       cell: () => null,
+      truncate: () => "",
+    },
+    {
+      id: "rows",
+      header: t("columns.rows"),
+      minWidth: 5,
+      omittable: true,
+      align: "end",
+      cell: () => null,
+      sortValue: () => null,
     },
   ];
   return (

@@ -3,6 +3,7 @@
 import type { ConnectionAuthState, ConnectionHealth } from "@netrics/contracts";
 import { Button } from "@netrics/ui/components/button";
 import {
+  chipLeastWidth,
   DataTable,
   DataTableName,
   type DataTableColumn,
@@ -145,8 +146,8 @@ function usePausedReason() {
 
 /**
  * When the next sync runs, none before setup. While credentials fail it
- * is "Paused", short so the column leaves the name its room; why is the
- * line under the row's name, in reach of every reader.
+ * is "Paused"; why is the line under the row's name, in reach of every
+ * reader.
  */
 function NextSync({ row, locale }: { row: SourceRow; locale: string }) {
   const list = useListText();
@@ -156,10 +157,39 @@ function NextSync({ row, locale }: { row: SourceRow; locale: string }) {
   return <RelativeTime value={row.state.nextDueAt} locale={locale} />;
 }
 
+/**
+ * The status column's least width: its longest chip, over every state
+ * (and "Finish setup"), so the loaded table and its skeleton give way at
+ * the same width. A rate limit's long words are left out: such a chip is
+ * cut rather than stack every row.
+ */
+/** Every state a source's chip can say (checked against the contract). */
+const HEALTH_STATES = Object.keys({
+  ok: true,
+  auth_failed: true,
+  needs_reauthorization: true,
+  outage: true,
+  pending: true,
+} satisfies Record<ConnectionHealth, true>) as ConnectionHealth[];
+
+function useStatusWidth(): number {
+  const states = useT("health.states");
+  const workspace = useT("workspace");
+  return useMemo(
+    () =>
+      chipLeastWidth([
+        ...HEALTH_STATES.map((health) => states(health)),
+        workspace("finishSetup"),
+      ]),
+    [states, workspace],
+  );
+}
+
 /** The columns; the same for the table and its skeleton. */
 function useColumns(
   logos: Record<string, string>,
 ): DataTableColumn<SourceRow>[] {
+  const statusWidth = useStatusWidth();
   const t = useListText();
   const locale = useLocale();
   const paused = usePausedReason();
@@ -187,9 +217,11 @@ function useColumns(
       {
         id: "connector",
         header: t("columns.connector"),
-        // From 1020 px: between the phone and narrow breakpoints the name
-        // and the status fill the frame (on phones the connector is in
-        // the second line).
+        minWidth: 8,
+        // As wide as its name, cut only when room runs out; the name
+        // column takes the spare width. Gives way first, then on the
+        // row's line.
+        width: "content",
         priority: "low",
         cell: (row) => `${row.connectorName} ${row.version}`,
         truncate: (row) => `${row.connectorName} ${row.version}`,
@@ -207,11 +239,14 @@ function useColumns(
           />
         ),
         sortValue: (row) => STATUS_ORDER[sourceFilterOf(row)],
+        minWidth: statusWidth,
       },
       {
         id: "lastSuccess",
         header: t("columns.lastSuccess"),
-        priority: "low",
+        minWidth: 5.5,
+        // Stacked rows say it in their phoneDetail.
+        omittable: true,
         cell: (row) => (
           <RelativeTime value={row.state.lastSuccessAt} locale={locale} />
         ),
@@ -223,11 +258,12 @@ function useColumns(
       {
         id: "nextSync",
         header: t("columns.nextSync"),
+        minWidth: 5.5,
         priority: "low",
         cell: (row) => <NextSync row={row} locale={locale} />,
       },
     ],
-    [t, locale, logos, paused],
+    [t, locale, logos, paused, statusWidth],
   );
 }
 
@@ -418,6 +454,11 @@ export function ConnectedList({
       ) : null}
       <DataTable<SourceRow>
         label={t("tableLabel")}
+        sortBy={{
+          label: t("sortBy.label"),
+          ascending: t("sortBy.ascending"),
+          descending: t("sortBy.descending"),
+        }}
         columns={columns}
         rows={visible}
         rowKey={(row) => row.id}
@@ -464,24 +505,23 @@ export function ConnectedList({
           </>
         )}
         rowMenuLabel={(row) => t("menuLabel", { name: row.name })}
-        // Phones: the connector and last success, and a paused source's
-        // reason whole (the line under its name is cut there).
+        // Stacked rows: the last success, and a paused source's reason
+        // whole (the line under its name is cut there). The connector and
+        // the next sync are on the row's line.
         phoneDetail={(row) => {
           const reason = paused(row);
+          if (!row.state.lastSuccessAt && !reason) return null;
           return (
             <>
-              {row.connectorName}
               {row.state.lastSuccessAt ? (
-                <>
-                  {" · "}
-                  <RelativeTime
-                    value={row.state.lastSuccessAt}
-                    locale={locale}
-                  />
-                </>
+                <RelativeTime value={row.state.lastSuccessAt} locale={locale} />
               ) : null}
               {/* Read once: the row link's name already holds it. */}
-              {reason ? <span aria-hidden="true">{` · ${reason}`}</span> : null}
+              {reason ? (
+                <span aria-hidden="true">
+                  {row.state.lastSuccessAt ? ` · ${reason}` : reason}
+                </span>
+              ) : null}
             </>
           );
         }}
@@ -583,6 +623,11 @@ export function ConnectedListSkeleton() {
       />
       <DataTable<SourceRow>
         label={t("tableLabel")}
+        sortBy={{
+          label: t("sortBy.label"),
+          ascending: t("sortBy.ascending"),
+          descending: t("sortBy.descending"),
+        }}
         columns={columns}
         rows={[]}
         rowKey={(row) => row.id}

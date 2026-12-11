@@ -117,25 +117,40 @@ test.describe("data table", () => {
     await expect(page).toHaveURL(/\/gallery\/page-frame\?source=uptime$/);
   });
 
-  test("at 1000 px the low priority columns are not visible, at 375 px a row shows name, status and menu", async ({
+  test("where all columns do not fit the low priority ones give way to the row's line, at 375 px a row shows name, status and menu", async ({
     page,
   }, testInfo) => {
     const locale = testInfo.project.name as Locale;
     const t = text(locale);
+    /** Shown as a column: wider than a visually hidden cell. */
+    const asColumn = async (name: string) =>
+      ((await table.getByRole("columnheader", { name }).boundingBox())?.width ??
+        0) > 2;
     await page.setViewportSize({ width: 1000, height: 900 });
     let table = await openTables(page, locale);
-    await expect(
-      table.getByRole("columnheader", { name: t.rows }),
-    ).toBeVisible();
+    for (const name of [t.rows, t.lastSync, t.project])
+      expect(await asColumn(name), name).toBe(true);
+
+    // 768 px: the frame is narrower than all columns need.
+    await page.setViewportSize({ width: 768, height: 900 });
+    table = await openTables(page, locale);
+    expect(await asColumn(t.rows)).toBe(true);
     for (const low of [t.lastSync, t.project])
-      await expect(table.getByRole("columnheader", { name: low })).toBeHidden();
+      expect(await asColumn(low), low).toBe(false);
+    // Still a cell for assistive technology, and on the row's line.
     await expect(
       table.getByRole("cell", { name: t.projects.revenue, exact: true }),
-    ).toBeHidden();
+    ).toHaveCount(1);
+    const first = bodyRows(table).first();
+    await expect(
+      first.locator('[data-slot="data-table-secondary"]'),
+    ).toContainText(`${t.project}: ${t.projects.revenue}`);
 
     await page.setViewportSize({ width: 375, height: 812 });
     table = await openTables(page, locale);
     const row = bodyRows(table).first();
+    // Stacked rows with their lines are taller than the screen.
+    await row.scrollIntoViewIfNeeded();
     await expect(row.getByText(t.sources.billing)).toBeVisible();
     await expect(row.getByText(t.healthy)).toBeVisible();
     await expect(
@@ -143,9 +158,8 @@ test.describe("data table", () => {
         name: t.menuLabel.replace("{name}", t.sources.billing),
       }),
     ).toBeInViewport();
-    await expect(
-      table.getByRole("columnheader", { name: t.lastSync }),
-    ).toBeHidden();
+    // Not a column (a cell for assistive technology only).
+    expect(await asColumn(t.lastSync)).toBe(false);
     // Sort buttons are 44 px touch targets on phones.
     for (const name of [t.name, t.status]) {
       const sort = table
@@ -244,5 +258,276 @@ test.describe("data table", () => {
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
     await expect(button("support")).toBeFocused();
+  });
+});
+
+/** What the layout of a table gives its columns, measured in the page. */
+async function layout(table: ReturnType<Page["getByRole"]>) {
+  return table.evaluate((element) => {
+    const frame = element.closest<HTMLElement>('[data-slot="data-table"]')!;
+    const shown = (node: Element) =>
+      node.getClientRects().length > 0 &&
+      getComputedStyle(node).position !== "absolute";
+    const headers = [
+      ...element.querySelectorAll<HTMLElement>("thead th"),
+    ].filter(shown);
+    const range = document.createRange();
+    /** Lines of a node's text, by the distinct tops of its line boxes. */
+    const lines = (node: Node) => {
+      range.selectNodeContents(node);
+      return new Set(
+        [...range.getClientRects()]
+          .filter((rect) => rect.width > 0)
+          .map((rect) => Math.round(rect.top)),
+      ).size;
+    };
+    const natural = (node: Node) => {
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect().width;
+    };
+    const rows = [
+      ...element.querySelectorAll<HTMLElement>(
+        'tbody [data-slot="data-table-row"]',
+      ),
+    ];
+    return {
+      stacked: getComputedStyle(element).display !== "grid",
+      table: element.getBoundingClientRect().width,
+      tableScroll: element.scrollWidth,
+      frame: frame.clientWidth,
+      columns: headers.map((th, index) => {
+        const label =
+          th.querySelector('[data-slot="data-table-header-label"]') ?? th;
+        const cells = rows
+          .map((row) => row.querySelectorAll<HTMLElement>("td")[index])
+          .filter((cell): cell is HTMLElement => !!cell && shown(cell));
+        return {
+          name: label.textContent ?? "",
+          width: th.getBoundingClientRect().width,
+          headerLines: th.getAttribute("aria-hidden") ? 1 : lines(label),
+          widest: Math.max(
+            natural(label),
+            ...cells.map((cell) => natural(cell)),
+          ),
+          /** Cells whose content does not fit (cut ones excepted). */
+          clipped: cells
+            .filter((cell) => !cell.querySelector('[data-slot="truncate"]'))
+            .filter((cell) => cell.scrollWidth > cell.clientWidth + 1)
+            .map((cell) => cell.textContent),
+        };
+      }),
+    };
+  });
+}
+
+test.describe("data table column widths (#1109)", () => {
+  async function openWidths(page: Page, locale: Locale) {
+    await gotoReady(page, `/gallery?theme=light&locale=${locale}`);
+    const table = page.getByRole("table", {
+      name: text(locale).widthsLabel,
+      exact: true,
+    });
+    await table.scrollIntoViewIfNeeded();
+    return table;
+  }
+
+  for (const width of [1024, 1330, 1600])
+    test(`at ${width} px the name keeps its share, short columns fit their values on one line, the long error takes the rest`, async ({
+      page,
+    }, testInfo) => {
+      const locale = testInfo.project.name as Locale;
+      const t = text(locale);
+      await page.setViewportSize({ width, height: 900 });
+      const table = await openWidths(page, locale);
+      const measured = await layout(table);
+      expect(measured.stacked).toBe(false);
+      // Nothing is clipped, and the table fits its frame.
+      expect(measured.tableScroll).toBeLessThanOrEqual(measured.frame + 1);
+      for (const column of measured.columns)
+        expect(column.clipped, `${column.name} clipped`).toEqual([]);
+      const column = (name: string) =>
+        measured.columns.find((entry) => entry.name === name)!;
+      const primary = column(t.source);
+      expect(primary.width).toBeGreaterThanOrEqual(
+        Math.max(192, measured.table / 4) - 1,
+      );
+      const short = [t.result, t.started, t.duration, t.rowsWritten];
+      for (const name of short) {
+        const entry = column(name);
+        // A header wider than its values ("Rows written" over figures)
+        // wraps onto two lines instead of widening its column.
+        expect(entry.headerLines, `${name} header lines`).toBeLessThanOrEqual(
+          2,
+        );
+        // As wide as the widest value or header, with the cell padding:
+        // no spare width.
+        // (A header counts up to 7 rem of its text, 9 rem with padding.)
+        expect(entry.width, `${name} width`).toBeLessThanOrEqual(
+          Math.max(entry.widest + 41, 145),
+        );
+      }
+      // The error column (fill) takes the spare width with the name:
+      // at least its 10 rem, and wider than any short column.
+      const error = column(t.error);
+      expect(error.width).toBeGreaterThanOrEqual(159);
+      for (const name of short)
+        expect(error.width).toBeGreaterThan(column(name).width);
+    });
+
+  test("at 768 px, beside the sidebar, columns that cannot fit stack the rows instead of clipping one", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    await page.setViewportSize({ width: 768, height: 900 });
+    const table = await openWidths(page, locale);
+    const measured = await layout(table);
+    expect(measured.stacked).toBe(true);
+    expect(measured.tableScroll).toBeLessThanOrEqual(measured.frame + 1);
+    const row = table
+      .getByRole("row")
+      .filter({ has: page.getByRole("link", { name: t.sources.billing }) });
+    await expect(row.getByText(t.failed, { exact: true })).toBeVisible();
+    // Wider again: columns again.
+    await page.setViewportSize({ width: 1330, height: 900 });
+    await expect.poll(async () => (await layout(table)).stacked).toBe(false);
+  });
+
+  for (const width of [720, 768, 900, 1000])
+    test(`at ${width} px no column of the list is clipped without priorities set for it`, async ({
+      page,
+    }, testInfo) => {
+      const locale = testInfo.project.name as Locale;
+      const t = text(locale);
+      await page.setViewportSize({ width, height: 900 });
+      for (const name of [t.label, t.widthsLabel, t.describedLabel]) {
+        await gotoReady(page, `/gallery?theme=light&locale=${locale}`);
+        const table = page.getByRole("table", { name, exact: true });
+        await table.scrollIntoViewIfNeeded();
+        const measured = await layout(table);
+        // Columns that fit, or rows stacked as on a phone: never a
+        // column cut off at the frame's edge.
+        expect(measured.tableScroll, name).toBeLessThanOrEqual(
+          measured.frame + 1,
+        );
+        if (!measured.stacked)
+          for (const column of measured.columns)
+            expect(column.clipped, `${name}: ${column.name}`).toEqual([]);
+      }
+    });
+
+  for (const width of [375, 768, 1330])
+    test(`at ${width} px a failed run's whole error is a line under its row, describing the row's link`, async ({
+      page,
+    }, testInfo) => {
+      const locale = testInfo.project.name as Locale;
+      const t = text(locale);
+      await page.setViewportSize({ width, height: 900 });
+      await gotoReady(page, `/gallery?theme=light&locale=${locale}`);
+      const table = page.getByRole("table", {
+        name: t.describedLabel,
+        exact: true,
+      });
+      await table.scrollIntoViewIfNeeded();
+      const link = table.getByRole("link", { name: t.sources.billing });
+      await expect(link).toHaveAccessibleDescription(
+        new RegExp(`^${t.errorClasses.auth}: The provider answered 401`),
+      );
+      // In the row of its run (no row of its own), after the link.
+      const row = table
+        .getByRole("row")
+        .filter({ has: page.getByRole("link", { name: t.sources.billing }) });
+      const cell = row.locator('[data-slot="data-table-row-detail"]');
+      await expect(cell).toBeVisible();
+      await expect(cell).toContainText("The provider answered 401");
+      await expect(cell.locator('[lang="en"]')).toContainText(
+        "Reconnect the source to grant access again.",
+      );
+      const box = await cell.evaluate((node) => ({
+        width: node.getBoundingClientRect().width,
+        table: node.closest("table")!.getBoundingClientRect().width,
+        cut: node.scrollWidth > node.clientWidth + 1,
+        lines: node.getBoundingClientRect().height,
+        // The row's link stays inside its cell (the name is cut there).
+        linkInCell: (() => {
+          const td = node.closest("td")!;
+          const link = td.querySelector("a")!;
+          return (
+            link.getBoundingClientRect().right <=
+            td.getBoundingClientRect().right + 1
+          );
+        })(),
+        // Under every other visible cell of its row, never over one.
+        overlaps: [...node.closest("tr")!.querySelectorAll("td")]
+          .filter(
+            (td) =>
+              !td.contains(node) &&
+              td.getClientRects().length > 0 &&
+              getComputedStyle(td).position !== "absolute",
+          )
+          .some(
+            (td) =>
+              td.getBoundingClientRect().bottom >
+              node.getBoundingClientRect().top + 1,
+          ),
+      }));
+      // Across the columns, whole, wrapping.
+      // The frame's padding (20 px; the row's 16 px on phones) aside.
+      expect(box.width).toBeGreaterThanOrEqual(box.table - 41);
+      expect(box.cut).toBe(false);
+      expect(box.overlaps).toBe(false);
+      expect(box.linkInCell).toBe(true);
+      // Every row's link stays inside its cell, with or without a line.
+      const outside = await table.evaluate((node) =>
+        [...node.querySelectorAll('[data-slot="data-table-link"]')]
+          .filter(
+            (link) =>
+              link.getBoundingClientRect().right >
+              link.closest("td")!.getBoundingClientRect().right + 1,
+          )
+          .map((link) => link.textContent),
+      );
+      expect(outside).toEqual([]);
+      expect(box.lines).toBeGreaterThan(20);
+      // Only failed runs have a line, and the rows stay one per run.
+      await expect(
+        table.locator('[data-slot="data-table-row-detail"]'),
+      ).toHaveCount(2);
+      await expect(table.getByRole("row")).toHaveCount(1 + 4);
+    });
+});
+
+test.describe("pagination focus (#1110)", () => {
+  test("Enter on next until the last page keeps the focus on next, now disabled; the same for previous at the first page", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    await gotoReady(page, `/gallery?theme=light&locale=${locale}&runs=8`);
+    const pages = page.getByRole("navigation", { name: t.pagesLabel });
+    await pages.scrollIntoViewIfNeeded();
+    const next = pages.getByRole("link", { name: t.next });
+    await next.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/[?&]runs=9(&|$)/);
+    await expect(next).toHaveAttribute("aria-disabled", "true");
+    await expect(next).toBeFocused();
+    // Enter again goes nowhere, and the focus stays.
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/[?&]runs=9(&|$)/);
+    await expect(next).toBeFocused();
+
+    await gotoReady(page, `/gallery?theme=light&locale=${locale}&runs=2`);
+    const previous = pages.getByRole("link", { name: t.previous });
+    await previous.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/[?&]runs=1(&|$)/);
+    await expect(previous).toHaveAttribute("aria-disabled", "true");
+    await expect(previous).toBeFocused();
+    // Still in the tab order: Tab moves on to the page numbers.
+    await page.keyboard.press("Tab");
+    await expect(
+      pages.getByRole("link", { name: t.page.replace("{page}", "1") }),
+    ).toBeFocused();
   });
 });

@@ -82,6 +82,11 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
         nextSync: "Nächste Synchronisierung",
       },
       menuLabel: "Aktionen für {name}",
+      sortBy: {
+        label: "Sortieren nach",
+        ascending: "aufsteigend",
+        descending: "absteigend",
+      },
       menu: {
         open: "Öffnen",
         sync: "Synchronisierung",
@@ -164,7 +169,6 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
         started: "Gestartet",
         duration: "Dauer",
         rows: "Geschriebene Zeilen",
-        error: "Fehler",
       },
       results: {
         succeeded: "Erfolgreich",
@@ -286,8 +290,6 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
         description: "Die fünf neuesten Synchronisierungen dieser Quelle.",
         allRuns: "Alle Läufe",
         tableLabel: "Letzte Synchronisierungsläufe",
-        showMore: "Ganzen Fehler zeigen",
-        showLess: "Weniger zeigen",
         columns: {
           result: "Ergebnis",
           started: "Gestartet",

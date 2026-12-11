@@ -2,6 +2,7 @@
 
 import { Button } from "@netrics/ui/components/button";
 import {
+  chipLeastWidth,
   DataTableName,
   type DataTableColumn,
 } from "@netrics/ui/components/data-table";
@@ -75,6 +76,15 @@ export function PreparationList(props: DataListsProps) {
       {
         id: "source",
         header: t("columns.source"),
+        minWidth: 7,
+        // A source's name: as wide as it is, cut only when room runs out,
+        // so the name column takes the spare width. Stacked rows say it
+        // in their phoneDetail.
+        width: "content",
+        // Up to 40 rem before the name takes the rest: source names are
+        // often longer than the tables' own.
+        maxWidth: 40,
+        omittable: true,
         cell: (row) => sourceNames(row.graph) || "—",
         truncate: (row) => sourceNames(row.graph) || "—",
       },
@@ -82,6 +92,10 @@ export function PreparationList(props: DataListsProps) {
         id: "status",
         header: t("columns.status"),
         role: "status",
+        // Its longest chip: the table stacks before a chip is cut.
+        minWidth: chipLeastWidth(
+          data.preparations.map((row) => status(row).label),
+        ),
         cell: (row) => {
           const { tone, label } = status(row);
           return <StatusChip tone={tone}>{label}</StatusChip>;
@@ -91,12 +105,13 @@ export function PreparationList(props: DataListsProps) {
       {
         id: "updated",
         header: t("columns.updated"),
+        minWidth: 5.5,
         priority: "low",
         cell: (row) => <RelativeTime value={row.updatedAt} locale={locale} />,
         sortValue: (row) => Date.parse(row.updatedAt),
       },
     ],
-    [t, dataT, locale, status, sourceNames, updateOf],
+    [t, dataT, locale, status, sourceNames, updateOf, data.preparations],
   );
   return (
     <ListFrame<PreparationDraft>
@@ -120,12 +135,8 @@ export function PreparationList(props: DataListsProps) {
           <DeleteItem kind="preparation" item={row} props={props} />
         </>
       )}
-      phoneDetail={(row) => (
-        <>
-          {sourceNames(row.graph) ? `${sourceNames(row.graph)} · ` : null}
-          <RelativeTime value={row.updatedAt} locale={locale} />
-        </>
-      )}
+      // The source; the update time is on the row's line.
+      phoneDetail={(row) => sourceNames(row.graph) || null}
       empty={
         <EmptyState
           icon="build"

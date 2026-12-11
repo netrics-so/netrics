@@ -9,6 +9,7 @@ import type {
 } from "@netrics/contracts";
 import {
   DataTable,
+  DataTableName,
   type DataTableColumn,
   type DataTableProps,
 } from "@netrics/ui/components/data-table";
@@ -16,7 +17,6 @@ import { DropdownMenuItem } from "@netrics/ui/components/dropdown-menu";
 import { EmptyState } from "@netrics/ui/components/empty-state";
 import { Switch } from "@netrics/ui/components/switch";
 
-import { NameWithLine } from "@/components/data-area/name-with-line";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 import { useDatasetChoice } from "./dataset-settings";
@@ -149,10 +149,11 @@ export function DatasetsTable({
         role: "primary",
         priority: "always",
         cell: (row) => (
-          <NameWithLine
+          <DataTableName
             id={nameId(row)}
             title={row.name}
-            line={lineText(row)}
+            description={lineText(row) || undefined}
+            wrapDescription
           />
         ),
       },

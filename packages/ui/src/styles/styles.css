@@ -251,3 +251,1319 @@
     }
   }
 }
+
+/*
+ * DataTable layouts (README "Column widths"), decided by CSS alone, so
+ * the server's render is the final one.
+ *
+ * Two switches. A cut table's frame is a container named after two
+ * widths, in rem (dt-s-<n> dt-d-<n>, from layoutWidths and
+ * lib/table-widths.ts). One rule per 1 rem step turns a switch on, on
+ * the box around the table ([data-dt]):
+ * - --dt-stack, below dt-s (or below 720 px): the rows stack and the
+ *   normal priority columns give way;
+ * - --dt-drop, below dt-d (or below 720 px): the low priority columns
+ *   give way.
+ * dt-d is never below dt-s (dropping needs at least the width stacking
+ * does), so below dt-s --dt-drop is on too, and a stack rule turns on
+ * only --dt-stack. styles.test.ts keeps the steps equal to
+ * TABLE_WIDTH_STEPS and the block within its size budget.
+ *
+ * Space toggles. A switch is the guaranteed-invalid `initial` when off
+ * and empty when on. A rule reads it through a property of its own,
+ * named <switch>-<what it sets>: `--dt-stack-display: var(--dt-stack)
+ * block; display: var(--dt-stack-display, grid)` is invalid, so the
+ * fallback (grid) applies, until the switch is on (block). Each rule
+ * sets the property it reads on the element it styles, so a value
+ * inherited from an ancestor never stands in for it. The names:
+ * - --dt-give: a cell's own switch, the one its column's priority
+ *   answers to (--dt-stack or --dt-drop); inherited on purpose by the
+ *   header's sort button and text. --dt-give-*: a cell that gave way
+ *   (visually hidden, still a cell).
+ * - --dt-force-*: win over everything else on a cell: set by a cell
+ *   that gave way, and by the stacked menu.
+ * - --dt-show-stack, --dt-show-drop: the Sort by bar and the row's
+ *   line, shown while a column of theirs has given way.
+ * - --dt-stack-zero: 0 when stacked (padding, least width).
+ * - --dt-width, --dt-min-width: a cell's own sizes (its column's
+ *   intent); --dt-least: a content header's least width (inline).
+ *
+ * The rules below are the table's whole layout, a fixed set whatever
+ * the number of tables or columns.
+ */
+@layer components {
+  [data-dt] {
+    --dt-stack: initial;
+    --dt-drop: initial;
+  }
+  @media (width < theme(--breakpoint-phone)) {
+    [data-dt] {
+      --dt-stack: ;
+      --dt-drop: ;
+    }
+  }
+  @container dt-s-16 (width < 16rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-17 (width < 17rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-18 (width < 18rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-19 (width < 19rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-20 (width < 20rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-21 (width < 21rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-22 (width < 22rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-23 (width < 23rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-24 (width < 24rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-25 (width < 25rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-26 (width < 26rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-27 (width < 27rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-28 (width < 28rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-29 (width < 29rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-30 (width < 30rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-31 (width < 31rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-32 (width < 32rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-33 (width < 33rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-34 (width < 34rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-35 (width < 35rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-36 (width < 36rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-37 (width < 37rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-38 (width < 38rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-39 (width < 39rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-40 (width < 40rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-41 (width < 41rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-42 (width < 42rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-43 (width < 43rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-44 (width < 44rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-45 (width < 45rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-46 (width < 46rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-47 (width < 47rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-48 (width < 48rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-49 (width < 49rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-50 (width < 50rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-51 (width < 51rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-52 (width < 52rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-53 (width < 53rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-54 (width < 54rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-55 (width < 55rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-56 (width < 56rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-57 (width < 57rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-58 (width < 58rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-59 (width < 59rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-60 (width < 60rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-61 (width < 61rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-62 (width < 62rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-63 (width < 63rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-64 (width < 64rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-65 (width < 65rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-66 (width < 66rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-67 (width < 67rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-68 (width < 68rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-69 (width < 69rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-70 (width < 70rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-71 (width < 71rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-72 (width < 72rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-73 (width < 73rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-74 (width < 74rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-75 (width < 75rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-76 (width < 76rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-77 (width < 77rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-78 (width < 78rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-79 (width < 79rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-80 (width < 80rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-81 (width < 81rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-82 (width < 82rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-83 (width < 83rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-84 (width < 84rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-85 (width < 85rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-86 (width < 86rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-87 (width < 87rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-88 (width < 88rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-89 (width < 89rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-90 (width < 90rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-91 (width < 91rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-92 (width < 92rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-93 (width < 93rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-94 (width < 94rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-95 (width < 95rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-96 (width < 96rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-97 (width < 97rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-98 (width < 98rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-99 (width < 99rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-100 (width < 100rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-101 (width < 101rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-102 (width < 102rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-103 (width < 103rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-104 (width < 104rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-105 (width < 105rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-106 (width < 106rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-107 (width < 107rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-108 (width < 108rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-109 (width < 109rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-110 (width < 110rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-111 (width < 111rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-112 (width < 112rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-113 (width < 113rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-114 (width < 114rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-115 (width < 115rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-116 (width < 116rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-117 (width < 117rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-118 (width < 118rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-119 (width < 119rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-s-120 (width < 120rem) {
+    [data-dt] {
+      --dt-stack: ;
+    }
+  }
+  @container dt-d-16 (width < 16rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-17 (width < 17rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-18 (width < 18rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-19 (width < 19rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-20 (width < 20rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-21 (width < 21rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-22 (width < 22rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-23 (width < 23rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-24 (width < 24rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-25 (width < 25rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-26 (width < 26rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-27 (width < 27rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-28 (width < 28rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-29 (width < 29rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-30 (width < 30rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-31 (width < 31rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-32 (width < 32rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-33 (width < 33rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-34 (width < 34rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-35 (width < 35rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-36 (width < 36rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-37 (width < 37rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-38 (width < 38rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-39 (width < 39rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-40 (width < 40rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-41 (width < 41rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-42 (width < 42rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-43 (width < 43rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-44 (width < 44rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-45 (width < 45rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-46 (width < 46rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-47 (width < 47rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-48 (width < 48rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-49 (width < 49rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-50 (width < 50rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-51 (width < 51rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-52 (width < 52rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-53 (width < 53rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-54 (width < 54rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-55 (width < 55rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-56 (width < 56rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-57 (width < 57rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-58 (width < 58rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-59 (width < 59rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-60 (width < 60rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-61 (width < 61rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-62 (width < 62rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-63 (width < 63rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-64 (width < 64rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-65 (width < 65rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-66 (width < 66rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-67 (width < 67rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-68 (width < 68rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-69 (width < 69rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-70 (width < 70rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-71 (width < 71rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-72 (width < 72rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-73 (width < 73rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-74 (width < 74rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-75 (width < 75rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-76 (width < 76rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-77 (width < 77rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-78 (width < 78rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-79 (width < 79rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-80 (width < 80rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-81 (width < 81rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-82 (width < 82rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-83 (width < 83rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-84 (width < 84rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-85 (width < 85rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-86 (width < 86rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-87 (width < 87rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-88 (width < 88rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-89 (width < 89rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-90 (width < 90rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-91 (width < 91rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-92 (width < 92rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-93 (width < 93rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-94 (width < 94rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-95 (width < 95rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-96 (width < 96rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-97 (width < 97rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-98 (width < 98rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-99 (width < 99rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-100 (width < 100rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-101 (width < 101rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-102 (width < 102rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-103 (width < 103rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-104 (width < 104rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-105 (width < 105rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-106 (width < 106rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-107 (width < 107rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-108 (width < 108rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-109 (width < 109rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-110 (width < 110rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-111 (width < 111rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-112 (width < 112rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-113 (width < 113rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-114 (width < 114rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-115 (width < 115rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-116 (width < 116rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-117 (width < 117rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-118 (width < 118rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-119 (width < 119rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+  @container dt-d-120 (width < 120rem) {
+    [data-dt] {
+      --dt-drop: ;
+    }
+  }
+
+  /* The "Sort by" control and a row's line (the columns that gave way):
+     shown while a column of theirs (data-normal, data-low) has given
+     way. */
+  [data-dt] > [data-slot="data-table-sort-by"] {
+    display: var(--dt-show-drop, var(--dt-show-stack, none));
+  }
+  [data-dt] [data-normal] {
+    --dt-show-stack: var(--dt-stack) flex;
+  }
+  [data-dt] [data-low] {
+    --dt-show-drop: var(--dt-drop) flex;
+  }
+
+  /* The table: columns (a grid), or stacked rows (blocks). */
+  [data-dt] > table {
+    --dt-stack-display: var(--dt-stack) block;
+    display: var(--dt-stack-display, grid);
+    --dt-drop-columns: var(--dt-drop) var(--data-table-columns-compact);
+    grid-template-columns: var(--dt-drop-columns, var(--data-table-columns));
+  }
+  [data-dt] > table > :is(thead, tbody) {
+    --dt-stack-display: var(--dt-stack) block;
+    display: var(--dt-stack-display, grid);
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+
+  /* Rows: the table's columns (subgrid), or a stacked row's own grid of
+     the primary cell, the status and the menu, the primary cell's lines
+     under them. */
+  [data-dt] > table > * > tr {
+    display: grid;
+    grid-column: 1 / -1;
+    align-items: center;
+    --dt-stack-columns: var(--dt-stack) minmax(0, 1fr) auto auto;
+    grid-template-columns: var(--dt-stack-columns, subgrid);
+    --dt-stack-gap: var(--dt-stack) 0.75rem;
+    column-gap: var(--dt-stack-gap, 0);
+    --dt-stack-pad: var(--dt-stack) 0.75rem 1rem;
+    padding: var(--dt-stack-pad, 0);
+    --dt-stack-height: var(--dt-stack) auto;
+    min-height: var(--dt-stack-height, 2.75rem);
+  }
+  [data-dt] > table > thead > tr {
+    --dt-stack-pad: var(--dt-stack) 0.5rem 1rem;
+    min-height: var(--dt-stack-height, 2.5rem);
+  }
+
+  /* Cells: Card's inner padding at the frame's edges (20 px), 16 px
+     between columns; stacked rows pad themselves instead. */
+  [data-dt] > table > * > tr > * {
+    /* 0 when stacked: the cell's padding and least width. */
+    --dt-stack-zero: var(--dt-stack) 0;
+    padding: var(--dt-force-padding, var(--dt-stack-zero, 0.5rem 1rem));
+    --dt-stack-width: var(--dt-stack) auto;
+    width: var(--dt-force-width, var(--dt-stack-width, var(--dt-width, auto)));
+    min-width: var(
+      --dt-force-min-width,
+      var(--dt-stack-zero, var(--dt-min-width, 0))
+    );
+  }
+  [data-dt] > table > thead > tr > * {
+    padding: var(--dt-force-padding, var(--dt-stack-zero, 0.375rem 1rem));
+  }
+  [data-dt] > table > * > tr > :first-child {
+    padding-left: var(--dt-force-padding, var(--dt-stack-zero, 1.25rem));
+  }
+  [data-dt] > table > * > tr > :last-child {
+    padding-right: var(--dt-force-padding, var(--dt-stack-zero, 1.25rem));
+  }
+  /* Fill: as wide as its track, taking no width from its text. Content:
+     never narrower than its least content (a header's longer half; its
+     values wrap anywhere). */
+  [data-dt] [data-width="fill"] {
+    --dt-width: 0;
+    --dt-min-width: 100%;
+  }
+  [data-dt] [data-width="content"]:not([data-cut]) {
+    --dt-min-width: min-content;
+  }
+  /* A content column's header holds its least width, the width its
+     giving way is worked out from: never squeezed below it. */
+  [data-dt] > table > thead > tr > th[data-width="content"]:not([data-cut]) {
+    --dt-min-width: var(--dt-least, min-content);
+  }
+
+  /* A column that gives way: visually hidden, still a cell. Its switch
+     (--dt-give) is the one its priority answers to. */
+  [data-dt] > table > * > tr > [data-give="normal"] {
+    --dt-give: var(--dt-stack);
+  }
+  [data-dt] > table > * > tr > [data-give="low"] {
+    --dt-give: var(--dt-drop);
+  }
+  [data-dt] > table > * > tr > [data-give] {
+    --dt-force-padding: var(--dt-give) 0;
+    --dt-force-width: var(--dt-give) 1px;
+    --dt-force-min-width: var(--dt-give) 0;
+    --dt-give-position: var(--dt-give) absolute;
+    position: var(--dt-give-position, static);
+    --dt-give-height: var(--dt-give) 1px;
+    height: var(--dt-give-height, auto);
+    --dt-give-overflow: var(--dt-give) hidden;
+    overflow: var(--dt-give-overflow, visible);
+    --dt-give-clip: var(--dt-give) inset(50%);
+    clip-path: var(--dt-give-clip, none);
+    --dt-give-wrap: var(--dt-give) nowrap;
+    white-space: var(--dt-give-wrap, normal);
+  }
+  /* Its sort button leaves the page then (no invisible focus stop); the
+     header's text names the column instead. */
+  [data-dt] [data-give] > [data-slot="data-table-sort"] {
+    --dt-give-display: var(--dt-give) none;
+    display: var(--dt-give-display, flex);
+  }
+  [data-dt] [data-give] > [data-slot="data-table-header-text"] {
+    --dt-give-display: var(--dt-give) inline;
+    display: var(--dt-give-display, none);
+  }
+
+  /* Where the primary cell, the status and the menu sit in a stacked row. */
+  [data-dt] [data-place="primary"] {
+    grid-column-start: 1;
+    --dt-stack-row: var(--dt-stack) 1 / span 4;
+    grid-row: var(--dt-stack-row, auto);
+  }
+  [data-dt] [data-place="primary"][data-lines] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
+    grid-row: var(--dt-stack-row, span 4);
+    padding-block: 0;
+  }
+  [data-dt] [data-lines] > :first-child {
+    --dt-stack-zero: var(--dt-stack) 0;
+    padding-block: var(--dt-stack-zero, 0.5rem);
+  }
+  [data-dt] [data-place="status"] {
+    --dt-stack-column: var(--dt-stack) 2;
+    grid-column-start: var(--dt-stack-column, auto);
+    --dt-stack-row: var(--dt-stack) 1;
+    grid-row-start: var(--dt-stack-row, auto);
+    --dt-stack-justify: var(--dt-stack) end;
+    justify-self: var(--dt-stack-justify, auto);
+  }
+  [data-dt] [data-place="menu"] {
+    /* The last track (after an empty one taking the spare width, if the
+       table has no fill column), or the third of a stacked row. */
+    --dt-stack-column: var(--dt-stack) 3;
+    grid-column: var(--dt-stack-column, -2 / -1);
+    --dt-stack-row: var(--dt-stack) 1;
+    grid-row-start: var(--dt-stack-row, auto);
+    --dt-force-width: var(--dt-stack) 2.75rem;
+    --dt-width: 3.5rem;
+    padding: var(--dt-stack-zero, 0.25rem 0.75rem 0.25rem 1rem);
+  }
+  [data-dt] > table > thead > tr > [data-place="menu"] {
+    padding: var(--dt-stack-zero, 0);
+  }
+  /* A column that never gives way: stacked, a line of its own. */
+  [data-dt] [data-place="line"] {
+    --dt-stack-column: var(--dt-stack) 1 / -1;
+    grid-column: var(--dt-stack-column, auto);
+  }
+  /* A loading row's phone line. */
+  [data-dt] [data-place="detail"] {
+    grid-column: 1 / -1;
+    --dt-stack-display: var(--dt-stack) block;
+    display: var(--dt-stack-display, none);
+  }
+
+  /* The primary cell's lines, across the row (the frame is the
+     container): phoneDetail (stacked rows only), the row's line (the
+     columns that gave way), rowDetail. */
+  [data-dt]
+    :is(
+      [data-slot="data-table-detail"],
+      [data-slot="data-table-secondary"],
+      [data-slot="data-table-row-detail"]
+    ) {
+    /* As wide as the row: the cell's width plus a negative end margin.
+       Taking no width from its text (inline-size containment, a
+       percentage margin), so a long line never widens a column sized
+       to its content (a time as the first column). */
+    contain: inline-size;
+    --dt-stack-margin: var(--dt-stack) calc(100% - 100cqi + 2rem);
+    margin-inline-end: var(--dt-stack-margin, calc(100% - 100cqi + 2.5rem));
+    --dt-stack-pad-top: var(--dt-stack) 0.25rem;
+    padding-top: var(--dt-stack-pad-top, 0);
+  }
+  [data-dt] [data-slot="data-table-detail"] {
+    --dt-stack-display: var(--dt-stack) block;
+    display: var(--dt-stack-display, none);
+  }
+  [data-dt] [data-slot="data-table-secondary"] {
+    flex-wrap: wrap;
+    column-gap: 1rem;
+    display: var(--dt-show-drop, var(--dt-show-stack, none));
+    --dt-stack-zero: var(--dt-stack) 0;
+    padding-bottom: var(--dt-stack-zero, 0.5rem);
+  }
+  [data-dt] [data-slot="data-table-secondary-item"][data-give="normal"] {
+    --dt-show-item: var(--dt-stack) block;
+    display: var(--dt-show-item, none);
+  }
+  [data-dt] [data-slot="data-table-secondary-item"][data-give="low"] {
+    --dt-show-item: var(--dt-drop) block;
+    display: var(--dt-show-item, none);
+  }
+  [data-dt] [data-slot="data-table-row-detail"] {
+    --dt-stack-zero: var(--dt-stack) 0;
+    padding-bottom: var(--dt-stack-zero, 0.75rem);
+  }
+}

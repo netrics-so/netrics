@@ -2,6 +2,7 @@
 
 import { Button } from "@netrics/ui/components/button";
 import {
+  chipLeastWidth,
   DataTableName,
   type DataTableColumn,
 } from "@netrics/ui/components/data-table";
@@ -62,6 +63,8 @@ export function ModelList(props: DataListsProps) {
         id: "measures",
         header: t("columns.measures"),
         align: "end",
+        // Stacked rows say it in their phoneDetail.
+        omittable: true,
         cell: (row) => number.format(row.definition.measures.length),
         sortValue: (row) => row.definition.measures.length,
       },
@@ -69,6 +72,8 @@ export function ModelList(props: DataListsProps) {
         id: "status",
         header: t("columns.status"),
         role: "status",
+        // Its longest chip: the table stacks before a chip is cut.
+        minWidth: chipLeastWidth(data.models.map((row) => status(row).label)),
         cell: (row) => {
           const { tone, label } = status(row);
           return <StatusChip tone={tone}>{label}</StatusChip>;
@@ -78,12 +83,13 @@ export function ModelList(props: DataListsProps) {
       {
         id: "updated",
         header: t("columns.updated"),
+        minWidth: 5.5,
         priority: "low",
         cell: (row) => <RelativeTime value={row.updatedAt} locale={locale} />,
         sortValue: (row) => Date.parse(row.updatedAt),
       },
     ],
-    [t, dataT, locale, number, status, updateOf],
+    [t, dataT, locale, number, status, updateOf, data.models],
   );
   return (
     <ListFrame<ModelDraft>
@@ -107,12 +113,10 @@ export function ModelList(props: DataListsProps) {
           <DeleteItem kind="model" item={row} props={props} />
         </>
       )}
-      phoneDetail={(row) => (
-        <>
-          {`${t("phoneMeasures", { count: row.definition.measures.length })} · `}
-          <RelativeTime value={row.updatedAt} locale={locale} />
-        </>
-      )}
+      // The measures; the tables and the update time are on the row's line.
+      phoneDetail={(row) =>
+        t("phoneMeasures", { count: row.definition.measures.length })
+      }
       empty={
         <EmptyState
           icon="dashboard"

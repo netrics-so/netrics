@@ -271,12 +271,15 @@ test("at 375 px a row shows name, status and menu", async ({
   expect(Math.abs(middle(b!) - middle(c!))).toBeLessThan(16);
   expect(a!.x).toBeLessThan(b!.x);
   expect(b!.x).toBeLessThan(c!.x);
-  // The other columns wait for wider screens.
-  await expect(
-    list(page, locale).table.getByRole("columnheader", {
-      name: t.columns.lastSuccess,
-    }),
-  ).toBeHidden();
+  // The other columns are not columns here: visually hidden cells for
+  // assistive technology, their values on the row's lines.
+  const header = await list(page, locale)
+    .table.getByRole("columnheader", { name: t.columns.lastSuccess })
+    .boundingBox();
+  expect(header?.width ?? 0).toBeLessThanOrEqual(2);
+  await expect(row.locator('[data-slot="data-table-secondary"]')).toContainText(
+    `${t.columns.nextSync}:`,
+  );
 });
 
 test("a row opens its source, sorted by name; Status sorts the problems first", async ({

@@ -1,6 +1,11 @@
 "use client";
 
-import { cloneElement, type ReactElement, type ReactNode } from "react";
+import {
+  cloneElement,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
@@ -15,8 +20,11 @@ import { Icon } from "./icon";
  * and reload keep the page.
  *
  * Previous and next are round icon links named for assistive
- * technology; at the first and last page they stay in place, dimmed,
- * as a link without href marked aria-disabled. The page numbers show
+ * technology; at the first and last page they stay in place, dimmed and
+ * aria-disabled, still made by the caller's `link` (pointing at the page
+ * shown) and still in the tab order: the same element before and after,
+ * so a keyboard user who pages to the end in place keeps the focus on it
+ * (#1110). A click or Enter on it then does nothing. The page numbers show
  * from 720 px: at most seven entries, the first and last always, gaps
  * as an ellipsis only where they hide two pages or more (1 … 9 10 11 …
  * 20), so the row keeps its width as the page changes. The current page
@@ -41,6 +49,8 @@ export type PaginationProps = {
     props: {
       "aria-label"?: string;
       "aria-current"?: "page";
+      /** Previous or next at the first or last page. */
+      "aria-disabled"?: "true";
       children: ReactNode;
     },
   ) => ReactElement;
@@ -64,6 +74,12 @@ const PAGE =
 
 const ACTIVE =
   "cursor-pointer transition-[background-color,color,box-shadow] duration-fast ease-standard hover:bg-fill hover:text-ink focus-visible:focus-ring focus-visible:outline-offset-0";
+
+/** Stops a click on a disabled step: no navigation, no caller handler. */
+function block(event: MouseEvent) {
+  event.preventDefault();
+  event.stopPropagation();
+}
 
 export function Pagination({
   label,
@@ -96,23 +112,34 @@ export function Pagination({
     target: number,
     name: string,
     icon: "chevron-left" | "chevron-right",
-  ) =>
-    target < 1 || target > count ? (
+  ) => {
+    const off = target < 1 || target > count;
+    return (
+      // A click (or Enter) on a disabled step stops here, before the
+      // caller's link sees it; the element stays the same either way.
       <span
-        role="link"
-        aria-disabled="true"
-        aria-label={name}
-        className={cn(ROUND, "cursor-not-allowed opacity-45")}
+        data-slot="pagination-step"
+        className="flex"
+        onClickCapture={off ? block : undefined}
+        onAuxClickCapture={off ? block : undefined}
       >
-        <Icon name={icon} size={16} />
+        {linked(
+          off ? current : target,
+          {
+            "aria-label": name,
+            "aria-disabled": off ? "true" : undefined,
+            children: <Icon name={icon} size={16} />,
+          },
+          off
+            ? cn(
+                ROUND,
+                "cursor-not-allowed opacity-45 focus-visible:focus-ring focus-visible:outline-offset-0",
+              )
+            : cn(ROUND, ACTIVE),
+        )}
       </span>
-    ) : (
-      linked(
-        target,
-        { "aria-label": name, children: <Icon name={icon} size={16} /> },
-        cn(ROUND, ACTIVE),
-      )
     );
+  };
   return (
     <nav
       {...native}

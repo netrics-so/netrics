@@ -2,8 +2,11 @@ import { getT } from "@/lib/i18n/server";
 
 import { GalleryGroup, GallerySection } from "../section";
 import {
+  DescribedRuns,
   EmptyTable,
+  ErrorRuns,
   LoadingTable,
+  TimedRuns,
   PagedRuns,
   ScrollGrid,
   SourcesTable,
@@ -13,8 +16,12 @@ import {
  * DataTable with its Toolbar and Pagination: the table of every list
  * page (sources, custom APIs, sync runs), with a 200-character name and
  * long German in the rows, a paged list, a grid that scrolls in its box
- * (overflow="scroll", column descriptions), and the loading and empty
- * states.
+ * (overflow="scroll", column descriptions), column widths with one
+ * very long error beside short columns and two-word headers (#1109), a
+ * time as the first column (sized to its values, the error taking the
+ * room), a
+ * failed run's whole error as a line under its row (rowDetail), and
+ * the loading and empty states.
  */
 export async function TablesSection() {
   const t = await getT("gallery.tables");
@@ -25,6 +32,15 @@ export async function TablesSection() {
       </GalleryGroup>
       <GalleryGroup label={t("paged")}>
         <PagedRuns />
+      </GalleryGroup>
+      <GalleryGroup label={t("widths")}>
+        <ErrorRuns />
+      </GalleryGroup>
+      <GalleryGroup label={t("timed")}>
+        <TimedRuns />
+      </GalleryGroup>
+      <GalleryGroup label={t("described")}>
+        <DescribedRuns />
       </GalleryGroup>
       <GalleryGroup label={t("grid")}>
         <ScrollGrid />

@@ -308,11 +308,15 @@ the page, which turns serialisable rows and catalog text into columns.
   (its caption). Native attributes reach the `<table>`.
 - `columns`: exactly one `role: "primary"` (the first cell, holding the
   row link; `DataTableName` gives it an icon tile, the name and a muted
-  second line), at most one `role: "status"` (a StatusChip, beside the
-  name on phones). `priority` hides a column by CSS alone: `"normal"`
-  below 720 px, `"low"` below 1020 px, `"always"` never. `align: "end"`
-  for figures (tabular numerals). `truncate` cuts a cell to one line with
-  the whole text as its title while cut; nothing ever scrolls sideways.
+  second line, cut, or wrapping with `wrapDescription` when it must be
+  read whole), at most one `role: "status"` (a StatusChip, beside the
+  name on phones). `width`, `minWidth` and `maxWidth` size it (see
+  "Column widths" below). `priority: "low"` makes a column the
+  first to give way when the table is narrow (its value moves to the
+  row's line); `omittable` leaves it off that line.
+  `align: "end"` for figures (tabular numerals). `truncate` cuts a cell
+  to one line with the whole text as its title while cut; nothing ever
+  scrolls sideways.
   A truncate column holds text only, no links or buttons: with a
   `rowLink`, its content sits inside a hidden copy of the row link (so
   Cmd/Ctrl and middle clicks work there too), and a control in it would
@@ -335,16 +339,38 @@ the page, which turns serialisable rows and catalog text into columns.
   (`sortRows` from `lib/sort-rows`: stable, numbers numerically, strings
   by `Intl.Collator` in `locale`, null last both ways); with `sort` and
   `onSortChange` the caller orders the rows (URL state, a server query).
-- Below 720 px a row is a two-line grid: primary, status and menu, then
-  `phoneDetail`. Rows, cells and headers keep their roles.
+- Below 720 px (and in a table too narrow for its columns, see "Column
+  widths") a row is a two-line grid: primary, status and menu, then
+  `phoneDetail` and the row's line. Rows, cells and headers keep their
+  roles.
 - `loading` shows `loadingRows` skeleton rows shaped like the columns
   (`aria-busy`); `rows=[]` shows `empty` (an EmptyState: the first-use one,
   or a filtered-empty one with "Clear filters") inside the frame.
+- `rowDetail(row)` adds a line under a row's content, across the
+  columns, at every width: long secondary text that must be read whole
+  (a failed run's full error). It wraps, never cuts. It is part of the
+  row: in its first cell, after the row link and outside it (never
+  nested in it), and it describes the row's link (`aria-describedby`;
+  the row itself without a `rowLink`), so assistive technology reads it
+  with the row. Row counts, sorting and paging do not change. It is as
+  wide as the table (`100cqi` of the frame); in a table of
+  `overflow="scroll"` as wide as the box that scrolls, so it moves with
+  the first column when the grid is scrolled sideways. In stacked rows
+  it comes after `phoneDetail` and the row's line. Mark a provider's
+  English in a German page with `lang="en"`; return `null` for rows
+  without one. A screen reader hears it twice on the link (as its
+  description, then as cell text in browse mode): keep it to one
+  sentence and the provider's words. The rule for its content: with a
+  `rowLink` it is plain text under the stretched link (a click on it
+  follows the row, like any cell; no links, buttons or disclosures, and
+  the table logs an error in development when it finds one); without a
+  `rowLink` it may hold controls, such as a "Show more" disclosure.
+  Prefer it to a cut column for text people need whole.
 - Locate rows in journeys by role: `getByRole("table", { name })`, then
   `getByRole("row")`, the row's link and its menu button by name.
 
 - `overflow="scroll"` is the grid of an editor's preview: every column
-  keeps its least width (10 rem for a `truncate` one), the table keeps
+  keeps its least width (10 rem for a fill one), the table keeps
   its form at every width (no phone rows, no columns hidden by
   priority, no `phoneDetail`), and all values are in ink, so a quieter
   one (a null, said in words) stands apart. The table scrolls in a
@@ -361,13 +387,112 @@ the page, which turns serialisable rows and catalog text into columns.
 (built by the caller), previous and next, and from 720 px at most seven
 page entries (`1 … 9 10 11 … 20`). Pages are links from the caller's
 `link(page, props)` (URL state, `?page=`); `page` is clamped, so
-`?page=99` of 4 shows page 4 and `0`, `-1` page 1.
+`?page=99` of 4 shows page 4 and `0`, `-1` page 1. At the first and last
+page, previous and next stay where they are, dimmed and
+`aria-disabled="true"`, still made by `link` (pointing at the page shown)
+and still in the tab order: a keyboard user who pages to the end in
+place keeps the focus on the control, and activating it does nothing
+(#1110). `link` must pass `aria-disabled` on to its anchor. The
+disabled control's `href` is the page shown, so hovering it or "Open in
+new tab" shows that page; a `link` that logs navigations should skip
+anchors with `aria-disabled`.
 
 `Toolbar` is a search landmark named by `label`: the search field
 (`search`: value, label, clear button while filled, Escape clears),
 `filters` (Selects, SegmentedControls), the `count` ("12 of 40", a polite
 live region) and `actions` at the end. It wraps instead of cutting long
 labels; nothing in it has a fixed width.
+
+### Column widths
+
+Pages do not tune widths: the table decides them from each column's
+`width` (#1109). In columns the table is a CSS grid whose rows share
+its columns (subgrid), one track per column.
+
+- `"content"` (default for every column but the primary one and
+  `truncate` ones): as wide as its widest value, up to `maxWidth`
+  (15 rem), never wider, so it takes no spare width. Status chips,
+  dates and relative times, figures, durations, short labels. Past
+  `maxWidth`, or when room runs out, its text wraps (a long unbroken
+  token breaks anywhere, so it never forces the table wider); a chip
+  or a `truncate` value is cut instead.
+- A header does not widen its column past its values by more than
+  7 rem of text: a header of one to three short words stays on one
+  line; a longer one wraps, balanced, onto two lines. So the room goes
+  to the name and the free text, not to a long header.
+- `"fill"` (default for the primary column and `truncate` ones): at
+  least `minWidth` (10 rem), then a share of the spare width; its text
+  never widens it (a long value is cut with its title, or wraps). The
+  primary column keeps at least 12 rem or a quarter of the table,
+  whichever is more. A fill column with `maxWidth` takes up to it before
+  fill columns without one share the rest.
+- Who gets room: every fill column its minimum, content columns up to
+  their values, then the fill columns share the rest.
+
+When the table's box is narrow, it gives way in steps, decided by CSS
+alone, so the server's render is the final layout (no shift after the
+page loads):
+
+1. Columns at their natural widths.
+2. Free text wraps or is cut (fill columns shrink to their minimum,
+   content columns wrap).
+3. Columns with `priority: "low"` give way.
+4. The rows stack as on a phone: primary, status and menu on the first
+   line, then `phoneDetail`, then the row's line.
+
+Each column has a least width: `minWidth`, or by default 12 rem (the
+primary fill column) or 10 (another fill column); a status or content
+column what its header needs on two lines (its longer half, with the
+sort icon and padding), at least 6 and 4 rem. Give a content column
+whose values are wider than its header a `minWidth` (a mode, a relative
+time, a long figure: 5 to 8 rem). The row menu adds 3.5 rem. The sum,
+rounded up to the next rem (`lib/table-widths.ts`), names the frame as
+a CSS container (`dt-s-<n> dt-d-<n>`): below `dt-d` the low priority
+columns give way, below `dt-s` (or below 720 px) the rows stack. So a
+table stacks within a rem of its need, not earlier.
+
+How: one small hand-written block in `styles.css` ("DataTable
+layouts"). One rule per rem step flips two switches on the box around
+the table (`[data-dt]`): `--dt-s` (stacked) and `--dt-d` (dropped),
+"space toggles" (empty when on, `initial` when off); the table's own
+rules read them (`--a: var(--dt-s) block; display: var(--a, grid)`)
+through the data attributes the cells carry (`data-place`, `data-give`,
+`data-width`, `data-lines`). A fixed set of rules whatever the number
+of tables or columns; `styles.test.ts` keeps the steps in step and the
+block within its budget (under 18 KB minified, 3 KB gzipped). A table
+that needs more than 120 rem stacks below that, and DataTable logs an
+error in development: use `overflow="scroll"` for such grids. The frame
+takes its width from its parent (inline-size containment): do not put
+a cut table in a box sized by its content (`w-max`, a float).
+
+No value disappears, and nothing invisible takes the focus. A column
+that gives way stays a cell of the table for assistive technology
+(visually hidden), and the row's line shows its value as "Header:
+value" (`data-slot="data-table-secondary"`, `inert`: hidden from
+assistive technology, which reads the cells, and never focusable). Its
+header's sort button leaves the page (not hidden: gone, so no
+invisible focus stop) and a plain header text names the column for
+assistive technology. While a sortable column has given way, a "Sort
+by" control above the rows offers every sortable column in both
+directions, shown or not (so its value names the current sort,
+whichever column it is; the shown headers keep their sort buttons too).
+It is a `Select`, named and announced; pass its words as `sortBy`.
+Without `sortBy` such a column cannot be sorted while it has given
+way, and a loading table has no such control. Keep cells of columns
+that can give way (on the row's line or `omittable`) to text: a
+control there would be focusable while visually hidden (DataTable logs
+an error in development). Mark a column `omittable` when the page shows
+its value another way there, in its `phoneDetail` or the name's second
+line. The primary and status columns never give way; `priority:
+"always"` columns never do either: stacked, such a cell (a dataset's
+switch) is a line of its own under the row's lines; `"normal"` columns
+give way only when the rows stack.
+
+- Free text a column would only cut (an error, a note): a fill column,
+  or, when it must be read whole, `rowDetail`.
+- `overflow="scroll"`: fill columns get their least width (10 rem; more
+  only when the box is wider than all columns), content columns the
+  width of their widest value on one line. It never stacks or drops.
 
 ## Locating components in journeys
 

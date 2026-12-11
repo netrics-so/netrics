@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
+import { useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { cleanup, click, mount } from "../test/dom";
 
 import { Pagination, type PaginationProps, pageEntries } from "./pagination";
 
@@ -72,7 +75,8 @@ describe("Pagination", () => {
     );
     const next = control(container, "Next page");
     expect(next.getAttribute("aria-disabled")).toBe("true");
-    expect(next.hasAttribute("href")).toBe(false);
+    // Made by the caller's link, so it stays the same element (#1110).
+    expect(next.getAttribute("href")).toBe("?page=4");
     expect(control(container, "Previous page").getAttribute("href")).toBe(
       "?page=3",
     );
@@ -99,8 +103,9 @@ describe("Pagination", () => {
     const container = render({ page: 1, pageCount: 4 });
     const previous = control(container, "Previous page");
     expect(previous.getAttribute("aria-disabled")).toBe("true");
-    expect(previous.getAttribute("role")).toBe("link");
-    expect(previous.hasAttribute("href")).toBe(false);
+    expect(previous.tagName).toBe("A");
+    // In the tab order: a keyboard user who reached it keeps it (#1110).
+    expect(previous.getAttribute("tabindex")).not.toBe("-1");
     expect(control(container, "Next page").getAttribute("href")).toBe(
       "?page=2",
     );
@@ -123,5 +128,74 @@ describe("Pagination", () => {
   it("the page list keeps its list role without bullets (Safari)", () => {
     const list = render({ page: 2, pageCount: 4 }).querySelector("ul")!;
     expect(list.getAttribute("role")).toBe("list");
+  });
+
+  describe("keyboard focus at the first and last page (#1110)", () => {
+    afterEach(cleanup);
+
+    /** Client-side paging: the caller's link changes the page in place. */
+    function Paged({ onFollow }: { onFollow: (page: number) => void }) {
+      const [page, setPage] = useState(3);
+      return (
+        <Pagination
+          label="Pages"
+          page={page}
+          pageCount={4}
+          rangeText={`Page ${page} of 4`}
+          previousLabel="Previous page"
+          nextLabel="Next page"
+          pageLabel={(target) => `Page ${target}`}
+          link={(target, props) => (
+            <a
+              href={`?page=${target}`}
+              {...props}
+              onClick={(event) => {
+                event.preventDefault();
+                onFollow(target);
+                setPage(target);
+              }}
+            />
+          )}
+        />
+      );
+    }
+
+    const step = (name: string) =>
+      document.querySelector<HTMLElement>(`[aria-label="${name}"]`)!;
+
+    it("next keeps the focus when it reaches the last page, as an aria-disabled link that does nothing", async () => {
+      const onFollow = vi.fn();
+      await mount(<Paged onFollow={onFollow} />);
+      const next = step("Next page");
+      next.focus();
+      await click(next);
+      expect(onFollow).toHaveBeenLastCalledWith(4);
+      // The same element, still focused, now disabled.
+      expect(step("Next page")).toBe(next);
+      expect(document.activeElement).toBe(next);
+      expect(next.getAttribute("aria-disabled")).toBe("true");
+      // Activating it again goes nowhere.
+      await click(next);
+      expect(onFollow).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(next);
+    });
+
+    it("previous keeps the focus when it reaches the first page", async () => {
+      const onFollow = vi.fn();
+      await mount(<Paged onFollow={onFollow} />);
+      const previous = step("Previous page");
+      previous.focus();
+      await click(previous);
+      await click(previous);
+      expect(onFollow.mock.calls).toEqual([[2], [1]]);
+      expect(step("Previous page")).toBe(previous);
+      expect(document.activeElement).toBe(previous);
+      expect(previous.getAttribute("aria-disabled")).toBe("true");
+      await click(previous);
+      expect(onFollow).toHaveBeenCalledTimes(2);
+      // Back in use once the page moves on.
+      await click(step("Next page"));
+      expect(previous.hasAttribute("aria-disabled")).toBe(false);
+    });
   });
 });

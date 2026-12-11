@@ -3,6 +3,7 @@
 import {
   cloneElement,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -14,20 +15,29 @@ import {
 import { flushSync } from "react-dom";
 
 import { cn } from "#lib/cn";
+import { FOCUSABLE } from "#lib/focusable";
 import type { NativeAttributes } from "#lib/native";
 import { sortRows, type SortDirection } from "#lib/sort-rows";
 
 import {
   cellClasses,
-  CELL,
+  cellLayout,
+  columnTemplates,
+  groupGrid,
   HeaderCell,
+  layoutWidths,
   LoadingRow,
+  menuCellClasses,
+  onRowLine,
+  dropsFirst,
   rowGrid,
   SCROLL_CELL,
   type Column,
+  type ColumnWidth,
   type TableOverflow,
 } from "./data-table-parts";
 import { RowMenu } from "./data-table-menu";
+import { Select } from "./select";
 import { Truncate } from "./truncate";
 
 /*
@@ -39,16 +49,25 @@ import { Truncate } from "./truncate";
  *   a stretched ::after over its row, which also carries the focus ring,
  *   inset so the frame's rounded corners never clip it. The menu cell
  *   sits above it, a tab stop of its own; row actions live only there.
- * - Columns hide by CSS alone (priority: "normal" below 720 px, "low"
- *   below 1020 px), so the server render is right at every width.
- * - Below 720 px a row is a two-line grid: primary, status, menu, then
- *   phoneDetail. Rows, cells and headers carry their roles explicitly,
- *   because a browser drops table semantics when `display` changes.
- * - Sorting: sortable headers are buttons in a <th aria-sort>. Without
- *   `sort` the table sorts its rows itself (sortRows: stable, null last);
- *   with `sort` it only reports onSortChange and shows rows as given.
- * - Nothing scrolls sideways: cells that may be long are cut (truncate),
- *   with the whole text as their title while cut.
+ * - Layout by CSS alone (README "Column widths"): the frame is a
+ *   container named after two widths worked out from the columns' least
+ *   widths (layoutWidths). Narrower than all columns need, the low
+ *   priority ones give way; narrower than the rest need (or below
+ *   720 px), the rows stack: primary, status and menu, then phoneDetail
+ *   and the row's line. One step rule per width flips two switches
+ *   (--dt-s, --dt-d) on the table's box, which the component rules in
+ *   styles.css read ("DataTable layouts"); the server's render is the
+ *   final layout. A column that gives way stays a (visually hidden) cell
+ *   for assistive technology, its sort button leaves the page (the
+ *   "Sort by" control sorts by it then), and the row's line shows its
+ *   value as "Header: value". Rows, cells and headers carry their roles
+ *   explicitly, because a browser drops table semantics when `display`
+ *   changes.
+ * - rowDetail: a line under a row's content, across the columns, at
+ *   every width (a failed run's whole error). In the row's first cell,
+ *   after the row link and outside it; it describes the link
+ *   (aria-describedby). The table is the container its width is
+ *   measured against (100cqi).
  *
  * Cut cells (truncate) sit above the stretched link, so their title shows
  * on hover; each holds its own copy of the row link (rowLink again, out of
@@ -59,8 +78,12 @@ import { Truncate } from "./truncate";
  * selectable.
  */
 
-export type { SortDirection, TableOverflow };
-export { DataTableName, type DataTableNameProps } from "./data-table-parts";
+export type { ColumnWidth, SortDirection, TableOverflow };
+export {
+  chipLeastWidth,
+  DataTableName,
+  type DataTableNameProps,
+} from "./data-table-parts";
 export type SortState = { columnId: string; direction: SortDirection };
 
 export type DataTableColumn<Row> = {
@@ -69,7 +92,11 @@ export type DataTableColumn<Row> = {
   /** A quieter second line under the header (a column's type). */
   description?: string;
   cell: (row: Row) => ReactNode;
-  /** "always": every width. "normal" (default): from 720 px. "low": from 1020 px. */
+  /**
+   * "low": the first to give way when the table is narrow (its value
+   * moves to the row's line). "normal" (default) and "always": a column
+   * until the rows stack. The primary and status columns never give way.
+   */
   priority?: "always" | "normal" | "low";
   /** primary: first cell, holds the row link, first line on phones. status: beside it on phones. */
   role?: "primary" | "status";
@@ -83,6 +110,33 @@ export type DataTableColumn<Row> = {
    * hidden copy of the row link.
    */
   truncate?: (row: Row) => string;
+  /**
+   * How the column takes width (README "Column widths"). "content": as
+   * wide as its values up to maxWidth, never more; a status, a time, a
+   * figure, a short label. "fill": shares the spare width; the name, a
+   * free text. Default: "fill" for the primary column and truncate ones,
+   * else "content".
+   */
+  width?: ColumnWidth;
+  /**
+   * Least width in rem, below which the column gives way. Fill: default
+   * 10 (the primary column 12, or a quarter of the table if more).
+   * Status and content: default what the header needs on two lines (at
+   * least 6 and 4 rem); set it for values wider than the header (a mode,
+   * a time, a long number).
+   */
+  minWidth?: number;
+  /**
+   * Most width in rem. Content: default 15; longer values wrap at a word
+   * (or are cut, with truncate). Fill: none; with one, the column takes
+   * up to it before fill columns without one share the rest.
+   */
+  maxWidth?: number;
+  /**
+   * Not repeated on the row's line when the column gives way: the page
+   * shows its value another way there (its phoneDetail, the name's line).
+   */
+  omittable?: boolean;
 };
 
 /** A row menu needs its button's name: both or neither. */
@@ -111,8 +165,27 @@ export type DataTableProps<Row> = RowMenuProps<Row> & {
   rowLink?: (row: Row, content: ReactNode) => ReactElement;
   /** Second line of a row below 720 px. */
   phoneDetail?: (row: Row) => ReactNode;
+  /**
+   * A line under the row's content, across the columns, at every width,
+   * wrapping (never cut): long secondary text such as a failed run's
+   * whole error. Part of the row: in its first cell, after the row link
+   * and outside it, describing the link (or the row without one), so row
+   * counts, sorting and paging do not change. null: none for that row.
+   * Mark text in another language with `lang`. With a rowLink it is
+   * plain text under the stretched link (no links, buttons or other
+   * controls, which would sit under the link); without a rowLink it may
+   * hold controls (a "Show more" disclosure).
+   */
+  rowDetail?: (row: Row) => ReactNode;
   sort?: SortState;
   defaultSort?: SortState;
+  /**
+   * The words of the "Sort by" control, shown while a sortable column has
+   * given way (its header is not a column then): the control's name and
+   * the two directions ("Last success, ascending"). Without it, such a
+   * column cannot be sorted while it has given way.
+   */
+  sortBy?: { label: string; ascending: string; descending: string };
   onSortChange?: (sort: SortState) => void;
   /** Collation of string sort values. */
   locale?: string;
@@ -150,8 +223,10 @@ export function DataTable<Row>({
   rowMenu,
   rowMenuLabel,
   phoneDetail,
+  rowDetail,
   sort,
   defaultSort,
+  sortBy,
   onSortChange,
   locale,
   loading = false,
@@ -172,25 +247,47 @@ export function DataTable<Row>({
       : rows;
   }, [controlled, current, columns, rows, locale]);
 
-  const toggle = (column: Column) => {
-    const next: SortState = {
+  const choose = (next: SortState) => {
+    if (!controlled) setOwn(next);
+    onSortChange?.(next);
+  };
+  const toggle = (column: Column) =>
+    choose({
       columnId: column.id,
       direction:
         current?.columnId === column.id && current.direction === "asc"
           ? "desc"
           : "asc",
-    };
-    if (!controlled) setOwn(next);
-    onSortChange?.(next);
-  };
+    });
 
   const menu = !!rowMenu;
   const showEmpty = !loading && rows.length === 0;
+  const cut = overflow === "cut";
+  const widths = layoutWidths(columns, menu);
+  const lineColumns = columns.filter(onRowLine);
+
+  // Sortable columns that can give way: while one has, the "Sort by"
+  // control offers every sortable column (README "Column widths").
+  const sortable = columns.filter((column) => column.sortValue);
+  // Not while loading: nothing to sort yet (a skeleton has no dead control).
+  const sortGives =
+    cut && sortBy && !loading ? sortable.filter((c) => !c.role) : [];
+  if (process.env.NODE_ENV !== "production" && cut && widths.need > 120)
+    console.error(
+      `DataTable "${label}": its columns need ${widths.need} rem, more than a cut table can lay out (120 rem); it stacks its rows below that. Use overflow="scroll" for a grid this wide.`,
+    );
 
   const frame = (
     <div
       data-slot="data-table"
       data-overflow={overflow}
+      // The container the layout steps query (styles.css), and the one
+      // the row lines' width is measured against (100cqi).
+      style={
+        cut
+          ? { containerName: `dt-s-${widths.stack} dt-d-${widths.drop}` }
+          : undefined
+      }
       className={cn(
         "rounded-card border border-line bg-surface",
         // Scroll: as wide as the columns need, at least the box; clipped
@@ -198,87 +295,134 @@ export function DataTable<Row>({
         // the box that scrolls.
         overflow === "scroll"
           ? "w-max min-w-full overflow-clip"
-          : "min-w-0 overflow-hidden",
+          : "@container min-w-0 overflow-hidden",
       )}
     >
-      <table
-        {...native}
-        role="table"
-        aria-busy={loading || undefined}
-        className={cn(
-          "w-full border-collapse text-sm text-ink",
-          overflow === "cut" && "max-phone:block",
-        )}
+      <div
+        // The box the layout switches are set on (styles.css), around the
+        // "Sort by" control and the table.
+        data-dt={cut ? "" : undefined}
+        data-need={cut ? widths.need : undefined}
+        className="contents"
       >
-        <caption className="sr-only">{label}</caption>
-        <thead
-          role="rowgroup"
-          className={cn("bg-subtle", overflow === "cut" && "max-phone:block")}
+        {sortGives.length > 0 && sortBy ? (
+          <div
+            data-slot="data-table-sort-by"
+            data-normal={sortGives.some((c) => !dropsFirst(c)) || undefined}
+            data-low={sortGives.some(dropsFirst) || undefined}
+            className="justify-end border-b border-line-soft bg-subtle px-4 py-2 phone:px-5"
+          >
+            <div className="w-64 max-w-full">
+              <Select
+                aria-label={sortBy.label}
+                value={
+                  current ? `${current.columnId}:${current.direction}` : null
+                }
+                placeholder={sortBy.label}
+                onValueChange={(value) => {
+                  const [columnId, direction] = value.split(":");
+                  choose({
+                    columnId: columnId!,
+                    direction: direction === "desc" ? "desc" : "asc",
+                  });
+                }}
+                options={sortable.flatMap((column) => [
+                  {
+                    value: `${column.id}:asc`,
+                    label: `${column.header}, ${sortBy.ascending}`,
+                  },
+                  {
+                    value: `${column.id}:desc`,
+                    label: `${column.header}, ${sortBy.descending}`,
+                  },
+                ])}
+              />
+            </div>
+          </div>
+        ) : null}
+        <table
+          {...native}
+          role="table"
+          aria-busy={loading || undefined}
+          style={columnTemplates(columns, overflow, menu)}
+          className={cn(
+            "w-full text-sm text-ink",
+            overflow === "scroll" &&
+              "grid [grid-template-columns:var(--data-table-columns)]",
+          )}
         >
-          <tr
-            role="row"
+          <caption className="sr-only">{label}</caption>
+          <thead
+            role="rowgroup"
             className={cn(
-              "border-b border-line-soft",
-              rowGrid(overflow),
-              overflow === "cut" && "max-phone:py-2",
+              "bg-subtle",
+              groupGrid(overflow),
+              // Held at the top of the box that scrolls, over the rows
+              // (each row is its own stacking context).
+              overflow === "scroll" && "sticky top-0 z-[2]",
             )}
           >
-            {columns.map((column) => (
-              <HeaderCell
-                key={column.id}
-                column={column}
-                sorted={
-                  current?.columnId === column.id ? current.direction : null
-                }
-                onSort={() => toggle(column)}
-                overflow={overflow}
-              />
-            ))}
-            {menu ? (
-              // The menu column has no heading: each button is named.
-              <th
-                aria-hidden="true"
-                className={
-                  overflow === "scroll"
-                    ? cn(SCROLL_CELL, "sticky top-0 z-[2] w-14 bg-subtle")
-                    : cn(
-                        CELL,
-                        "w-14 max-phone:col-start-3 max-phone:row-start-1 max-phone:w-11",
-                      )
-                }
-              />
-            ) : null}
-          </tr>
-        </thead>
-        <tbody
-          role="rowgroup"
-          className={cn(overflow === "cut" && "max-phone:block")}
-        >
-          {loading
-            ? Array.from({ length: loadingRows }, (_, index) => (
-                <LoadingRow
-                  key={index}
-                  columns={columns}
-                  menu={menu}
-                  detail={!!phoneDetail && overflow === "cut"}
-                  overflow={overflow}
-                />
-              ))
-            : ordered.map((row, index) => (
-                <DataRow
-                  key={rowKey(row)}
-                  row={row}
-                  columns={columns}
-                  rowLink={rowLink}
-                  rowMenu={rowMenu}
-                  rowMenuLabel={rowMenuLabel}
-                  phoneDetail={overflow === "cut" ? phoneDetail : undefined}
-                  corner={index === ordered.length - 1 && !footer}
+            <tr
+              role="row"
+              className={cn(
+                "border-b border-line-soft",
+                rowGrid(overflow, true),
+              )}
+            >
+              {columns.map((column) => (
+                <HeaderCell
+                  key={column.id}
+                  column={column}
+                  sorted={
+                    current?.columnId === column.id ? current.direction : null
+                  }
+                  onSort={() => toggle(column)}
                   overflow={overflow}
                 />
               ))}
-        </tbody>
-      </table>
+              {menu ? (
+                // The menu column has no heading: each button is named.
+                <th
+                  aria-hidden="true"
+                  data-place={cut ? "menu" : undefined}
+                  className={menuCellClasses(overflow)}
+                />
+              ) : null}
+            </tr>
+          </thead>
+          <tbody role="rowgroup" className={groupGrid(overflow)}>
+            {loading
+              ? Array.from({ length: loadingRows }, (_, index) => (
+                  <LoadingRow
+                    key={index}
+                    columns={columns}
+                    menu={menu}
+                    detail={!!phoneDetail && overflow === "cut"}
+                    overflow={overflow}
+                  />
+                ))
+              : ordered.map((row, index) => (
+                  <DataRow
+                    key={rowKey(row)}
+                    row={row}
+                    columns={columns}
+                    rowLink={rowLink}
+                    rowMenu={rowMenu}
+                    rowMenuLabel={rowMenuLabel}
+                    phoneDetail={overflow === "cut" ? phoneDetail : undefined}
+                    rowDetail={rowDetail}
+                    lineColumns={cut ? lineColumns : []}
+                    lines={
+                      cut &&
+                      (!!phoneDetail || lineColumns.length > 0 || !!rowDetail)
+                    }
+                    corner={index === ordered.length - 1 && !footer}
+                    overflow={overflow}
+                  />
+                ))}
+          </tbody>
+        </table>
+      </div>
       {showEmpty ? (
         <div data-slot="data-table-empty" className="p-3 phone:p-5">
           {empty}
@@ -340,12 +484,15 @@ function ScrollRegion({
       tabIndex={overflows ? 0 : undefined}
       data-slot="data-table-scroll"
       data-overflowing={overflows || undefined}
-      className="max-h-full min-h-0 min-w-0 overflow-auto overscroll-contain rounded-card outline-none contain-inline-size focus-visible:focus-ring"
+      className="@container max-h-full min-h-0 min-w-0 overflow-auto overscroll-contain rounded-card outline-none contain-inline-size focus-visible:focus-ring"
     >
       {children}
     </div>
   );
 }
+
+/** A line under a row's content (its width and spacing: styles.css). */
+const LINE = "min-w-0 text-[13px] leading-5 break-words text-ink-muted";
 
 function DataRow<Row>({
   row,
@@ -354,6 +501,9 @@ function DataRow<Row>({
   rowMenu,
   rowMenuLabel,
   phoneDetail,
+  rowDetail,
+  lineColumns,
+  lines,
   corner,
   overflow,
 }: {
@@ -363,6 +513,11 @@ function DataRow<Row>({
   rowMenu?: (row: Row) => ReactNode;
   rowMenuLabel?: (row: Row) => string;
   phoneDetail?: (row: Row) => ReactNode;
+  rowDetail?: (row: Row) => ReactNode;
+  /** The columns whose value the row's line shows while they give way. */
+  lineColumns: DataTableColumn<Row>[];
+  /** The primary cell holds lines under its content (cut tables). */
+  lines: boolean;
   /** The last row with no footer under it: its ring follows the frame's corners. */
   corner: boolean;
   overflow: TableOverflow;
@@ -373,10 +528,45 @@ function DataRow<Row>({
   const wake = rowMenu && !menuLive ? () => setMenuLive(true) : undefined;
   // Synchronously: the press that follows must land on the real button.
   const wakeNow = wake ? () => flushSync(wake) : undefined;
+  const detailId = useId();
+  const detailRef = useRef<HTMLDivElement>(null);
+  const rowRef = useRef<HTMLTableRowElement>(null);
+  const detail = rowDetail?.(row);
+  const detailed = detail !== null && detail !== undefined && detail !== false;
+  const phone = phoneDetail?.(row);
+  const phoned =
+    phone !== null && phone !== undefined && phone !== false && phone !== "";
+  const linked = !!rowLink;
+  const scroll = overflow === "scroll";
+  // The primary cell lays its content and its lines on grid rows of its
+  // own (subgrid), so the other cells stay level with its first line.
+  const gridded = lines || (scroll && detailed);
+  useEffect(() => {
+    // README: rowDetail holds controls only in a row without rowLink;
+    // under the stretched link they could not be clicked.
+    if (process.env.NODE_ENV === "production") return;
+    if (linked && detailRef.current?.querySelector(FOCUSABLE))
+      console.error(
+        "DataTable: rowDetail holds a control while the row has a rowLink; the row link covers it. Use plain text, or no rowLink.",
+      );
+    // A column that can give way (on the row's line or omittable): its
+    // cell is then visually hidden, so a control in it would be an
+    // invisible focus stop.
+    if (
+      [...(rowRef.current?.querySelectorAll("td[data-give]") ?? [])].some(
+        (cell) => cell.querySelector(FOCUSABLE),
+      )
+    )
+      console.error(
+        "DataTable: a column that can give way (not primary, not status) holds a control; such a cell would be focusable while visually hidden. Keep it to text.",
+      );
+  });
   return (
     <tr
+      ref={rowRef}
       role="row"
       data-slot="data-table-row"
+      aria-describedby={detailed && !linked ? detailId : undefined}
       onPointerEnter={wakeNow}
       onFocus={wake}
       className={cn(
@@ -384,14 +574,18 @@ function DataRow<Row>({
         "transition-colors duration-fast ease-standard hover:bg-subtle",
         rowLink && "cursor-pointer",
         rowGrid(overflow),
-        overflow === "cut" && "max-phone:py-3",
       )}
     >
       {columns.map((column) => {
         const content = column.cell(row);
         if (column.role === "primary") {
           const inner = (
-            <span className="relative z-[1] flex w-full min-w-0 items-center gap-3">
+            <span
+              className={cn(
+                "relative z-[1] flex w-full min-w-0 items-center gap-3",
+                gridded && !linked && scroll && "py-2",
+              )}
+            >
               {column.truncate ? (
                 <Truncate text={column.truncate(row)}>{content}</Truncate>
               ) : (
@@ -404,21 +598,83 @@ function DataRow<Row>({
             <td
               key={column.id}
               role="cell"
-              className={cellClasses(column, overflow)}
+              {...cellLayout(column, overflow)}
+              // Its content and lines on grid rows of its own (four in a
+              // cut table: content, phoneDetail, the row's line,
+              // rowDetail; styles.css), so the other cells stay level
+              // with its first line.
+              data-lines={gridded && !scroll ? "" : undefined}
+              className={cn(
+                cellClasses(column, overflow),
+                gridded &&
+                  scroll &&
+                  "row-span-2 grid grid-cols-1 grid-rows-subgrid py-0",
+              )}
             >
               {link
                 ? cloneElement(
                     link as ReactElement<{ className?: string }>,
                     {
                       "data-slot": "data-table-link",
+                      "aria-describedby": detailed ? detailId : undefined,
                       className: cn(
                         LINK,
+                        gridded && scroll && "py-2",
                         corner && "after:rounded-b-card",
                         (link.props as { className?: string }).className,
                       ),
                     } as { className: string },
                   )
                 : inner}
+              {lines && phoned ? (
+                // Stacked rows only: the page's own second line.
+                <div data-slot="data-table-detail" className={LINE}>
+                  {phone}
+                </div>
+              ) : null}
+              {lines && lineColumns.length > 0 ? (
+                // The values of columns that gave way, "Header: value".
+                // Their cells are still in the row for assistive
+                // technology, so this line is hidden from it.
+                <div
+                  data-slot="data-table-secondary"
+                  aria-hidden="true"
+                  // Never a focus stop: a copy of cells that stay in the row.
+                  inert
+                  data-normal={
+                    lineColumns.some((line) => !dropsFirst(line)) || undefined
+                  }
+                  data-low={lineColumns.some(dropsFirst) || undefined}
+                  className={LINE}
+                >
+                  {lineColumns.map((line) => (
+                    <span
+                      key={line.id}
+                      data-slot="data-table-secondary-item"
+                      data-give={dropsFirst(line) ? "low" : "normal"}
+                      className="min-w-0 [overflow-wrap:anywhere]"
+                    >
+                      <span className="font-medium">{line.header}:</span>{" "}
+                      {line.cell(row)}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+              {detailed ? (
+                // Outside the link: never nested in it. Under the stretched
+                // link of a linked row (plain text, as every cell); its own
+                // controls only in a row without rowLink. As wide as the
+                // table (its container; the scroll box of a table that
+                // scrolls), less the frame's padding.
+                <div
+                  ref={detailRef}
+                  id={detailId}
+                  data-slot="data-table-row-detail"
+                  className={cn(LINE, scroll && "w-[calc(100cqi-2.5rem)] pb-3")}
+                >
+                  {detail}
+                </div>
+              ) : null}
             </td>
           );
         }
@@ -430,6 +686,7 @@ function DataRow<Row>({
             <td
               key={column.id}
               role="cell"
+              {...cellLayout(column, overflow)}
               className={cellClasses(column, overflow)}
             >
               {copy ? (
@@ -458,6 +715,7 @@ function DataRow<Row>({
           <td
             key={column.id}
             role="cell"
+            {...cellLayout(column, overflow)}
             className={cellClasses(column, overflow)}
           >
             {content}
@@ -468,17 +726,14 @@ function DataRow<Row>({
         <td
           role="cell"
           data-slot="data-table-menu"
+          data-place={scroll ? undefined : "menu"}
           className={
-            overflow === "scroll"
+            scroll
               ? cn(
                   SCROLL_CELL,
                   "relative z-[1] w-14 cursor-default py-1 pr-3 text-end",
                 )
-              : cn(
-                  CELL,
-                  "relative z-[1] w-14 cursor-default text-end phone:py-1 phone:pr-3 max-phone:w-11",
-                  "max-phone:col-start-3 max-phone:row-start-1 max-phone:pr-0",
-                )
+              : "relative z-[1] cursor-default text-end align-middle"
           }
         >
           <div
@@ -502,15 +757,6 @@ function DataRow<Row>({
               </RowMenu>
             )}
           </div>
-        </td>
-      ) : null}
-      {phoneDetail ? (
-        <td
-          role="cell"
-          data-slot="data-table-detail"
-          className="col-span-full min-w-0 text-[13px] leading-5 break-words text-ink-muted phone:hidden"
-        >
-          {phoneDetail(row)}
         </td>
       ) : null}
     </tr>

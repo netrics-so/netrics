@@ -86,6 +86,11 @@ export const sourcesEn = {
         nextSync: "Next sync",
       },
       menuLabel: "Actions for {name}",
+      sortBy: {
+        label: "Sort by",
+        ascending: "ascending",
+        descending: "descending",
+      },
       menu: {
         open: "Open",
         sync: "Sync settings",
@@ -171,7 +176,6 @@ export const sourcesEn = {
         started: "Started",
         duration: "Duration",
         rows: "Rows written",
-        error: "Error",
       },
       results: {
         succeeded: "Succeeded",
@@ -291,8 +295,6 @@ export const sourcesEn = {
         description: "The five newest syncs of this source.",
         allRuns: "All runs",
         tableLabel: "Recent sync runs",
-        showMore: "Show the whole error",
-        showLess: "Show less",
         columns: {
           result: "Result",
           started: "Started",
