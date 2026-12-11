@@ -1,3 +1,6 @@
+// Its tile's look (the Studio's measure fields): no page imports the
+// stylesheet any more since Add source was rebuilt (plan Task 19).
+import "@/app/styles/sources.css";
 import { connectorInitials, iconTileStyle, logoDataUri } from "@/lib/sources";
 
 /**

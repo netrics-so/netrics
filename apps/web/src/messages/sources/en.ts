@@ -1,7 +1,7 @@
 /**
- * The Data area's source pages: the connector catalogue (ADR 0018, design
- * 3c, #306: cards, category filter, the custom API card), the Connected
- * list and Sync health.
+ * The Data area's source pages: the connector categories, Add source (its
+ * connector grid and custom API cards, plan Task 19), the Connected list
+ * and Sync health.
  */
 export const sourcesEn = {
   sources: {
@@ -14,42 +14,110 @@ export const sourcesEn = {
       revenue: "Revenue",
       other: "Other",
     },
-    filter: "Filter connectors by category",
-    auth: {
-      oauth2: "{provider} sign-in",
-      "signed-key": "API key",
-      token: "Access token",
-      none: "No sign-in",
-    },
-    refresh: {
-      minutes: "{count, plural, one {every minute} other {every # min}}",
-      hours: "{count, plural, one {hourly} other {every # hours}}",
-      days: "{count, plural, one {daily} other {every # days}}",
-    },
-    dataTables: "{count, plural, one {# data table} other {# data tables}}",
-    moreMetrics: "+{count}",
-    cta: {
-      connect: "Connect",
-      addAnother: "Add another",
-      fix: "Fix",
-      details: "Details",
-      selected: "Selected",
-      build: "Build",
-      connectExisting: "Connect existing",
-    },
-    connectName: "Connect {name}",
-    addAnotherName: "Add another {name} connection",
-    fixName: "Fix {name}",
-    detailsName: "Why {name} is not available",
-    preview: "Preview",
-    previewHint: "Not final yet: this connector may still change.",
     customApi: {
-      name: "Custom API",
-      tag: "Build your own",
+      name: "Your own API",
       description:
         "Turn your own JSON API into a source, without writing code.",
       buildName: "Build a custom API",
       connectExistingName: "Connect an existing custom API",
+      connectExistingDescription:
+        "{count, plural, one {The workspace has # custom API.} other {The workspace has # custom APIs.}}",
+    },
+    /**
+     * Add source (plan Task 19): a wizard of four steps in the URL
+     * (choose, connect, pick, done), at connections/new.
+     */
+    addSource: {
+      pageTitle: "Add source · netrics",
+      title: "Add source",
+      description:
+        "Connect a service, and netrics syncs its data on a schedule.",
+      cancel: "Cancel",
+      backToSources: "Back to sources",
+      back: "Back",
+      stepsLabel: "Steps",
+      stepOf: "Step {current} of {total}",
+      stateDone: "completed",
+      stateUpcoming: "not yet available",
+      steps: {
+        choose: "Choose source",
+        connect: "Connect",
+        pick: "Choose data",
+        done: "Done",
+      },
+      projectUnassigned:
+        "The project was archived while you were at the provider, so this source is not in a project. You can choose a project on its page once setup is finished.",
+      // Choose
+      toolbarLabel: "Filter connectors",
+      searchLabel: "Search connectors",
+      searchPlaceholder: "Name or what it reads",
+      clearSearch: "Clear search",
+      categoryLabel: "Category",
+      count: "{count, plural, one {# connector} other {# connectors}}",
+      countOf: "{shown} of {total}",
+      gridLabel: "Connectors",
+      filteredTitle: "No source matches",
+      filteredDescription: "No connector matches this search and category.",
+      clearFilters: "Clear filters",
+      chooseHint: "Choose a source to continue.",
+      continueWith: "Continue with {name}",
+      standing: "{count} connected",
+      standingAttention: "{count} connected, needs attention",
+      preview: "Preview",
+      previewDescription: "Not final yet: this connector may still change.",
+      unavailable: "Not available on this instance",
+      // Connect
+      connectTitle: "Connect {name}",
+      connectDescription:
+        "Sign in and fill in the settings. netrics checks them with {name} before anything is saved.",
+      oauthDescription:
+        "You sign in at {provider} and allow netrics read-only access to your {connector} data. netrics never sees your {provider} password. Afterwards you choose what this source reads.",
+      nameLabel: "Name",
+      nameDescription: "What the source is called in netrics.",
+      checkAndContinue: "Check and continue",
+      checkAndCreate: "Check and create",
+      checkFailed: "{connector} refused the check",
+      checkFailedDescription:
+        "Change the sign-in or the settings it names, then check again. Nothing was saved.",
+      checkError: "The check did not finish",
+      checkErrorDescription:
+        "netrics could not get an answer from {connector}. Try again in a moment. Nothing was saved.",
+      // Pick
+      pickTitle: "Choose what to sync",
+      checkPassed: "{connector} accepted the sign-in.",
+      resourcesLabel: "What to sync",
+      resourcesDescription: "Uncheck what you do not want to sync.",
+      configResources:
+        "{count, plural, one {# entry from the settings, synced.} other {# entries from the settings, each synced.}}",
+      noResources:
+        "{connector} listed nothing to choose. Everything it has is synced.",
+      selectResource: "Select at least one to sync.",
+      create: "Create source",
+      createFailed: "The source was not created",
+      createFailedDescription:
+        "Your choices are kept. Try again; if it fails again, check the sign-in on the previous step.",
+      finishLater: "Finish later",
+      // Done
+      doneTitle: "{name} is connected",
+      doneTitleMany:
+        "{count, plural, one {# source is connected} other {# sources are connected}}",
+      doneDescription: "netrics created the source {name} from {connector}.",
+      doneDescriptionMany:
+        "netrics created {count, plural, one {# source} other {# sources}} from {connector}, one for each account you chose.",
+      factsLabel: "What was created",
+      factSource: "Source",
+      factConnector: "Connector",
+      factProject: "Project",
+      factProjectNone: "No project",
+      factFirstSync: "First sync",
+      syncStarted:
+        "Started. Its data shows on the source's page as it arrives.",
+      syncNotStarted:
+        "Not started: {state}. The source's page says what to do.",
+      openSource: "Open source",
+      openSources: "Open sources",
+      addAnother: "Add another source",
+      buildDashboard: "Build a dashboard",
     },
     /**
      * The Connected list (spec "List page", plan Task 12): every source of

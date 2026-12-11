@@ -4,15 +4,17 @@ import postgres from "postgres";
 import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
 import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
 import { railwayManifest } from "../packages/connectors/src/railway/index.ts";
-import { type Locale } from "./support/labels.ts";
+import { fill, type Locale } from "./support/labels.ts";
+import { gotoReady } from "./support/ready.ts";
 import { startWorkspace } from "./support/session.ts";
 import { ownerUrl } from "./support/store-template.ts";
 
-// A connector whose only connection is broken (#966): its catalogue card
-// offers both "Fix", which opens that connection, and "Add another", which
-// picks the same connector in the wizard. In English and German. The
-// catalogue is step 1 of Add source (connections/new); the Connected list
-// no longer shows it (plan Task 12).
+// A connector whose only connection is broken (#966): Add source's grid
+// says so on its card ("1 connected, needs attention"), and the card adds
+// another one: the wizard's connect step for the same connector, with a
+// new, empty token. In English and German. Fixing the broken one is the
+// Connected list's and the source page's (plan Tasks 12, 13); the card is
+// one link, so it holds no second one (plan Task 19).
 
 /** A Railway connection whose token the provider rejected. */
 async function seedBrokenConnection(workspaceId: string): Promise<string> {
@@ -37,32 +39,25 @@ async function seedBrokenConnection(workspaceId: string): Promise<string> {
   }
 }
 
-const interpolate = (text: string, name: string) =>
-  text.replace("{name}", name);
-
-test("a broken connection's card offers Fix and Add another", async ({
+test("a broken connection's card says so and adds another", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
-  const t = (locale === "de" ? sourcesDe : sourcesEn).sources;
+  const t = (locale === "de" ? sourcesDe : sourcesEn).sources.addSource;
   const { workspaceId } = await startWorkspace(page, locale);
   const connectionId = await seedBrokenConnection(workspaceId);
   const name = railwayManifest.name;
 
-  await page.goto(`/workspaces/${workspaceId}/connections/new`);
-  const card = page.getByRole("article").filter({
-    has: page.getByRole("heading", { name, exact: true }),
-  });
-  const fix = card.getByRole("link", { name: interpolate(t.fixName, name) });
-  const addAnother = card.getByRole("button", {
-    name: interpolate(t.addAnotherName, name),
-  });
-  await expect(fix).toHaveText(t.cta.fix);
-  await expect(addAnother).toHaveText(t.cta.addAnother);
+  await gotoReady(page, `/workspaces/${workspaceId}/connections/new`);
+  const card = page.getByRole("link", { name: new RegExp(name) });
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText(fill(t.standingAttention, { count: 1 }));
+  // The card leads to no connection: it adds another one.
+  await expect(card).not.toHaveAttribute("href", new RegExp(connectionId));
 
-  // Add another: the wizard picks Railway and asks for a new token.
-  await addAnother.click();
-  await expect(addAnother).toHaveAttribute("aria-pressed", "true");
+  // Add another: the wizard opens Railway's connect step, a new token.
+  await card.click();
+  await expect(page).toHaveURL(/\?connector=railway&step=connect$/);
   const strategy = railwayManifest.authStrategies[0]!;
   const steps =
     railwayManifest.translations?.[locale]?.setupSteps ??
@@ -70,11 +65,4 @@ test("a broken connection's card offers Fix and Add another", async ({
   expect(steps.length).toBeGreaterThan(0);
   await expect(page.getByText(steps[0]!)).toBeVisible();
   await expect(page.locator("#connection-token")).toHaveValue("");
-
-  // Fix: still the broken connection itself.
-  await page.goto(`/workspaces/${workspaceId}/connections/new`);
-  await fix.click();
-  await expect(page).toHaveURL(
-    new RegExp(`/workspaces/${workspaceId}/connections/${connectionId}`),
-  );
 });

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import type { CustomApiAuth } from "@netrics/contracts";
 
+import { SecretInput } from "@/components/secret-input";
 import { credentialNames } from "@/lib/custom-api-builder";
 import { getCustomOAuthInfo } from "@/lib/custom-api";
 import { copyText } from "@/lib/clipboard";
@@ -92,12 +93,20 @@ export function SecretInputs({
                   {t("replace")}
                 </button>
               </p>
-            ) : (
+            ) : PLAIN.has(name) ? (
               <input
                 id={id}
-                type={PLAIN.has(name) ? "text" : "password"}
+                type="text"
                 autoComplete="off"
                 spellCheck={false}
+                value={values[name] ?? ""}
+                onChange={(event) => onChange(name, event.target.value)}
+              />
+            ) : (
+              // A secret, not this site's password: masked, and no
+              // password manager fills or saves it (#1124).
+              <SecretInput
+                id={id}
                 value={values[name] ?? ""}
                 onChange={(event) => onChange(name, event.target.value)}
               />

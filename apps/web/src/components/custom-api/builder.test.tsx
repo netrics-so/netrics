@@ -240,7 +240,11 @@ describe("custom API builder: Basics and Login", () => {
           ? "You changed where netrics sends your login. Enter it again."
           : "Du hast geändert, wohin netrics deine Anmeldung sendet. Gib sie erneut ein.",
       );
-      expect(html).toMatch(/type="password"/);
+      // A masked secret field, no password field (#1124).
+      expect(html).toMatch(
+        /<input(?=[^>]*id="custom-api-secret-token")(?=[^>]*data-1p-ignore="true")[^>]*>/,
+      );
+      expect(html).not.toContain('type="password"');
     },
   );
 

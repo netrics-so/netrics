@@ -76,6 +76,12 @@ interface EditConnectionFormProps {
    * project only, so each field is on the tab once (plan Task 18).
    */
   withConfig?: boolean;
+  /**
+   * "finish" only: where the finished setup goes (Add source's done
+   * step). Without it the page refreshes, and the finished connection's
+   * page takes over.
+   */
+  finishedHref?: string;
 }
 
 /** Where a refused save is shown: at a field, or for the whole form. */
@@ -180,6 +186,7 @@ export function EditConnectionForm({
   mode = "settings",
   projects = null,
   withConfig = true,
+  finishedHref,
 }: EditConnectionFormProps) {
   const locale = useLocale();
   const t = useT("connections.edit");
@@ -320,7 +327,8 @@ export function EditConnectionForm({
       });
       setName(name.trim());
       notify({ kind: "success", title: t("updated") });
-      router.refresh();
+      if (finishing && finishedHref) router.replace(finishedHref);
+      else router.refresh();
     } catch (cause) {
       const message = apiErrorMessage(cause, locale);
       refused = saveFailure(

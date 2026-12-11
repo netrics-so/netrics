@@ -1,29 +1,28 @@
 import { expect, test } from "@playwright/test";
 
-import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
-import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
+import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
+import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
 import { posthogManifest } from "../packages/connectors/src/posthog/index.ts";
 import { providerMessageForCode } from "../packages/domain/src/i18n/shared/index.ts";
 import { type Locale } from "./support/labels.ts";
+import { gotoReady } from "./support/ready.ts";
 import { startWorkspace } from "./support/session.ts";
 
 // Connecting PostHog (#873) up to the key check, in English and German,
 // without network: a self-hosted connection whose host is no public name
 // is refused before anything is sent, with the reason's text in the
-// viewer's language. The checks against PostHog itself are covered by the
-// connector's contract tests.
+// viewer's language at the host field (Add source, plan Task 19). The
+// checks against PostHog itself are covered by the connector's contract
+// tests.
 
 test("a PostHog host that is no public name is refused before any request", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const { workspaceId } = await startWorkspace(page, locale);
-  await page.goto(`/workspaces/${workspaceId}/connections/new`);
+  await gotoReady(page, `/workspaces/${workspaceId}/connections/new`);
 
-  await page
-    .getByRole("button", { name: /PostHog/ })
-    .first()
-    .click();
+  await page.getByRole("link", { name: /PostHog/ }).click();
   const translation = posthogManifest.translations?.[locale];
   const steps =
     translation?.setupSteps ??
@@ -35,11 +34,21 @@ test("a PostHog host that is no public name is refused before any request", asyn
   await page.locator("#config-host").fill("localhost");
   // The wizard's token field, under its own label.
   await page.locator("#connection-token").fill("phx_not_a_real_key");
-  const wizard = (locale === "de" ? workspaceDe : workspaceEn).connections
-    .wizard;
-  await page.getByRole("button", { name: wizard.test }).click();
+  const t = (locale === "de" ? sourcesDe : sourcesEn).sources.addSource;
+  await page.getByRole("button", { name: t.checkAndContinue }).click();
 
-  await expect(page.locator("div.error[role=alert]")).toContainText(
-    providerMessageForCode("posthog.host_invalid", locale)!,
+  // Said where it belongs: the reason names the host, so at its field.
+  // Nothing typed is lost.
+  const reason = providerMessageForCode("posthog.host_invalid", locale)!;
+  const host = page.locator("#config-host");
+  await expect(host).toHaveAttribute("aria-invalid", "true");
+  await expect(
+    page
+      .locator('[data-slot="field"]')
+      .filter({ has: host })
+      .locator('[data-slot="field-error"]'),
+  ).toHaveText(reason);
+  await expect(page.locator("#connection-token")).toHaveValue(
+    "phx_not_a_real_key",
   );
 });

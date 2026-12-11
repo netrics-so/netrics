@@ -14,41 +14,105 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
       revenue: "Umsatz",
       other: "Sonstige",
     },
-    filter: "Connectoren nach Kategorie filtern",
-    auth: {
-      oauth2: "Anmeldung bei {provider}",
-      "signed-key": "API-Schlüssel",
-      token: "Zugriffstoken",
-      none: "Ohne Anmeldung",
-    },
-    refresh: {
-      minutes: "{count, plural, one {jede Minute} other {alle # Min.}}",
-      hours: "{count, plural, one {stündlich} other {alle # Stunden}}",
-      days: "{count, plural, one {täglich} other {alle # Tage}}",
-    },
-    dataTables: "{count, plural, one {# Datentabelle} other {# Datentabellen}}",
-    moreMetrics: "+{count}",
-    cta: {
-      connect: "Verbinden",
-      addAnother: "Weitere hinzufügen",
-      fix: "Beheben",
-      details: "Details",
-      selected: "Ausgewählt",
-      build: "Bauen",
-      connectExisting: "Vorhandene verbinden",
-    },
-    connectName: "{name} verbinden",
-    addAnotherName: "Weitere {name}-Verbindung hinzufügen",
-    fixName: "{name} reparieren",
-    detailsName: "Warum {name} nicht verfügbar ist",
-    preview: "Vorschau",
-    previewHint: "Noch nicht fertig: Dieser Connector kann sich noch ändern.",
     customApi: {
       name: "Eigene API",
-      tag: "Selbst gebaut",
       description: "Mach deine eigene JSON-API zur Quelle, ganz ohne Code.",
       buildName: "Eigene API bauen",
       connectExistingName: "Vorhandene eigene API verbinden",
+      connectExistingDescription:
+        "{count, plural, one {Der Workspace hat # eigene API.} other {Der Workspace hat # eigene APIs.}}",
+    },
+    addSource: {
+      pageTitle: "Quelle hinzufügen · netrics",
+      title: "Quelle hinzufügen",
+      description:
+        "Verbinde einen Dienst, und netrics synchronisiert seine Daten nach Plan.",
+      cancel: "Abbrechen",
+      backToSources: "Zurück zu den Quellen",
+      back: "Zurück",
+      stepsLabel: "Schritte",
+      stepOf: "Schritt {current} von {total}",
+      stateDone: "erledigt",
+      stateUpcoming: "noch nicht verfügbar",
+      steps: {
+        choose: "Quelle wählen",
+        connect: "Verbinden",
+        pick: "Daten auswählen",
+        done: "Fertig",
+      },
+      projectUnassigned:
+        "Das Projekt wurde archiviert, während du beim Anbieter warst, daher gehört diese Quelle zu keinem Projekt. Du kannst auf ihrer Seite ein Projekt wählen, sobald die Einrichtung abgeschlossen ist.",
+      toolbarLabel: "Connectoren filtern",
+      searchLabel: "Connectoren durchsuchen",
+      searchPlaceholder: "Name oder was er liest",
+      clearSearch: "Suche leeren",
+      categoryLabel: "Kategorie",
+      count: "{count, plural, one {# Connector} other {# Connectoren}}",
+      countOf: "{shown} von {total}",
+      gridLabel: "Connectoren",
+      filteredTitle: "Keine Quelle passt",
+      filteredDescription:
+        "Kein Connector passt zu dieser Suche und Kategorie.",
+      clearFilters: "Filter zurücksetzen",
+      chooseHint: "Wähle eine Quelle, um weiterzumachen.",
+      continueWith: "Weiter mit {name}",
+      standing: "{count} verbunden",
+      standingAttention: "{count} verbunden, braucht Aufmerksamkeit",
+      preview: "Vorschau",
+      previewDescription:
+        "Noch nicht fertig: Dieser Connector kann sich noch ändern.",
+      unavailable: "Auf dieser Instanz nicht verfügbar",
+      connectTitle: "{name} verbinden",
+      connectDescription:
+        "Melde dich an und fülle die Einstellungen aus. netrics prüft sie bei {name}, bevor etwas gespeichert wird.",
+      oauthDescription:
+        "Du meldest dich bei {provider} an und erlaubst netrics lesenden Zugriff auf deine {connector}-Daten. netrics sieht dein {provider}-Passwort nie. Danach wählst du, was diese Quelle liest.",
+      nameLabel: "Name",
+      nameDescription: "Wie die Quelle in netrics heißt.",
+      checkAndContinue: "Prüfen und weiter",
+      checkAndCreate: "Prüfen und anlegen",
+      checkFailed: "{connector} hat die Prüfung abgelehnt",
+      checkFailedDescription:
+        "Ändere die Anmeldung oder die genannte Einstellung und prüfe erneut. Es wurde nichts gespeichert.",
+      checkError: "Die Prüfung wurde nicht abgeschlossen",
+      checkErrorDescription:
+        "netrics hat keine Antwort von {connector} bekommen. Versuch es gleich noch einmal. Es wurde nichts gespeichert.",
+      pickTitle: "Wählen, was synchronisiert wird",
+      checkPassed: "{connector} hat die Anmeldung akzeptiert.",
+      resourcesLabel: "Was synchronisiert wird",
+      resourcesDescription:
+        "Entferne den Haken bei allem, was nicht synchronisiert werden soll.",
+      configResources:
+        "{count, plural, one {# Eintrag aus den Einstellungen, synchronisiert.} other {# Einträge aus den Einstellungen, jeder synchronisiert.}}",
+      noResources:
+        "{connector} hat nichts zur Auswahl gelistet. Alles wird synchronisiert.",
+      selectResource: "Wähle mindestens einen Eintrag zum Synchronisieren.",
+      create: "Quelle anlegen",
+      createFailed: "Die Quelle wurde nicht angelegt",
+      createFailedDescription:
+        "Deine Auswahl bleibt erhalten. Versuch es noch einmal; schlägt es wieder fehl, prüfe die Anmeldung im vorigen Schritt.",
+      finishLater: "Später abschließen",
+      doneTitle: "{name} ist verbunden",
+      doneTitleMany:
+        "{count, plural, one {# Quelle ist verbunden} other {# Quellen sind verbunden}}",
+      doneDescription:
+        "netrics hat die Quelle {name} aus {connector} angelegt.",
+      doneDescriptionMany:
+        "netrics hat {count, plural, one {# Quelle} other {# Quellen}} aus {connector} angelegt, eine für jedes gewählte Konto.",
+      factsLabel: "Was angelegt wurde",
+      factSource: "Quelle",
+      factConnector: "Connector",
+      factProject: "Projekt",
+      factProjectNone: "Kein Projekt",
+      factFirstSync: "Erste Synchronisierung",
+      syncStarted:
+        "Gestartet. Die Daten erscheinen auf der Seite der Quelle, sobald sie ankommen.",
+      syncNotStarted:
+        "Nicht gestartet: {state}. Die Seite der Quelle sagt, was zu tun ist.",
+      openSource: "Quelle öffnen",
+      openSources: "Quellen öffnen",
+      addAnother: "Weitere Quelle hinzufügen",
+      buildDashboard: "Dashboard bauen",
     },
     connectedList: {
       description:

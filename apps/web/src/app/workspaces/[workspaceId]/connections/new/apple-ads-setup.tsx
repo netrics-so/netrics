@@ -50,6 +50,12 @@ interface AppleAdsSetupProps {
   strategy: SignedKeyStrategy;
   /** The user's active project: new connections start in it (#573). */
   projectId?: string | null;
+  /**
+   * Called with the connections created, in place of going to the
+   * connection (one) or the Connected list (several): Add source's done
+   * step (plan Task 19).
+   */
+  onCreated?: (connectionIds: string[]) => void;
 }
 
 /**
@@ -67,6 +73,7 @@ export function AppleAdsSetup({
   connector,
   strategy,
   projectId = null,
+  onCreated,
 }: AppleAdsSetupProps) {
   const locale = useLocale();
   const t = useT("connections.appleAds");
@@ -231,6 +238,10 @@ export function AppleAdsSetup({
       // The generated key moved into the connections: nothing to lose.
       setKeyPair(null);
       setCreated(true);
+      if (onCreated) {
+        onCreated(connections.map((connection) => connection.id));
+        return;
+      }
       router.push(
         connections.length === 1
           ? `/workspaces/${workspaceId}/connections/${connections[0]!.id}`

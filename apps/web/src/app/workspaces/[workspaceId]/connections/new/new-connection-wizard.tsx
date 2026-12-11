@@ -1,657 +1,724 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import type {
-  ConnectionPreviewResponse,
+  ConnectionDetail,
   ConnectorCatalogEntry,
-  SignedKeyPairResponse,
 } from "@netrics/contracts";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { Stepper, type StepState } from "@netrics/ui/components/stepper";
+import { WizardFrame } from "@netrics/ui/components/wizard-frame";
 
-import { AppleAdsSetup } from "./apple-ads-setup";
-import { inProject } from "@/lib/project-scope";
-import { AppPicker } from "../app-picker";
-import { ConfigFields } from "../config-fields";
-import { ConfigOptionsPicker, type Picked } from "../config-options-picker";
-import { ConnectOAuthButton } from "../connect-oauth-button";
+import { hasPreview, newDraft, type Draft } from "./draft";
+import { StepChoose } from "./step-choose";
 import {
-  presetRetentionValues,
-  RetentionFields,
-  type RetentionValues,
-} from "../retention-fields";
-import { SignedKeyFields } from "../signed-key-fields";
-import { TokenField } from "../token-field";
-import { ConnectorCatalogue } from "@/components/sources/connector-catalogue";
+  StepConnect,
+  typedConfigFields,
+  type CheckFailure,
+} from "./step-connect";
+import { DoneActions, StepDone } from "./step-done";
+import { StepFinishSetup, StepPick } from "./step-pick";
 import {
+  guidedSetup,
+  oauthOnly,
+  resolveStep,
+  stepHref,
+  stepsFor,
+  type WizardStep,
+} from "./wizard-steps";
+import {
+  errorDetail,
+  failureDetail,
+} from "@/components/data-area/load-error-banner";
+import { ShallowLink } from "@/components/data-area/shallow-link";
+import {
+  ApiError,
   apiErrorMessage,
-  providerFailureMessage,
   createConnection,
-  listConfigOptions,
   previewConnection,
 } from "@/lib/api";
+import { resourcesFromConfig } from "@/lib/config-resources";
 import {
   coerceConfigValues,
   explicitEmptyKeys,
-  initialConfigValues,
   parseConfigSchema,
 } from "@/lib/config-schema";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { useLeaveGuard, releaseHistoryGuard } from "@/lib/leave-guard";
+import { oauthOutcomeMessage, parseOAuthOutcome } from "@/lib/oauth-connection";
+import { inProject } from "@/lib/project-scope";
 import {
-  oauthProviderOf,
-  providerName,
-  unavailableCopy,
-} from "@/lib/oauth-connection";
-import type { ConnectorStanding } from "@/lib/sources";
-import { resourcesFromConfig } from "@/lib/config-resources";
-import {
-  APP_STORE_CONNECT_DOCS_URL,
   APP_STORE_CONNECT_PROVIDER,
-  APPLE_ADS_PROVIDER,
-  emptyKeyValues,
   fieldOfMessage,
   keyPayload,
   localizedFieldLabel,
   missingKeyFieldWith,
   signedKeyStrategyOf,
 } from "@/lib/signed-key";
-import { useLocale, useT } from "@/lib/i18n/client";
+import type { ConnectorStanding } from "@/lib/sources";
+
+/** What the page loaded for `?connection=` (back from the provider, done). */
+export type WizardConnection = {
+  connection: ConnectionDetail;
+  /** The project it is in, by name; null for none. */
+  projectName: string | null;
+  /** The role may finish its setup (connections:update). */
+  canUpdate: boolean;
+};
 
 interface NewConnectionWizardProps {
   workspaceId: string;
   connectors: ConnectorCatalogEntry[];
-  /** How each connector stands in the workspace (catalogue CTAs, #306). */
+  /** How each connector stands in the workspace (#306). */
   standings?: Readonly<Record<string, ConnectorStanding>>;
-  /** The connector chosen in the catalogue (`?connector=`), if any. */
-  initialConnectorId?: string | null;
   /** The user's active project: new connections start in it (#573). */
   projectId?: string | null;
-  /** Custom API definitions of the workspace (the Custom API card). */
+  /** Custom API definitions of the workspace (the custom API cards). */
   customApiDefinitionCount?: number;
+  /** The connection `?connection=` names, if the page found it. */
+  connection?: WizardConnection | null;
 }
 
+/** The Navigation API's place in the history, where the browser has it. */
+function historyIndex(): number | null {
+  const navigation = (
+    window as unknown as {
+      navigation?: { currentEntry?: { index: number } | null };
+    }
+  ).navigation;
+  const index = navigation?.currentEntry?.index;
+  return typeof index === "number" && index >= 0 ? index : null;
+}
+
+/** Follows a step without a navigation (ShallowLink's way, from code). */
+function goTo(href: string, mode: "push" | "replace" = "push") {
+  if (mode === "push") window.history.pushState(null, "", href);
+  else window.history.replaceState(null, "", href);
+}
+
+/**
+ * Add source (plan Task 19): a wizard of four steps in the URL, built
+ * from WizardFrame and Stepper. Choose a connector, connect it (sign-in
+ * and settings, checked with the provider), pick what to sync, done.
+ *
+ * Steps change without a navigation (ShallowLink, history.pushState):
+ * the page stays mounted and keeps a draft per connector in memory, so
+ * the Stepper's done steps, Back in the wizard and in the browser walk
+ * the steps and lose nothing, and a reload drops the typed secrets
+ * (pick falls back to connect). `?step=` never resolves ahead of what
+ * exists (resolveStep); a URL that asks for more is replaced by the step
+ * it resolves to. After the source is created, the page goes to done.
+ *
+ * Unsaved work: from the first typed field until the source is created,
+ * leaving by a link (the menu, Cancel, a custom API card), the palette or
+ * a reload asks once ("Stay" or "Leave"). Browser Back asks when it would
+ * leave the wizard: on the wizard's first history entry the guard stands
+ * on its sentinel (useLeaveGuard's `history`), and Back from a later step
+ * only walks back a step.
+ */
 export function NewConnectionWizard({
   workspaceId,
   connectors,
   standings = {},
-  initialConnectorId = null,
   projectId = null,
   customApiDefinitionCount = 0,
+  connection = null,
 }: NewConnectionWizardProps) {
-  const locale = useLocale();
-  const t = useT("connections.wizard");
-  const retentionT = useT("connections.retention");
+  const t = useT("sources.addSource");
+  const wizardT = useT("connections.wizard");
+  const tokenT = useT("connections.token");
   const common = useT("common");
+  const locale = useLocale();
   const router = useRouter();
-  const [initial] = useState(
-    () => connectors.find((entry) => entry.id === initialConnectorId) ?? null,
-  );
-  const [connector, setConnector] = useState<ConnectorCatalogEntry | null>(
-    initial,
-  );
-  const [name, setName] = useState(initial?.name ?? "");
-  const [configValues, setConfigValues] = useState<Record<string, string>>(
-    () =>
-      initial
-        ? initialConfigValues(parseConfigSchema(initial.configSchema))
-        : {},
-  );
-  const [token, setToken] = useState("");
-  const [keyValues, setKeyValues] = useState<Record<string, string>>(() => {
-    const strategy = initial ? signedKeyStrategyOf(initial) : null;
-    return strategy ? emptyKeyValues(strategy) : {};
-  });
-  // A key pair netrics generated (ADR 0020 §3): its public key is shown,
-  // its private key stays on the server.
-  const [keyPair, setKeyPair] = useState<SignedKeyPairResponse | null>(null);
+  const params = useSearchParams();
+  const formId = `${useId()}connect`;
+  const base = `/workspaces/${workspaceId}/connections/new`;
+
+  const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
   const [fieldErrors, setFieldErrors] = useState<
     Record<string, string | undefined>
   >({});
-  const [preview, setPreview] = useState<ConnectionPreviewResponse | null>(
-    null,
-  );
-  const [selectedResources, setSelectedResources] =
-    useState<Set<string> | null>(null);
-  const [appSelection, setAppSelection] = useState<string[] | null>(null);
-  // Dataset retention chosen in setup (#492), starting from the presets.
-  const [retention, setRetention] = useState<RetentionValues>(() =>
-    presetRetentionValues(initial?.datasets ?? []),
-  );
-  const [pending, setPending] = useState<"preview" | "create" | null>(null);
-  // Picked choices with their resources, kept across checks (#891
-  // review): a project unticked after another check still drops them.
-  const [pickedOwners, setPickedOwners] = useState<
-    Readonly<Record<string, Picked | null>>
-  >({});
-  // Pickers whose restored choices wait for a listing (#937 review).
+  const [failure, setFailure] = useState<CheckFailure | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [resourceError, setResourceError] = useState<string | null>(null);
+  const [pending, setPending] = useState<"check" | "create" | null>(null);
+  /** The source exists; the drafts go once done shows. */
+  const [created, setCreated] = useState(false);
+  const busy = useRef(false);
   const [settling, setSettling] = useState<Readonly<Record<string, boolean>>>(
     {},
   );
   const pickersSettling = Object.values(settling).some(Boolean);
-  const [error, setError] = useState<string | null>(null);
 
+  // Where the URL points.
+  const requested = params.get("step") ?? undefined;
+  const connectionParam = params.get("connection");
+  const active =
+    connection && connectionParam === connection.connection.id
+      ? connection
+      : null;
+  const connectorParam = params.get("connector");
+  const connector = useMemo(
+    () =>
+      (active
+        ? connectors.find((c) => c.id === active.connection.connectorId)
+        : connectors.find((c) => c.id === connectorParam)) ?? null,
+    [active, connectorParam, connectors],
+  );
+  const draft = connector
+    ? (drafts[connector.id] ?? newDraft(connector))
+    : null;
+  const step: WizardStep = resolveStep({
+    requested,
+    connector,
+    hasDraft: hasPreview(draft ?? undefined),
+    connection: active ? active.connection : null,
+  });
+  const steps = stepsFor(connector);
+  const count = Math.max(1, Number(params.get("count")) || 1);
+
+  // A URL that asks for more than exists shows the step it resolves to.
+  useEffect(() => {
+    // Created: the page is on its way to done; nothing is clamped.
+    if (active || created) return;
+    let target: string | null = null;
+    if (step === "connect" && requested !== "connect")
+      target = stepHref(base, { step: "connect", connector: connector!.id });
+    else if (step === "choose" && connectorParam && !connector?.available)
+      target = base;
+    else if (step === "choose" && requested && requested !== "choose")
+      target = base;
+    if (target) goTo(target, "replace");
+  }, [active, base, connector, connectorParam, created, requested, step]);
+
+  // Done shows: the drafts are gone, and the wizard starts afresh.
+  useEffect(() => {
+    if (!active || !created) return;
+    setDrafts({});
+    setCreated(false);
+    setPending(null);
+  }, [active, created]);
+
+  // The step's messages belong to it.
+  useEffect(() => {
+    setFieldErrors({});
+    setFailure(null);
+    setCreateError(null);
+    setResourceError(null);
+  }, [step, connector?.id]);
+
+  // Unsaved work asks before it is lost (one question for both guards).
+  const dirty = !created && Object.values(drafts).some((one) => one.typed);
+  const leaveDialog = useLeaveGuard(dirty, common("leaveUnsaved"));
+  const entry = useRef<{ index: number | null; href: string } | null>(null);
+  const [guardBack, setGuardBack] = useState(false);
+  useEffect(() => {
+    entry.current ??= {
+      index: historyIndex(),
+      href: window.location.pathname + window.location.search,
+    };
+  }, []);
+  useEffect(() => {
+    if (!dirty) {
+      setGuardBack(false);
+      return;
+    }
+    const first = entry.current;
+    if (!first || guardBack) return;
+    const index = historyIndex();
+    const atEntry =
+      index !== null && first.index !== null
+        ? index === first.index
+        : window.location.pathname + window.location.search === first.href;
+    if (atEntry) setGuardBack(true);
+  }, [dirty, guardBack, params]);
+  const backDialog = useLeaveGuard(dirty && guardBack, common("leaveUnsaved"), {
+    history: true,
+  });
+
+  function change(id: string, update: Partial<Draft>, typed: boolean) {
+    setDrafts((current) => {
+      const target = connectors.find((c) => c.id === id);
+      if (!target) return current;
+      const previous = current[id] ?? newDraft(target);
+      return {
+        ...current,
+        [id]: { ...previous, ...update, typed: previous.typed || typed },
+      };
+    });
+  }
+
+  /** The source exists: nothing is left to lose, then on to done. */
+  async function finished(ids: string[]) {
+    setCreated(true);
+    await releaseHistoryGuard();
+    router.push(
+      stepHref(base, { step: "done", connection: ids[0]!, count: ids.length }),
+    );
+  }
+
+  // The connector's fields and how it signs in.
   const fields = useMemo(
     () => (connector ? parseConfigSchema(connector.configSchema) : []),
     [connector],
   );
-  // Fields chosen in a picker once the check passed (#891), not typed.
-  const pickedFields = useMemo(
-    () =>
-      (connector?.configOptions ?? []).flatMap((entry) => {
-        const field = fields.find((candidate) => candidate.key === entry.key);
-        return field ? [{ field, maxSelected: entry.maxSelected }] : [];
-      }),
-    [connector, fields],
-  );
-  // A cleared picker is sent empty, not left out (#937).
-  const explicitEmpty = useMemo(
-    () => explicitEmptyKeys(pickedFields.map((picked) => picked.field)),
-    [pickedFields],
-  );
-  const typedFields = useMemo(
-    () =>
-      fields.filter(
-        (field) => !pickedFields.some((picked) => picked.field === field),
-      ),
-    [fields, pickedFields],
-  );
-  const tokenStrategy = connector?.authStrategies.find(
-    (strategy) => strategy.strategy === "token",
-  );
-  // A signed-key provider (ADR 0014) asks for its key fields instead.
   const keyStrategy = signedKeyStrategyOf(connector ?? undefined);
-  const wantsToken = tokenStrategy !== undefined && keyStrategy === null;
-  const appStore = keyStrategy?.provider === APP_STORE_CONNECT_PROVIDER;
-  // Its resources are its settings (#874): listed, never selected.
-  const fixedResources = connector ? resourcesFromConfig(connector.id) : false;
-  // Apple Ads has its own guided setup (#375).
-  const appleAds = keyStrategy?.provider === APPLE_ADS_PROVIDER;
-  // OAuth-only connectors connect at the provider; the callback creates the
-  // connection and setup continues on the return (ADR 0012).
-  const oauthProvider =
-    connector && !connector.authStrategies.some((s) => s.strategy !== "oauth2")
-      ? oauthProviderOf(connector)
-      : null;
+  const wantsToken =
+    keyStrategy === null &&
+    (connector?.authStrategies.some((s) => s.strategy === "token") ?? false);
+  const withPick = steps.includes("pick");
 
-  // Check failures show in the form they are about; create failures below.
-  const errorInConfigure =
-    connector !== null &&
-    connector.available &&
-    !oauthProvider &&
-    !preview?.check.ok;
-
-  function selectConnector(entry: ConnectorCatalogEntry) {
-    setConnector(entry);
-    setName(entry.name);
-    setConfigValues(initialConfigValues(parseConfigSchema(entry.configSchema)));
-    setToken("");
-    const strategy = signedKeyStrategyOf(entry);
-    setKeyValues(strategy ? emptyKeyValues(strategy) : {});
-    setKeyPair(null);
-    setFieldErrors({});
-    setPreview(null);
-    setSelectedResources(null);
-    setPickedOwners({});
-    setRetention(presetRetentionValues(entry.datasets ?? []));
-    setError(null);
-  }
-
-  /** Shows a server message next to its field, or for the whole form. */
-  function showFailure(message: string) {
-    const field = keyStrategy
-      ? fieldOfMessage(message, keyStrategy.fields, fields)
-      : null;
-    if (field) {
-      setFieldErrors({ [field]: message });
-      setError(null);
-    } else {
-      setFieldErrors({});
-      setError(message);
-    }
-  }
-
-  function invalidatePreview() {
-    setPreview(null);
-    setSelectedResources(null);
-  }
-
-  function buildPayload() {
-    const config = coerceConfigValues(fields, configValues, explicitEmpty);
-    if (keyStrategy) {
+  function payload(current: Draft) {
+    const explicitEmpty = explicitEmptyKeys(
+      (connector?.configOptions ?? []).flatMap((option) => {
+        const field = fields.find((f) => f.key === option.key);
+        return field ? [field] : [];
+      }),
+    );
+    const config = coerceConfigValues(
+      fields,
+      current.configValues,
+      explicitEmpty,
+    );
+    if (keyStrategy)
       return {
         config,
-        ...keyPayload(keyStrategy, keyValues, keyPair?.pendingKeyId ?? null),
+        ...keyPayload(
+          keyStrategy,
+          current.keyValues,
+          current.keyPair?.pendingKeyId ?? null,
+        ),
       };
-    }
-    const credentials = wantsToken && token !== "" ? { token } : undefined;
-    return { config, ...(credentials ? { credentials } : {}) };
+    return {
+      config,
+      ...(wantsToken && current.token !== ""
+        ? { credentials: { token: current.token } }
+        : {}),
+    };
   }
 
-  async function onTest() {
-    if (!connector) {
-      return;
+  /** Required fields left empty, said at each before anything is sent. */
+  function missingFields(current: Draft): Record<string, string> {
+    const missing: Record<string, string> = {};
+    if (current.name.trim() === "")
+      missing.name = wizardT("fieldRequired", { field: t("nameLabel") });
+    if (wantsToken && current.token.trim() === "") {
+      const strategy = connector!.authStrategies.find(
+        (s) => s.strategy === "token",
+      );
+      missing.token = wizardT("fieldRequired", {
+        field: strategy?.tokenLabel ?? tokenT("accessToken"),
+      });
     }
-    setError(null);
-    setFieldErrors({});
-    const missing = keyStrategy
-      ? missingKeyFieldWith(keyStrategy, keyValues, keyPair !== null)
+    if (keyStrategy) {
+      const key = missingKeyFieldWith(
+        keyStrategy,
+        current.keyValues,
+        current.keyPair !== null,
+      );
+      if (key)
+        missing[key.key] =
+          key.input === "file"
+            ? keyStrategy.generatedKeyPair
+              ? wizardT("generateOrPaste")
+              : wizardT("chooseFile")
+            : wizardT("fieldRequired", {
+                field: localizedFieldLabel(keyStrategy, key, locale),
+              });
+    }
+    for (const field of typedConfigFields(connector!))
+      if (
+        field.required &&
+        field.type !== "boolean" &&
+        (current.configValues[field.key] ?? "").trim() === ""
+      )
+        missing[field.key] = wizardT("fieldRequired", { field: field.label });
+    return missing;
+  }
+
+  /** A failure at the field it names, else in the step's banner. */
+  function showFailure(
+    refused: boolean,
+    text: string | null,
+    detail: CheckFailure["detail"],
+  ) {
+    const field = text
+      ? fieldOfMessage(text, keyStrategy?.fields ?? [], fields)
       : null;
-    if (missing) {
-      setFieldErrors({
-        [missing.key]:
-          missing.input === "file"
-            ? keyStrategy?.generatedKeyPair
-              ? t("generateOrPaste")
-              : t("chooseFile")
-            : t("fieldRequired", {
-                field: localizedFieldLabel(keyStrategy!, missing, locale),
-              }),
-      });
-      return;
-    }
-    setPending("preview");
-    try {
-      const result = await previewConnection(workspaceId, {
-        connectorId: connector.id,
-        ...buildPayload(),
-      });
-      setPreview(result);
-      setSelectedResources(new Set(result.resources.map((r) => r.id)));
-      setAppSelection(null);
-      if (!result.check.ok) {
-        showFailure(
-          providerFailureMessage(result.check, locale) ?? t("checkFailed"),
-        );
-      }
-    } catch (cause) {
-      setPreview(null);
-      showFailure(apiErrorMessage(cause, locale));
-    } finally {
-      setPending(null);
+    if (field && text) {
+      setFieldErrors({ [field]: text });
+      setFailure(null);
+    } else {
+      setFieldErrors({});
+      setFailure({ refused, detail });
     }
   }
 
-  async function onCreate() {
-    if (!connector || pickersSettling) {
-      return;
+  async function create(current: Draft) {
+    if (!connector) return;
+    let resources: string[] | undefined;
+    const preview = current.preview;
+    if (keyStrategy?.provider === APP_STORE_CONNECT_PROVIDER)
+      resources = current.appSelection ?? undefined;
+    else if (
+      !resourcesFromConfig(connector.id) &&
+      preview &&
+      preview.resources.length > 0 &&
+      current.selectedResources
+    ) {
+      if (current.selectedResources.size === 0) {
+        setResourceError(t("selectResource"));
+        return;
+      }
+      if (current.selectedResources.size < preview.resources.length)
+        resources = [...current.selectedResources];
     }
-    setError(null);
     setPending("create");
     try {
-      const payload = buildPayload();
-      let resources: string[] | undefined;
-      if (appStore) {
-        resources = appSelection ?? undefined;
-      } else if (fixedResources) {
-        resources = undefined;
-      } else if (preview && preview.resources.length > 0 && selectedResources) {
-        if (selectedResources.size === 0) {
-          setError(appStore ? t("selectApp") : t("selectResource"));
-          setPending(null);
-          return;
-        }
-        if (selectedResources.size < preview.resources.length) {
-          resources = [...selectedResources];
-        }
-      }
-      const { connection } = await createConnection(
+      const { connection: created } = await createConnection(
         workspaceId,
         inProject(
           {
             connectorId: connector.id,
-            name: name.trim() || connector.name,
-            ...payload,
+            name: current.name.trim() || connector.name,
+            ...payload(current),
             ...(resources ? { resources } : {}),
-            ...(connector.datasets?.length ? { retention } : {}),
+            ...(connector.datasets?.length
+              ? { retention: current.retention }
+              : {}),
           },
           projectId,
         ),
       );
-      router.push(`/workspaces/${workspaceId}/connections/${connection.id}`);
+      await finished([created.id]);
     } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
+      setCreateError(apiErrorMessage(cause, locale));
       setPending(null);
     }
   }
 
-  function toggleResource(id: string) {
-    setSelectedResources((current) => {
-      if (!current) {
-        return current;
+  async function onCheck() {
+    if (!connector || !draft || busy.current) return;
+    setFailure(null);
+    setCreateError(null);
+    const missing = missingFields(draft);
+    setFieldErrors(missing);
+    if (Object.keys(missing).length > 0) {
+      // The first field to fill in takes the focus.
+      const first = Object.keys(missing)[0]!;
+      document
+        .getElementById(
+          first === "name"
+            ? "connection-name"
+            : first === "token"
+              ? "connection-token"
+              : keyStrategy?.fields.some((field) => field.key === first)
+                ? `key-${first}`
+                : `config-${first}`,
+        )
+        ?.focus();
+      return;
+    }
+    busy.current = true;
+    setPending("check");
+    try {
+      const result = await previewConnection(workspaceId, {
+        connectorId: connector.id,
+        ...payload(draft),
+      });
+      change(
+        connector.id,
+        {
+          preview: result,
+          selectedResources: result.check.ok
+            ? new Set(result.resources.map((r) => r.id))
+            : null,
+          appSelection: null,
+        },
+        false,
+      );
+      if (!result.check.ok) {
+        const text = result.check.message
+          ? failureDetail(
+              { code: result.check.code, message: result.check.message },
+              locale,
+            )
+          : null;
+        showFailure(true, text?.text ?? null, text);
+        setPending(null);
+        return;
       }
-      const next = new Set(current);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
+      if (withPick) {
+        setPending(null);
+        goTo(stepHref(base, { step: "pick", connector: connector.id }));
+        return;
       }
-      return next;
-    });
+      await create({ ...draft, preview: result });
+    } catch (cause) {
+      const detail = errorDetail(cause, locale);
+      // A refusal comes back as the provider's words, not as a code.
+      const refused =
+        cause instanceof ApiError && !/^[a-z_]+$/.test(cause.code);
+      showFailure(refused, detail.text, detail);
+      setPending(null);
+    } finally {
+      busy.current = false;
+    }
+  }
+
+  async function onCreate() {
+    if (!draft || busy.current || pickersSettling) return;
+    busy.current = true;
+    setCreateError(null);
+    setResourceError(null);
+    try {
+      await create(draft);
+    } finally {
+      busy.current = false;
+    }
+  }
+
+  // The Stepper: done steps before the current one, the ones that can be
+  // returned to as links.
+  const index = steps.indexOf(step);
+  // Apple Ads keeps its setup to itself: leaving its step asks (its own
+  // guard) before the setup is gone.
+  const linkGuard =
+    step === "connect" && connector && guidedSetup(connector) ? "page" : "self";
+  const linkTo = (id: WizardStep) => {
+    if (step === "done") return undefined;
+    if (id === "choose")
+      return (
+        <ShallowLink
+          guard={linkGuard}
+          href={stepHref(base, { step: "choose", connector: connector?.id })}
+        />
+      );
+    if (id === "connect" && connector && !active)
+      return (
+        <ShallowLink
+          guard={linkGuard}
+          href={stepHref(base, { step: "connect", connector: connector.id })}
+        />
+      );
+    return undefined;
+  };
+  const stepper = (
+    <Stepper
+      label={t("stepsLabel")}
+      compactText={t("stepOf", { current: index + 1, total: steps.length })}
+      stateLabels={{ done: t("stateDone"), upcoming: t("stateUpcoming") }}
+      steps={steps.map((id, at) => {
+        const state: StepState =
+          at < index ? "done" : at === index ? "current" : "upcoming";
+        const render = state === "done" ? linkTo(id) : undefined;
+        return {
+          id,
+          label: t(`steps.${id}`),
+          state,
+          ...(render ? { render } : {}),
+        };
+      })}
+    />
+  );
+
+  const sources = `/workspaces/${workspaceId}/sources`;
+  // Back from the provider without a connection: what happened there.
+  const outcome = oauthOutcomeMessage(
+    parseOAuthOutcome(params.get("oauth") ?? undefined),
+    locale,
+  );
+  const back = (
+    <Button variant="ghost" icon="chevron-left" asChild>
+      <Link href={sources}>
+        {step === "done" ? t("backToSources") : t("cancel")}
+      </Link>
+    </Button>
+  );
+  const previous = (to: "choose" | "connect") => (
+    <Button variant="secondary" asChild>
+      <ShallowLink
+        guard={linkGuard}
+        href={
+          to === "choose"
+            ? stepHref(base, { step: "choose", connector: connector?.id })
+            : stepHref(base, { step: "connect", connector: connector!.id })
+        }
+      >
+        {t("back")}
+      </ShallowLink>
+    </Button>
+  );
+
+  let content: ReactNode;
+  let footer: ReactNode;
+  if (step === "choose") {
+    const chosen = connector && drafts[connector.id] ? connector : null;
+    content = (
+      <StepChoose
+        workspaceId={workspaceId}
+        connectors={connectors}
+        standings={standings}
+        customApiDefinitionCount={customApiDefinitionCount}
+        hrefFor={(id) => stepHref(base, { step: "connect", connector: id })}
+      />
+    );
+    footer = chosen ? (
+      <Button asChild>
+        <ShallowLink
+          href={stepHref(base, { step: "connect", connector: chosen.id })}
+        >
+          {t("continueWith", { name: chosen.name })}
+        </ShallowLink>
+      </Button>
+    ) : (
+      <p className="m-0 text-sm leading-5 text-ink-muted">{t("chooseHint")}</p>
+    );
+  } else if (step === "connect" && connector && draft) {
+    const ownActions = oauthOnly(connector) || guidedSetup(connector);
+    content = (
+      <StepConnect
+        workspaceId={workspaceId}
+        connector={connector}
+        draft={draft}
+        onChange={(update, field) => {
+          change(connector.id, update, true);
+          if (field)
+            setFieldErrors((current) =>
+              current[field] ? { ...current, [field]: undefined } : current,
+            );
+        }}
+        fieldErrors={fieldErrors}
+        failure={failure}
+        createError={createError}
+        pending={pending !== null}
+        formId={formId}
+        projectId={projectId}
+        returnPath={base}
+        onSubmit={() => void onCheck()}
+        onGuidedCreated={(ids) => void finished(ids)}
+      />
+    );
+    footer = (
+      <>
+        {previous("choose")}
+        {ownActions ? null : (
+          <Button type="submit" form={formId} loading={pending !== null}>
+            {withPick ? t("checkAndContinue") : t("checkAndCreate")}
+          </Button>
+        )}
+      </>
+    );
+  } else if (step === "pick" && active) {
+    content = (
+      <StepFinishSetup
+        workspaceId={workspaceId}
+        connection={active.connection}
+        connector={connector ?? undefined}
+        canUpdate={active.canUpdate}
+        projectUnassigned={params.get("projectNotice") === "unassigned"}
+        finishedHref={stepHref(base, {
+          step: "done",
+          connection: active.connection.id,
+        })}
+      />
+    );
+    footer = (
+      <Button variant="secondary" asChild>
+        <Link
+          href={`/workspaces/${workspaceId}/connections/${active.connection.id}`}
+        >
+          {t("finishLater")}
+        </Link>
+      </Button>
+    );
+  } else if (step === "pick" && connector && draft) {
+    content = (
+      <StepPick
+        workspaceId={workspaceId}
+        connector={connector}
+        draft={draft}
+        onChange={(update) => {
+          change(connector.id, update, true);
+          if ("selectedResources" in update) setResourceError(null);
+        }}
+        onSettlingChange={(key, value) =>
+          setSettling((current) =>
+            current[key] === value ? current : { ...current, [key]: value },
+          )
+        }
+        pending={pending !== null}
+        error={createError}
+        resourceError={resourceError}
+      />
+    );
+    footer = (
+      <>
+        {previous("connect")}
+        <Button
+          loading={pending === "create"}
+          disabled={pickersSettling}
+          onClick={() => void onCreate()}
+        >
+          {t("create")}
+        </Button>
+      </>
+    );
+  } else if (step === "done" && active) {
+    const doneConnector = connectors.find(
+      (c) => c.id === active.connection.connectorId,
+    );
+    content = (
+      <StepDone
+        connection={active.connection}
+        connectorName={doneConnector?.name ?? active.connection.connectorName}
+        projectName={active.projectName}
+        count={count}
+      />
+    );
+    footer = (
+      <DoneActions
+        workspaceId={workspaceId}
+        connectionId={active.connection.id}
+        count={count}
+      />
+    );
   }
 
   return (
-    <>
-      <div className="card">
-        <h2>{t("chooseConnector")}</h2>
-        <ConnectorCatalogue
-          workspaceId={workspaceId}
-          connectors={connectors}
-          standings={standings}
-          mode={{
-            kind: "pick",
-            selectedId: connector?.id ?? null,
-            onPick: selectConnector,
-          }}
-          customApiDefinitionCount={customApiDefinitionCount}
-        />
-      </div>
-
-      {connector && connector.unavailable ? (
-        <UnavailableConnector connector={connector} />
-      ) : null}
-
-      {connector && connector.available && oauthProvider ? (
-        <div className="card">
-          <h2>{t("connectWith", { provider: providerName(oauthProvider) })}</h2>
-          <p>
-            {t("oauthIntro", {
-              provider: providerName(oauthProvider),
-              connector: connector.name,
-            })}
-          </p>
-          <ConnectOAuthButton
-            workspaceId={workspaceId}
-            connectorId={connector.id}
-            provider={oauthProvider}
-            returnPath={`/workspaces/${workspaceId}/connections/new`}
-            projectId={projectId}
+    <WizardFrame
+      title={t("title")}
+      description={t("description")}
+      back={back}
+      stepper={stepper}
+      footer={footer}
+      width={step === "choose" ? "full" : "column"}
+      step={step}
+      data-testid="add-source"
+    >
+      <div className="flex min-w-0 flex-col gap-6">
+        {outcome ? (
+          <Banner
+            tone={outcome.tone === "error" ? "error" : "info"}
+            role={outcome.tone === "error" ? "alert" : "status"}
+            title={outcome.text}
           />
-        </div>
-      ) : null}
-
-      {connector && connector.available && appleAds && keyStrategy ? (
-        <AppleAdsSetup
-          key={connector.id}
-          workspaceId={workspaceId}
-          connector={connector}
-          strategy={keyStrategy}
-          projectId={projectId}
-        />
-      ) : null}
-
-      {connector && connector.available && !oauthProvider && !appleAds ? (
-        <div className="card">
-          <h2>
-            {keyStrategy
-              ? t("addKey", {
-                  name: keyStrategy.providerName ?? connector.name,
-                })
-              : t("configure")}
-          </h2>
-          {appStore ? (
-            <p className="muted">
-              {t("appStoreIntro")}{" "}
-              <a
-                href={APP_STORE_CONNECT_DOCS_URL}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {t("moreAboutConnector")}
-              </a>
-            </p>
-          ) : null}
-          <form className="stack" onSubmit={(event) => event.preventDefault()}>
-            <div className="field">
-              <label htmlFor="connection-name">{t("name")}</label>
-              <input
-                id="connection-name"
-                type="text"
-                value={name}
-                maxLength={100}
-                disabled={pending !== null}
-                onChange={(event) => {
-                  setName(event.target.value);
-                }}
-              />
-            </div>
-            {wantsToken ? (
-              <TokenField
-                id="connection-token"
-                strategy={tokenStrategy}
-                value={token}
-                disabled={pending !== null}
-                guideOpen
-                onChange={(value) => {
-                  setToken(value);
-                  invalidatePreview();
-                }}
-              />
-            ) : null}
-            {keyStrategy ? (
-              <SignedKeyFields
-                strategy={keyStrategy}
-                values={keyValues}
-                errors={fieldErrors}
-                disabled={pending !== null}
-                guideOpen
-                keyPair={{
-                  workspaceId,
-                  value: keyPair,
-                  onChange: (value) => {
-                    setKeyPair(value);
-                    setFieldErrors({});
-                    invalidatePreview();
-                  },
-                }}
-                onChange={(key, value) => {
-                  setKeyValues((current) => ({ ...current, [key]: value }));
-                  setFieldErrors((current) => ({
-                    ...current,
-                    [key]: undefined,
-                  }));
-                  invalidatePreview();
-                }}
-              />
-            ) : null}
-            <ConfigFields
-              fields={typedFields}
-              values={configValues}
-              errors={fieldErrors}
-              disabled={pending !== null}
-              onChange={(key, value) => {
-                setConfigValues((current) => ({ ...current, [key]: value }));
-                setFieldErrors((current) => ({ ...current, [key]: undefined }));
-                invalidatePreview();
-              }}
-            />
-            <div className="actions">
-              <button
-                type="button"
-                className={keyStrategy ? "primary" : undefined}
-                disabled={pending !== null}
-                onClick={onTest}
-              >
-                {pending === "preview"
-                  ? keyStrategy
-                    ? t("checkingWithApple")
-                    : t("testing")
-                  : keyStrategy
-                    ? t("checkKey")
-                    : t("test")}
-              </button>
-            </div>
-            {error && errorInConfigure ? (
-              <div className="error" role="alert">
-                {error}
-              </div>
-            ) : null}
-          </form>
-        </div>
-      ) : null}
-
-      {preview && preview.check.ok ? (
-        <div className="card">
-          <h2>{appStore ? t("chooseApps") : t("review")}</h2>
-          <div className="notice">
-            {preview.check.message
-              ? t("checkPassedWith", { message: preview.check.message })
-              : t("checkPassed")}
-          </div>
-          {appStore ? (
-            <AppPicker
-              resources={preview.resources}
-              value={appSelection}
-              onChange={setAppSelection}
-              disabled={pending !== null}
-            />
-          ) : preview.resources.length > 0 ? (
-            <>
-              <p className="muted">
-                {t(
-                  appStore
-                    ? "foundApps"
-                    : fixedResources
-                      ? "configResources"
-                      : "foundResources",
-                  { count: preview.resources.length },
-                )}
-              </p>
-              <ul className="workspace-list">
-                {preview.resources.map((resource) =>
-                  fixedResources ? (
-                    <li key={resource.id}>
-                      {resource.name}{" "}
-                      <span className="muted">({resource.kind})</span>
-                    </li>
-                  ) : (
-                    <li key={resource.id}>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={selectedResources?.has(resource.id) ?? true}
-                          onChange={() => toggleResource(resource.id)}
-                        />{" "}
-                        {resource.name}{" "}
-                        <span className="muted">({resource.kind})</span>
-                      </label>
-                    </li>
-                  ),
-                )}
-              </ul>
-            </>
-          ) : null}
-          {!appStore && !fixedResources && preview.resources.length > 0
-            ? pickedFields.map(({ field, maxSelected }) => (
-                <ConfigOptionsPicker
-                  key={field.key}
-                  field={field}
-                  maxSelected={maxSelected}
-                  resources={preview.resources
-                    .filter(
-                      (resource) => selectedResources?.has(resource.id) ?? true,
-                    )
-                    .map(({ id, name }) => ({ id, name }))}
-                  value={configValues[field.key] ?? ""}
-                  disabled={pending !== null}
-                  // An unticked project is not connected: its choices go.
-                  dropOutsideResources
-                  leftOutResources={preview.resources
-                    .filter(
-                      (resource) =>
-                        selectedResources !== null &&
-                        !selectedResources.has(resource.id),
-                    )
-                    .map((resource) => resource.id)}
-                  initialPicked={pickedOwners[field.key] ?? null}
-                  onSettlingChange={(busy) =>
-                    setSettling((current) =>
-                      current[field.key] === busy
-                        ? current
-                        : { ...current, [field.key]: busy },
-                    )
-                  }
-                  onPickedChange={(next) =>
-                    setPickedOwners((current) => ({
-                      ...current,
-                      [field.key]: next,
-                    }))
-                  }
-                  // A choice changes no credential: the check stands.
-                  onChange={(value) =>
-                    setConfigValues((current) => ({
-                      ...current,
-                      [field.key]: value,
-                    }))
-                  }
-                  load={(resourceId) =>
-                    listConfigOptions(workspaceId, {
-                      connectorId: connector!.id,
-                      // Pickers take a token (no signed key has one).
-                      config: coerceConfigValues(
-                        fields,
-                        configValues,
-                        explicitEmpty,
-                      ),
-                      ...(wantsToken && token !== ""
-                        ? { credentials: { token } }
-                        : {}),
-                      key: field.key,
-                      resourceId,
-                    })
-                  }
-                />
-              ))
-            : null}
-          {connector?.datasets?.length ? (
-            <section className="stack" aria-labelledby="setup-retention">
-              <h3 id="setup-retention">{retentionT("setupTitle")}</h3>
-              <p className="muted">{retentionT("setupIntro")}</p>
-              <RetentionFields
-                idPrefix="setup-retention"
-                datasets={connector.datasets}
-                values={retention}
-                disabled={pending !== null}
-                onChange={setRetention}
-              />
-            </section>
-          ) : null}
-          <div className="actions">
-            <button
-              type="button"
-              className="primary"
-              disabled={pending !== null || pickersSettling}
-              onClick={onCreate}
-            >
-              {pending === "create" ? common("creating") : t("create")}
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {error && !errorInConfigure ? <div className="error">{error}</div> : null}
-    </>
-  );
-}
-
-function UnavailableConnector({
-  connector,
-}: {
-  connector: ConnectorCatalogEntry;
-}) {
-  const locale = useLocale();
-  const t = useT("connections.wizard");
-  const copy = unavailableCopy(connector.unavailable!, locale);
-  return (
-    <div className="card">
-      <h2>{t("unavailableTitle", { name: connector.name })}</h2>
-      <p className="break-anywhere">{copy.detail}</p>
-      {copy.guideUrl ? (
-        <p className="muted">
-          {t("selfHosting")}{" "}
-          <a href={copy.guideUrl} target="_blank" rel="noreferrer">
-            {t("setupGuide")}
-          </a>
-        </p>
-      ) : null}
-    </div>
+        ) : null}
+        {content}
+      </div>
+      {leaveDialog}
+      {backDialog}
+    </WizardFrame>
   );
 }

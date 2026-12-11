@@ -3,15 +3,18 @@ import postgres from "postgres";
 
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
+import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
+import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
 import { posthogManifest } from "../packages/connectors/src/posthog/index.ts";
 import { type Locale } from "./support/labels.ts";
+import { gotoReady } from "./support/ready.ts";
 import { startWorkspace } from "./support/session.ts";
 import { ownerUrl } from "./support/store-template.ts";
 
 // PostHog's saved insights are chosen in a picker per project (#891), in
 // English and German: after the key check each project lists its saved
 // trends insights with none chosen, at most 20 in all, and the choice is
-// what the connection stores. An existing connection's pasted link shows
+// what the connection stores (Add source's pick step, plan Task 19). An existing connection's pasted link shows
 // as chosen, and a change is saved. Without network: the calls that would
 // ask PostHog (the check, the insight lists, the create and the save,
 // which check the key there) answer from fixtures; the connector's
@@ -87,6 +90,7 @@ test("new PostHog connection: insights are chosen per project, none at first", a
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const t = messages(locale);
+  const add = (locale === "de" ? sourcesDe : sourcesEn).sources.addSource;
   const { workspaceId } = await startWorkspace(page, locale);
   const connectionId = await seedConnection(workspaceId);
   const base = `/v1/workspaces/${workspaceId}/connections`;
@@ -110,18 +114,15 @@ test("new PostHog connection: insights are chosen per project, none at first", a
     return route.fulfill({ json: { connection } });
   });
 
-  await page.goto(`/workspaces/${workspaceId}/connections/new`);
-  await page
-    .getByRole("button", { name: /PostHog/ })
-    .first()
-    .click();
+  await gotoReady(page, `/workspaces/${workspaceId}/connections/new`);
+  await page.getByRole("link", { name: /PostHog/ }).click();
   const insightsTitle =
     posthogManifest.translations?.[locale]?.config?.insights?.title ??
     "Saved insights";
   // Typed no more: the field is a picker once the key is checked.
   await expect(page.locator("#config-insights")).toHaveCount(0);
   await page.locator("#connection-token").fill("phx_not_a_real_key");
-  await page.getByRole("button", { name: t.wizard.test }).click();
+  await page.getByRole("button", { name: add.checkAndContinue }).click();
 
   const picker = page.getByTestId("config-options-insights");
   await expect(picker.locator("legend")).toContainText(insightsTitle);
@@ -179,9 +180,14 @@ test("new PostHog connection: insights are chosen per project, none at first", a
     }),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: t.wizard.create }).click();
+  await page.getByRole("button", { name: add.create }).click();
+  // Done, then the source.
   await expect(page).toHaveURL(
-    new RegExp(`/workspaces/${workspaceId}/connections/${connectionId}`),
+    new RegExp(`\\?connection=${connectionId}&step=done$`),
+  );
+  await page.getByRole("link", { name: add.openSource }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/workspaces/${workspaceId}/connections/${connectionId}$`),
   );
   expect(created).toHaveLength(1);
   expect((created[0]!.config as Record<string, unknown>).insights).toBe(
@@ -332,6 +338,7 @@ test("new PostHog connection: a project ID spelled anew keeps its chosen insight
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const t = messages(locale);
+  const add = (locale === "de" ? sourcesDe : sourcesEn).sources.addSource;
   const { workspaceId } = await startWorkspace(page, locale);
   const connectionId = await seedConnection(workspaceId);
   const base = `/v1/workspaces/${workspaceId}/connections`;
@@ -373,14 +380,11 @@ test("new PostHog connection: a project ID spelled anew keeps its chosen insight
     return route.fulfill({ json: { connection } });
   });
 
-  await page.goto(`/workspaces/${workspaceId}/connections/new`);
-  await page
-    .getByRole("button", { name: /PostHog/ })
-    .first()
-    .click();
+  await gotoReady(page, `/workspaces/${workspaceId}/connections/new`);
+  await page.getByRole("link", { name: /PostHog/ }).click();
   await page.locator("#connection-token").fill("phx_not_a_real_key");
   await page.locator("#config-projects").fill("01000");
-  await page.getByRole("button", { name: t.wizard.test }).click();
+  await page.getByRole("button", { name: add.checkAndContinue }).click();
 
   const picker = page.getByTestId("config-options-insights");
   // One project: its list opens by itself.
@@ -388,9 +392,11 @@ test("new PostHog connection: a project ID spelled anew keeps its chosen insight
   const chosen = picker.getByRole("list", { name: t.configOptions.chosenList });
   await expect(chosen).toContainText("Weekly revenue (01000)");
 
-  // The same project, spelled without its leading zero, checked again.
+  // The same project, spelled without its leading zero, checked again
+  // (back on connect: the choice waits in the draft).
+  await page.getByRole("link", { name: add.back }).click();
   await page.locator("#config-projects").fill("1000");
-  await page.getByRole("button", { name: t.wizard.test }).click();
+  await page.getByRole("button", { name: add.checkAndContinue }).click();
   await expect(
     picker.getByRole("checkbox", { name: /Weekly revenue/ }),
   ).toBeChecked();
@@ -401,9 +407,14 @@ test("new PostHog connection: a project ID spelled anew keeps its chosen insight
     }),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: t.wizard.create }).click();
+  await page.getByRole("button", { name: add.create }).click();
+  // Done, then the source.
   await expect(page).toHaveURL(
-    new RegExp(`/workspaces/${workspaceId}/connections/${connectionId}`),
+    new RegExp(`\\?connection=${connectionId}&step=done$`),
+  );
+  await page.getByRole("link", { name: add.openSource }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/workspaces/${workspaceId}/connections/${connectionId}$`),
   );
   expect(created).toHaveLength(1);
   expect((created[0]!.config as Record<string, unknown>).insights).toBe(
@@ -416,6 +427,7 @@ test("new PostHog connection: project IDs changed to others drop a project's ins
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const t = messages(locale);
+  const add = (locale === "de" ? sourcesDe : sourcesEn).sources.addSource;
   const { workspaceId } = await startWorkspace(page, locale);
   const connectionId = await seedConnection(workspaceId);
   const base = `/v1/workspaces/${workspaceId}/connections`;
@@ -465,20 +477,18 @@ test("new PostHog connection: project IDs changed to others drop a project's ins
     return route.fulfill({ json: { connection } });
   });
 
-  await page.goto(`/workspaces/${workspaceId}/connections/new`);
-  await page
-    .getByRole("button", { name: /PostHog/ })
-    .first()
-    .click();
+  await gotoReady(page, `/workspaces/${workspaceId}/connections/new`);
+  await page.getByRole("link", { name: /PostHog/ }).click();
   await page.locator("#connection-token").fill("phx_not_a_real_key");
   await page.locator("#config-projects").fill("1000");
-  await page.getByRole("button", { name: t.wizard.test }).click();
+  await page.getByRole("button", { name: add.checkAndContinue }).click();
   const picker = page.getByTestId("config-options-insights");
   await picker.getByRole("checkbox", { name: /Weekly revenue/ }).check();
 
   // Two other projects: no list opens by itself.
+  await page.getByRole("link", { name: add.back }).click();
   await page.locator("#config-projects").fill("1001 1002");
-  await page.getByRole("button", { name: t.wizard.test }).click();
+  await page.getByRole("button", { name: add.checkAndContinue }).click();
   await expect(
     picker.getByRole("button", {
       name: fill(t.configOptions.show, { resource: "1001" }),
@@ -488,7 +498,7 @@ test("new PostHog connection: project IDs changed to others drop a project's ins
   // and nothing is created meanwhile.
   await expect.poll(() => listed.length).toBe(2);
   expect(configOf(listed[1]!).insights).toBe("1000/EfGh5678");
-  const create = page.getByRole("button", { name: t.wizard.create });
+  const create = page.getByRole("button", { name: add.create });
   await expect(create).toBeDisabled();
   release();
   await expect(
@@ -499,8 +509,13 @@ test("new PostHog connection: project IDs changed to others drop a project's ins
   await expect(picker.getByRole("checkbox")).toHaveCount(0);
 
   await create.click();
+  // Done, then the source.
   await expect(page).toHaveURL(
-    new RegExp(`/workspaces/${workspaceId}/connections/${connectionId}`),
+    new RegExp(`\\?connection=${connectionId}&step=done$`),
+  );
+  await page.getByRole("link", { name: add.openSource }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/workspaces/${workspaceId}/connections/${connectionId}$`),
   );
   expect(created).toHaveLength(1);
   expect(configOf(created[0]!).insights).toBeUndefined();

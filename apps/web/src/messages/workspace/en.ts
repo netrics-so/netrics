@@ -322,16 +322,6 @@ export const workspaceEn = {
       saved:
         "Saved. The selected projects are queued for import; data already collected is kept.",
     },
-    newPage: {
-      pageTitle: "Add connection · netrics",
-      title: "Add connection",
-      roleCannot:
-        "Your role ({role}) cannot create connections in this workspace.",
-      back: "Back to sources",
-      finishSetup: "Finish setup",
-      projectUnassigned:
-        "The project was archived while you were at the provider, so this connection is not in a project. You can choose a project on its page once setup is finished.",
-    },
     detail: {
       version: "Version",
       openData: "Open Data & measures",
@@ -623,38 +613,9 @@ export const workspaceEn = {
       chooseFile: "Choose the .p8 file, or paste the key.",
       generateOrPaste: "Generate a key pair, or paste your private key.",
       fieldRequired: "{field} is required.",
-      checkFailed: "The connection check failed.",
-      selectApp: "Select at least one of the discovered apps.",
-      selectResource: "Select at least one of the discovered resources.",
-      chooseConnector: "1. Choose a connector",
-      connectWith: "2. Connect with {provider}",
-      oauthIntro:
-        "You sign in at {provider} and allow netrics read-only access to your {connector} data. netrics never sees your {provider} password. Afterwards you choose what this connection reads.",
-      addKey: "2. Add your {name} key",
-      configure: "2. Configure",
       appStoreIntro:
         "App Store Connect has no “Sign in with Apple” for its data, so netrics reads it with a team API key that you create once. It takes about two minutes; netrics stores the key encrypted and checks it with Apple before saving.",
       moreAboutConnector: "More about the connector",
-      name: "Name",
-      checkingWithApple: "Checking with Apple…",
-      testing: "Testing…",
-      checkKey: "Check key and find apps",
-      test: "Test connection",
-      chooseApps: "3. Choose apps and create",
-      review: "3. Review and create",
-      checkPassed: "Connection check passed.",
-      checkPassedWith: "Connection check passed: {message}",
-      foundApps:
-        "{count, plural, one {Found # app} other {Found # apps}} — uncheck any you do not want to sync.",
-      foundResources:
-        "{count, plural, one {Found # resource} other {Found # resources}} — uncheck any you do not want to sync.",
-      /** Resources that are the settings (#874: HTTP checks): listed, not chosen. */
-      configResources:
-        "{count, plural, one {# entry} other {# entries}}, each synced: remove one from the list above to leave it out.",
-      create: "Create connection",
-      unavailableTitle: "{name} is not available here",
-      selfHosting: "Running netrics yourself?",
-      setupGuide: "Read the setup guide.",
     },
     config: {
       none: "This connector has no configuration.",

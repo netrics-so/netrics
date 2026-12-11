@@ -241,12 +241,10 @@ export const LEGACY_WEB = [
   // every new folder under it are covered. A glob reads `[workspaceId]` as
   // a character class unless the brackets are escaped.
   ...[
-    // Connections: the shared form parts are rebuilt (stage 2, Task 15),
-    // and the whole connection page (Tasks 13, 14, 16 to 18) with its
-    // provider panels and the Apple Ads setup; the "new connection"
-    // wizard and its page are still legacy, file by file.
-    "connections/new/new-connection-wizard.tsx",
-    "connections/new/page.tsx",
+    // Connections: rebuilt in stage 2 (the form parts in Task 15, the
+    // connection page in Tasks 13, 14, 16 to 18, Add source in Task 19).
+    // Still legacy: the OAuth outcome banner the workspace's Overview
+    // shares (Finding 8).
     "connections/oauth-outcome.tsx",
     "custom-apis/**",
     "dashboards/**",
@@ -306,7 +304,9 @@ export const LEGACY_WEB = [
   ].map((file) => `apps/web/src/components/data/${file}`),
   "apps/web/src/components/goals/**",
   "apps/web/src/components/onboarding/**",
-  "apps/web/src/components/sources/**",
+  // Add source's grid is rebuilt (stage 2, Task 19); the connector icon
+  // stays for the Studio's measure fields (Finding 8).
+  "apps/web/src/components/sources/connector-icon.tsx",
   "apps/web/src/components/confirm-dialog.tsx",
   "apps/web/src/components/deploy-watcher.tsx",
   "apps/web/src/components/nav.tsx",

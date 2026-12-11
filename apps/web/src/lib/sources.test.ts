@@ -3,10 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { Connection, ConnectorCatalogEntry } from "@netrics/contracts";
 
 import {
-  catalogueCta,
   connectorInitials,
   connectorStandings,
-  filterCatalogue,
   iconTileStyle,
   needsAttention,
   presentCategories,
@@ -59,11 +57,10 @@ describe("catalogue standing", () => {
   ];
   const standings = connectorStandings(connections);
 
-  it("offers Connect, Add another, or Fix for the connection in trouble", () => {
+  it("counts the connections and names the first in trouble", () => {
     expect(standings.vercel).toEqual({ connections: 2, attentionId: "b" });
-    expect(catalogueCta(standings.vercel)).toBe("fix");
-    expect(catalogueCta(standings.demo)).toBe("addAnother");
-    expect(catalogueCta(standings["app-store-connect"])).toBe("connect");
+    expect(standings.demo).toEqual({ connections: 1, attentionId: null });
+    expect(standings["app-store-connect"]).toBeUndefined();
   });
 });
 
@@ -74,11 +71,8 @@ describe("categories", () => {
     { id: "z", category: "seo" },
   ] as Pick<ConnectorCatalogEntry, "id" | "category">[];
 
-  it("lists present categories in filter order and filters by them", () => {
+  it("lists present categories in filter order", () => {
     expect(presentCategories(connectors)).toEqual(["seo", "web", "other"]);
-    expect(filterCatalogue(connectors, "all")).toHaveLength(3);
-    expect(filterCatalogue(connectors, "seo").map((c) => c.id)).toEqual(["z"]);
-    expect(filterCatalogue(connectors, "ads")).toEqual([]);
   });
 });
 

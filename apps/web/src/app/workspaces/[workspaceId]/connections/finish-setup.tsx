@@ -34,6 +34,7 @@ export function FinishSetup({
   returnPath,
   headingLevel = 2,
   reconnect: offerReconnect = true,
+  finishedHref,
 }: {
   workspaceId: string;
   connection: ConnectionDetail;
@@ -48,6 +49,8 @@ export function FinishSetup({
    * one Reconnect button per page.
    */
   reconnect?: boolean;
+  /** Where the finished setup goes (Add source's done step). */
+  finishedHref?: string;
 }) {
   const t = useT("connections.finishSetup");
   const oauth = connection.oauth;
@@ -84,6 +87,7 @@ export function FinishSetup({
               connection={connection}
               connectorName={connector?.name ?? connection.connectorName}
               mode="finish"
+              {...(finishedHref ? { finishedHref } : {})}
             />
           ) : connector?.supportsResourceSelection ? (
             <StoreConnectionSettings
@@ -91,6 +95,7 @@ export function FinishSetup({
               connection={connection}
               connector={connector}
               mode="finish"
+              {...(finishedHref ? { finishedHref } : {})}
             />
           ) : (
             <EditConnectionForm
@@ -98,6 +103,7 @@ export function FinishSetup({
               connection={connection}
               connector={connector}
               mode="finish"
+              {...(finishedHref ? { finishedHref } : {})}
             />
           )}
         </>
