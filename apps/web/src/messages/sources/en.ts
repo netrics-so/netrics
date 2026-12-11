@@ -109,6 +109,12 @@ export const sourcesEn = {
       factConnector: "Connector",
       factProject: "Project",
       factProjectNone: "No project",
+      doneDescriptionExisting:
+        "The source {name} reads its data from {connector}.",
+      factLastSync: "Last sync",
+      syncDone: "Synced. Its data is on the source's page.",
+      syncWaiting:
+        "Waiting for its first sync. Its data shows on the source's page as it arrives.",
       factFirstSync: "First sync",
       syncStarted:
         "Started. Its data shows on the source's page as it arrives.",

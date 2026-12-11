@@ -1,10 +1,19 @@
 // @vitest-environment jsdom
+import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ConnectorCatalogEntry } from "@netrics/contracts";
+import type { Locale } from "@netrics/domain";
 
-import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
+import { mountI18n } from "@/lib/i18n/test-render";
 import { LEAVE_GUARD_SELF } from "@/lib/leave-guard";
+import {
+  accessibleDescription,
+  allByRole,
+  byRole,
+  hasText,
+  queryByRole,
+} from "@/test/roles";
 
 import { ConnectorGrid, filterConnectors } from "./connector-grid";
 
@@ -65,11 +74,19 @@ const CONNECTORS = [
 
 const hrefFor = (id: string) => `/workspaces/w/connections/new?connector=${id}`;
 
-function render(
+let unmount: (() => Promise<void>) | null = null;
+afterEach(async () => {
+  await unmount?.();
+  unmount = null;
+  document.body.innerHTML = "";
+});
+
+async function render(
   props: Partial<Parameters<typeof ConnectorGrid>[0]> = {},
-  locale: "en" | "de" = "en",
+  locale: Locale = "en",
 ) {
-  return renderI18n(
+  await unmount?.();
+  ({ unmount } = await mountI18n(
     <ConnectorGrid
       connectors={CONNECTORS}
       standings={{}}
@@ -80,15 +97,14 @@ function render(
       {...props}
     />,
     locale,
-  );
+  ));
 }
 
-let unmount: (() => Promise<void>) | null = null;
-afterEach(async () => {
-  await unmount?.();
-  unmount = null;
-  document.body.innerHTML = "";
-});
+/** The connectors' cards that can be followed, by name. */
+const followable = () =>
+  allByRole("link").filter(
+    (link) => link.getAttribute("aria-disabled") !== "true",
+  );
 
 describe("filterConnectors", () => {
   it("matches name and description, case and accents aside", () => {
@@ -112,91 +128,80 @@ describe("filterConnectors", () => {
 });
 
 describe("ConnectorGrid", () => {
-  it("is one link per available connector, to its connect step", () => {
-    const html = render();
-    expect(html).toContain(
-      'href="/workspaces/w/connections/new?connector=vercel"',
+  it("is one link per available connector, to its connect step", async () => {
+    await render();
+    const vercel = byRole("link", /Vercel Web Analytics/);
+    expect(vercel.getAttribute("href")).toBe(
+      "/workspaces/w/connections/new?connector=vercel",
     );
-    expect(html).toContain(
-      'href="/workspaces/w/connections/new?connector=google-search-console"',
+    // Its name holds the whole description, even cut to two lines.
+    expect(vercel.textContent).toContain(
+      "Visitors and page views of your Vercel projects.",
     );
+    expect(followable()).toHaveLength(3);
     // The links stay in the wizard: the guard leaves them to it.
-    expect(html.match(new RegExp(`${LEAVE_GUARD_SELF}=""`, "g"))).toHaveLength(
-      3,
-    );
-    expect(html).toContain("Visitors and page views of your Vercel projects.");
+    for (const link of followable())
+      expect(link.hasAttribute(LEAVE_GUARD_SELF)).toBe(true);
   });
 
-  it("shows an unavailable connector as a card with its reason, not a link", () => {
-    const html = render();
-    expect(html).not.toContain("connector=google-analytics");
-    const card = html.slice(
-      html.lastIndexOf("<li", html.indexOf("Google Analytics")),
-      html.indexOf("</li>", html.indexOf("Google Analytics")),
+  it("shows an unavailable connector as a card with its reason, not a link", async () => {
+    await render();
+    const card = byRole("link", /Google Analytics/);
+    expect(card.getAttribute("aria-disabled")).toBe("true");
+    expect(card.hasAttribute("href")).toBe(false);
+    expect(accessibleDescription(card)).toBe(
+      "Needs Google sign-in set up by an administrator",
     );
-    expect(card).toContain('role="link"');
-    expect(card).toContain('aria-disabled="true"');
-    expect(card).toContain("Needs Google sign-in set up by an administrator");
   });
 
-  it("filters by search and category together", () => {
-    const html = render({ search: "google", category: "web" });
-    expect(html).toContain("Google Analytics");
-    expect(html).not.toContain("Google Search Console");
-    expect(html).not.toContain("Vercel Web Analytics");
+  it("filters by search and category together", async () => {
+    await render({ search: "google", category: "web" });
+    expect(allByRole("link").map((link) => link.textContent)).toEqual([
+      expect.stringMatching(/Google Analytics/),
+    ]);
   });
 
   it("says when nothing matches and offers to clear the filters (en, de)", async () => {
     const onClearFilters = vi.fn();
-    expect(render({ search: "zzz", category: "seo" })).toContain(
-      "No source matches",
-    );
-    expect(render({ search: "zzz" }, "de")).toContain("Keine Quelle passt");
-    ({ unmount } = await mountI18n(
-      <ConnectorGrid
-        connectors={CONNECTORS}
-        standings={{}}
-        search="zzz"
-        category="all"
-        hrefFor={hrefFor}
-        onClearFilters={onClearFilters}
-      />,
-    ));
-    expect(document.querySelectorAll("li")).toHaveLength(0);
-    const clear = [...document.querySelectorAll("button")].find(
-      (button) => button.textContent === "Clear filters",
-    );
-    clear!.click();
+    await render({ search: "zzz", category: "seo", onClearFilters });
+    expect(allByRole("link")).toHaveLength(0);
+    expect(queryByRole("list")).toBeNull();
+    expect(hasText("No source matches")).toBe(true);
+    await act(async () => byRole("button", "Clear filters").click());
     expect(onClearFilters).toHaveBeenCalledOnce();
+
+    await render({ search: "zzz" }, "de");
+    expect(hasText("Keine Quelle passt")).toBe(true);
+    expect(byRole("button", "Filter zurücksetzen")).toBeTruthy();
   });
 
-  it("shows how a connector already connected stands (en, de)", () => {
+  it("shows how a connector already connected stands (en, de)", async () => {
     const standings = {
       vercel: { connections: 2, attentionId: null },
       plausible: { connections: 1, attentionId: "c1" },
     };
-    const html = render({ standings });
-    expect(html).toContain("2 connected");
-    expect(html).toContain("1 connected, needs attention");
-    expect(render({ standings }, "de")).toContain("2 verbunden");
-    // Not on a connector without sources.
-    const card = html.slice(
-      html.indexOf("Google Search Console"),
-      html.indexOf("</a>", html.indexOf("Google Search Console")),
+    await render({ standings });
+    expect(byRole("link", /Vercel Web Analytics/).textContent).toContain(
+      "2 connected",
     );
-    expect(card).not.toContain("connected");
+    expect(byRole("link", /Plausible/).textContent).toContain(
+      "1 connected, needs attention",
+    );
+    // Not on a connector without sources.
+    expect(byRole("link", /Google Search Console/).textContent).not.toContain(
+      "connected",
+    );
+    await render({ standings }, "de");
+    expect(byRole("link", /Vercel Web Analytics/).textContent).toContain(
+      "2 verbunden",
+    );
   });
 
-  it("marks a preview connector", () => {
-    const html = render({
-      connectors: [entry({ id: "example-ads", preview: true })],
-    });
-    expect(html).toContain(">Preview<");
-    expect(
-      render(
-        { connectors: [entry({ id: "example-ads", preview: true })] },
-        "de",
-      ),
-    ).toContain(">Vorschau<");
+  it("marks a preview connector (en, de)", async () => {
+    const connectors = [entry({ id: "example-ads", preview: true })];
+    await render({ connectors });
+    expect(byRole("link", /example-ads/).textContent).toContain("Preview");
+    await render({ connectors }, "de");
+    expect(byRole("link", /example-ads/).textContent).toContain("Vorschau");
   });
 });

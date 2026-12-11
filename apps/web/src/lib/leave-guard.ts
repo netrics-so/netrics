@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  type ReactNode,
+} from "react";
 
 import { useConfirmation, type Question } from "@/components/confirm-dialog";
 import { useT } from "@/lib/i18n/client";
@@ -13,6 +21,39 @@ import { announceLeave, registerLeaveCheck } from "@/lib/leave-check";
  * link's own handler must ask (with leaveQuestion) before it leaves.
  */
 export const LEAVE_GUARD_SELF = "data-leave-guard-self";
+
+/** Where the guards inside an UnsavedWorkScope say whether they are dirty. */
+const UnsavedWork = createContext<
+  ((guard: object, dirty: boolean) => void) | null
+>(null);
+
+/**
+ * Tells `onChange` whether any leave guard inside it (useLeaveGuard, a
+ * GuardedFlyout) has unsaved work: true while one is dirty, false once
+ * none is, a guard that unmounts counting as clean. For a page whose
+ * part holds work the page cannot keep (Add source: a step's own form),
+ * so that its exits that would drop that part (a step link, browser
+ * Back) know to ask. The guards inside keep asking as they always do.
+ */
+export function UnsavedWorkScope({
+  onChange,
+  children,
+}: {
+  onChange: (dirty: boolean) => void;
+  children: ReactNode;
+}): ReactNode {
+  const dirtyGuards = useRef(new Set<object>());
+  const changed = useRef(onChange);
+  changed.current = onChange;
+  const report = useCallback((guard: object, dirty: boolean) => {
+    const set = dirtyGuards.current;
+    const before = set.size > 0;
+    if (dirty) set.add(guard);
+    else set.delete(guard);
+    if (set.size > 0 !== before) changed.current(set.size > 0);
+  }, []);
+  return createElement(UnsavedWork, { value: report }, children);
+}
 
 /**
  * The question about unsaved changes, as the guard asks it (Leave, Stay):
@@ -238,6 +279,16 @@ export function useLeaveGuard(
   const common = useT("common");
   const { ask, dialog } = useConfirmation();
   const dirtyRef = useRef(dirty);
+  // Inside an UnsavedWorkScope: say whether this guard holds unsaved work.
+  const report = useContext(UnsavedWork);
+  const self = useRef({});
+  useEffect(() => {
+    report?.(self.current, dirty);
+  }, [report, dirty]);
+  useEffect(() => {
+    const guard = self.current;
+    return () => report?.(guard, false);
+  }, [report]);
   /** A leave was confirmed: the sentinel is not put back meanwhile. */
   const leaving = useRef(false);
   /** Browser Back is being asked about (one question at a time). */

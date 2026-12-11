@@ -20,6 +20,7 @@ import { signedKeyStrategyOf } from "@/lib/signed-key";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
+  usePathname: () => "/workspaces/w/connections/new",
   useSearchParams: () => new URLSearchParams(),
 }));
 

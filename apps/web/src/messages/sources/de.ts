@@ -104,6 +104,12 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
       factConnector: "Connector",
       factProject: "Projekt",
       factProjectNone: "Kein Projekt",
+      doneDescriptionExisting:
+        "Die Quelle {name} liest ihre Daten aus {connector}.",
+      factLastSync: "Letzte Synchronisierung",
+      syncDone: "Synchronisiert. Die Daten stehen auf der Seite der Quelle.",
+      syncWaiting:
+        "Wartet auf die erste Synchronisierung. Die Daten erscheinen auf der Seite der Quelle, sobald sie ankommen.",
       factFirstSync: "Erste Synchronisierung",
       syncStarted:
         "Gestartet. Die Daten erscheinen auf der Seite der Quelle, sobald sie ankommen.",

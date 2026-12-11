@@ -7,9 +7,9 @@ import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
 import { httpCheckManifest } from "../packages/connectors/src/http-check/index.ts";
 import { providerMessageForCode } from "../packages/domain/src/i18n/shared/index.ts";
 import { CUSTOM_API_ORIGIN } from "./support/custom-api-origin.ts";
+import { openAddSource } from "./support/add-source.ts";
 import { type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
-import { gotoReady } from "./support/ready.ts";
 import { startWorkspace } from "./support/session.ts";
 
 // Creating HTTP checks (#874) in English and German against the local
@@ -30,7 +30,7 @@ test("a member creates HTTP checks against the fixture server", async ({
   const wizard = (locale === "de" ? workspaceDe : workspaceEn).connections;
   const add = (locale === "de" ? sourcesDe : sourcesEn).sources.addSource;
   const name = httpCheckManifest.translations?.[locale]?.name ?? "HTTP checks";
-  await gotoReady(page, `/workspaces/${workspaceId}/connections/new`);
+  await openAddSource(page, `/workspaces/${workspaceId}/connections/new`);
   await page.getByRole("link", { name: new RegExp(name) }).click();
 
   // The first entry is there; a second one is added.

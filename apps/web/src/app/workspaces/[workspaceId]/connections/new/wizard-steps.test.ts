@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ConnectorCatalogEntry } from "@netrics/contracts";
 
-import { WIZARD_STEPS, resolveStep, stepsFor } from "./wizard-steps";
+import { WIZARD_STEPS, resolveStep, stepHref, stepsFor } from "./wizard-steps";
 
 function entry(
   overrides: Partial<ConnectorCatalogEntry> & { id: string },
@@ -210,5 +210,33 @@ describe("resolveStep", () => {
         connection: { setupPending: false },
       }),
     ).toBe("done");
+  });
+});
+
+describe("stepHref", () => {
+  const base = "/workspaces/w/connections/new";
+
+  it("keeps choose's search and category, and leaves out the defaults", () => {
+    expect(
+      stepHref(base, { step: "choose", q: "google", category: "seo" }),
+    ).toBe(`${base}?q=google&category=seo`);
+    expect(
+      stepHref(base, {
+        step: "choose",
+        connector: "vercel",
+        q: "web an",
+        category: "all",
+      }),
+    ).toBe(`${base}?connector=vercel&step=choose&q=web+an`);
+    expect(stepHref(base, { step: "choose", q: " " })).toBe(base);
+  });
+
+  it("names the connector and step, or the connection for done", () => {
+    expect(stepHref(base, { step: "pick", connector: "vercel" })).toBe(
+      `${base}?connector=vercel&step=pick`,
+    );
+    expect(stepHref(base, { step: "done", connection: "c1" })).toBe(
+      `${base}?connection=c1&step=done`,
+    );
   });
 });

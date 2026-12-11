@@ -7,6 +7,8 @@ import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
 import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
+import { vercelManifest } from "../packages/connectors/src/vercel/index.ts";
+import { addSourceReady, openAddSource } from "./support/add-source.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { gotoReady } from "./support/ready.ts";
 import { startWorkspace } from "./support/session.ts";
@@ -97,18 +99,31 @@ const current = (page: Page, t: Text) =>
   stepper(page, t).locator('[aria-current="step"]');
 
 async function openWizard(page: Page, workspaceId: string, query = "") {
-  await gotoReady(page, `/workspaces/${workspaceId}/connections/new${query}`);
-  await expect(page.getByTestId("add-source")).toBeVisible();
+  await openAddSource(
+    page,
+    `/workspaces/${workspaceId}/connections/new${query}`,
+  );
+}
+
+/** Vercel's token field, by its label in the viewer's language. */
+function tokenField(page: Page, locale: Locale) {
+  const english = (
+    vercelManifest.authStrategies[0] as unknown as {
+      credentialsSchema: { properties: { token: { title: string } } };
+    }
+  ).credentialsSchema.properties.token.title;
+  const label =
+    locale === "de"
+      ? vercelManifest.translations!.de!.credentials!.token!.title!
+      : english;
+  return page.getByLabel(label, { exact: true });
 }
 
 /** Choose Vercel, type a token, check: on pick. */
-async function toPick(page: Page, t: Text) {
-  await page
-    .getByRole("link", { name: /Vercel/ })
-    .first()
-    .click();
+async function toPick(page: Page, t: Text, locale: Locale) {
+  await page.getByRole("link", { name: /Vercel/ }).click();
   await expect(current(page, t)).toContainText(t.steps.connect);
-  await page.locator("#connection-token").fill("vercel_not_a_real_token");
+  await tokenField(page, locale).fill("vercel_not_a_real_token");
   await page.getByRole("button", { name: t.checkAndContinue }).click();
   await expect(current(page, t)).toContainText(t.steps.pick);
   await expect(page).toHaveURL(/\?connector=vercel&step=pick$/);
@@ -131,7 +146,7 @@ test("choose → connect → pick → done with a token connector, then Open sou
   // The search finds a connector by what it reads, too.
   await page.getByRole("searchbox", { name: t.searchLabel }).fill("Vercel");
   await expect(page.getByRole("link", { name: /Vercel/ })).toHaveCount(1);
-  await toPick(page, t);
+  await toPick(page, t, locale);
 
   // Both projects are ticked; one is left out.
   const beta = page.getByRole("checkbox", { name: /beta-site/ });
@@ -160,6 +175,15 @@ test("choose → connect → pick → done with a token connector, then Open sou
     credentials: { token: "vercel_not_a_real_token" },
     resources: ["prj_alpha"],
   });
+  // Back from done does not return to a form for a second, duplicate
+  // source: the step it was created from is done now.
+  await page.goBack();
+  await expect(current(page, t)).toContainText(t.steps.done);
+  await expect(page).toHaveURL(
+    new RegExp(`\\?connection=${connectionId}&step=done$`),
+  );
+  await expect(tokenField(page, locale)).toHaveCount(0);
+
   // Three ways on: build a dashboard, add another, open the source.
   await expect(
     page.getByRole("link", { name: t.buildDashboard }),
@@ -180,7 +204,7 @@ test("the Stepper's done steps go back, upcoming ones cannot be opened, also by 
   const connectionId = await seedConnection(workspaceId);
   await vercelFixtures(page, workspaceId, connectionId);
   await openWizard(page, workspaceId);
-  await toPick(page, t);
+  await toPick(page, t, locale);
 
   // Done steps are links, the upcoming one is plain text.
   const nav = stepper(page, t);
@@ -191,9 +215,7 @@ test("the Stepper's done steps go back, upcoming ones cannot be opened, also by 
   // Back to connect: the token is still there, and so is the check.
   await nav.getByRole("link", { name: new RegExp(t.steps.connect) }).click();
   await expect(current(page, t)).toContainText(t.steps.connect);
-  await expect(page.locator("#connection-token")).toHaveValue(
-    "vercel_not_a_real_token",
-  );
+  await expect(tokenField(page, locale)).toHaveValue("vercel_not_a_real_token");
   await nav.getByRole("link", { name: new RegExp(t.steps.choose) }).click();
   await expect(current(page, t)).toContainText(t.steps.choose);
   // The draft's connector can be continued with.
@@ -229,13 +251,11 @@ test("reload at connect keeps the connector; reload at pick returns to connect",
   const connectionId = await seedConnection(workspaceId);
   await vercelFixtures(page, workspaceId, connectionId);
   await openWizard(page, workspaceId);
-  await page
-    .getByRole("link", { name: /Vercel/ })
-    .first()
-    .click();
+  await page.getByRole("link", { name: /Vercel/ }).click();
   await expect(current(page, t)).toContainText(t.steps.connect);
 
   await page.reload();
+  await addSourceReady(page);
   await expect(current(page, t)).toContainText(t.steps.connect);
   await expect(
     page.getByRole("heading", {
@@ -244,15 +264,16 @@ test("reload at connect keeps the connector; reload at pick returns to connect",
     }),
   ).toBeVisible();
 
-  await page.locator("#connection-token").fill("vercel_not_a_real_token");
+  await tokenField(page, locale).fill("vercel_not_a_real_token");
   await page.getByRole("button", { name: t.checkAndContinue }).click();
   await expect(current(page, t)).toContainText(t.steps.pick);
   // The token lived in memory only (the browser asks first: accept).
   page.once("dialog", (dialog) => void dialog.accept());
   await page.reload();
+  await addSourceReady(page);
   await expect(current(page, t)).toContainText(t.steps.connect);
   await expect(page).toHaveURL(/\?connector=vercel&step=connect$/);
-  await expect(page.locator("#connection-token")).toHaveValue("");
+  await expect(tokenField(page, locale)).toHaveValue("");
 });
 
 test("Back in the browser walks the steps", async ({ page }, testInfo) => {
@@ -262,15 +283,12 @@ test("Back in the browser walks the steps", async ({ page }, testInfo) => {
   const connectionId = await seedConnection(workspaceId);
   await vercelFixtures(page, workspaceId, connectionId);
   await gotoReady(page, `/workspaces/${workspaceId}/sources`);
-  await page.goto(`/workspaces/${workspaceId}/connections/new`);
-  await expect(page.getByTestId("add-source")).toBeVisible();
-  await toPick(page, t);
+  await openAddSource(page, `/workspaces/${workspaceId}/connections/new`);
+  await toPick(page, t, locale);
 
   await page.goBack();
   await expect(current(page, t)).toContainText(t.steps.connect);
-  await expect(page.locator("#connection-token")).toHaveValue(
-    "vercel_not_a_real_token",
-  );
+  await expect(tokenField(page, locale)).toHaveValue("vercel_not_a_real_token");
   await page.goBack();
   await expect(current(page, t)).toContainText(t.steps.choose);
   await expect(page).toHaveURL(new RegExp("/connections/new$"));
@@ -308,7 +326,7 @@ test("typing a token then the Connected menu item asks before leaving; a clean w
   );
 
   await openWizard(page, workspaceId, "?connector=vercel");
-  await page.locator("#connection-token").fill("vercel_not_a_real_token");
+  await tokenField(page, locale).fill("vercel_not_a_real_token");
   // The wizard's own steps lose nothing: no question.
   await page.getByRole("link", { name: t.back }).click();
   await expect(current(page, t)).toContainText(t.steps.choose);
@@ -361,6 +379,156 @@ test("a viewer opening connections/new sees the no-access state", async ({
   const state = page.locator('[data-slot="page-state"]');
   await expect(state).toHaveAttribute("data-kind", "no-access");
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  await expect(page.locator("#connection-token")).toHaveCount(0);
+  await expect(tokenField(page, locale)).toHaveCount(0);
   await expect(page.getByTestId("add-source")).toHaveCount(0);
+});
+
+/** A Railway source made at a sign-in, its settings not saved yet. */
+async function seedPendingConnection(workspaceId: string): Promise<string> {
+  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+  try {
+    const [row] = await sql<{ id: string }[]>`
+      insert into connections
+        (workspace_id, connector_id, name, setup_pending, config,
+         credentials_encrypted)
+      values (${workspaceId}, 'railway', 'Railway', true, ${sql.json({})},
+        ${Buffer.from("not-a-real-envelope")})
+      returning id`;
+    await sql`
+      insert into connection_state (connection_id, workspace_id, next_due_at)
+      values (${row!.id}, ${workspaceId}, now() + interval '10 years')`;
+    return row!.id;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+test("Apple Ads' setup asks once before browser Back or a step link drops it", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { t, common } = text(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await openWizard(page, workspaceId);
+  await page.getByRole("link", { name: /Apple Ads/ }).click();
+  await expect(current(page, t)).toContainText(t.steps.connect);
+  const clientId = page.getByLabel(
+    locale === "de" ? "Client-ID" : "Client ID",
+    { exact: true },
+  );
+  await clientId.fill("SEARCHADS.not-a-real-client");
+
+  // Browser Back would drop the setup (it lives in its step): one question.
+  await page.goBack();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toHaveCount(1);
+  await expect(dialog).toContainText(common.leaveUnsaved);
+  await dialog.getByRole("button", { name: common.stay }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(current(page, t)).toContainText(t.steps.connect);
+  await expect(clientId).toHaveValue("SEARCHADS.not-a-real-client");
+
+  // So would the Stepper's link back to choose.
+  await stepper(page, t)
+    .getByRole("link", { name: new RegExp(t.steps.choose) })
+    .click();
+  await expect(dialog).toHaveCount(1);
+  await dialog.getByRole("button", { name: common.leave }).click();
+  await expect(current(page, t)).toContainText(t.steps.choose);
+  await expect(dialog).toHaveCount(0);
+});
+
+test("after the provider's sign-in, leaving the unsaved setup asks once, by the Stepper or browser Back", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { t, common } = text(locale);
+  const edit = (locale === "de" ? workspaceDe : workspaceEn).connections
+    .edit as typeof workspaceEn.connections.edit;
+  const { workspaceId } = await startWorkspace(page, locale);
+  const connectionId = await seedPendingConnection(workspaceId);
+  await gotoReady(page, `/workspaces/${workspaceId}/sources`);
+  await openWizard(page, workspaceId, `?connection=${connectionId}`);
+  await expect(current(page, t)).toContainText(t.steps.pick);
+  const name = page.getByLabel(edit.name, { exact: true });
+  await name.fill("Railway production");
+
+  const dialog = page.getByRole("alertdialog");
+  await stepper(page, t)
+    .getByRole("link", { name: new RegExp(t.steps.choose) })
+    .click();
+  await expect(dialog).toHaveCount(1);
+  await dialog.getByRole("button", { name: common.stay }).click();
+  await expect(current(page, t)).toContainText(t.steps.pick);
+  await expect(name).toHaveValue("Railway production");
+
+  await page.goBack();
+  await expect(dialog).toHaveCount(1);
+  await dialog.getByRole("button", { name: common.stay }).click();
+  await expect(name).toHaveValue("Railway production");
+  await page.goBack();
+  await dialog.getByRole("button", { name: common.leave }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/workspaces/${workspaceId}/sources$`),
+  );
+});
+
+test("done for a source this page did not just create says how it stands", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { t } = text(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  const connectionId = await seedConnection(workspaceId);
+  // An old link, with a count typed by hand.
+  await openWizard(
+    page,
+    workspaceId,
+    `?connection=${connectionId}&step=done&count=999`,
+  );
+  await expect(current(page, t)).toContainText(t.steps.done);
+  await expect(
+    page.getByRole("heading", {
+      level: 2,
+      name: fill(t.doneTitle, { name: "Marketing sites" }),
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      fill(t.doneDescriptionExisting, {
+        name: "Marketing sites",
+        connector: "Vercel",
+      }),
+    ),
+  ).toBeVisible();
+  // Its sync as it stands: not "started" by anyone here.
+  await expect(page.getByText(t.syncWaiting)).toBeVisible();
+  await expect(page.getByText(t.syncStarted)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: t.openSource })).toBeVisible();
+});
+
+test("choose keeps its search and category when the wizard's links return to it", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { t } = text(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await openWizard(page, workspaceId);
+  const search = page.getByRole("searchbox", { name: t.searchLabel });
+  await search.fill("Vercel");
+  await expect(page).toHaveURL(/\?q=Vercel$/);
+
+  await page.getByRole("link", { name: /Vercel/ }).click();
+  await expect(current(page, t)).toContainText(t.steps.connect);
+  await page.getByRole("link", { name: t.back, exact: true }).click();
+  await expect(current(page, t)).toContainText(t.steps.choose);
+  await expect(search).toHaveValue("Vercel");
+  await expect(page).toHaveURL(/[?&]q=Vercel(&|$)/);
+
+  await page.getByRole("link", { name: /Vercel/ }).click();
+  await stepper(page, t)
+    .getByRole("link", { name: new RegExp(t.steps.choose) })
+    .click();
+  await expect(search).toHaveValue("Vercel");
+  await expect(page.getByRole("link", { name: /Vercel/ })).toHaveCount(1);
 });

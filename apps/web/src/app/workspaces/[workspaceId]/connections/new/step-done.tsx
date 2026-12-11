@@ -9,24 +9,27 @@ import { KeyValueList } from "@netrics/ui/components/key-value-list";
 
 import { useT } from "@/lib/i18n/client";
 
-/** The first sync runs unless the source is already failing. */
-function syncStarted(connection: ConnectionDetail): boolean {
+/** The source syncs as planned (it is not failing). */
+function healthy(connection: ConnectionDetail): boolean {
   return (
     connection.state.health === "ok" || connection.state.health === "pending"
   );
 }
 
 /**
- * Add source, the last step (plan Task 19): what was created, in plain
- * words (the source, its connector and project), and whether its first
- * sync has started, or why not. Its next actions are the wizard's footer
- * (DoneActions).
+ * Add source, the last step (plan Task 19): what was created and where
+ * it stands, in plain words (the source, its connector and project, its
+ * sync), then the wizard's footer with the next actions (DoneActions).
+ * `fresh`: this page just created it, so it says so and that the first
+ * sync has started. Any other source opened at done (an old link, a
+ * reload) is told as it stands: connected, and its sync's real state.
  */
 export function StepDone({
   connection,
   connectorName,
   projectName,
   count,
+  fresh,
 }: {
   connection: ConnectionDetail;
   connectorName: string;
@@ -34,10 +37,20 @@ export function StepDone({
   projectName: string | null;
   /** Sources created at once (Apple Ads: one per ad account). */
   count: number;
+  /** Created by this page just now. */
+  fresh: boolean;
 }) {
   const t = useT("sources.addSource");
   const health = useT("health.states");
-  const many = count > 1;
+  const many = fresh && count > 1;
+  const synced = connection.state.lastSuccessAt !== null;
+  const sync = !healthy(connection)
+    ? t("syncNotStarted", { state: health(connection.state.health) })
+    : synced
+      ? t("syncDone")
+      : fresh
+        ? t("syncStarted")
+        : t("syncWaiting");
   return (
     <Card
       title={
@@ -48,14 +61,20 @@ export function StepDone({
       description={
         many
           ? t("doneDescriptionMany", { count, connector: connectorName })
-          : t("doneDescription", {
-              name: connection.name,
-              connector: connectorName,
-            })
+          : fresh
+            ? t("doneDescription", {
+                name: connection.name,
+                connector: connectorName,
+              })
+            : t("doneDescriptionExisting", {
+                name: connection.name,
+                connector: connectorName,
+              })
       }
       headingLevel={2}
     >
       <KeyValueList
+        aria-label={t("factsLabel")}
         items={[
           ...(many
             ? []
@@ -74,12 +93,8 @@ export function StepDone({
           },
           {
             id: "sync",
-            term: t("factFirstSync"),
-            value: syncStarted(connection)
-              ? t("syncStarted")
-              : t("syncNotStarted", {
-                  state: health(connection.state.health),
-                }),
+            term: synced ? t("factLastSync") : t("factFirstSync"),
+            value: sync,
           },
         ]}
       />

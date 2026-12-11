@@ -183,6 +183,13 @@ export type CardLinkProps = {
   title: string;
   description?: string;
   /**
+   * Cuts the description to this many lines (a grid of cards whose
+   * descriptions differ in length). Cut by CSS only: the whole text stays
+   * the link's content for assistive technology, and its title shows it
+   * on hover.
+   */
+  descriptionLines?: 2;
+  /**
    * Content at the card's trailing edge, such as a StatusChip. Not
    * interactive: it sits inside the link (no button or link in it).
    */
@@ -204,6 +211,7 @@ export function CardLink({
   title,
   description,
   trailing,
+  descriptionLines,
   disabledReason,
   className,
   "aria-describedby": ownDescribedBy,
@@ -234,7 +242,13 @@ export function CardLink({
           ) : null}
         </span>
         {description ? (
-          <span className="text-[13px] leading-[18px] break-words hyphens-auto text-ink-muted">
+          <span
+            className={cn(
+              "text-[13px] leading-[18px] break-words hyphens-auto text-ink-muted",
+              descriptionLines === 2 && "line-clamp-2",
+            )}
+            {...(descriptionLines ? { title: description } : {})}
+          >
             {description}
           </span>
         ) : null}

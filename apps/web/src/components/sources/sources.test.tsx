@@ -1,11 +1,14 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { Connection, ConnectorCatalogEntry } from "@netrics/contracts";
+import type { Locale } from "@netrics/domain";
 
 import { ConnectorGrid, CustomApiCards } from "./connector-grid";
-import { renderI18n } from "@/lib/i18n/test-render";
+import { mountI18n } from "@/lib/i18n/test-render";
 import { LEAVE_GUARD_SELF } from "@/lib/leave-guard";
 import { connectorStandings } from "@/lib/sources";
+import { allByRole, byRole, queryByRole } from "@/test/roles";
 
 // The connector grid of Add source's first step (plan Task 19) as the
 // wizard fills it: the workspace's connections become each card's
@@ -74,11 +77,23 @@ function connection(
   };
 }
 
+let unmount: (() => Promise<void>) | null = null;
+afterEach(async () => {
+  await unmount?.();
+  unmount = null;
+  document.body.innerHTML = "";
+});
+
+async function mount(ui: Parameters<typeof mountI18n>[0], locale?: Locale) {
+  await unmount?.();
+  ({ unmount } = await mountI18n(ui, locale));
+}
+
 const grid = (
   props: Partial<Parameters<typeof ConnectorGrid>[0]> = {},
-  locale: "en" | "de" = "en",
+  locale: Locale = "en",
 ) =>
-  renderI18n(
+  mount(
     <ConnectorGrid
       connectors={CONNECTORS}
       standings={{}}
@@ -92,65 +107,73 @@ const grid = (
   );
 
 describe("ConnectorGrid with the workspace's sources", () => {
-  it("counts each connector's connections and the ones that need attention", () => {
+  it("counts each connector's connections and the ones that need attention", async () => {
     const standings = connectorStandings([
       connection("c1", "vercel", "ok"),
       connection("c2", "vercel", "ok"),
       connection("c3", "app-store-connect", "auth_failed"),
     ]);
-    const html = grid({ standings });
-    const card = (name: string) =>
-      html.slice(html.indexOf(name), html.indexOf("</a>", html.indexOf(name)));
-    expect(card("Vercel Web Analytics")).toContain("2 connected");
-    expect(card("App Store Connect")).toContain("1 connected, needs attention");
-    expect(card("Google Search Console")).not.toContain("connected");
-    // Adding another one is the card itself: no Fix link inside it.
-    expect(html).not.toContain("/connections/c3");
-    expect(grid({ standings }, "de")).toContain(
+    await grid({ standings });
+    expect(byRole("link", /Vercel Web Analytics/).textContent).toContain(
+      "2 connected",
+    );
+    expect(byRole("link", /App Store Connect/).textContent).toContain(
+      "1 connected, needs attention",
+    );
+    expect(byRole("link", /Google Search Console/).textContent).not.toContain(
+      "connected",
+    );
+    // Adding another one is the card itself: no Fix link to the broken one.
+    expect(
+      allByRole("link").map((link) => link.getAttribute("href")),
+    ).not.toContain("/workspaces/w/connections/c3");
+    await grid({ standings }, "de");
+    expect(byRole("link", /App Store Connect/).textContent).toContain(
       "1 verbunden, braucht Aufmerksamkeit",
     );
   });
 
-  it("shows a logo where the connector has one, its initials otherwise", () => {
+  it("shows a logo where the connector has one, its initials otherwise", async () => {
     const logo =
       '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>';
-    const html = grid({
+    await grid({
       connectors: CONNECTORS.map((connector) =>
         connector.id === "vercel" ? { ...connector, logo } : connector,
       ),
     });
-    expect(html.match(/<img [^>]*>/g)).toHaveLength(1);
-    expect(html).toMatch(/<img [^>]*src="data:image\/svg\+xml/);
-    expect(html).toContain(">GS<");
-    expect(html).toContain(">AS<");
+    const vercel = byRole("link", /Vercel Web Analytics/);
+    const image = vercel.querySelector("img")!;
+    expect(image.getAttribute("src")).toMatch(/^data:image\/svg\+xml/);
+    // Decorative: the name is the link's.
+    expect(image.getAttribute("alt")).toBe("");
+    expect(byRole("link", /Google Search Console/).querySelector("img")).toBe(
+      null,
+    );
+    expect(byRole("link", /Google Search Console/).textContent).toMatch(/^GS/);
   });
 });
 
 describe("CustomApiCards", () => {
-  it("offers Build, and Connect existing once the workspace has one (en, de)", () => {
-    const none = renderI18n(
-      <CustomApiCards workspaceId="w" definitionCount={0} />,
+  it("offers Build, and Connect existing once the workspace has one (en, de)", async () => {
+    await mount(<CustomApiCards workspaceId="w" definitionCount={0} />);
+    expect(byRole("link", /Build a custom API/).getAttribute("href")).toBe(
+      "/workspaces/w/custom-apis/new",
     );
-    expect(none).toContain('href="/workspaces/w/custom-apis/new"');
-    expect(none).toContain("Build a custom API");
-    expect(none).not.toContain('href="/workspaces/w/custom-apis"');
-    const some = renderI18n(
-      <CustomApiCards workspaceId="w" definitionCount={2} />,
-    );
-    expect(some).toContain('href="/workspaces/w/custom-apis"');
-    expect(some).toContain("Connect an existing custom API");
-    const de = renderI18n(
-      <CustomApiCards workspaceId="w" definitionCount={1} />,
-      "de",
-    );
-    expect(de).toContain("Eigene API bauen");
-    expect(de).toContain("Vorhandene eigene API verbinden");
+    expect(queryByRole("link", /Connect an existing custom API/)).toBeNull();
+
+    await mount(<CustomApiCards workspaceId="w" definitionCount={2} />);
+    const existing = byRole("link", /Connect an existing custom API/);
+    expect(existing.getAttribute("href")).toBe("/workspaces/w/custom-apis");
+    expect(existing.textContent).toContain("The workspace has 2 custom APIs.");
+
+    await mount(<CustomApiCards workspaceId="w" definitionCount={1} />, "de");
+    expect(byRole("link", /Eigene API bauen/)).toBeTruthy();
+    expect(byRole("link", /Vorhandene eigene API verbinden/)).toBeTruthy();
   });
 
-  it("leaves the wizard: the leave guard asks about a typed draft", () => {
-    const html = renderI18n(
-      <CustomApiCards workspaceId="w" definitionCount={1} />,
-    );
-    expect(html).not.toContain(LEAVE_GUARD_SELF);
+  it("leaves the wizard: the leave guard asks about a typed draft", async () => {
+    await mount(<CustomApiCards workspaceId="w" definitionCount={1} />);
+    for (const link of allByRole("link"))
+      expect(link.hasAttribute(LEAVE_GUARD_SELF)).toBe(false);
   });
 });

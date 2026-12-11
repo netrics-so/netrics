@@ -4,8 +4,8 @@ import postgres from "postgres";
 import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
 import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
 import { railwayManifest } from "../packages/connectors/src/railway/index.ts";
+import { openAddSource } from "./support/add-source.ts";
 import { fill, type Locale } from "./support/labels.ts";
-import { gotoReady } from "./support/ready.ts";
 import { startWorkspace } from "./support/session.ts";
 import { ownerUrl } from "./support/store-template.ts";
 
@@ -48,7 +48,7 @@ test("a broken connection's card says so and adds another", async ({
   const connectionId = await seedBrokenConnection(workspaceId);
   const name = railwayManifest.name;
 
-  await gotoReady(page, `/workspaces/${workspaceId}/connections/new`);
+  await openAddSource(page, `/workspaces/${workspaceId}/connections/new`);
   const card = page.getByRole("link", { name: new RegExp(name) });
   await expect(card).toHaveCount(1);
   await expect(card).toContainText(fill(t.standingAttention, { count: 1 }));

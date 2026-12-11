@@ -9,6 +9,7 @@ import { studioEn } from "@/messages/studio/en";
 import {
   LEAVE_GUARD_SELF,
   releaseHistoryGuard,
+  UnsavedWorkScope,
   useLeaveGuard,
 } from "./leave-guard";
 
@@ -411,5 +412,51 @@ describe("useLeaveGuard without history: a page that stays after a leave", () =>
     window.dispatchEvent(unload);
     expect(unload.defaultPrevented).toBe(true);
     link.remove();
+  });
+});
+
+describe("UnsavedWorkScope: the guards inside report whether work is unsaved", () => {
+  let reported: boolean[] = [];
+  let setInner: (dirty: boolean) => void = () => {};
+  let setShown: (shown: boolean) => void = () => {};
+  function Inner() {
+    const [dirty, set] = useState(false);
+    setInner = set;
+    return <>{useLeaveGuard(dirty)}</>;
+  }
+  function Holder() {
+    const [shown, set] = useState(true);
+    setShown = set;
+    return (
+      <UnsavedWorkScope onChange={(dirty) => reported.push(dirty)}>
+        {shown ? <Inner /> : null}
+        <Page />
+      </UnsavedWorkScope>
+    );
+  }
+
+  it("says true while any guard inside is dirty, false once none is or it is gone", async () => {
+    reported = [];
+    ({ unmount } = await mountI18n(<Holder />));
+    await settle();
+    expect(reported.at(-1) ?? false).toBe(false);
+    await act(async () => setInner(true));
+    await settle();
+    expect(reported.at(-1)).toBe(true);
+    // A second dirty guard changes nothing; the first one clean, still dirty.
+    await act(async () => setDirty(true));
+    await act(async () => setInner(false));
+    await settle();
+    expect(reported.at(-1)).toBe(true);
+    await act(async () => setDirty(false));
+    await settle();
+    expect(reported.at(-1)).toBe(false);
+    // A dirty guard that unmounts holds no unsaved work any more.
+    await act(async () => setInner(true));
+    await settle();
+    expect(reported.at(-1)).toBe(true);
+    await act(async () => setShown(false));
+    await settle();
+    expect(reported.at(-1)).toBe(false);
   });
 });

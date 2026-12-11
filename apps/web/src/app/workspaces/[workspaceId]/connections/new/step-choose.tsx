@@ -1,13 +1,11 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
-import { useState } from "react";
-
 import type { ConnectorCatalogEntry } from "@netrics/contracts";
 import { Section } from "@netrics/ui/components/section";
 import { Select } from "@netrics/ui/components/select";
 import { Toolbar } from "@netrics/ui/components/toolbar";
 
+import { useUrlState } from "@/components/data-area/use-url-state";
 import {
   ConnectorGrid,
   CustomApiCards,
@@ -16,26 +14,12 @@ import {
 import { useLocale, useT } from "@/lib/i18n/client";
 import { presentCategories, type ConnectorStanding } from "@/lib/sources";
 
-/** Writes the search and category into the URL in place (no history). */
-function replaceQuery(changes: Record<string, string | null>) {
-  const next = new URLSearchParams(window.location.search);
-  for (const [name, value] of Object.entries(changes)) {
-    if (value === null || value === "") next.delete(name);
-    else next.set(name, value);
-  }
-  const query = next.toString();
-  window.history.replaceState(
-    null,
-    "",
-    `${window.location.pathname}${query ? `?${query}` : ""}`,
-  );
-}
-
 /**
  * Add source, step 1 (plan Task 19): the connectors as a grid of cards
  * over the whole width, a search over name and description and a
  * category, both in the URL (`?q=`, `?category=`, replaced in place, so
- * typing leaves no history), then the custom API cards. A card is the
+ * typing leaves no history) and kept by the wizard, which carries them
+ * back into choose's links. Then the custom API cards. A card is the
  * connector's connect step.
  */
 export function StepChoose({
@@ -44,24 +28,34 @@ export function StepChoose({
   standings,
   customApiDefinitionCount,
   hrefFor,
+  search,
+  category: asked,
+  onFiltersChange,
 }: {
   workspaceId: string;
   connectors: readonly ConnectorCatalogEntry[];
   standings: Readonly<Record<string, ConnectorStanding>>;
   customApiDefinitionCount: number;
   hrefFor: (connectorId: string) => string;
+  search: string;
+  /** A category, or "all"; one not present here counts as "all". */
+  category: string;
+  onFiltersChange: (filters: { q: string; category: string }) => void;
 }) {
   const t = useT("sources.addSource");
   const categoriesT = useT("sources.categories");
   const customApiT = useT("sources.customApi");
   const locale = useLocale();
-  const params = useSearchParams();
+  const url = useUrlState();
   const categories = presentCategories(connectors);
-  const [search, setSearch] = useState(() => params.get("q") ?? "");
-  const [category, setCategory] = useState(() => {
-    const asked = params.get("category");
-    return asked && (categories as string[]).includes(asked) ? asked : "all";
-  });
+  const category = (categories as string[]).includes(asked) ? asked : "all";
+  function change(q: string, next: string) {
+    onFiltersChange({ q, category: next });
+    url.shallow({
+      q: q.trim() ? q : null,
+      category: next === "all" ? null : next,
+    });
+  }
   const number = new Intl.NumberFormat(locale);
   const shown = filterConnectors(connectors, search, category).length;
   const filtered = search.trim() !== "" || category !== "all";
@@ -73,10 +67,7 @@ export function StepChoose({
           label={t("toolbarLabel")}
           search={{
             value: search,
-            onValueChange: (value) => {
-              setSearch(value);
-              replaceQuery({ q: value });
-            },
+            onValueChange: (value) => change(value, category),
             label: t("searchLabel"),
             placeholder: t("searchPlaceholder"),
             clearLabel: t("clearSearch"),
@@ -86,10 +77,7 @@ export function StepChoose({
               <Select
                 aria-label={t("categoryLabel")}
                 value={category}
-                onValueChange={(value) => {
-                  setCategory(value);
-                  replaceQuery({ category: value === "all" ? null : value });
-                }}
+                onValueChange={(value) => change(search, value)}
                 options={(["all", ...categories] as const).map((value) => ({
                   value,
                   label: categoriesT(value),
@@ -112,11 +100,7 @@ export function StepChoose({
           search={search}
           category={category}
           hrefFor={hrefFor}
-          onClearFilters={() => {
-            setSearch("");
-            setCategory("all");
-            replaceQuery({ q: null, category: null });
-          }}
+          onClearFilters={() => change("", "all")}
         />
       </div>
       <Section title={customApiT("name")}>

@@ -154,6 +154,38 @@ describe("CardLink in a DOM", () => {
   });
 });
 
+describe("CardLink with descriptionLines", () => {
+  const text =
+    "Deployments, the production state and Web Analytics of your projects, plus this month's charges.";
+
+  it("clamps the description to two lines, the whole text in its title and the link's name", async () => {
+    await mount(
+      <CardLink
+        render={<a href="/x" />}
+        title="Vercel"
+        description={text}
+        descriptionLines={2}
+      />,
+    );
+    const link = document.querySelector("a")!;
+    const description = [...link.querySelectorAll("span")].find(
+      (span) => span.textContent === text,
+    )!;
+    expect(description.className).toContain("line-clamp-2");
+    expect(description.getAttribute("title")).toBe(text);
+    // Clamped by CSS only: the whole text is still the link's content.
+    expect(link.textContent).toContain(text);
+  });
+
+  it("does not clamp without it, nor in the disabled card's reason", async () => {
+    await mount(
+      <CardLink render={<a href="/x" />} title="Vercel" description={text} />,
+    );
+    expect(document.querySelector(".line-clamp-2")).toBeNull();
+    expect(document.querySelector("[title]")).toBeNull();
+  });
+});
+
 describe("CardOptionGroup", () => {
   it("one radio checked, ArrowRight moves the selection, a disabled option is skipped", async () => {
     const changes: string[] = [];

@@ -46,7 +46,8 @@ const GRID =
 
 /**
  * Add source's connectors (plan Task 19), as cards: each one link to its
- * connect step, with the connector's mark, name, one-line description
+ * connect step, with the connector's mark, name, description (cut to two
+ * lines, the whole text in its title and the link's name)
  * and, when the workspace already has sources of it, how many (and
  * whether one needs attention). A connector this instance cannot connect
  * is a card that says why, never a dead link. The search and category
@@ -137,6 +138,7 @@ export function ConnectorGrid({
               }
               title={connector.name}
               description={connector.description}
+              descriptionLines={2}
               {...(trailing ? { trailing } : {})}
               {...(connector.unavailable
                 ? {

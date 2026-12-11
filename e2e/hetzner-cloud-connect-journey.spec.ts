@@ -3,8 +3,8 @@ import { expect, test } from "@playwright/test";
 import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
 import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
 import { hetznerCloudManifest } from "../packages/connectors/src/hetzner-cloud/index.ts";
+import { openAddSource } from "./support/add-source.ts";
 import { type Locale } from "./support/labels.ts";
-import { gotoReady } from "./support/ready.ts";
 import { startWorkspace } from "./support/session.ts";
 
 // Connecting Hetzner Cloud (#872) up to the token check, in English and
@@ -19,7 +19,7 @@ test("Hetzner Cloud asks for a Read token of one project", async ({
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const { workspaceId } = await startWorkspace(page, locale);
-  await gotoReady(page, `/workspaces/${workspaceId}/connections/new`);
+  await openAddSource(page, `/workspaces/${workspaceId}/connections/new`);
 
   await page.getByRole("link", { name: /Hetzner Cloud/ }).click();
   const strategy = hetznerCloudManifest.authStrategies[0]!;

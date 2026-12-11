@@ -18,6 +18,7 @@ import { SourceStep, sourceAccess, sourceChoices } from "./source-step";
 const search = vi.hoisted(() => ({ query: "" }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
+  usePathname: () => "/workspaces/w/connections/new",
   useSearchParams: () => new URLSearchParams(search.query),
 }));
 

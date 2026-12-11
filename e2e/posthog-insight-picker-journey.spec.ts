@@ -6,8 +6,8 @@ import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
 import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
 import { posthogManifest } from "../packages/connectors/src/posthog/index.ts";
+import { openAddSource } from "./support/add-source.ts";
 import { type Locale } from "./support/labels.ts";
-import { gotoReady } from "./support/ready.ts";
 import { startWorkspace } from "./support/session.ts";
 import { ownerUrl } from "./support/store-template.ts";
 
@@ -114,7 +114,7 @@ test("new PostHog connection: insights are chosen per project, none at first", a
     return route.fulfill({ json: { connection } });
   });
 
-  await gotoReady(page, `/workspaces/${workspaceId}/connections/new`);
+  await openAddSource(page, `/workspaces/${workspaceId}/connections/new`);
   await page.getByRole("link", { name: /PostHog/ }).click();
   const insightsTitle =
     posthogManifest.translations?.[locale]?.config?.insights?.title ??
@@ -380,7 +380,7 @@ test("new PostHog connection: a project ID spelled anew keeps its chosen insight
     return route.fulfill({ json: { connection } });
   });
 
-  await gotoReady(page, `/workspaces/${workspaceId}/connections/new`);
+  await openAddSource(page, `/workspaces/${workspaceId}/connections/new`);
   await page.getByRole("link", { name: /PostHog/ }).click();
   await page.locator("#connection-token").fill("phx_not_a_real_key");
   await page.locator("#config-projects").fill("01000");
@@ -477,7 +477,7 @@ test("new PostHog connection: project IDs changed to others drop a project's ins
     return route.fulfill({ json: { connection } });
   });
 
-  await gotoReady(page, `/workspaces/${workspaceId}/connections/new`);
+  await openAddSource(page, `/workspaces/${workspaceId}/connections/new`);
   await page.getByRole("link", { name: /PostHog/ }).click();
   await page.locator("#connection-token").fill("phx_not_a_real_key");
   await page.locator("#config-projects").fill("1000");

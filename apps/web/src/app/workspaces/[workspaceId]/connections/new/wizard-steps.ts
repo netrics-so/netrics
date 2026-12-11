@@ -80,24 +80,35 @@ export function resolveStep(input: {
   return "connect";
 }
 
-/** The URL of a step: `base` is the wizard's path. */
+/**
+ * The URL of a step: `base` is the wizard's path. Choose keeps its
+ * search and category (`q`, `category`), so coming back to it by a link
+ * finds it as it was left.
+ */
 export function stepHref(
   base: string,
   to:
-    | { step: "choose"; connector?: string | null }
+    | {
+        step: "choose";
+        connector?: string | null;
+        q?: string;
+        category?: string;
+      }
     | { step: "connect" | "pick"; connector: string }
-    | { step: "done"; connection: string; count?: number },
+    | { step: "done"; connection: string },
 ): string {
   const params = new URLSearchParams();
   if (to.step === "done") {
     params.set("connection", to.connection);
     params.set("step", "done");
-    if (to.count && to.count > 1) params.set("count", String(to.count));
   } else if (to.step === "choose") {
     if (to.connector) {
       params.set("connector", to.connector);
       params.set("step", "choose");
     }
+    if (to.q?.trim()) params.set("q", to.q);
+    if (to.category && to.category !== "all")
+      params.set("category", to.category);
   } else {
     params.set("connector", to.connector);
     params.set("step", to.step);

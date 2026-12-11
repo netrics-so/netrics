@@ -159,6 +159,7 @@ export async function CardsSection() {
               icon={<Icon name="table" size={20} />}
               title={t("long")}
               description={t("longDescription")}
+              descriptionLines={2}
             />
           </li>
           <li className="min-w-0">
