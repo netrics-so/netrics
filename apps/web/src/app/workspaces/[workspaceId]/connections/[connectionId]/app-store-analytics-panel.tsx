@@ -134,6 +134,7 @@ export function AppStoreAnalyticsPanel({
   const locale = useLocale();
   const t = useT("connections.appStoreAnalytics");
   const reviews = useT("connections.appStoreReviews");
+  const keyStates = useT("connections.detail.signInStates");
   const initialValues = useCallback(
     () => ({
       ...emptyKeyValues(strategy),
@@ -306,6 +307,24 @@ export function AppStoreAnalyticsPanel({
       {readable && status === null && loading ? (
         <Spinner label={t("asking")} />
       ) : null}
+      {authFailed ? (
+        // The cause of the paused chip, in the key's own word ("Refused",
+        // as on the key card), with the way to it.
+        <KeyValueList
+          items={[
+            {
+              id: "sales-key",
+              term: t("salesKey"),
+              value: (
+                <>
+                  {keyStates("auth_failed")}{" "}
+                  <a href="#replace-key">{t("goToKey")}</a>
+                </>
+              ),
+            },
+          ]}
+        />
+      ) : null}
       {apps && apps.length > 0 ? (
         <KeyValueList
           items={apps.map((app) => ({
@@ -404,6 +423,8 @@ export function AppStoreAnalyticsPanel({
             {...(blockedBy ? { disabledReason: blockedBy } : {})}
             onClick={() => {
               setResult(null);
+              setOffer(null);
+              setError(null);
               setReviewsStored(null);
               setOpen(true);
             }}

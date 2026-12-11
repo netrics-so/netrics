@@ -200,7 +200,7 @@ export function AppStoreReviewsPanel({
     setRemoveError(null);
     const yes = await confirm.ask({
       title: t("removeTitle"),
-      text: keyId ? t("confirmRemoveKey", { keyId }) : t("confirmRemove"),
+      text: keyId ? t("removeTextKey", { keyId }) : t("removeText"),
       confirm: t("remove"),
       cancel: common("cancel"),
       destructive: true,
@@ -349,6 +349,7 @@ export function AppStoreReviewsPanel({
             onClick={() => {
               setOutcome(null);
               setRemoveError(null);
+              setError(null);
               setOpen(true);
             }}
           >

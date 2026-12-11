@@ -1000,6 +1000,8 @@ export const workspaceEn = {
         unknown: "Unknown",
         available: "Available",
       },
+      salesKey: "Sales key",
+      goToKey: "Go to the key",
       appId: "App ID {id}",
       loadFailed: "The status could not be read",
       status: {
@@ -1058,10 +1060,10 @@ export const workspaceEn = {
       chooseFile:
         "Choose the .p8 file of the Customer Support key, or paste it.",
       checkAndStore: "Check and store the key",
-      confirmRemove:
-        "Remove the Customer Support key? Review metrics stop updating; sales are not affected.",
-      confirmRemoveKey:
-        "Remove the Customer Support key {keyId}? Review metrics stop updating; sales are not affected.",
+      removeText:
+        "netrics deletes its copy of the Customer Support key. Review metrics stop updating; sales are not affected.",
+      removeTextKey:
+        "netrics deletes its copy of the Customer Support key {keyId}. Review metrics stop updating; sales are not affected.",
       remove: "Remove reviews key",
       uploadNew: "Upload a new reviews key",
       replace: "Replace reviews key",

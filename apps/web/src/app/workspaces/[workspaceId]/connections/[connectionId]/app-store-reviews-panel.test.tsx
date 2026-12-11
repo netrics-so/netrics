@@ -6,6 +6,7 @@ import type { AppStoreReviewsStatusResponse } from "@netrics/contracts";
 import type { Locale } from "@netrics/domain";
 
 import { mountI18n } from "@/lib/i18n/test-render";
+import { workspaceDe } from "@/messages/workspace/de";
 import { REVIEWS_KEY_CHANGED_EVENT } from "@/lib/app-store-reviews";
 import type { SignedKeyStrategy } from "@/lib/signed-key";
 import { click, settle, typeInto } from "@/test/interact";
@@ -158,9 +159,15 @@ describe("AppStoreReviewsPanel", () => {
     ).toBe(true);
     await click(byRole("button", "Remove reviews key"));
     const question = byRole("alertdialog");
+    // The title asks; the text says what happens, without asking again.
+    expect(hasText("Remove the reviews key?", question)).toBe(true);
     expect(
-      hasText("Remove the Customer Support key CS5UPP0RT1?", question),
+      hasText(
+        "netrics deletes its copy of the Customer Support key CS5UPP0RT1.",
+        question,
+      ),
     ).toBe(true);
+    expect((question.textContent ?? "").match(/\?/g)).toHaveLength(1);
     status.mockResolvedValue(reviews());
     await click(byRole("button", "Remove reviews key", question));
     await settle();
@@ -219,6 +226,12 @@ describe("AppStoreReviewsPanel", () => {
   it("is German throughout", async () => {
     status.mockResolvedValue(reviews({ status: "active", keyId: "K" }));
     await mount(true, "de");
+    const de = workspaceDe.connections.appStoreReviews;
+    expect(byRole("heading", de.title, card())).toBeTruthy();
+    expect(chip()?.textContent).toBe(de.chip.active);
+    expect(hasText(de.lead.active, card())).toBe(true);
+    expect(byRole("button", de.remove)).toBeTruthy();
+    expect(byRole("button", de.replace)).toBeTruthy();
     expect(card().textContent).not.toMatch(/Remove|Replace|Active/);
   });
 });

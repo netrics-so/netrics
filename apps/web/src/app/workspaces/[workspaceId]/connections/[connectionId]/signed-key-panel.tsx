@@ -91,10 +91,24 @@ export function SignedKeyPanel({
             .filter((field) => field.key !== "keyId")
             .map((field) => [field.key, field.value]),
         );
+  // The stored key's fields as this page last learned them: the answer
+  // to a replace, until refreshed props (a newer view) arrive.
+  const [saved, setSaved] = useState<{
+    fields: ConnectionSignedKeyView["fields"];
+    /** The props' view it is newer than. */
+    over: ConnectionSignedKeyView | null;
+  } | null>(null);
+  const storedFields =
+    saved && saved.over === signedKey
+      ? saved.fields
+      : (signedKey?.fields ?? []);
   const initialValues = () => ({
     ...emptyKeyValues(strategy),
-    ...keep(signedKey?.fields ?? []),
+    ...keep(storedFields),
   });
+  // What the form starts from, taken when it opens: dirty is measured
+  // against it, never against props that changed since.
+  const [baseline, setBaseline] = useState(initialValues);
   const [values, setValues] = useState(initialValues);
   const [keyPair, setKeyPair] = useState<SignedKeyPairResponse | null>(null);
   const [fieldErrors, setFieldErrors] = useState<
@@ -113,18 +127,29 @@ export function SignedKeyPanel({
     view?.fields.find((field) => field.key === "keyId")?.value ?? null;
   const revokeUrl = strategy.setup?.url;
   const dirty =
-    keyPair !== null ||
-    JSON.stringify(values) !== JSON.stringify(initialValues());
+    keyPair !== null || JSON.stringify(values) !== JSON.stringify(baseline);
   const action = authFailed
     ? appleAds
       ? ads("setUpNewKey")
       : t("uploadNew", { name })
     : t("replace");
 
+  /** Open, from the stored key as last known. */
+  function openForm() {
+    const start = initialValues();
+    setBaseline(start);
+    setValues(start);
+    setKeyPair(null);
+    setFieldErrors({});
+    setError(null);
+    setReplaced(null);
+    setOpen(true);
+  }
+
   /** Closed, and the typed key forgotten. */
   function close() {
     setOpen(false);
-    setValues(initialValues());
+    setValues(baseline);
     setKeyPair(null);
     setFieldErrors({});
     setError(null);
@@ -164,6 +189,8 @@ export function SignedKeyPanel({
           (other) => other.name,
         ),
       });
+      // The next form starts from the new key's fields.
+      setSaved({ fields: connection.signedKey?.fields ?? [], over: signedKey });
       // The private key (or the generated pending key) leaves the
       // browser's memory with the form.
       close();
@@ -258,10 +285,7 @@ export function SignedKeyPanel({
           variant="secondary"
           disabled={!canUpdate}
           {...(canUpdate ? {} : { disabledReason: t("askToReplace") })}
-          onClick={() => {
-            setReplaced(null);
-            setOpen(true);
-          }}
+          onClick={openForm}
         >
           {action}
         </Button>

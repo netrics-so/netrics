@@ -6,6 +6,7 @@ import type { Locale } from "@netrics/domain";
 
 import { ApiError, apiErrorMessage } from "@/lib/api";
 import { mountI18n } from "@/lib/i18n/test-render";
+import { workspaceDe } from "@/messages/workspace/de";
 import { confirmLeave } from "@/lib/leave-check";
 import type { SignedKeyStrategy } from "@/lib/signed-key";
 import { click, settle, typeInto } from "@/test/interact";
@@ -33,6 +34,7 @@ vi.mock("@/lib/api", async (original) => ({
 // facts, and "Replace key" opening a flyout with the key form.
 
 const ISSUER = "57246542-96fe-1a63-e053-0824d011072a";
+const OTHER_ISSUER = "69a6de70-03db-47e3-e053-5b8c7c11a4d1";
 const PEM = "-----BEGIN PRIVATE KEY-----\nMIGT\n-----END PRIVATE KEY-----";
 
 const STRATEGY: SignedKeyStrategy = {
@@ -140,6 +142,9 @@ describe("SignedKeyPanel", () => {
 
   it("the panel shows the paused state with the upload action when authFailed", async () => {
     await mount({ authFailed: true });
+    // The plan's name; the key's own state reads "Refused" wherever it is
+    // shown (one word per fact; the analytics card says collection is
+    // paused, with this cause beside it).
     expect(chip()?.textContent).toBe("Refused");
     expect(chip()?.getAttribute("data-tone")).toBe("error");
     // One problem banner in the frame: no second alert here.
@@ -211,6 +216,37 @@ describe("SignedKeyPanel", () => {
     ).toBe(STRATEGY.setup!.url);
   });
 
+  it("after a replace, the form starts from the new key: its issuer, nothing typed, nothing to discard", async () => {
+    // A first key (no stored view yet), from a team the page did not know.
+    await mount({ hasCredentials: false, signedKey: null });
+    update.mockResolvedValue({
+      connection: {
+        signedKey: {
+          ...STORED,
+          fields: [
+            { key: "issuerId", label: "Issuer ID", value: OTHER_ISSUER },
+            { key: "keyId", label: "Key ID", value: "NEWKEY0002" },
+          ],
+        },
+      },
+    });
+    await click(byRole("button", "Replace key"));
+    await typeInto(byLabel("Issuer ID"), OTHER_ISSUER);
+    await fillNewKey();
+    await click(byRole("button", "Check and replace key"));
+    await settle();
+    expect(queryByRole("dialog")).toBeNull();
+
+    await click(byRole("button", "Replace key"));
+    expect((byLabel("Issuer ID") as HTMLInputElement).value).toBe(OTHER_ISSUER);
+    expect((byLabel("Key ID") as HTMLInputElement).value).toBe("");
+    // Not dirty: Cancel closes without a question, and leaving asks nothing.
+    expect(await confirmLeave()).toBe(true);
+    await click(byRole("button", "Cancel"));
+    expect(queryByRole("alertdialog")).toBeNull();
+    expect(queryByRole("dialog")).toBeNull();
+  });
+
   it("a refused key changes nothing: the input stays, with the reason", async () => {
     await mount();
     const refusal = new ApiError(400, "invalid_credentials");
@@ -247,7 +283,24 @@ describe("SignedKeyPanel", () => {
 
   it("is German throughout", async () => {
     await mount({ authFailed: true }, "de");
-    expect(chip()?.textContent).toBe("Abgelehnt");
+    const de = workspaceDe.connections;
+    expect(
+      byRole(
+        "heading",
+        de.keyPanel.title.replace("{name}", "App Store Connect"),
+        card(),
+      ),
+    ).toBeTruthy();
+    expect(chip()?.textContent).toBe(de.detail.signInStates.auth_failed);
+    expect(hasText(de.keyPanel.stored, card())).toBe(true);
+    const upload = byRole(
+      "button",
+      de.keyPanel.uploadNew.replace("{name}", "App Store Connect"),
+    );
+    await click(upload);
+    expect(
+      byRole("button", de.keyPanel.checkAndReplace, byRole("dialog")),
+    ).toBeTruthy();
     expect(card().textContent).not.toMatch(/Replace|Upload|Refused/);
   });
 });

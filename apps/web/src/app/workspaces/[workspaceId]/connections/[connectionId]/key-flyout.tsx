@@ -14,7 +14,9 @@ import { useT } from "@/lib/i18n/client";
  * submit as the footer's primary button and Cancel beside it. While a key
  * is typed it is unsaved work: a link or the palette asks
  * (GuardedFlyout), and Cancel, Escape, the backdrop or the close button
- * ask before the key is dropped. The key lives only in the caller's
+ * ask before the key is dropped; while a request runs it does not close
+ * at all. The form takes its name from the dialog. The key lives only in
+ * the caller's
  * state: on close the caller empties it (`onClose`).
  */
 export function KeyFlyout({
@@ -54,7 +56,7 @@ export function KeyFlyout({
   const asking = useRef(false);
 
   async function askToDiscard() {
-    if (asking.current) return;
+    if (asking.current || pending) return;
     asking.current = true;
     const discard = await confirm.ask({
       title: t("discardTitle"),
@@ -67,7 +69,10 @@ export function KeyFlyout({
     if (discard) onClose();
   }
 
-  const close = () => (dirty ? void askToDiscard() : onClose());
+  // While the key is checked nothing closes (Escape, the backdrop, ×):
+  // the answer belongs to the form it was sent from.
+  const close = () =>
+    pending ? undefined : dirty ? void askToDiscard() : onClose();
 
   return (
     <>
@@ -96,7 +101,6 @@ export function KeyFlyout({
         <form
           id={formId}
           className="flex min-w-0 flex-col gap-5"
-          aria-label={title}
           onSubmit={onSubmit}
           noValidate
         >

@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AppStoreAnalyticsStatusResponse } from "@netrics/contracts";
 import type { Locale } from "@netrics/domain";
 
 import { mountI18n } from "@/lib/i18n/test-render";
+import { workspaceDe } from "@/messages/workspace/de";
 import { REVIEWS_KEY_CHANGED_EVENT } from "@/lib/app-store-reviews";
 import type { SignedKeyStrategy } from "@/lib/signed-key";
 import { click, settle, typeInto } from "@/test/interact";
@@ -161,8 +163,16 @@ describe("AppStoreAnalyticsPanel", () => {
   it("with a refused Sales key nothing is read; the action says why it waits", async () => {
     await mount({ authFailed: true });
     expect(status).not.toHaveBeenCalled();
+    // Paused, with its cause right there in the key's own word, and the
+    // way to the key card (one word per fact: the key is "Refused").
     expect(chip()?.textContent).toBe("Paused");
     expect(card().querySelector('[role="alert"]')).toBeNull();
+    const facts = card().querySelector('[data-slot="key-value-list"]')!;
+    expect(hasText("Sales key", facts)).toBe(true);
+    expect(hasText("Refused", facts)).toBe(true);
+    expect(byRole("link", "Go to the key", facts).getAttribute("href")).toBe(
+      "#replace-key",
+    );
     const action = byRole("button", "Enable App Store analytics");
     expect(action.getAttribute("aria-disabled")).toBe("true");
     expect(accessibleDescription(action)).toContain(
@@ -223,6 +233,34 @@ describe("AppStoreAnalyticsPanel", () => {
     expect(chip()?.textContent).toBe("Requested");
   });
 
+  it("cannot be closed while the request runs, so a late answer never lands on an empty form", async () => {
+    status.mockResolvedValue(apps({ name: "Focus" }));
+    let answer: (value: unknown) => void = () => {};
+    enable.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await mount();
+    await click(byRole("button", "Enable App Store analytics"));
+    await fillAdminKey("CS5UPP0RT1");
+    await click(byRole("button", "Request analytics reports"));
+    const dialog = byRole("dialog", "Enable App Store analytics");
+    // The close button neither closes nor asks while the key is checked.
+    await click(byRole("button", "Close", dialog));
+    expect(queryByRole("alertdialog")).toBeNull();
+    expect(byRole("dialog", "Enable App Store analytics")).toBe(dialog);
+    await act(async () =>
+      answer({
+        apps: [],
+        keysUrl: KEYS_URL,
+        reviewsKeyOffer: { keyId: "CS5UPP0RT1", replacesKeyId: null },
+      }),
+    );
+    await settle();
+    // The offer stands next to the key it is about.
+    expect((byLabel("Key ID") as HTMLInputElement).value).toBe("CS5UPP0RT1");
+    expect(
+      document.querySelector('[data-testid="reviews-key-offer"]'),
+    ).not.toBeNull();
+  });
+
   it("offers a Customer Support key as the reviews key, and stores it on confirm (#715)", async () => {
     status.mockResolvedValue(apps({ name: "Focus" }));
     enable.mockResolvedValue({
@@ -257,6 +295,13 @@ describe("AppStoreAnalyticsPanel", () => {
   it("is German throughout", async () => {
     status.mockResolvedValue(apps({ name: "Focus" }));
     await mount({}, "de");
+    const de = workspaceDe.connections.appStoreAnalytics;
+    expect(byRole("heading", de.title, card())).toBeTruthy();
+    expect(chip()?.textContent).toBe(de.chip.not_enabled);
+    expect(hasText(de.lead.enable, card())).toBe(true);
+    expect(hasText(de.appId.replace("{id}", "1001"), card())).toBe(true);
+    expect(byRole("button", de.enable)).toBeTruthy();
+    expect(byRole("button", de.checkAgain)).toBeTruthy();
     expect(card().textContent).not.toMatch(/Enable|Not enabled|App ID/);
   });
 });

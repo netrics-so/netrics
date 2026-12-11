@@ -1028,6 +1028,8 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         unknown: "Unbekannt",
         available: "Verfügbar",
       },
+      salesKey: "Sales-Schlüssel",
+      goToKey: "Zum Schlüssel",
       appId: "App-ID {id}",
       loadFailed: "Der Status konnte nicht gelesen werden",
       status: {
@@ -1091,10 +1093,10 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       chooseFile:
         "Wähl die .p8-Datei des Customer-Support-Schlüssels aus oder füge sie ein.",
       checkAndStore: "Schlüssel prüfen und speichern",
-      confirmRemove:
-        "Customer-Support-Schlüssel entfernen? Die Rezensionsmetriken werden nicht mehr aktualisiert; Verkäufe sind nicht betroffen.",
-      confirmRemoveKey:
-        "Customer-Support-Schlüssel {keyId} entfernen? Die Rezensionsmetriken werden nicht mehr aktualisiert; Verkäufe sind nicht betroffen.",
+      removeText:
+        "netrics löscht seine Kopie des Customer-Support-Schlüssels. Die Rezensionsmetriken werden nicht mehr aktualisiert; Verkäufe sind nicht betroffen.",
+      removeTextKey:
+        "netrics löscht seine Kopie des Customer-Support-Schlüssels {keyId}. Die Rezensionsmetriken werden nicht mehr aktualisiert; Verkäufe sind nicht betroffen.",
       remove: "Rezensionsschlüssel entfernen",
       uploadNew: "Neuen Rezensionsschlüssel hochladen",
       replace: "Rezensionsschlüssel ersetzen",
