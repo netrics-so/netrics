@@ -265,15 +265,30 @@ test.describe("layers in the gallery", () => {
     // The layout size (border box), which no transform changes: a layer
     // is measured while it may still slide or scale in, and a box read
     // through a running translate comes out a hair short (43.99999 px,
-    // #1142). At rest no transform is left, so it is what a finger gets.
-    const size = (target: Locator) =>
-      target.evaluate((element) => {
+    // #1142). The control itself must not be made smaller than its
+    // layout (its own scale, transform or zoom); its layer's entrance
+    // moves it only while it runs.
+    const size = async (target: Locator) => {
+      const measured = await target.evaluate((element) => {
         const style = getComputedStyle(element);
         return {
           width: parseFloat(style.width),
           height: parseFloat(style.height),
+          scale: style.scale,
+          transform: style.transform,
+          zoom: style.zoom,
         };
       });
+      expect(
+        {
+          scale: measured.scale,
+          transform: measured.transform,
+          zoom: measured.zoom,
+        },
+        "not shrunk by its own styles",
+      ).toEqual({ scale: "none", transform: "none", zoom: "1" });
+      return measured;
+    };
     const atLeast44 = async (target: Locator) => {
       const box = await size(target);
       expect(box.width, "width").toBeGreaterThanOrEqual(44);

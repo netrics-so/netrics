@@ -98,7 +98,9 @@ async function confirmDelete(
       .getByRole("button", { name: t.delete.confirm, exact: true })
       .click();
     const response = await answer;
-    if (response.status() !== 409) return;
+    // Deleted (204), or held off (409); anything else is a failure.
+    expect([204, 409], "the delete's answer").toContain(response.status());
+    if (response.status() === 204) return;
     const body = (await response.json()) as { error?: string };
     expect(body.error, "a refused delete is only a busy one").toBe(
       "version_conflict",
