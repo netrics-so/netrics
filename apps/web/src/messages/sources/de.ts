@@ -372,6 +372,9 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
           "Bis zu {count, plural, one {# weiteres Element, das du nicht sehen kannst, nutzt} other {# weitere Elemente, die du nicht sehen kannst, nutzen}} sie.",
         openKeys: "{name}-Schlüssel öffnen",
         removeFailed: "Nicht entfernt",
+        generalDescriptionBasic:
+          "Der Name dieser Quelle und das Projekt, zu dem sie gehört.",
+        providerEmpty: "Noch keine Einstellungen gespeichert.",
       },
       sync: {
         scheduleTitle: "Zeitplan",

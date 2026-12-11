@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ConnectionDetail, CustomApiUpdatePlan } from "@netrics/contracts";
 import type { Locale } from "@netrics/domain";
@@ -14,7 +15,10 @@ import {
 } from "./connection-update-review";
 import { W } from "./test-fixtures";
 import { CustomApiUpdateError } from "@/lib/custom-api";
-import { renderI18n } from "@/lib/i18n/test-render";
+import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
+import { customApiDe } from "@/messages/custom-api/de";
+import { customApiEn } from "@/messages/custom-api/en";
+import { accessibleDescription, byRole, hasText } from "@/test/roles";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
@@ -69,6 +73,37 @@ const review = (locale: Locale, offer: CustomApiUpdatePlan) =>
 
 const inputs = { environmentId: "production", variables: {}, secrets: {} };
 
+let unmount: (() => Promise<void>) | null = null;
+afterEach(async () => {
+  await unmount?.();
+  unmount = null;
+  document.body.innerHTML = "";
+});
+
+/** The review, mounted: found by role, as a user does. */
+async function mountReview(locale: Locale, offer: CustomApiUpdatePlan) {
+  ({ unmount } = await mountI18n(
+    <ConnectionUpdateReview
+      workspaceId={W}
+      connectionId={C}
+      initialPlan={offer}
+      streamNames={{ daily_stats: "Daily stats", old: "Old stats" }}
+      environments={[
+        { id: "production", name: "Production", baseUrl: "https://a.test" },
+        { id: "staging", name: "Staging", baseUrl: "https://b.test" },
+      ]}
+      variables={[
+        { id: "region", label: "Region", secret: false },
+        { id: "tenant", label: "Tenant key", secret: true },
+      ]}
+    />,
+    locale,
+  ));
+}
+const updateText = (locale: Locale) =>
+  (locale === "de" ? customApiDe : customApiEn).customApi
+    .update as typeof customApiEn.customApi.update;
+
 describe("ConnectionUpdateReview", () => {
   it.each(LOCALES)("lists the changes by data set (%s)", (locale) => {
     const html = review(locale, plan());
@@ -91,7 +126,7 @@ describe("ConnectionUpdateReview", () => {
 
   it.each(LOCALES)(
     "needs the blockers resolved before updating (%s)",
-    (locale) => {
+    async (locale) => {
       const blocked = plan({
         blockers: [
           { code: "variable_required", variable: "region", secret: false },
@@ -116,20 +151,69 @@ describe("ConnectionUpdateReview", () => {
           "password",
         ]),
       ).toBe(false);
-      const html = review(locale, blocked);
-      const apply =
-        locale === "en" ? "Update connection" : "Verbindung aktualisieren";
-      expect(html).toMatch(
-        new RegExp(
-          `<button type="submit" class="primary" disabled="">${apply}`,
+      await mountReview(locale, blocked);
+      const u = updateText(locale);
+      // The one primary action waits for the answers, and says why.
+      const apply = byRole("button", u.apply);
+      expect(apply.getAttribute("aria-disabled")).toBe("true");
+      expect(accessibleDescription(apply)).toContain(u.fillNeeds);
+      expect(
+        document.getElementById("custom-api-update-var-region"),
+      ).not.toBeNull();
+      expect(hasText(u.needs.title)).toBe(true);
+      await unmount?.();
+      document.body.innerHTML = "";
+      await mountReview(locale, plan());
+      expect(
+        byRole("button", updateText(locale).apply).getAttribute(
+          "aria-disabled",
         ),
-      );
-      expect(html).toContain('id="custom-api-update-var-region"');
-      expect(review(locale, plan())).toMatch(
-        new RegExp(`<button type="submit" class="primary">${apply}`),
-      );
+      ).toBeNull();
     },
   );
+
+  it.each(LOCALES)(
+    "lists the changes as facts per data set, in cards with headings (%s)",
+    async (locale) => {
+      await mountReview(locale, plan());
+      const u = updateText(locale);
+      expect(byRole("heading", u.changesTitle).tagName).toBe("H2");
+      const facts = document.querySelector('[data-slot="key-value-list"], dl');
+      expect(facts).not.toBeNull();
+      expect(hasText("Daily stats", facts as Element)).toBe(true);
+      expect(hasText(u.general, facts as Element)).toBe(true);
+    },
+  );
+
+  it("types secrets in the masked, write-only secret field, never a password field (#1124)", async () => {
+    // A browser that masks text fields (jsdom does not know the property).
+    vi.stubGlobal("CSS", { supports: () => true });
+    await mountReview(
+      "en",
+      plan({
+        login: { carriesOver: false, reason: "hosts_changed", method: "basic" },
+        blockers: [
+          { code: "variable_required", variable: "tenant", secret: true },
+        ],
+      }),
+    );
+    expect(document.querySelector('input[type="password"]')).toBeNull();
+    for (const id of [
+      "custom-api-update-secret-password",
+      "custom-api-update-var-tenant",
+    ]) {
+      const input = document.getElementById(id) as HTMLInputElement;
+      expect(input.type).toBe("text");
+      expect(input.autocomplete).toBe("off");
+      expect(input.getAttribute("data-1p-ignore")).toBe("true");
+    }
+    // A user name is not a secret: shown as typed.
+    const user = document.getElementById(
+      "custom-api-update-secret-username",
+    ) as HTMLInputElement;
+    expect(user.className).not.toContain("text-security");
+    vi.unstubAllGlobals();
+  });
 
   it.each(LOCALES)("says up front when the login is dropped (%s)", (locale) => {
     const html = review(

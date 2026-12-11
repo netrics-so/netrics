@@ -242,16 +242,12 @@ export const LEGACY_WEB = [
   // a character class unless the brackets are escaped.
   ...[
     // Connections: the shared form parts are rebuilt (stage 2, Task 15),
-    // and the connection page's frame, Overview (Task 13), Datasets and
-    // Sync tabs (Task 14), Settings (Task 16) and its key panels (Task
-    // 17); its other provider panels are still legacy, file by file.
-    ...["add-ad-account-panel.tsx", "custom-api-update/**"].map(
-      (file) => `connections/\\[connectionId\\]/${file}`,
-    ),
-    "connections/new/**",
+    // and the whole connection page (Tasks 13, 14, 16 to 18) with its
+    // provider panels and the Apple Ads setup; the "new connection"
+    // wizard and its page are still legacy, file by file.
+    "connections/new/new-connection-wizard.tsx",
+    "connections/new/page.tsx",
     "connections/oauth-outcome.tsx",
-    "connections/search-console-settings.tsx",
-    "connections/store-connection-settings.tsx",
     "custom-apis/**",
     "dashboards/**",
     "goals/**",
@@ -264,13 +260,13 @@ export const LEGACY_WEB = [
     "device-scope.tsx",
     "health-badge.tsx",
   ].map((path) => `apps/web/src/app/workspaces/\\[workspaceId\\]/${path}`),
-  // Custom APIs: a connection's requests and a test's request log are
-  // rebuilt (stage 2, Task 14); the builder and the rest, file by file.
+  // Custom APIs: a connection's requests and a test's request log
+  // (stage 2, Task 14) and the update review (Task 18) are rebuilt; the
+  // builder and the rest, file by file.
   ...[
     "builder-actions.ts",
     "builder.tsx",
     "connect-definition.tsx",
-    "connection-update-review.tsx",
     "definition-connections.tsx",
     "definition-list.tsx",
     "export-definition.tsx",

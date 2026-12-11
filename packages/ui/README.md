@@ -178,6 +178,8 @@ container and how baselines are made.
   `description` or `error` to it (`aria-describedby`, `aria-invalid`).
   Field's focus and error rings are the tokens `--field-ring-focus`,
   `--field-ring-invalid` and `--field-ring-invalid-focus`.
+  `errorLang` marks an error in another language than the page (a
+  provider's English words in a German page) with `lang`.
 - `FieldGroup` names a group of controls that one Field cannot hold (a
   list of entries, checkboxes, a file picker's buttons): a `<fieldset>`
   whose legend has Field's label look (`label`, `optionalLabel`), with

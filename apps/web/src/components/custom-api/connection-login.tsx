@@ -35,7 +35,7 @@ import { SecretInput } from "@/components/secret-input";
 import type { SecretEntry } from "./step-login";
 
 /** Credentials that are names, not secrets: shown as typed. */
-const PLAIN = new Set(["username", "clientId"]);
+export const PLAIN = new Set(["username", "clientId"]);
 
 /** The credential names of a login method (secret variables aside). */
 export function credentialNames(method: CustomApiAuth["type"]): string[] {

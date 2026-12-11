@@ -45,6 +45,11 @@ import {
   missingKeyField,
   type SignedKeyStrategy,
 } from "@/lib/signed-key";
+import {
+  LoadErrorBanner,
+  errorDetail,
+  type ErrorDetail,
+} from "@/components/data-area/load-error-banner";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 import { KeyFlyout } from "./key-flyout";
@@ -98,7 +103,7 @@ export function AppStoreReviewsPanel({
   const [status, setStatus] = useState<AppStoreReviewsStatusResponse | null>(
     null,
   );
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<ErrorDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -119,7 +124,7 @@ export function AppStoreReviewsPanel({
     try {
       setStatus(await getAppStoreReviews(workspaceId, connectionId));
     } catch (cause) {
-      setLoadError(apiErrorMessage(cause, locale));
+      setLoadError(errorDetail(cause, locale));
     } finally {
       setLoading(false);
     }
@@ -279,9 +284,11 @@ export function AppStoreReviewsPanel({
       ) : null}
       {facts ? <KeyValueList items={facts} /> : null}
       {canUpdate && loadError ? (
-        <Banner tone="error" title={shared("loadFailed")}>
-          {loadError}
-        </Banner>
+        <LoadErrorBanner
+          title={shared("loadFailed")}
+          description={shared("loadFailedDescription")}
+          detail={loadError}
+        />
       ) : null}
       {removeError ? (
         <Banner tone="error" role="alert" title={t("removeFailed")}>

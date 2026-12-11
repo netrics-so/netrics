@@ -24,6 +24,11 @@ interface ConfigFieldsProps {
   disabled?: boolean;
   /** Messages from the server, per field key. */
   errors?: Record<string, string | undefined>;
+  /**
+   * The language of a message that is not the page's (the server's
+   * English in a German page), per field key: marked with `lang`.
+   */
+  errorLangs?: Record<string, string | undefined>;
 }
 
 /** Renders one input per manifest configSchema property (subset subset). */
@@ -33,6 +38,7 @@ export function ConfigFields({
   onChange,
   disabled,
   errors = {},
+  errorLangs = {},
 }: ConfigFieldsProps) {
   const t = useT("connections.config");
   if (fields.length === 0) {
@@ -48,6 +54,7 @@ export function ConfigFields({
             value={values[field.key] ?? ""}
             disabled={disabled}
             error={errors[field.key]}
+            errorLang={errorLangs[field.key]}
             onChange={(value) => onChange(field.key, value)}
           />
         ) : (
@@ -58,6 +65,7 @@ export function ConfigFields({
             value={values[field.key] ?? ""}
             disabled={disabled}
             error={errors[field.key]}
+            errorLang={errorLangs[field.key]}
             onChange={(value) => onChange(field.key, value)}
           />
         ),
@@ -72,6 +80,7 @@ interface ScalarFieldProps {
   value: string;
   disabled?: boolean | undefined;
   error?: string | undefined;
+  errorLang?: string | undefined;
   onChange: (value: string) => void;
 }
 
@@ -86,6 +95,7 @@ function ScalarField({
   value,
   disabled,
   error,
+  errorLang,
   onChange,
 }: ScalarFieldProps) {
   const t = useT("connections.config");
@@ -103,6 +113,7 @@ function ScalarField({
       {...(field.required ? {} : { optionalLabel: t("optional") })}
       {...(field.description ? { description: field.description } : {})}
       {...(error ? { error } : {})}
+      {...(error && errorLang ? { errorLang } : {})}
     >
       {choices ? (
         <Select
@@ -156,6 +167,7 @@ interface ConfigListProps {
   value: string;
   disabled?: boolean | undefined;
   error?: string | undefined;
+  errorLang?: string | undefined;
   onChange: (value: string) => void;
 }
 
@@ -169,6 +181,7 @@ function ConfigList({
   value,
   disabled,
   error,
+  errorLang,
   onChange,
 }: ConfigListProps) {
   const t = useT("connections.config");
@@ -189,6 +202,7 @@ function ConfigList({
       {...(field.required ? {} : { optionalLabel: t("optional") })}
       {...(description ? { description } : {})}
       {...(error ? { error } : {})}
+      {...(error && errorLang ? { errorLang } : {})}
       disabled={disabled}
     >
       {items.map((item, index) => (

@@ -53,6 +53,11 @@ import {
   missingKeyField,
   type SignedKeyStrategy,
 } from "@/lib/signed-key";
+import {
+  LoadErrorBanner,
+  errorDetail,
+  type ErrorDetail,
+} from "@/components/data-area/load-error-banner";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 import { KeyFlyout } from "./key-flyout";
@@ -145,7 +150,7 @@ export function AppStoreAnalyticsPanel({
   const [status, setStatus] = useState<AppStoreAnalyticsStatusResponse | null>(
     null,
   );
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<ErrorDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -175,7 +180,7 @@ export function AppStoreAnalyticsPanel({
     try {
       setStatus(await getAppStoreAnalytics(workspaceId, connectionId));
     } catch (cause) {
-      setLoadError(apiErrorMessage(cause, locale));
+      setLoadError(errorDetail(cause, locale));
     } finally {
       setLoading(false);
     }
@@ -347,9 +352,11 @@ export function AppStoreAnalyticsPanel({
         </p>
       ) : null}
       {readable && loadError ? (
-        <Banner tone="error" title={t("loadFailed")}>
-          {loadError}
-        </Banner>
+        <LoadErrorBanner
+          title={t("loadFailed")}
+          description={t("loadFailedDescription")}
+          detail={loadError}
+        />
       ) : null}
 
       {reviewsStored ? (

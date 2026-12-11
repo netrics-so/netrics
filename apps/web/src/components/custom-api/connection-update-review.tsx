@@ -4,6 +4,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 
+import { Actions } from "@netrics/ui/components/actions";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { Card } from "@netrics/ui/components/card";
+import { Field } from "@netrics/ui/components/field";
+import { Input } from "@netrics/ui/components/input";
+import {
+  KeyValueList,
+  type KeyValueItem,
+} from "@netrics/ui/components/key-value-list";
+import { Select, type SelectOption } from "@netrics/ui/components/select";
+
 import type {
   CustomApiChange,
   CustomApiEnvironment,
@@ -18,9 +30,11 @@ import {
   getConnectionUpdate,
 } from "@/lib/custom-api";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { useLeaveGuard } from "@/lib/leave-guard";
 
-import { isOAuthMethod, loginEntries } from "./connection-login";
-import { SecretInputs } from "./step-login";
+import { SecretInput } from "@/components/secret-input";
+
+import { PLAIN, isOAuthMethod, loginEntries } from "./connection-login";
 
 export interface UpdateClient {
   getConnectionUpdate: typeof getConnectionUpdate;
@@ -156,10 +170,14 @@ export function useChangeText() {
 }
 
 /**
- * The review of a custom API connection's definition update (#808): what
- * changes, grouped by data set; what must be decided (another environment,
- * new values) before "Update connection" works; whether the login carries
- * over. A stale plan is reloaded with a note.
+ * The review of a custom API connection's definition update (#808; plan
+ * Task 18), in a column of at most 720 px of the full-width page: what
+ * changes, grouped by data set (a fact per group); whether the login
+ * carries over, with the new login's fields when it does not; what must
+ * be decided (another environment, new values) before the one primary
+ * action, "Update connection", works. Secrets are typed in the masked,
+ * write-only secret field. A stale plan is reloaded with a note; typed
+ * answers ask before the page is left.
  */
 export function ConnectionUpdateReview({
   workspaceId,
@@ -182,6 +200,7 @@ export function ConnectionUpdateReview({
 }) {
   const t = useT("customApi.update");
   const login = useT("customApi.login");
+  const common = useT("common");
   const locale = useLocale();
   const router = useRouter();
   const changeText = useChangeText();
@@ -192,6 +211,7 @@ export function ConnectionUpdateReview({
     secrets: {},
   });
   const [pending, setPending] = useState(false);
+  const busy = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [done, setDone] = useState<number | null>(null);
@@ -204,11 +224,35 @@ export function ConnectionUpdateReview({
     const group = "stream" in change ? change.stream : "";
     grouped.set(group, [...(grouped.get(group) ?? []), change]);
   }
+  const changeFacts: KeyValueItem[] = [...grouped].map(([group, changes]) => ({
+    id: group || "general",
+    term: group ? name(group) : t("general"),
+    value: (
+      <ul className="m-0 flex list-disc flex-col gap-1 ps-5">
+        {changes.map((change, index) => (
+          <li key={index}>{changeText(change, name)}</li>
+        ))}
+      </ul>
+    ),
+  }));
   const oauth = isOAuthMethod(plan.login.method);
   const loginInputs =
     !plan.login.carriesOver && !oauth && plan.login.method !== "none"
       ? loginEntries(plan.login.method, variables, (n) => login(n as "apiKey"))
       : [];
+  const ready = updateReady(
+    plan,
+    inputs,
+    loginInputs.map((entry) => entry.name),
+  );
+  const typed =
+    inputs.environmentId !== initialPlan.environmentId ||
+    Object.values(inputs.variables).some((value) => value !== "") ||
+    Object.values(inputs.secrets).some((value) => value !== "");
+  const leaveDialog = useLeaveGuard(
+    typed && done === null,
+    common("leaveUnsaved"),
+  );
 
   // Only the plan of the environment chosen last is shown.
   const planRequest = useRef(0);
@@ -233,6 +277,8 @@ export function ConnectionUpdateReview({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy.current || !ready) return;
+    busy.current = true;
     setPending(true);
     setError(null);
     setNotice(null);
@@ -259,199 +305,221 @@ export function ConnectionUpdateReview({
     } catch (cause) {
       setError(apiErrorMessage(cause, locale));
     } finally {
+      busy.current = false;
       setPending(false);
     }
   }
 
+  const setVariable = (id: string, secret: boolean, value: string) =>
+    setInputs((current) =>
+      secret
+        ? { ...current, secrets: { ...current.secrets, [id]: value } }
+        : { ...current, variables: { ...current.variables, [id]: value } },
+    );
+
   if (done !== null)
     return (
-      <div className="card stack">
-        <p className="notice" role="status">
-          {t("done", { version: done })}
-        </p>
-        <div className="actions">
-          <Link className="button primary" href={back}>
-            {t("back")}
-          </Link>
+      // The Page sizes its direct children; the 720 px column sits inside.
+      <div className="min-w-0">
+        <div className="flex min-w-0 max-w-180 flex-col gap-4">
+          <Banner
+            tone="info"
+            role="status"
+            title={t("done", { version: done })}
+          />
+          <Actions>
+            <Button variant="secondary" asChild>
+              <Link href={back}>{t("back")}</Link>
+            </Button>
+          </Actions>
         </div>
       </div>
     );
 
+  const removed = plan.blockers.filter(
+    (blocker) => blocker.code === "environment_removed",
+  );
+  const chooseEnvironment = environments.length > 1 || removed.length > 0;
+  const environmentOptions: SelectOption[] = [
+    ...(environments.some(
+      (environment) => environment.id === inputs.environmentId,
+    )
+      ? []
+      : [
+          {
+            value: inputs.environmentId,
+            label: inputs.environmentId,
+            disabled: true,
+          },
+        ]),
+    ...environments.map((environment) => ({
+      value: environment.id,
+      label: environment.name,
+    })),
+  ];
+  const required = plan.blockers.flatMap((blocker) =>
+    blocker.code === "variable_required" ? [blocker] : [],
+  );
+  const loginText = plan.login.carriesOver
+    ? t("login.kept")
+    : oauth
+      ? plan.login.reason === "auth_changed"
+        ? t("login.oauthMethod")
+        : t("login.oauthHosts")
+      : t(`login.${plan.login.reason ?? "hosts_changed"}`);
+
   return (
-    <form className="card stack custom-api-update" onSubmit={submit}>
-      <p className="page-meta">
-        {t("fromTo", {
-          from: plan.fromVersion.version,
-          to: plan.toVersion.version,
-        })}
-      </p>
-      {notice ? (
-        <p className="notice" role="status">
-          {notice}
-        </p>
-      ) : null}
-      <h2>{t("changesTitle")}</h2>
-      {plan.changes.length === 0 ? (
-        <p className="muted">{t("noChanges")}</p>
-      ) : (
-        [...grouped].map(([group, changes]) => (
-          <section key={group || "general"} className="custom-api-update-group">
-            <h3>{group ? name(group) : t("general")}</h3>
-            <ul>
-              {changes.map((change, index) => (
-                <li key={index}>{changeText(change, name)}</li>
-              ))}
-            </ul>
-          </section>
-        ))
-      )}
-
-      <p
-        className={plan.login.carriesOver ? "help" : "error"}
-        role={plan.login.carriesOver ? undefined : "alert"}
+    // The Page sizes its direct children; the 720 px column sits inside.
+    <div className="min-w-0">
+      <form
+        className="flex min-w-0 max-w-180 flex-col gap-6"
+        aria-label={t("review")}
+        onSubmit={(event) => void submit(event)}
+        noValidate
       >
-        {plan.login.carriesOver
-          ? t("login.kept")
-          : oauth
-            ? plan.login.reason === "auth_changed"
-              ? t("login.oauthMethod")
-              : t("login.oauthHosts")
-            : t(`login.${plan.login.reason ?? "hosts_changed"}`)}
-      </p>
+        {notice ? <Banner tone="info" role="status" title={notice} /> : null}
 
-      {plan.blockers.length || environments.length > 1 ? (
-        <section className="stack">
-          {plan.blockers.length ? <h3>{t("needs.title")}</h3> : null}
-          {environments.length > 1 ||
-          plan.blockers.some((b) => b.code === "environment_removed") ? (
-            <div className="field">
-              <label htmlFor="custom-api-update-environment">
-                {t("environment")}
-              </label>
-              {plan.blockers
-                .filter((b) => b.code === "environment_removed")
-                .map((b) => (
-                  <p className="help" key={b.code}>
-                    {t("needs.environment_removed", {
-                      environment: b.environment,
-                    })}
-                  </p>
-                ))}
-              <select
-                id="custom-api-update-environment"
-                value={inputs.environmentId}
-                disabled={pending}
-                onChange={(event) => void changeEnvironment(event.target.value)}
-              >
-                {environments.some(
-                  (environment) => environment.id === inputs.environmentId,
-                ) ? null : (
-                  <option value={inputs.environmentId} disabled>
-                    {inputs.environmentId}
-                  </option>
-                )}
-                {environments.map((environment) => (
-                  <option key={environment.id} value={environment.id}>
-                    {environment.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : null}
-          {plan.blockers.flatMap((blocker) =>
-            blocker.code === "variable_required"
-              ? [
-                  <div className="field" key={blocker.variable}>
-                    <label
-                      htmlFor={`custom-api-update-var-${blocker.variable}`}
-                    >
-                      {label(blocker.variable)}
-                    </label>
-                    <p className="help">
-                      {t("needs.variable_required", {
-                        variable: label(blocker.variable),
-                      })}
-                    </p>
-                    <input
-                      id={`custom-api-update-var-${blocker.variable}`}
-                      type={blocker.secret ? "password" : "text"}
-                      autoComplete="off"
-                      value={
-                        (blocker.secret ? inputs.secrets : inputs.variables)[
-                          blocker.variable
-                        ] ?? ""
-                      }
-                      disabled={pending}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        setInputs((current) =>
-                          blocker.secret
-                            ? {
-                                ...current,
-                                secrets: {
-                                  ...current.secrets,
-                                  [blocker.variable]: value,
-                                },
-                              }
-                            : {
-                                ...current,
-                                variables: {
-                                  ...current.variables,
-                                  [blocker.variable]: value,
-                                },
-                              },
-                        );
-                      }}
-                    />
-                  </div>,
-                ]
-              : [],
+        <Card title={t("changesTitle")} headingLevel={2}>
+          {changeFacts.length === 0 ? (
+            <p className="m-0 text-sm text-ink-muted">{t("noChanges")}</p>
+          ) : (
+            <KeyValueList items={changeFacts} />
           )}
-        </section>
-      ) : null}
+        </Card>
 
-      {loginInputs.length ? (
-        <section className="stack">
-          <p className="help">{t("login.enterNow")}</p>
-          <SecretInputs
-            entries={loginInputs}
-            stored={[]}
-            values={inputs.secrets}
-            idPrefix="custom-api-update-secret"
-            onChange={(key, value) =>
-              setInputs((current) => ({
-                ...current,
-                secrets: { ...current.secrets, [key]: value ?? "" },
-              }))
+        <Card title={t("loginTitle")} headingLevel={2}>
+          {plan.login.carriesOver ? (
+            <p className="m-0 text-sm">{loginText}</p>
+          ) : (
+            <Banner tone="warning" title={loginText} />
+          )}
+          {loginInputs.length ? (
+            <>
+              <p className="m-0 text-[13px] leading-5 text-ink-muted">
+                {t("login.enterNow")}
+              </p>
+              {loginInputs.map(({ name: key, label: text }) => (
+                <Field key={key} label={text}>
+                  {PLAIN.has(key) ? (
+                    <Input
+                      id={`custom-api-update-secret-${key}`}
+                      type="text"
+                      // A third party's account name, not netrics'.
+                      autoComplete="off"
+                      data-1p-ignore="true"
+                      data-lpignore="true"
+                      data-bwignore="true"
+                      data-form-type="other"
+                      spellCheck={false}
+                      disabled={pending}
+                      value={inputs.secrets[key] ?? ""}
+                      onChange={(event) =>
+                        setVariable(key, true, event.target.value)
+                      }
+                    />
+                  ) : (
+                    <SecretInput
+                      id={`custom-api-update-secret-${key}`}
+                      disabled={pending}
+                      value={inputs.secrets[key] ?? ""}
+                      onChange={(event) =>
+                        setVariable(key, true, event.target.value)
+                      }
+                    />
+                  )}
+                </Field>
+              ))}
+            </>
+          ) : null}
+        </Card>
+
+        {required.length > 0 || chooseEnvironment ? (
+          <Card
+            title={
+              required.length > 0 || removed.length > 0
+                ? t("needs.title")
+                : t("environment")
             }
-          />
-        </section>
-      ) : null}
+            headingLevel={2}
+          >
+            {chooseEnvironment ? (
+              <Field
+                label={t("environment")}
+                {...(removed.length > 0
+                  ? {
+                      description: removed
+                        .map((blocker) =>
+                          t("needs.environment_removed", {
+                            environment: blocker.environment,
+                          }),
+                        )
+                        .join(" "),
+                    }
+                  : {})}
+              >
+                <Select
+                  id="custom-api-update-environment"
+                  options={environmentOptions}
+                  value={inputs.environmentId}
+                  disabled={pending}
+                  onValueChange={(next) => void changeEnvironment(next)}
+                />
+              </Field>
+            ) : null}
+            {required.map((blocker) => (
+              <Field
+                key={blocker.variable}
+                label={label(blocker.variable)}
+                description={t("needs.variable_required", {
+                  variable: label(blocker.variable),
+                })}
+              >
+                {blocker.secret ? (
+                  <SecretInput
+                    id={`custom-api-update-var-${blocker.variable}`}
+                    disabled={pending}
+                    value={inputs.secrets[blocker.variable] ?? ""}
+                    onChange={(event) =>
+                      setVariable(blocker.variable, true, event.target.value)
+                    }
+                  />
+                ) : (
+                  <Input
+                    id={`custom-api-update-var-${blocker.variable}`}
+                    type="text"
+                    autoComplete="off"
+                    disabled={pending}
+                    value={inputs.variables[blocker.variable] ?? ""}
+                    onChange={(event) =>
+                      setVariable(blocker.variable, false, event.target.value)
+                    }
+                  />
+                )}
+              </Field>
+            ))}
+          </Card>
+        ) : null}
 
-      {error ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      <div className="actions">
-        <button
-          type="submit"
-          className="primary"
-          disabled={
-            pending ||
-            !updateReady(
-              plan,
-              inputs,
-              loginInputs.map((entry) => entry.name),
-            )
-          }
-        >
-          {pending ? t("applying") : t("apply")}
-        </button>
-        <Link className="button" href={back}>
-          {t("back")}
-        </Link>
-      </div>
-    </form>
+        {error ? (
+          <Banner tone="error" role="alert" title={t("failed")}>
+            {error}
+          </Banner>
+        ) : null}
+        <Actions>
+          <Button variant="secondary" asChild>
+            <Link href={back}>{t("back")}</Link>
+          </Button>
+          <Button
+            type="submit"
+            loading={pending}
+            disabled={!ready}
+            {...(!ready ? { disabledReason: t("fillNeeds") } : {})}
+          >
+            {t("apply")}
+          </Button>
+        </Actions>
+        {leaveDialog}
+      </form>
+    </div>
   );
 }

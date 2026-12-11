@@ -583,11 +583,16 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       },
       environment: "Umgebung",
       apply: "Verbindung aktualisieren",
-      applying: "Wird aktualisiert …",
       stale:
         "Die Verbindung wurde inzwischen geändert. Sieh dir die Aktualisierung noch einmal an.",
       done: "Die Verbindung nutzt jetzt Version {version}.",
       back: "Zurück zur Verbindung",
+      loginTitle: "Anmeldung",
+      failed: "Nicht aktualisiert",
+      fillNeeds: "Beantworte zuerst, was die Aktualisierung braucht.",
+      noneTitle: "Keine Aktualisierung zum Ansehen",
+      noneDescription:
+        "Diese Verbindung nutzt schon die neueste Version ihrer API, oder die Aktualisierung wird nicht mehr angeboten.",
     },
     connectionRequests: {
       title: "Anfragen",

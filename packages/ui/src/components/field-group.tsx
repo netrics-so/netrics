@@ -15,6 +15,8 @@ export type FieldGroupProps = {
   description?: string;
   /** What is wrong with the group; replaces the description while set. */
   error?: string;
+  /** The error's language when it is not the page's (`lang` on its text). */
+  errorLang?: string;
   /**
    * Disables the native controls inside (a disabled fieldset) and dims the
    * label, as Field does; controls of this package take their own
@@ -47,6 +49,7 @@ export function FieldGroup({
   optionalLabel,
   description,
   error,
+  errorLang,
   disabled,
   children,
   className,
@@ -57,6 +60,7 @@ export function FieldGroup({
     {
       ...(description ? { description } : {}),
       ...(error ? { error } : {}),
+      ...(errorLang ? { errorLang } : {}),
     },
     ownDescribedBy,
   );

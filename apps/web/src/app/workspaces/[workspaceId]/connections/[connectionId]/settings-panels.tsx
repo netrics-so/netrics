@@ -1,7 +1,9 @@
 import type { ReactElement } from "react";
 
+import { parseConfigSchema } from "@netrics/contracts";
 import { can } from "@netrics/domain";
 import { Card } from "@netrics/ui/components/card";
+import { KeyValueList } from "@netrics/ui/components/key-value-list";
 
 import { getT } from "@/lib/i18n/server";
 
@@ -11,6 +13,7 @@ import { StoreConnectionSettings } from "../store-connection-settings";
 import { AddAdAccountPanel } from "./add-ad-account-panel";
 import { AppStoreAnalyticsPanel } from "./app-store-analytics-panel";
 import { AppStoreReviewsPanel } from "./app-store-reviews-panel";
+import { configFacts } from "./config-facts";
 import type { ConnectionPageData } from "./load-connection";
 import { SignedKeyPanel } from "./signed-key-panel";
 
@@ -23,12 +26,15 @@ import { SignedKeyPanel } from "./signed-key-panel";
  * 1. The chosen projects of a token connection that syncs chosen
  *    resources (`#project-selection`): ProjectSelection for editors,
  *    SyncedProjectsReadOnly for everyone else.
- * 2. Search Console's property or a store's apps (`#provider-settings`):
- *    SearchConsoleSettings / StoreConnectionSettings (Task 18), editors.
+ * 2. Search Console's property or a store's settings and apps
+ *    (`#provider-settings`, Task 18): the connector's settings live here
+ *    only (General holds name and project). SearchConsoleSettings /
+ *    StoreConnectionSettings for editors; the stored values as facts for
+ *    everyone else.
  * 3. An uploaded key (`#replace-key`): SignedKeyPanel (Task 17, a Card
  *    with its state as a chip and "Replace key" in a flyout).
  * 4. Another Apple Ads account (`#add-ad-account`): AddAdAccountPanel
- *    (Task 18).
+ *    (Task 18, a Card; the accounts the key reads in a table).
  * 5. App Store analytics and reviews (`#app-store-analytics`,
  *    `#app-store-reviews`): AppStoreAnalyticsPanel, AppStoreReviewsPanel
  *    (Task 17, Cards like the key's; their key forms in flyouts).
@@ -43,7 +49,11 @@ export async function ProviderPanels({
 }): Promise<ReactElement | null> {
   const { connection, connector, detail, role, canUpdate, workspaceId } = data;
   const { keyStrategy, appStore, storeConnection, searchConsole } = data;
-  const t = await getT("sources.connectionPage.settings");
+  const [t, apps, sc] = await Promise.all([
+    getT("sources.connectionPage.settings"),
+    getT("connections.apps"),
+    getT("connections.searchConsole"),
+  ]);
   const settled = !connection.setupPending;
   const chosenProjects =
     settled &&
@@ -51,6 +61,10 @@ export async function ProviderPanels({
     !storeConnection &&
     !searchConsole;
   const connectorName = connector?.name ?? connection.connectorName;
+  const storedFacts = configFacts(
+    connector ? parseConfigSchema(connector.configSchema) : [],
+    connection.config,
+  );
 
   return (
     <>
@@ -75,15 +89,28 @@ export async function ProviderPanels({
         />
       ) : null}
 
-      {settled &&
-      canUpdate &&
-      (searchConsole || (storeConnection && connector)) ? (
+      {settled && (searchConsole || (storeConnection && connector)) ? (
         <Card
           id="provider-settings"
           title={t("providerTitle", { connector: connectorName })}
+          description={
+            searchConsole
+              ? sc("description")
+              : canUpdate
+                ? apps("intro")
+                : // Facts to read, not steps to take.
+                  apps("readOnlyDescription")
+          }
           headingLevel={2}
         >
-          {searchConsole ? (
+          {!canUpdate ? (
+            // Read, not changed: the stored settings, never a secret.
+            storedFacts.length > 0 ? (
+              <KeyValueList items={storedFacts} />
+            ) : (
+              <p className="m-0 text-sm text-ink-muted">{t("providerEmpty")}</p>
+            )
+          ) : searchConsole ? (
             <SearchConsoleSettings
               workspaceId={workspaceId}
               connection={connection}
@@ -95,6 +122,7 @@ export async function ProviderPanels({
               workspaceId={workspaceId}
               connection={connection}
               connector={connector}
+              mode="edit"
             />
           ) : null}
         </Card>

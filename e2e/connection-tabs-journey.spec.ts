@@ -15,7 +15,7 @@ import { ownerUrl } from "./support/owner-db.ts";
 import { becomeViewer } from "./support/viewer.ts";
 import { createModel } from "./support/api.ts";
 import { shortcutReady } from "./support/shortcuts.ts";
-import { seedDataWorkspace } from "./visual/data-seed.ts";
+import { OAUTH_ACCOUNT_EMAIL, seedDataWorkspace } from "./visual/data-seed.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 
 /**
@@ -921,3 +921,204 @@ test("Settings: a 120-character unbroken name wraps in the delete question at 32
   expect(fits).toBe(true);
   await expectNoHorizontalOverflow(page);
 });
+
+/** Sets a seeded connection's sign-in state (and its setup) by hand. */
+async function setAuthState(
+  connectionId: string,
+  authState: string,
+  setupPending = false,
+) {
+  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+  try {
+    await sql`
+      update connection_state set auth_state = ${authState}
+      where connection_id = ${connectionId}`;
+    await sql`
+      update connections set setup_pending = ${setupPending}
+      where id = ${connectionId}`;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+test("Settings: an OAuth source names its account, and a different account starts Google's sign-in with the account choice", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const c = connections(locale);
+  const seed = await seedDataWorkspace(page, {
+    locale,
+    connected: true,
+    oauthAccount: true,
+  });
+  await openSettings(page, seed.workspaceId, seed.connected!.ids.setup);
+  const signIn = page.locator("#sign-in");
+  await expect(signIn).toContainText(
+    c.detail.connectedAs.replace("{email}", OAUTH_ACCOUNT_EMAIL),
+  );
+  // The start of the sign-in is answered here: nothing reaches Google.
+  let sent: { allowAccountChange?: boolean; connectionId?: string } | null =
+    null;
+  await page.route("**/oauth/authorizations", async (route) => {
+    sent = route.request().postDataJSON() as typeof sent;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        authorizationUrl: new URL("/oauth-test-landing", page.url()).href,
+        purpose: "reauthorize",
+        expiresAt: new Date(Date.now() + 600_000).toISOString(),
+      }),
+    });
+  });
+  await signIn
+    .getByRole("checkbox", {
+      name: c.oauthButton.otherAccount.replace("{name}", "Google"),
+    })
+    .click();
+  await signIn
+    .getByRole("button", {
+      name: c.oauthButton.reconnect.replace("{name}", "Google"),
+    })
+    .click();
+  await expect(page).toHaveURL(/oauth-test-landing/);
+  expect(sent).toMatchObject({
+    allowAccountChange: true,
+    connectionId: seed.connected!.ids.setup,
+  });
+});
+
+test("Settings: a Google grant to reconnect is the one problem; the Search Console card waits for it instead of failing", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const c = connections(locale);
+  const seed = await seedDataWorkspace(page, {
+    locale,
+    connected: true,
+    oauthAccount: true,
+  });
+  await setAuthState(seed.connected!.ids.setup, "needs_reauthorization");
+  await openSettings(page, seed.workspaceId, seed.connected!.ids.setup);
+  const f = frame(page, locale);
+  const reconnect = c.oauthButton.reconnect.replace("{name}", "Google");
+  await expect(f.banners.first()).toBeVisible();
+  await expect(
+    page
+      .locator('[data-slot="banner"]')
+      .first()
+      .getByRole("button", { name: reconnect }),
+  ).toBeVisible();
+  const card = page.locator("#provider-settings");
+  await expect(card).toContainText(c.searchConsole.reconnectTitle);
+  await expect(card).not.toContainText(c.searchConsole.loadFailed);
+});
+
+test("Settings: a pending setup whose grant needs reconnecting offers the reconnect before its form", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const c = connections(locale);
+  const seed = await seedDataWorkspace(page, {
+    locale,
+    connected: true,
+    oauthAccount: true,
+  });
+  await setAuthState(seed.connected!.ids.setup, "needs_reauthorization", true);
+  const base = `/workspaces/${seed.workspaceId}/connections/${seed.connected!.ids.setup}`;
+  await gotoReady(page, `${base}?tab=settings`, page.locator("#finish-setup"));
+  const finish = page.locator("#finish-setup");
+  await expect(finish).toContainText(
+    c.finishSetup.connectedAs.replace("{email}", OAUTH_ACCOUNT_EMAIL),
+  );
+  await expect(
+    finish.getByRole("button", {
+      name: c.oauthButton.reconnect.replace("{name}", "Google"),
+    }),
+  ).toBeVisible();
+  // No General card while the setup is pending, and no second form.
+  await expect(page.locator("#edit-connection")).toHaveCount(0);
+  await expect(page.locator("#provider-settings")).toHaveCount(0);
+});
+
+test("Settings: a store's settings are on the tab once, in its own card; a failed check says what to do", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const c = connections(locale);
+  const t = text(locale);
+  const seed = await seedDataWorkspace(page, { locale, connected: true });
+  await openSettings(page, seed.workspaceId, seed.connected!.ids.outage);
+  const content = page.getByTestId("content");
+  const general = page.locator("#edit-connection");
+  await expect(general).toContainText(t.settings.generalDescriptionBasic);
+  // The name is General's alone; the connector's settings its card's.
+  await expect(
+    content.getByRole("textbox", { name: c.edit.name, exact: true }),
+  ).toHaveCount(1);
+  await expect(content.getByText(c.apps.name, { exact: true })).toHaveCount(0);
+  const card = page.locator("#provider-settings");
+  await expect(
+    card.getByRole("textbox", { name: /Vendor|Anbieter/ }),
+  ).toHaveCount(1);
+  await expect(
+    general.getByRole("textbox", { name: /Vendor|Anbieter/ }),
+  ).toHaveCount(0);
+  // App Store Connect has no advanced settings: no empty disclosure.
+  await expect(card.locator('[data-slot="disclosure"]')).toHaveCount(0);
+  // Save waits for the check, with its reason.
+  const save = card.getByRole("button", { name: c.apps.save });
+  await expect(save).toHaveAttribute("aria-disabled", "true");
+  const checkAccess = card.getByRole("button", { name: c.apps.check });
+  await checkAccess.click();
+  // The seed has no vendor number: said at the field, which takes the
+  // focus; nothing is asked and no advice about the key is given.
+  const vendor = card.getByRole("textbox", { name: /Vendor|Anbieter/ });
+  await expect(vendor).toHaveAttribute("aria-invalid", "true");
+  await expect(vendor).toBeFocused();
+  await expect(card.getByRole("alert")).toHaveCount(0);
+  await vendor.fill("85000000");
+  await expect(vendor).not.toHaveAttribute("aria-invalid", "true");
+  await checkAccess.click();
+  // The seed's key cannot be read: a title and what to do, not only the
+  // server's words.
+  const alert = card.getByRole("alert");
+  await expect(alert).toContainText(
+    new RegExp(`${c.apps.checkFailedTitle}|${c.apps.accessFailed}`),
+  );
+  await expect(alert).toContainText(
+    new RegExp(
+      `${escape(c.apps.checkFailedDescription)}|${escape(c.apps.accessFailedDescription)}`,
+    ),
+  );
+  await page.setViewportSize({ width: 320, height: 800 });
+  await expectNoHorizontalOverflow(page);
+});
+
+test("Settings: Search Console's card says in words when its properties cannot be loaded", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const c = connections(locale);
+  const seed = await seedDataWorkspace(page, {
+    locale,
+    connected: true,
+    oauthAccount: true,
+  });
+  await openSettings(page, seed.workspaceId, seed.connected!.ids.setup);
+  const card = page.locator("#provider-settings");
+  await expect(card).toContainText(c.searchConsole.loadFailed);
+  await expect(card).toContainText(c.searchConsole.loadFailedDescription);
+  await expect(
+    card.getByRole("button", { name: common(locale).retry }),
+  ).toBeVisible();
+  // General: name and project only, as its description says.
+  await expect(page.locator("#edit-connection")).toContainText(
+    text(locale).settings.generalDescriptionBasic,
+  );
+});
+
+/** A catalog text as a literal in a RegExp. */
+function escape(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
