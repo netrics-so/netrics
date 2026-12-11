@@ -21,7 +21,7 @@ import { Button } from "@netrics/ui/components/button";
 import { Stepper, type StepState } from "@netrics/ui/components/stepper";
 import { WizardFrame } from "@netrics/ui/components/wizard-frame";
 
-import { backGuard, onFirstEntry, type HistoryEntry } from "./back-guard";
+import { backGuard } from "./back-guard";
 import { hasPreview, newDraft, type Draft } from "./draft";
 import { StepChoose } from "./step-choose";
 import {
@@ -58,11 +58,11 @@ import {
 } from "@/lib/config-schema";
 import { useLocale, useT } from "@/lib/i18n/client";
 import {
-  guardEntryBase,
   pushPageState,
   releaseHistoryGuard,
   replacePageState,
   UnsavedWorkScope,
+  useBackLeavesPage,
   useLeaveGuard,
 } from "@/lib/leave-guard";
 import { oauthOutcomeMessage, parseOAuthOutcome } from "@/lib/oauth-connection";
@@ -97,17 +97,8 @@ interface NewConnectionWizardProps {
   customApiDefinitionCount?: number;
   /** The connection `?connection=` names, if the page found it. */
   connection?: WizardConnection | null;
-}
-
-/** The Navigation API's place in the history, where the browser has it. */
-function historyIndex(): number | null {
-  const navigation = (
-    window as unknown as {
-      navigation?: { currentEntry?: { index: number } | null };
-    }
-  ).navigation;
-  const index = navigation?.currentEntry?.index;
-  return typeof index === "number" && index >= 0 ? index : null;
+  /** The `?connection=` the page was loaded for, found or not. */
+  connectionAsked?: string | null;
 }
 
 /** Follows a step without a navigation (ShallowLink's way, from code). */
@@ -135,12 +126,12 @@ type Created = { connectorId: string; connectionIds: string[]; done: string };
  * Unsaved work: from the first typed field until the source is created,
  * leaving by a link (the menu, Cancel, a custom API card), the palette or
  * a reload asks once ("Stay" or "Leave"). Browser Back asks when it would
- * leave the wizard: on the wizard's first history entry the guard stands
- * on its sentinel (useLeaveGuard's `history`), and Back from a later step
- * only walks back a step. A step whose own form holds the work (Apple
- * Ads, FinishSetup) asks at every exit off it, whatever entry it is on.
- * The rule is backGuard (back-guard.ts); arming the guard drops the
- * browser's Forward entries above the guarded entry.
+ * leave the wizard: where the entry below is not the wizard's, the guard
+ * stands on its sentinel (useLeaveGuard's `history`), and Back from any
+ * other entry only walks back a step. A step whose own form holds the
+ * work (Apple Ads, FinishSetup) asks at every exit off it, whatever entry
+ * it is on. The rule is backGuard (back-guard.ts); arming the guard drops
+ * the browser's Forward entries above the guarded entry.
  */
 export function NewConnectionWizard({
   workspaceId,
@@ -149,6 +140,7 @@ export function NewConnectionWizard({
   projectId = null,
   customApiDefinitionCount = 0,
   connection = null,
+  connectionAsked = null,
 }: NewConnectionWizardProps) {
   const t = useT("sources.addSource");
   const wizardT = useT("connections.wizard");
@@ -196,6 +188,12 @@ export function NewConnectionWizard({
     connection && connectionParam === connection.connection.id
       ? connection
       : null;
+  // Back or Forward onto an entry of another `?connection=` than the page
+  // was loaded for (done, left by "Add another source"): the router shows
+  // the URL at once and loads the page for it; until that arrives, what
+  // the page holds says nothing about this connection.
+  const arriving =
+    connectionParam !== null && connectionParam !== connectionAsked;
   const connectorParam = params.get("connector");
   const connector = useMemo(
     () =>
@@ -236,7 +234,7 @@ export function NewConnectionWizard({
   // A URL that asks for more than exists shows the step it resolves to.
   useEffect(() => {
     // Created: the page is on its way to done; nothing is clamped.
-    if (active || created || stale) return;
+    if (active || created || stale || arriving) return;
     let target: string | null = null;
     if (step === "connect" && requested !== "connect")
       target = stepHref(base, { step: "connect", connector: connector!.id });
@@ -247,6 +245,7 @@ export function NewConnectionWizard({
     if (target) goTo(target, "replace");
   }, [
     active,
+    arriving,
     base,
     connector,
     connectorParam,
@@ -286,39 +285,24 @@ export function NewConnectionWizard({
   const [stepWork, setStepWork] = useState({ id: "", dirty: false });
   const stepDirty = stepWork.dirty && stepWork.id === stepId;
   const leaveDialog = useLeaveGuard(draftDirty, common("leaveUnsaved"));
-  // Browser Back (backGuard): asks where it would lose work, from the
-  // entry the page stands on, decided for this render (onFirstEntry: the
-  // guard's own extra entry above the first entry counts as it). The
-  // wizard's first history entry is noted once, at its first render in
-  // the browser.
-  const [firstEntry] = useState<HistoryEntry | null>(() =>
-    typeof window === "undefined"
-      ? null
-      : {
-          index: historyIndex(),
-          href: window.location.pathname + window.location.search,
-        },
-  );
-  const atFirstEntry =
-    typeof window === "undefined" ||
-    onFirstEntry({
-      first: firstEntry,
-      here: {
-        index: historyIndex(),
-        href: window.location.pathname + window.location.search,
-      },
-      guardBase: guardEntryBase(),
-    });
+  // Browser Back (backGuard): asks where it would lose work. Whether
+  // Back leaves the wizard is read from the history as it stands
+  // (useBackLeavesPage), not from how the wizard was entered: the wizard
+  // remembers no entry of its own.
+  const backLeaves = useBackLeavesPage();
   const backRule = backGuard({
     created,
     stepDirty,
     draftDirty,
-    atFirstEntry,
+    backLeaves,
     entry: stepId,
   });
   const backDialog = useLeaveGuard(backRule.guarded, common("leaveUnsaved"), {
     history: true,
     entryKey: backRule.entryKey,
+    // Leave chosen with nothing of the app below (a new tab, back from
+    // the provider's sign-in): where Cancel goes, not nowhere.
+    onLeaveInPlace: () => router.push(`/workspaces/${workspaceId}/sources`),
   });
 
   function change(id: string, update: Partial<Draft>, typed: boolean) {
@@ -799,12 +783,13 @@ export function NewConnectionWizard({
             title={outcome.text}
           />
         ) : null}
-        {/* A just-created source's step on its way to done: nothing of it
-            shows meanwhile. */}
+        {/* A just-created source's step on its way to done, or a
+            connection the page is still loading: nothing of it shows
+            meanwhile. */}
         <UnsavedWorkScope
           onChange={(dirty) => setStepWork({ id: stepId, dirty })}
         >
-          {stale ? null : content}
+          {stale || arriving ? null : content}
         </UnsavedWorkScope>
       </div>
       {leaveDialog}

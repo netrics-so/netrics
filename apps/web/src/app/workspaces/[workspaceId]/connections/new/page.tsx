@@ -65,10 +65,12 @@ export default async function NewConnectionPage({
       />
     );
 
-  const connectionParam =
-    typeof query.connection === "string" && UUID.test(query.connection)
-      ? query.connection
-      : null;
+  // As the browser reads `?connection=` (the first one).
+  const asked =
+    (Array.isArray(query.connection)
+      ? query.connection[0]
+      : query.connection) ?? null;
+  const connectionParam = asked !== null && UUID.test(asked) ? asked : null;
   const [{ connectors }, { connections }, definitions, detail, projects] =
     await Promise.all([
       listConnectors(forwarded),
@@ -109,6 +111,7 @@ export default async function NewConnectionPage({
       projectId={membership.activeProjectId}
       customApiDefinitionCount={definitions.definitions.length}
       connection={connection}
+      connectionAsked={asked}
     />
   );
 }

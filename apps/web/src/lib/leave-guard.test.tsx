@@ -8,11 +8,13 @@ import { studioEn } from "@/messages/studio/en";
 
 import {
   LEAVE_GUARD_SELF,
-  guardEntryBase,
+  backLeavesFrom,
+  backLeavesPage,
   pushPageState,
   releaseHistoryGuard,
   replacePageState,
   UnsavedWorkScope,
+  useBackLeavesPage,
   useLeaveGuard,
 } from "./leave-guard";
 
@@ -563,16 +565,89 @@ describe("useLeaveGuard history: one page of several steps (entryKey, pushPageSt
     expect(dialogs()).toBe(1);
   });
 
-  it("says what entry its extra entry stands for, only while the page stands on it", async () => {
+  // jsdom has no Navigation API: these read the page's own marks, as a
+  // browser without it does.
+  it("Back leaves the page from its first entry and from no entry the page put above it", async () => {
     await start();
-    expect(guardEntryBase()).toBeNull();
+    expect(backLeavesPage()).toBe(true);
+    await act(async () => pushPageState("/wizard?step=two"));
+    expect(backLeavesPage()).toBe(false);
+    // Its URL changed in place: still an entry above another of the page.
+    replacePageState("/wizard?step=two&q=x");
+    expect(backLeavesPage()).toBe(false);
+    window.history.back();
+    await still();
+    expect(backLeavesPage()).toBe(true);
+    replacePageState("/wizard?q=x");
+    expect(backLeavesPage()).toBe(true);
+  });
+
+  it("on the guard's extra entry, Back leaves as it does from the entry it stands for", async () => {
+    await start();
+    // Armed on the first entry: the page stands one above it.
     await act(async () => setState({ dirty: true, key: "a" }));
     await still();
-    expect(guardEntryBase()).toEqual(
-      expect.objectContaining({ href: expect.stringMatching(/\/wizard$/) }),
-    );
+    expect(backLeavesPage()).toBe(true);
+    // A search typed there changes the extra entry's URL, not the answer.
+    replacePageState("/wizard?q=vercel");
+    expect(backLeavesPage()).toBe(true);
+    // The next step takes the extra entry over: a step of the page.
     await act(async () => pushPageState("/wizard?step=two"));
-    expect(guardEntryBase()).toBeNull();
+    expect(backLeavesPage()).toBe(false);
+    // Armed on that step (its own form holds work): as the step.
+    await act(async () => setState({ dirty: true, key: "b" }));
+    await still();
+    expect(backLeavesPage()).toBe(false);
+    // The guard let go, its extra entry left above: Forward onto it is
+    // still an entry above the page's own.
+    await act(async () => setState({ dirty: false, key: "b" }));
+    await still();
+    window.history.forward();
+    await still();
+    expect(backLeavesPage()).toBe(false);
+  });
+
+  it("while the guard steps off its extra entry, the answer stays the one for the entry it stood for", async () => {
+    await start();
+    await act(async () => setState({ dirty: true, key: "a" }));
+    await still();
+    // Let go (saved, or a leave by a link was confirmed): the Back it
+    // makes itself has not landed yet.
+    const released = releaseHistoryGuard();
+    expect(backLeavesPage()).toBe(true);
+    await released;
+    expect(backLeavesPage()).toBe(true);
+    // The same on a step: the wizard lies below it all along.
+    await act(async () => setState({ dirty: false, key: "a" }));
+    await act(async () => pushPageState("/wizard?step=two"));
+    await act(async () => setState({ dirty: true, key: "b" }));
+    await still();
+    const again = releaseHistoryGuard();
+    expect(backLeavesPage()).toBe(false);
+    await again;
+    expect(backLeavesPage()).toBe(false);
+  });
+
+  it("a confirmed Leave at Back keeps the answer until the history has moved", async () => {
+    await start();
+    await act(async () => setState({ dirty: true, key: "a" }));
+    await still();
+    window.history.back();
+    await still();
+    expect(dialogs()).toBe(1);
+    await answer("Leave");
+    // Answered, on its way past the base: still the first entry's answer.
+    expect(backLeavesPage()).toBe(true);
+    await still();
+    expect(path()).toBe("/list");
+  });
+
+  it("an entry whose mark is lost counts as leaving: a question too many, never one too few", async () => {
+    await start();
+    await act(async () => pushPageState("/wizard?step=two"));
+    // What a router refresh does to the entry it is on.
+    window.history.replaceState({ __NA: true }, "", "/wizard?step=two");
+    expect(backLeavesPage()).toBe(true);
   });
 
   it("replacePageState on the extra entry writes only the guard's mark, for the router to add its own", async () => {
@@ -600,5 +675,155 @@ describe("useLeaveGuard history: one page of several steps (entryKey, pushPageSt
     await answer("Stay");
     await still();
     expect(path()).toBe("/wizard?q=vercel");
+  });
+});
+
+describe("backLeavesFrom: Back by the entry below", () => {
+  const wizard = "/workspaces/w/connections/new";
+  const origin = "https://netrics.example";
+  it.each([
+    ["nothing below (the tab's first entry, or another site)", undefined, true],
+    [
+      "another page of the app",
+      { sameDocument: true, url: `${origin}/workspaces/w/sources` },
+      true,
+    ],
+    [
+      "the same path in an earlier document (before a full load)",
+      { sameDocument: false, url: `${origin}${wizard}` },
+      true,
+    ],
+    [
+      "an entry whose URL the browser withholds",
+      { sameDocument: true, url: null },
+      true,
+    ],
+    [
+      "the same page in another state (another step)",
+      { sameDocument: true, url: `${origin}${wizard}?connector=vercel` },
+      false,
+    ],
+    [
+      "the same page, however it got there (done, before Add another)",
+      { sameDocument: true, url: `${origin}${wizard}?connection=c&step=done` },
+      false,
+    ],
+    [
+      "another workspace's wizard",
+      { sameDocument: true, url: `${origin}/workspaces/x/connections/new` },
+      true,
+    ],
+  ])("%s", (_, below, leaves) => {
+    expect(backLeavesFrom(below, wizard)).toBe(leaves);
+  });
+});
+
+describe("backLeavesPage with the Navigation API", () => {
+  type Entry = { sameDocument: boolean; url: string };
+  const fake = { index: 0, list: [] as Entry[] };
+  const entry = (path: string, sameDocument = true): Entry => ({
+    sameDocument,
+    url: `${window.location.origin}${path}`,
+  });
+  function install() {
+    Object.defineProperty(window, "navigation", {
+      configurable: true,
+      value: {
+        get currentEntry() {
+          return { index: fake.index };
+        },
+        entries: () => fake.list,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      },
+    });
+  }
+  afterEach(async () => {
+    await releaseHistoryGuard();
+    delete (window as unknown as { navigation?: unknown }).navigation;
+  });
+  let arm: (dirty: boolean) => void = () => {};
+  function Guarded() {
+    const [dirty, set] = useState(false);
+    arm = set;
+    return <>{useLeaveGuard(dirty, undefined, { history: true })}</>;
+  }
+
+  it("reads the entry below, whatever the page's own marks say", async () => {
+    window.history.replaceState(null, "", "/wizard");
+    install();
+    // Entered by a link in the app: another page lies below.
+    fake.list = [entry("/list"), entry("/wizard")];
+    fake.index = 1;
+    expect(backLeavesPage()).toBe(true);
+    // A step above it, also one the router pushed (no mark of the page).
+    fake.list = [entry("/list"), entry("/wizard"), entry("/wizard?step=2")];
+    fake.index = 2;
+    expect(backLeavesPage()).toBe(false);
+    // After a reload on the step: the page's entries are one document,
+    // what lies below them is not.
+    fake.list = [
+      entry("/list", false),
+      entry("/wizard"),
+      entry("/wizard?step=2"),
+    ];
+    expect(backLeavesPage()).toBe(false);
+    fake.index = 1;
+    expect(backLeavesPage()).toBe(true);
+    // The tab's first entry.
+    fake.index = 0;
+    expect(backLeavesPage()).toBe(true);
+  });
+
+  it("on the guard's extra entry reads what lies below the entry it stands for", async () => {
+    window.history.replaceState(null, "", "/wizard");
+    install();
+    fake.list = [entry("/list"), entry("/wizard")];
+    fake.index = 1;
+    ({ unmount } = await mountI18n(<Guarded />));
+    await act(async () => arm(true));
+    await settle();
+    // Armed: the extra entry above the first entry, the same URL.
+    fake.list = [entry("/list"), entry("/wizard"), entry("/wizard")];
+    fake.index = 2;
+    expect(backLeavesPage()).toBe(true);
+    // The same on a later step: the wizard lies below the entry it stands for.
+    fake.list = [entry("/wizard"), entry("/wizard"), entry("/wizard")];
+    expect(backLeavesPage()).toBe(false);
+  });
+});
+
+describe("useBackLeavesPage", () => {
+  let renders: boolean[] = [];
+  function Reads() {
+    const leaves = useBackLeavesPage();
+    renders.push(leaves);
+    return <output>{String(leaves)}</output>;
+  }
+  const shown = () => document.querySelector("output")?.textContent;
+  const pause = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+
+  it("renders again when the place in the history changes, also when the URL does not", async () => {
+    window.history.replaceState(null, "", "/wizard");
+    renders = [];
+    ({ unmount } = await mountI18n(<Reads />));
+    expect(shown()).toBe("true");
+    // The page's own step: no popstate, and nothing else renders it.
+    await act(async () => pushPageState("/wizard?step=two"));
+    await pause();
+    expect(shown()).toBe("false");
+    // A twin of the first entry's URL above the step, then back to the
+    // step and down to the first entry.
+    await act(async () => pushPageState("/wizard"));
+    await pause();
+    expect(shown()).toBe("false");
+    window.history.go(-2);
+    await pause();
+    expect(shown()).toBe("true");
+    // Only changes render: once per answer.
+    expect(renders).toEqual([true, false, true]);
   });
 });

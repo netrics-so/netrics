@@ -8,7 +8,12 @@ import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { vercelManifest } from "../packages/connectors/src/vercel/index.ts";
-import { addSourceReady, openAddSource } from "./support/add-source.ts";
+import {
+  addSourceArrivesWhole,
+  addSourceReady,
+  followToAddSource,
+  openAddSource,
+} from "./support/add-source.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { gotoReady } from "./support/ready.ts";
 import { startWorkspace } from "./support/session.ts";
@@ -33,6 +38,8 @@ function text(locale: Locale) {
   const de = locale === "de";
   return {
     t: (de ? sourcesDe : sourcesEn).sources.addSource as Text,
+    list: (de ? sourcesDe : sourcesEn).sources
+      .connectedList as typeof sourcesEn.sources.connectedList,
     common: (de ? commonDe : commonEn).common as typeof commonEn.common,
     health: (de ? workspaceDe : workspaceEn).health
       .states as typeof workspaceEn.health.states,
@@ -681,4 +688,244 @@ test("following a step from the guarded choose adds no history entry of its own"
   await page.getByRole("link", { name: /Apple Ads/ }).click();
   await expect(current(page, t)).toContainText(t.steps.connect);
   expect(await settledLength()).toBe(armed);
+});
+
+// Entered by a link of the app (fix round 4). The journeys above open
+// the wizard with a page load; a user comes by the Connected list's "Add
+// source", or by done's "Add another source". Whether browser Back leaves
+// the wizard must not depend on how it was entered, nor on when the
+// router writes its URL into the history.
+
+/** The Connected list's "Add source" (its header's, with an empty list too). */
+const addSourceLink = (page: Page, locale: Locale) =>
+  page.getByRole("link", { name: text(locale).list.addSource }).first();
+
+/**
+ * On the Connected list with the wizard's code loaded (it was open once),
+ * so the next "Add source" can render the wizard at once. Two entries lie
+ * below: the list, then the wizard's first visit.
+ */
+async function listAfterAVisit(
+  page: Page,
+  workspaceId: string,
+  locale: Locale,
+) {
+  const sources = new RegExp(`/workspaces/${workspaceId}/sources$`);
+  await gotoReady(page, `/workspaces/${workspaceId}/sources`);
+  await followToAddSource(page, addSourceLink(page, locale));
+  await page.getByTestId("nav-sources").click();
+  await expect(page).toHaveURL(sources);
+  return sources;
+}
+
+for (const arrival of ["as the link loads it", "arriving whole"] as const) {
+  test(`entered by the list's Add source (${arrival}): Back with a typed token asks once, Stay keeps it, Leave lands on the list`, async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const { t, common } = text(locale);
+    const { workspaceId } = await startWorkspace(page, locale);
+    if (arrival === "arriving whole") await addSourceArrivesWhole(page);
+    const sources = await listAfterAVisit(page, workspaceId, locale);
+    await followToAddSource(page, addSourceLink(page, locale));
+
+    await page.getByRole("link", { name: /Vercel/ }).click();
+    await tokenField(page, locale).fill("vercel_not_a_real_token");
+    // Back between the steps loses nothing: no question.
+    await page.goBack();
+    await expect(current(page, t)).toContainText(t.steps.choose);
+    await expect(page).toHaveURL(/\/connections\/new$/);
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toHaveCount(0);
+
+    // Back would leave the wizard and the token: one question.
+    await page.goBack();
+    await expect(dialog).toHaveCount(1);
+    await expect(dialog).toContainText(common.leaveUnsaved);
+    await dialog.getByRole("button", { name: common.stay }).click();
+    await expect(dialog).toHaveCount(0);
+    // Page and URL agree, and the token is still there.
+    await expect(page).toHaveURL(/\/connections\/new$/);
+    await expect(current(page, t)).toContainText(t.steps.choose);
+    await page.getByRole("link", { name: /Vercel/ }).click();
+    await expect(tokenField(page, locale)).toHaveValue(
+      "vercel_not_a_real_token",
+    );
+    await page.goBack();
+    await expect(current(page, t)).toContainText(t.steps.choose);
+    await expect(dialog).toHaveCount(0);
+
+    // Back again, and once more while the question is open: still one
+    // question, and the page stays.
+    await page.goBack();
+    await expect(dialog).toHaveCount(1);
+    await page.evaluate(() => window.history.back());
+    await expect(page).toHaveURL(/\/connections\/new$/);
+    await expect(dialog).toHaveCount(1);
+    await dialog.getByRole("button", { name: common.leave }).click();
+    // The page before the wizard.
+    await expect(page).toHaveURL(sources);
+    await expect(dialog).toHaveCount(0);
+
+    // Forward opens a new wizard: nothing typed, nothing to ask.
+    await page.goForward();
+    await expect(page).toHaveURL(/\/connections\/new$/);
+    await addSourceReady(page);
+    await expect(current(page, t)).toContainText(t.steps.choose);
+    await page.goBack();
+    await expect(page).toHaveURL(sources);
+    await expect(dialog).toHaveCount(0);
+  });
+}
+
+test("entered by the list's Add source with nothing typed: Back walks out without a question", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { t } = text(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await addSourceArrivesWhole(page);
+  const sources = await listAfterAVisit(page, workspaceId, locale);
+  await followToAddSource(page, addSourceLink(page, locale));
+  await page.getByRole("link", { name: /Vercel/ }).click();
+  await expect(current(page, t)).toContainText(t.steps.connect);
+  await page.goBack();
+  await expect(current(page, t)).toContainText(t.steps.choose);
+  await page.goBack();
+  await expect(page).toHaveURL(sources);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+});
+
+test("leaving by the menu from the guarded choose leaves no extra history entry behind", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { t, common } = text(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  const sources = await listAfterAVisit(page, workspaceId, locale);
+  await followToAddSource(page, addSourceLink(page, locale));
+  await page.getByRole("link", { name: /Vercel/ }).click();
+  await tokenField(page, locale).fill("vercel_not_a_real_token");
+  // Guarded on choose: the page stands on the guard's extra entry.
+  await page.goBack();
+  await expect(current(page, t)).toContainText(t.steps.choose);
+  await page.getByTestId("nav-sources").click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toHaveCount(1);
+  await dialog.getByRole("button", { name: common.leave }).click();
+  await expect(page).toHaveURL(sources);
+
+  // Back: the wizard's one entry (a new, clean wizard), then the list it
+  // was entered from. A twin of the wizard's entry would show it twice.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/connections\/new$/);
+  await addSourceReady(page);
+  await page.goBack();
+  await expect(page).toHaveURL(sources);
+  await expect(dialog).toHaveCount(0);
+});
+
+test("opened in a new tab, nothing below the wizard: Back asks once, Leave goes to the list", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { t, common } = text(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  // A tab whose first entry is the wizard, as a bookmark opens it or the
+  // provider's sign-in returns to it.
+  const tab = await page.context().newPage();
+  await openWizard(tab, workspaceId);
+  await tab.getByRole("link", { name: /Vercel/ }).click();
+  await tokenField(tab, locale).fill("vercel_not_a_real_token");
+  await tab.goBack();
+  await expect(current(tab, t)).toContainText(t.steps.choose);
+  const dialog = tab.getByRole("alertdialog");
+  await expect(dialog).toHaveCount(0);
+
+  await tab.goBack();
+  await expect(dialog).toHaveCount(1);
+  await dialog.getByRole("button", { name: common.stay }).click();
+  await expect(tab).toHaveURL(/\/connections\/new$/);
+  await tab.goBack();
+  await expect(dialog).toHaveCount(1);
+  // Nowhere to go back to: Leave is not a dead end.
+  await dialog.getByRole("button", { name: common.leave }).click();
+  await expect(tab).toHaveURL(
+    new RegExp(`/workspaces/${workspaceId}/sources$`),
+  );
+  await expect(dialog).toHaveCount(0);
+});
+
+test("Add another source from done, then a typed token: Back shows done again, then asks once before it leaves", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { t, common } = text(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  const connectionId = await seedConnection(workspaceId);
+  await addSourceArrivesWhole(page);
+  const sources = new RegExp(`/workspaces/${workspaceId}/sources$`);
+  await gotoReady(page, `/workspaces/${workspaceId}/sources`);
+  await openWizard(page, workspaceId, `?connection=${connectionId}&step=done`);
+  const doneTitle = page.getByRole("heading", {
+    level: 2,
+    name: fill(t.doneTitle, { name: "Marketing sites" }),
+  });
+  await expect(doneTitle).toBeVisible();
+  await followToAddSource(page, page.getByRole("link", { name: t.addAnother }));
+  await page.getByRole("link", { name: /Vercel/ }).click();
+  await tokenField(page, locale).fill("vercel_not_a_real_token");
+
+  const dialog = page.getByRole("alertdialog");
+  await page.goBack();
+  await expect(current(page, t)).toContainText(t.steps.choose);
+  // Done lies below: the same wizard, which keeps the token. No question,
+  // and done shows the source it was for.
+  await page.goBack();
+  await expect(page).toHaveURL(/[?&]step=done$/);
+  await expect(doneTitle).toBeVisible();
+  await expect(current(page, t)).toContainText(t.steps.done);
+  await expect(dialog).toHaveCount(0);
+
+  // Below done is the page before the wizard: one question.
+  await page.goBack();
+  await expect(dialog).toHaveCount(1);
+  await dialog.getByRole("button", { name: common.stay }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/[?&]step=done$/);
+  await expect(doneTitle).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toHaveCount(1);
+  await dialog.getByRole("button", { name: common.leave }).click();
+  await expect(page).toHaveURL(sources);
+});
+
+test("after a reload on a later step, Back to choose and a new token: no question between the steps, one before leaving", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { t, common } = text(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  const sources = new RegExp(`/workspaces/${workspaceId}/sources$`);
+  await gotoReady(page, `/workspaces/${workspaceId}/sources`);
+  await followToAddSource(page, addSourceLink(page, locale));
+  await page.getByRole("link", { name: /Vercel/ }).click();
+  await expect(current(page, t)).toContainText(t.steps.connect);
+  await page.reload();
+  await addSourceReady(page);
+  // The wizard's entries are one document again: Back is still a step.
+  await page.goBack();
+  await expect(current(page, t)).toContainText(t.steps.choose);
+  await expect(page).toHaveURL(/\/connections\/new$/);
+  await page.getByRole("link", { name: /Vercel/ }).click();
+  await tokenField(page, locale).fill("vercel_not_a_real_token");
+
+  const dialog = page.getByRole("alertdialog");
+  await page.goBack();
+  await expect(current(page, t)).toContainText(t.steps.choose);
+  await expect(dialog).toHaveCount(0);
+  await page.goBack();
+  await expect(dialog).toHaveCount(1);
+  await dialog.getByRole("button", { name: common.leave }).click();
+  await expect(page).toHaveURL(sources);
 });
