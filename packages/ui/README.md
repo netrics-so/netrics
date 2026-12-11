@@ -381,7 +381,8 @@ the page, which turns serialisable rows and catalog text into columns.
   rows and scrolls sideways. The region is a tab stop only while
   something overflows, so the arrow keys scroll it; a table that fits
   adds none. A column's `description` is a quieter second line under
-  its header (a type, a unit).
+  its header (a type, a unit). With no rows, `empty` stays in the part
+  of the region that shows, centred there, however wide the columns.
 
 `Pagination` is a `<nav>` named by `label`: the range text at the start
 (built by the caller), previous and next, and from 720 px at most seven

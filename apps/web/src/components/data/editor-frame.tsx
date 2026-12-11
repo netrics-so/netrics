@@ -22,7 +22,10 @@ export type EditorFrameProps = {
    * The way back to the list (`?model=` dropped). With `onFollow`, a
    * plain click runs it instead of following the link (the Data page
    * closes its editor in place: Back, or the list in its entry); other
-   * clicks open the link as usual.
+   * clicks open the link as usual. The leave guard skips this link then
+   * (LEAVE_GUARD_SELF), so `onFollow` must itself ask about unsaved
+   * changes before it leaves (with leaveQuestion, as the Data page's
+   * close does).
    */
   back: { href: string; label: string; onFollow?: () => void };
   /** Save or Publish: rendered twice by PageHeader, so stateless. */

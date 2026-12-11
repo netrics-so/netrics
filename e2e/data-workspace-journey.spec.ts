@@ -529,7 +529,7 @@ test("a refresh while an editor is dirty keeps its own Back working", async ({
   await page.getByRole("button", { name: t.back }).click();
   await page
     .getByRole("alertdialog", { name: t.unsaved })
-    .getByRole("button", { name: t.discard })
+    .getByRole("button", { name: common(locale).leave })
     .click();
   await expect(page).toHaveURL(`${base}?section=models`);
   await expect(dataTable(page, t, "models")).toBeVisible();

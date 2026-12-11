@@ -730,7 +730,7 @@ test("opening a model changes the URL; Back returns to the Models list; a dirty 
   await page.getByRole("button", { name: t.back }).click();
   const discard = page.getByRole("alertdialog", { name: t.unsaved });
   await expect(discard).toBeVisible();
-  await discard.getByRole("button", { name: t.stay }).click();
+  await discard.getByRole("button", { name: common.stay }).click();
   await expect(discard).toHaveCount(0);
   await expect(name).toHaveValue("Revenue changed");
   await dataTab(page, t, "datasets").click();
@@ -1073,7 +1073,7 @@ test("a failed save keeps the steps and shows the error; a double click on Save 
 /**
  * "Back to data" from a dirty preparation asks once (Review Focus 5): the
  * editor's own question, not the leave guard's as well. Stay keeps the
- * edits, and the guard still covers browser Back and a reload; Discard
+ * edits, and the guard still covers browser Back and a reload; Leave
  * leaves once, onto the list.
  */
 test("Back to data from a dirty preparation asks once; Stay keeps it guarded", async ({
@@ -1092,7 +1092,7 @@ test("Back to data from a dirty preparation asks once; Stay keeps it guarded", a
 
   await backToData(page, t).click();
   await expect(questions).toHaveCount(1);
-  await questions.getByRole("button", { name: t.stay }).click();
+  await questions.getByRole("button", { name: common.stay }).click();
   await expect(questions).toHaveCount(0);
   // No second question comes after the first is answered.
   await page.waitForTimeout(300);
@@ -1104,10 +1104,10 @@ test("Back to data from a dirty preparation asks once; Stay keeps it guarded", a
   await expect(questions).toHaveCount(1);
   await questions.getByRole("button", { name: common.stay }).click();
   await expect(name).toHaveValue("Unsaved work");
-  // Discard leaves once, back where it was opened (the table's preview).
+  // Leave leaves once, back where it was opened (the table's preview).
   await backToData(page, t).click();
   await expect(questions).toHaveCount(1);
-  await questions.getByRole("button", { name: t.discard }).click();
+  await questions.getByRole("button", { name: common.leave }).click();
   await expect(page).not.toHaveURL(/preparation=/);
   await expect(questions).toHaveCount(0);
   await expect(name).toHaveCount(0);
@@ -1117,7 +1117,7 @@ test("Back to data from a dirty preparation asks once; Stay keeps it guarded", a
   await page.getByRole("link", { name: t.list.preview.prepare }).click();
   await name.fill("Unsaved again");
   await backToData(page, t).click();
-  await questions.getByRole("button", { name: t.stay }).click();
+  await questions.getByRole("button", { name: common.stay }).click();
   await expect(questions).toHaveCount(0);
   let unloadAsked = false;
   page.once("dialog", (dialog) => {

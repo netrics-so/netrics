@@ -517,8 +517,6 @@ export const dataDe: Catalog<typeof dataEn> = {
     remove: "Entfernen",
     unsaved:
       "Du hast ungespeicherte Änderungen. Speichere deinen Entwurf, bevor du die Seite verlässt.",
-    discard: "Änderungen verwerfen",
-    stay: "Weiter bearbeiten",
     preparationName: "Name der Aufbereitung",
     modelName: "Modellname",
     defaultPreparation: "Unbenannte Aufbereitung",
@@ -613,6 +611,9 @@ export const dataDe: Catalog<typeof dataEn> = {
       historyNeedsSave:
         "Speichere zuerst den Entwurf: Die Versionen beginnen damit.",
       stepActions: "Aktionen für {name}",
+      waitForCheck: "Verfügbar, sobald die Vorschau bereit ist.",
+      previewNeedsSource:
+        "Die Vorschau erscheint, sobald ein Datensatz gewählt ist.",
       changeDataset: "Datensatz ändern",
       duplicateStep: "Schritt duplizieren",
       duplicateUnavailable:

@@ -16,6 +16,7 @@ import { Field } from "@netrics/ui/components/field";
 import { IconButton } from "@netrics/ui/components/icon-button";
 import { Input } from "@netrics/ui/components/input";
 import { Select } from "@netrics/ui/components/select";
+import { dataErrorKey } from "@/lib/data-editing";
 import {
   preparationDuplicateProblem,
   preparationFieldName,
@@ -89,6 +90,11 @@ export function PreparationSteps({
     stepButtons.current.get(focusStep)?.focus();
   }, [focusStep, locked]);
   const unavailable = !!busy || inputMetadata.loading || !!inputMetadata.error;
+  // Why a step's actions wait (a check or the input versions loading), or
+  // why they cannot run (the input versions failed to load), in words.
+  const waiting = inputMetadata.error
+    ? t(`errors.${dataErrorKey(inputMetadata.error)}`)
+    : t("preparationEditor.waitForCheck");
   const label = (node: PreparationNode) => ({
     title:
       node.type === "source"
@@ -248,6 +254,7 @@ export function PreparationSteps({
                       icon="pencil"
                       aria-label={t("editStep")}
                       disabled={unavailable}
+                      disabledReason={waiting}
                       ref={(button) => {
                         openers.current.editStep = button;
                       }}
@@ -266,6 +273,7 @@ export function PreparationSteps({
                             name: node.type === "calculate" ? node.name : title,
                           })}
                           disabled={locked}
+                          disabledReason={formOpen ? t("finishStep") : waiting}
                         />
                       }
                     />
@@ -275,7 +283,7 @@ export function PreparationSteps({
                         // under it); it does not move or duplicate.
                         <DropdownMenuItem
                           disabled={formOpen || unavailable}
-                          disabledReason={reason(null)}
+                          disabledReason={formOpen ? t("finishStep") : waiting}
                           onClick={() => void editSelected(node.id)}
                         >
                           {t("preparationEditor.changeDataset")}

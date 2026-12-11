@@ -426,7 +426,17 @@ export function DataTable<Row>({
         </table>
       </div>
       {showEmpty ? (
-        <div data-slot="data-table-empty" className="p-3 phone:p-5">
+        <div
+          data-slot="data-table-empty"
+          className={cn(
+            "p-3 phone:p-5",
+            // A grid wider than its box: the empty state stays in the
+            // part that shows (the region is the size container, 100cqi
+            // its visible width, less the frame's borders), centred there,
+            // and does not scroll away with the columns.
+            overflow === "scroll" && "sticky left-0 w-[calc(100cqi-2px)]",
+          )}
+        >
           {empty}
         </div>
       ) : null}

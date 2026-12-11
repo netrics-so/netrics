@@ -513,8 +513,6 @@ export const dataEn = {
     cancel: "Cancel",
     remove: "Remove",
     unsaved: "You have unsaved changes. Save your draft before leaving.",
-    discard: "Discard changes",
-    stay: "Keep editing",
     preparationName: "Preparation name",
     modelName: "Model name",
     defaultPreparation: "Untitled preparation",
@@ -608,6 +606,8 @@ export const dataEn = {
       history: "Version history",
       historyNeedsSave: "Save the draft first: versions start with it.",
       stepActions: "Actions for {name}",
+      waitForCheck: "Available once the preview is ready.",
+      previewNeedsSource: "The preview appears once a dataset is chosen.",
       changeDataset: "Change dataset",
       duplicateStep: "Duplicate step",
       duplicateUnavailable:

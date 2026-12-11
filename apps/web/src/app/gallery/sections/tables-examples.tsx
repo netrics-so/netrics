@@ -23,7 +23,7 @@ import {
 import { Toolbar } from "@netrics/ui/components/toolbar";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { useLocale, useT } from "@/lib/i18n/client";
 
@@ -884,14 +884,46 @@ export function ScrollGrid() {
     text("note", t("gridNote"), t("gridText")),
   ];
   return (
-    <div className="h-72 min-w-0" data-testid="gallery-table-grid">
+    <div className="flex min-w-0 flex-col gap-4">
+      <GridTable columns={columns} rows={GRID_ROWS} />
+      <GridTable
+        columns={columns}
+        rows={[]}
+        empty={<EmptyState icon="table" title={t("gridNoRows")} />}
+      />
+    </div>
+  );
+}
+
+/**
+ * The grid of an editor's preview: one with rows (sideways and down in
+ * its box), and with `empty`, one of no rows whose empty state stays in
+ * the visible part of the box however wide the columns.
+ */
+function GridTable({
+  columns,
+  rows,
+  empty = null,
+}: {
+  columns: DataTableColumn<GridRow>[];
+  rows: GridRow[];
+  empty?: ReactNode;
+}) {
+  const t = useT("gallery.tables");
+  return (
+    <div
+      className={rows.length ? "h-72 min-w-0" : "h-56 min-w-0"}
+      data-testid={
+        rows.length ? "gallery-table-grid" : "gallery-table-grid-empty"
+      }
+    >
       <DataTable<GridRow>
-        label={t("gridLabel")}
+        label={rows.length ? t("gridLabel") : t("gridEmptyLabel")}
         overflow="scroll"
         columns={columns}
-        rows={GRID_ROWS}
+        rows={rows}
         rowKey={(row) => row.id}
-        empty={null}
+        empty={empty}
       />
     </div>
   );

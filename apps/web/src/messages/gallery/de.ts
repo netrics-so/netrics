@@ -482,6 +482,8 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       gridInteger: "Ganze Zahl",
       gridDecimal: "Exakte Dezimalzahl · EUR",
       gridEmpty: "Leer (null)",
+      gridEmptyLabel: "Zeilen einer leeren Vorschau",
+      gridNoRows: "Keine Zeilen in dieser Vorschau.",
       list: "Die Tabelle einer Listenseite",
       paged: "Mit Seiten",
       states: "Laden und leer",

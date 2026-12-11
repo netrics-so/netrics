@@ -4,7 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DataField, PreparationGraph } from "@netrics/domain";
 import type { PreparationDraft } from "@/lib/data-api";
 import { mountI18n } from "@/lib/i18n/test-render";
-import { allByRole, byRole, hasText, queryByRole } from "@/test/roles";
+import {
+  accessibleDescription,
+  allByRole,
+  byRole,
+  hasText,
+  queryByRole,
+} from "@/test/roles";
 import { settle } from "@/test/interact";
 import { PreparationEditor } from "./preparation-editor";
 
@@ -213,6 +219,20 @@ describe("PreparationEditor", () => {
   );
 
   it.each([
+    ["en", "The preview appears once a dataset is chosen."],
+    ["de", "Die Vorschau erscheint, sobald ein Datensatz gewählt ist."],
+  ] as const)(
+    "says the preview comes with a dataset before one is chosen (%s)",
+    async (locale, text) => {
+      stubApi(answers);
+      await open(null, locale);
+      const preview = byRole("group", locale === "en" ? "Preview" : "Vorschau");
+      expect(preview.textContent).toContain(text);
+      expect(preview.textContent).not.toMatch(/No rows|Keine Zeilen/);
+    },
+  );
+
+  it.each([
     ["en", "Update preview automatically"],
     ["de", "Vorschau automatisch aktualisieren"],
   ] as const)(
@@ -234,6 +254,12 @@ describe("PreparationEditor", () => {
     for (const button of stepButtons())
       expect(button.hasAttribute("disabled")).toBe(true);
     expect(hasText("Preparing preview…")).toBe(true);
+    // The selected step's Edit waits too, and says why.
+    const edit = byRole("button", "Edit step");
+    expect(edit.getAttribute("aria-disabled")).toBe("true");
+    expect(accessibleDescription(edit)).toBe(
+      "Available once the preview is ready.",
+    );
     await act(async () => answer(answers(fiveSteps)));
     await settle(30);
     for (const button of stepButtons())

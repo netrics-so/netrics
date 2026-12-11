@@ -2,6 +2,7 @@
 import { formatDataFormula } from "@netrics/domain";
 import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
+import { EmptyState } from "@netrics/ui/components/empty-state";
 import { Switch } from "@netrics/ui/components/switch";
 import { writeAutoPreview } from "@/lib/auto-preview";
 import { PreviewNotes } from "../preview-notes";
@@ -130,16 +131,25 @@ export function PreparationPreview({
       ) : null}
       <PreviewNotes warnings={shownSample?.warnings ?? []} />
       <div className="min-h-60 flex-1">
-        <PreviewTable
-          inPane
-          label={t("sample")}
-          fields={shownSample?.fields ?? []}
-          rows={shownSample?.rows ?? []}
-          loading={busy === "preview"}
-          refreshing={draftLoading}
-          focusColumn={shownCalculation?.fieldId}
-          focusRequest={focusRequest}
-        />
+        {!graph.nodes.length ? (
+          // Nothing to preview yet: says what makes it appear (the
+          // steps' pane says "Choose a dataset first.").
+          <EmptyState
+            icon="table"
+            title={t("preparationEditor.previewNeedsSource")}
+          />
+        ) : (
+          <PreviewTable
+            inPane
+            label={t("sample")}
+            fields={shownSample?.fields ?? []}
+            rows={shownSample?.rows ?? []}
+            loading={busy === "preview"}
+            refreshing={draftLoading}
+            focusColumn={shownCalculation?.fieldId}
+            focusRequest={focusRequest}
+          />
+        )}
       </div>
       {shownSample ? (
         <SamplePager

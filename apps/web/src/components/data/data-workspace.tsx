@@ -44,7 +44,11 @@ import {
 import { dataErrorKey } from "@/lib/data-editing";
 import { loadDataLists } from "@/lib/data-lists";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { releaseHistoryGuard, useLeaveGuard } from "@/lib/leave-guard";
+import {
+  leaveQuestion,
+  releaseHistoryGuard,
+  useLeaveGuard,
+} from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
 import type { SplitKey } from "@/lib/preferences";
 import { activeProjectName, projectScope } from "@/lib/project-scope";
@@ -178,6 +182,7 @@ function Workspace({
   split?: Record<SplitKey, number>;
 }) {
   const t = useT("data");
+  const common = useT("common");
   const list = useT("data.list");
   const dashboardsT = useT("dashboardsPage");
   const updateT = useT("storeUpdate");
@@ -377,12 +382,9 @@ function Workspace({
   async function close() {
     const confirmed =
       !dirty ||
-      (await confirmation.ask({
-        title: t("unsaved"),
-        confirm: t("discard"),
-        cancel: t("stay"),
-        destructive: true,
-      }));
+      // The leave guard's own question (Leave, Stay): the same at the
+      // editor's Back as at the browser's.
+      (await confirmation.ask(leaveQuestion(t("unsaved"), common)));
     if (!confirmed) return;
     setDirty(false);
     await toList();
