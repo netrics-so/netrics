@@ -9,6 +9,7 @@ import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
 import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
+import { NOTICE_MS } from "../apps/web/src/lib/notify/notice-queue.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { gotoReady } from "./support/ready.ts";
 import { ownerUrl } from "./support/owner-db.ts";
@@ -344,6 +345,8 @@ test("a failed reconnect attempt shows its reason inside the one reconnect banne
     await sql.end({ timeout: 5 });
   }
   const base = `/workspaces/${seed.workspaceId}/connections/${seed.connectionIds!.failing}`;
+  // On Playwright's clock: "a while later" is fast-forwarded.
+  await page.clock.install();
   await gotoReady(page, `${base}?oauth=denied`);
   const f = frame(page, locale);
   const reason = ws.connections.oauth.outcome.denied.replace(
@@ -355,8 +358,8 @@ test("a failed reconnect attempt shows its reason inside the one reconnect banne
     list.banners.oauthFailed.replace("{name}", "Google"),
   );
   await expect(f.banners).toContainText(reason);
-  // Still there a while later: not a passing notice.
-  await page.waitForTimeout(6000);
+  // Still there a while later: not a passing notice (NOTICE_MS).
+  await page.clock.fastForward(NOTICE_MS + 1000);
   await expect(f.banners).toContainText(reason);
   await f.banners.getByRole("button", { name: list.banners.dismiss }).click();
   await expect(f.banners).toHaveCount(1);
