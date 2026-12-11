@@ -122,12 +122,9 @@ export function ConnectorGrid({
             ) : null}
           </>
         );
-        const trailing =
-          connector.preview || standing?.connections ? (
-            <span className="flex max-w-full min-w-0 flex-wrap items-center gap-1.5">
-              {chips}
-            </span>
-          ) : undefined;
+        // Badges on the line under the name, the same place on every card.
+        const badges =
+          connector.preview || standing?.connections ? chips : undefined;
         return (
           <li key={connector.id} className="flex min-w-0">
             <CardLink
@@ -139,7 +136,7 @@ export function ConnectorGrid({
               title={connector.name}
               description={connector.description}
               descriptionLines={2}
-              {...(trailing ? { trailing } : {})}
+              {...(badges ? { badges } : {})}
               {...(connector.unavailable
                 ? {
                     disabledReason: unavailableCopy(

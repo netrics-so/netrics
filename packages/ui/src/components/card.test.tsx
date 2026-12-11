@@ -186,6 +186,38 @@ describe("CardLink with descriptionLines", () => {
   });
 });
 
+describe("CardLink with badges", () => {
+  it("puts them on a line of their own under the title, inside the link", async () => {
+    await mount(
+      <CardLink
+        render={<a href="/x" />}
+        title="A rather long connector name that wraps"
+        description="What it reads."
+        badges={<span data-testid="badge">Preview</span>}
+      />,
+    );
+    const link = document.querySelector("a")!;
+    const badge = link.querySelector('[data-testid="badge"]')!;
+    const line = badge.closest('[data-slot="card-link-badges"]')!;
+    expect(line).not.toBeNull();
+    // Not beside the title: its own line, between title and description.
+    const title = [...link.querySelectorAll("span")].find(
+      (span) => span.textContent === "A rather long connector name that wraps",
+    )!;
+    expect(line.contains(title)).toBe(false);
+    expect(
+      title.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const description = [...link.querySelectorAll("span")].find(
+      (span) => span.textContent === "What it reads.",
+    )!;
+    expect(
+      line.compareDocumentPosition(description) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+});
+
 describe("CardOptionGroup", () => {
   it("one radio checked, ArrowRight moves the selection, a disabled option is skipped", async () => {
     const changes: string[] = [];

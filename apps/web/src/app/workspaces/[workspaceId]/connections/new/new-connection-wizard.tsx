@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -20,6 +21,7 @@ import { Button } from "@netrics/ui/components/button";
 import { Stepper, type StepState } from "@netrics/ui/components/stepper";
 import { WizardFrame } from "@netrics/ui/components/wizard-frame";
 
+import { backGuard } from "./back-guard";
 import { hasPreview, newDraft, type Draft } from "./draft";
 import { StepChoose } from "./step-choose";
 import {
@@ -56,7 +58,9 @@ import {
 } from "@/lib/config-schema";
 import { useLocale, useT } from "@/lib/i18n/client";
 import {
+  pushPageState,
   releaseHistoryGuard,
+  replacePageState,
   UnsavedWorkScope,
   useLeaveGuard,
 } from "@/lib/leave-guard";
@@ -105,23 +109,14 @@ function historyIndex(): number | null {
   return typeof index === "number" && index >= 0 ? index : null;
 }
 
-/**
- * What this document's Add source created last, until something new is
- * typed: done tells it as just created (any other `?connection=&step=done`
- * is told as it stands), and a step of it reached by Back or Forward goes
- * to done instead of offering a second, duplicate source.
- */
-let justCreated: {
-  connectorId: string;
-  connectionIds: string[];
-  done: string;
-} | null = null;
-
 /** Follows a step without a navigation (ShallowLink's way, from code). */
 function goTo(href: string, mode: "push" | "replace" = "push") {
-  if (mode === "push") window.history.pushState(null, "", href);
-  else window.history.replaceState(null, "", href);
+  if (mode === "push") pushPageState(href);
+  else replacePageState(href);
 }
+
+/** What this wizard run created last (Apple Ads: one per ad account). */
+type Created = { connectorId: string; connectionIds: string[]; done: string };
 
 /**
  * Add source (plan Task 19): a wizard of four steps in the URL, built
@@ -142,8 +137,9 @@ function goTo(href: string, mode: "push" | "replace" = "push") {
  * leave the wizard: on the wizard's first history entry the guard stands
  * on its sentinel (useLeaveGuard's `history`), and Back from a later step
  * only walks back a step. A step whose own form holds the work (Apple
- * Ads, FinishSetup) asks at every exit off it. Arming the guard on the
- * first entry drops the browser's Forward entries above it.
+ * Ads, FinishSetup) asks at every exit off it, whatever entry it is on.
+ * The rule is backGuard (back-guard.ts); arming the guard drops the
+ * browser's Forward entries above the guarded entry.
  */
 export function NewConnectionWizard({
   workspaceId,
@@ -178,6 +174,14 @@ export function NewConnectionWizard({
   const [pending, setPending] = useState<"check" | "create" | null>(null);
   /** The source exists; the drafts go once done shows. */
   const [created, setCreated] = useState(false);
+  /**
+   * What this run created, until something new is typed or done is left
+   * by its links: done tells it as just created (any other
+   * `?connection=&step=done` is told as it stands), and a step of it
+   * reached by Back or Forward goes to done instead of offering a second,
+   * duplicate source. Gone with the wizard.
+   */
+  const [justCreated, setJustCreated] = useState<Created | null>(null);
   const busy = useRef(false);
   const [settling, setSettling] = useState<Readonly<Record<string, boolean>>>(
     {},
@@ -215,11 +219,23 @@ export function NewConnectionWizard({
     active !== null &&
     justCreated?.connectionIds.includes(active.connection.id) === true;
   const count = fresh ? justCreated!.connectionIds.length : 1;
+  // Back or Forward onto a step of what was just created (its form would
+  // be empty): done instead, decided before anything of the step paints.
+  const stale =
+    justCreated !== null &&
+    !active &&
+    !created &&
+    (step === "connect" || step === "pick") &&
+    connector?.id === justCreated.connectorId &&
+    drafts[connector.id]?.typed !== true;
+  useLayoutEffect(() => {
+    if (stale && justCreated) router.replace(justCreated.done);
+  }, [stale, justCreated, router]);
 
   // A URL that asks for more than exists shows the step it resolves to.
   useEffect(() => {
     // Created: the page is on its way to done; nothing is clamped.
-    if (active || created) return;
+    if (active || created || stale) return;
     let target: string | null = null;
     if (step === "connect" && requested !== "connect")
       target = stepHref(base, { step: "connect", connector: connector!.id });
@@ -228,7 +244,16 @@ export function NewConnectionWizard({
     else if (step === "choose" && requested && requested !== "choose")
       target = base;
     if (target) goTo(target, "replace");
-  }, [active, base, connector, connectorParam, created, requested, step]);
+  }, [
+    active,
+    base,
+    connector,
+    connectorParam,
+    created,
+    requested,
+    stale,
+    step,
+  ]);
 
   // Done shows: the drafts are gone, and the wizard starts afresh.
   useEffect(() => {
@@ -255,58 +280,42 @@ export function NewConnectionWizard({
   const draftDirty = !created && Object.values(drafts).some((one) => one.typed);
   const [stepDirty, setStepDirty] = useState(false);
   const leaveDialog = useLeaveGuard(draftDirty, common("leaveUnsaved"));
-  // Browser Back asks where it would leave the wizard: from its first
-  // history entry, or from any step whose own form has unsaved work. It
-  // is decided while rendering, so the guard arms in the same commit as
-  // the change that made it dirty (no gap for a second quick Back).
-  const entry = useRef<{ index: number | null; href: string } | null>(null);
-  const atEntry = useRef(false);
-  useEffect(() => {
-    entry.current ??= {
+  // Browser Back (backGuard): asks where it would lose work, from the
+  // entry the page stands on. The wizard's first history entry is noted
+  // once; whether the page stands on it is read after each URL change,
+  // before paint.
+  const firstEntry = useRef<{ index: number | null; href: string } | null>(
+    null,
+  );
+  const [atFirstEntry, setAtFirstEntry] = useState(true);
+  useLayoutEffect(() => {
+    const here = {
       index: historyIndex(),
       href: window.location.pathname + window.location.search,
     };
-  }, []);
-  if (typeof window !== "undefined") {
-    const first = entry.current;
-    const index = historyIndex();
-    const here =
-      !first ||
-      (index !== null && first.index !== null
-        ? index === first.index
-        : window.location.pathname + window.location.search === first.href);
-    // Once armed on the entry it stays armed while the drafts are dirty:
-    // the steps pushed above the guard's sentinel walk back onto it.
-    if (!draftDirty) atEntry.current = false;
-    else if (here) atEntry.current = true;
-  }
-  const backDialog = useLeaveGuard(
-    (draftDirty && atEntry.current) || stepDirty,
-    common("leaveUnsaved"),
-    { history: true },
-  );
-
-  // Back or Forward onto a step of what was just created: done instead.
-  useEffect(() => {
-    function onPopState() {
-      const created = justCreated;
-      if (!created) return;
-      const query = new URLSearchParams(window.location.search);
-      const stepNow = query.get("step");
-      if (
-        query.get("connector") === created.connectorId &&
-        !query.get("connection") &&
-        (stepNow === null || stepNow === "connect" || stepNow === "pick")
-      )
-        setTimeout(() => router.replace(created.done), 0);
-    }
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, [router]);
+    firstEntry.current ??= here;
+    const first = firstEntry.current;
+    setAtFirstEntry(
+      here.index !== null && first.index !== null
+        ? here.index === first.index
+        : here.href === first.href,
+    );
+  }, [params]);
+  const backRule = backGuard({
+    created,
+    stepDirty,
+    draftDirty,
+    atFirstEntry,
+    entry: `${step}|${connector?.id ?? ""}|${active?.connection.id ?? ""}`,
+  });
+  const backDialog = useLeaveGuard(backRule.guarded, common("leaveUnsaved"), {
+    history: true,
+    entryKey: backRule.entryKey,
+  });
 
   function change(id: string, update: Partial<Draft>, typed: boolean) {
     // Something new is typed: what was created before is history.
-    if (typed) justCreated = null;
+    if (typed) setJustCreated(null);
     setDrafts((current) => {
       const target = connectors.find((c) => c.id === id);
       if (!target) return current;
@@ -323,7 +332,7 @@ export function NewConnectionWizard({
     if (!connector) return;
     setCreated(true);
     const done = stepHref(base, { step: "done", connection: ids[0]! });
-    justCreated = { connectorId: connector.id, connectionIds: ids, done };
+    setJustCreated({ connectorId: connector.id, connectionIds: ids, done });
     await releaseHistoryGuard();
     // In place of the step it was created from: Back from done does not
     // return to a filled-in form for a source that already exists.
@@ -758,6 +767,7 @@ export function NewConnectionWizard({
         workspaceId={workspaceId}
         connectionId={active.connection.id}
         count={count}
+        onFollow={() => setJustCreated(null)}
       />
     );
   }
@@ -781,7 +791,11 @@ export function NewConnectionWizard({
             title={outcome.text}
           />
         ) : null}
-        <UnsavedWorkScope onChange={setStepDirty}>{content}</UnsavedWorkScope>
+        {/* A just-created source's step on its way to done: nothing of it
+            shows meanwhile. */}
+        <UnsavedWorkScope onChange={setStepDirty}>
+          {stale ? null : content}
+        </UnsavedWorkScope>
       </div>
       {leaveDialog}
       {backDialog}

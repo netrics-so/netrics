@@ -8,7 +8,9 @@ import { studioEn } from "@/messages/studio/en";
 
 import {
   LEAVE_GUARD_SELF,
+  pushPageState,
   releaseHistoryGuard,
+  replacePageState,
   UnsavedWorkScope,
   useLeaveGuard,
 } from "./leave-guard";
@@ -458,5 +460,118 @@ describe("UnsavedWorkScope: the guards inside report whether work is unsaved", (
     await act(async () => setShown(false));
     await settle();
     expect(reported.at(-1)).toBe(false);
+  });
+});
+
+describe("useLeaveGuard history: one page of several steps (entryKey, pushPageState)", () => {
+  let setState: (state: { dirty: boolean; key: string }) => void = () => {};
+  function Steps() {
+    const [state, set] = useState({ dirty: false, key: "a" });
+    setState = set;
+    return (
+      <>
+        {useLeaveGuard(state.dirty, undefined, {
+          history: true,
+          entryKey: state.key,
+        })}
+      </>
+    );
+  }
+  const pause = (ms = 30) =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    });
+  const path = () => window.location.pathname + window.location.search;
+  const still = async () => {
+    for (let i = 0, last = ""; i < 40; i++) {
+      await pause(25);
+      if (path() === last) return;
+      last = path();
+    }
+  };
+  const dialogs = () => document.querySelectorAll('[data-slot="modal"]').length;
+
+  async function start() {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    window.history.replaceState(null, "", "/list");
+    window.history.pushState(null, "", "/wizard");
+    ({ unmount } = await mountI18n(<Steps />));
+  }
+  afterEach(async () => {
+    await releaseHistoryGuard();
+  });
+
+  it("a step pushed from the guard's extra entry takes that entry over: no dead entry", async () => {
+    await start();
+    await act(async () => setState({ dirty: true, key: "a" }));
+    await still();
+    const armed = window.history.length;
+    await act(async () => pushPageState("/wizard?step=two"));
+    await act(async () => setState({ dirty: false, key: "b" }));
+    await still();
+    expect(window.history.length).toBe(armed);
+    expect(path()).toBe("/wizard?step=two");
+    // Back walks to the previous step, then leaves: no question, no twin.
+    window.history.back();
+    await still();
+    expect(path()).toBe("/wizard");
+    expect(dialogs()).toBe(0);
+  });
+
+  it("a guarded entry that changes while dirty is guarded where the page stands now", async () => {
+    await start();
+    // Guarded on the first entry, then a later step is pushed above it
+    // that is guarded itself: the dirty state never turns false.
+    await act(async () => setState({ dirty: true, key: "a" }));
+    await still();
+    window.history.pushState(null, "", "/wizard?step=two");
+    await act(async () => setState({ dirty: true, key: "b" }));
+    await still();
+    expect(path()).toBe("/wizard?step=two");
+    window.history.back();
+    await still();
+    // Back from the step asks once, on the step itself.
+    expect(dialogs()).toBe(1);
+    expect(path()).toBe("/wizard?step=two");
+    await answer("Stay");
+    await still();
+    expect(path()).toBe("/wizard?step=two");
+    window.history.back();
+    await still();
+    expect(dialogs()).toBe(1);
+  });
+
+  it("after a confirmed leave, the next guarded entry is guarded again", async () => {
+    await start();
+    await act(async () => setState({ dirty: true, key: "a" }));
+    await still();
+    // Leaving from code (a link, the palette) was confirmed elsewhere.
+    let left: Promise<boolean> = Promise.resolve(false);
+    await act(async () => {
+      left = confirmLeave();
+    });
+    await settle();
+    await answer("Leave");
+    expect(await left).toBe(true);
+    await still();
+    await act(async () => pushPageState("/wizard?step=two"));
+    await act(async () => setState({ dirty: true, key: "b" }));
+    await still();
+    window.history.back();
+    await still();
+    expect(dialogs()).toBe(1);
+  });
+
+  it("replacePageState on the extra entry keeps it the guard's, with the new URL", async () => {
+    await start();
+    await act(async () => setState({ dirty: true, key: "a" }));
+    await still();
+    replacePageState("/wizard?q=vercel");
+    window.history.back();
+    await still();
+    expect(dialogs()).toBe(1);
+    await answer("Stay");
+    await still();
+    expect(path()).toBe("/wizard?q=vercel");
   });
 });

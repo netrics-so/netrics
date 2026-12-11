@@ -34,6 +34,8 @@ const UnsavedWork = createContext<
  * part holds work the page cannot keep (Add source: a step's own form),
  * so that its exits that would drop that part (a step link, browser
  * Back) know to ask. The guards inside keep asking as they always do.
+ * A scope inside another one keeps its guards to itself: the outer scope
+ * does not hear them.
  */
 export function UnsavedWorkScope({
   onChange,
@@ -236,6 +238,41 @@ export function releaseHistoryGuard(): Promise<void> {
   return releasing;
 }
 
+/**
+ * A new history entry for another state of the same page (a wizard's
+ * next step), in place of `history.pushState(null, "", href)`. Standing
+ * on the guard's extra entry, that entry becomes the new one (replaced,
+ * and the guard forgets it), so walking back never meets a twin of the
+ * page; the guard arms again wherever the new state needs it.
+ */
+export function pushPageState(href: string): void {
+  if (sentinel && onSentinel()) {
+    sentinel = null;
+    window.history.replaceState(null, "", href);
+    return;
+  }
+  window.history.pushState(null, "", href);
+}
+
+/**
+ * Changes the current entry's URL in place (a search typed into the
+ * page), in place of `history.replaceState(null, "", href)`. On the
+ * guard's extra entry the entry keeps its mark and the guard its new URL,
+ * so after a Back question the page and its URL still agree.
+ */
+export function replacePageState(href: string): void {
+  if (sentinel && onSentinel()) {
+    window.history.replaceState(
+      { ...(stateOf() ?? {}), [SENTINEL]: sentinel.token },
+      "",
+      href,
+    );
+    sentinel = { ...sentinel, href: window.location.href };
+    return;
+  }
+  window.history.replaceState(null, "", href);
+}
+
 /** Forgets the guard's history state (its page is gone). */
 function resetHistoryGuard() {
   sentinel = null;
@@ -270,6 +307,14 @@ export function useLeaveGuard(
      * (an editor onto its list). Without it the guard keeps guarding.
      */
     onLeaveInPlace?: () => void;
+    /**
+     * With `history`, for a page of several states in the URL (a
+     * wizard's steps): which entry the guard stands for. When it changes
+     * while dirty, the guard stands for the entry the page is on now: an
+     * earlier leave is forgotten, an extra entry the page no longer
+     * stands on is let go, and the guard arms again here.
+     */
+    entryKey?: string | null;
   } = {},
 ): ReactNode {
   const history = options.history === true;
@@ -429,14 +474,23 @@ export function useLeaveGuard(
   // back. After a confirmed leave nothing is armed again until the page is
   // clean once more (for every caller: a page that stays after a leave
   // asks again at its next unsaved change).
+  const entryKey = options.entryKey;
+  const guardedEntry = useRef(entryKey);
   useEffect(() => {
+    const moved = !Object.is(guardedEntry.current, entryKey);
+    guardedEntry.current = entryKey;
     if (dirty) {
+      if (history && moved) {
+        // Another entry to guard: what was left behind is not this one.
+        leaving.current = false;
+        if (sentinel && !onSentinel()) sentinel = null;
+      }
       if (history && !leaving.current) armSentinel();
     } else {
       leaving.current = false;
       if (history) void releaseHistoryGuard();
     }
-  }, [dirty, history]);
+  }, [dirty, history, entryKey]);
   // A router refresh may have rewritten the sentinel's state: mark it again.
   useEffect(() => {
     if (!history || !sentinel || stateOf()?.[SENTINEL] === sentinel.token)

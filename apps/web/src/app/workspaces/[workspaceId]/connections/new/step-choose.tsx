@@ -5,21 +5,21 @@ import { Section } from "@netrics/ui/components/section";
 import { Select } from "@netrics/ui/components/select";
 import { Toolbar } from "@netrics/ui/components/toolbar";
 
-import { useUrlState } from "@/components/data-area/use-url-state";
 import {
   ConnectorGrid,
   CustomApiCards,
   filterConnectors,
 } from "@/components/sources/connector-grid";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { replacePageState } from "@/lib/leave-guard";
 import { presentCategories, type ConnectorStanding } from "@/lib/sources";
 
 /**
  * Add source, step 1 (plan Task 19): the connectors as a grid of cards
  * over the whole width, a search over name and description and a
- * category, both in the URL (`?q=`, `?category=`, replaced in place, so
- * typing leaves no history) and kept by the wizard, which carries them
- * back into choose's links. Then the custom API cards. A card is the
+ * category, both in the URL (`?q=`, `?category=`, replaced in place with
+ * replacePageState, so typing leaves no history) and kept by the wizard,
+ * which carries them back into choose's links. Then the custom API cards. A card is the
  * connector's connect step.
  */
 export function StepChoose({
@@ -46,15 +46,19 @@ export function StepChoose({
   const categoriesT = useT("sources.categories");
   const customApiT = useT("sources.customApi");
   const locale = useLocale();
-  const url = useUrlState();
   const categories = presentCategories(connectors);
   const category = (categories as string[]).includes(asked) ? asked : "all";
   function change(q: string, next: string) {
     onFiltersChange({ q, category: next });
-    url.shallow({
-      q: q.trim() ? q : null,
-      category: next === "all" ? null : next,
-    });
+    // In place (typing leaves no history), keeping the leave guard's
+    // extra entry its own when the page stands on it.
+    const query = new URLSearchParams(window.location.search);
+    if (q.trim()) query.set("q", q);
+    else query.delete("q");
+    if (next === "all") query.delete("category");
+    else query.set("category", next);
+    const rest = query.toString();
+    replacePageState(`${window.location.pathname}${rest ? `?${rest}` : ""}`);
   }
   const number = new Intl.NumberFormat(locale);
   const shown = filterConnectors(connectors, search, category).length;

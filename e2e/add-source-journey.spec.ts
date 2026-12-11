@@ -532,3 +532,88 @@ test("choose keeps its search and category when the wizard's links return to it"
   await expect(search).toHaveValue("Vercel");
   await expect(page.getByRole("link", { name: /Vercel/ })).toHaveCount(1);
 });
+
+test("a typed token, Back to choose, then Apple Ads typed: Back asks exactly once, Stay keeps both", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { t, common } = text(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await openWizard(page, workspaceId);
+  await page.getByRole("link", { name: /Vercel/ }).click();
+  await tokenField(page, locale).fill("vercel_not_a_real_token");
+  // Back to the wizard's first entry, with a typed draft: guarded there.
+  await page.goBack();
+  await expect(current(page, t)).toContainText(t.steps.choose);
+
+  await page.getByRole("link", { name: /Apple Ads/ }).click();
+  await expect(current(page, t)).toContainText(t.steps.connect);
+  const clientId = page.getByLabel(
+    locale === "de" ? "Client-ID" : "Client ID",
+    { exact: true },
+  );
+  await clientId.fill("SEARCHADS.not-a-real-client");
+
+  await page.goBack();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toHaveCount(1);
+  await dialog.getByRole("button", { name: common.stay }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(current(page, t)).toContainText(t.steps.connect);
+  await expect(clientId).toHaveValue("SEARCHADS.not-a-real-client");
+  // The Vercel draft is still there too.
+  await stepper(page, t)
+    .getByRole("link", { name: new RegExp(t.steps.choose) })
+    .click();
+  await dialog.getByRole("button", { name: common.leave }).click();
+  await page.getByRole("link", { name: /Vercel/ }).click();
+  await expect(tokenField(page, locale)).toHaveValue("vercel_not_a_real_token");
+});
+
+test("after a confirmed step link, a typed draft still asks once at Back off the first entry", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { t, common } = text(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await gotoReady(page, `/workspaces/${workspaceId}/sources`);
+  await openWizard(page, workspaceId);
+  await page.getByRole("link", { name: /Vercel/ }).click();
+  await tokenField(page, locale).fill("vercel_not_a_real_token");
+  // Back on the wizard's first entry with a typed draft: guarded there.
+  await page.goBack();
+  await expect(current(page, t)).toContainText(t.steps.choose);
+  await page.getByRole("link", { name: /Apple Ads/ }).click();
+  await page
+    .getByLabel(locale === "de" ? "Client-ID" : "Client ID", { exact: true })
+    .fill("SEARCHADS.not-a-real-client");
+  // Leaving the Apple Ads setup by the Stepper is confirmed.
+  await stepper(page, t)
+    .getByRole("link", { name: new RegExp(t.steps.choose) })
+    .click();
+  const dialog = page.getByRole("alertdialog");
+  await dialog.getByRole("button", { name: common.leave }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(current(page, t)).toContainText(t.steps.choose);
+
+  // The Vercel draft is still typed: Back walks the steps and, before it
+  // would leave the wizard, asks once. It never leaves without asking.
+  const sources = new RegExp(`/workspaces/${workspaceId}/sources$`);
+  let asked = false;
+  for (let i = 0; i < 5 && !asked; i++) {
+    await page.goBack();
+    // Either the question comes, or the step this Back landed on shows.
+    asked = await dialog.waitFor({ state: "visible", timeout: 2_000 }).then(
+      () => true,
+      () => false,
+    );
+    expect(page.url()).not.toMatch(sources);
+    if (!asked) await addSourceReady(page);
+  }
+  expect(asked).toBe(true);
+  await dialog.getByRole("button", { name: common.stay }).click();
+  await expect(current(page, t)).toContainText(t.steps.choose);
+  await page.goBack();
+  await dialog.getByRole("button", { name: common.leave }).click();
+  await expect(page).toHaveURL(sources);
+});

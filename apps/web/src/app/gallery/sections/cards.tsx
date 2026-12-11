@@ -135,6 +135,7 @@ export async function CardsSection() {
               icon={<Icon name="screen" size={20} />}
               title={t("appStore")}
               description={t("appStoreDescription")}
+              badges={<StatusChip tone="ok">{t("connected")}</StatusChip>}
             />
           </li>
           <li className="min-w-0">

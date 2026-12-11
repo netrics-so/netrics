@@ -110,23 +110,31 @@ export function DoneActions({
   workspaceId,
   connectionId,
   count,
+  onFollow,
 }: {
   workspaceId: string;
   connectionId: string;
   count: number;
+  /** One of them was followed: done is left, its run is over. */
+  onFollow?: () => void;
 }) {
   const t = useT("sources.addSource");
   const base = `/workspaces/${workspaceId}`;
   return (
     <>
       <Button variant="secondary" asChild>
-        <Link href={`${base}/dashboards`}>{t("buildDashboard")}</Link>
+        <Link href={`${base}/dashboards`} onClick={onFollow}>
+          {t("buildDashboard")}
+        </Link>
       </Button>
       <Button variant="secondary" icon="plus" asChild>
-        <Link href={`${base}/connections/new`}>{t("addAnother")}</Link>
+        <Link href={`${base}/connections/new`} onClick={onFollow}>
+          {t("addAnother")}
+        </Link>
       </Button>
       <Button asChild>
         <Link
+          onClick={onFollow}
           href={
             count > 1
               ? `${base}/sources`

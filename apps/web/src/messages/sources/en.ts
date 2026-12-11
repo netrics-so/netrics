@@ -68,8 +68,18 @@ export const sourcesEn = {
       unavailable: "Not available on this instance",
       // Connect
       connectTitle: "Connect {name}",
-      connectDescription:
-        "Sign in and fill in the settings. netrics checks them with {name} before anything is saved.",
+      connectNeedsToken:
+        "Paste an access token from {name}. netrics checks it with {name} before anything is saved.",
+      connectNeedsTokenAndSettings:
+        "Paste an access token from {name} and fill in the settings below. netrics checks them with {name} before anything is saved.",
+      connectNeedsKey:
+        "Add your {name} key. netrics checks it with {name} before anything is saved.",
+      connectNeedsKeyAndSettings:
+        "Add your {name} key and fill in the settings below. netrics checks them with {name} before anything is saved.",
+      connectNeedsSettings:
+        "Fill in the settings below. netrics checks them before anything is saved.",
+      connectNeedsNothing:
+        "Name the source. netrics checks the connection before anything is saved.",
       oauthDescription:
         "You sign in at {provider} and allow netrics read-only access to your {connector} data. netrics never sees your {provider} password. Afterwards you choose what this source reads.",
       nameLabel: "Name",

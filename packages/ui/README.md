@@ -244,10 +244,14 @@ container and how baselines are made.
   non-interactive content only (a StatusChip, say): it sits inside the
   link. With `disabledReason` it cannot be followed or tabbed to: a
   dimmed link (`role="link"`, `aria-disabled`, no href) that shows the
-  reason inside the card and is described by it. `descriptionLines={2}`
-  cuts the description to two lines in a grid of cards whose
-  descriptions differ in length; it is cut by CSS only, so the whole
-  text stays in the link's name and shows as its title on hover.
+  reason inside the card and is described by it. `badges` (StatusChips)
+  sit on a line of their own under the title, the same place on every
+  card of a grid however the title wraps. `descriptionLines={2}` cuts
+  the description to two lines in a grid of cards whose descriptions
+  differ in length. It is cut by CSS only: the whole text stays in the
+  link's name for assistive technology and shows as its title on hover,
+  but a sighted keyboard or touch user cannot read past the cut, so the
+  page the card leads to shows the whole text.
 - `CardOptionGroup` with `CardOption`s is a radiogroup of cards for a
   choice that needs a title and a line per option (`columns` 1 to 3,
   one on phones). The arrow keys move and choose, skipping disabled

@@ -2,7 +2,7 @@
 
 import type { ComponentProps, MouseEvent } from "react";
 
-import { LEAVE_GUARD_SELF } from "@/lib/leave-guard";
+import { LEAVE_GUARD_SELF, pushPageState } from "@/lib/leave-guard";
 
 export type ShallowLinkProps = Omit<ComponentProps<"a">, "href"> & {
   /** Another URL of this same page (another `?step=`). */
@@ -19,9 +19,10 @@ export type ShallowLinkProps = Omit<ComponentProps<"a">, "href"> & {
 /**
  * A link to another state of the same page, followed without a
  * navigation (plan Task 19, the Add source wizard's steps): a history
- * entry of its own (`history.pushState`, which Next's router takes over:
- * useSearchParams, Back and Forward see it), no server request, and the
- * page stays mounted, so what was typed into it stays. A modified click
+ * entry of its own (`pushPageState`: a `history.pushState`, which Next's
+ * router takes over, so useSearchParams, Back and Forward see it; on the
+ * leave guard's extra entry, that entry taken over), no server request,
+ * and the page stays mounted, so what was typed into it stays. A modified click
  * (new tab, new window) is the plain link it is.
  */
 export function ShallowLink({
@@ -54,7 +55,7 @@ export function ShallowLink({
             window.location.hash
         )
           return;
-        window.history.pushState(null, "", href);
+        pushPageState(href);
       }}
     />
   );

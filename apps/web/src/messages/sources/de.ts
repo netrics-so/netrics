@@ -63,8 +63,18 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
         "Noch nicht fertig: Dieser Connector kann sich noch ändern.",
       unavailable: "Auf dieser Instanz nicht verfügbar",
       connectTitle: "{name} verbinden",
-      connectDescription:
-        "Melde dich an und fülle die Einstellungen aus. netrics prüft sie bei {name}, bevor etwas gespeichert wird.",
+      connectNeedsToken:
+        "Füge ein Zugriffstoken von {name} ein. netrics prüft es bei {name}, bevor etwas gespeichert wird.",
+      connectNeedsTokenAndSettings:
+        "Füge ein Zugriffstoken von {name} ein und fülle die Einstellungen unten aus. netrics prüft sie bei {name}, bevor etwas gespeichert wird.",
+      connectNeedsKey:
+        "Füge deinen {name}-Schlüssel hinzu. netrics prüft ihn bei {name}, bevor etwas gespeichert wird.",
+      connectNeedsKeyAndSettings:
+        "Füge deinen {name}-Schlüssel hinzu und fülle die Einstellungen unten aus. netrics prüft sie bei {name}, bevor etwas gespeichert wird.",
+      connectNeedsSettings:
+        "Fülle die Einstellungen unten aus. netrics prüft sie, bevor etwas gespeichert wird.",
+      connectNeedsNothing:
+        "Gib der Quelle einen Namen. netrics prüft die Verbindung, bevor etwas gespeichert wird.",
       oauthDescription:
         "Du meldest dich bei {provider} an und erlaubst netrics lesenden Zugriff auf deine {connector}-Daten. netrics sieht dein {provider}-Passwort nie. Danach wählst du, was diese Quelle liest.",
       nameLabel: "Name",

@@ -28,6 +28,9 @@ import {
   signedKeyStrategyOf,
 } from "@/lib/signed-key";
 
+/** The step's opening line: what the connector asks for. */
+const INTRO = "m-0 max-w-prose text-sm leading-5 break-words text-ink";
+
 /** A check that failed without naming a field: the step's banner. */
 export type CheckFailure = { refused: boolean; detail: ErrorDetail | null };
 
@@ -45,7 +48,9 @@ export function typedConfigFields(connector: ConnectorCatalogEntry) {
  * settings. OAuth connectors sign in at the provider, which creates the
  * source and returns to pick; Apple Ads has its own guided setup (Task
  * 18), which ends on done. Every other connector is a form: its name, its
- * token or key (SecretInput, write-only), its typed settings. The step's
+ * token or key (SecretInput, write-only), its typed settings (none shown
+ * when it has none). Under the title, the connector's whole description
+ * (cut to two lines on its card in choose), then what it asks for. The step's
  * one primary action, in the wizard's footer, submits it (`formId`): a
  * required field left empty is said at the field before anything is
  * sent; a refusal that names a field is said there, any other in the
@@ -98,12 +103,15 @@ export function StepConnect({
       return (
         <Card
           title={t("connectTitle", { name: connector.name })}
-          description={t("oauthDescription", {
-            provider: providerName(provider),
-            connector: connector.name,
-          })}
+          description={connector.description}
           headingLevel={2}
         >
+          <p className={INTRO}>
+            {t("oauthDescription", {
+              provider: providerName(provider),
+              connector: connector.name,
+            })}
+          </p>
           <ConnectOAuthButton
             workspaceId={workspaceId}
             connectorId={connector.id}
@@ -117,27 +125,46 @@ export function StepConnect({
 
   if (guidedSetup(connector) && keyStrategy)
     return (
-      <AppleAdsSetup
-        key={connector.id}
-        workspaceId={workspaceId}
-        connector={connector}
-        strategy={keyStrategy}
-        projectId={projectId}
-        onCreated={onGuidedCreated}
-      />
+      <div className="flex min-w-0 flex-col gap-4">
+        {/* The whole description the card in choose cut to two lines. */}
+        <p className={INTRO}>{connector.description}</p>
+        <AppleAdsSetup
+          key={connector.id}
+          workspaceId={workspaceId}
+          connector={connector}
+          strategy={keyStrategy}
+          projectId={projectId}
+          onCreated={onGuidedCreated}
+        />
+      </div>
     );
 
   const appStore = keyStrategy?.provider === APP_STORE_CONNECT_PROVIDER;
   const name = keyStrategy?.providerName ?? connector.name;
 
+  // What this connector asks for, in that order: its sign-in, settings.
+  const settings = typedFields.length > 0;
+  const intro = wantsToken
+    ? settings
+      ? "connectNeedsTokenAndSettings"
+      : "connectNeedsToken"
+    : keyStrategy
+      ? settings
+        ? "connectNeedsKeyAndSettings"
+        : "connectNeedsKey"
+      : settings
+        ? "connectNeedsSettings"
+        : "connectNeedsNothing";
+
   return (
     <Card
       title={t("connectTitle", { name: connector.name })}
-      description={
-        appStore ? wizardT("appStoreIntro") : t("connectDescription", { name })
-      }
+      description={connector.description}
       headingLevel={2}
     >
+      <p className={INTRO}>
+        {appStore ? wizardT("appStoreIntro") : t(intro, { name })}
+      </p>
       {appStore ? (
         <p className="m-0 text-[13px] leading-5">
           <a href={APP_STORE_CONNECT_DOCS_URL} target="_blank" rel="noreferrer">
@@ -211,22 +238,24 @@ export function StepConnect({
             }
           />
         ) : null}
-        <ConfigFields
-          fields={typedFields}
-          values={draft.configValues}
-          errors={fieldErrors}
-          disabled={pending}
-          onChange={(key, value) =>
-            onChange(
-              {
-                configValues: { ...draft.configValues, [key]: value },
-                preview: null,
-                selectedResources: null,
-              },
-              key,
-            )
-          }
-        />
+        {settings ? (
+          <ConfigFields
+            fields={typedFields}
+            values={draft.configValues}
+            errors={fieldErrors}
+            disabled={pending}
+            onChange={(key, value) =>
+              onChange(
+                {
+                  configValues: { ...draft.configValues, [key]: value },
+                  preview: null,
+                  selectedResources: null,
+                },
+                key,
+              )
+            }
+          />
+        ) : null}
         {failure ? (
           <LoadErrorBanner
             alert

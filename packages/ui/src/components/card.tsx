@@ -190,6 +190,12 @@ export type CardLinkProps = {
    */
   descriptionLines?: 2;
   /**
+   * StatusChips on a line of their own under the title, the same place on
+   * every card of a grid whatever the title's length (a state, "Preview").
+   * Not interactive: they sit inside the link.
+   */
+  badges?: ReactNode;
+  /**
    * Content at the card's trailing edge, such as a StatusChip. Not
    * interactive: it sits inside the link (no button or link in it).
    */
@@ -212,6 +218,7 @@ export function CardLink({
   description,
   trailing,
   descriptionLines,
+  badges,
   disabledReason,
   className,
   "aria-describedby": ownDescribedBy,
@@ -241,6 +248,14 @@ export function CardLink({
             </span>
           ) : null}
         </span>
+        {badges ? (
+          <span
+            data-slot="card-link-badges"
+            className="flex max-w-full min-w-0 flex-wrap items-center gap-1.5 py-0.5"
+          >
+            {badges}
+          </span>
+        ) : null}
         {description ? (
           <span
             className={cn(
