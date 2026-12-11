@@ -139,7 +139,8 @@ export function useDataEditor({
   openRecord,
   pickerSources,
   messageOf,
-  takeOpener,
+  readOpener,
+  dropOpener,
   writeUrl,
   openedHere,
 }: {
@@ -150,10 +151,14 @@ export function useDataEditor({
   /** A failure in the catalog's words. */
   messageOf: (failure: unknown) => string;
   /**
-   * The row the list just opened the URL's item from (read once when a
-   * session starts while the list was shown), or null.
+   * The row the list just opened the URL's item from, or null: read when
+   * a session starts while the list was shown. It is read during render,
+   * and React may render more than once before it commits (a render it
+   * set aside, StrictMode), so reading must not use it up (#1141).
    */
-  takeOpener: () => Opener | null;
+  readOpener: () => Opener | null;
+  /** Forgets that row: called once a session has started. */
+  dropOpener: () => void;
   /** Changes the URL in place (no navigation): a new item's own URL. */
   writeUrl: (changes: Record<string, string | null>) => void;
   /** The current history entry was pushed by this page for its item. */
@@ -195,7 +200,7 @@ export function useDataEditor({
               identity,
               data,
               openRecord,
-              session === null ? takeOpener() : null,
+              session === null ? readOpener() : null,
               failedMessage,
               // Only an entry this page pushed has this page below it (an
               // item reached again by Back after a deep link has not).
@@ -205,6 +210,15 @@ export function useDataEditor({
       );
     }
   }
+
+  // The row a session was opened from is used up once that session is
+  // shown (committed), not when a render read it.
+  const drop = useRef(dropOpener);
+  drop.current = dropOpener;
+  const sessionKey = session?.key ?? null;
+  useEffect(() => {
+    if (sessionKey !== null) drop.current();
+  }, [sessionKey]);
 
   // The saved item of this session, once saved here.
   const [saved, setSaved] = useState<EditorRecord | null>(null);

@@ -400,6 +400,35 @@ describe("DataTable", () => {
     );
   });
 
+  it("a mouse press on a row's menu button the row never woke opens the menu and leaves it open (#1141)", async () => {
+    // The pointer entered the row before the page was hydrated, so the
+    // row did not wake its menu: the press lands on the stand-in.
+    await mount(<Table />);
+    const standIn = bodyRows()[2]!.querySelector<HTMLButtonElement>(
+      '[data-slot="data-table-menu"] button',
+    )!;
+    const down = new PointerEvent("pointerdown", {
+      bubbles: true,
+      cancelable: true,
+      pointerType: "mouse",
+    });
+    await act(async () => {
+      standIn.dispatchEvent(down);
+    });
+    await waitFor(() => document.querySelector('[role="menu"]') !== null);
+    // A browser follows a pointerdown that was not prevented with its
+    // mousedown at the same point: by then on what the open menu put
+    // there (its backdrop), outside the menu.
+    if (!down.defaultPrevented)
+      await act(async () => {
+        document.body.dispatchEvent(
+          new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
+        );
+      });
+    await settle();
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+  });
+
   it("pointing at a row mounts its menu", async () => {
     await mount(<Table />);
     const row = bodyRows()[0]!;

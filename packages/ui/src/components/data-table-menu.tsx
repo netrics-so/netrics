@@ -64,9 +64,15 @@ export function RowMenu({
           refocus.current = true;
           onLive();
         }}
-        // A press before the row woke it (a tap on a touch screen): the
-        // menu mounts open.
-        onPointerDown={() => {
+        // A press before the row woke it (a tap on a touch screen, or a
+        // mouse that entered the row before the page was hydrated): the
+        // menu mounts open. A mouse's or pen's own mousedown would follow
+        // this pointerdown and land on the open menu's backdrop, which
+        // dismisses it at once as a press outside; preventDefault drops
+        // those compatibility mouse events (the focus moves to the real
+        // button anyway). A touch's come only after the tap, on the menu.
+        onPointerDown={(event) => {
+          if (event.pointerType !== "touch") event.preventDefault();
           openOnMount.current = true;
           onLive();
         }}
