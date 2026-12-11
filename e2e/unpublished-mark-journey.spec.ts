@@ -6,6 +6,7 @@ import { ORIGIN } from "./support/origin.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 import { addStep, openList, prepareTable } from "./support/data-page.ts";
+import { pick } from "./support/select.ts";
 
 /**
  * "Unpublished changes" compares what the editor shows with the published
@@ -53,12 +54,14 @@ test("undoing back to the published definition clears the mark", async ({
   const condition = page.getByRole("group", {
     name: fill(b.condition, { number: 1 }),
   });
-  await condition
-    .getByRole("combobox", { name: b.column, ...exact })
-    .selectOption({ label: "Revenue" });
-  await condition
-    .getByRole("combobox", { name: b.operator })
-    .selectOption({ label: b.operators.gt });
+  await pick(
+    condition.getByRole("combobox", { name: b.column, ...exact }),
+    "Revenue",
+  );
+  await pick(
+    condition.getByRole("combobox", { name: b.operator }),
+    b.operators.gt,
+  );
   await condition.getByRole("textbox", { name: b.literal }).fill("0");
   await page.getByRole("button", { name: t.applyStep }).click();
   await expect(preview.getByRole("row")).toHaveCount(salesEu.rows.length);

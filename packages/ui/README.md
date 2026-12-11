@@ -201,6 +201,28 @@ container and how baselines are made.
   short label (one per table row), pass `aria-label` with the label in
   it ("Sync" shown, "Sync Orders" as the name); a caller's
   `aria-labelledby` is read after the label.
+- `Combobox` is a Select with a search field, for long lists (70
+  datasets, 500 columns). Its popup opens with the focus in the search
+  (`searchLabel`), which matches an option's label and its
+  `description`, a quieter second line that tells equal names apart
+  (the source of a dataset); `emptyLabel` shows when nothing matches.
+  Like Select it is controlled (`value`, `onValueChange`) or
+  uncontrolled (`defaultValue`, `name` for a form), and `readOnly`.
+  A chosen value missing from the options (a deleted dataset) reads
+  `unavailableLabel` on the trigger instead of the placeholder.
+  `multiple` keeps it open while options are ticked: the trigger reads
+  the caller's `summary`, and "select all shown" / "clear shown"
+  buttons (`selectShownLabel`, `clearShownLabel`, 44 px on phones)
+  tick or untick every option the search shows; chosen values missing
+  from the options stay chosen. `required` marks the trigger only
+  (`aria-required`): the form checks the value and says what is
+  missing through Field's `error`, at the visible trigger (the
+  browser's own message would point at Base UI's hidden input). The
+  options are compared by content, so a list rebuilt on every render
+  costs no new search work. Parts: `combobox-trigger`,
+  `combobox-content` (as wide as the trigger, at least 20 rem, never
+  wider than the window), `combobox-search`, `combobox-item`
+  (`combobox-item-label`, `combobox-item-description`).
 - `Actions` is the row of buttons under a form or part of one: it wraps,
   `align="end"` puts the buttons at the end, and below 720 px its
   buttons are 44 px high.

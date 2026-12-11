@@ -1,14 +1,21 @@
 "use client";
-import { useEffect, type ReactNode } from "react";
+import { useEffect } from "react";
 import type {
   DataField,
   PreparationGraph,
   PreparationNode,
 } from "@netrics/domain";
+import type { DataSource } from "@/lib/data-api";
 import { previewData, previewPreparation } from "@/lib/data-api";
 import { dataErrorKey, preparationAt } from "@/lib/data-editing";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { suggestAppendColumnMapping } from "@/lib/preparation-editing";
+import { Checkbox } from "@netrics/ui/components/checkbox";
+import { Field } from "@netrics/ui/components/field";
+import { FieldGroup } from "@netrics/ui/components/field-group";
+import { ColumnPicker } from "../../fields";
+import { InputSelect } from "../../fields/dataset-select";
+import { AddRowButton, RepeatRow, useRepeatRows } from "./repeat-row";
 import type { StepFormState } from "./step-state";
 
 /** Reads each input's columns while an append matches columns by name. */
@@ -123,6 +130,9 @@ export function appendMapping(
   return suggestAppendColumnMapping(appendTargets, source);
 }
 
+/** The Select value of "no matching column" (no column id holds a NUL). */
+const NO_MATCH = "\u0000none";
+
 /** An append step: its inputs and, optionally, how their columns match. */
 export function AppendStep({
   state: {
@@ -134,129 +144,135 @@ export function AppendStep({
     appendSchemas,
     appendTargets,
     setAppendMappings,
+    fieldErrors,
   },
   mappingFor,
-  inputOptions,
+  inputNodes,
+  nodeName,
+  sources,
   t,
 }: {
   state: StepFormState;
   mappingFor: (choice: string) => Record<string, string>;
-  inputOptions: () => ReactNode;
+  inputNodes: PreparationNode[];
+  nodeName: (node: PreparationNode) => string;
+  sources: DataSource[];
   t: WebTranslator<"data">;
 }) {
+  const rows = useRepeatRows(appendInputs.length);
   return (
-    <div className="data-aggregations">
+    <>
       {appendInputs.map((choice, index) => (
-        <div className="data-aggregation" key={index}>
-          <label className="field">
-            {t("appendInput", { number: index + 1 })}
-            <select
-              required
-              value={choice}
-              onChange={(event) =>
-                setAppendInputs((list) =>
-                  list.map((item, at) =>
-                    at === index ? event.target.value : item,
-                  ),
-                )
-              }
-            >
-              {inputOptions()}
-            </select>
-          </label>
-          {appendInputs.length > 2 ? (
-            <button
-              type="button"
-              onClick={() =>
-                setAppendInputs((list) => list.filter((_, at) => at !== index))
-              }
-            >
-              {t("remove")}
-            </button>
-          ) : null}
-        </div>
+        <RepeatRow
+          key={rows.key(index)}
+          label={t("appendInput", { number: index + 1 })}
+          removeProps={rows.removeProps}
+          onRemove={
+            appendInputs.length > 2
+              ? () =>
+                  rows.remove(index, () =>
+                    setAppendInputs((list) =>
+                      list.filter((_, at) => at !== index),
+                    ),
+                  )
+              : undefined
+          }
+          t={t}
+        >
+          <InputSelect
+            label={t("appendInput", { number: index + 1 })}
+            inputNodes={inputNodes}
+            nodeName={nodeName}
+            sources={sources}
+            value={choice}
+            error={fieldErrors[`input:${index}`]}
+            onChange={(next) =>
+              setAppendInputs((list) =>
+                list.map((item, at) => (at === index ? next : item)),
+              )
+            }
+          />
+        </RepeatRow>
       ))}
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={matchColumns}
-          onChange={(event) => setMatchColumns(event.target.checked)}
-        />
-        {t("matchAppendColumns")}
-      </label>
-      <p className="help">{t("appendMatchHint")}</p>
-      {matchColumns ? (
-        <div>
-          {loadingAppend ? <p role="status">{t("loading")}</p> : null}
-          {appendInputs.map((choice, index) => {
-            const source = appendSchemas[choice] ?? [],
-              mapping = mappingFor(choice);
-            return choice ? (
-              <fieldset
-                className="data-editor-fields"
-                key={index}
-                disabled={loadingAppend}
-              >
-                <legend>{t("appendInput", { number: index + 1 })}</legend>
-                {appendTargets.map((target) => {
-                  const selected =
-                    Object.entries(mapping).find(
-                      ([, targetId]) => targetId === target.id,
-                    )?.[0] ?? "";
-                  return (
-                    <label className="field" key={target.id}>
-                      {target.name}
-                      <select
-                        value={selected}
-                        onChange={(event) => {
-                          const next = Object.fromEntries(
-                            Object.entries(mapping).filter(
-                              ([, targetId]) => targetId !== target.id,
-                            ),
-                          );
-                          if (event.target.value)
-                            next[event.target.value] = target.id;
-                          setAppendMappings((current) => ({
-                            ...current,
-                            [choice]: next,
-                          }));
-                        }}
-                      >
-                        <option value="">{t("noMatchingColumn")}</option>
-                        {source
-                          .filter(
-                            (field) =>
-                              field.type === target.type ||
-                              field.id === selected,
-                          )
-                          .map((field) => (
-                            <option
-                              key={field.id}
-                              value={field.id}
-                              disabled={
-                                !!mapping[field.id] &&
-                                mapping[field.id] !== target.id
-                              }
-                            >
-                              {field.name}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-                  );
-                })}
-              </fieldset>
-            ) : null;
-          })}
-        </div>
-      ) : null}
-      <button
-        type="button"
+      <AddRowButton
         disabled={appendInputs.length >= 20}
-        onClick={() => setAppendInputs((list) => [...list, ""])}
+        disabledReason={t("stepForm.inputsMax")}
+        addProps={rows.addProps}
+        onClick={() => rows.add(() => setAppendInputs((list) => [...list, ""]))}
       >
         {t("addInput")}
-      </button>
-    </div>
+      </AddRowButton>
+      <Checkbox
+        label={t("matchAppendColumns")}
+        description={t("appendMatchHint")}
+        checked={matchColumns}
+        onCheckedChange={setMatchColumns}
+      />
+      {matchColumns && loadingAppend ? (
+        <p role="status" className="m-0 text-[13px] text-ink-muted">
+          {t("loading")}
+        </p>
+      ) : null}
+      {matchColumns
+        ? appendInputs.map((choice, index) => {
+            if (!choice) return null;
+            const source = appendSchemas[choice] ?? [],
+              mapping = mappingFor(choice);
+            return (
+              <FieldGroup
+                key={index}
+                label={t("stepForm.columnMapping", { number: index + 1 })}
+                disabled={loadingAppend}
+              >
+                <div className="grid min-w-0 gap-4 phone:grid-cols-2">
+                  {appendTargets.map((target) => {
+                    const selected =
+                      Object.entries(mapping).find(
+                        ([, targetId]) => targetId === target.id,
+                      )?.[0] ?? NO_MATCH;
+                    return (
+                      <Field key={target.id} label={target.name}>
+                        <ColumnPicker
+                          columns={source.length}
+                          value={selected}
+                          disabled={loadingAppend}
+                          onValueChange={(next) => {
+                            const kept = Object.fromEntries(
+                              Object.entries(mapping).filter(
+                                ([, targetId]) => targetId !== target.id,
+                              ),
+                            );
+                            if (next !== NO_MATCH) kept[next] = target.id;
+                            setAppendMappings((current) => ({
+                              ...current,
+                              [choice]: kept,
+                            }));
+                          }}
+                          options={[
+                            { value: NO_MATCH, label: t("noMatchingColumn") },
+                            ...source
+                              .filter(
+                                (field) =>
+                                  field.type === target.type ||
+                                  field.id === selected,
+                              )
+                              .map((field) => ({
+                                value: field.id,
+                                label: field.name,
+                                disabled:
+                                  !!mapping[field.id] &&
+                                  mapping[field.id] !== target.id,
+                              })),
+                          ]}
+                        />
+                      </Field>
+                    );
+                  })}
+                </div>
+              </FieldGroup>
+            );
+          })
+        : null}
+    </>
   );
 }

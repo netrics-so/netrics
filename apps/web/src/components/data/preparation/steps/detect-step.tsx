@@ -1,5 +1,5 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useId } from "react";
 import {
   DATA_TYPES,
   type InferredType,
@@ -14,7 +14,10 @@ import {
   detectedReading,
   type DetectedColumn,
 } from "@/lib/type-detection";
+import { Field } from "@netrics/ui/components/field";
+import { Select } from "@netrics/ui/components/select";
 import { InferenceHint } from "../../inference-hint";
+import { OnErrorField } from "./on-error-field";
 import type { StepFormState } from "./step-state";
 
 /** Types a text column can be read as (#958), in the type picker's order. */
@@ -107,81 +110,71 @@ export function DetectStep({
   locale: Locale;
   t: WebTranslator<"data">;
 }) {
+  const base = useId();
   const detectType = (column: DetectedColumn) =>
     detectChoices[column.field.id] ?? column.inference.type;
+  const quiet = "m-0 text-[13px] leading-5 text-ink-muted";
   return (
-    <div className="data-detect-types">
-      <p className="help">{t("detectHint")}</p>
+    <>
+      <p className={quiet}>{t("detectHint")}</p>
       {loadingDetect ? (
-        <p role="status">{t("detectLoading")}</p>
+        <p role="status" className={quiet}>
+          {t("detectLoading")}
+        </p>
       ) : detected && !detected.length ? (
-        <p className="help">{t("detectNone")}</p>
+        <p className={quiet}>{t("detectNone")}</p>
       ) : detected ? (
-        <table className="table">
-          <thead>
-            <tr>
-              <th scope="col">{t("field")}</th>
-              <th scope="col">{t("type")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {detected.map((column) => {
-              const type = detectType(column);
-              const check =
-                type === column.inference.type || type === "string"
-                  ? undefined
-                  : detectedReading(column, type, locale);
-              return (
-                <tr key={column.field.id}>
-                  <th scope="row">{column.field.name}</th>
-                  <td>
-                    <select
-                      aria-label={column.field.name + " · " + t("type")}
-                      value={type}
-                      onChange={(e) =>
-                        setDetectChoices((current) => ({
-                          ...current,
-                          [column.field.id]: e.target.value as InferredType,
-                        }))
-                      }
-                    >
-                      {READ_TYPES.map((option) => (
-                        <option key={option} value={option}>
-                          {t(`types.${option}`)}
-                        </option>
-                      ))}
-                    </select>
-                    <InferenceHint
-                      inference={column.inference}
-                      type={type}
-                      reading={check?.ok ? check.reading : undefined}
-                      assumed={check?.ok ? check.assumed : undefined}
-                      failure={
-                        check && !check.ok
-                          ? { index: check.index, value: check.value }
-                          : undefined
-                      }
-                    />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <ul
+          aria-label={t("detect")}
+          className="m-0 grid min-w-0 list-none gap-4 p-0 phone:grid-cols-2"
+        >
+          {detected.map((column, index) => {
+            const type = detectType(column);
+            const check =
+              type === column.inference.type || type === "string"
+                ? undefined
+                : detectedReading(column, type, locale);
+            const hintId = `${base}-${index}`;
+            return (
+              <li key={column.field.id} className="flex min-w-0 flex-col gap-1">
+                <Field label={column.field.name}>
+                  <Select
+                    aria-label={column.field.name + " · " + t("type")}
+                    aria-describedby={hintId}
+                    value={type}
+                    onValueChange={(next) =>
+                      setDetectChoices((current) => ({
+                        ...current,
+                        [column.field.id]: next as InferredType,
+                      }))
+                    }
+                    options={READ_TYPES.map((option) => ({
+                      value: option,
+                      label: t(`types.${option}`),
+                    }))}
+                  />
+                </Field>
+                <InferenceHint
+                  id={hintId}
+                  inference={column.inference}
+                  type={type}
+                  reading={check?.ok ? check.reading : undefined}
+                  assumed={check?.ok ? check.assumed : undefined}
+                  failure={
+                    check && !check.ok
+                      ? { index: check.index, value: check.value }
+                      : undefined
+                  }
+                />
+              </li>
+            );
+          })}
+        </ul>
       ) : null}
       {detected?.length && !detectCasts.length ? (
-        <p className="help">{t("detectNothing")}</p>
+        <p className={quiet}>{t("detectNothing")}</p>
       ) : null}
-      <label className="field">
-        {t("onError")}
-        <select
-          value={onError}
-          onChange={(e) => setOnError(e.target.value as typeof onError)}
-        >
-          <option value="reject">{t("reject")}</option>
-          <option value="null">{t("useNull")}</option>
-        </select>
-      </label>
-    </div>
+      <OnErrorField value={onError} onChange={setOnError} t={t} />
+    </>
   );
 }

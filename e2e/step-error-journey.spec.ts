@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { salesEu } from "./fixtures/journey.ts";
-import { choose } from "./support/select.ts";
+import { choose, pick } from "./support/select.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 import { prepareTable, stepRows } from "./support/data-page.ts";
@@ -55,10 +55,11 @@ test("a failing step is named, marked and fixable", async ({
     page.getByRole("combobox", { name: t.field, ...exact }),
     "Country",
   );
-  await page
-    .getByRole("combobox", { name: t.type, ...exact })
-    .selectOption({ label: t.types.decimal });
-  await onError.selectOption({ label: t.reject });
+  await pick(
+    page.getByRole("combobox", { name: t.type, ...exact }),
+    t.types.decimal,
+  );
+  await pick(onError, t.reject);
   await applyStep.click();
 
   // The new step is listed as failed, with its message and column, once.
@@ -78,10 +79,10 @@ test("a failing step is named, marked and fixable", async ({
   await expect(page.getByText(t.sampleOutdated)).toBeVisible();
   await expect(applyStep).toBeEnabled();
   await expect(cancel).toBeEnabled();
-  await expect(onError).toHaveValue("reject");
+  await expect(onError).toHaveText(t.reject);
 
   // 2. Empty values for what does not convert: the step applies.
-  await onError.selectOption({ label: t.useNull });
+  await pick(onError, t.useNull);
   await applyStep.click();
   await expect(applyStep).toBeHidden();
   await expect(steps).toHaveCount(2);
@@ -102,7 +103,7 @@ test("a failing step is named, marked and fixable", async ({
   await expect(steps).toHaveCount(3);
   await step(1).click();
   await page.getByRole("button", { name: t.editStep }).click();
-  await onError.selectOption({ label: t.reject });
+  await pick(onError, t.reject);
   await applyChanges.click();
   await expect(
     steps.nth(1).getByText(t.stepStatus.failed, { exact: true }),
@@ -132,12 +133,14 @@ test("a failing step is named, marked and fixable", async ({
     const condition = page.getByRole("group", {
       name: fill(t.builder.condition, { number: 1 }),
     });
-    await condition
-      .getByRole("combobox", { name: t.builder.column, ...exact })
-      .selectOption({ label: "Revenue" });
-    await condition
-      .getByRole("combobox", { name: t.builder.operator })
-      .selectOption({ label: t.builder.operators.gt });
+    await pick(
+      condition.getByRole("combobox", { name: t.builder.column, ...exact }),
+      "Revenue",
+    );
+    await pick(
+      condition.getByRole("combobox", { name: t.builder.operator }),
+      t.builder.operators.gt,
+    );
     await condition.getByRole("textbox", { name: t.builder.literal }).fill("0");
     await page.getByRole("radio", { name: t.formula }).check();
     const keepWhen = page.getByRole("combobox", { name: t.builder.keepWhen });

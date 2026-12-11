@@ -7,6 +7,7 @@ import {
   FormParts,
   LongText,
   ReadOnlyStates,
+  SearchableChoices,
   SourceForm,
   TimeZoneSelect,
 } from "./form-examples";
@@ -55,6 +56,21 @@ export async function SelectOpenSection() {
     <GallerySection name="select-open" heading={t("selectOpen")}>
       <div className="min-h-[26rem]">
         <TimeZoneSelect />
+      </div>
+    </GallerySection>
+  );
+}
+
+/**
+ * The searchable choices (Combobox); the visual check opens the dataset
+ * picker, types a search and snaps the popup over the section.
+ */
+export async function ComboboxOpenSection() {
+  const t = await getT("gallery.form");
+  return (
+    <GallerySection name="combobox-open" heading={t("comboboxOpen")}>
+      <div className="min-h-[26rem]">
+        <SearchableChoices />
       </div>
     </GallerySection>
   );

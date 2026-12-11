@@ -63,6 +63,7 @@ import {
   type DataSection,
 } from "./editor-param";
 import { ModelEditor } from "./model-editor";
+import { DatasetOriginsContext } from "./fields/dataset-select";
 import { PreparationEditor } from "./preparation/preparation-editor";
 import { ReferenceEditor } from "./reference-editor";
 import {
@@ -143,19 +144,36 @@ export function DataWorkspace({
    */
   split?: Record<SplitKey, number>;
 }) {
+  // For the editors' dataset pickers: where each dataset comes from.
+  const origins = useMemo(
+    () => ({
+      connections: connectionNames,
+      preparations: Object.fromEntries(
+        [
+          ...initial.preparations,
+          ...(openRecord?.kind === "preparation" && "record" in openRecord
+            ? [openRecord.record]
+            : []),
+        ].map((item) => [item.id, item.name]),
+      ),
+    }),
+    [connectionNames, initial.preparations, openRecord],
+  );
   return (
     <UrlStateProvider>
-      <Workspace
-        workspaceId={workspaceId}
-        initial={initial}
-        initialPickerSources={initialPickerSources}
-        projects={projects}
-        activeProjectId={activeProjectId}
-        canDelete={canDelete}
-        openRecord={openRecord}
-        connectionNames={connectionNames}
-        split={split}
-      />
+      <DatasetOriginsContext.Provider value={origins}>
+        <Workspace
+          workspaceId={workspaceId}
+          initial={initial}
+          initialPickerSources={initialPickerSources}
+          projects={projects}
+          activeProjectId={activeProjectId}
+          canDelete={canDelete}
+          openRecord={openRecord}
+          connectionNames={connectionNames}
+          split={split}
+        />
+      </DatasetOriginsContext.Provider>
     </UrlStateProvider>
   );
 }

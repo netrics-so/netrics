@@ -550,7 +550,6 @@ export const dataDe: Catalog<typeof dataEn> = {
       "Entferne diesen Vorgang und behalte die anderen Schritte. Ihre Vorschauen werden vor dem Anwenden geprüft. Rückgängig stellt diesen Vorgang wieder her.",
     continueInput: "Mit diesen Daten fortfahren",
     stepInput: "Schritt {number}: {name}",
-    datasetInput: "Datensatz: {name}",
     appendInput: "Eingabe {number}",
     matchAppendColumns: "Spalten vor dem Anfügen zuordnen",
     appendMatchHint:
@@ -600,6 +599,57 @@ export const dataDe: Catalog<typeof dataEn> = {
         "Dadurch würde derselbe Schritt zweimal angefügt und seine Zeilen verdoppelt. Ändere oder entferne zuerst die Anfügung.",
     },
     addStep: "Schritt hinzufügen",
+    stepForm: {
+      searchDatasets: "Datensätze durchsuchen",
+      searchColumns: "Spalten durchsuchen",
+      searchInputs: "Schritte und Datensätze durchsuchen",
+      noDataset: "Kein Datensatz passt zur Suche.",
+      noColumn: "Keine Spalte passt zur Suche.",
+      noInput: "Kein Schritt und kein Datensatz passt zur Suche.",
+      columnsChosen:
+        "{count, plural, =0 {Keine} other {#}} von {total} Spalten gewählt",
+      selectShown: "Alle angezeigten wählen",
+      clearShown: "Angezeigte abwählen",
+      earlierStep: "Früherer Schritt dieser Aufbereitung",
+      datasetFrom: "Datensatz · {source}",
+      required: "Gib einen Wert ein.",
+      chooseColumn: "Wähle eine Spalte.",
+      chooseColumns: "Wähle mindestens eine Spalte.",
+      chooseInput: "Wähle einen Schritt oder einen Datensatz.",
+      chooseDataset: "Wähle einen Datensatz.",
+      numberInvalid: "Gib eine Zahl ein, etwa 12 oder 3,5.",
+      booleanInvalid: "Gib true oder false ein.",
+      jsonInvalid: "Gib JSON ein, etwa [1, 2] oder true.",
+      renameRow: "Umbenennung {number}",
+      joinKeyRow: "Abgleichende Spalten {number}",
+      aggregateRow: "Aggregation {number}",
+      removeItem: "{name} entfernen",
+      columnMapping: "Spalten von Eingabe {number}",
+      allRenamed: "Jede Spalte steht schon in der Liste.",
+      joinKeysMax: "Ein Zusammenführen gleicht bis zu 10 Spaltenpaare ab.",
+      inputsMax: "Ein Anhängen liest bis zu 20 Eingaben.",
+      columnGone: "Nicht mehr in diesen Daten",
+      datasetGone: "Nicht mehr verfügbar",
+      datasetGoneError:
+        "Dieser Datensatz ist nicht mehr verfügbar. Wähle einen anderen.",
+      inputGoneError:
+        "Dieser Schritt oder Datensatz ist nicht mehr verfügbar. Wähle einen anderen.",
+      integerInvalid: "Gib eine ganze Zahl ein, etwa 12.",
+      preparedFrom: "Aufbereitet · {name}",
+      columnGoneError:
+        "Diese Spalte gibt es in diesen Daten nicht mehr. Wähle eine andere.",
+      columnsGone:
+        "{count, plural, one {# gewählte Spalte gibt} other {# gewählte Spalten gibt}} es in diesen Daten nicht mehr.",
+      columnsGoneError:
+        "{count, plural, one {# gewählte Spalte gibt} other {# gewählte Spalten gibt}} es in diesen Daten nicht mehr. Entferne sie oder wähle neu.",
+      dropGoneColumns:
+        "{count, plural, one {Fehlende Spalte entfernen} other {Die # fehlenden Spalten entfernen}}",
+      datasetColumnNames: "{kind} · {names}",
+      moreColumns: "+{count}",
+      sameAsAnother:
+        "gleicher Name und gleiche Spalten wie ein anderer Datensatz",
+      loadingColumns: "Verfügbar, sobald die Spalten gelesen sind.",
+    },
     preparationEditor: {
       panes: "Schritte und Vorschau",
       divider: "Breite von Schritten und Vorschau ändern",

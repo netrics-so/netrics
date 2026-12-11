@@ -7,10 +7,12 @@ import {
   type DataType,
   type FieldFormat,
   type InferredType,
+  type Locale,
   type PreparationNode,
   type TextReading,
 } from "@netrics/domain";
 import { newDataId } from "@/lib/data-editing";
+import { literalInputText } from "@/lib/literal-input";
 import type { ExpressionDraft } from "@/lib/expression-draft";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import type { DetectedColumn } from "@/lib/type-detection";
@@ -19,12 +21,23 @@ import { FORMAT_TYPES } from "./format-step";
 
 export { operations } from "../step-kinds";
 
-const valueText = (value: unknown) =>
+/**
+ * A stored Replace value as its input shows it: a number of a number
+ * column in the UI language's notation (de "3,5"), as the form reads it.
+ */
+const valueText = (
+  value: unknown,
+  type: DataType | undefined,
+  locale: Locale,
+) =>
   value === null
     ? ""
     : typeof value === "object"
       ? JSON.stringify(value)
-      : String(value);
+      : type === "integer" || type === "number" || type === "decimal"
+        ? // The inverse of the parser the form reads it with.
+          literalInputText({ kind: "literal", type, value }, locale)
+        : String(value);
 
 /**
  * Everything the step form holds, for every step kind at once: switching
@@ -35,6 +48,7 @@ export function useStepFormState({
   fields,
   initial,
   kind = "calculate",
+  locale,
   t,
 }: {
   input: string;
@@ -42,6 +56,8 @@ export function useStepFormState({
   initial?: PreparationNode;
   /** A new step's kind, as chosen from "Add a step". */
   kind?: (typeof operations)[number];
+  /** Numbers of a stored Replace show in its notation. */
+  locale: Locale;
   t: WebTranslator<"data">;
 }) {
   // A new format step starts on the first numeric column (as choosing
@@ -106,11 +122,19 @@ export function useStepFormState({
       {},
     ),
     [loadingDetect, setLoadingDetect] = useState(false);
+  const replaceType =
+    initial?.type === "replace"
+      ? fields.find((field) => field.id === initial.fieldId)?.type
+      : undefined;
   const [from, setFrom] = useState(
-    initial?.type === "replace" ? valueText(initial.from) : "",
+    initial?.type === "replace"
+      ? valueText(initial.from, replaceType, locale)
+      : "",
   );
   const [to, setTo] = useState(
-    initial?.type === "replace" ? valueText(initial.to) : "",
+    initial?.type === "replace"
+      ? valueText(initial.to, replaceType, locale)
+      : "",
   );
   const [fromNull, setFromNull] = useState(
       initial?.type === "replace" && initial.from === null,
@@ -186,6 +210,9 @@ export function useStepFormState({
   );
   const [error, setError] = useState<string | null>(null),
     [loadingOther, setLoadingOther] = useState(false);
+  // What is wrong with a field, by its key ("name", "from", "input:1"…),
+  // shown at the field (Field's error): set on apply, cleared on an edit.
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   return {
     operation,
     setOperation,
@@ -259,6 +286,8 @@ export function useStepFormState({
     setError,
     loadingOther,
     setLoadingOther,
+    fieldErrors,
+    setFieldErrors,
   };
 }
 
