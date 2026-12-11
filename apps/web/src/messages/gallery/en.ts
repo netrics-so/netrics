@@ -291,6 +291,7 @@ export const galleryEn = {
       inPage: "Tabs in the page",
       links: "Tabs that are links",
       historyCount: "30",
+      settingsProblem: "needs attention",
     },
     form: {
       heading: "Form",

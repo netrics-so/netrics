@@ -43,7 +43,8 @@ function galleryTabHref(query: GalleryQuery, tab: string): string {
 
 /**
  * Tabs in the page: the first selected, the second drawn focused (it
- * stays in view on a phone) and the last disabled. On a phone the list
+ * stays in view on a phone) with a count, the third with an error mark
+ * and the last disabled. On a phone the list
  * scrolls, with a fade on the side that has more tabs.
  *
  * Tabs that are links, as a detail page uses them (`?tab=`): here the
@@ -66,6 +67,9 @@ export async function TabsSection({ query }: { query: GalleryQuery }) {
                 value={tab}
                 data-force-focus={tab === "history" || undefined}
                 disabled={tab === "advanced"}
+                // A count on one tab, an error mark on another.
+                count={tab === "history" ? t("historyCount") : undefined}
+                problem={tab === "settings" ? t("settingsProblem") : undefined}
               >
                 {t(tab)}
               </TabsTrigger>

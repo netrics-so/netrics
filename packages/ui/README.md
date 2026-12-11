@@ -631,3 +631,8 @@ its content.
   children as `render` (`render={<Link href="?tab=sync" />}`); `count`
   shows a figure after the name. `Tabs` stays for content switched
   inside the page.
+- `TabsTrigger` takes the same `count` (a figure after the label) and
+  `problem`: an error mark after the label for a tab whose content needs
+  attention (an editor's tab holding an error), with `problem`'s words
+  ("needs attention") in the tab's name, so it is not told by colour
+  alone.
