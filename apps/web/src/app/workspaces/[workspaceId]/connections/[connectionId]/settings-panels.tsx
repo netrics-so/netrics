@@ -93,7 +93,14 @@ export async function ProviderPanels({
         <Card
           id="provider-settings"
           title={t("providerTitle", { connector: connectorName })}
-          description={searchConsole ? sc("description") : apps("intro")}
+          description={
+            searchConsole
+              ? sc("description")
+              : canUpdate
+                ? apps("intro")
+                : // Facts to read, not steps to take.
+                  apps("readOnlyDescription")
+          }
           headingLevel={2}
         >
           {!canUpdate ? (

@@ -250,6 +250,8 @@ export const workspaceEn = {
       checkFailedDescription:
         "Try again. If it keeps failing, enter this connection’s key or credentials again on this tab.",
       saveFailed: "Not saved",
+      fieldRequired: "{field} is required to check access.",
+      readOnlyDescription: "The settings and apps this source collects.",
     },
     projects: {
       /** Where the token's access is restored: at a named provider, or not named. */
@@ -493,6 +495,7 @@ export const workspaceEn = {
       moreProperties:
         "Showing the first {shown} of {count}. Search to find the others.",
       saveFailed: "Not saved",
+      loadFirst: "The properties must load before the settings can be saved.",
     },
     signedKey: {
       openKeys: "Open App Store Connect API keys",
@@ -930,6 +933,11 @@ export const workspaceEn = {
         "Try again. If it keeps failing, set up a new key in the key card above.",
       addFailed: "Not added",
       createFailed: "Not created",
+      checkFailedDescription:
+        "Check the client ID, team ID and key ID against Apple Ads (Account Settings → API) and that the public key is saved there, then check again.",
+      checkErrorTitle: "The key could not be checked",
+      checkErrorDescription:
+        "Try again in a moment. Nothing was stored; the key pair stays in this form.",
     },
     keyPanel: {
       provider: "provider",

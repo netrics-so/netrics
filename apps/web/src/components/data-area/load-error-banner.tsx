@@ -5,38 +5,40 @@ import type { ReactNode } from "react";
 import type { Locale } from "@netrics/domain";
 import { Banner } from "@netrics/ui/components/banner";
 
-import { ApiError, apiErrorMessage, providerFailureMessage } from "@/lib/api";
+import { ZodError } from "zod";
+
+import { ApiError, apiErrorMessage } from "@/lib/api";
+import { providerText } from "@/lib/provider-text";
 
 /**
  * What the server said, for a failure's detail line: worded from the
  * catalog where the code is known, else the server's or the provider's
- * own (English) words, then marked so (`english`), as the runs tables
- * mark a provider's reason (sync-run-parts.tsx).
+ * own (English) words, then marked so (`english`), by the same rule as a
+ * run's reason (lib/provider-text).
  */
 export type ErrorDetail = { text: string; english: boolean };
 
 /** The detail of a request that failed (thrown). */
 export function errorDetail(cause: unknown, locale: Locale): ErrorDetail {
+  if (cause instanceof ApiError && !/^[a-z_]+$/.test(cause.code))
+    // A provider's refusal in its own words (apiErrorMessage words it so).
+    return providerText(
+      { code: cause.details.errorCode ?? null, message: cause.code },
+      locale,
+    );
   const text = apiErrorMessage(cause, locale);
-  const raw =
-    cause instanceof ApiError
-      ? cause.code
-      : cause instanceof Error
-        ? cause.message
-        : null;
-  return { text, english: locale !== "en" && raw !== null && text === raw };
+  // A code or invalid input is worded from the catalog; anything else
+  // thrown (a network error) is the browser's English.
+  const catalog = cause instanceof ApiError || cause instanceof ZodError;
+  return { text, english: !catalog && locale !== "en" };
 }
 
 /** The detail of a provider's refusal (a check that answered not ok). */
 export function failureDetail(
-  failure: { code?: string | null; message: string },
+  failure: { code?: string | null | undefined; message: string },
   locale: Locale,
 ): ErrorDetail {
-  const text = providerFailureMessage(failure, locale);
-  return {
-    text,
-    english: locale !== "en" && text === failure.message,
-  };
+  return providerText(failure, locale);
 }
 
 /**

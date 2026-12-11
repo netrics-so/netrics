@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import { Checkbox } from "@netrics/ui/components/checkbox";
 import {
@@ -54,6 +54,9 @@ export function AdAccountTable({
   const t = useT("connections.appleAds");
   const locale = useLocale();
   const [search, setSearch] = useState("");
+  const base = useId();
+  /** The id of a row's reason line, which describes its checkbox. */
+  const reasonId = (account: AppleAdsAccount) => `${base}reason-${account.id}`;
   const needle = search.trim().toLocaleLowerCase();
   const matching = accounts.filter((account) =>
     `${account.name} ${account.id}`.toLocaleLowerCase().includes(needle),
@@ -88,6 +91,7 @@ export function AdAccountTable({
             label={account.name}
             description={t("accountId", { id: account.id })}
             checked={selected.has(account.id) && why === null}
+            {...(why !== null ? { "aria-describedby": reasonId(account) } : {})}
             disabled={disabled || why !== null}
             onCheckedChange={() => onToggle(account.id)}
           />
@@ -138,7 +142,7 @@ export function AdAccountTable({
         const name = connected(account);
         return (
           <span className="flex min-w-0 flex-wrap gap-x-2 text-[13px] leading-5">
-            <span>{why}</span>
+            <span id={reasonId(account)}>{why}</span>
             {href && name ? (
               <Link href={href}>{t("openConnection", { name })}</Link>
             ) : null}

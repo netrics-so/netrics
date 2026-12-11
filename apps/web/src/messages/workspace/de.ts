@@ -244,7 +244,7 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       check: "Zugriff prüfen und Apps finden",
       accessOk: "Zugriff geprüft. Wähle die Apps für den Import.",
       accessFailed: "Der Zugriff konnte nicht bestätigt werden.",
-      save: "Einstellungen und App-Auswahl speichern",
+      save: "Einstellungen und Apps speichern",
       start: "Speichern und Import starten",
       saved:
         "Gespeichert. Der Import der ausgewählten Daten ist eingeplant; bisherige Daten bleiben erhalten.",
@@ -258,6 +258,9 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       checkFailedDescription:
         "Versuch es noch einmal. Klappt es weiter nicht, gib den Schlüssel oder die Zugangsdaten dieser Verbindung auf diesem Tab neu ein.",
       saveFailed: "Nicht gespeichert",
+      fieldRequired: "{field} wird zum Prüfen des Zugriffs gebraucht.",
+      readOnlyDescription:
+        "Die Einstellungen und Apps, die diese Quelle erfasst.",
     },
     projects: {
       /** Where the token's access is restored: at a named provider, or not named. */
@@ -507,6 +510,8 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       moreProperties:
         "Die ersten {shown} von {count} werden gezeigt. Such nach den anderen.",
       saveFailed: "Nicht gespeichert",
+      loadFirst:
+        "Die Properties müssen geladen sein, bevor die Einstellungen gespeichert werden können.",
     },
     finishSetup: {
       title: "Wähl aus, was gelesen wird",
@@ -841,6 +846,11 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "Versuch es noch einmal. Klappt es weiter nicht, richte in der Schlüsselkarte oben einen neuen Schlüssel ein.",
       addFailed: "Nicht hinzugefügt",
       createFailed: "Nicht erstellt",
+      checkFailedDescription:
+        "Vergleich Client-ID, Team-ID und Schlüssel-ID mit Apple Ads (Account Settings → API) und prüf, ob der öffentliche Schlüssel dort gespeichert ist; dann prüf erneut.",
+      checkErrorTitle: "Der Schlüssel konnte nicht geprüft werden",
+      checkErrorDescription:
+        "Versuch es gleich noch einmal. Gespeichert wurde nichts; das Schlüsselpaar bleibt in diesem Formular.",
     },
     keyPanel: {
       provider: "Anbieter",

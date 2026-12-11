@@ -1,7 +1,6 @@
 "use client";
 
 import type { SyncRun } from "@netrics/contracts";
-import { localizedProviderFailure } from "@netrics/domain";
 import {
   StatusChip,
   type StatusTone,
@@ -9,6 +8,7 @@ import {
 import { useCallback, type ReactNode } from "react";
 
 import { useLocale, useT } from "@/lib/i18n/client";
+import { providerText } from "@/lib/provider-text";
 
 /*
  * A sync run as every runs table of the Data area shows it (Sync health,
@@ -95,18 +95,15 @@ export function useErrorParts() {
       if (!run.errorClass) return null;
       const detail =
         run.errorClass !== "rate_limited" && run.errorMessage
-          ? run.errorMessage
+          ? providerText(
+              { code: run.errorCode ?? null, message: run.errorMessage },
+              locale,
+            )
           : null;
-      const translated = detail
-        ? localizedProviderFailure(
-            { code: run.errorCode ?? null, message: detail },
-            locale,
-          )
-        : null;
       return {
         label: t(run.errorClass),
-        reason: translated ?? detail,
-        english: translated === null && detail !== null && locale !== "en",
+        reason: detail?.text ?? null,
+        english: detail?.english ?? false,
       };
     },
     [t, locale],

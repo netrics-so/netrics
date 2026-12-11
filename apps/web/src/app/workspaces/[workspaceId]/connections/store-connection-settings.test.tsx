@@ -52,6 +52,7 @@ const CONNECTOR = {
       ratingStorefront: { type: "string", title: "Rating storefront" },
       extraAppIds: { type: "string", title: "Extra app IDs" },
     },
+    required: ["vendorNumber"],
   },
   authStrategies: [],
 } as unknown as ConnectorCatalogEntry;
@@ -161,8 +162,14 @@ describe("StoreConnectionSettings", () => {
     await mount();
     await click(byRole("button", en.check));
     await settle();
-    // 0: said in the result, and the picker's chosen list is empty.
-    expect(hasText(en.empty)).toBe(true);
+    // 0: said in the result, and the picker shows its empty state when
+    // apps are chosen one by one.
+    expect(hasText(en.empty, byRole("status"))).toBe(true);
+    await click(byRole("radio", en.choose));
+    const picker = document.querySelector("[data-app-picker]")!;
+    const empty = picker.querySelector('[data-slot="empty-state"]');
+    expect(empty?.textContent).toContain(en.empty);
+    expect(queryByRole("list", en.listLabel)).toBeNull();
 
     // 500: chosen apps are searched and paged, 50 at a time.
     preview.mockResolvedValueOnce(
@@ -180,6 +187,63 @@ describe("StoreConnectionSettings", () => {
     expect(allByRole("checkbox", undefined, list)).toHaveLength(50);
     expect(hasText("Page 1 of 10")).toBe(true);
     expect(byRole("searchbox", en.search)).toBeTruthy();
+  });
+
+  it("a required setting left empty is said at its field, with the focus there, and nothing is asked", async () => {
+    ({ unmount } = await mountI18n(
+      <StoreConnectionSettings
+        workspaceId="w"
+        connection={{ ...CONNECTION, config: { ratingStorefront: "de" } }}
+        connector={CONNECTOR}
+      />,
+      "en",
+    ));
+    await settle();
+    await click(byRole("button", en.check));
+    await settle();
+    expect(preview).not.toHaveBeenCalled();
+    const vendor = byLabel(/^Vendor number/) as HTMLInputElement;
+    expect(vendor.getAttribute("aria-invalid")).toBe("true");
+    expect(accessibleDescription(vendor)).toContain(
+      "Vendor number is required to check access.",
+    );
+    expect(document.activeElement).toBe(vendor);
+    // No advice about the key: the cause is the setting.
+    expect(queryByRole("alert")?.textContent ?? "").not.toContain(
+      en.checkFailedDescription,
+    );
+    // The other typed value stays.
+    expect((byLabel(/^Rating storefront/) as HTMLInputElement).value).toBe(
+      "de",
+    );
+  });
+
+  it("a server answer that names a setting is shown at that field, not as advice about the key", async () => {
+    preview.mockRejectedValue(
+      new ApiError(400, 'missing required config property "vendorNumber"'),
+    );
+    await mount();
+    await click(byRole("button", en.check));
+    await settle();
+    const vendor = byLabel(/^Vendor number/) as HTMLInputElement;
+    expect(vendor.getAttribute("aria-invalid")).toBe("true");
+    expect(vendor.value).toBe("85000000");
+    expect(hasText(en.checkFailedDescription)).toBe(false);
+    expect(document.activeElement).toBe(vendor);
+  });
+
+  it("a refusal without words repeats nothing: no detail line, nothing marked English", async () => {
+    preview.mockResolvedValue({
+      check: { ok: false },
+      resources: [],
+      selection: null,
+    });
+    await mount("de");
+    await click(byRole("button", de.check));
+    await settle();
+    const alert = byRole("alert");
+    expect(alert.querySelectorAll("p")).toHaveLength(2);
+    expect(alert.querySelector('[lang="en"]')).toBeNull();
   });
 
   it("a failed check says what failed and what to do, then the server's words", async () => {
@@ -203,7 +267,7 @@ describe("StoreConnectionSettings", () => {
 
   it("a refused check is said in the viewer's language, in German too", async () => {
     preview.mockResolvedValue({
-      check: { ok: false, message: "Vendor number not found" },
+      check: { ok: false, message: "Access denied by the provider" },
       resources: [],
       selection: null,
     });
@@ -214,7 +278,7 @@ describe("StoreConnectionSettings", () => {
     expect(hasText(de.accessFailed, alert)).toBe(true);
     expect(hasText(de.accessFailedDescription, alert)).toBe(true);
     expect(alert.querySelector('[lang="en"]')?.textContent).toBe(
-      "Vendor number not found",
+      "Access denied by the provider",
     );
     expect(hasText(en.check)).toBe(false);
   });

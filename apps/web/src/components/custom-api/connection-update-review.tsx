@@ -319,17 +319,20 @@ export function ConnectionUpdateReview({
 
   if (done !== null)
     return (
-      <div className="flex min-w-0 max-w-180 flex-col gap-4">
-        <Banner
-          tone="info"
-          role="status"
-          title={t("done", { version: done })}
-        />
-        <Actions>
-          <Button variant="secondary" asChild>
-            <Link href={back}>{t("back")}</Link>
-          </Button>
-        </Actions>
+      // The Page sizes its direct children; the 720 px column sits inside.
+      <div className="min-w-0">
+        <div className="flex min-w-0 max-w-180 flex-col gap-4">
+          <Banner
+            tone="info"
+            role="status"
+            title={t("done", { version: done })}
+          />
+          <Actions>
+            <Button variant="secondary" asChild>
+              <Link href={back}>{t("back")}</Link>
+            </Button>
+          </Actions>
+        </div>
       </div>
     );
 
@@ -366,150 +369,157 @@ export function ConnectionUpdateReview({
       : t(`login.${plan.login.reason ?? "hosts_changed"}`);
 
   return (
-    <form
-      className="flex min-w-0 max-w-180 flex-col gap-6"
-      aria-label={t("review")}
-      onSubmit={(event) => void submit(event)}
-      noValidate
-    >
-      {notice ? <Banner tone="info" role="status" title={notice} /> : null}
+    // The Page sizes its direct children; the 720 px column sits inside.
+    <div className="min-w-0">
+      <form
+        className="flex min-w-0 max-w-180 flex-col gap-6"
+        aria-label={t("review")}
+        onSubmit={(event) => void submit(event)}
+        noValidate
+      >
+        {notice ? <Banner tone="info" role="status" title={notice} /> : null}
 
-      <Card title={t("changesTitle")} headingLevel={2}>
-        {changeFacts.length === 0 ? (
-          <p className="m-0 text-sm text-ink-muted">{t("noChanges")}</p>
-        ) : (
-          <KeyValueList items={changeFacts} />
-        )}
-      </Card>
+        <Card title={t("changesTitle")} headingLevel={2}>
+          {changeFacts.length === 0 ? (
+            <p className="m-0 text-sm text-ink-muted">{t("noChanges")}</p>
+          ) : (
+            <KeyValueList items={changeFacts} />
+          )}
+        </Card>
 
-      <Card title={t("loginTitle")} headingLevel={2}>
-        {plan.login.carriesOver ? (
-          <p className="m-0 text-sm">{loginText}</p>
-        ) : (
-          <Banner tone="warning" title={loginText} />
-        )}
-        {loginInputs.length ? (
-          <>
-            <p className="m-0 text-[13px] leading-5 text-ink-muted">
-              {t("login.enterNow")}
-            </p>
-            {loginInputs.map(({ name: key, label: text }) => (
-              <Field key={key} label={text}>
-                {PLAIN.has(key) ? (
-                  <Input
-                    id={`custom-api-update-secret-${key}`}
-                    type="text"
-                    // A third party's account name, not netrics'.
-                    autoComplete="off"
-                    data-1p-ignore="true"
-                    data-lpignore="true"
-                    data-bwignore="true"
-                    data-form-type="other"
-                    spellCheck={false}
+        <Card title={t("loginTitle")} headingLevel={2}>
+          {plan.login.carriesOver ? (
+            <p className="m-0 text-sm">{loginText}</p>
+          ) : (
+            <Banner tone="warning" title={loginText} />
+          )}
+          {loginInputs.length ? (
+            <>
+              <p className="m-0 text-[13px] leading-5 text-ink-muted">
+                {t("login.enterNow")}
+              </p>
+              {loginInputs.map(({ name: key, label: text }) => (
+                <Field key={key} label={text}>
+                  {PLAIN.has(key) ? (
+                    <Input
+                      id={`custom-api-update-secret-${key}`}
+                      type="text"
+                      // A third party's account name, not netrics'.
+                      autoComplete="off"
+                      data-1p-ignore="true"
+                      data-lpignore="true"
+                      data-bwignore="true"
+                      data-form-type="other"
+                      spellCheck={false}
+                      disabled={pending}
+                      value={inputs.secrets[key] ?? ""}
+                      onChange={(event) =>
+                        setVariable(key, true, event.target.value)
+                      }
+                    />
+                  ) : (
+                    <SecretInput
+                      id={`custom-api-update-secret-${key}`}
+                      disabled={pending}
+                      value={inputs.secrets[key] ?? ""}
+                      onChange={(event) =>
+                        setVariable(key, true, event.target.value)
+                      }
+                    />
+                  )}
+                </Field>
+              ))}
+            </>
+          ) : null}
+        </Card>
+
+        {required.length > 0 || chooseEnvironment ? (
+          <Card
+            title={
+              required.length > 0 || removed.length > 0
+                ? t("needs.title")
+                : t("environment")
+            }
+            headingLevel={2}
+          >
+            {chooseEnvironment ? (
+              <Field
+                label={t("environment")}
+                {...(removed.length > 0
+                  ? {
+                      description: removed
+                        .map((blocker) =>
+                          t("needs.environment_removed", {
+                            environment: blocker.environment,
+                          }),
+                        )
+                        .join(" "),
+                    }
+                  : {})}
+              >
+                <Select
+                  id="custom-api-update-environment"
+                  options={environmentOptions}
+                  value={inputs.environmentId}
+                  disabled={pending}
+                  onValueChange={(next) => void changeEnvironment(next)}
+                />
+              </Field>
+            ) : null}
+            {required.map((blocker) => (
+              <Field
+                key={blocker.variable}
+                label={label(blocker.variable)}
+                description={t("needs.variable_required", {
+                  variable: label(blocker.variable),
+                })}
+              >
+                {blocker.secret ? (
+                  <SecretInput
+                    id={`custom-api-update-var-${blocker.variable}`}
                     disabled={pending}
-                    value={inputs.secrets[key] ?? ""}
+                    value={inputs.secrets[blocker.variable] ?? ""}
                     onChange={(event) =>
-                      setVariable(key, true, event.target.value)
+                      setVariable(blocker.variable, true, event.target.value)
                     }
                   />
                 ) : (
-                  <SecretInput
-                    id={`custom-api-update-secret-${key}`}
+                  <Input
+                    id={`custom-api-update-var-${blocker.variable}`}
+                    type="text"
+                    autoComplete="off"
                     disabled={pending}
-                    value={inputs.secrets[key] ?? ""}
+                    value={inputs.variables[blocker.variable] ?? ""}
                     onChange={(event) =>
-                      setVariable(key, true, event.target.value)
+                      setVariable(blocker.variable, false, event.target.value)
                     }
                   />
                 )}
               </Field>
             ))}
-          </>
+          </Card>
         ) : null}
-      </Card>
 
-      {required.length > 0 || chooseEnvironment ? (
-        <Card
-          title={
-            required.length > 0 || removed.length > 0
-              ? t("needs.title")
-              : t("environment")
-          }
-          headingLevel={2}
-        >
-          {chooseEnvironment ? (
-            <Field
-              label={t("environment")}
-              {...(removed[0]
-                ? {
-                    description: t("needs.environment_removed", {
-                      environment: removed[0].environment,
-                    }),
-                  }
-                : {})}
-            >
-              <Select
-                id="custom-api-update-environment"
-                options={environmentOptions}
-                value={inputs.environmentId}
-                disabled={pending}
-                onValueChange={(next) => void changeEnvironment(next)}
-              />
-            </Field>
-          ) : null}
-          {required.map((blocker) => (
-            <Field
-              key={blocker.variable}
-              label={label(blocker.variable)}
-              description={t("needs.variable_required", {
-                variable: label(blocker.variable),
-              })}
-            >
-              {blocker.secret ? (
-                <SecretInput
-                  id={`custom-api-update-var-${blocker.variable}`}
-                  disabled={pending}
-                  value={inputs.secrets[blocker.variable] ?? ""}
-                  onChange={(event) =>
-                    setVariable(blocker.variable, true, event.target.value)
-                  }
-                />
-              ) : (
-                <Input
-                  id={`custom-api-update-var-${blocker.variable}`}
-                  type="text"
-                  autoComplete="off"
-                  disabled={pending}
-                  value={inputs.variables[blocker.variable] ?? ""}
-                  onChange={(event) =>
-                    setVariable(blocker.variable, false, event.target.value)
-                  }
-                />
-              )}
-            </Field>
-          ))}
-        </Card>
-      ) : null}
-
-      {error ? (
-        <Banner tone="error" role="alert" title={t("failed")}>
-          {error}
-        </Banner>
-      ) : null}
-      <Actions>
-        <Button variant="secondary" asChild>
-          <Link href={back}>{t("back")}</Link>
-        </Button>
-        <Button
-          type="submit"
-          loading={pending}
-          disabled={!ready}
-          {...(!ready ? { disabledReason: t("fillNeeds") } : {})}
-        >
-          {t("apply")}
-        </Button>
-      </Actions>
-      {leaveDialog}
-    </form>
+        {error ? (
+          <Banner tone="error" role="alert" title={t("failed")}>
+            {error}
+          </Banner>
+        ) : null}
+        <Actions>
+          <Button variant="secondary" asChild>
+            <Link href={back}>{t("back")}</Link>
+          </Button>
+          <Button
+            type="submit"
+            loading={pending}
+            disabled={!ready}
+            {...(!ready ? { disabledReason: t("fillNeeds") } : {})}
+          >
+            {t("apply")}
+          </Button>
+        </Actions>
+        {leaveDialog}
+      </form>
+    </div>
   );
 }

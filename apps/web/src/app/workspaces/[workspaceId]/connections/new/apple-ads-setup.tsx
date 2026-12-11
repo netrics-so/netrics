@@ -17,8 +17,14 @@ import { Card } from "@netrics/ui/components/card";
 import { AdAccountTable } from "../ad-account-table";
 import { SignedKeyFields } from "../signed-key-fields";
 import {
+  LoadErrorBanner,
+  errorDetail,
+  failureDetail,
+  type ErrorDetail,
+} from "@/components/data-area/load-error-banner";
+import {
+  ApiError,
   apiErrorMessage,
-  providerFailureMessage,
   createConnections,
   previewConnection,
 } from "@/lib/api";
@@ -78,6 +84,12 @@ export function AppleAdsSetup({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pending, setPending] = useState<"preview" | "create" | null>(null);
   const busy = useRef(false);
+  // A check that failed without naming a field: refused by Apple Ads, or
+  // not answered at all; with what the server said, if anything.
+  const [checkError, setCheckError] = useState<{
+    refused: boolean;
+    detail: ErrorDetail | null;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState(false);
   const typed =
@@ -118,20 +130,22 @@ export function AppleAdsSetup({
     invalidate();
   }
 
-  function showFailure(message: string) {
-    const field = fieldOfMessage(message, strategy.fields);
-    if (field) {
-      setFieldErrors({ [field]: message });
-      setError(null);
+  /** A failure at the field it names, else in the step's banner. */
+  function showFailure(refused: boolean, detail: ErrorDetail | null) {
+    const field = detail ? fieldOfMessage(detail.text, strategy.fields) : null;
+    if (field && detail) {
+      setFieldErrors({ [field]: detail.text });
+      setCheckError(null);
     } else {
       setFieldErrors({});
-      setError(message);
+      setCheckError({ refused, detail });
     }
   }
 
   async function onCheck() {
     if (busy.current) return;
     setError(null);
+    setCheckError(null);
     setFieldErrors({});
     const missing = missingKeyFieldWith(strategy, values, keyPair !== null);
     if (missing) {
@@ -156,7 +170,13 @@ export function AppleAdsSetup({
       setPreview(result);
       if (!result.check.ok) {
         showFailure(
-          providerFailureMessage(result.check, locale) ?? t("checkFailed"),
+          true,
+          result.check.message
+            ? failureDetail(
+                { code: result.check.code, message: result.check.message },
+                locale,
+              )
+            : null,
         );
         return;
       }
@@ -167,7 +187,11 @@ export function AppleAdsSetup({
       setSelected(new Set(first ? [first.id] : []));
     } catch (cause) {
       setPreview(null);
-      showFailure(apiErrorMessage(cause, locale));
+      const detail = errorDetail(cause, locale);
+      // A refusal comes back as the provider's words, not as a code.
+      const refused =
+        cause instanceof ApiError && !/^[a-z_]+$/.test(cause.code);
+      showFailure(refused, detail);
     } finally {
       busy.current = false;
       setPending(null);
@@ -322,10 +346,19 @@ export function AppleAdsSetup({
             idPrefix="apple-ads-"
             onChange={onChange}
           />
-          {error && !listed ? (
-            <Banner tone="error" role="alert" title={t("checkFailed")}>
-              {error}
-            </Banner>
+          {checkError && !listed ? (
+            <LoadErrorBanner
+              alert
+              title={
+                checkError.refused ? t("checkFailed") : t("checkErrorTitle")
+              }
+              description={
+                checkError.refused
+                  ? t("checkFailedDescription")
+                  : t("checkErrorDescription")
+              }
+              detail={checkError.detail}
+            />
           ) : null}
           <Actions>
             <Button

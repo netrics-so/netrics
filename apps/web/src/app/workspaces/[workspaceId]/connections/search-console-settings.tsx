@@ -128,47 +128,48 @@ export function SearchConsoleSettings({
   useEffect(() => {
     routerRef.current = router;
   }, [router]);
-  const load = useCallback(
-    (isCancelled: () => boolean) => {
-      if (needsReconnect) {
-        // Google would refuse the stored authorization; reconnect first.
-        setProperties({ status: "error", detail: null, reconnect: true });
-        return;
-      }
-      listConnectionResources(workspaceId, connection.id)
-        .then(({ resources }) => {
-          if (isCancelled()) return;
-          const views = resources.map((resource) =>
-            propertyView(resource, locale),
-          );
-          setProperties({ status: "ready", properties: views });
-          // One property: nothing to choose.
-          setSiteUrl((current) =>
-            current === "" && views.length === 1 ? views[0]!.siteUrl : current,
-          );
-        })
-        .catch((cause: unknown) => {
-          if (isCancelled()) return;
-          const reconnect =
-            cause instanceof ApiError &&
-            cause.code === "oauth_reauthorization_required";
-          setProperties({
-            status: "error",
-            detail: reconnect ? null : errorDetail(cause, locale),
-            reconnect,
-          });
-          // The page shows the reconnect problem for the new state.
-          if (reconnect) routerRef.current.refresh();
+  // The latest load wins; none lands after the card is gone.
+  const loads = useRef(0);
+  const load = useCallback(() => {
+    const request = ++loads.current;
+    const stale = () => request !== loads.current;
+    if (needsReconnect) {
+      // Google would refuse the stored authorization; reconnect first.
+      setProperties({ status: "error", detail: null, reconnect: true });
+      return;
+    }
+    listConnectionResources(workspaceId, connection.id)
+      .then(({ resources }) => {
+        if (stale()) return;
+        const views = resources.map((resource) =>
+          propertyView(resource, locale),
+        );
+        setProperties({ status: "ready", properties: views });
+        // One property: nothing to choose.
+        setSiteUrl((current) =>
+          current === "" && views.length === 1 ? views[0]!.siteUrl : current,
+        );
+      })
+      .catch((cause: unknown) => {
+        if (stale()) return;
+        const reconnect =
+          cause instanceof ApiError &&
+          cause.code === "oauth_reauthorization_required";
+        setProperties({
+          status: "error",
+          detail: reconnect ? null : errorDetail(cause, locale),
+          reconnect,
         });
-    },
-    [workspaceId, connection.id, needsReconnect, locale],
-  );
+        // The page shows the reconnect problem for the new state.
+        if (reconnect) routerRef.current.refresh();
+      });
+  }, [workspaceId, connection.id, needsReconnect, locale]);
 
   useEffect(() => {
-    let cancelled = false;
-    load(() => cancelled);
+    load();
     return () => {
-      cancelled = true;
+      // Unmounted (or loading anew): an answer still on its way is dropped.
+      loads.current += 1;
     };
   }, [load]);
 
@@ -280,7 +281,7 @@ export function SearchConsoleSettings({
                   variant="secondary"
                   onClick={() => {
                     setProperties({ status: "loading" });
-                    load(() => false);
+                    load();
                   }}
                 >
                   {common("retry")}
@@ -419,7 +420,14 @@ export function SearchConsoleSettings({
         <Button
           type="submit"
           loading={pending}
-          disabled={properties.status === "loading"}
+          disabled={properties.status !== "ready"}
+          {...(properties.status === "error"
+            ? {
+                disabledReason: properties.reconnect
+                  ? t("reconnectTitle")
+                  : t("loadFirst"),
+              }
+            : {})}
         >
           {mode === "finish" ? t("saveAndSync") : t("saveChanges")}
         </Button>

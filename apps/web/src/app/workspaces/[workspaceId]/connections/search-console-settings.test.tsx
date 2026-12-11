@@ -9,7 +9,14 @@ import { mountI18n } from "@/lib/i18n/test-render";
 import { workspaceDe } from "@/messages/workspace/de";
 import { workspaceEn } from "@/messages/workspace/en";
 import { click, settle, typeInto } from "@/test/interact";
-import { allByRole, byLabel, byRole, hasText, queryByRole } from "@/test/roles";
+import {
+  accessibleDescription,
+  allByRole,
+  byLabel,
+  byRole,
+  hasText,
+  queryByRole,
+} from "@/test/roles";
 
 import { SearchConsoleSettings } from "./search-console-settings";
 
@@ -123,6 +130,10 @@ describe("SearchConsoleSettings", () => {
     expect(hasText(en.loadFailed)).toBe(true);
     expect(hasText(en.loadFailedDescription)).toBe(true);
     expect(hasText("malformed or unsupported credential envelope")).toBe(true);
+    // Nothing to choose from: Save waits, and says why.
+    const save = byRole("button", en.saveChanges);
+    expect(save.getAttribute("aria-disabled")).toBe("true");
+    expect(accessibleDescription(save)).toContain(en.loadFirst);
     resources.mockResolvedValueOnce({ resources: [property(1)] });
     await click(byRole("button", "Try again"));
     await settle();

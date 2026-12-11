@@ -64,7 +64,10 @@ export function AddAdAccountPanel({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pending, setPending] = useState<"list" | "create" | null>(null);
   const busy = useRef(false);
-  const [listError, setListError] = useState<ErrorDetail | null>(null);
+  // A failed listing, with what the server said (null: it said nothing).
+  const [listError, setListError] = useState<{
+    detail: ErrorDetail | null;
+  } | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [added, setAdded] = useState<ConnectionDetail[]>([]);
   const leaveDialog = useLeaveGuard(selected.size > 0, common("leaveUnsaved"));
@@ -99,19 +102,18 @@ export function AddAdAccountPanel({
         setListed(result);
       } else {
         setListed(null);
-        setListError(
-          failureDetail(
-            {
-              code: result.check.code ?? null,
-              message: result.check.message ?? t("checkFailed"),
-            },
-            locale,
-          ),
-        );
+        setListError({
+          detail: result.check.message
+            ? failureDetail(
+                { code: result.check.code, message: result.check.message },
+                locale,
+              )
+            : null,
+        });
       }
     } catch (cause) {
       setListed(null);
-      setListError(errorDetail(cause, locale));
+      setListError({ detail: errorDetail(cause, locale) });
     } finally {
       busy.current = false;
       setPending(null);
@@ -261,7 +263,7 @@ export function AddAdAccountPanel({
               alert
               title={t("listFailed")}
               description={t("listFailedDescription")}
-              detail={listError}
+              detail={listError.detail}
             />
           ) : null}
           <Actions>

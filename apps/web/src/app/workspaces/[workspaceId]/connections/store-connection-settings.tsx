@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 
 import type {
   ConnectionDetail,
@@ -45,7 +46,7 @@ const PLAY_REPORT_GUIDE =
 /** What the last "Check access" found. */
 type Checked =
   | { kind: "ok"; preview: StoredConnectionPreviewResponse }
-  | { kind: "refused"; detail: ErrorDetail }
+  | { kind: "refused"; detail: ErrorDetail | null }
   | { kind: "failed"; detail: ErrorDetail };
 
 /**
@@ -102,6 +103,11 @@ export function StoreConnectionSettings({
   const [pending, setPending] = useState<"check" | "save" | null>(null);
   const busy = useRef(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // A setting the check cannot run without, or that the server named:
+  // shown at its field, never as advice about the key.
+  const [fieldErrors, setFieldErrors] = useState<
+    Record<string, string | undefined>
+  >({});
   const [dirty, setDirty] = useState(false);
   const leaveDialog = useLeaveGuard(dirty, common("leaveUnsaved"));
   const preview = checked?.kind === "ok" ? checked.preview : null;
@@ -109,31 +115,78 @@ export function StoreConnectionSettings({
   function change(key: string, value: string) {
     setDirty(true);
     setValues((current) => ({ ...current, [key]: value }));
+    setFieldErrors((current) => ({ ...current, [key]: undefined }));
     // Other settings may reach other apps: check again before saving.
     setChecked(null);
     setSaveError(null);
   }
 
+  /** Shows `errors` at their fields and moves the focus to the first. */
+  function showAtFields(errors: Record<string, string>) {
+    // Rendered now, so the first invalid field can take the focus (an
+    // advanced one opens its Disclosure first).
+    // The fields are enabled again first: a disabled one cannot take it.
+    flushSync(() => {
+      setPending(null);
+      setFieldErrors(errors);
+    });
+    const first = fields.find((field) => errors[field.key]);
+    if (first) document.getElementById(`config-${first.key}`)?.focus();
+  }
+
+  /** The setting a server message names (by key or label), if any. */
+  function fieldOf(message: string): string | null {
+    const lower = message.toLowerCase();
+    return (
+      fields.find(
+        (field) =>
+          lower.includes(`"${field.key.toLowerCase()}"`) ||
+          lower.includes(field.label.toLowerCase()),
+      )?.key ?? null
+    );
+  }
+
   async function check() {
     if (busy.current) return;
-    busy.current = true;
-    setPending("check");
     setSaveError(null);
     setChecked(null);
+    // Required settings first: the provider cannot be asked without them.
+    const missing = Object.fromEntries(
+      fields
+        .filter(
+          (field) => field.required && (values[field.key] ?? "").trim() === "",
+        )
+        .map((field) => [
+          field.key,
+          t("fieldRequired", { field: field.label }),
+        ]),
+    );
+    if (Object.keys(missing).length > 0) {
+      showAtFields(missing);
+      return;
+    }
+    setFieldErrors({});
+    busy.current = true;
+    setPending("check");
     try {
       const result = await previewStoredConnection(workspaceId, connection.id, {
         config: coerceConfigValues(fields, values),
       });
       if (!result.check.ok) {
+        const message = result.check.message ?? null;
+        const field = message ? fieldOf(message) : null;
+        if (field && message) {
+          showAtFields({
+            [field]: failureDetail({ code: result.check.code, message }, locale)
+              .text,
+          });
+          return;
+        }
         setChecked({
           kind: "refused",
-          detail: failureDetail(
-            {
-              code: result.check.code ?? null,
-              message: result.check.message ?? t("accessFailed"),
-            },
-            locale,
-          ),
+          detail: message
+            ? failureDetail({ code: result.check.code, message }, locale)
+            : null,
         });
         return;
       }
@@ -143,7 +196,10 @@ export function StoreConnectionSettings({
         setInitialized(true);
       }
     } catch (cause) {
-      setChecked({ kind: "failed", detail: errorDetail(cause, locale) });
+      const detail = errorDetail(cause, locale);
+      const field = fieldOf(detail.text);
+      if (field) showAtFields({ [field]: detail.text });
+      else setChecked({ kind: "failed", detail });
     } finally {
       busy.current = false;
       setPending(null);
@@ -207,6 +263,7 @@ export function StoreConnectionSettings({
         fields={primary}
         values={values}
         disabled={disabled}
+        errors={fieldErrors}
         onChange={change}
       />
       {google ? (
@@ -217,12 +274,16 @@ export function StoreConnectionSettings({
         </p>
       ) : null}
       {advanced.length > 0 ? (
-        <Disclosure label={t("advanced")}>
+        <Disclosure
+          label={t("advanced")}
+          open={advanced.some((field) => fieldErrors[field.key])}
+        >
           <div className="flex min-w-0 flex-col gap-4 pt-2">
             <ConfigFields
               fields={advanced}
               values={values}
               disabled={disabled}
+              errors={fieldErrors}
               onChange={change}
             />
           </div>

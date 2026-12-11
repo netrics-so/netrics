@@ -1069,7 +1069,17 @@ test("Settings: a store's settings are on the tab once, in its own card; a faile
   // Save waits for the check, with its reason.
   const save = card.getByRole("button", { name: c.apps.save });
   await expect(save).toHaveAttribute("aria-disabled", "true");
-  await card.getByRole("button", { name: c.apps.check }).click();
+  const checkAccess = card.getByRole("button", { name: c.apps.check });
+  await checkAccess.click();
+  // The seed has no vendor number: said at the field, which takes the
+  // focus; nothing is asked and no advice about the key is given.
+  const vendor = card.getByRole("textbox", { name: /Vendor|Anbieter/ });
+  await expect(vendor).toHaveAttribute("aria-invalid", "true");
+  await expect(vendor).toBeFocused();
+  await expect(card.getByRole("alert")).toHaveCount(0);
+  await vendor.fill("85000000");
+  await expect(vendor).not.toHaveAttribute("aria-invalid", "true");
+  await checkAccess.click();
   // The seed's key cannot be read: a title and what to do, not only the
   // server's words.
   const alert = card.getByRole("alert");
