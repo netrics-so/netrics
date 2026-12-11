@@ -23,7 +23,11 @@ const SIZE = "max-phone:size-11";
  * stand-in (a tap, or a screen reader's click without focus) focuses the
  * real button and clicks it, so the menu opens with the focus in it and
  * gives it back to the button on Escape. The row wakes it synchronously on
- * pointer enter, so a mouse press always lands on the real button.
+ * pointer enter, so a mouse press usually lands on the real button; one
+ * that lands on the stand-in (the pointer entered the row before the page
+ * was hydrated) opens the menu as a tap does, with its own compatibility
+ * mouse events prevented (see onPointerDown). Like the real button, only
+ * the main button opens it.
  */
 export function RowMenu({
   live,
@@ -64,9 +68,19 @@ export function RowMenu({
           refocus.current = true;
           onLive();
         }}
-        // A press before the row woke it (a tap on a touch screen): the
-        // menu mounts open.
-        onPointerDown={() => {
+        // A press before the row woke it (a tap on a touch screen, or a
+        // mouse that entered the row before the page was hydrated): the
+        // menu mounts open. Only the main button, as on the real button
+        // (a right click keeps the browser's own menu, a middle click its
+        // autoscroll). A mouse's or pen's own mousedown would follow this
+        // pointerdown and land on the open menu's backdrop, which
+        // dismisses it at once as a press outside; preventDefault drops
+        // those compatibility mouse events (the layout effect moves the
+        // focus to the real button). A touch's come only after the tap,
+        // on the menu.
+        onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          if (event.pointerType !== "touch") event.preventDefault();
           openOnMount.current = true;
           onLive();
         }}

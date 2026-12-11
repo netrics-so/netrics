@@ -261,15 +261,15 @@ function Workspace({
     openRecord,
     pickerSources,
     messageOf: (failure) => t(`errors.${dataErrorKey(failure)}`),
-    takeOpener: () => {
-      const taken = opener.current ?? {
+    readOpener: () =>
+      opener.current ?? {
         rowId: null,
         next: null,
         previous: null,
         scroll: scrolled.current,
-      };
+      },
+    dropOpener: () => {
       opener.current = null;
-      return taken;
     },
     writeUrl: shallow,
     openedHere,

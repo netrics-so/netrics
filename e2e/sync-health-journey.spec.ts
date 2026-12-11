@@ -374,14 +374,13 @@ test("a long source name is cut, with the whole name as its title", async ({
   const t = text(locale);
   const seed = await seedDataWorkspace(page, { locale });
   await gotoReady(page, `/workspaces/${seed.workspaceId}/sync`);
-  const row = runs(page, locale)
-    .rows.filter({ hasText: seed.names.long })
-    .first();
+  const { table, rows } = runs(page, locale);
+  const row = rows.filter({ hasText: seed.names.long }).first();
   const name = row
     .locator('[data-slot="data-table-name"]')
     .getByText(seed.names.long, { exact: true });
-  // Point once the rows stop moving (#1132).
-  await clientRendered(row);
+  // Point once the rows stop moving: support/client-rendered.ts (#1132).
+  await clientRendered(table);
   await name.hover();
   await expect(name).toHaveAttribute("title", seed.names.long);
   // Cut: narrower than its text.

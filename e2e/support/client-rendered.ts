@@ -17,16 +17,21 @@ import { expect, type Locator } from "@playwright/test";
  */
 export async function clientRendered(scope: Locator): Promise<void> {
   await expect
-    .poll(() =>
-      scope
-        .locator("time")
-        .evaluateAll(
-          (times) =>
-            times.length > 0 &&
-            times.every(
-              (time) => time.textContent !== time.getAttribute("title"),
-            ),
-        ),
+    .poll(
+      () =>
+        scope
+          .locator("time")
+          .evaluateAll(
+            (times) =>
+              times.length > 0 &&
+              times.every(
+                (time) => time.textContent !== time.getAttribute("title"),
+              ),
+          ),
+      {
+        message:
+          "the relative times show their words (none in scope, or the list not hydrated yet)",
+      },
     )
     .toBe(true);
 }

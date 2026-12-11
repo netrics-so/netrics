@@ -400,6 +400,68 @@ describe("DataTable", () => {
     );
   });
 
+  it("a mouse press on a row's menu button the row never woke opens the menu and leaves it open, with the focus in it (#1141)", async () => {
+    // The pointer entered the row before the page was hydrated, so the
+    // row did not wake its menu: the press lands on the stand-in.
+    await mount(<Table />);
+    const button = () =>
+      bodyRows()[2]!.querySelector<HTMLButtonElement>(
+        '[data-slot="data-table-menu"] button',
+      )!;
+    const standIn = button();
+    const down = new PointerEvent("pointerdown", {
+      bubbles: true,
+      cancelable: true,
+      pointerType: "mouse",
+      button: 0,
+    });
+    await act(async () => {
+      standIn.dispatchEvent(down);
+    });
+    // Its compatibility mousedown is dropped: a browser sends none.
+    expect(down.defaultPrevented).toBe(true);
+    await waitFor(() => document.querySelector('[role="menu"]') !== null);
+    await waitFor(
+      () =>
+        document
+          .querySelector('[role="menu"]')!
+          .contains(document.activeElement) === true,
+    );
+    await settle();
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    // Escape gives the focus to the real button.
+    await press("Escape");
+    await waitFor(() => document.querySelector('[role="menu"]') === null);
+    await waitFor(() => document.activeElement === button());
+    expect(button()).not.toBe(standIn);
+    expect(button().getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it.each([
+    ["right", 2],
+    ["middle", 1],
+  ])(
+    "a %s-button press on a row's menu button opens nothing and keeps the browser's default",
+    async (_name, which) => {
+      await mount(<Table />);
+      const standIn = bodyRows()[2]!.querySelector<HTMLButtonElement>(
+        '[data-slot="data-table-menu"] button',
+      )!;
+      const down = new PointerEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        pointerType: "mouse",
+        button: which,
+      });
+      await act(async () => {
+        standIn.dispatchEvent(down);
+      });
+      await settle();
+      expect(down.defaultPrevented).toBe(false);
+      expect(document.querySelector('[role="menu"]')).toBeNull();
+    },
+  );
+
   it("pointing at a row mounts its menu", async () => {
     await mount(<Table />);
     const row = bodyRows()[0]!;

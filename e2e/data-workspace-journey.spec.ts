@@ -71,6 +71,49 @@ const modelName = (page: Page, t: Labels) =>
 const common = (locale: Locale) =>
   (locale === "de" ? commonDe : commonEn).common;
 
+/**
+ * Asks to delete the model `name` (`ask` opens the question) and confirms.
+ * While other data is being saved the server holds a model delete off
+ * (409 version_conflict after 1 s, MODEL_DELETE_LOCK, #671) and the page
+ * says to try again: other journeys save models at the same time, in
+ * their own workspaces. Then it tries again, as the notice asks.
+ */
+async function confirmDelete(
+  page: Page,
+  t: Labels,
+  name: string,
+  ask: () => Promise<unknown>,
+) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    await ask();
+    const answer = page.waitForResponse(
+      (response) =>
+        response.request().method() === "DELETE" &&
+        new URL(response.url()).pathname.includes("/data/models/"),
+    );
+    await page
+      .getByRole("alertdialog", {
+        name: fill(t.delete.modelTitle, { name }),
+      })
+      .getByRole("button", { name: t.delete.confirm, exact: true })
+      .click();
+    const response = await answer;
+    // Deleted (204), or held off (409); anything else is a failure.
+    expect([204, 409], "the delete's answer").toContain(response.status());
+    if (response.status() === 204) return;
+    const body = (await response.json()) as { error?: string };
+    expect(body.error, "a refused delete is only a busy one").toBe(
+      "version_conflict",
+    );
+    // Told (the notification pill and its live region), the question gone.
+    await expect(
+      page.getByRole("alert").filter({ hasText: t.delete.busy }),
+    ).toHaveCount(1);
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  }
+  throw new Error(`deleting ${name} was held off three times`);
+}
+
 test("browser Back from a dirty editor asks first: Stay keeps the draft, Leave closes it", async ({
   page,
 }, testInfo) => {
@@ -282,13 +325,9 @@ test("after a delete the focus moves on down the list, never to the page", async
     await seedModel(page, workspaceId, name, table);
   await gotoReady(page, `/workspaces/${workspaceId}/data?section=models`);
   const remove = async (name: string) => {
-    await rowAction(page, t, "models", name, t.list.menu.delete);
-    await page
-      .getByRole("alertdialog", {
-        name: fill(t.delete.modelTitle, { name }),
-      })
-      .getByRole("button", { name: t.delete.confirm, exact: true })
-      .click();
+    await confirmDelete(page, t, name, () =>
+      rowAction(page, t, "models", name, t.list.menu.delete),
+    );
     await expect(rowLink(page, t, "models", name)).toHaveCount(0);
   };
   // The middle one: the next row.
@@ -305,18 +344,17 @@ test("after a delete the focus moves on down the list, never to the page", async
   for (const name of ["Delta", "Epsilon"])
     await seedModel(page, workspaceId, name, table);
   await page.reload();
+  // A click before the list is hydrated is the browser's own: a new
+  // document, with no row it was opened from (support/client-rendered.ts).
+  await clientRendered(dataTable(page, t, "models"));
   await rowLink(page, t, "models", "Delta").click();
-  await page
-    .getByRole("button", {
-      name: fill(t.delete.actionNamed, { name: "Delta" }),
-    })
-    .click();
-  await page
-    .getByRole("alertdialog", {
-      name: fill(t.delete.modelTitle, { name: "Delta" }),
-    })
-    .getByRole("button", { name: t.delete.confirm, exact: true })
-    .click();
+  await confirmDelete(page, t, "Delta", () =>
+    page
+      .getByRole("button", {
+        name: fill(t.delete.actionNamed, { name: "Delta" }),
+      })
+      .click(),
+  );
   await expect(page).toHaveURL(/\?section=models$/);
   await expect(rowLink(page, t, "models", "Epsilon")).toBeFocused();
   // No entry of the deleted item's editor is left behind Back... except
@@ -385,7 +423,7 @@ test("a 70-character name is cut, with the whole name as its title", async ({
   const name = table
     .locator('[data-slot="data-table-name"]')
     .getByText(long, { exact: true });
-  // Point once the rows stop moving (#1132).
+  // Point once the rows stop moving: support/client-rendered.ts (#1132).
   await clientRendered(table);
   await name.hover();
   await expect(name).toHaveAttribute("title", long);
