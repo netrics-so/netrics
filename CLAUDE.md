@@ -86,9 +86,10 @@ mode, a kiosk and the Studio canvas (Chromium) with the baselines in
 - Like `pnpm e2e`, it uses `DATABASE_URL` and moves its ports with
   `NETRICS_E2E_WEB_PORT`, `NETRICS_E2E_API_PORT` and
   `NETRICS_VISUAL_PORT`; `NETRICS_VISUAL_WORKERS` sets the parallel
-  workers (default 4). CI runs one job per engine, WebKit in two
-  shards, three workers each; the required check `visual` passes when
-  all of them do.
+  workers (default 4). Tests run fully parallel (one test per
+  variant), so workers and shards split the gallery too. CI runs one
+  job per engine, WebKit in three shards, three workers each; the
+  required check `visual` passes when all of them do.
 - The dashboard surfaces' baselines (`tv-safety.visual.spec`) must not
   change during the web UI redesign.
 - `pnpm e2e` does not run the visual specs (`testIgnore` in
