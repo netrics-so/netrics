@@ -9,7 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@netrics/ui/components/dropdown-menu";
 import { Page } from "@netrics/ui/components/page";
-import { PageHeader } from "@netrics/ui/components/page-header";
+import { PageAction, PageHeader } from "@netrics/ui/components/page-header";
 import { Spinner } from "@netrics/ui/components/spinner";
 import { LinkTab, LinkTabs } from "@netrics/ui/components/tabs";
 import Link from "next/link";
@@ -44,7 +44,11 @@ import {
 import { dataErrorKey } from "@/lib/data-editing";
 import { loadDataLists } from "@/lib/data-lists";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { releaseHistoryGuard, useLeaveGuard } from "@/lib/leave-guard";
+import {
+  leaveQuestion,
+  releaseHistoryGuard,
+  useLeaveGuard,
+} from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
 import type { SplitKey } from "@/lib/preferences";
 import { activeProjectName, projectScope } from "@/lib/project-scope";
@@ -59,7 +63,7 @@ import {
   type DataSection,
 } from "./editor-param";
 import { ModelEditor } from "./model-editor";
-import { PreparationEditor } from "./preparation-editor";
+import { PreparationEditor } from "./preparation/preparation-editor";
 import { ReferenceEditor } from "./reference-editor";
 import {
   DataNavContext,
@@ -69,6 +73,7 @@ import {
   type DataNav,
 } from "./in-page-link";
 import { useKindLabel } from "./list-frame";
+import { useMoveToProject } from "./move-to-project";
 import { TablePreview } from "./table-preview";
 import { useDataEditor, type OpenRecord, type Opener } from "./use-data-editor";
 
@@ -112,6 +117,7 @@ export function DataWorkspace({
   canDelete = false,
   openRecord = null,
   connectionNames = NO_NAMES,
+  split,
 }: {
   workspaceId: string;
   initial: WorkspaceData;
@@ -148,6 +154,7 @@ export function DataWorkspace({
         canDelete={canDelete}
         openRecord={openRecord}
         connectionNames={connectionNames}
+        split={split}
       />
     </UrlStateProvider>
   );
@@ -162,6 +169,7 @@ function Workspace({
   canDelete,
   openRecord,
   connectionNames,
+  split,
 }: {
   workspaceId: string;
   initial: WorkspaceData;
@@ -171,8 +179,10 @@ function Workspace({
   canDelete: boolean;
   openRecord: OpenRecord | null;
   connectionNames: Record<string, string>;
+  split?: Record<SplitKey, number>;
 }) {
   const t = useT("data");
+  const common = useT("common");
   const list = useT("data.list");
   const dashboardsT = useT("dashboardsPage");
   const updateT = useT("storeUpdate");
@@ -372,12 +382,9 @@ function Workspace({
   async function close() {
     const confirmed =
       !dirty ||
-      (await confirmation.ask({
-        title: t("unsaved"),
-        confirm: t("discard"),
-        cancel: t("stay"),
-        destructive: true,
-      }));
+      // The leave guard's own question (Leave, Stay): the same at the
+      // editor's Back as at the browser's.
+      (await confirmation.ask(leaveQuestion(t("unsaved"), common)));
     if (!confirmed) return;
     setDirty(false);
     await toList();
@@ -519,6 +526,39 @@ function Workspace({
 
   const deleteBlocked = canDelete ? null : t("delete.forbidden");
 
+  // The open item's name as the lists know it (renamed and saved here).
+  const savedRecord = editor.record;
+  const openKind = session?.state === "ready" ? session.param.kind : null;
+  const savedName =
+    savedRecord && (openKind === "preparation" || openKind === "model")
+      ? ((openKind === "preparation"
+          ? data.preparations.find((p) => p.id === savedRecord.id)?.name
+          : data.models.find((m) => m.id === savedRecord.id)?.name) ??
+        (session?.state === "ready" &&
+        session.initial &&
+        "name" in session.initial
+          ? session.initial.name
+          : ""))
+      : "";
+  const moveTo = useMoveToProject({
+    name: savedName,
+    projects,
+    value: savedRecord?.projectId ?? null,
+    onSave: async (projectId) => {
+      if (!savedRecord || openKind !== "preparation") return;
+      const moved = await setDataProject(
+        workspaceId,
+        "preparations",
+        savedRecord.id,
+        projectId,
+      );
+      editor.moved(moved.projectId);
+      // The lists follow the active project: it joins or leaves.
+      void refresh();
+    },
+    describeError: (failure) => t(`errors.${dataErrorKey(failure)}`),
+  });
+
   let body: ReactNode;
   if (!session)
     body = (
@@ -615,16 +655,74 @@ function Workspace({
         onBack={() => void toList()}
       />
     );
+  } else if (session.param.kind === "preparation") {
+    // The rebuilt editor is the page (EditorFrame, `<Page fill>`): straight
+    // in the shell's <main>, without the list's header and tabs.
+    const { param, initial: record, key } = session;
+    const saved = editor.record;
+    return (
+      <DataNavContext.Provider value={nav}>
+        <PreparationEditor
+          key={key}
+          workspaceId={workspaceId}
+          backHref={listHref}
+          initialSplit={split?.preparation}
+          sources={editor.sources}
+          projectId={scope.active}
+          initial={record as PreparationDraft | null}
+          sourceId={param.sourceId}
+          notice={deleter.notice}
+          menuActions={
+            saved ? (
+              <>
+                {projects.length > 0 || saved.projectId ? (
+                  <PageAction icon="folder" onClick={moveTo.open}>
+                    {t("moveToProject.action")}
+                  </PageAction>
+                ) : null}
+                <PageAction
+                  icon="trash"
+                  tone="danger"
+                  disabled={deleteBlocked !== null || deleter.deleting !== null}
+                  disabledReason={deleteBlocked ?? undefined}
+                  onClick={() =>
+                    void deleter.ask("preparation", saved.id, savedName)
+                  }
+                >
+                  {t("delete.action")}
+                </PageAction>
+              </>
+            ) : null
+          }
+          onSaved={(draft) => {
+            editor.saved(draft.id, draft.projectId);
+            setData((value) => ({
+              ...value,
+              preparations: [
+                ...value.preparations.filter((p) => p.id !== draft.id),
+                draft,
+              ],
+            }));
+            if (draft.publishedVersion) void refresh();
+          }}
+          onClose={() => void close()}
+          onDirty={setDirty}
+        />
+        {/* Finds the scroll container; takes no room. */}
+        <span ref={anchor} hidden />
+        <Fragment key="move">{moveTo.dialog}</Fragment>
+        <Fragment key="delete">{deleter.dialog}</Fragment>
+        <Fragment key="close">{confirmation.dialog}</Fragment>
+        <Fragment key="leave">{leaveDialog}</Fragment>
+      </DataNavContext.Provider>
+    );
   } else {
     const { param, initial: record, key } = session;
     const saved = editor.record;
     const name =
-      saved &&
-      (param.kind === "preparation"
-        ? data.preparations.find((p) => p.id === saved.id)?.name
-        : param.kind === "model"
-          ? data.models.find((m) => m.id === saved.id)?.name
-          : undefined);
+      saved && param.kind === "model"
+        ? data.models.find((m) => m.id === saved.id)?.name
+        : undefined;
     body = (
       // The legacy editors' styles (data.css) hang off this class.
       <div className="data-page flex flex-col gap-4">
@@ -638,7 +736,7 @@ function Workspace({
                 onSave={async (projectId) => {
                   const moved = await setDataProject(
                     workspaceId,
-                    param.kind === "preparation" ? "preparations" : "models",
+                    "models",
                     saved.id,
                     projectId,
                   );
@@ -662,7 +760,7 @@ function Workspace({
               })}
               onClick={() =>
                 void deleter.ask(
-                  param.kind as "preparation" | "model",
+                  "model",
                   saved.id,
                   name ?? (record && "name" in record ? record.name : ""),
                 )
@@ -672,29 +770,7 @@ function Workspace({
             </Button>
           </div>
         ) : null}
-        {param.kind === "preparation" ? (
-          <PreparationEditor
-            key={key}
-            workspaceId={workspaceId}
-            sources={editor.sources}
-            projectId={scope.active}
-            initial={record as PreparationDraft | null}
-            sourceId={param.sourceId}
-            onSaved={(draft) => {
-              editor.saved(draft.id, draft.projectId);
-              setData((value) => ({
-                ...value,
-                preparations: [
-                  ...value.preparations.filter((p) => p.id !== draft.id),
-                  draft,
-                ],
-              }));
-              if (draft.publishedVersion) void refresh();
-            }}
-            onClose={() => void close()}
-            onDirty={setDirty}
-          />
-        ) : param.kind === "model" ? (
+        {param.kind === "model" ? (
           <ModelEditor
             key={key}
             workspaceId={workspaceId}

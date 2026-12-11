@@ -1,26 +1,27 @@
 "use client";
 import { formatDataFormula } from "@netrics/domain";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { EmptyState } from "@netrics/ui/components/empty-state";
+import { Switch } from "@netrics/ui/components/switch";
 import { writeAutoPreview } from "@/lib/auto-preview";
-import {
-  movePreparationStep,
-  PreparationEditError,
-  preparationMoveProblem,
-  preparationRemovalProblem,
-  preparationStepInputs,
-} from "@/lib/preparation-editing";
 import { PreviewNotes } from "../preview-notes";
 import { PreviewTable } from "../preview-table";
 import { SamplePager } from "../sample-pager";
 import { browserStorage } from "./preparation-drafts";
 import type { PreparationEditorController } from "./use-preparation-editor";
 
-/** The selected step's sample, its step actions and the preview switch. */
+/**
+ * The editor's right pane: the selected step's sample (or the open form's
+ * draft once it previewed), the automatic preview switch, the sample's
+ * state, its notes and pages, and a calculation's formula. A step error
+ * is not repeated here: it shows at its step and in the page's banner.
+ */
 export function PreparationPreview({
   editor: {
     t,
     graph,
     selected,
-    selectedNode,
     busy,
     inputMetadata,
     formOpen,
@@ -30,6 +31,7 @@ export function PreparationPreview({
     previewStale,
     proposal,
     focusRequest,
+    shownStepError,
     drafts: {
       draftNodes,
       draftShown,
@@ -45,12 +47,6 @@ export function PreparationPreview({
     previewDraft,
     show,
     record,
-    openers,
-    editSelected,
-    changeGraph,
-    setError,
-    setBypass,
-    setRemoving,
   },
 }: {
   editor: PreparationEditorController;
@@ -81,48 +77,33 @@ export function PreparationPreview({
   // An open form previews its step as it stands; with no step to preview
   // (incomplete, or a change the editor refuses) there is nothing to ask.
   const draftUnpreviewable = (!!adding || !!editing) && !draftTarget;
-  const moveUp = selectedNode
-    ? preparationMoveProblem(graph, selected, "up")
-    : "missingStep";
-  const moveDown = selectedNode
-    ? preparationMoveProblem(graph, selected, "down")
-    : "missingStep";
-  const removal = selectedNode
-    ? preparationRemovalProblem(graph, selected)
-    : "missingStep";
-  async function move(direction: "up" | "down") {
-    try {
-      await changeGraph(
-        movePreparationStep(graph, selected, direction),
-        selected,
-        [selected],
-      );
-    } catch (failure) {
-      if (failure instanceof PreparationEditError)
-        setError(t(`editErrors.${failure.problem}`));
-    }
-  }
+  const status = draftIncomplete
+    ? t("stepIncomplete")
+    : shownSample && sampleStale
+      ? t("sampleOutdated")
+      : null;
   return (
-    <div className="data-preview-panel">
-      <div className="data-preview-header">
-        <div>
-          <h3>{t("sample")}</h3>
-          <p className="page-meta">{t("sampleHint")}</p>
+    <div className="flex h-full min-h-0 min-w-0 flex-col gap-3 p-1">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0">
+          <h2 className="m-0 text-[17px] font-semibold tracking-[-0.01em] text-ink">
+            {t("sample")}
+          </h2>
+          <p className="m-0 text-[13px] text-ink-muted">{t("sampleHint")}</p>
         </div>
-        <div className="data-preview-controls">
-          <label className="data-auto-preview">
-            <input
-              type="checkbox"
-              checked={autoPreview}
-              onChange={(event) => {
-                setAutoPreview(event.target.checked);
-                writeAutoPreview(browserStorage(), event.target.checked);
-              }}
-            />
-            {t("autoPreview")}
-          </label>
-          <button
-            type="button"
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Switch
+            label={t("autoPreview")}
+            checked={autoPreview}
+            onCheckedChange={(checked) => {
+              setAutoPreview(checked);
+              writeAutoPreview(browserStorage(), checked);
+            }}
+          />
+          <Button
+            variant="secondary"
+            size="small"
+            icon="refresh"
             disabled={
               !!busy ||
               inputMetadata.loading ||
@@ -137,94 +118,39 @@ export function PreparationPreview({
             }}
           >
             {t(busy === "preview" ? "previewing" : "preview")}
-          </button>
+          </Button>
         </div>
       </div>
-      {selectedNode ? (
-        <div className="data-step-actions">
-          <div className="data-form-actions">
-            <button
-              type="button"
-              disabled={
-                !!busy ||
-                inputMetadata.loading ||
-                !!inputMetadata.error ||
-                formOpen
-              }
-              ref={(button) => {
-                openers.current.editStep = button;
-              }}
-              onClick={() => void editSelected()}
-            >
-              {t("editStep")}
-            </button>
-            <button
-              type="button"
-              disabled={
-                !!busy ||
-                inputMetadata.loading ||
-                !!inputMetadata.error ||
-                formOpen ||
-                !!moveUp
-              }
-              title={moveUp ? t(`editErrors.${moveUp}`) : undefined}
-              onClick={() => void move("up")}
-            >
-              {t("moveStepUp")}
-            </button>
-            <button
-              type="button"
-              disabled={
-                !!busy ||
-                inputMetadata.loading ||
-                !!inputMetadata.error ||
-                formOpen ||
-                !!moveDown
-              }
-              title={moveDown ? t(`editErrors.${moveDown}`) : undefined}
-              onClick={() => void move("down")}
-            >
-              {t("moveStepDown")}
-            </button>
-            <button
-              type="button"
-              disabled={
-                !!busy ||
-                inputMetadata.loading ||
-                !!inputMetadata.error ||
-                formOpen ||
-                !!removal
-              }
-              ref={(button) => {
-                openers.current.removeStep = button;
-              }}
-              title={removal ? t(`editErrors.${removal}`) : undefined}
-              onClick={() => {
-                setBypass(preparationStepInputs(selectedNode)[0] ?? "");
-                setRemoving(true);
-              }}
-            >
-              {t("removeStep")}
-            </button>
-          </div>
-          <p className="help">
-            {graph.outputs.includes(selected)
-              ? removal
-                ? t("editErrors.outputIdentity")
-                : t("outputRemovalHint")
-              : t("stepMoveHint")}
-          </p>
-          {formOpen ? <p className="help">{t("finishStep")}</p> : null}
-        </div>
+      {draftMessage && !shownStepError ? (
+        <Banner tone="error" role="alert" title={draftMessage} />
       ) : null}
-      <PreviewTable
-        fields={shownSample?.fields ?? []}
-        rows={shownSample?.rows ?? []}
-        loading={busy === "preview"}
-        refreshing={draftLoading}
-        focusColumn={shownCalculation?.fieldId}
-        focusRequest={focusRequest}
-      />
+      {status ? (
+        <p role="status" className="m-0 text-[13px] text-warn-ink">
+          {status}
+        </p>
+      ) : null}
+      <PreviewNotes warnings={shownSample?.warnings ?? []} />
+      <div className="min-h-60 flex-1">
+        {!graph.nodes.length ? (
+          // Nothing to preview yet: says what makes it appear (the
+          // steps' pane says "Choose a dataset first.").
+          <EmptyState
+            icon="table"
+            title={t("preparationEditor.previewNeedsSource")}
+          />
+        ) : (
+          <PreviewTable
+            inPane
+            label={t("sample")}
+            fields={shownSample?.fields ?? []}
+            rows={shownSample?.rows ?? []}
+            loading={busy === "preview"}
+            refreshing={draftLoading}
+            focusColumn={shownCalculation?.fieldId}
+            focusRequest={focusRequest}
+          />
+        )}
+      </div>
       {shownSample ? (
         <SamplePager
           sample={shownSample}
@@ -239,24 +165,12 @@ export function PreparationPreview({
           }}
         />
       ) : null}
-      {draftIncomplete ? (
-        <p className="help" role="status">
-          {t("stepIncomplete")}
-        </p>
-      ) : null}
-      {draftMessage ? (
-        <p className="error" role="alert">
-          {draftMessage}
-        </p>
-      ) : null}
-      {shownSample && sampleStale ? (
-        <p className="help" role="status">
-          {t("sampleOutdated")}
-        </p>
-      ) : null}
-      <PreviewNotes warnings={shownSample?.warnings ?? []} />
       {shownCalculation && shownSample ? (
-        <p className="data-formula-summary">
+        <p
+          role="note"
+          aria-label={t("formula")}
+          className="m-0 rounded-control bg-subtle px-3 py-2 font-mono text-[13px] break-all text-ink"
+        >
           {formatDataFormula(shownCalculation.expression, shownSample.fields)}
         </p>
       ) : null}

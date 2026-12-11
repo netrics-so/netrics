@@ -3,6 +3,7 @@ import type { PreparationGraph } from "@netrics/domain";
 import { salesEu } from "./fixtures/journey.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { labels, type Locale } from "./support/labels.ts";
+import { stepRows } from "./support/data-page.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 
 /**
@@ -76,22 +77,25 @@ test("a refused move keeps an earlier out-of-date sample", async ({
 
   await page.goto(await failingPreparation(page, locale));
 
-  const steps = page.locator(".data-step-list > li");
+  const steps = stepRows(page, t);
   await expect(steps).toHaveCount(5);
   const preview = page.getByRole("table");
   const rows = salesEu.rows.length + 1;
   const outdated = page.getByText(t.sampleOutdated);
-  // The failed step carries its message; an affected one only a note.
-  const failed = steps.filter({ has: page.getByRole("alert") });
-  const banner = page.locator("div.error[role=alert]");
+  // The failed step says so in words, with its message.
+  const failed = steps.filter({
+    has: page.getByText(t.stepStatus.failed, { exact: true }),
+  });
+  // The editor's one banner (a @netrics/ui part).
+  const banner = page.locator('[data-slot="banner"][role="alert"]');
   // The Score type change previews; the App type change then fails, so the
   // sample stays, out of date, and the Score step stays selected.
-  const scoreType = steps.nth(2).getByRole("button");
+  const scoreType = steps.nth(2).getByRole("button").first();
   await scoreType.click();
   await expect(scoreType).toHaveAttribute("aria-current", "step");
   await expect(preview.getByRole("row")).toHaveCount(rows);
   await expect(outdated).toBeHidden();
-  await steps.nth(3).getByRole("button").click();
+  await steps.nth(3).getByRole("button").first().click();
   await expect(outdated).toBeVisible();
   await expect(failed).toHaveCount(1);
   await expect(failed).toContainText(t.cast);
@@ -99,13 +103,18 @@ test("a refused move keeps an earlier out-of-date sample", async ({
 
   // Before the Score column exists its type change fails: refused. The
   // graph and its failed step are as before, so the sample stays marked.
-  await page.getByRole("button", { name: t.moveStepUp }).click();
+  // The banner showed the failed App step; now it says why the move was
+  // refused (the step stays marked in the list).
+  await expect(banner).toContainText("App");
+  await steps.nth(2).getByRole("button").last().click();
+  await page.getByRole("menuitem", { name: t.moveStepUp }).click();
   await expect(banner).toBeVisible();
+  await expect(banner).not.toContainText("App");
   await expect(steps.nth(1)).toContainText("Score");
   await expect(scoreType).toHaveAttribute("aria-current", "step");
   await expect(outdated).toBeVisible();
   await expect(failed).toHaveCount(1);
-  await expect(failed.getByRole("alert")).toContainText("App");
+  await expect(failed).toContainText("App");
   await expect(preview.getByRole("row")).toHaveCount(rows);
   await expect(
     page.getByRole("button", { name: t.undo, ...exact }),
@@ -133,9 +142,9 @@ test("a step chosen while the page loads is selected", async ({
   });
   await page.goto(url, { waitUntil: "commit" });
 
-  const steps = page.locator(".data-step-list > li");
+  const steps = stepRows(page, labels(locale));
   await expect(steps).toHaveCount(5);
-  const scoreType = steps.nth(2).getByRole("button");
+  const scoreType = steps.nth(2).getByRole("button").first();
   const click = scoreType.click();
   // Long enough for a click on an enabled step to land before the scripts.
   await page.waitForTimeout(500);

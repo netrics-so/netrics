@@ -374,6 +374,52 @@ export function movePreparationStep(
   assertGraph(next);
   return next;
 }
+/**
+ * Duplicates a step that has one input. The copy goes right before it
+ * (it reads the step's input, the step reads the copy), so the step, the
+ * outputs and every later step keep their identities and inputs. A copied
+ * calculation needs a column of its own: pass `fieldId` and `name`.
+ */
+export function duplicatePreparationStep(
+  graph: PreparationGraph,
+  stepId: string,
+  copy: { id: string; fieldId?: string; name?: string },
+): PreparationGraph {
+  const original = graph.nodes.find((node) => node.id === stepId);
+  if (!original) fail("missingStep");
+  if (!("input" in original)) fail("branchMove");
+  const duplicate: PreparationNode =
+    original.type === "calculate"
+      ? {
+          ...original,
+          id: copy.id,
+          fieldId: copy.fieldId ?? original.fieldId,
+          name: copy.name ?? original.name,
+        }
+      : { ...original, id: copy.id };
+  const next: PreparationGraph = {
+    ...graph,
+    nodes: graph.nodes.flatMap((node) =>
+      node.id === stepId
+        ? [duplicate, { ...original, input: copy.id }]
+        : [node],
+    ),
+  };
+  assertGraph(next);
+  return next;
+}
+export function preparationDuplicateProblem(
+  graph: PreparationGraph,
+  stepId: string,
+): PreparationEditProblem | null {
+  try {
+    duplicatePreparationStep(graph, stepId, { id: `${stepId}\u0000copy` });
+    return null;
+  } catch (error) {
+    if (error instanceof PreparationEditError) return error.problem;
+    throw error;
+  }
+}
 export function preparationMoveProblem(
   graph: PreparationGraph,
   stepId: string,

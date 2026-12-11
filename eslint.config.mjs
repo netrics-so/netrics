@@ -292,9 +292,15 @@ export const LEGACY_WEB = [
     "test-panel.tsx",
     "version-history.tsx",
   ].map((file) => `apps/web/src/components/custom-api/${file}`),
-  // Data editors: the building blocks are rebuilt (stage 2, Task 25);
-  // the editors and the files shared with the Studio and the Build pages
-  // (Finding 8) are still legacy.
+  // Data editors: the building blocks are rebuilt (stage 2, Task 25),
+  // and the preparation editor's frame, steps, preview and step list
+  // (components/data/preparation/, Task 27), which this list does not
+  // exempt. Still legacy: the other editors, the files shared with the
+  // Studio and the Build pages (Finding 8), and the preparation step
+  // forms' bodies until Task 28. Those are preparation/step-form.tsx
+  // and preparation/steps/*.tsx: they pass the token rules (their class
+  // names are data.css's, which lint does not read), so they need no
+  // entry here, and the old path step-form.tsx is their re-export.
   ...[
     "calculation-builder.tsx",
     "condition-builder.tsx",
@@ -303,8 +309,6 @@ export const LEGACY_WEB = [
     "formula-input.tsx",
     "literal-field.tsx",
     "model-editor.tsx",
-    "preparation-editor.tsx",
-    "preparation-step-list.tsx",
     "publish-impact-dialog.tsx",
     "reference-editor.tsx",
     "step-form.tsx",

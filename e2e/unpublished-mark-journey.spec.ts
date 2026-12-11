@@ -5,7 +5,7 @@ import { createModel, readModel, readPreparation } from "./support/api.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
-import { openList, prepareTable } from "./support/data-page.ts";
+import { addStep, openList, prepareTable } from "./support/data-page.ts";
 
 /**
  * "Unpublished changes" compares what the editor shows with the published
@@ -41,15 +41,15 @@ test("undoing back to the published definition clears the mark", async ({
   await expect(
     page.getByRole("status").filter({ hasText: t.publishedNotice }),
   ).toBeVisible();
-  const meta = page.locator(".data-editor-header .page-meta");
+  // The preparation editor's header (EditorFrame): its state as a chip,
+  // with the published version under the title while the draft differs.
+  const header = page.locator('[data-slot="page-header"]');
+  const chip = header.locator('[data-slot="status-chip"]');
   const published = fill(t.published, { version: 1 });
-  await expect(meta).toHaveText(published);
+  await expect(chip).toHaveText(published);
 
   // 2. A filter step, saved as a draft: unpublished changes.
-  await page.getByRole("button", { name: t.addStep }).click();
-  await page
-    .getByRole("combobox", { name: t.operation })
-    .selectOption({ label: t.filter });
+  await addStep(page, t, t.filter);
   const condition = page.getByRole("group", {
     name: fill(b.condition, { number: 1 }),
   });
@@ -62,20 +62,26 @@ test("undoing back to the published definition clears the mark", async ({
   await condition.getByRole("textbox", { name: b.literal }).fill("0");
   await page.getByRole("button", { name: t.applyStep }).click();
   await expect(preview.getByRole("row")).toHaveCount(salesEu.rows.length);
-  const changed = `${published} · ${t.changed}`;
-  await expect(meta).toHaveText(changed);
+  const expectChanged = async () => {
+    await expect(chip).toHaveText(t.changed);
+    await expect(header).toContainText(published);
+  };
+  await expectChanged();
   await page.getByRole("button", { name: t.save, ...exact }).click();
   await expect(
     page.getByRole("status").filter({ hasText: t.saved }),
   ).toBeVisible();
-  await expect(meta).toHaveText(changed);
+  await expectChanged();
 
   // 3. Undo back to the published graph: the mark goes, though the saved
   // draft still has the step; redo brings it back.
   await page.getByRole("button", { name: t.undo, ...exact }).click();
-  await expect(meta).toHaveText(published);
+  await expect(chip).toHaveText(published);
   await page.getByRole("button", { name: t.redo, ...exact }).click();
-  await expect(meta).toHaveText(changed);
+  await expectChanged();
+  const changed = `${published} · ${t.changed}`;
+  // The model editor (not rebuilt yet) keeps its meta line.
+  const meta = page.locator(".data-editor-header .page-meta");
 
   // 4. A published model on the published preparation: a renamed measure is
   // marked until undone.

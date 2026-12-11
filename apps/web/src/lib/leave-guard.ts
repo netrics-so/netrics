@@ -7,6 +7,31 @@ import { useT } from "@/lib/i18n/client";
 import { announceLeave, registerLeaveCheck } from "@/lib/leave-check";
 
 /**
+ * Marks a link whose click the page handles itself, asking about unsaved
+ * changes on its own (an editor's "Back to data", which closes it in
+ * place): the guard skips it and does not ask a second time, so the
+ * link's own handler must ask (with leaveQuestion) before it leaves.
+ */
+export const LEAVE_GUARD_SELF = "data-leave-guard-self";
+
+/**
+ * The question about unsaved changes, as the guard asks it (Leave, Stay):
+ * a page that asks on its own before leaving (a close of its own, a link
+ * marked LEAVE_GUARD_SELF) asks this, so both read the same.
+ */
+export function leaveQuestion(
+  title: string,
+  common: (key: "leave" | "stay") => string,
+): Question {
+  return {
+    title,
+    confirm: common("leave"),
+    cancel: common("stay"),
+    destructive: true,
+  };
+}
+
+/**
  * Whether a click on `anchor` leaves the page in this tab: same-origin
  * links to another page (not a new tab, a download or an in-page anchor).
  */
@@ -219,15 +244,8 @@ export function useLeaveGuard(
   const asking = useRef(false);
   dirtyRef.current = dirty;
   const askRef = useRef<() => Promise<boolean>>(null);
-  askRef.current = () => {
-    const question: Question = {
-      title: overrideMessage ?? t("leaveConfirm"),
-      confirm: common("leave"),
-      cancel: common("stay"),
-      destructive: true,
-    };
-    return ask(question);
-  };
+  askRef.current = () =>
+    ask(leaveQuestion(overrideMessage ?? t("leaveConfirm"), common));
 
   useEffect(() => {
     function onBeforeUnload(event: BeforeUnloadEvent) {
@@ -305,7 +323,9 @@ export function useLeaveGuard(
       if (!dirtyRef.current || event.defaultPrevented) return;
       const anchor = (event.target as Element | null)?.closest?.("a[href]");
       if (!(anchor instanceof HTMLAnchorElement)) return;
-      if (anchor === repeating) return;
+      // The confirmed link being repeated passes; so does a link whose
+      // page asks on its own (LEAVE_GUARD_SELF).
+      if (anchor === repeating || anchor.hasAttribute(LEAVE_GUARD_SELF)) return;
       if (!leavesPage(anchor, event, window.location)) return;
       event.preventDefault();
       event.stopPropagation();

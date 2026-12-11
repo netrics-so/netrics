@@ -7,6 +7,7 @@ import { Page } from "@netrics/ui/components/page";
 import { PageHeader } from "@netrics/ui/components/page-header";
 import { SplitPane } from "@netrics/ui/components/split-pane";
 import { clampRatio } from "@netrics/ui/lib/split-ratio";
+import { LEAVE_GUARD_SELF } from "@/lib/leave-guard";
 import { SPLIT_COOKIE } from "@/lib/preference-cookies";
 import { parseSplit, splitCookie, type SplitKey } from "@/lib/preferences";
 
@@ -17,8 +18,16 @@ export type EditorFrameProps = {
   status?: ReactNode;
   /** One line under the title. */
   description?: ReactNode;
-  /** The way back to the list (`?model=` dropped). */
-  back: { href: string; label: string };
+  /**
+   * The way back to the list (`?model=` dropped). With `onFollow`, a
+   * plain click runs it instead of following the link (the Data page
+   * closes its editor in place: Back, or the list in its entry); other
+   * clicks open the link as usual. The leave guard skips this link then
+   * (LEAVE_GUARD_SELF), so `onFollow` must itself ask about unsaved
+   * changes before it leaves (with leaveQuestion, as the Data page's
+   * close does).
+   */
+  back: { href: string; label: string; onFollow?: () => void };
   /** Save or Publish: rendered twice by PageHeader, so stateless. */
   primaryAction: ReactNode;
   /** PageActions beside it (the overflow menu on phones). */
@@ -106,7 +115,30 @@ export function EditorFrame({
           // A row of actions: the link is 44 px high on phones.
           <Actions>
             <Button asChild variant="ghost" size="small" icon="chevron-left">
-              <Link href={back.href}>{back.label}</Link>
+              <Link
+                href={back.href}
+                // With onFollow the page closes its editor itself and asks
+                // about unsaved changes there: the leave guard, which hears
+                // the click first (document, capture phase), leaves this
+                // link alone, so the question comes once.
+                {...(back.onFollow ? { [LEAVE_GUARD_SELF]: "" } : {})}
+                onClick={(event) => {
+                  // A plain click only: the others open the link as usual.
+                  if (
+                    !back.onFollow ||
+                    event.button !== 0 ||
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey
+                  )
+                    return;
+                  event.preventDefault();
+                  back.onFollow();
+                }}
+              >
+                {back.label}
+              </Link>
             </Button>
           </Actions>
         }

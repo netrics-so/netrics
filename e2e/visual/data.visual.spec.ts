@@ -116,13 +116,17 @@ async function checkDataPage(
   page: Page,
   name: string,
   v: Variant,
-  options: { unpinned?: boolean } = {},
+  options: { unpinned?: boolean; window?: boolean } = {},
 ) {
-  const full = await page.addStyleTag({
-    content: options.unpinned ? FULL_CONTENT + UNPINNED : FULL_CONTENT,
-  });
+  // `window`: a page that fills the height and scrolls in its own panes
+  // (an editor's frame) is snapped as the window shows it.
+  const full = options.window
+    ? null
+    : await page.addStyleTag({
+        content: options.unpinned ? FULL_CONTENT + UNPINNED : FULL_CONTENT,
+      });
   await snap(page, name, v, page.getByTestId("content"));
-  await full.evaluate((style) => (style as Element).remove());
+  await full?.evaluate((style) => (style as Element).remove());
 
   if (test.info().project.name !== "chromium") return;
   if (v.size.name === "laptop" || v.id === "phone-en-light")
@@ -242,6 +246,33 @@ forEachPageVariant((v) => {
       page.locator(`${CONTENT} [data-slot="link-tab"][aria-current="page"]`),
     ).toBeVisible();
     await checkDataPage(page, "data-workspace", v, { unpinned: true });
+  });
+});
+
+// The preparation editor (?preparation=, Task 27): "Clean sales", four
+// steps of Sales EU with the last selected, beside its sample; below
+// 1020 px the steps' tab. The frame fills the window, its panes scroll.
+forEachPageVariant((v) => {
+  test(`preparation-editor ${v.id}`, async ({ page, context }) => {
+    await openDataPage(
+      page,
+      context,
+      v,
+      (seed) => `/data?preparation=${seed.preparationId!}`,
+      { sources: false, runs: false, data: true, preparation: true },
+    );
+    await expect(page.locator(`${CONTENT} h1`)).toHaveText("Clean sales");
+    // The first check is back: the steps take clicks, the sample shows.
+    await expect(
+      page.locator(`${CONTENT} [aria-current="step"]:not(:disabled)`),
+    ).toBeVisible();
+    const table = page.locator(`${CONTENT} table`);
+    await expect(table).not.toHaveAttribute("aria-busy", "true");
+    if (v.size.width >= 1020)
+      await expect(
+        table.getByText("DE", { exact: true }).first(),
+      ).toBeVisible();
+    await checkDataPage(page, "preparation-editor", v, { window: true });
   });
 });
 

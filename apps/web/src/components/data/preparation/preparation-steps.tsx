@@ -1,23 +1,46 @@
 "use client";
-import { useEffect, useId, useRef, useState } from "react";
-import type { PreparationGraph, PreparationNode } from "@netrics/domain";
-import { appendPreparation } from "@/lib/data-editing";
-import { recordEdit, redoEdit, undoEdit } from "@/lib/edit-history";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { PreparationNode } from "@netrics/domain";
+import { Actions } from "@netrics/ui/components/actions";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
 import {
-  PreparationEditError,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@netrics/ui/components/dropdown-menu";
+import { EmptyState } from "@netrics/ui/components/empty-state";
+import { Field } from "@netrics/ui/components/field";
+import { IconButton } from "@netrics/ui/components/icon-button";
+import { Input } from "@netrics/ui/components/input";
+import { Select } from "@netrics/ui/components/select";
+import { dataErrorKey } from "@/lib/data-editing";
+import {
+  preparationDuplicateProblem,
   preparationFieldName,
+  preparationMoveProblem,
+  preparationRemovalProblem,
   preparationStepInputs,
   preparationStepStates,
-  removePreparationStep,
-  replacePreparationStep,
 } from "@/lib/preparation-editing";
 import { PreparationStepList } from "./preparation-step-list";
+import { operations } from "./step-kinds";
 import { StepForm } from "./step-form";
 import type { PreparationEditorController } from "./use-preparation-editor";
 
-/** The side column: the name, the source, the steps, undo and redo. */
+/**
+ * The editor's left pane: the name, the dataset it starts from, then the
+ * steps, each a row with its menu (move, duplicate, remove) and, while it
+ * is open, its form under it; "Add a step" at the end opens the kinds.
+ */
 export function PreparationSteps({
-  editor: {
+  editor,
+}: {
+  editor: PreparationEditorController;
+}) {
+  const {
     t,
     initial,
     nameId,
@@ -31,235 +54,401 @@ export function PreparationSteps({
     sources,
     listGraph,
     selected,
-    setSelected,
     shownStepError,
     fields,
-    adding,
-    setAdding,
+    formOpen,
     editing,
     removing,
-    show,
-    record,
+    adding,
     preview,
     previewStale,
+    record,
+    dirty,
     openers,
-    graphHistory,
-    setGraphHistory,
-    setPreview,
-  },
-}: {
-  editor: PreparationEditorController;
-}) {
+    canUndo,
+    canRedo,
+    undo,
+    redo,
+    selectStep,
+    changeSource,
+    startAdding,
+    editSelected,
+    moveStep,
+    duplicateStep,
+    startRemoving,
+    restore,
+    locked,
+    stepFormTitle,
+  } = editor;
   const initialSource = graph.nodes.find((n) => n.type === "source");
-  function changeSource(id: string) {
-    const outputId = initialSource?.id ?? "source";
-    const next: PreparationGraph = initialSource
-      ? replacePreparationStep(graph, outputId, [
-          { ...initialSource, datasetId: id },
-        ])
-      : {
-          version: 1,
-          nodes: [{ id: outputId, type: "source", datasetId: id }],
-          outputs: [outputId],
-        };
-    setGraphHistory((h) => recordEdit(h, next));
-    setSelected(outputId);
-    setAdding(false);
-    void show(next, outputId).catch(() => undefined);
-  }
+  // A step moved by its menu keeps the focus once the check is back.
+  const stepButtons = useRef(new Map<string, HTMLButtonElement>());
+  const [focusStep, setFocusStep] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusStep || locked) return;
+    setFocusStep(null);
+    stepButtons.current.get(focusStep)?.focus();
+  }, [focusStep, locked]);
+  const unavailable = !!busy || inputMetadata.loading || !!inputMetadata.error;
+  // Why a step's actions wait (a check or the input versions loading), or
+  // why they cannot run (the input versions failed to load), in words.
+  const waiting = inputMetadata.error
+    ? t(`errors.${dataErrorKey(inputMetadata.error)}`)
+    : t("preparationEditor.waitForCheck");
+  const label = (node: PreparationNode) => ({
+    title:
+      node.type === "source"
+        ? (sources.find((s) => s.id === node.datasetId)?.name ?? t("source"))
+        : t(node.type),
+    ...(node.type === "calculate" ? { detail: node.name } : {}),
+  });
+  const reason = (problem: string | null) =>
+    problem
+      ? t(`editErrors.${problem as "missingStep"}`)
+      : formOpen
+        ? t("finishStep")
+        : undefined;
+  const panel = (content: ReactNode) =>
+    stepFormTitle ? (
+      <StepPanel editor={editor} title={stepFormTitle}>
+        {content}
+      </StepPanel>
+    ) : null;
+  const addBlocked = formOpen
+    ? t("finishStep")
+    : !graph.outputs.includes(selected)
+      ? t("preparationEditor.addStepOutputOnly")
+      : undefined;
   return (
-    <aside className="data-steps" ref={stepsAside}>
-      <div className="field">
-        <label htmlFor={nameId}>{t("preparationName")}</label>
-        <input
-          id={nameId}
-          maxLength={100}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          disabled={!!busy}
-        />
-      </div>
-      {!initial || graph.nodes.length <= 1 ? (
-        <div className="field">
-          <label htmlFor={sourceSelectId}>{t("sourceName")}</label>
-          <select
-            id={sourceSelectId}
-            value={
-              initialSource?.type === "source" ? initialSource.datasetId : ""
-            }
-            disabled={
-              !!busy ||
-              inputMetadata.loading ||
-              !!inputMetadata.error ||
-              graph.nodes.length > 1
-            }
-            onChange={(e) => changeSource(e.target.value)}
-          >
-            <option value="" disabled>
-              {t("chooseSource")}
-            </option>
-            {sources
-              .filter(
-                (source) =>
-                  !initial ||
-                  !source.id.startsWith("prepared:" + initial.id + ":"),
-              )
-              .map((source) => (
-                <option key={source.id} value={source.id}>
-                  {source.name}
-                </option>
-              ))}
-          </select>
-        </div>
-      ) : null}
-      <h3>{t("steps")}</h3>
-      <PreparationStepList
-        nodes={listGraph.nodes}
-        selected={selected}
-        states={
-          shownStepError
-            ? preparationStepStates(listGraph, shownStepError.nodeId)
-            : new Map()
-        }
-        failure={
-          shownStepError
-            ? {
-                message: t(`errors.${shownStepError.key}`),
-                ...(shownStepError.fieldId
-                  ? {
-                      column: preparationFieldName(
-                        listGraph,
-                        sources,
-                        shownStepError.fieldId,
-                        fields,
-                      ),
-                    }
-                  : {}),
-              }
-            : null
-        }
-        label={(node) => ({
-          title:
-            node.type === "source"
-              ? (sources.find((s) => s.id === node.datasetId)?.name ??
-                t("source"))
-              : t(node.type),
-          ...(node.type === "calculate" ? { detail: node.name } : {}),
-        })}
-        disabled={
-          !!busy ||
-          inputMetadata.loading ||
-          !!inputMetadata.error ||
-          adding ||
-          !!editing ||
-          removing
-        }
-        onSelect={(nodeId) => {
-          setAdding(false);
-          void show(graph, nodeId, false, record, 0, true).catch(
-            () => undefined,
-          );
-        }}
-      />
-      <button
-        type="button"
-        disabled={
-          !graph.outputs.length ||
-          !!busy ||
-          inputMetadata.loading ||
-          !!inputMetadata.error ||
-          adding ||
-          !!editing ||
-          removing ||
-          !preview ||
-          previewStale ||
-          !graph.outputs.includes(selected)
-        }
-        ref={(button) => {
-          openers.current.addStep = button;
-        }}
-        onClick={() => setAdding(true)}
-      >
-        {t("addStep")}
-      </button>
-      {(
-        [
-          ["undo", undoEdit, graphHistory.past.length],
-          ["redo", redoEdit, graphHistory.future.length],
-        ] as const
-      ).map(([key, step, available]) => (
-        <button
-          key={key}
-          type="button"
-          disabled={
-            !available ||
-            !!busy ||
-            inputMetadata.loading ||
-            !!inputMetadata.error ||
-            adding ||
-            !!editing ||
-            removing
+    <div ref={stepsAside} className="flex flex-col gap-6 p-1 pb-6">
+      {record?.restoredFromVersion ? (
+        <Banner
+          tone="info"
+          title={t("restoredInputs", { version: record.restoredFromVersion })}
+          action={
+            <Button
+              variant="secondary"
+              size="small"
+              disabled={locked || dirty}
+              disabledReason={dirty ? t("historyUnsaved") : undefined}
+              onClick={() => void restore()}
+            >
+              {t("adoptLatestInputs")}
+            </Button>
           }
-          onClick={() => {
-            const present = step(graphHistory).present;
-            setGraphHistory(step(graphHistory));
-            setAdding(false);
-            if (present.outputs[0]) {
-              if (!present.outputs.includes(selected))
-                setSelected(present.outputs[0]);
-              void show(present, present.outputs[0], true).catch(
-                () => undefined,
-              );
-            } else {
-              setPreview(null);
-              setSelected("");
-            }
-          }}
-        >
-          {t(key)}
-        </button>
-      ))}
-      <p className="page-meta">{t("outputHint")}</p>
-      {record?.publishedVersion ? (
-        <p className="help">{t("preparationAdoptionHint")}</p>
+        />
       ) : null}
-    </aside>
+      <div className="grid gap-4 phone:grid-cols-2">
+        <Field label={t("preparationName")}>
+          <Input
+            id={nameId}
+            maxLength={100}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            disabled={!!busy}
+          />
+        </Field>
+        {/* Until there is a source; then the source's row and its menu
+            (Change dataset) hold it. */}
+        {!initialSource ? (
+          <Field label={t("sourceName")}>
+            <Select
+              id={sourceSelectId}
+              value={null}
+              placeholder={t("chooseSource")}
+              disabled={unavailable}
+              onValueChange={changeSource}
+              options={sources
+                .filter(
+                  (source) =>
+                    !initial ||
+                    !source.id.startsWith("prepared:" + initial.id + ":"),
+                )
+                .map((source) => ({ value: source.id, label: source.name }))}
+            />
+          </Field>
+        ) : null}
+      </div>
+      <section
+        aria-labelledby={`${nameId}-steps`}
+        className="flex flex-col gap-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <h2
+            id={`${nameId}-steps`}
+            className="m-0 min-w-0 text-[17px] font-semibold tracking-[-0.01em] text-ink"
+          >
+            {t("steps")}
+          </h2>
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="small"
+              disabled={!canUndo || locked}
+              onClick={undo}
+            >
+              {t("undo")}
+            </Button>
+            <Button
+              variant="ghost"
+              size="small"
+              disabled={!canRedo || locked}
+              onClick={redo}
+            >
+              {t("redo")}
+            </Button>
+          </div>
+        </div>
+        {listGraph.nodes.length ? (
+          <PreparationStepList
+            title={t("steps")}
+            nodes={listGraph.nodes}
+            selected={selected}
+            states={
+              shownStepError
+                ? preparationStepStates(listGraph, shownStepError.nodeId)
+                : new Map()
+            }
+            failure={
+              shownStepError
+                ? {
+                    message: t(`errors.${shownStepError.key}`),
+                    ...(shownStepError.fieldId
+                      ? {
+                          column: preparationFieldName(
+                            listGraph,
+                            sources,
+                            shownStepError.fieldId,
+                            fields,
+                          ),
+                        }
+                      : {}),
+                  }
+                : null
+            }
+            label={label}
+            disabled={locked}
+            onSelect={selectStep}
+            stepRef={(nodeId) => (button) => {
+              if (button) stepButtons.current.set(nodeId, button);
+              else stepButtons.current.delete(nodeId);
+            }}
+            actions={(node, title) => {
+              const up = preparationMoveProblem(graph, node.id, "up"),
+                down = preparationMoveProblem(graph, node.id, "down"),
+                copy = preparationDuplicateProblem(graph, node.id),
+                removal = preparationRemovalProblem(graph, node.id);
+              const move = (direction: "up" | "down") => {
+                void moveStep(direction, node.id).then(() =>
+                  setFocusStep(node.id),
+                );
+              };
+              return (
+                <>
+                  {node.id === selected &&
+                  !formOpen &&
+                  node.type !== "source" ? (
+                    <Button
+                      variant="secondary"
+                      size="small"
+                      icon="pencil"
+                      aria-label={t("editStep")}
+                      disabled={unavailable}
+                      disabledReason={waiting}
+                      ref={(button) => {
+                        openers.current.editStep = button;
+                      }}
+                      onClick={() => void editSelected()}
+                    >
+                      {t("preparationEditor.editShort")}
+                    </Button>
+                  ) : null}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <IconButton
+                          icon="more"
+                          variant="ghost"
+                          label={t("preparationEditor.stepActions", {
+                            name: node.type === "calculate" ? node.name : title,
+                          })}
+                          disabled={locked}
+                          disabledReason={formOpen ? t("finishStep") : waiting}
+                        />
+                      }
+                    />
+                    <DropdownMenuContent align="end">
+                      {node.type === "source" ? (
+                        // A source changes its dataset (its form opens
+                        // under it); it does not move or duplicate.
+                        <DropdownMenuItem
+                          disabled={formOpen || unavailable}
+                          disabledReason={formOpen ? t("finishStep") : waiting}
+                          onClick={() => void editSelected(node.id)}
+                        >
+                          {t("preparationEditor.changeDataset")}
+                        </DropdownMenuItem>
+                      ) : (
+                        <>
+                          <DropdownMenuItem
+                            disabled={formOpen || !!up}
+                            disabledReason={reason(up)}
+                            onClick={() => move("up")}
+                          >
+                            {t("moveStepUp")}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            disabled={formOpen || !!down}
+                            disabledReason={reason(down)}
+                            onClick={() => move("down")}
+                          >
+                            {t("moveStepDown")}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            disabled={formOpen || !!copy}
+                            disabledReason={
+                              copy
+                                ? t("preparationEditor.duplicateUnavailable")
+                                : reason(null)
+                            }
+                            onClick={() => void duplicateStep(node.id)}
+                          >
+                            {t("preparationEditor.duplicateStep")}
+                          </DropdownMenuItem>
+                        </>
+                      )}
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        tone="danger"
+                        disabled={formOpen || !!removal}
+                        disabledReason={reason(removal)}
+                        onClick={() => startRemoving(node.id)}
+                      >
+                        {t("removeStep")}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </>
+              );
+            }}
+            under={(node) =>
+              node.id === selected && (editing || removing)
+                ? panel(
+                    removing ? (
+                      <RemoveStep editor={editor} />
+                    ) : (
+                      <EditStep editor={editor} />
+                    ),
+                  )
+                : null
+            }
+          />
+        ) : (
+          <EmptyState
+            icon="database"
+            title={t("preparationEditor.chooseSourceFirst")}
+            description={t("emptyPreparationsHint")}
+          />
+        )}
+        {listGraph.nodes.length ? (
+          <div>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="secondary"
+                    icon="plus"
+                    ref={(button) => {
+                      openers.current.addStep = button;
+                    }}
+                    disabled={
+                      !graph.outputs.length ||
+                      locked ||
+                      !preview ||
+                      previewStale ||
+                      !graph.outputs.includes(selected)
+                    }
+                    disabledReason={addBlocked}
+                  >
+                    {t("addStep")}
+                  </Button>
+                }
+              />
+              <DropdownMenuContent align="start">
+                {operations.map((kind) => (
+                  <DropdownMenuItem
+                    key={kind}
+                    onClick={() => startAdding(kind)}
+                  >
+                    {t(kind)}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        ) : null}
+        {adding && preview ? panel(<AddStep editor={editor} />) : null}
+        {listGraph.nodes.length ? (
+          <p className="m-0 text-[13px] text-ink-muted">{t("outputHint")}</p>
+        ) : null}
+        {record?.publishedVersion ? (
+          <p className="m-0 text-[13px] text-ink-muted">
+            {t("preparationAdoptionHint")}
+          </p>
+        ) : null}
+      </section>
+    </div>
   );
 }
 
-/** The open step form: add, edit or remove a step. */
-export function PreparationStepPanel({
+/**
+ * The open step form's panel (add, edit or remove): named by its title,
+ * it takes the focus when it opens and keeps it through a failed check.
+ */
+function StepPanel({
+  editor: { t, stepPanel, stepPanelTitleId },
+  title,
+  children,
+}: {
+  editor: PreparationEditorController;
+  title: "addStep" | "editStep" | "removeStep";
+  children: ReactNode;
+}) {
+  return (
+    <section
+      ref={stepPanel}
+      aria-labelledby={stepPanelTitleId}
+      tabIndex={-1}
+      className="flex min-w-0 flex-col overflow-clip rounded-card bg-surface shadow-raised ring-1 ring-line outline-none focus-visible:focus-ring motion-safe:animate-rise-in"
+    >
+      <h3
+        id={stepPanelTitleId}
+        className="m-0 px-4 pt-3.5 text-[15px] font-semibold text-ink"
+      >
+        {t(title)}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+/** Removes the selected step, choosing what continues after a merge. */
+function RemoveStep({
   editor: {
     t,
-    workspaceId,
-    stepPanel,
-    stepPanelTitleId,
-    stepFormTitle,
-    removing,
-    setRemoving,
+    graph,
+    sources,
     selectedNode,
     bypass,
     setBypass,
     busy,
-    graph,
-    selected,
-    changeGraph,
-    setError,
-    show,
-    sources,
-    editing,
-    setEditing,
-    record,
-    drafts: { setDraftNodes },
-    adding,
-    setAdding,
-    preview,
-    currentOutput,
-    fields,
+    cancelRemoving,
+    confirmRemoving,
   },
 }: {
   editor: PreparationEditorController;
 }) {
+  if (!selectedNode) return null;
   const nodeLabel = (nodeId: string) => {
     const node = graph.nodes.find((node) => node.id === nodeId);
     return node?.type === "source"
@@ -271,217 +460,120 @@ export function PreparationStepPanel({
           ? t(node.type)
           : nodeId;
   };
+  const inputs = preparationStepInputs(selectedNode);
   return (
-    <section
-      ref={stepPanel}
-      className="data-step-panel"
-      aria-labelledby={stepPanelTitleId}
-      tabIndex={-1}
+    <div
+      role="group"
+      aria-label={t("removeStep")}
+      className="flex flex-col gap-4 p-4"
     >
-      <h3 id={stepPanelTitleId}>{t(stepFormTitle!)}</h3>
-      {removing && selectedNode ? (
-        <div
-          className="data-step-form"
-          role="group"
-          aria-label={t("removeStep")}
+      <p className="m-0 text-ink-muted">{t("removeStepHint")}</p>
+      {graph.outputs.includes(selectedNode.id) ? (
+        // Where the person decides: what removing the output's last
+        // operation does to the output models read.
+        <p className="m-0 text-ink-muted">{t("outputRemovalHint")}</p>
+      ) : null}
+      {inputs.length > 1 ? (
+        <Field label={t("continueInput")}>
+          <Select
+            value={bypass}
+            onValueChange={setBypass}
+            options={inputs.map((nodeId) => ({
+              value: nodeId,
+              label: nodeLabel(nodeId),
+            }))}
+          />
+        </Field>
+      ) : null}
+      <Actions>
+        <Button
+          variant="danger"
+          icon="trash"
+          disabled={!!busy}
+          onClick={confirmRemoving}
         >
-          <p>{t("removeStepHint")}</p>
-          {preparationStepInputs(selectedNode).length > 1 ? (
-            <label className="field">
-              {t("continueInput")}
-              <select
-                value={bypass}
-                onChange={(event) => setBypass(event.target.value)}
-              >
-                {preparationStepInputs(selectedNode).map((nodeId) => (
-                  <option key={nodeId} value={nodeId}>
-                    {nodeLabel(nodeId)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-          <div className="data-form-actions">
-            <button
-              type="button"
-              disabled={!!busy}
-              onClick={() => {
-                try {
-                  const next = removePreparationStep(graph, selected, bypass);
-                  void changeGraph(
-                    next,
-                    next.nodes.some((node) => node.id === selected)
-                      ? selected
-                      : next.outputs[0]!,
-                    [],
-                  )
-                    .then(() => setRemoving(false))
-                    .catch(() => undefined);
-                } catch (failure) {
-                  if (failure instanceof PreparationEditError)
-                    setError(t(`editErrors.${failure.problem}`));
-                }
-              }}
-            >
-              {t("removeStep")}
-            </button>
-            <button
-              type="button"
-              disabled={!!busy}
-              onClick={() => {
-                setRemoving(false);
-                void show(graph, selected).catch(() => undefined);
-              }}
-            >
-              {t("cancel")}
-            </button>
-          </div>
-        </div>
-      ) : null}
-      {editing ? (
-        <StepForm
-          key={editing.node.id}
-          workspaceId={workspaceId}
-          draft={
-            record ? { id: record.id, version: record.version } : undefined
-          }
-          input={preparationStepInputs(editing.node)[0] ?? ""}
-          graph={graph}
-          initial={editing.node}
-          fields={editing.fields}
-          sources={sources.filter(
-            (source) =>
-              !record || !source.id.startsWith("prepared:" + record.id + ":"),
-          )}
-          busy={!!busy}
-          onDraft={setDraftNodes}
-          onCancel={() => {
-            setEditing(null);
-            void show(graph, selected).catch(() => undefined);
-          }}
-          onApply={async (nodes) => {
-            await changeGraph(
-              replacePreparationStep(graph, editing.node.id, nodes),
-              editing.node.id,
-              [editing.node.id],
-              true,
-            );
-            setEditing(null);
-          }}
-        />
-      ) : null}
-      {adding && preview ? (
-        <StepForm
-          key={currentOutput}
-          workspaceId={workspaceId}
-          draft={
-            record ? { id: record.id, version: record.version } : undefined
-          }
-          input={currentOutput}
-          fields={fields}
-          graph={graph}
-          sources={sources.filter(
-            (s) => !record || !s.id.startsWith("prepared:" + record.id + ":"),
-          )}
-          busy={!!busy}
-          onDraft={setDraftNodes}
-          onCancel={() => {
-            setAdding(false);
-            void show(graph, currentOutput).catch(() => undefined);
-          }}
-          onApply={async (nodes) => {
-            const next = appendPreparation(graph, nodes, currentOutput);
-            await changeGraph(
-              next,
-              currentOutput,
-              next.nodes.slice(graph.nodes.length).map((node) => node.id),
-              true,
-            );
-            setAdding(false);
-          }}
-        />
-      ) : null}
-    </section>
+          {t("removeStep")}
+        </Button>
+        <Button variant="secondary" disabled={!!busy} onClick={cancelRemoving}>
+          {t("cancel")}
+        </Button>
+      </Actions>
+    </div>
   );
 }
 
-/**
- * Focus around the open step form: its panel takes focus when it opens and
- * keeps it through a failed check; when it closes, focus goes back to the
- * control that opened it.
- */
-export function useStepPanelFocus({
-  removing,
-  editing,
-  adding,
-  preview,
-  selectedNode,
-  busy,
+/** The selected step's form (its legacy body until Task 28). */
+function EditStep({
+  editor: {
+    workspaceId,
+    editing,
+    record,
+    graph,
+    sources,
+    busy,
+    drafts: { setDraftNodes },
+    cancelEditing,
+    applyEditing,
+  },
 }: {
-  removing: boolean;
-  editing: object | null;
-  adding: boolean;
-  preview: object | null;
-  selectedNode: PreparationNode | undefined;
-  busy: string | null;
+  editor: PreparationEditorController;
 }) {
-  // The open step form's panel sits between the step list and the sample,
-  // outside the sample's scrolling table, and takes focus when it opens
-  // (#628).
-  const stepFormTitle =
-    removing && selectedNode
-      ? ("removeStep" as const)
-      : editing
-        ? ("editStep" as const)
-        : adding && preview
-          ? ("addStep" as const)
-          : null;
-  const stepPanel = useRef<HTMLElement>(null),
-    stepPanelTitleId = useId();
-  useEffect(() => {
-    if (stepFormTitle) stepPanel.current?.focus();
-  }, [stepFormTitle]);
-  // A form kept open after a failed check keeps focus in its panel: the
-  // apply button it was on is disabled while the check runs.
-  useEffect(() => {
-    const panel = stepPanel.current;
-    if (
-      panel &&
-      !busy &&
-      (!document.activeElement || document.activeElement === document.body)
-    )
-      panel.focus();
-  }, [busy, stepFormTitle]);
-  // When the form closes (applied, cancelled, removed), focus goes back to
-  // the control that opened it, or to the selected step when that control
-  // is no longer available.
-  const openForm = removing
-    ? ("removeStep" as const)
-    : editing
-      ? ("editStep" as const)
-      : adding
-        ? ("addStep" as const)
-        : null;
-  const openers = useRef<
-      Partial<Record<NonNullable<typeof openForm>, HTMLButtonElement | null>>
-    >({}),
-    stepsAside = useRef<HTMLElement>(null),
-    lastForm = useRef(openForm);
-  const [returnFocus, setReturnFocus] = useState<typeof openForm>(null);
-  useEffect(() => {
-    if (lastForm.current && !openForm) setReturnFocus(lastForm.current);
-    lastForm.current = openForm;
-  }, [openForm]);
-  useEffect(() => {
-    if (!returnFocus || busy) return;
-    setReturnFocus(null);
-    const opener = openers.current[returnFocus];
-    (opener && !opener.disabled
-      ? opener
-      : stepsAside.current?.querySelector<HTMLButtonElement>(
-          '[aria-current="step"]:not(:disabled)',
-        )
-    )?.focus();
-  }, [returnFocus, busy]);
-  return { stepFormTitle, stepPanel, stepPanelTitleId, openers, stepsAside };
+  if (!editing) return null;
+  return (
+    <StepForm
+      key={editing.node.id}
+      workspaceId={workspaceId}
+      draft={record ? { id: record.id, version: record.version } : undefined}
+      input={preparationStepInputs(editing.node)[0] ?? ""}
+      graph={graph}
+      initial={editing.node}
+      fields={editing.fields}
+      sources={sources.filter(
+        (source) =>
+          !record || !source.id.startsWith("prepared:" + record.id + ":"),
+      )}
+      busy={!!busy}
+      onDraft={setDraftNodes}
+      onCancel={cancelEditing}
+      onApply={applyEditing}
+    />
+  );
+}
+
+/** A new step's form, after the last step (its legacy body until Task 28). */
+function AddStep({
+  editor: {
+    workspaceId,
+    record,
+    graph,
+    sources,
+    busy,
+    fields,
+    currentOutput,
+    addingKind,
+    drafts: { setDraftNodes },
+    cancelAdding,
+    applyAdding,
+  },
+}: {
+  editor: PreparationEditorController;
+}) {
+  return (
+    <StepForm
+      key={currentOutput}
+      workspaceId={workspaceId}
+      draft={record ? { id: record.id, version: record.version } : undefined}
+      input={currentOutput}
+      kind={addingKind}
+      fields={fields}
+      graph={graph}
+      sources={sources.filter(
+        (s) => !record || !s.id.startsWith("prepared:" + record.id + ":"),
+      )}
+      busy={!!busy}
+      onDraft={setDraftNodes}
+      onCancel={cancelAdding}
+      onApply={applyAdding}
+    />
+  );
 }

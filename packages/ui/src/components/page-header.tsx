@@ -68,6 +68,8 @@ export type PageActionProps = {
   /** The action's name. */
   children: ReactNode;
   icon?: IconName;
+  /** danger: a destructive action (Delete), in the danger colour. */
+  tone?: "default" | "danger";
   onClick?: () => void;
   disabled?: boolean;
   /**
@@ -91,6 +93,7 @@ export type PageActionProps = {
 export function PageAction({
   children,
   icon,
+  tone = "default",
   onClick,
   disabled,
   disabledReason,
@@ -103,6 +106,7 @@ export function PageAction({
       <DropdownMenuItem
         {...native}
         icon={icon}
+        tone={tone}
         onClick={onClick}
         disabled={disabled}
         disabledReason={disabledReason}
@@ -113,7 +117,7 @@ export function PageAction({
     );
   const shared = {
     ...native,
-    variant: "secondary" as const,
+    variant: tone === "danger" ? ("danger" as const) : ("secondary" as const),
     icon,
     onClick,
     disabled,

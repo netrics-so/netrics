@@ -380,6 +380,33 @@ describe("PageHeader with an icon, a status and menu actions", () => {
     );
   });
 
+  it("a danger action is a danger button in the row and a danger item in the menu", async () => {
+    const html = renderToStaticMarkup(
+      <PageHeader
+        title="Sales"
+        actions={<PageAction tone="danger">Delete</PageAction>}
+        moreLabel="More actions"
+      />,
+    );
+    expect(html).toMatch(/<button[^>]*data-variant="danger"[^>]*>.*Delete/);
+    await mount(
+      <PageHeader
+        title="Sales"
+        menuActions={
+          <PageAction icon="trash" tone="danger">
+            Delete
+          </PageAction>
+        }
+        moreLabel="More actions"
+      />,
+    );
+    await click(moreButtons().find((b) => shownFrom(b) === "wide")!);
+    const item = [
+      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    ].find((menuItem) => menuItem.textContent === "Delete")!;
+    expect(item.dataset.tone).toBe("danger");
+  });
+
   it("without menu actions keeps one overflow button, for phones only", () => {
     const html = renderToStaticMarkup(<Example />);
     expect(html.match(/aria-label="More actions"/g)).toHaveLength(1);

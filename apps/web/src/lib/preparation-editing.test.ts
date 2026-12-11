@@ -16,6 +16,8 @@ import {
   replacePreparationStep,
   removePreparationStep,
   movePreparationStep,
+  duplicatePreparationStep,
+  preparationDuplicateProblem,
   preparationMoveProblem,
   preparationRemovalProblem,
   preparationStepStates,
@@ -562,6 +564,61 @@ it("changes a promoted sole source without changing its published output identit
     id: "published_output",
     type: "source",
     datasetId: "old",
+  });
+});
+
+describe("duplicating a step", () => {
+  it("puts the copy before the step, so outputs and later steps keep their inputs", () => {
+    const next = duplicatePreparationStep(graph, "output", { id: "copy" });
+    expect(next.outputs).toEqual(["output"]);
+    expect(next.nodes.map((node) => node.id)).toEqual([
+      "source",
+      "rename",
+      "filter",
+      "calculate",
+      "copy",
+      "output",
+    ]);
+    expect(next.nodes[4]).toEqual({
+      id: "copy",
+      type: "select",
+      input: "calculate",
+      fields: ["id", "doubled"],
+    });
+    expect(next.nodes[5]).toMatchObject({ id: "output", input: "copy" });
+    expect(evaluate(next)).toEqual(evaluate(graph));
+  });
+  it("gives a copied calculation its own column and name", () => {
+    const next = duplicatePreparationStep(graph, "calculate", {
+      id: "copy",
+      fieldId: "doubled_2",
+      name: "Doubled (copy)",
+    });
+    expect(next.nodes.find((node) => node.id === "copy")).toMatchObject({
+      type: "calculate",
+      input: "filter",
+      fieldId: "doubled_2",
+      name: "Doubled (copy)",
+    });
+    expect(next.nodes.find((node) => node.id === "calculate")).toMatchObject({
+      input: "copy",
+      fieldId: "doubled",
+    });
+  });
+  it("refuses sources, merges, appends and missing steps", () => {
+    expect(preparationDuplicateProblem(graph, "source")).toBe("branchMove");
+    expect(preparationDuplicateProblem(graph, "nothing")).toBe("missingStep");
+    expect(preparationDuplicateProblem(graph, "filter")).toBeNull();
+    const merged: PreparationGraph = {
+      version: 1,
+      nodes: [
+        ...graph.nodes,
+        { id: "other", type: "source", datasetId: "rows" },
+        { id: "both", type: "append", inputs: ["output", "other"] },
+      ],
+      outputs: ["both"],
+    };
+    expect(preparationDuplicateProblem(merged, "both")).toBe("branchMove");
   });
 });
 

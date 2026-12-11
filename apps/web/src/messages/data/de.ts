@@ -517,8 +517,6 @@ export const dataDe: Catalog<typeof dataEn> = {
     remove: "Entfernen",
     unsaved:
       "Du hast ungespeicherte Änderungen. Speichere deinen Entwurf, bevor du die Seite verlässt.",
-    discard: "Änderungen verwerfen",
-    stay: "Weiter bearbeiten",
     preparationName: "Name der Aufbereitung",
     modelName: "Modellname",
     defaultPreparation: "Unbenannte Aufbereitung",
@@ -544,12 +542,10 @@ export const dataDe: Catalog<typeof dataEn> = {
     moveStepUp: "Schritt früher ausführen",
     moveStepDown: "Schritt später ausführen",
     removeStep: "Schritt entfernen",
-    outputRemovalHint:
-      "Die Ausgabe behält ihre veröffentlichte Identität. Beim Entfernen dieses letzten Vorgangs übernimmt der vorherige Schritt die Ausgabe; alle abhängigen Ausgaben werden geprüft.",
-    stepMoveHint:
-      "Verschiebe Schritte innerhalb einer einzelnen Verarbeitungskette. Jede Änderung prüft alle Ausgaben; Verzweigungen behalten ihre bisherigen Eingaben.",
     finishStep:
       "Wende diesen Schritt an oder brich ihn ab, bevor du einen anderen Schritt auswählst oder speicherst.",
+    outputRemovalHint:
+      "Die Ausgabe behält ihre veröffentlichte Identität. Beim Entfernen dieses letzten Vorgangs übernimmt der vorherige Schritt die Ausgabe; alle abhängigen Ausgaben werden geprüft.",
     removeStepHint:
       "Entferne diesen Vorgang und behalte die anderen Schritte. Ihre Vorschauen werden vor dem Anwenden geprüft. Rückgängig stellt diesen Vorgang wieder her.",
     continueInput: "Mit diesen Daten fortfahren",
@@ -604,6 +600,38 @@ export const dataDe: Catalog<typeof dataEn> = {
         "Dadurch würde derselbe Schritt zweimal angefügt und seine Zeilen verdoppelt. Ändere oder entferne zuerst die Anfügung.",
     },
     addStep: "Schritt hinzufügen",
+    preparationEditor: {
+      panes: "Schritte und Vorschau",
+      divider: "Breite von Schritten und Vorschau ändern",
+      edit: "Schritte",
+      editShort: "Bearbeiten",
+      preview: "Vorschau",
+      more: "Weitere Aktionen",
+      history: "Versionsverlauf",
+      historyNeedsSave:
+        "Speichere zuerst den Entwurf: Die Versionen beginnen damit.",
+      stepActions: "Aktionen für {name}",
+      waitForCheck: "Verfügbar, sobald die Vorschau bereit ist.",
+      previewNeedsSource:
+        "Die Vorschau erscheint, sobald ein Datensatz gewählt ist.",
+      changeDataset: "Datensatz ändern",
+      duplicateStep: "Schritt duplizieren",
+      duplicateUnavailable:
+        "Nur ein Schritt mit einer Eingabe kann hier dupliziert werden.",
+      copyName: "{name} (Kopie)",
+      addStepOutputOnly:
+        "Wähle zuerst den letzten Schritt: Neue Schritte folgen auf ihn.",
+      nothingToSave: "Keine ungespeicherten Änderungen.",
+      publishFixStep: "Behebe zuerst den fehlgeschlagenen Schritt.",
+      chooseSourceFirst: "Wähle zuerst einen Datensatz.",
+      nameFirst: "Gib zuerst einen Namen ein.",
+    },
+    moveToProject: {
+      action: "In Projekt verschieben",
+      title: "{name} in ein Projekt verschieben",
+      move: "Verschieben",
+      cancel: "Abbrechen",
+    },
     applyStep: "Schritt anwenden",
     operation: "Was soll dieser Schritt tun?",
     select: "Spalten auswählen",

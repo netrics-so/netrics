@@ -1,0 +1,419 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DataField, PreparationGraph } from "@netrics/domain";
+import type { PreparationDraft } from "@/lib/data-api";
+import { mountI18n } from "@/lib/i18n/test-render";
+import {
+  accessibleDescription,
+  allByRole,
+  byRole,
+  hasText,
+  queryByRole,
+} from "@/test/roles";
+import { settle } from "@/test/interact";
+import { PreparationEditor } from "./preparation-editor";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    refresh: vi.fn(),
+    prefetch: vi.fn(),
+  }),
+}));
+
+const sources = [
+  { id: "sales", name: "Sales", fields: [] },
+  { id: "regions", name: "Regions", fields: [] },
+] as unknown as Parameters<typeof PreparationEditor>[0]["sources"];
+
+const fields: DataField[] = [
+  { id: "day", name: "Day", type: "date", nullable: false },
+  { id: "amount", name: "Amount", type: "decimal", nullable: true },
+  { id: "region", name: "Region", type: "string", nullable: true },
+];
+
+/** Five steps: a source and four operations on it. */
+const fiveSteps: PreparationGraph = {
+  version: 1,
+  nodes: [
+    { id: "source", type: "source", datasetId: "sales" },
+    {
+      id: "rename",
+      type: "rename",
+      input: "source",
+      names: { region: "Area" },
+    },
+    {
+      id: "net",
+      type: "calculate",
+      input: "rename",
+      fieldId: "doubled",
+      name: "Doubled",
+      expression: {
+        kind: "call",
+        fn: "multiply",
+        args: [
+          { kind: "field", fieldId: "amount" },
+          { kind: "literal", type: "decimal", value: "2" },
+        ],
+      },
+    },
+    {
+      id: "positive",
+      type: "filter",
+      input: "net",
+      expression: {
+        kind: "call",
+        fn: "gt",
+        args: [
+          { kind: "field", fieldId: "amount" },
+          { kind: "literal", type: "decimal", value: "0" },
+        ],
+      },
+    },
+    {
+      id: "unique",
+      type: "deduplicate",
+      input: "positive",
+      keys: ["day"],
+      keep: "first",
+    },
+  ],
+  outputs: ["unique"],
+};
+
+const draft = (
+  overrides: Partial<PreparationDraft> = {},
+): PreparationDraft => ({
+  id: "00000000-0000-4000-8000-000000000001",
+  name: "Sales cleaned",
+  graph: fiveSteps,
+  projectId: null,
+  version: 4,
+  publishedVersion: 3,
+  hasUnpublishedChanges: true,
+  inputsDiffer: false,
+  updatedAt: "2026-11-01T00:00:00.000Z",
+  ...overrides,
+});
+
+const sample = {
+  fields: [
+    ...fields,
+    { id: "doubled", name: "Doubled", type: "decimal", nullable: true },
+  ],
+  rows: [
+    { day: "2026-11-01", amount: "2.50", region: "North", doubled: "5" },
+    { day: "2026-11-02", amount: "1.00", region: "South", doubled: "2" },
+  ],
+  truncated: false,
+  rowCount: 2,
+  offset: 0,
+};
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+
+/** The API as the editor sees it: every preview answers `preview`. */
+function stubApi(
+  preview: (graph: PreparationGraph) => Response | Promise<Response>,
+) {
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    if (String(url).endsWith("/preparations/preview"))
+      return preview(
+        (JSON.parse(String(init?.body)) as { graph: PreparationGraph }).graph,
+      );
+    return json(404, { error: "not_found" });
+  });
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
+}
+const answers = (graph: PreparationGraph) =>
+  json(200, {
+    outputs: Object.fromEntries(graph.outputs.map((id) => [id, sample])),
+    warnings: [],
+    rejectedRows: 0,
+  });
+
+beforeEach(() => {
+  // jsdom has no matchMedia: the panes are side by side.
+  window.matchMedia = ((query: string) => ({
+    matches: true,
+    media: query,
+    onchange: null,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
+  globalThis.IntersectionObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+    takeRecords() {
+      return [];
+    }
+  } as unknown as typeof IntersectionObserver;
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+});
+
+let mounted: { unmount(): Promise<void> } | null = null;
+afterEach(async () => {
+  await mounted?.unmount();
+  mounted = null;
+  vi.unstubAllGlobals();
+  document.body.innerHTML = "";
+});
+
+async function open(
+  initial: PreparationDraft | null,
+  locale: "en" | "de" = "en",
+) {
+  mounted = await mountI18n(
+    <PreparationEditor
+      workspaceId="workspace"
+      backHref="/workspaces/workspace/data?section=preparations"
+      sources={sources}
+      initial={initial}
+      onSaved={() => {}}
+      onClose={() => {}}
+      onDirty={() => {}}
+    />,
+    locale,
+  );
+  for (let i = 0; i < 5; i++) await settle(10);
+}
+
+const steps = () => byRole("list", /steps|Schritte/);
+/** Each step's own button (the row's first), in order. */
+const stepButtons = () => [
+  ...steps().querySelectorAll<HTMLButtonElement>(
+    ":scope > li > div > button:first-child",
+  ),
+];
+
+describe("PreparationEditor", () => {
+  it.each([
+    ["en", "Undo", "Redo"],
+    ["de", "Rückgängig", "Wiederholen"],
+  ] as const)(
+    "offers disabled undo and redo before any edit (%s)",
+    async (locale, undo, redo) => {
+      stubApi(answers);
+      await open(null, locale);
+      expect(byRole("button", undo).hasAttribute("disabled")).toBe(true);
+      expect(byRole("button", redo).hasAttribute("disabled")).toBe(true);
+    },
+  );
+
+  it.each([
+    ["en", "The preview appears once a dataset is chosen."],
+    ["de", "Die Vorschau erscheint, sobald ein Datensatz gewählt ist."],
+  ] as const)(
+    "says the preview comes with a dataset before one is chosen (%s)",
+    async (locale, text) => {
+      stubApi(answers);
+      await open(null, locale);
+      const preview = byRole("group", locale === "en" ? "Preview" : "Vorschau");
+      expect(preview.textContent).toContain(text);
+      expect(preview.textContent).not.toMatch(/No rows|Keine Zeilen/);
+    },
+  );
+
+  it.each([
+    ["en", "Update preview automatically"],
+    ["de", "Vorschau automatisch aktualisieren"],
+  ] as const)(
+    "offers a switch for the automatic preview, on by default (%s) (#950)",
+    async (locale, label) => {
+      stubApi(answers);
+      await open(null, locale);
+      expect(byRole("switch", label).getAttribute("aria-checked")).toBe("true");
+    },
+  );
+
+  it("serves its steps disabled until the first check returns (#729)", async () => {
+    // A click before hydration, or while the first check starts, would be
+    // lost: the steps take one only once it is done.
+    let answer: (response: Response) => void = () => {};
+    stubApi(() => new Promise<Response>((resolve) => (answer = resolve)));
+    await open(draft());
+    expect(stepButtons()).toHaveLength(5);
+    for (const button of stepButtons())
+      expect(button.hasAttribute("disabled")).toBe(true);
+    expect(hasText("Preparing preview…")).toBe(true);
+    // The selected step's Edit waits too, and says why.
+    const edit = byRole("button", "Edit step");
+    expect(edit.getAttribute("aria-disabled")).toBe("true");
+    expect(accessibleDescription(edit)).toBe(
+      "Available once the preview is ready.",
+    );
+    await act(async () => answer(answers(fiveSteps)));
+    await settle(30);
+    for (const button of stepButtons())
+      expect(button.hasAttribute("disabled")).toBe(false);
+  });
+
+  it.each([
+    ["en", 3, 3, false, "Published v3", null],
+    ["en", 4, 3, true, "Unpublished changes", "Published v3"],
+    ["de", 4, 3, true, "Unveröffentlichte Änderungen", "Veröffentlicht v3"],
+    // Saved, but equal to the release by content (#697).
+    ["en", 4, 3, false, "Published v3", null],
+    ["en", 2, null, false, "Draft", null],
+  ] as const)(
+    "marks a saved draft that differs from its release as unpublished (%s, v%i of v%s, %s) (#632, #697)",
+    async (locale, version, publishedVersion, changed, chip, line) => {
+      stubApi(answers);
+      await open(
+        draft({
+          graph: { version: 1, nodes: [], outputs: [] },
+          version,
+          publishedVersion,
+          hasUnpublishedChanges: changed,
+        }),
+        locale,
+      );
+      const header = document.querySelector('[data-slot="page-header"]')!;
+      expect(
+        header.querySelector('[data-slot="status-chip"]')?.textContent,
+      ).toBe(chip);
+      if (line) expect(header.textContent).toContain(line);
+      expect(byRole("heading", "Sales cleaned").tagName).toBe("H1");
+    },
+  );
+
+  it("offers Publish as the one primary action, Save beside it", async () => {
+    stubApi(answers);
+    await open(draft());
+    const header = document.querySelector('[data-slot="page-header"]')!;
+    const publish = [...header.querySelectorAll("button")].filter(
+      (button) => button.textContent === "Publish",
+    );
+    expect(publish).toHaveLength(1);
+    expect(publish[0]!.dataset.variant).toBe("primary");
+    const save = [...header.querySelectorAll("button")].find(
+      (button) => button.textContent === "Save draft",
+    )!;
+    expect(save.dataset.variant).toBe("secondary");
+  });
+
+  it("a step with an error shows it at the step and in one banner, not twice in the preview", async () => {
+    stubApi(() =>
+      json(422, {
+        error: "data_field_missing",
+        nodeId: "net",
+        fieldId: "amount",
+      }),
+    );
+    await open(draft());
+    const failed = steps().querySelector('li[data-state="failed"]')!;
+    expect(failed).not.toBeNull();
+    expect(failed.textContent).toContain("Failed");
+    expect(failed.textContent).toContain("This step failed.");
+    const alerts = allByRole("alert").filter((alert) =>
+      alert.textContent?.includes("This step failed."),
+    );
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]!.closest('[data-slot="banner"]')).not.toBeNull();
+    // The preview pane does not repeat it.
+    const preview = byRole("group", "Preview");
+    expect(preview.textContent).not.toContain("This step failed.");
+  });
+
+  it("sends one save for two clicks before the busy state renders", async () => {
+    const fetch = stubApi(answers);
+    await open(draft());
+    await act(async () => {
+      const name = byRole("textbox", "Preparation name") as HTMLInputElement;
+      const set = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!;
+      set.call(name, "Sales cleaned again");
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle(20);
+    const header = document.querySelector('[data-slot="page-header"]')!;
+    const save = [...header.querySelectorAll("button")].find(
+      (button) => button.textContent === "Save draft",
+    )!;
+    const saves = () =>
+      fetch.mock.calls.filter(
+        ([url, init]) =>
+          !String(url).endsWith("/preview") &&
+          (init as RequestInit | undefined)?.method !== undefined &&
+          (init as RequestInit).method !== "GET",
+      ).length;
+    // Both clicks land in the same task, before React renders it busy.
+    await act(async () => {
+      save.click();
+      save.click();
+    });
+    await settle(30);
+    expect(saves()).toBe(1);
+  });
+
+  it("opens History from `&history=1` once and takes it out of the URL", async () => {
+    stubApi(answers);
+    window.history.replaceState(
+      null,
+      "",
+      "/workspaces/workspace/data?preparation=p&history=1",
+    );
+    await open(draft());
+    expect(byRole("dialog", "Version history")).toBeTruthy();
+    expect(window.location.search).toBe("?preparation=p");
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("moving a step by its menu with the keyboard keeps focus on the moved step", async () => {
+    const fetch = stubApi(answers);
+    await open(draft());
+    const filter = () =>
+      stepButtons().find((button) =>
+        button.textContent?.includes("Filter rows"),
+      )!;
+    expect(stepButtons().indexOf(filter())).toBe(3);
+    const menu = byRole("button", "Actions for Filter rows");
+    menu.focus();
+    await act(async () => {
+      menu.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "ArrowDown",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    await settle(30);
+    // Opened by the key alone.
+    expect(queryByRole("menuitem", "Move step earlier")).not.toBeNull();
+    const earlier = byRole("menuitem", "Move step earlier");
+    const calls = fetch.mock.calls.length;
+    await act(async () => {
+      earlier.focus();
+      earlier.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+    });
+    for (let i = 0; i < 8; i++) await settle(20);
+    // It checked the moved graph, and the step is the third now.
+    expect(fetch.mock.calls.length).toBeGreaterThan(calls);
+    expect(stepButtons().indexOf(filter())).toBe(2);
+    expect(document.activeElement).toBe(filter());
+    expect(filter().getAttribute("aria-current")).toBe("step");
+  });
+});

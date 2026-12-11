@@ -570,6 +570,21 @@ describe('DataTable overflow="scroll" (an editor\'s preview grid)', () => {
     expect(classes(frame)).not.toContain("overflow-hidden");
   });
 
+  it("keeps its empty state in the visible box: pinned to the start, as wide as the box, never scrolling with the columns", async () => {
+    await mount(<Table overflow="scroll" rows={[]} />);
+    const empty = document.querySelector<HTMLElement>(
+      '[data-slot="data-table-empty"]',
+    )!;
+    expect(empty.textContent).toBe("No sources");
+    // The region is the size container (100cqi is its visible width).
+    expect(
+      classes(document.querySelector('[data-slot="data-table-scroll"]')!),
+    ).toContain("@container");
+    expect(classes(empty)).toEqual(
+      expect.arrayContaining(["sticky", "left-0", "w-[calc(100cqi-2px)]"]),
+    );
+  });
+
   it("holds the header at the top of the box that scrolls", async () => {
     await mount(<Table overflow="scroll" />);
     // The head as a whole: a grid row's cell could only stick inside

@@ -474,6 +474,8 @@ export const galleryEn = {
       gridInteger: "Whole number",
       gridDecimal: "Exact decimal · EUR",
       gridEmpty: "Empty (null)",
+      gridEmptyLabel: "Rows of an empty preview",
+      gridNoRows: "No rows in this preview.",
       list: "A list page's table",
       paged: "Paged",
       states: "Loading and empty",

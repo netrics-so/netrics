@@ -101,3 +101,39 @@ export async function rowAction(
   await button.click();
   await page.getByRole("menuitem", { name: action, exact: true }).click();
 }
+
+/*
+ * The preparation editor (stage 2, Task 27): its steps are a list named
+ * "Applied steps", each a row with the step's button, its Edit button
+ * while selected and a menu named "Actions for <step>"; "Add a step"
+ * opens a menu of the kinds.
+ */
+
+/** The preparation's steps, one list item each. */
+export const stepRows = (page: Page, t: Labels) =>
+  page.getByRole("list", { name: t.steps }).getByRole("listitem");
+
+/** Opens a new step of `kind` (its name, such as t.filter). */
+export async function addStep(page: Page, t: Labels, kind: string) {
+  await page.getByRole("button", { name: t.addStep }).click();
+  await page.getByRole("menuitem", { name: kind, exact: true }).click();
+}
+
+/** Runs `item` (such as t.moveStepUp) from the menu of the step `name`. */
+export async function stepAction(
+  page: Page,
+  t: Labels,
+  name: string,
+  item: string,
+) {
+  await page
+    .getByRole("button", {
+      name: fill(t.preparationEditor.stepActions, { name }),
+    })
+    .click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+}
+
+/** The editor's way back to the list (a link). */
+export const backToData = (page: Page, t: Labels) =>
+  page.getByRole("link", { name: t.back, exact: true });
