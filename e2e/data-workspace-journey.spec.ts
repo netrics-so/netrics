@@ -449,14 +449,15 @@ test("axe and 320 px for the lists and an open editor", async ({
   const base = `/workspaces/${workspaceId}/data`;
   // The page rises in as it opens: contrast is measured on what stands.
   await page.emulateMedia({ reducedMotion: "reduce" });
-  for (const path of [
-    "?section=preparations",
-    "?section=models",
-    `?model=${modelId}`,
-  ]) {
+  // An open editor is the page: its h1 is the item's name.
+  for (const [path, title] of [
+    ["?section=preparations", t.title],
+    ["?section=models", t.title],
+    [`?model=${modelId}`, "Revenue"],
+  ] as const) {
     await page.setViewportSize({ width: 1280, height: 800 });
     await gotoReady(page, base + path);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(t.title);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
     await expectNoA11yViolations(page, [], ['[data-testid="content"]']);
     await page.setViewportSize({ width: 320, height: 700 });
     await expectNoHorizontalOverflow(page);
