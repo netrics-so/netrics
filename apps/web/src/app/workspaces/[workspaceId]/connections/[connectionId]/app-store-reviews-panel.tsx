@@ -4,13 +4,25 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
 } from "react";
 
 import type { AppStoreReviewsStatusResponse } from "@netrics/contracts";
+import { Actions } from "@netrics/ui/components/actions";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { Card } from "@netrics/ui/components/card";
+import { KeyValueList } from "@netrics/ui/components/key-value-list";
+import { Spinner } from "@netrics/ui/components/spinner";
+import {
+  StatusChip,
+  type StatusTone,
+} from "@netrics/ui/components/status-chip";
 
 import { SignedKeyFields } from "../signed-key-fields";
+import { useConfirmation } from "@/components/confirm-dialog";
 import {
   apiErrorMessage,
   getAppStoreReviews,
@@ -24,6 +36,7 @@ import {
   reviewsKeyStrategy,
   reviewsLead,
   reviewsStatusLabel,
+  type ReviewsStatus,
 } from "@/lib/app-store-reviews";
 import {
   emptyKeyValues,
@@ -33,6 +46,8 @@ import {
   type SignedKeyStrategy,
 } from "@/lib/signed-key";
 import { useLocale, useT } from "@/lib/i18n/client";
+
+import { KeyFlyout } from "./key-flyout";
 
 interface AppStoreReviewsPanelProps {
   workspaceId: string;
@@ -45,12 +60,24 @@ type Outcome =
   | { kind: "stored"; keyId: string | null; previous: string | null }
   | { kind: "removed"; keyId: string | null };
 
+const FORM_ID = "app-store-reviews-form";
+
+const CHIP_TONES: Record<ReviewsStatus, StatusTone> = {
+  not_configured: "neutral",
+  active: "ok",
+  paused: "warning",
+  unknown: "neutral",
+};
+
 /**
- * "App Store ratings and reviews" (ADR 0014 decision 2, #190): the
- * optional second key with the Customer Support role. It is checked with
- * Apple before it is stored next to the Sales key; replacing and removing
- * it go through the connection's credential update. Without it, the
- * connection works as before.
+ * "App Store ratings and reviews" (ADR 0014 decision 2, #190) on a store
+ * connection's Settings (plan Task 17), one Card: the optional second key
+ * with the Customer Support role, its state as a chip and which key it is
+ * as a fact. Adding or replacing it opens a flyout; the key is checked
+ * with Apple before it is stored next to the Sales key. Removing it asks
+ * first. Without it, the connection works as before; a paused reviews key
+ * stops only the reviews, so it is the chip and Apple's reason here, not
+ * an alert.
  */
 export function AppStoreReviewsPanel({
   workspaceId,
@@ -67,19 +94,23 @@ export function AppStoreReviewsPanel({
     [strategy, locale],
   );
   const guide = reviewsKeyGuide(locale);
+  const confirm = useConfirmation();
   const [status, setStatus] = useState<AppStoreReviewsStatusResponse | null>(
     null,
   );
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [values, setValues] = useState(() => emptyKeyValues(keyStrategy));
   const [fieldErrors, setFieldErrors] = useState<
     Record<string, string | undefined>
   >({});
   const [error, setError] = useState<string | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const busy = useRef(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
 
   const load = useCallback(async () => {
@@ -92,19 +123,15 @@ export function AppStoreReviewsPanel({
     } finally {
       setLoading(false);
     }
-  }, [workspaceId, connectionId]);
+  }, [workspaceId, connectionId, locale]);
 
   useEffect(() => {
-    if (canUpdate) {
-      void load();
-    }
+    if (canUpdate) void load();
   }, [canUpdate, load]);
 
   // The analytics card stored a key it was offered (#715).
   useEffect(() => {
-    if (!canUpdate) {
-      return;
-    }
+    if (!canUpdate) return;
     const reload = () => {
       setOutcome(null);
       void load();
@@ -113,6 +140,7 @@ export function AppStoreReviewsPanel({
     return () => window.removeEventListener(REVIEWS_KEY_CHANGED_EVENT, reload);
   }, [canUpdate, load]);
 
+  /** Closed, and the typed key forgotten. */
   function close() {
     setOpen(false);
     setValues(emptyKeyValues(keyStrategy));
@@ -122,6 +150,7 @@ export function AppStoreReviewsPanel({
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy.current) return;
     setError(null);
     setFieldErrors({});
     const missing = missingKeyField(keyStrategy, values);
@@ -136,6 +165,7 @@ export function AppStoreReviewsPanel({
       });
       return;
     }
+    busy.current = true;
     setPending(true);
     const previous = status?.keyId ?? null;
     try {
@@ -158,223 +188,208 @@ export function AppStoreReviewsPanel({
         setError(message);
       }
     } finally {
+      busy.current = false;
       setPending(false);
     }
   }
 
   async function remove() {
-    setPending(true);
-    setError(null);
+    if (busy.current) return;
     const keyId = status?.keyId ?? null;
+    setOutcome(null);
+    setRemoveError(null);
+    const yes = await confirm.ask({
+      title: t("removeTitle"),
+      text: keyId ? t("confirmRemoveKey", { keyId }) : t("confirmRemove"),
+      confirm: t("remove"),
+      cancel: common("cancel"),
+      destructive: true,
+    });
+    if (!yes) return;
+    busy.current = true;
+    setRemoving(true);
     try {
       await updateConnection(workspaceId, connectionId, {
         credentials: { ...REMOVE_REVIEWS_KEY },
       });
-      setConfirmRemove(false);
       setOutcome({ kind: "removed", keyId });
       await load();
     } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
+      setRemoveError(apiErrorMessage(cause, locale));
     } finally {
-      setPending(false);
+      busy.current = false;
+      setRemoving(false);
     }
   }
 
   const configured = status !== null && status.status !== "not_configured";
+  const dirty = Object.values(values).some((value) => value !== "");
+  const keysUrl = status?.keysUrl ?? guide.links[0]!.url;
+  const keysLink = (
+    <a href={keysUrl} target="_blank" rel="noreferrer">
+      {shared("openKeys")} ↗
+    </a>
+  );
+  const action =
+    status?.status === "paused"
+      ? t("uploadNew")
+      : configured
+        ? t("replace")
+        : t("addOptional");
+  const facts = status
+    ? [
+        {
+          id: "reviews-key",
+          term: t("reviewsKey"),
+          value: reviewsStatusLabel(status.status, status.keyId, locale),
+          ...(status.status === "paused"
+            ? {
+                description: [
+                  status.message ?? t("pausedFallback"),
+                  t("salesKeepSyncing"),
+                ].join(" "),
+              }
+            : status.status === "unknown" && status.message
+              ? { description: status.message }
+              : {}),
+        },
+      ]
+    : null;
 
   return (
-    <div className="card" id="app-store-reviews">
-      <h2>{t("title")}</h2>
-      <p>
-        <strong>{reviewsLead(status?.status ?? null, locale)}</strong>
+    <Card
+      id="app-store-reviews"
+      title={t("title")}
+      description={reviewsLead(status?.status ?? null, locale)}
+      headingLevel={2}
+      actions={
+        status ? (
+          <StatusChip tone={CHIP_TONES[status.status]}>
+            {t(`chip.${status.status}`)}
+          </StatusChip>
+        ) : null
+      }
+    >
+      <p className="m-0 max-w-prose text-[13px] leading-5 break-words text-ink-muted">
+        {t("intro")}
       </p>
-      <p className="muted">{t("intro")}</p>
 
-      {!canUpdate ? <p className="muted">{t("askToAdd")}</p> : null}
-
-      {status?.status === "paused" ? (
-        <div className="error" role="alert">
-          <p>
-            {status.message ?? t("pausedFallback")} {t("salesKeepSyncing")}
-          </p>
-        </div>
+      {canUpdate && status === null && loading ? (
+        <Spinner label={shared("asking")} />
+      ) : null}
+      {facts ? <KeyValueList items={facts} /> : null}
+      {canUpdate && loadError ? (
+        <Banner tone="error" title={shared("loadFailed")}>
+          {loadError}
+        </Banner>
+      ) : null}
+      {removeError ? (
+        <Banner tone="error" role="alert" title={t("removeFailed")}>
+          {removeError}
+        </Banner>
       ) : null}
 
-      {outcome ? (
-        <div className="notice" role="status">
-          {outcome.kind === "stored" ? (
-            <p>
-              {outcome.keyId
-                ? t("storedKey", { keyId: outcome.keyId })
-                : t("stored")}
-              {outcome.previous && outcome.previous !== outcome.keyId ? (
-                <>
-                  {" "}
-                  <strong>
-                    {t("revokePrevious", { keyId: outcome.previous })}
-                  </strong>{" "}
-                  <a
-                    href={status?.keysUrl ?? guide.links[0]!.url}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {shared("openKeys")} ↗
-                  </a>
-                </>
-              ) : null}
-            </p>
-          ) : (
-            <p>
-              {t("removed")}{" "}
-              <strong>
-                {outcome.keyId
-                  ? t("revokeRemovedKey", { keyId: outcome.keyId })
-                  : t("revokeRemoved")}
-              </strong>{" "}
-              <a
-                href={status?.keysUrl ?? guide.links[0]!.url}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {shared("openKeys")} ↗
-              </a>
-            </p>
-          )}
-        </div>
+      {outcome?.kind === "stored" ? (
+        <Banner
+          tone="info"
+          role="status"
+          title={
+            outcome.keyId
+              ? t("storedKey", { keyId: outcome.keyId })
+              : t("stored")
+          }
+          action={
+            outcome.previous && outcome.previous !== outcome.keyId
+              ? keysLink
+              : undefined
+          }
+        >
+          {outcome.previous && outcome.previous !== outcome.keyId
+            ? t("revokePrevious", { keyId: outcome.previous })
+            : null}
+        </Banner>
+      ) : outcome?.kind === "removed" ? (
+        <Banner
+          tone="info"
+          role="status"
+          title={t("removed")}
+          action={keysLink}
+        >
+          {outcome.keyId
+            ? t("revokeRemovedKey", { keyId: outcome.keyId })
+            : t("revokeRemoved")}
+        </Banner>
       ) : null}
 
-      {canUpdate ? (
-        <>
-          {loadError ? (
-            <div className="error" role="alert">
-              <p>{loadError}</p>
-            </div>
-          ) : null}
-          {status === null && loading ? (
-            <p className="muted">{shared("asking")}</p>
-          ) : status ? (
-            <div className="row">
-              <span className="label">{t("reviewsKey")}</span>
-              <span className="value">
-                {reviewsStatusLabel(status.status, status.keyId, locale)}
-                {status.status === "unknown" && status.message ? (
-                  <span className="muted"> {status.message}</span>
-                ) : null}
-              </span>
-            </div>
-          ) : null}
+      <Actions>
+        {canUpdate && (status !== null || loadError) ? (
+          <Button
+            variant="secondary"
+            loading={loading}
+            onClick={() => void load()}
+          >
+            {shared("checkAgain")}
+          </Button>
+        ) : null}
+        {configured ? (
+          <Button
+            variant="secondary"
+            loading={removing}
+            onClick={() => void remove()}
+          >
+            {t("remove")}
+          </Button>
+        ) : null}
+        {!canUpdate || status !== null ? (
+          <Button
+            ref={opener}
+            variant="secondary"
+            disabled={!canUpdate}
+            {...(canUpdate ? {} : { disabledReason: t("askToAdd") })}
+            onClick={() => {
+              setOutcome(null);
+              setRemoveError(null);
+              setOpen(true);
+            }}
+          >
+            {action}
+          </Button>
+        ) : null}
+      </Actions>
 
-          {open ? (
-            <form className="stack" onSubmit={onSubmit}>
-              <h3>{configured ? t("replaceTitle") : t("addOptional")}</h3>
-              <p className="muted">{t("formIntro")}</p>
-              <SignedKeyFields
-                strategy={keyStrategy}
-                values={values}
-                errors={fieldErrors}
-                disabled={pending}
-                guideOpen
-                guide={guide}
-                idPrefix="reviews-"
-                onChange={(key, value) => {
-                  setValues((current) => ({ ...current, [key]: value }));
-                  setFieldErrors((current) => ({
-                    ...current,
-                    [key]: undefined,
-                  }));
-                }}
-              />
-              <div className="actions">
-                <button type="submit" className="primary" disabled={pending}>
-                  {pending ? t("checkingKey") : t("checkAndStore")}
-                </button>
-                <button type="button" disabled={pending} onClick={close}>
-                  {common("cancel")}
-                </button>
-              </div>
-              {error ? (
-                <div className="error" role="alert">
-                  <p>{error}</p>
-                  <p>{shared("nothingStored")}</p>
-                </div>
-              ) : null}
-            </form>
-          ) : confirmRemove ? (
-            <div className="stack">
-              <p>
-                {status?.keyId
-                  ? t("confirmRemoveKey", { keyId: status.keyId })
-                  : t("confirmRemove")}
-              </p>
-              <div className="actions">
-                <button
-                  type="button"
-                  className="danger"
-                  disabled={pending}
-                  onClick={() => void remove()}
-                >
-                  {pending ? common("removing") : t("remove")}
-                </button>
-                <button
-                  type="button"
-                  disabled={pending}
-                  onClick={() => setConfirmRemove(false)}
-                >
-                  {common("cancel")}
-                </button>
-              </div>
-              {error ? (
-                <div className="error" role="alert">
-                  <p>{error}</p>
-                </div>
-              ) : null}
-            </div>
-          ) : status ? (
-            <div className="actions">
-              <button
-                type="button"
-                className={
-                  status.status === "not_configured" ||
-                  status.status === "paused"
-                    ? "primary"
-                    : undefined
-                }
-                onClick={() => {
-                  setOutcome(null);
-                  setOpen(true);
-                }}
-              >
-                {status.status === "not_configured"
-                  ? t("addOptional")
-                  : status.status === "paused"
-                    ? t("uploadNew")
-                    : t("replace")}
-              </button>
-              {configured ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOutcome(null);
-                    setError(null);
-                    setConfirmRemove(true);
-                  }}
-                >
-                  {t("remove")}
-                </button>
-              ) : null}
-              {configured ? (
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => void load()}
-                >
-                  {loading ? shared("checking") : shared("checkAgain")}
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-        </>
-      ) : null}
-    </div>
+      <KeyFlyout
+        open={open}
+        title={configured ? t("replaceTitle") : t("addOptional")}
+        description={t("formIntro")}
+        formId={FORM_ID}
+        dirty={dirty}
+        pending={pending}
+        submitLabel={t("checkAndStore")}
+        returnFocusTo={opener}
+        onClose={close}
+        onSubmit={(event) => void onSubmit(event)}
+      >
+        <SignedKeyFields
+          strategy={keyStrategy}
+          values={values}
+          errors={fieldErrors}
+          disabled={pending}
+          guideOpen
+          guide={guide}
+          idPrefix="reviews-"
+          onChange={(key, value) => {
+            setValues((current) => ({ ...current, [key]: value }));
+            setFieldErrors((current) => ({ ...current, [key]: undefined }));
+            setError(null);
+          }}
+        />
+        {error ? (
+          <Banner tone="error" role="alert" title={shared("nothingStored")}>
+            {error}
+          </Banner>
+        ) : null}
+      </KeyFlyout>
+      {confirm.dialog}
+    </Card>
   );
 }

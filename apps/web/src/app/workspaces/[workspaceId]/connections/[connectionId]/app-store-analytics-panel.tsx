@@ -1,12 +1,29 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 
 import type {
+  AppStoreAnalyticsAppStatus,
   AppStoreAnalyticsStatusResponse,
   AppStoreReviewsKeyOffer,
   EnableAppStoreAnalyticsResponse,
 } from "@netrics/contracts";
+import { Actions } from "@netrics/ui/components/actions";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { Card } from "@netrics/ui/components/card";
+import { KeyValueList } from "@netrics/ui/components/key-value-list";
+import { Spinner } from "@netrics/ui/components/spinner";
+import {
+  StatusChip,
+  type StatusTone,
+} from "@netrics/ui/components/status-chip";
 
 import { SignedKeyFields } from "../signed-key-fields";
 import {
@@ -38,6 +55,8 @@ import {
 } from "@/lib/signed-key";
 import { useLocale, useT } from "@/lib/i18n/client";
 
+import { KeyFlyout } from "./key-flyout";
+
 interface AppStoreAnalyticsPanelProps {
   workspaceId: string;
   connectionId: string;
@@ -49,14 +68,60 @@ interface AppStoreAnalyticsPanelProps {
   authFailed: boolean;
 }
 
+const FORM_ID = "app-store-analytics-form";
+
+type ChipState =
+  | "keyRefused"
+  | "noApps"
+  | "stopped"
+  | "not_enabled"
+  | "requested"
+  | "unknown"
+  | "available";
+
+const CHIP_TONES: Record<ChipState, StatusTone> = {
+  keyRefused: "warning",
+  noApps: "neutral",
+  stopped: "warning",
+  not_enabled: "neutral",
+  requested: "neutral",
+  unknown: "neutral",
+  available: "ok",
+};
+
 /**
- * "Enable App Store analytics" (ADR 0014, #174): the per-app status of the
- * analytics report requests, and the one-time step with a temporary Admin
- * key. The key is read in the browser, sent once, used by the API in memory
- * and never stored; afterwards the user is told to revoke it. A Customer
- * Support key uploaded here by mistake (#715) is offered, in place, as the
- * connection's reviews key: on confirm the form's values go to the reviews
- * key update, which checks the key again before storing it.
+ * The analytics state in a word, by the same order as the lead
+ * (analyticsLead): a refused Sales key first, then a stopped request, a
+ * missing one, data pending, a status Apple could not tell; available
+ * only when every app has data. No status read: no chip.
+ */
+function chipState(
+  apps: readonly Pick<AppStoreAnalyticsAppStatus, "status">[] | null,
+  keyRefused: boolean,
+): ChipState | null {
+  if (keyRefused) return "keyRefused";
+  if (!apps) return null;
+  if (apps.length === 0) return "noApps";
+  for (const status of [
+    "stopped",
+    "not_enabled",
+    "requested",
+    "unknown",
+  ] as const)
+    if (apps.some((app) => app.status === status)) return status;
+  return "available";
+}
+
+/**
+ * "App Store analytics" (ADR 0014, #174) on a store connection's Settings
+ * (plan Task 17), one Card: the analytics state as a chip, each app's
+ * status as a fact, and "Enable App Store analytics" opening a flyout for
+ * the one-time step with a temporary Admin key. The key is read in the
+ * browser, sent once, used by the API in memory and never stored;
+ * afterwards the card says to revoke it. A Customer Support key uploaded
+ * there by mistake (#715) is offered, in place, as the connection's
+ * reviews key: on confirm the form's values go to the reviews key
+ * update, which checks the key again before storing it.
  */
 export function AppStoreAnalyticsPanel({
   workspaceId,
@@ -69,7 +134,6 @@ export function AppStoreAnalyticsPanel({
   const locale = useLocale();
   const t = useT("connections.appStoreAnalytics");
   const reviews = useT("connections.appStoreReviews");
-  const common = useT("common");
   const initialValues = useCallback(
     () => ({
       ...emptyKeyValues(strategy),
@@ -82,6 +146,7 @@ export function AppStoreAnalyticsPanel({
   );
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [values, setValues] = useState(initialValues);
   const [fieldErrors, setFieldErrors] = useState<
@@ -89,6 +154,7 @@ export function AppStoreAnalyticsPanel({
   >({});
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const busy = useRef(false);
   const [result, setResult] = useState<{
     response: EnableAppStoreAnalyticsResponse;
     keyId: string | null;
@@ -100,6 +166,7 @@ export function AppStoreAnalyticsPanel({
     keyId: string;
     previous: string | null;
   } | null>(null);
+  const readable = canUpdate && !authFailed;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -111,14 +178,13 @@ export function AppStoreAnalyticsPanel({
     } finally {
       setLoading(false);
     }
-  }, [workspaceId, connectionId]);
+  }, [workspaceId, connectionId, locale]);
 
   useEffect(() => {
-    if (canUpdate && !authFailed) {
-      void load();
-    }
-  }, [canUpdate, authFailed, load]);
+    if (readable) void load();
+  }, [readable, load]);
 
+  /** Closed, and the typed key forgotten. */
   function close() {
     setOpen(false);
     setValues(initialValues());
@@ -129,9 +195,8 @@ export function AppStoreAnalyticsPanel({
 
   /** Stores the offered key as the reviews key, from the form's values. */
   async function acceptOffer() {
-    if (!offer) {
-      return;
-    }
+    if (!offer || busy.current) return;
+    busy.current = true;
     setPending(true);
     setError(null);
     try {
@@ -148,15 +213,16 @@ export function AppStoreAnalyticsPanel({
       setOffer(null);
       setError(apiErrorMessage(cause, locale));
     } finally {
+      busy.current = false;
       setPending(false);
     }
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy.current || offer) return;
     setError(null);
     setFieldErrors({});
-    setOffer(null);
     setReviewsStored(null);
     const missing = missingKeyField(strategy, values);
     if (missing) {
@@ -170,6 +236,7 @@ export function AppStoreAnalyticsPanel({
       });
       return;
     }
+    busy.current = true;
     setPending(true);
     try {
       const response = await enableAppStoreAnalytics(
@@ -195,239 +262,223 @@ export function AppStoreAnalyticsPanel({
         setError(message);
       }
     } finally {
+      busy.current = false;
       setPending(false);
     }
   }
 
-  const apps = status?.apps ?? [];
-  const paused = pausedApps(apps);
+  const apps = readable ? (status?.apps ?? null) : null;
+  const paused = pausedApps(apps ?? []);
+  const state = chipState(apps, authFailed);
+  const keysUrl = status?.keysUrl ?? APP_STORE_CONNECT_KEYS_URL;
+  const dirty = JSON.stringify(values) !== JSON.stringify(initialValues());
+  // Enabling while some app needs it; who cannot (a role, a refused
+  // Sales key) sees it disabled with the reason. Otherwise, or before
+  // the status is known, only asking Apple again.
+  const enables = !readable || (apps !== null && needsEnablement(apps));
+  const blockedBy = !canUpdate
+    ? t("askToEnable")
+    : authFailed
+      ? t("uploadKeyFirst")
+      : null;
+  const keysLink = (
+    <a href={keysUrl} target="_blank" rel="noreferrer">
+      {t("openKeys")} ↗
+    </a>
+  );
 
   return (
-    <div className="card" id="app-store-analytics">
-      <h2>{t("title")}</h2>
-      <p>
-        <strong>
-          {analyticsLead(
-            {
-              apps: canUpdate && !authFailed ? (status?.apps ?? null) : null,
-              keyRefused: authFailed,
-            },
-            locale,
-          )}
-        </strong>
+    <Card
+      id="app-store-analytics"
+      title={t("title")}
+      description={analyticsLead({ apps, keyRefused: authFailed }, locale)}
+      headingLevel={2}
+      actions={
+        state ? (
+          <StatusChip tone={CHIP_TONES[state]}>{t(`chip.${state}`)}</StatusChip>
+        ) : null
+      }
+    >
+      <p className="m-0 max-w-prose text-[13px] leading-5 break-words text-ink-muted">
+        {t("intro")}
       </p>
-      <p className="muted">{t("intro")}</p>
 
-      {!canUpdate ? (
-        <p className="muted">{t("askToEnable")}</p>
-      ) : authFailed ? (
-        <p className="muted">{t("uploadKeyFirst")}</p>
+      {readable && status === null && loading ? (
+        <Spinner label={t("asking")} />
       ) : null}
-
+      {apps && apps.length > 0 ? (
+        <KeyValueList
+          items={apps.map((app) => ({
+            id: app.appId,
+            term: app.name ?? app.appId,
+            value: analyticsStatusLabel(app.status, app.latestDay, locale),
+            description: [t("appId", { id: app.appId }), app.message]
+              .filter(Boolean)
+              .join(" · "),
+          }))}
+        />
+      ) : null}
       {paused.length > 0 ? (
-        <div className="error" role="alert">
-          <p>
-            <strong>{t("pausedTitle")}</strong>{" "}
-            {t("pausedDetail", {
-              apps: new Intl.ListFormat(locale).format(
-                paused.map((app) => app.name ?? app.appId),
-              ),
-            })}
-          </p>
-        </div>
+        <p className="m-0 max-w-prose text-[13px] leading-5 break-words">
+          {t("pausedDetail", {
+            apps: new Intl.ListFormat(locale).format(
+              paused.map((app) => app.name ?? app.appId),
+            ),
+          })}
+        </p>
+      ) : null}
+      {readable && loadError ? (
+        <Banner tone="error" title={t("loadFailed")}>
+          {loadError}
+        </Banner>
       ) : null}
 
       {reviewsStored ? (
-        <div className="notice" role="status">
-          <p>
-            {t("offer.stored", { keyId: reviewsStored.keyId })}
-            {reviewsStored.previous &&
-            reviewsStored.previous !== reviewsStored.keyId ? (
-              <>
-                {" "}
-                <strong>
-                  {reviews("revokePrevious", {
-                    keyId: reviewsStored.previous,
-                  })}
-                </strong>{" "}
-                <a
-                  href={status?.keysUrl ?? APP_STORE_CONNECT_KEYS_URL}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {t("openKeys")} ↗
-                </a>
-              </>
-            ) : null}
-          </p>
-        </div>
+        <Banner
+          tone="info"
+          role="status"
+          title={t("offer.stored", { keyId: reviewsStored.keyId })}
+          action={
+            reviewsStored.previous &&
+            reviewsStored.previous !== reviewsStored.keyId
+              ? keysLink
+              : undefined
+          }
+        >
+          {reviewsStored.previous &&
+          reviewsStored.previous !== reviewsStored.keyId
+            ? reviews("revokePrevious", { keyId: reviewsStored.previous })
+            : null}
+        </Banner>
       ) : null}
 
       {result ? (
-        <div className="notice" role="status">
-          <p>
-            {result.response.apps.some((app) => app.outcome === "created")
+        <Banner
+          tone="info"
+          role="status"
+          title={
+            result.response.apps.some((app) => app.outcome === "created")
               ? t("requested")
-              : t("nothingNew")}
-          </p>
-          <ul className="analytics-outcomes">
-            {result.response.apps.map((app) => (
-              <li key={app.appId}>
-                {app.name ?? app.appId}: {t(`outcomes.${app.outcome}`)}
-                {app.message ? ` — ${app.message}` : ""}
-              </li>
-            ))}
-          </ul>
-          <p>
-            <strong>
-              {result.keyId
-                ? t("revokeNowKey", { keyId: result.keyId })
-                : t("revokeNow")}
-            </strong>{" "}
-            {t("notStored")}{" "}
+              : t("nothingNew")
+          }
+          action={
             <a href={result.response.keysUrl} target="_blank" rel="noreferrer">
               {t("openKeys")} ↗
             </a>
+          }
+        >
+          {result.response.apps.length > 0 ? (
+            <ul className="m-0 list-disc pl-5">
+              {result.response.apps.map((app) => (
+                <li key={app.appId}>
+                  {app.name ?? app.appId}: {t(`outcomes.${app.outcome}`)}
+                  {app.message ? ` — ${app.message}` : ""}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <p className="m-0">
+            {result.keyId
+              ? t("revokeNowKey", { keyId: result.keyId })
+              : t("revokeNow")}{" "}
+            {t("notStored")}
           </p>
-        </div>
+        </Banner>
       ) : null}
 
-      {canUpdate && !authFailed ? (
-        <>
-          {loadError ? (
-            <div className="error" role="alert">
-              <p>{loadError}</p>
-            </div>
-          ) : null}
-          {status === null && loading ? (
-            <p className="muted">{t("asking")}</p>
-          ) : apps.length > 0 ? (
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>{t("app")}</th>
-                  <th>{t("analytics")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {apps.map((app) => (
-                  <tr key={app.appId}>
-                    <td>
-                      {app.name ?? app.appId}{" "}
-                      <span className="muted">{app.appId}</span>
-                    </td>
-                    <td>
-                      {analyticsStatusLabel(app.status, app.latestDay, locale)}
-                      {app.message ? (
-                        <div className="muted">{app.message}</div>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : status ? (
-            <p className="muted">{t("noApps")}</p>
-          ) : null}
+      <Actions>
+        {readable && (status !== null || loadError) ? (
+          <Button
+            variant="secondary"
+            loading={loading}
+            onClick={() => void load()}
+          >
+            {t("checkAgain")}
+          </Button>
+        ) : null}
+        {enables ? (
+          <Button
+            ref={opener}
+            variant="secondary"
+            disabled={blockedBy !== null}
+            {...(blockedBy ? { disabledReason: blockedBy } : {})}
+            onClick={() => {
+              setResult(null);
+              setReviewsStored(null);
+              setOpen(true);
+            }}
+          >
+            {t("enable")}
+          </Button>
+        ) : null}
+      </Actions>
 
-          {open ? (
-            <form className="stack" onSubmit={onSubmit}>
-              <h3>{t("enable")}</h3>
-              <p>
-                <strong>{t("adminOnly")}</strong>
+      <KeyFlyout
+        open={open}
+        title={t("enable")}
+        description={t("enableIntro")}
+        formId={FORM_ID}
+        dirty={dirty}
+        pending={pending}
+        submitLabel={t("request")}
+        returnFocusTo={opener}
+        onClose={close}
+        onSubmit={(event) => void onSubmit(event)}
+        {...(offer
+          ? {
+              footer: (
+                <>
+                  <Button
+                    variant="secondary"
+                    disabled={pending}
+                    onClick={close}
+                  >
+                    {t("offer.dismiss")}
+                  </Button>
+                  <Button loading={pending} onClick={() => void acceptOffer()}>
+                    {offer.replacesKeyId ? t("offer.replace") : t("offer.use")}
+                  </Button>
+                </>
+              ),
+            }
+          : {})}
+      >
+        <Banner tone="info" title={t("adminOnly")} />
+        <SignedKeyFields
+          strategy={strategy}
+          values={values}
+          errors={fieldErrors}
+          disabled={pending || offer !== null}
+          guideOpen
+          guide={adminKeyGuide(locale)}
+          idPrefix="admin-"
+          onChange={(key, value) => {
+            setValues((current) => ({ ...current, [key]: value }));
+            setFieldErrors((current) => ({ ...current, [key]: undefined }));
+            setError(null);
+          }}
+        />
+        {offer ? (
+          <Banner
+            tone="info"
+            role="status"
+            data-testid="reviews-key-offer"
+            title={t("offer.title")}
+          >
+            <p className="m-0">{t("offer.detail", { keyId: offer.keyId })}</p>
+            {offer.replacesKeyId ? (
+              <p className="m-0">
+                {t("offer.replaces", { keyId: offer.replacesKeyId })}
               </p>
-              <p className="muted">{t("enableIntro")}</p>
-              <SignedKeyFields
-                strategy={strategy}
-                values={values}
-                errors={fieldErrors}
-                disabled={pending || offer !== null}
-                guideOpen
-                guide={adminKeyGuide(locale)}
-                idPrefix="admin-"
-                onChange={(key, value) => {
-                  setValues((current) => ({ ...current, [key]: value }));
-                  setFieldErrors((current) => ({
-                    ...current,
-                    [key]: undefined,
-                  }));
-                }}
-              />
-              {offer ? (
-                <div
-                  className="notice"
-                  role="status"
-                  data-testid="reviews-key-offer"
-                >
-                  <p>
-                    <strong>{t("offer.title")}</strong>
-                  </p>
-                  <p>{t("offer.detail", { keyId: offer.keyId })}</p>
-                  {offer.replacesKeyId ? (
-                    <p>{t("offer.replaces", { keyId: offer.replacesKeyId })}</p>
-                  ) : null}
-                  <div className="actions">
-                    <button
-                      type="button"
-                      className="primary"
-                      disabled={pending}
-                      onClick={() => void acceptOffer()}
-                    >
-                      {pending
-                        ? reviews("checkingKey")
-                        : offer.replacesKeyId
-                          ? t("offer.replace")
-                          : t("offer.use")}
-                    </button>
-                    <button type="button" disabled={pending} onClick={close}>
-                      {t("offer.dismiss")}
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="actions">
-                  <button type="submit" className="primary" disabled={pending}>
-                    {pending ? t("requesting") : t("request")}
-                  </button>
-                  <button type="button" disabled={pending} onClick={close}>
-                    {common("cancel")}
-                  </button>
-                </div>
-              )}
-              {error ? (
-                <div className="error" role="alert">
-                  <p>{error}</p>
-                  <p>{t("nothingStored")}</p>
-                </div>
-              ) : null}
-            </form>
-          ) : status && needsEnablement(apps) ? (
-            <div className="actions">
-              <button
-                type="button"
-                className="primary"
-                onClick={() => {
-                  setResult(null);
-                  setReviewsStored(null);
-                  setOpen(true);
-                }}
-              >
-                {t("enable")}
-              </button>
-            </div>
-          ) : status ? (
-            <div className="actions">
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => void load()}
-              >
-                {loading ? t("checking") : t("checkAgain")}
-              </button>
-            </div>
-          ) : null}
-        </>
-      ) : null}
-    </div>
+            ) : null}
+          </Banner>
+        ) : null}
+        {error ? (
+          <Banner tone="error" role="alert" title={t("nothingStored")}>
+            {error}
+          </Banner>
+        ) : null}
+      </KeyFlyout>
+    </Card>
   );
 }

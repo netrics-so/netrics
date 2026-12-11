@@ -196,6 +196,46 @@ test("…#sync-interval opens the Sync tab at the interval setting; …#replace-
   await expect(f.current).toHaveText(t.tabs.overview);
 });
 
+test("Settings: a store's key card opens its form in a flyout; a typed key asks before it is dropped", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const k = connections(locale).keyPanel;
+  const seed = await seedDataWorkspace(page, { locale, connected: true });
+  const store = `/workspaces/${seed.workspaceId}/connections/${seed.connected!.ids.outage}?tab=settings`;
+  await gotoReady(page, `${store}#replace-key`, page.locator("#replace-key"));
+  const card = page.getByRole("region", {
+    name: k.title.replace("{name}", "App Store Connect"),
+  });
+  // Arriving by the anchor puts the focus on the card's heading.
+  await expect(card.getByRole("heading", { level: 2 })).toBeFocused();
+  await expect(card.locator('[data-slot="status-chip"]')).toBeVisible();
+  await expect(card.locator("form")).toHaveCount(0);
+
+  const opener = card.getByRole("button", { name: k.replace });
+  await opener.focus();
+  await page.keyboard.press("Enter");
+  const flyout = page.getByRole("dialog", { name: k.replace });
+  await expect(flyout).toBeVisible();
+  await page.locator("#key-keyId").fill("NEWKEY0002");
+
+  // Escape with a typed key asks; keeping it keeps the key.
+  await page.keyboard.press("Escape");
+  const question = page.getByRole("alertdialog", { name: k.discardTitle });
+  await expect(question).toBeVisible();
+  await question.getByRole("button", { name: k.keepEditing }).click();
+  await expect(page.locator("#key-keyId")).toHaveValue("NEWKEY0002");
+  await expect(question).toHaveCount(0);
+  await expect(page.locator("#key-keyId")).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await question.getByRole("button", { name: k.discard }).click();
+  await expect(flyout).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await page.setViewportSize({ width: 320, height: 800 });
+  await expectNoHorizontalOverflow(page);
+});
+
 test("an old anchor keeps the URL's result: the notice is told, and the switch never drops the header", async ({
   page,
 }, testInfo) => {

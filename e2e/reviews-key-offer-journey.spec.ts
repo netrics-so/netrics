@@ -117,13 +117,15 @@ test("a Customer Support key uploaded for analytics is stored as the reviews key
   ).toBeVisible();
   await expect(page.getByText(t.appStoreAnalytics.lead.enable)).toBeVisible();
 
+  // The one-time step opens in a flyout (plan Task 17).
   await page
     .getByRole("button", { name: t.appStoreAnalytics.enable, exact: true })
     .click();
-  await expect(page.getByText(t.appStoreAnalytics.adminOnly)).toBeVisible();
+  const flyout = page.getByRole("dialog", { name: t.appStoreAnalytics.enable });
+  await expect(flyout.getByText(t.appStoreAnalytics.adminOnly)).toBeVisible();
   await page.locator("#admin-key-issuerId").fill(ISSUER);
   await page.locator("#admin-key-keyId").fill(KEY_ID);
-  await page.locator("#app-store-analytics input[type=file]").setInputFiles({
+  await flyout.locator("input[type=file]").setInputFiles({
     name: `AuthKey_${KEY_ID}.p8`,
     mimeType: "application/octet-stream",
     buffer: Buffer.from(pem),
@@ -139,9 +141,9 @@ test("a Customer Support key uploaded for analytics is stored as the reviews key
   );
   // No other reviews key: nothing to replace.
   await expect(
-    offer.getByRole("button", { name: t.appStoreAnalytics.offer.replace }),
+    flyout.getByRole("button", { name: t.appStoreAnalytics.offer.replace }),
   ).toHaveCount(0);
-  await offer
+  await flyout
     .getByRole("button", { name: t.appStoreAnalytics.offer.use })
     .click();
 
@@ -154,10 +156,10 @@ test("a Customer Support key uploaded for analytics is stored as the reviews key
   expect(updateBodies).toEqual([
     { credentials: { reviews: { keyId: KEY_ID, privateKey: pem } } },
   ]);
-  // The form is gone with the key, and the reviews card reads it as stored.
-  await expect(
-    page.locator("#app-store-analytics input[type=file]"),
-  ).toHaveCount(0);
+  // The flyout is gone with the key, and the reviews card reads it as
+  // stored.
+  await expect(flyout).toHaveCount(0);
+  await expect(page.locator("input[type=file]")).toHaveCount(0);
   await expect(
     page
       .locator("#app-store-reviews")
