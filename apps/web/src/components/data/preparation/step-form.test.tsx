@@ -670,6 +670,63 @@ describe("step form: builders", () => {
     ]);
   });
 
+  it("a filter applied without its column marks and focuses the column, no banner", async () => {
+    const onApply = vi.fn(async () => undefined);
+    await render({ kind: "filter", onApply });
+    await apply();
+    expect(onApply).not.toHaveBeenCalled();
+    const column = byLabel("Column", byRole("group", "Condition 1"));
+    expect(column.getAttribute("aria-invalid")).toBe("true");
+    expect(accessibleDescription(column)).toBe("Choose a column.");
+    expect(document.activeElement).toBe(column);
+    // Said at the field, not again in a banner or under the rows.
+    expect(hasText("Complete every condition")).toBe(false);
+    // Fixed, the mark goes at once, before another apply.
+    await click(column);
+    await click(byRole("option", "Country"));
+    expect(column.getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("a value that is no number says so plainly, in the UI language, without a banner", async () => {
+    for (const [locale, wrong, good, message] of [
+      ["en", "abc", "3.5", "Enter a number, such as 12 or 3.5."],
+      ["de", "abc", "3,5", "Gib eine Zahl ein, etwa 12 oder 3,5."],
+    ] as const) {
+      const onApply = vi.fn(async () => undefined);
+      await render({ kind: "filter", locale, onApply });
+      const group = byRole(
+        "group",
+        locale === "de" ? "Bedingung 1" : "Condition 1",
+      );
+      await click(byLabel(locale === "de" ? "Spalte" : "Column", group));
+      await click(byRole("option", "Share"));
+      const value = byRole(
+        "textbox",
+        locale === "de" ? "Vergleichswert" : "Value to compare",
+        group,
+      );
+      await typeInto(value, wrong);
+      await apply();
+      expect(onApply).not.toHaveBeenCalled();
+      expect(value.getAttribute("aria-invalid")).toBe("true");
+      expect(accessibleDescription(value)).toBe(message);
+      expect(document.activeElement).toBe(value);
+      expect(queryByRole("alert", /Complete every|Vervollständige/)).toBeNull();
+      await typeInto(value, good);
+      expect(value.getAttribute("aria-invalid")).toBeNull();
+      await apply();
+      expect(onApply).toHaveBeenCalledOnce();
+      await mounted!.unmount();
+      mounted = null;
+    }
+  });
+
+  it("the view toggle sits beside the title, named Edit as", async () => {
+    await render({ kind: "filter" });
+    const toggle = byRole("radiogroup", "Edit as");
+    expect(toggle).toBeTruthy();
+  });
+
   it("a group's aggregate filter that is no formula marks it and keeps it", async () => {
     const onApply = vi.fn(async () => undefined);
     await render({ kind: "group", onApply });

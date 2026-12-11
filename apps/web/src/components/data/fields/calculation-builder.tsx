@@ -35,6 +35,7 @@ import {
   type BuilderNoun,
 } from "./condition-builder";
 import { ColumnPicker } from "../fields";
+import { useShowIncomplete } from "./incomplete";
 import { LiteralField } from "./literal-field";
 
 /** A Select value for "no operation" (never an operator). */
@@ -62,6 +63,8 @@ function OperandField({
   onChange: (operand: VisualOperand) => void;
 }) {
   const t = useT("data");
+  // After an apply found the rows incomplete: an empty picker says so.
+  const incomplete = useShowIncomplete();
   // A value opened with the builder keeps its type; one added here follows
   // its neighbour or its text until a type is picked (#630).
   const { mode, inputType, shownType } = fixedValueView(
@@ -85,9 +88,17 @@ function OperandField({
           />
         </Field>
         {operand.kind === "field" ? (
-          <Field label={t(`builder.${noun}`)}>
+          <Field
+            label={t(`builder.${noun}`)}
+            error={
+              incomplete && !operand.fieldId
+                ? t("stepForm.chooseColumn")
+                : undefined
+            }
+          >
             {/* Searchable from 13 columns on, as every column picker. */}
             <ColumnPicker
+              columns={choices.fields.length}
               value={operand.fieldId || null}
               placeholder={t("choose")}
               aria-invalid={

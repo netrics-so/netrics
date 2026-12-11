@@ -649,6 +649,8 @@ export const dataDe: Catalog<typeof dataEn> = {
       sameAsAnother:
         "gleicher Name und gleiche Spalten wie ein anderer Datensatz",
       nameColumn: "Gib der neuen Spalte einen Namen.",
+      dateInvalid: "Gib ein vollständiges Datum ein.",
+      timestampInvalid: "Gib ein vollständiges Datum mit Uhrzeit ein.",
       loadingColumns: "Verfügbar, sobald die Spalten gelesen sind.",
     },
     preparationEditor: {

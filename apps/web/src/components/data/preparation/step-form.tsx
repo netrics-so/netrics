@@ -417,7 +417,14 @@ export function StepForm({
             }
           : undefined,
       );
-      setError(message);
+      // Unfinished visual rows are said at their fields (ExpressionField),
+      // not in the banner, which is for what no field can show.
+      setError(
+        failure instanceof DataProcessingError &&
+          failure.code === "builder_incomplete"
+          ? null
+          : message,
+      );
       if (marked) setFocusInvalid((count) => count + 1);
     }
   }

@@ -197,6 +197,9 @@ container and how baselines are made.
   the first render and whenever it turns true; the user still toggles
   it. Lists and links inside are styled for it. Its chevron follows its
   own open state only (a named group), also inside another Disclosure.
+- `SegmentedControl` is named by its visible `label`; `labelHidden`
+  keeps that name but hides the label, for a toggle on one row with the
+  title it switches (an editor's "Edit as" beside its section title).
 - `Switch` is named by its visible `label`. Where many switches share a
   short label (one per table row), pass `aria-label` with the label in
   it ("Sync" shown, "Sync Orders" as the name); a caller's
