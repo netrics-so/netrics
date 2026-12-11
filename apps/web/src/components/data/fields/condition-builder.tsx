@@ -23,6 +23,8 @@ import {
   type BuilderNoun,
   type RowDisplay,
 } from "../lib/builder-logic";
+import { ColumnPicker } from "../fields";
+import { useShowIncomplete } from "./incomplete";
 import { ListField, LiteralField } from "./literal-field";
 import { useListKeys, useRemoveFocus } from "./removable";
 
@@ -122,11 +124,19 @@ function ComparisonRow({
   const reconcile = (next: VisualComparison) =>
     onChange(reconciledRow(next, choices));
   const invalid = !!invalidFieldId && invalidFieldId === row.fieldId;
+  // After an apply found the rows incomplete: empty pickers say so.
+  const incomplete = useShowIncomplete();
+  const noColumn = incomplete && !row.fieldId;
   return (
     <BuilderRow label={t("builder.condition", { number })} nested={nested}>
       <div className="grid min-w-0 gap-3 phone:grid-cols-2">
-        <Field label={t(`builder.${noun}`)}>
-          <Select
+        <Field
+          label={t(`builder.${noun}`)}
+          error={noColumn ? t("stepForm.chooseColumn") : undefined}
+        >
+          {/* Searchable from 13 columns on, as every column picker. */}
+          <ColumnPicker
+            columns={choices.fields.length}
             value={row.fieldId || null}
             placeholder={t("choose")}
             aria-invalid={invalid || undefined}
@@ -181,8 +191,16 @@ function ComparisonRow({
             />
           ) : null}
           {right?.kind === "field" ? (
-            <Field label={t("builder.otherColumn")}>
-              <Select
+            <Field
+              label={t("builder.otherColumn")}
+              error={
+                incomplete && !right.fieldId
+                  ? t("stepForm.chooseColumn")
+                  : undefined
+              }
+            >
+              <ColumnPicker
+                columns={choices.fields.length}
                 value={right.fieldId || null}
                 placeholder={t("choose")}
                 options={fieldOptions(

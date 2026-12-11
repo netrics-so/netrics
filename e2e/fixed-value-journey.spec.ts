@@ -62,9 +62,9 @@ test("a typed 0 reads as 0 in the formula", async ({ page }, testInfo) => {
   );
   await pick(second.getByRole("combobox", { name: b.source }), b.fixedValue);
   // Before anything is typed, the type is the one the input reads.
-  await expect(typeOf(second)).toHaveValue("decimal");
+  await expect(typeOf(second)).toHaveText(t.types.decimal);
   await second.getByRole("textbox", { name: b.fixedValue }).fill("0");
-  await expect(typeOf(second)).toHaveValue("integer");
+  await expect(typeOf(second)).toHaveText(t.types.integer);
   await formulaView.check();
   await expect(formula).toHaveValue("ADD([Units], 0)");
   await visualView.check();
@@ -73,12 +73,12 @@ test("a typed 0 reads as 0 in the formula", async ({ page }, testInfo) => {
   // Back in the builder the value still follows what is typed.
   await secondValue.fill(locale === "de" ? "0,5" : "0.5");
   await expect(secondValue).not.toHaveAttribute("aria-invalid", "true");
-  await expect(typeOf(second)).toHaveValue("decimal");
+  await expect(typeOf(second)).toHaveText(t.types.decimal);
   await formulaView.check();
   await expect(formula).toHaveValue("ADD([Units], 0.5)");
   await visualView.check();
   await secondValue.fill("0");
-  await expect(typeOf(second)).toHaveValue("integer");
+  await expect(typeOf(second)).toHaveText(t.types.integer);
 
   // If empty, use 0.
   await pick(page.getByRole("combobox", { name: b.result }), b.wrap.coalesce);
@@ -96,7 +96,7 @@ test("a typed 0 reads as 0 in the formula", async ({ page }, testInfo) => {
   );
   await pick(second.getByRole("combobox", { name: b.source }), b.column);
   await pick(second.getByRole("combobox", { name: b.source }), b.fixedValue);
-  await expect(typeOf(second)).toHaveValue("decimal");
+  await expect(typeOf(second)).toHaveText(t.types.decimal);
   await second.getByRole("textbox", { name: b.fixedValue }).fill("0");
   await formulaView.check();
   await expect(formula).toHaveValue("COALESCE(ADD([Revenue], 0), 0)");

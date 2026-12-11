@@ -2,7 +2,7 @@
 import type { DataField, DataType } from "@netrics/domain";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { ColumnSelect } from "../../fields";
-import { FormatEditor } from "../../format-editor";
+import { FormatField } from "../../fields/format-field";
 import type { StepFormState } from "./step-state";
 
 /** Column types a format applies to (#959). */
@@ -14,7 +14,7 @@ export const FORMAT_TYPES: ReadonlySet<DataType> = new Set([
 
 /** A format step: a numeric column and its format. */
 export function FormatStep({
-  state: { fieldId, setFieldId, format, setFormat },
+  state: { fieldId, setFieldId, format, setFormat, fieldErrors },
   fields,
   t,
 }: {
@@ -28,17 +28,19 @@ export function FormatStep({
         label={t("field")}
         fields={fields.filter((field) => FORMAT_TYPES.has(field.type))}
         value={fieldId}
+        error={fieldErrors.field}
+        searchable
         onChange={(next) => {
           setFieldId(next);
           // Start from the format the column has.
           setFormat(fields.find((field) => field.id === next)?.format ?? null);
         }}
       />
-      <FormatEditor
+      <FormatField
         key={fieldId}
         value={format}
         onChange={setFormat}
-        hint={t("fieldFormat.formatHint")}
+        description={t("fieldFormat.formatHint")}
       />
     </>
   );

@@ -1,5 +1,5 @@
 "use client";
-import { useId, useMemo, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   DataProcessingError,
   visualProblem,
@@ -22,6 +22,7 @@ import { useT } from "@/lib/i18n/client";
 import { CalculationBuilder } from "./calculation-builder";
 import { ConditionBuilder, type BuilderNoun } from "./condition-builder";
 import { FormulaInput } from "./formula-input";
+import { ShowIncompleteContext } from "./incomplete";
 
 /**
  * Edits one expression as visual rows or as formula text, on @netrics/ui
@@ -63,10 +64,32 @@ export function ExpressionField({
     () => (model && edited ? visualProblem(model, fields, target) : null),
     [model, edited, fields, target],
   );
-  // An unfinished model is reported when saving, not while it is being built.
+  // An unfinished model is reported when saving, not while it is being
+  // built: after an apply found it incomplete (problem builder_incomplete),
+  // each empty picker and value says so at its field, until the rows are
+  // complete again. Only what no field can show is said below the rows.
+  const incompleteNow = useMemo(
+    () =>
+      model
+        ? visualProblem(model, fields, target)?.code === "builder_incomplete"
+        : false,
+    [model, fields, target],
+  );
+  const [reported, setReported] = useState(false);
+  if (problem?.code === "builder_incomplete" && !reported && incompleteNow)
+    setReported(true);
+  if (reported && !incompleteNow) setReported(false);
+  const rows = useRef<HTMLDivElement>(null);
+  const [unmarked, setUnmarked] = useState(false);
+  useLayoutEffect(() => {
+    setUnmarked(
+      reported && !rows.current?.querySelector('[aria-invalid="true"]'),
+    );
+  });
   const shown = inline && inline.code !== "builder_incomplete" ? inline : null;
   const invalidFieldId = problem?.fieldId ?? shown?.fieldId;
-  const errorCode = switchError ?? shown?.code ?? null;
+  const errorCode =
+    switchError ?? shown?.code ?? (unmarked ? "builder_incomplete" : null);
   const errorId = id + "-error",
     noteId = id + "-note",
     labelId = id + "-label",
@@ -88,7 +111,9 @@ export function ExpressionField({
   const note = current.view === "formula" && current.note ? noteId : undefined;
   return (
     <div data-slot="expression-field" className="grid min-w-0 gap-3">
-      <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-4 gap-y-2">
+      {/* The title and its view toggle on one row; the toggle wraps under
+          the title when they do not fit (a phone, a long German title). */}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         {current.view === "formula" ? (
           <label htmlFor={formulaId} className={FIELD_LABEL}>
             {label}
@@ -100,6 +125,7 @@ export function ExpressionField({
         )}
         <SegmentedControl
           label={t("builder.view")}
+          labelHidden
           value={current.view}
           options={[
             { value: "visual", label: t("builder.visual") },
@@ -136,35 +162,38 @@ export function ExpressionField({
         </>
       ) : (
         <div
+          ref={rows}
           role="group"
           aria-labelledby={labelId}
           aria-describedby={errorCode ? errorId : undefined}
         >
-          {current.model.kind === "condition" ? (
-            <ConditionBuilder
-              condition={current.model}
-              choices={choices}
-              noun={noun}
-              invalidFieldId={invalidFieldId}
-              onChange={(condition) =>
-                visualEdit({ view: "visual", model: condition, edited: true })
-              }
-            />
-          ) : (
-            <CalculationBuilder
-              model={current.model}
-              choices={choices}
-              noun={noun}
-              invalidFieldId={invalidFieldId}
-              onChange={(calculation: VisualCalculation) =>
-                visualEdit({
-                  view: "visual",
-                  model: calculation,
-                  edited: true,
-                })
-              }
-            />
-          )}
+          <ShowIncompleteContext.Provider value={reported}>
+            {current.model.kind === "condition" ? (
+              <ConditionBuilder
+                condition={current.model}
+                choices={choices}
+                noun={noun}
+                invalidFieldId={invalidFieldId}
+                onChange={(condition) =>
+                  visualEdit({ view: "visual", model: condition, edited: true })
+                }
+              />
+            ) : (
+              <CalculationBuilder
+                model={current.model}
+                choices={choices}
+                noun={noun}
+                invalidFieldId={invalidFieldId}
+                onChange={(calculation: VisualCalculation) =>
+                  visualEdit({
+                    view: "visual",
+                    model: calculation,
+                    edited: true,
+                  })
+                }
+              />
+            )}
+          </ShowIncompleteContext.Provider>
         </div>
       )}
       {errorCode ? (

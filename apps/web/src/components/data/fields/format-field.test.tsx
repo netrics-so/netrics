@@ -160,11 +160,11 @@ describe("FormatField", () => {
     expect(latest).toBeNull();
   });
 
-  it("ties the hint to the format list", async () => {
+  it("ties the description to the format list", async () => {
     mounted = await mountI18n(
       <FormatField
         value={null}
-        hint="Only how it is shown."
+        description="Only how it is shown."
         onChange={() => {}}
       />,
     );

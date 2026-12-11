@@ -99,7 +99,7 @@ export function ReferenceFieldOptions({
             key={field.id}
             value={field.format}
             onChange={(format) => onChange({ format: format ?? undefined })}
-            hint={t("fieldFormat.formatHint")}
+            description={t("fieldFormat.formatHint")}
           />
         ) : null}
         <Checkbox

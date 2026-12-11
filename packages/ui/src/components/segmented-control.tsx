@@ -54,6 +54,12 @@ export type SegmentedControlProps = ValueProps &
     options: SegmentedOption[];
     /** The visible label above the control; it names the radiogroup. */
     label: string;
+    /**
+     * The label names the radiogroup but is not shown: for a toggle that
+     * sits on one row with the title it switches (an editor's "Edit as"
+     * beside its section title), where a label above would float.
+     */
+    labelHidden?: boolean;
     /** One line under the control saying what the choice is for. */
     description?: string;
     /** What is wrong; replaces the description while set. */
@@ -71,6 +77,7 @@ export function SegmentedControl({
   defaultValue,
   onValueChange,
   label,
+  labelHidden = false,
   description,
   error,
   disabled,
@@ -96,6 +103,7 @@ export function SegmentedControl({
         className={cn(
           "text-[13px] leading-5 font-[560] break-words hyphens-auto text-ink",
           disabled && "opacity-45",
+          labelHidden && "sr-only",
         )}
       >
         {label}

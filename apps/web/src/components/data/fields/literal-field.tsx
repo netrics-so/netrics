@@ -21,6 +21,7 @@ import {
   literalInputType,
   literalTextInvalid,
 } from "../lib/builder-logic";
+import { literalProblem, useShowIncomplete } from "./incomplete";
 import { useListKeys, useRemoveFocus } from "./removable";
 
 import { useLiteralText } from "../lib/use-literal-text";
@@ -61,6 +62,8 @@ export function LiteralField({
     onChange(next);
   };
   const bad = literalTextInvalid(type, text, locale);
+  // After an apply found the rows incomplete, an empty value says so.
+  const empty = useShowIncomplete() && text.trim() === "";
   if (type === "boolean") {
     const on = literal?.value === true;
     return (
@@ -79,10 +82,12 @@ export function LiteralField({
         label={label}
         className="min-w-40 flex-1"
         {...(bad
-          ? { error: t("builder.invalidValue", { type: t(`types.${type}`) }) }
-          : type === "timestamp"
-            ? { description: t("builder.utc") }
-            : {})}
+          ? { error: literalProblem(type, t) }
+          : empty
+            ? { error: t("stepForm.required") }
+            : type === "timestamp"
+              ? { description: t("builder.utc") }
+              : {})}
       >
         <Input
           type={literalInputType(type)}

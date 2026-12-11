@@ -46,6 +46,24 @@ describe("SegmentedControl", () => {
     expect(html).toMatch(new RegExp(`id="${labelledBy}"[^>]*>Sync interval<`));
   });
 
+  it("labelHidden: still named by its label, which is visually hidden", () => {
+    const html = renderToStaticMarkup(
+      <SegmentedControl
+        label="Edit as"
+        labelHidden
+        options={OPTIONS}
+        value="daily"
+        onValueChange={noop}
+      />,
+    );
+    const group = html.match(/<[a-z]+[^>]*role="radiogroup"[^>]*>/)?.[0] ?? "";
+    const labelledBy = group.match(/aria-labelledby="([^"]*)"/)?.[1];
+    const label =
+      html.match(new RegExp(`<div[^>]*id="${labelledBy}"[^>]*>`))?.[0] ?? "";
+    expect(label).toMatch(/class="[^"]*\bsr-only\b/);
+    expect(html).toMatch(new RegExp(`id="${labelledBy}"[^>]*>Edit as<`));
+  });
+
   it("can be disabled", () => {
     const html = renderToStaticMarkup(
       <SegmentedControl
