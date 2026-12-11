@@ -320,7 +320,7 @@ forEachPageVariant((v) => {
       v,
       (seed) => `/connections/${seed.connectionIds!.failing}?tab=settings`,
     );
-    await expect(page.locator(`${CONTENT} #edit-token`)).toBeVisible();
+    await expect(page.locator(`${CONTENT} #replace-token`)).toBeVisible();
     await expect(page.locator(`${CONTENT} #danger-zone`)).toBeVisible();
     await checkDataPage(page, "connection-settings", v, { unpinned: true });
   });

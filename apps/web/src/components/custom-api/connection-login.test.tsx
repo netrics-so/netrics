@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ConnectionDetail } from "@netrics/contracts";
 
@@ -16,7 +16,12 @@ vi.mock("next/navigation", () => ({
 }));
 
 let unmount: (() => Promise<void>) | null = null;
+// A browser that masks text fields (jsdom's CSS.supports says no).
+beforeEach(() => {
+  vi.stubGlobal("CSS", { supports: () => true });
+});
 afterEach(async () => {
+  vi.unstubAllGlobals();
   await unmount?.();
   unmount = null;
   document.body.innerHTML = "";
@@ -61,10 +66,15 @@ describe("CustomApiConnectionLogin", () => {
     expect(input("password")).toBeNull();
     await click(byRole("button", "Replace the login"));
     expect(input("username")!.value).toBe("");
-    expect(input("password")!.type).toBe("password");
-    expect(input("password")!.getAttribute("autocomplete")).toBe(
-      "new-password",
+    // A third party's login that netrics stores: masked, but not a
+    // password field, so no manager offers it as netrics' own.
+    expect(input("password")!.type).toBe("text");
+    expect(input("password")!.className).toContain(
+      "[-webkit-text-security:disc]",
     );
+    expect(input("password")!.getAttribute("autocomplete")).toBe("off");
+    expect(input("username")!.getAttribute("autocomplete")).toBe("off");
+    expect(input("username")!.getAttribute("data-1p-ignore")).toBe("true");
     expect(document.activeElement).toBe(input("username"));
   });
 
@@ -91,6 +101,49 @@ describe("CustomApiConnectionLogin", () => {
       )!,
     );
     expect(await leaving).toBe(false);
+  });
+
+  it("a refusal naming a field shows at that field, which takes the focus", async () => {
+    const updateConnection = vi
+      .fn()
+      .mockRejectedValue(new Error("Password is too short"));
+    await mount({ updateConnection });
+    await click(byRole("button", "Replace the login"));
+    await typeInto(input("username")!, "ada");
+    await typeInto(input("password")!, "pw");
+    await click(byRole("button", "Save login"));
+    await settle();
+    expect(input("password")!.getAttribute("aria-invalid")).toBe("true");
+    expect(accessibleDescription(input("password")!)).toContain(
+      "Password is too short",
+    );
+    expect(document.activeElement).toBe(input("password"));
+    expect(document.querySelector('[data-slot="banner"]')).toBeNull();
+  });
+
+  it("a sign-in that did not start says so, not that the login was not saved", async () => {
+    const startCustomOAuth = vi.fn().mockRejectedValue(new Error("down"));
+    ({ unmount } = await mountI18n(
+      <NotifyProvider>
+        <CustomApiConnectionLogin
+          workspaceId="w"
+          connection={
+            {
+              ...CONNECTION,
+              setupPending: true,
+            } as unknown as ConnectionDetail
+          }
+          method="oauth_authorization_code"
+          variables={[]}
+          client={{ updateConnection: vi.fn(), startCustomOAuth } as never}
+        />
+      </NotifyProvider>,
+    ));
+    await click(byRole("button", "Sign in"));
+    await settle();
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+      "Sign-in could not start",
+    );
   });
 
   it("without connections:update: the facts, and Replace disabled with the reason", async () => {

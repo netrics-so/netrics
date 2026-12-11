@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, apiErrorMessage } from "@/lib/api";
 import { mountI18n } from "@/lib/i18n/test-render";
@@ -20,7 +20,12 @@ vi.mock("@/lib/api", async (original) => ({
 }));
 
 let unmount: (() => Promise<void>) | null = null;
+// A browser that masks text fields (jsdom's CSS.supports says no).
+beforeEach(() => {
+  vi.stubGlobal("CSS", { supports: () => true });
+});
 afterEach(async () => {
+  vi.unstubAllGlobals();
   await unmount?.();
   unmount = null;
   update.mockReset();
@@ -40,7 +45,8 @@ async function mount(props: { open?: boolean; reason?: string | null } = {}) {
     </NotifyProvider>,
   ));
 }
-const field = () => document.getElementById("edit-token") as HTMLInputElement;
+const field = () =>
+  document.getElementById("replace-token") as HTMLInputElement;
 
 describe("ReplaceToken", () => {
   it("never shows the stored token: Replace opens an empty password field that no saved password fills", async () => {
@@ -48,8 +54,10 @@ describe("ReplaceToken", () => {
     expect(field()).toBeNull();
     await click(byRole("button", "Replace token"));
     expect(field().value).toBe("");
-    expect(field().type).toBe("password");
-    expect(field().getAttribute("autocomplete")).toBe("new-password");
+    // Masked, but no password field (SecretInput): no manager saves it.
+    expect(field().type).toBe("text");
+    expect(field().className).toContain("[-webkit-text-security:disc]");
+    expect(field().getAttribute("autocomplete")).toBe("off");
     expect(document.activeElement).toBe(field());
   });
 
@@ -64,6 +72,8 @@ describe("ReplaceToken", () => {
       credentials: { token: "tok-2" },
     });
     expect(field().value).toBe("tok-2");
+    // The keyboard's place: back in the field to correct it.
+    expect(document.activeElement).toBe(field());
     expect(field().getAttribute("aria-invalid")).toBe("true");
     expect(accessibleDescription(field())).toContain(
       apiErrorMessage(refusal, "en"),

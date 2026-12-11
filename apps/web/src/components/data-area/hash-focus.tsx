@@ -17,8 +17,17 @@ export function HashFocus({ ids }: { ids: readonly string[] }) {
   const key = ids.join(" ");
   useEffect(() => {
     const wanted = new Set(key.split(" "));
+    /** The id a hash names; null for a malformed one (`#%E0%A4`). */
+    function idOf(hash: string): string | null {
+      try {
+        return decodeURIComponent(hash.slice(1));
+      } catch {
+        return null;
+      }
+    }
     function land() {
-      const id = decodeURIComponent(window.location.hash.slice(1));
+      const id = idOf(window.location.hash);
+      if (id === null) return;
       if (!wanted.has(id)) return;
       const target = document.getElementById(id);
       if (!target) return;
@@ -35,7 +44,8 @@ export function HashFocus({ ids }: { ids: readonly string[] }) {
       const anchor = (event.target as Element | null)?.closest?.("a[href]");
       if (!(anchor instanceof HTMLAnchorElement)) return;
       const url = new URL(anchor.href, window.location.href);
-      if (wanted.has(decodeURIComponent(url.hash.slice(1)))) soon();
+      const id = idOf(url.hash);
+      if (id !== null && wanted.has(id)) soon();
     }
     soon();
     window.addEventListener("hashchange", soon);

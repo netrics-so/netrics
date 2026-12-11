@@ -113,7 +113,7 @@ export const sourcesEn = {
       notices: {
         deleted: "Connection deleted",
         deletedDetail:
-          "Its data and sync history are removed. Dashboards that showed it say that the connection is gone.",
+          "The source’s data and sync history are removed. Dashboards that showed it say that the connection is gone.",
         reauthorized: "{name} reconnected",
         reauthorizedDetail:
           "Syncing resumes right away; the data collected so far is kept.",
@@ -342,12 +342,16 @@ export const sourcesEn = {
       /** The Settings tab (plan Task 16). */
       settings: {
         generalTitle: "General",
-        generalDescription: "Its name, its project and what it reads.",
+        generalDescription:
+          "The name of this source, the project it belongs to and what it reads.",
         name: "Name",
+        projectsFailed: "Projects could not be loaded",
+        projectsFailedDetail:
+          "The project is not shown and cannot be changed until they load. The other settings work.",
         environment: "Environment",
         signInTitle: "Sign-in",
         signInDescription:
-          "How netrics signs in to {connector}. Saved secrets are never shown.",
+          "How netrics signs in to {connector} for this source. Saved secrets are never shown.",
         replaceToken: "Replace token",
         saveToken: "Save token",
         enterToken: "Enter the new token first.",
@@ -357,10 +361,18 @@ export const sourcesEn = {
         disconnect: "Disconnect…",
         delete: "Delete connection…",
         typeName: "Type the source’s name “{name}” to confirm",
+        impactPreparations:
+          "{count, plural, one {The preparation {names} reads} other {The preparations {names} read}} its data.",
+        impactModels:
+          "{count, plural, one {The model {names} reads} other {The models {names} read}} its data.",
         impactDashboards:
           "{count, plural, one {The dashboard {names} shows} other {The dashboards {names} show}} its data.",
         impactScreens:
           "{count, plural, one {The screen {names} shows} other {The screens {names} show}} it.",
+        impactHidden:
+          "{count, plural, one {# more item you cannot see uses} other {# more items you cannot see use}} it.",
+        impactHiddenUpTo:
+          "Up to {count, plural, one {# more item you cannot see uses} other {# more items you cannot see use}} it.",
         openKeys: "Open the {name} keys",
         removeFailed: "Not removed",
       },

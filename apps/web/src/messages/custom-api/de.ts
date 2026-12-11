@@ -609,7 +609,7 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       replaceClient: "Client ersetzen",
       fillAll: "Fülle zuerst jedes Feld aus.",
       saveFailed: "Anmeldung nicht gespeichert",
-      signInFailed: "Anmeldung nicht gestartet",
+      signInFailed: "Die Anmeldung konnte nicht starten",
       enterAgain: "Gib die Anmeldung im Bereich „Anmeldung“ neu ein.",
       title: "Anmeldung",
       missing:

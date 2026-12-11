@@ -7,6 +7,7 @@ import {
   type ConfigField,
 } from "@netrics/contracts";
 import { Actions } from "@netrics/ui/components/actions";
+import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
 import { Card } from "@netrics/ui/components/card";
 import {
@@ -24,6 +25,7 @@ import { APPLE_ADS_CONNECTOR_ID } from "@/lib/signed-key";
 
 import { ConnectOAuthButton } from "../../connect-oauth-button";
 import { FinishSetup } from "../../finish-setup";
+import { connectionTabHref } from "../anchor-tabs";
 import { ConnectionActions } from "../connection-actions";
 import { EditConnectionForm } from "../edit-connection-form";
 import { headerReasons } from "../header-reasons";
@@ -84,15 +86,17 @@ export async function SettingsTab({
   const pinnedVersion = data.pinnedVersion;
   const settled = !connection.setupPending;
   const { forwarded } = await connectionSession();
-  const [t, d, projectT, update, oauthT, { projects }, datasets] =
+  const [t, d, projectT, update, oauthT, common, projectsResult, datasets] =
     await Promise.all([
       getT("sources.connectionPage.settings"),
       getT("connections.detail"),
       getT("dashboardsPage.projects"),
       getT("customApi.update"),
       getT("connections.oauthButton"),
+      getT("common"),
+      // Null when the list failed: then no project is shown as if real.
       settled || customApi
-        ? listProjects(forwarded, workspaceId).catch(() => ({ projects: [] }))
+        ? listProjects(forwarded, workspaceId).catch(() => null)
         : Promise.resolve({ projects: [] }),
       data.canDelete
         ? getConnectionDatasets(forwarded, workspaceId, connection.id).catch(
@@ -113,6 +117,8 @@ export async function SettingsTab({
   );
   // Only a role: a setup or a sign-in to repair does not block a form.
   const roleReason = canUpdate ? null : reasons.sync;
+  const projectsFailed = projectsResult === null;
+  const projects = projectsResult?.projects ?? [];
   const projectOptions = projects.map(({ id, name, archivedAt }) => ({
     id,
     name,
@@ -154,7 +160,9 @@ export async function SettingsTab({
     {
       id: "project",
       term: projectT("project"),
-      value: project?.name ?? projectT("noProject"),
+      value: projectsFailed
+        ? t("projectsFailed")
+        : (project?.name ?? projectT("noProject")),
     },
     ...fields.flatMap((field) => {
       const value = shownValue(connection.config[field.key]);
@@ -196,12 +204,28 @@ export async function SettingsTab({
           : {})}
       >
         {generalFacts.length > 0 ? <KeyValueList items={generalFacts} /> : null}
+        {projectsFailed ? (
+          <Banner
+            tone="warning"
+            role="status"
+            title={t("projectsFailed")}
+            action={
+              <Button size="small" variant="secondary" asChild>
+                <Link href={connectionTabHref(data.basePath, "settings")}>
+                  {common("retry")}
+                </Link>
+              </Button>
+            }
+          >
+            {t("projectsFailedDetail")}
+          </Banner>
+        ) : null}
         {editable ? (
           <EditConnectionForm
             workspaceId={workspaceId}
             connection={connection}
             connector={connector}
-            projects={projectOptions}
+            projects={projectsFailed ? null : projectOptions}
             withName={!nameInPanel}
             {...(pinnedVersion
               ? { customApiVariables: pinnedVersion.document.variables }
@@ -292,8 +316,11 @@ export async function SettingsTab({
           </Button>
         </Actions>
       ) : oauth && !data.needsReconnect ? (
-        // Reconnecting a grant that needs it is the problem banner's.
+        // Reconnecting a grant that needs it is the problem banner's;
+        // here it is the account's change (another account, or anew),
+        // a secondary action beside General's Save.
         <ConnectOAuthButton
+          primary={false}
           workspaceId={workspaceId}
           connectorId={connection.connectorId}
           provider={oauth.provider}

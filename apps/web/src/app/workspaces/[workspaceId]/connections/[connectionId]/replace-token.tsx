@@ -9,10 +9,17 @@ import { Button } from "@netrics/ui/components/button";
 
 import { apiErrorMessage, updateConnection } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { useKeepFocus } from "@/lib/keep-focus";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
 
 import { TokenField } from "../token-field";
+
+/**
+ * The token field's id: its own, apart from the finishing form's
+ * `edit-token` (ids stay unique on a page).
+ */
+const FIELD_ID = "replace-token";
 
 /**
  * Replacing a token connection's token in the Sign-in card of its
@@ -54,9 +61,10 @@ export function ReplaceToken({
   /** Where the focus goes once the form opens or closes by the user. */
   const [moveFocus, setMoveFocus] = useState<"field" | "opener" | null>(null);
   const leaveDialog = useLeaveGuard(token !== "", common("leaveUnsaved"));
+  const focus = useKeepFocus();
 
   useEffect(() => {
-    if (moveFocus === "field") document.getElementById("edit-token")?.focus();
+    if (moveFocus === "field") document.getElementById(FIELD_ID)?.focus();
     if (moveFocus === "opener") opener.current?.focus();
     setMoveFocus(null);
   }, [moveFocus]);
@@ -78,6 +86,8 @@ export function ReplaceToken({
       router.refresh();
     } catch (cause) {
       setError(apiErrorMessage(cause, locale));
+      // Back in the field, to correct the token.
+      focus.restore(FIELD_ID);
     } finally {
       busy.current = false;
       setPending(false);
@@ -110,7 +120,7 @@ export function ReplaceToken({
       noValidate
     >
       <TokenField
-        id="edit-token"
+        id={FIELD_ID}
         strategy={strategy}
         value={token}
         disabled={pending}

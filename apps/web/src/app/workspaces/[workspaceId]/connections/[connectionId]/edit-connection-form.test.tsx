@@ -253,6 +253,28 @@ describe("EditConnectionForm in Settings (General)", () => {
     expect(save().getAttribute("aria-disabled")).not.toBe("true");
   });
 
+  it("keeps the keyboard's place: a refused save puts the focus on the refused field", async () => {
+    await mount();
+    update.mockRejectedValue(new ApiError(400, "Host is not reachable"));
+    const host = byLabel(/^Host/) as HTMLInputElement;
+    await typeInto(host, "b.example");
+    name().focus();
+    await click(save());
+    await settle();
+    expect(document.activeElement).toBe(host);
+  });
+
+  it("keeps the keyboard's place: after a save the focus is where it was", async () => {
+    await mount();
+    update.mockResolvedValue({ connection: connection(false) });
+    await typeInto(name(), "Renamed shop");
+    name().focus();
+    // Enter in the field submits the form.
+    name().form!.requestSubmit();
+    await settle();
+    expect(document.activeElement).toBe(name());
+  });
+
   it("a provider message naming a setting shows at that setting", async () => {
     await mount();
     update.mockRejectedValue(new ApiError(400, "Host is not reachable"));

@@ -2,10 +2,10 @@
 
 import { Disclosure } from "@netrics/ui/components/disclosure";
 import { Field } from "@netrics/ui/components/field";
-import { Input } from "@netrics/ui/components/input";
 
 import type { ConnectorAuthStrategy } from "@netrics/contracts";
 
+import { SecretInput } from "@/components/secret-input";
 import { useT } from "@/lib/i18n/client";
 
 interface TokenFieldProps {
@@ -24,7 +24,9 @@ interface TokenFieldProps {
 
 /**
  * The access-token input with the connector's setup guide. The token is
- * a password field: never shown, and a stored one is never filled in.
+ * masked and write-only (a stored one is never filled in), and it is no
+ * password field: no password manager fills, generates or saves it
+ * (SecretInput).
  */
 export function TokenField({
   id,
@@ -68,18 +70,9 @@ export function TokenField({
         {...(description ? { description } : {})}
         {...(error ? { error } : {})}
       >
-        <Input
+        <SecretInput
           id={id}
-          type="password"
           value={value}
-          // Never a saved browser password: "new-password" keeps browsers
-          // from filling one in ("off" is ignored for passwords), and the
-          // password managers' own markers keep theirs out.
-          autoComplete="new-password"
-          data-1p-ignore="true"
-          data-lpignore="true"
-          data-bwignore="true"
-          spellCheck={false}
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
         />

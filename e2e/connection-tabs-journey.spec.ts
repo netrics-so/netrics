@@ -13,6 +13,7 @@ import { fill, type Locale } from "./support/labels.ts";
 import { gotoReady } from "./support/ready.ts";
 import { ownerUrl } from "./support/owner-db.ts";
 import { becomeViewer } from "./support/viewer.ts";
+import { createModel } from "./support/api.ts";
 import { shortcutReady } from "./support/shortcuts.ts";
 import { seedDataWorkspace } from "./visual/data-seed.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
@@ -258,7 +259,11 @@ test("a failing source shows one banner with its fix button and no second alert"
   await expect(page.locator("#sign-in")).toBeInViewport();
   // The refused token's field is open there; the card holds no alert of
   // its own (the banner says it).
-  await expect(page.locator("#edit-token")).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: t.settings.signInTitle })
+      .getByRole("textbox"),
+  ).toBeVisible();
   await expect(page.getByTestId("content").getByRole("alert")).toHaveCount(0);
   // The same banner on every tab, still only one.
   await expect(f.banners).toHaveCount(1);
@@ -575,7 +580,9 @@ test("Settings: two dirty forms then the palette ask once, and Stay returns focu
     exact: true,
   });
   await name.fill("Railway apps EU");
-  const token = page.locator("#edit-token");
+  const token = page
+    .getByRole("region", { name: t.settings.signInTitle })
+    .getByRole("textbox");
   await token.fill("not-a-real-token");
 
   // Count every leave question that ever opens from now on.
@@ -611,9 +618,11 @@ test("Settings: two dirty forms then the palette ask once, and Stay returns focu
   await expect(page).toHaveURL(`${base}?tab=settings`);
   await expect(name).toHaveValue("Railway apps EU");
   await expect(token).toHaveValue("not-a-real-token");
-  // The token is a password field no saved browser password fills.
-  await expect(token).toHaveAttribute("type", "password");
-  await expect(token).toHaveAttribute("autocomplete", "new-password");
+  // Masked, but no password field: no password manager fills, generates
+  // or saves an API token as this site's password (SecretInput).
+  await expect(token).toHaveAttribute("type", "text");
+  await expect(token).toHaveAttribute("autocomplete", "off");
+  await expect(token).toHaveCSS("-webkit-text-security", "disc");
 });
 
 test("Settings: Delete asks in a modal that names the source; the typed name enables the button; the Connected list tells the result", async ({
@@ -776,5 +785,99 @@ test("Settings at 320 px: no sideways scroll", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 320, height: 700 });
   const seed = await seedDataWorkspace(page, { locale });
   await openSettings(page, seed.workspaceId, seed.connectionIds!.failing);
+  await expectNoHorizontalOverflow(page);
+});
+
+test("Settings: the delete question names the model that reads the source's data", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  // A workspace of this test's own: Railway apps' deployments table, and a
+  // model that reads it.
+  const seed = await seedDataWorkspace(page, { locale });
+  const connectionId = seed.connectionIds!.failing;
+  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+  let datasetId: string;
+  try {
+    const [row] = await sql<{ id: string }[]>`
+      insert into data_datasets (workspace_id, connection_id, kind, key, name)
+      values (${seed.workspaceId}, ${connectionId}, 'source', 'deployments',
+        'Deployments')
+      returning id`;
+    datasetId = row!.id;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  await createModel(page, seed.workspaceId, {
+    name: "Deploy model",
+    definition: {
+      version: 1,
+      datasets: [datasetId],
+      relationships: [],
+      dimensions: [],
+      // A row count needs no field of the table.
+      measures: [
+        {
+          id: "deploys",
+          name: "Deploys",
+          kind: "aggregate",
+          datasetId,
+          aggregate: { id: "deploys", name: "Deploys", op: "count" },
+        },
+      ],
+    },
+  });
+  await openSettings(page, seed.workspaceId, connectionId);
+  await page
+    .getByRole("region", { name: t.settings.dangerTitle })
+    .getByRole("button", { name: t.settings.delete })
+    .click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(
+    locale === "de"
+      ? "Das Modell „Deploy model“ liest ihre Daten."
+      : "The model “Deploy model” reads its data.",
+  );
+});
+
+test("Settings: a 120-character unbroken name wraps in the delete question at 320 px", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  await page.setViewportSize({ width: 320, height: 700 });
+  const seed = await seedDataWorkspace(page, { locale });
+  // No space, no hyphen: no break opportunity of its own.
+  const long = "Railway".repeat(18).slice(0, 120);
+  expect(long).toHaveLength(120);
+  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+  try {
+    await sql`update connections set name = ${long}
+      where id = ${seed.connectionIds!.healthy}`;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  await openSettings(page, seed.workspaceId, seed.connectionIds!.healthy);
+  const remove = page
+    .getByRole("region", { name: t.settings.dangerTitle })
+    .getByRole("button", { name: t.settings.delete });
+  await remove.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("heading")).toContainText(long);
+  // The title wraps inside the dialog; nothing scrolls sideways.
+  const fits = await dialog.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const heading = element.querySelector("h2, h3, [id]") as HTMLElement;
+    return (
+      box.right <= document.documentElement.clientWidth + 1 &&
+      element.scrollWidth <= element.clientWidth + 1 &&
+      (heading?.scrollWidth ?? 0) <= (heading?.clientWidth ?? 0) + 1
+    );
+  });
+  expect(fits).toBe(true);
   await expectNoHorizontalOverflow(page);
 });

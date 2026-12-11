@@ -1,7 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 
 import type {
   ConnectionDetail,
@@ -19,8 +25,12 @@ import { KeyValueList } from "@netrics/ui/components/key-value-list";
 import { apiErrorMessage, updateConnection } from "@/lib/api";
 import { startCustomOAuth } from "@/lib/custom-api";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { fieldOfMessage } from "@/lib/signed-key";
+import { useKeepFocus } from "@/lib/keep-focus";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
+
+import { SecretInput } from "@/components/secret-input";
 
 import type { SecretEntry } from "./step-login";
 
@@ -163,20 +173,36 @@ export function CustomApiConnectionLogin({
   const [values, setValues] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
   const busy = useRef(false);
-  const [error, setError] = useState<string | null>(null);
+  /** A refused save (at the field the server names) or a sign-in that did not start. */
+  const [error, setError] = useState<{
+    kind: "save" | "signIn";
+    message: string;
+    field: string | null;
+  } | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
-  const [moveFocus, setMoveFocus] = useState<"form" | "opener" | null>(null);
+  const [moveFocus, setMoveFocus] = useState<
+    "form" | "opener" | `field:${string}` | null
+  >(null);
   const typed = Object.values(values).some((value) => value !== "");
   const leaveDialog = useLeaveGuard(typed, common("leaveUnsaved"));
+  const focus = useKeepFocus();
   const entries = loginEntries(method, variables, (name) =>
     login(name as "apiKey"),
   );
+  const change = (name: string) => (event: ChangeEvent<HTMLInputElement>) => {
+    setError(null);
+    setValues((current) => ({ ...current, [name]: event.target.value }));
+  };
   useEffect(() => {
     if (moveFocus === "form" && entries[0])
       document
         .getElementById(`custom-api-connection-secret-${entries[0].name}`)
         ?.focus();
     if (moveFocus === "opener") opener.current?.focus();
+    if (moveFocus?.startsWith("field:"))
+      document
+        .getElementById(`custom-api-connection-secret-${moveFocus.slice(6)}`)
+        ?.focus();
     setMoveFocus(null);
   }, [moveFocus, entries]);
   if (method === "none" && !variables.some((v) => v.secret)) return null;
@@ -191,7 +217,11 @@ export function CustomApiConnectionLogin({
       const started = await client.startCustomOAuth(workspaceId, connection.id);
       window.location.assign(started.authorizationUrl);
     } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
+      setError({
+        kind: "signIn",
+        message: apiErrorMessage(cause, locale),
+        field: null,
+      });
       busy.current = false;
       setPending(false);
     }
@@ -201,6 +231,7 @@ export function CustomApiConnectionLogin({
     event.preventDefault();
     if (busy.current || !complete) return;
     busy.current = true;
+    focus.remember();
     setPending(true);
     setError(null);
     try {
@@ -218,8 +249,16 @@ export function CustomApiConnectionLogin({
       notify({ kind: "success", title: t("saved") });
       router.refresh();
     } catch (cause) {
-      // What was typed stays, to correct and send again.
-      setError(apiErrorMessage(cause, locale));
+      // What was typed stays, to correct and send again; the reason
+      // shows at the field the server names, which takes the focus.
+      const message = apiErrorMessage(cause, locale);
+      const field = fieldOfMessage(
+        message,
+        entries.map(({ name, label }) => ({ key: name, label })),
+      );
+      setError({ kind: "save", message, field });
+      if (field) setMoveFocus(`field:${field}`);
+      else focus.restore();
     } finally {
       busy.current = false;
       setPending(false);
@@ -275,31 +314,50 @@ export function CustomApiConnectionLogin({
             </p>
           ) : null}
           {entries.map(({ name, label }) => (
-            <Field key={name} label={label}>
-              <Input
-                id={`custom-api-connection-secret-${name}`}
-                type={PLAIN.has(name) ? "text" : "password"}
-                // Never a saved browser password (see token-field.tsx).
-                autoComplete={PLAIN.has(name) ? "off" : "new-password"}
-                data-1p-ignore="true"
-                data-lpignore="true"
-                data-bwignore="true"
-                spellCheck={false}
-                disabled={pending}
-                value={values[name] ?? ""}
-                onChange={(event) => {
-                  setError(null);
-                  setValues((current) => ({
-                    ...current,
-                    [name]: event.target.value,
-                  }));
-                }}
-              />
+            <Field
+              key={name}
+              label={label}
+              {...(error?.kind === "save" && error.field === name
+                ? { error: error.message }
+                : {})}
+            >
+              {PLAIN.has(name) ? (
+                <Input
+                  id={`custom-api-connection-secret-${name}`}
+                  type="text"
+                  // A third party's account name, not netrics': no manager
+                  // offers or stores it as this site's username.
+                  autoComplete="off"
+                  data-1p-ignore="true"
+                  data-lpignore="true"
+                  data-bwignore="true"
+                  data-form-type="other"
+                  spellCheck={false}
+                  readOnly={pending}
+                  aria-busy={pending || undefined}
+                  value={values[name] ?? ""}
+                  onChange={change(name)}
+                />
+              ) : (
+                <SecretInput
+                  id={`custom-api-connection-secret-${name}`}
+                  readOnly={pending}
+                  aria-busy={pending || undefined}
+                  value={values[name] ?? ""}
+                  onChange={change(name)}
+                />
+              )}
             </Field>
           ))}
-          {error ? (
-            <Banner tone="error" role="alert" title={t("saveFailed")}>
-              {error}
+          {error && error.field === null ? (
+            <Banner
+              tone="error"
+              role="alert"
+              title={
+                error.kind === "signIn" ? t("signInFailed") : t("saveFailed")
+              }
+            >
+              {error.message}
             </Banner>
           ) : null}
           <Actions>
@@ -330,8 +388,14 @@ export function CustomApiConnectionLogin({
       ) : (
         <>
           {error ? (
-            <Banner tone="error" role="alert" title={t("signInFailed")}>
-              {error}
+            <Banner
+              tone="error"
+              role="alert"
+              title={
+                error.kind === "signIn" ? t("signInFailed") : t("saveFailed")
+              }
+            >
+              {error.message}
             </Banner>
           ) : null}
           <Actions>

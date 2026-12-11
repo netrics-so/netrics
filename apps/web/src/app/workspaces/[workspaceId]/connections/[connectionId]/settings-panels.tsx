@@ -68,7 +68,10 @@ export async function ProviderPanels({
       ) : chosenProjects && !canUpdate ? (
         // Who may read it but not change it still sees which projects are
         // selected, and that none is why nothing syncs (#854).
-        <SyncedProjectsReadOnly selection={detail.resourceSelection} />
+        <SyncedProjectsReadOnly
+          selection={detail.resourceSelection}
+          connectorId={connection.connectorId}
+        />
       ) : null}
 
       {settled &&

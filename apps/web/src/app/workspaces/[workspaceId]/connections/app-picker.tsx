@@ -34,6 +34,8 @@ export function AppPicker({
   texts = "connections.apps",
   noneHelpId,
   describe,
+  allDescription,
+  unlistedDescription,
 }: {
   resources: DiscoveredResource[];
   value: string[] | null;
@@ -42,8 +44,12 @@ export function AppPicker({
   texts?: "connections.apps" | "connections.projects";
   noneHelpId?: string;
   describe?: (resource: DiscoveredResource) => string | null;
+  /** The caller's own line under "all" and under the unlisted choices. */
+  allDescription?: string;
+  unlistedDescription?: string;
 }) {
   const t = useT(texts);
+  const projectTexts = useT("connections.projects");
   const id = useId();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
@@ -119,7 +125,11 @@ export function AppPicker({
       <RadioGroup
         label={t("title")}
         options={[
-          { value: "all", label: t("all"), description: t("allHelp") },
+          {
+            value: "all",
+            label: t("all"),
+            description: allDescription ?? t("allHelp"),
+          },
           { value: "choose", label: t("choose") },
         ]}
         value={value === null ? "all" : "choose"}
@@ -247,7 +257,13 @@ export function AppPicker({
       ) : null}
       {missing.length ? (
         <p className="m-0 text-xs leading-4 break-words hyphens-auto text-ink-muted">
-          {t("unlistedHelp")}
+          {unlistedDescription ??
+            // The projects' text names where access is restored.
+            (texts === "connections.projects"
+              ? projectTexts("unlistedHelp", {
+                  where: projectTexts("theProvider"),
+                })
+              : t("unlistedHelp"))}
         </p>
       ) : null}
     </fieldset>

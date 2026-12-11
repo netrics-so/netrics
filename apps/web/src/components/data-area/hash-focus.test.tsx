@@ -45,6 +45,22 @@ describe("HashFocus", () => {
     expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
   });
 
+  it("a malformed hash is ignored, without an error", async () => {
+    Element.prototype.scrollIntoView = () => {};
+    window.history.replaceState(null, "", "/#%E0%A4");
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => errors.push(event.error);
+    window.addEventListener("error", onError);
+    try {
+      ({ unmount } = await mountI18n(<Page />));
+      await frames();
+      expect(errors).toEqual([]);
+      expect(document.activeElement).toBe(document.body);
+    } finally {
+      window.removeEventListener("error", onError);
+    }
+  });
+
   it("a link to it moves the focus there; other anchors are left alone", async () => {
     Element.prototype.scrollIntoView = () => {};
     ({ unmount } = await mountI18n(<Page />));

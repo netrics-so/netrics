@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useRef, useState, useTransition } from "react";
 
 import type { ConnectionDatasetImpact } from "@netrics/contracts";
 import { Actions } from "@netrics/ui/components/actions";
@@ -11,6 +11,7 @@ import { Card } from "@netrics/ui/components/card";
 
 import { useConfirmation } from "@/components/confirm-dialog";
 import {
+  ApiError,
   apiErrorMessage,
   connectionDatasetImpact,
   deleteConnection,
@@ -43,30 +44,121 @@ interface ConnectionActionsProps {
 /** The impact endpoint takes at most this many datasets at once. */
 const IMPACT_BATCH = 20;
 
+/** What reads a connection's datasets, over every batch asked. */
+export type MergedImpact = {
+  preparations: { id: string; name: string }[];
+  models: { id: string; name: string }[];
+  dashboards: { id: string; name: string }[];
+  screens: { id: string; name: string }[];
+  /** Items the person may not see: counted, never named. */
+  hidden: number;
+  /**
+   * Whether `hidden` is exact: over several batches an item hidden in
+   * two of them is counted twice, so the count is an upper bound.
+   */
+  hiddenExact: boolean;
+};
+
+/**
+ * One impact from the endpoint's batches: each named item once (by id),
+ * the hidden counts summed (an item hidden in two batches counts twice:
+ * a warning may overstate, never understate).
+ */
+export function mergeImpact(
+  batches: readonly ConnectionDatasetImpact[],
+): MergedImpact {
+  const byId = <T extends { id: string; name: string }>(items: T[]) => [
+    ...new Map(
+      items.map((item) => [item.id, { id: item.id, name: item.name }]),
+    ).values(),
+  ];
+  return {
+    preparations: byId(batches.flatMap((batch) => batch.preparations)),
+    models: byId(batches.flatMap((batch) => batch.models)),
+    dashboards: byId(batches.flatMap((batch) => batch.dashboards)),
+    screens: byId(batches.flatMap((batch) => batch.screens)),
+    hidden: batches.reduce(
+      (sum, batch) =>
+        sum +
+        batch.hidden.preparations +
+        batch.hidden.models +
+        batch.hidden.dashboards +
+        batch.hidden.screens,
+      0,
+    ),
+    hiddenExact: batches.length <= 1,
+  };
+}
+
+type Say = (
+  key:
+    | "impactPreparations"
+    | "impactModels"
+    | "impactDashboards"
+    | "impactScreens"
+    | "impactHidden"
+    | "impactHiddenUpTo",
+  values: { count: number; names?: string },
+) => string;
+
+/**
+ * What the delete question says goes with the source, in the order the
+ * data flows: the preparations and models that read it, the dashboards
+ * and screens that show it, and how many more the person cannot see.
+ * Nothing when nothing reads it or the impact is unknown.
+ */
+export function impactSentences(
+  impact: MergedImpact | null,
+  t: Say,
+  list: (names: string[]) => string,
+): string[] {
+  if (!impact) return [];
+  const named = (
+    key: Exclude<Parameters<Say>[0], "impactHidden" | "impactHiddenUpTo">,
+    items: { name: string }[],
+  ) =>
+    items.length > 0
+      ? [
+          t(key, {
+            count: items.length,
+            names: list(items.map((item) => item.name)),
+          }),
+        ]
+      : [];
+  return [
+    ...named("impactPreparations", impact.preparations),
+    ...named("impactModels", impact.models),
+    ...named("impactDashboards", impact.dashboards),
+    ...named("impactScreens", impact.screens),
+    ...(impact.hidden > 0
+      ? [
+          t(impact.hiddenExact ? "impactHidden" : "impactHiddenUpTo", {
+            count: impact.hidden,
+          }),
+        ]
+      : []),
+  ];
+}
+
 /** What reads the datasets, merged over batches; null when unknown. */
 async function impactOf(
   workspaceId: string,
   connectionId: string,
   keys: readonly string[],
-): Promise<Pick<ConnectionDatasetImpact, "dashboards" | "screens"> | null> {
+): Promise<MergedImpact | null> {
   if (keys.length === 0) return null;
   try {
-    const batches = await Promise.all(
-      Array.from({ length: Math.ceil(keys.length / IMPACT_BATCH) }, (_, i) =>
-        connectionDatasetImpact(
-          workspaceId,
-          connectionId,
-          keys.slice(i * IMPACT_BATCH, (i + 1) * IMPACT_BATCH),
+    return mergeImpact(
+      await Promise.all(
+        Array.from({ length: Math.ceil(keys.length / IMPACT_BATCH) }, (_, i) =>
+          connectionDatasetImpact(
+            workspaceId,
+            connectionId,
+            keys.slice(i * IMPACT_BATCH, (i + 1) * IMPACT_BATCH),
+          ),
         ),
       ),
     );
-    const byId = <T extends { id: string }>(items: T[]) => [
-      ...new Map(items.map((item) => [item.id, item])).values(),
-    ];
-    return {
-      dashboards: byId(batches.flatMap((batch) => batch.dashboards)),
-      screens: byId(batches.flatMap((batch) => batch.screens)),
-    };
   } catch {
     // The question still asks, without the list.
     return null;
@@ -100,6 +192,9 @@ export function ConnectionActions({
   const router = useRouter();
   const { ask, dialog } = useConfirmation();
   const [pending, setPending] = useState(false);
+  // The Connected list opening: the button stays busy until it is there
+  // (or the navigation ends without it), however slow.
+  const [navigating, startNavigation] = useTransition();
   const busy = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const shared = signedKey?.sharedWith ?? [];
@@ -123,7 +218,7 @@ export function ConnectionActions({
         : t("deletesKeyCopy", { name: signedKey.providerName })
     : null;
   const what = [
-    t("removesData"),
+    name ? t("removesDataDisconnect") : t("removesData"),
     name ? t("removesAccess", { name }) : null,
     keyText,
   ].filter((line): line is string => line !== null);
@@ -135,26 +230,9 @@ export function ConnectionActions({
     setPending(true);
     try {
       const impact = await impactOf(workspaceId, connectionId, datasetKeys);
-      const affected = [
-        impact && impact.dashboards.length > 0
-          ? s("impactDashboards", {
-              count: impact.dashboards.length,
-              names: listNames(
-                impact.dashboards.map((dashboard) => dashboard.name),
-                locale,
-              ),
-            })
-          : null,
-        impact && impact.screens.length > 0
-          ? s("impactScreens", {
-              count: impact.screens.length,
-              names: listNames(
-                impact.screens.map((screen) => screen.name),
-                locale,
-              ),
-            })
-          : null,
-      ].filter((line): line is string => line !== null);
+      const affected = impactSentences(impact, s, (names) =>
+        listNames(names, locale),
+      );
       const confirmed = await ask({
         title: name
           ? t("confirmDisconnect", { name: connectionName })
@@ -176,20 +254,32 @@ export function ConnectionActions({
       const result = await deleteConnection(workspaceId, connectionId);
       // The Connected list says what happened at the provider, or for an
       // uploaded key that it stays valid there until revoked.
-      router.push(
-        `/workspaces/${workspaceId}/sources?${
-          result.revocation
-            ? disconnectQuery(result.revocation)
-            : signedKey
-              ? keyRemovedQuery(signedKey.provider, shared.length > 0)
-              : "deleted=1"
-        }`,
+      openList(
+        result.revocation
+          ? disconnectQuery(result.revocation)
+          : signedKey
+            ? keyRemovedQuery(signedKey.provider, shared.length > 0)
+            : "deleted=1",
       );
     } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 404) {
+        // Already gone (deleted a moment ago, here or elsewhere).
+        openList("deleted=1");
+        return;
+      }
       setError(apiErrorMessage(cause, locale));
       busy.current = false;
       setPending(false);
     }
+  }
+
+  /** Opens the Connected list with the result; busy until it is there. */
+  function openList(query: string) {
+    startNavigation(async () => {
+      await router.push(`/workspaces/${workspaceId}/sources?${query}`);
+      busy.current = false;
+      setPending(false);
+    });
   }
 
   return (
@@ -215,7 +305,7 @@ export function ConnectionActions({
       <Actions>
         <Button
           variant="danger"
-          loading={pending}
+          loading={pending || navigating}
           onClick={() => void remove()}
         >
           {name ? s("disconnect") : s("delete")}

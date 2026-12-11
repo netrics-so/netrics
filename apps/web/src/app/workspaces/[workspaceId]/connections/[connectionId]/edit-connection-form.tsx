@@ -45,6 +45,7 @@ import {
   signedKeyStrategyOf,
 } from "@/lib/signed-key";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { useKeepFocus } from "@/lib/keep-focus";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
 
@@ -78,6 +79,15 @@ export type SaveFailure = {
   field: "name" | "token" | "project" | `config:${string}` | null;
   message: string;
 };
+
+/** The element id of a refused field (the one that takes the focus). */
+function fieldId(field: SaveFailure["field"]): string | null {
+  if (field === null) return null;
+  if (field === "name") return "edit-name";
+  if (field === "project") return "connection-project";
+  if (field === "token") return "edit-token";
+  return `config-${field.slice("config:".length)}`;
+}
 
 /**
  * Ties a refused save to the field it is about: a setting the provider's
@@ -239,6 +249,7 @@ export function EditConnectionForm({
   const [pending, setPending] = useState(false);
   const busy = useRef(false);
   const [failure, setFailure] = useState<SaveFailure | null>(null);
+  const focus = useKeepFocus();
 
   const tokenStrategy = connector?.authStrategies.find(
     (strategy) => strategy.strategy === "token",
@@ -275,6 +286,8 @@ export function EditConnectionForm({
     if (busy.current || !canSave) return;
     busy.current = true;
     setFailure(null);
+    focus.remember();
+    let refused: SaveFailure | null = null;
     setPending(true);
     try {
       const request = editConnectionRequest({
@@ -306,17 +319,18 @@ export function EditConnectionForm({
       router.refresh();
     } catch (cause) {
       const message = apiErrorMessage(cause, locale);
-      setFailure(
-        saveFailure(
-          cause,
-          message,
-          { name: nameChanged, project: projectChanged, token: token !== "" },
-          fields,
-        ),
+      refused = saveFailure(
+        cause,
+        message,
+        { name: nameChanged, project: projectChanged, token: token !== "" },
+        fields,
       );
+      setFailure(refused);
     } finally {
       busy.current = false;
       setPending(false);
+      // Back where the keyboard was, or on the field that was refused.
+      focus.restore(fieldId(refused?.field ?? null));
     }
   }
 

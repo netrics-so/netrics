@@ -33,6 +33,7 @@ export function FinishSetup({
   canUpdate,
   returnPath,
   headingLevel = 2,
+  reconnect: offerReconnect = true,
 }: {
   workspaceId: string;
   connection: ConnectionDetail;
@@ -41,11 +42,19 @@ export function FinishSetup({
   /** Where a reconnect returns to. */
   returnPath: string;
   headingLevel?: 2 | 3;
+  /**
+   * Offer the reconnect before the form (default). Off where a banner
+   * above already offers it (the "new connection" page's ReconnectBanner):
+   * one Reconnect button per page.
+   */
+  reconnect?: boolean;
 }) {
   const t = useT("connections.finishSetup");
   const oauth = connection.oauth;
   const reconnect =
-    oauth !== null && connection.state.authState === "needs_reauthorization";
+    offerReconnect &&
+    oauth !== null &&
+    connection.state.authState === "needs_reauthorization";
   return (
     <Card
       id="finish-setup"

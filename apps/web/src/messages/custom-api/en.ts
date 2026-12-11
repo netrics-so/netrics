@@ -590,7 +590,7 @@ export const customApiEn = {
       replaceClient: "Replace the client",
       fillAll: "Fill in every field first.",
       saveFailed: "Login not saved",
-      signInFailed: "Sign-in not started",
+      signInFailed: "Sign-in could not start",
       enterAgain: "Enter the login again in the Login panel.",
       title: "Login",
       missing:

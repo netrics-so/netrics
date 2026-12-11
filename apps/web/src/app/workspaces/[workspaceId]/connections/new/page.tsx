@@ -109,6 +109,7 @@ export default async function NewConnectionPage({
           connector={connectors.find((c) => c.id === connection.connectorId)}
           canUpdate={can(membership.role, "connections:update")}
           returnPath={`/workspaces/${workspaceId}/connections/${connection.id}`}
+          reconnect={false}
         />
       </>
     );

@@ -15,6 +15,9 @@ import { Button } from "@netrics/ui/components/button";
 import { Card } from "@netrics/ui/components/card";
 
 import { useLeaveGuard } from "@/lib/leave-guard";
+
+/** Vercel's projects carry its own notes (Team ID, Web Analytics). */
+const VERCEL_CONNECTOR_ID = "vercel";
 import { APP_PICKER_ATTRIBUTE, AppPicker } from "./app-picker";
 import {
   apiErrorMessage,
@@ -111,17 +114,24 @@ export function SyncedProjects({
   canChange = true,
   canDelete = true,
   initialLimit = SYNCED_SHOWN,
+  connectorId,
 }: {
   selection: readonly SelectedResource[] | null | undefined;
   canChange?: boolean;
   canDelete?: boolean;
   initialLimit?: number;
+  /** The connector: Vercel's notes (Team ID, Web Analytics) are its own. */
+  connectorId?: string;
 }) {
   const t = useT("connections.projects");
+  const vercel = connectorId === VERCEL_CONNECTOR_ID;
   const listId = useId();
   const [limit, setLimit] = useState(initialLimit);
   if (selection === undefined) return null;
-  if (selection === null) return <p className={TEXT}>{t("syncedAll")}</p>;
+  if (selection === null)
+    return (
+      <p className={TEXT}>{t(vercel ? "syncedAllVercel" : "syncedAll")}</p>
+    );
   if (selection.length === 0)
     return (
       <Banner
@@ -198,8 +208,10 @@ export function SyncedProjects({
       </ul>
       <p className="m-0 text-xs leading-4 break-words hyphens-auto text-ink-muted">
         {canChange
-          ? t("syncedHelp", { action: t("check") })
-          : t("syncedHelpViewer")}
+          ? t(vercel ? "syncedHelpVercel" : "syncedHelp", {
+              action: t("check"),
+            })
+          : t(vercel ? "syncedHelpViewerVercel" : "syncedHelpViewer")}
       </p>
     </div>
   );
@@ -223,8 +235,10 @@ function syncedToggle(region: Element | null): HTMLElement | null {
  */
 export function SyncedProjectsReadOnly({
   selection,
+  connectorId,
 }: {
   selection: readonly SelectedResource[] | null | undefined;
+  connectorId?: string;
 }) {
   const t = useT("connections.projects");
   const card = useRef<HTMLDivElement>(null);
@@ -244,7 +258,11 @@ export function SyncedProjectsReadOnly({
         >
           {t("heading")}
         </h2>
-        <SyncedProjects selection={selection} canChange={false} />
+        <SyncedProjects
+          selection={selection}
+          canChange={false}
+          {...(connectorId ? { connectorId } : {})}
+        />
       </Card>
     </div>
   );
@@ -264,9 +282,15 @@ export function ProjectSelectionEditor({
   canDelete = true,
   onChange,
   onCancel,
+  connectorId,
+  providerName,
 }: {
   /** Whether the user may delete the connection (see SyncedProjects). */
   canDelete?: boolean;
+  /** The connector: Vercel's notes (Team ID, Web Analytics) are its own. */
+  connectorId?: string;
+  /** Where the token's access is restored ("PostHog"); else "the provider". */
+  providerName?: string;
   resources: DiscoveredResource[];
   refusal: string | null;
   selection: string[] | null;
@@ -279,15 +303,23 @@ export function ProjectSelectionEditor({
   const common = useT("common");
   const hintId = useId();
   const savable = selectionSavable(selection);
+  // "in PostHog" / "bei PostHog", or the provider not named.
+  const where = providerName
+    ? t("providerAt", { name: providerName })
+    : t("theProvider");
   return (
     <>
       {refusal !== null ? (
         <Banner tone="error" role="alert" title={refusal}>
-          {t(canDelete ? "refusedHelp" : "refusedHelpNoDelete")}
+          {t(canDelete ? "refusedHelp" : "refusedHelpNoDelete", { where })}
         </Banner>
       ) : null}
       <AppPicker
         texts="connections.projects"
+        allDescription={t(
+          connectorId === VERCEL_CONNECTOR_ID ? "allHelpVercel" : "allHelp",
+        )}
+        unlistedDescription={t("unlistedHelp", { where })}
         resources={resources}
         value={selection}
         onChange={onChange}
@@ -469,7 +501,11 @@ export function ProjectSelection({
       </div>
       {resources === null ? (
         <>
-          <SyncedProjects selection={synced} canDelete={canDelete} />
+          <SyncedProjects
+            selection={synced}
+            canDelete={canDelete}
+            connectorId={connector.id}
+          />
           <Actions>
             <Button
               ref={change}
@@ -487,6 +523,8 @@ export function ProjectSelection({
         </>
       ) : (
         <ProjectSelectionEditor
+          connectorId={connector.id}
+          providerName={connector.name}
           resources={resources}
           refusal={refusal}
           selection={selection}
