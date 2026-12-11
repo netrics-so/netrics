@@ -291,10 +291,8 @@ export const LEGACY_WEB = [
   // Data editors: the building blocks are rebuilt (stage 2, Task 25),
   // and the preparation editor (components/data/preparation/, Tasks 27
   // and 28: frame, steps, preview, step list and step forms), which this
-  // list does not exempt. Still legacy: the other editors, the files
-  // shared with the Studio and the Build pages (Finding 8), and inside
-  // the step form the calculation, condition and format editors, until
-  // their steps use the rebuilt ones (Task 28, second part).
+  // list does not exempt. Still legacy: the other editors and the files
+  // shared with the Studio and the Build pages (Finding 8).
   ...[
     "calculation-builder.tsx",
     "condition-builder.tsx",

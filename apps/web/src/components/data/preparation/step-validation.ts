@@ -103,10 +103,16 @@ export function stepFieldErrors(
     const gone = state.keys.filter((id) => !known.has(id)).length;
     if (gone) errors.keys = t("stepForm.columnsGoneError", { count: gone });
   }
-  if (operation === "cast" || operation === "replace") {
+  if (
+    operation === "cast" ||
+    operation === "replace" ||
+    operation === "format"
+  ) {
     const problem = columnProblem(state.fieldId);
     if (problem) errors.field = problem;
   }
+  if (operation === "calculate" && !state.name.trim())
+    errors.name = t("stepForm.required");
   if (operation === "rename")
     state.renames.forEach((rename, index) => {
       const problem = columnProblem(rename.fieldId);
@@ -164,4 +170,19 @@ export function stepFieldErrors(
       }
     }
   return errors;
+}
+
+/**
+ * The field a failure of applying the step belongs to, when it names
+ * one of the form's own fields (a calculation named as a column that
+ * exists).
+ */
+export function failedField(
+  operation: StepFormState["operation"],
+  failure: unknown,
+): string | null {
+  if (!(failure instanceof DataProcessingError)) return null;
+  if (operation === "calculate" && failure.code === "preparation_field_exists")
+    return "name";
+  return null;
 }

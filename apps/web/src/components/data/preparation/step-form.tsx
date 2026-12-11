@@ -42,7 +42,11 @@ import { RenameStep } from "./steps/rename-step";
 import { ReplaceStep } from "./steps/replace-step";
 import { SourceStep } from "./steps/source-step";
 import type { StepKind } from "./step-kinds";
-import { replaceValue, stepFieldErrors } from "./step-validation";
+import {
+  failedField,
+  replaceValue,
+  stepFieldErrors,
+} from "./step-validation";
 import { operations, useStepFormState } from "./steps/step-state";
 
 export function StepForm({
@@ -396,6 +400,12 @@ export function StepForm({
         return;
       }
       const message = t(`errors.${dataErrorKey(failure)}`);
+      const field = failedField(operation, failure);
+      if (field) {
+        setFieldErrors({ [field]: message });
+        setFocusInvalid((count) => count + 1);
+        return;
+      }
       // A formula that does not read marks the formula itself.
       setExpressionProblem(
         failure instanceof DataProcessingError &&
@@ -420,9 +430,7 @@ export function StepForm({
       ref={form}
       noValidate
       aria-busy={busy || undefined}
-      // data-page: data.css's rules still reach the calculation, condition
-      // and format editors (legacy until they are rebuilt here).
-      className="data-page flex min-w-0 flex-col gap-5 p-4"
+      className="flex min-w-0 flex-col gap-5 p-4"
       onSubmit={(e) => void submit(e)}
     >
       <fieldset

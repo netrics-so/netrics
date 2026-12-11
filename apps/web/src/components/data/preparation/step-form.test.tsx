@@ -580,6 +580,41 @@ describe("step form: builders", () => {
     expect(hasText("Edit it as a formula.")).toBe(true);
   });
 
+  it("an invalid value marks its field (aria-invalid) and keeps the typed text", async () => {
+    const onApply = vi.fn(async () => undefined);
+    await render({
+      onApply,
+      initial: {
+        id: "c",
+        type: "calculate",
+        input: "src",
+        fieldId: "x",
+        name: "Lower",
+        // Not in the builder's subset: it opens as a formula.
+        expression: {
+          kind: "call",
+          fn: "lower",
+          args: [{ kind: "field", fieldId: "country" }],
+        },
+      },
+    });
+    // An empty name.
+    const name = byRole("textbox", "New name");
+    await typeInto(name, "");
+    await apply();
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(name);
+    // A formula that does not read: marked, its text kept.
+    await typeInto(name, "Share");
+    const formula = document.querySelector("textarea")!;
+    await typeInto(formula, "[Revenue] *");
+    await apply();
+    expect(onApply).not.toHaveBeenCalled();
+    expect(formula.getAttribute("aria-invalid")).toBe("true");
+    expect(formula.value).toBe("[Revenue] *");
+    expect(byRole("alert").textContent).toContain("Check the formula");
+  });
+
   it("a group's aggregate filter that is no formula marks it and keeps it", async () => {
     const onApply = vi.fn(async () => undefined);
     await render({ kind: "group", onApply });
@@ -589,5 +624,15 @@ describe("step form: builders", () => {
     expect(onApply).not.toHaveBeenCalled();
     expect(filter.getAttribute("aria-invalid")).toBe("true");
     expect((filter as HTMLTextAreaElement).value).toBe("[Revenue] >");
+  });
+
+  it("a format step without a number column marks the column", async () => {
+    const onApply = vi.fn(async () => undefined);
+    await render({ kind: "format", columns: [fields[0]!], onApply });
+    await apply();
+    const column = byLabel("Column");
+    expect(column.getAttribute("aria-invalid")).toBe("true");
+    expect(accessibleDescription(column)).toBe("Choose a column.");
+    expect(onApply).not.toHaveBeenCalled();
   });
 });

@@ -1,12 +1,14 @@
 "use client";
 import type { DataExpression, DataField } from "@netrics/domain";
+import { Field } from "@netrics/ui/components/field";
+import { Input } from "@netrics/ui/components/input";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
-import { ExpressionEditor } from "../../expression-editor";
+import { ExpressionField } from "../../fields/expression-field";
 import type { StepFormState } from "./step-state";
 
 /** A calculation's name: the column it adds. */
 export function CalculationName({
-  state: { name, setName },
+  state: { name, setName, fieldErrors },
   nameId,
   t,
 }: {
@@ -15,16 +17,15 @@ export function CalculationName({
   t: WebTranslator<"data">;
 }) {
   return (
-    <div className="field">
-      <label htmlFor={nameId}>{t("newName")}</label>
-      <input
+    <Field label={t("newName")} error={fieldErrors.name}>
+      <Input
         id={nameId}
-        required
         maxLength={100}
+        autoComplete="off"
         value={name}
         onChange={(e) => setName(e.target.value)}
       />
-    </div>
+    </Field>
   );
 }
 
@@ -47,7 +48,7 @@ export function ExpressionStep({
   t: WebTranslator<"data">;
 }) {
   return (
-    <ExpressionEditor
+    <ExpressionField
       key={operation}
       label={t(
         operation === "filter" ? "builder.keepWhen" : "builder.newValue",

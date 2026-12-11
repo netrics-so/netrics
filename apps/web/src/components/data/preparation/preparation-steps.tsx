@@ -499,7 +499,7 @@ function RemoveStep({
         >
           {t("removeStep")}
         </Button>
-        <Button variant="secondary" disabled={!!busy} onClick={cancelRemoving}>
+        <Button variant="ghost" disabled={!!busy} onClick={cancelRemoving}>
           {t("cancel")}
         </Button>
       </Actions>
