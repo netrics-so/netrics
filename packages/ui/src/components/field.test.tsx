@@ -52,6 +52,21 @@ describe("Field", () => {
     expect(html).not.toContain("Find it under Developers.");
   });
 
+  it("marks an error in another language with lang, and only then", () => {
+    const marked = render(
+      <Field label="Anbieternummer" error="vendor not found" errorLang="en">
+        <Input />
+      </Field>,
+    );
+    expect(marked).toMatch(/<span[^>]*lang="en"[^>]*>vendor not found<\/span>/);
+    const plain = render(
+      <Field label="Anbieternummer" error="Fehlt.">
+        <Input />
+      </Field>,
+    );
+    expect(plain).not.toContain("lang=");
+  });
+
   it("does not rely on colour alone for the error", () => {
     const html = render(
       <Field label="Name" error="Give the source a name.">

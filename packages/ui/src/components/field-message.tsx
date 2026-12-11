@@ -23,6 +23,12 @@ export type FieldMessageProps = {
   description?: string;
   /** What is wrong and how to fix it; replaces the description while set. */
   error?: string;
+  /**
+   * The error's language when it is not the page's (a provider's English
+   * words in a German page): `lang` on the error text, so a screen reader
+   * reads it in that language.
+   */
+  errorLang?: string;
 };
 
 export type FieldMessages = {
@@ -35,7 +41,7 @@ export type FieldMessages = {
 };
 
 export function useFieldMessages(
-  { description, error }: FieldMessageProps,
+  { description, error, errorLang }: FieldMessageProps,
   ownDescribedBy?: string,
 ): FieldMessages {
   const base = useId();
@@ -66,7 +72,12 @@ export function useFieldMessages(
         {invalid ? (
           <>
             <Icon name="error" size={14} className="mt-px shrink-0" />
-            <span className="min-w-0">{error}</span>
+            <span
+              className="min-w-0"
+              {...(errorLang ? { lang: errorLang } : {})}
+            >
+              {error}
+            </span>
           </>
         ) : null}
       </p>

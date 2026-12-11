@@ -108,6 +108,10 @@ export function StoreConnectionSettings({
   const [fieldErrors, setFieldErrors] = useState<
     Record<string, string | undefined>
   >({});
+  // The server's English at a field in a German page: marked `lang`.
+  const [fieldLangs, setFieldLangs] = useState<
+    Record<string, string | undefined>
+  >({});
   const [dirty, setDirty] = useState(false);
   const leaveDialog = useLeaveGuard(dirty, common("leaveUnsaved"));
   const preview = checked?.kind === "ok" ? checked.preview : null;
@@ -116,22 +120,35 @@ export function StoreConnectionSettings({
     setDirty(true);
     setValues((current) => ({ ...current, [key]: value }));
     setFieldErrors((current) => ({ ...current, [key]: undefined }));
+    setFieldLangs((current) => ({ ...current, [key]: undefined }));
     // Other settings may reach other apps: check again before saving.
     setChecked(null);
     setSaveError(null);
   }
 
-  /** Shows `errors` at their fields and moves the focus to the first. */
-  function showAtFields(errors: Record<string, string>) {
-    // Rendered now, so the first invalid field can take the focus (an
-    // advanced one opens its Disclosure first).
+  /**
+   * Shows `errors` at their fields and moves the focus to the first. A
+   * field under Advanced settings opens its Disclosure first; it then
+   * stays open until the user closes it (the Disclosure is not
+   * controlled, so fixing the value never closes it under the caret).
+   */
+  function showAtFields(
+    errors: Record<string, string>,
+    langs: Record<string, string | undefined> = {},
+  ) {
     // The fields are enabled again first: a disabled one cannot take it.
     flushSync(() => {
       setPending(null);
       setFieldErrors(errors);
+      setFieldLangs(langs);
     });
     const first = fields.find((field) => errors[field.key]);
-    if (first) document.getElementById(`config-${first.key}`)?.focus();
+    const control = first
+      ? document.getElementById(`config-${first.key}`)
+      : null;
+    const section = control?.closest("details");
+    if (section && !section.open) section.open = true;
+    control?.focus();
   }
 
   /** The setting a server message names (by key or label), if any. */
@@ -166,6 +183,7 @@ export function StoreConnectionSettings({
       return;
     }
     setFieldErrors({});
+    setFieldLangs({});
     busy.current = true;
     setPending("check");
     try {
@@ -176,10 +194,14 @@ export function StoreConnectionSettings({
         const message = result.check.message ?? null;
         const field = message ? fieldOf(message) : null;
         if (field && message) {
-          showAtFields({
-            [field]: failureDetail({ code: result.check.code, message }, locale)
-              .text,
-          });
+          const detail = failureDetail(
+            { code: result.check.code, message },
+            locale,
+          );
+          showAtFields(
+            { [field]: detail.text },
+            { [field]: detail.english ? "en" : undefined },
+          );
           return;
         }
         setChecked({
@@ -198,7 +220,11 @@ export function StoreConnectionSettings({
     } catch (cause) {
       const detail = errorDetail(cause, locale);
       const field = fieldOf(detail.text);
-      if (field) showAtFields({ [field]: detail.text });
+      if (field)
+        showAtFields(
+          { [field]: detail.text },
+          { [field]: detail.english ? "en" : undefined },
+        );
       else setChecked({ kind: "failed", detail });
     } finally {
       busy.current = false;
@@ -264,6 +290,7 @@ export function StoreConnectionSettings({
         values={values}
         disabled={disabled}
         errors={fieldErrors}
+        errorLangs={fieldLangs}
         onChange={change}
       />
       {google ? (
@@ -274,16 +301,14 @@ export function StoreConnectionSettings({
         </p>
       ) : null}
       {advanced.length > 0 ? (
-        <Disclosure
-          label={t("advanced")}
-          open={advanced.some((field) => fieldErrors[field.key])}
-        >
+        <Disclosure label={t("advanced")}>
           <div className="flex min-w-0 flex-col gap-4 pt-2">
             <ConfigFields
               fields={advanced}
               values={values}
               disabled={disabled}
               errors={fieldErrors}
+              errorLangs={fieldLangs}
               onChange={change}
             />
           </div>

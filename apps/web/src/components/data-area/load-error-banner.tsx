@@ -27,10 +27,14 @@ export function errorDetail(cause: unknown, locale: Locale): ErrorDetail {
       locale,
     );
   const text = apiErrorMessage(cause, locale);
-  // A code or invalid input is worded from the catalog; anything else
-  // thrown (a network error) is the browser's English.
-  const catalog = cause instanceof ApiError || cause instanceof ZodError;
-  return { text, english: !catalog && locale !== "en" };
+  // A code, invalid input and anything that is not an Error are worded
+  // from the catalog; only an Error's own message (a network error) is
+  // the browser's English.
+  const own =
+    cause instanceof Error &&
+    !(cause instanceof ApiError) &&
+    !(cause instanceof ZodError);
+  return { text, english: own && locale !== "en" };
 }
 
 /** The detail of a provider's refusal (a check that answered not ok). */

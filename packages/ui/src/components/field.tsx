@@ -44,6 +44,8 @@ export type FieldProps = {
   description?: string;
   /** What is wrong and how to fix it; replaces the description while set. */
   error?: string;
+  /** The error's language when it is not the page's (`lang` on its text). */
+  errorLang?: string;
   /** The single control: Input, Textarea, Select or anything taking id. */
   children: ReactElement<ControlProps>;
   className?: string;
@@ -78,6 +80,7 @@ export function Field({
   optionalLabel,
   description,
   error,
+  errorLang,
   children,
   className,
   ...native
@@ -89,7 +92,7 @@ export function Field({
 
   const id = child.props.id ?? `${base}control`;
   const { describedBy, invalid, messages } = useFieldMessages(
-    { description, error },
+    { description, error, ...(errorLang ? { errorLang } : {}) },
     child.props["aria-describedby"],
   );
   const disabled = Boolean(child.props.disabled);

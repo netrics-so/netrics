@@ -13,7 +13,7 @@ import { ApiError } from "@/lib/api";
 import { mountI18n } from "@/lib/i18n/test-render";
 import { workspaceDe } from "@/messages/workspace/de";
 import { workspaceEn } from "@/messages/workspace/en";
-import { click, settle } from "@/test/interact";
+import { click, settle, typeInto } from "@/test/interact";
 import {
   accessibleDescription,
   allByRole,
@@ -230,6 +230,75 @@ describe("StoreConnectionSettings", () => {
     expect(vendor.value).toBe("85000000");
     expect(hasText(en.checkFailedDescription)).toBe(false);
     expect(document.activeElement).toBe(vendor);
+  });
+
+  it("a server answer naming an Advanced setting opens the section, which stays open while the value is fixed; in German the server's English is marked", async () => {
+    const play = {
+      ...CONNECTOR,
+      id: "google-play",
+      configSchema: {
+        type: "object",
+        properties: {
+          reportBucket: { type: "string", title: "Report URI" },
+          ratingStorefront: { type: "string", title: "Rating storefront" },
+          packageNames: { type: "string", title: "Package names" },
+        },
+      },
+    } as unknown as ConnectorCatalogEntry;
+    preview.mockRejectedValue(
+      new ApiError(400, 'unknown package in "packageNames": com.example'),
+    );
+    ({ unmount } = await mountI18n(
+      <StoreConnectionSettings
+        workspaceId="w"
+        connection={{
+          ...CONNECTION,
+          connectorId: "google-play",
+          config: { reportBucket: "gs://pubsite_prod_rev_1" },
+        }}
+        connector={play}
+      />,
+      "de",
+    ));
+    await settle();
+    await click(byRole("button", de.check));
+    await settle();
+    const packages = byLabel(/^Package names/) as HTMLInputElement;
+    const section = packages.closest("details")!;
+    expect(section.open).toBe(true);
+    expect(document.activeElement).toBe(packages);
+    const error = packages
+      .closest('[data-slot="field"]')!
+      .querySelector('[data-slot="field-error"]')!;
+    expect(error.querySelector('[lang="en"]')?.textContent).toBe(
+      'unknown package in "packageNames": com.example',
+    );
+    // Fixing the value clears the error, never the open section.
+    await typeInto(packages, "com.example.app");
+    await settle();
+    expect(packages.getAttribute("aria-invalid")).toBeNull();
+    expect(section.open).toBe(true);
+    expect(document.activeElement).toBe(packages);
+  });
+
+  it("an Advanced section opened by hand stays open through a field error elsewhere", async () => {
+    ({ unmount } = await mountI18n(
+      <StoreConnectionSettings
+        workspaceId="w"
+        connection={{ ...CONNECTION, config: {} }}
+        connector={CONNECTOR}
+      />,
+      "en",
+    ));
+    await settle();
+    const section = byRole("button", en.advanced).closest("details")!;
+    section.open = true;
+    await click(byRole("button", en.check));
+    await settle();
+    expect(byLabel(/^Vendor number/).getAttribute("aria-invalid")).toBe("true");
+    await typeInto(byLabel(/^Vendor number/), "85000000");
+    await settle();
+    expect(section.open).toBe(true);
   });
 
   it("a refusal without words repeats nothing: no detail line, nothing marked English", async () => {
