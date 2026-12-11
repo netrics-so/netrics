@@ -108,11 +108,12 @@ jobs:
   # plus axe. scripts/visual.sh runs the browsers in the pinned Playwright
   # image (the installed version), the servers here, as on a laptop.
   # The visual checks, one job per browser engine, WebKit (the slowest)
-  # in two shards; they run side by side, three workers each on the
+  # in three shards; they run side by side, three workers each on the
   # runner's cores. The matrix grows with every stage of milestone 18:
   # keep each job well under its timeout (budget in the milestone). The
   # required check is the job `visual` below, green only when every one
-  # of these is.
+  # of these is; it reads the result of the whole matrix, so a new shard
+  # needs no change there.
   visual-engine:
     name: visual (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.shards }})
     runs-on: ubuntu-24.04
@@ -124,8 +125,9 @@ jobs:
       matrix:
         include:
           - { project: chromium, shard: 1, shards: 1 }
-          - { project: webkit, shard: 1, shards: 2 }
-          - { project: webkit, shard: 2, shards: 2 }
+          - { project: webkit, shard: 1, shards: 3 }
+          - { project: webkit, shard: 2, shards: 3 }
+          - { project: webkit, shard: 3, shards: 3 }
           - { project: firefox, shard: 1, shards: 1 }
     services:
       postgres:

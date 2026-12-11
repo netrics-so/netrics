@@ -163,10 +163,13 @@ stage that owns it. "Studio" is the separate Studio editor project.
   per section which size adds nothing before the matrix grows.
 - Stage 2: visual budget. Stage 1 ends with 1,830 baselines (gallery
   1,200, shell 624, TV safety 6); the single CI job took 24 of its 30
-  minutes, so CI now runs one job per engine, WebKit (the slowest) in two
+  minutes, so CI now runs one job per engine, WebKit (the slowest) in
   shards, three workers each; the required check `visual` aggregates
-  them. Expected from local timings: Chromium and Firefox about 12
-  minutes each, each WebKit shard about 12 minutes, setup included.
+  them. Update 2026-12-11: the gallery file alone ran 12 to 26 minutes on
+  one worker (no `fullyParallel`, so a file was one unit), WebKit's second
+  shard hit the 30-minute limit, and a shard count could not help. The
+  visual config now runs fully parallel and WebKit has three shards;
+  expected: every job about 10 to 15 minutes, setup (about 3) included.
   Budget per stage: each engine's job under 20 minutes and at most about
   400 new baselines; a page adds the reduced set (English, both themes,
   Chromium and WebKit). Past that, shard within an engine (`--shard`) or

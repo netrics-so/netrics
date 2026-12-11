@@ -33,6 +33,11 @@ export default defineConfig({
   // Refuses a browser outside the pinned container (global-setup.ts).
   globalSetup: "./e2e/visual/global-setup.ts",
   workers: Number(process.env.NETRICS_VISUAL_WORKERS ?? 4),
+  // Every test is one variant (size, language, theme) that seeds and opens
+  // its own page, so tests may run in parallel inside a file. Without this
+  // a file is one unit: the gallery alone took 12 to 26 minutes on one
+  // worker, whatever the shards and workers, and `--shard` could not split it.
+  fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
   // Baselines are written only by `pnpm visual:update`; a missing one fails.
