@@ -42,11 +42,7 @@ import { RenameStep } from "./steps/rename-step";
 import { ReplaceStep } from "./steps/replace-step";
 import { SourceStep } from "./steps/source-step";
 import type { StepKind } from "./step-kinds";
-import {
-  failedField,
-  replaceValue,
-  stepFieldErrors,
-} from "./step-validation";
+import { failedField, replaceValue, stepFieldErrors } from "./step-validation";
 import { operations, useStepFormState } from "./steps/step-state";
 
 export function StepForm({
@@ -406,12 +402,15 @@ export function StepForm({
         setFocusInvalid((count) => count + 1);
         return;
       }
-      // A formula that does not read marks the formula itself.
-      setExpressionProblem(
+      // A formula that does not read marks the formula itself, and the
+      // focus goes to it, as to any field the apply marks.
+      const marked =
         failure instanceof DataProcessingError &&
-          (failure.fieldId ||
-            operation === "filter" ||
-            operation === "calculate")
+        (!!failure.fieldId ||
+          operation === "filter" ||
+          operation === "calculate");
+      setExpressionProblem(
+        marked
           ? {
               code: failure.code,
               ...(failure.fieldId ? { fieldId: failure.fieldId } : {}),
@@ -419,6 +418,7 @@ export function StepForm({
           : undefined,
       );
       setError(message);
+      if (marked) setFocusInvalid((count) => count + 1);
     }
   }
   const editingSource = initial?.type === "source";

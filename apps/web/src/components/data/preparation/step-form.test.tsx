@@ -603,8 +603,9 @@ describe("step form: builders", () => {
     await typeInto(name, "");
     await apply();
     expect(name.getAttribute("aria-invalid")).toBe("true");
+    expect(accessibleDescription(name)).toBe("Name the new column.");
     expect(document.activeElement).toBe(name);
-    // A formula that does not read: marked, its text kept.
+    // A formula that does not read: marked, its text kept, focused.
     await typeInto(name, "Share");
     const formula = document.querySelector("textarea")!;
     await typeInto(formula, "[Revenue] *");
@@ -613,6 +614,60 @@ describe("step form: builders", () => {
     expect(formula.getAttribute("aria-invalid")).toBe("true");
     expect(formula.value).toBe("[Revenue] *");
     expect(byRole("alert").textContent).toContain("Check the formula");
+    expect(document.activeElement).toBe(formula);
+  });
+
+  it("a field list of 500 columns opens and filters in its Select: a filter's column", async () => {
+    await render({ kind: "filter", columns: wide });
+    const column = byLabel("Column", byRole("group", "Condition 1"));
+    await click(column);
+    expect(options()).toHaveLength(500);
+    await typeInto(search(), "column 321");
+    expect(options().map(labelOf)).toEqual(["Column 321"]);
+    await click(options()[0]!);
+    expect(column.textContent).toBe("Column 321");
+  });
+
+  it("a field list of 500 columns opens and filters in its Select: a calculation's column", async () => {
+    await render({ kind: "calculate", columns: wide });
+    const column = byLabel("Column");
+    await click(column);
+    expect(options()).toHaveLength(500);
+    await typeInto(search(), "column 77");
+    expect(options().map(labelOf)).toEqual([
+      "Column 77",
+      "Column 177",
+      "Column 277",
+      "Column 377",
+      "Column 477",
+    ]);
+    await click(options()[0]!);
+    expect(column.textContent).toBe("Column 77");
+  });
+
+  it("a field list of 500 columns opens and filters in its Select: a format's column", async () => {
+    await render({ kind: "format", columns: wide });
+    const column = byLabel("Column");
+    await click(column);
+    expect(options()).toHaveLength(500);
+    await typeInto(search(), "column 42");
+    expect(options().map(labelOf)).toEqual([
+      "Column 42",
+      "Column 142",
+      "Column 242",
+      "Column 342",
+      "Column 420",
+      "Column 421",
+      "Column 422",
+      "Column 423",
+      "Column 424",
+      "Column 425",
+      "Column 426",
+      "Column 427",
+      "Column 428",
+      "Column 429",
+      "Column 442",
+    ]);
   });
 
   it("a group's aggregate filter that is no formula marks it and keeps it", async () => {

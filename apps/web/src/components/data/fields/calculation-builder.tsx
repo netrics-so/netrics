@@ -34,6 +34,7 @@ import {
   fieldOptions,
   type BuilderNoun,
 } from "./condition-builder";
+import { ColumnPicker } from "../fields";
 import { LiteralField } from "./literal-field";
 
 /** A Select value for "no operation" (never an operator). */
@@ -85,7 +86,8 @@ function OperandField({
         </Field>
         {operand.kind === "field" ? (
           <Field label={t(`builder.${noun}`)}>
-            <Select
+            {/* Searchable from 13 columns on, as every column picker. */}
+            <ColumnPicker
               value={operand.fieldId || null}
               placeholder={t("choose")}
               aria-invalid={

@@ -139,7 +139,7 @@ export function FormatField({
   onChange,
   noneLabel,
   disabled = false,
-  hint,
+  description,
 }: {
   label?: string;
   value: FieldFormat | null | undefined;
@@ -148,7 +148,7 @@ export function FormatField({
   noneLabel?: string;
   disabled?: boolean;
   /** One line under the format list, tied to it. */
-  hint?: string;
+  description?: string;
 }) {
   const t = useT("data");
   const choice = formatChoice(value);
@@ -164,7 +164,7 @@ export function FormatField({
       className="data-format-editor m-0 grid min-w-0 gap-4 border-0 p-0"
       disabled={disabled}
     >
-      <Field label={label ?? t("fieldFormat.label")} description={hint}>
+      <Field label={label ?? t("fieldFormat.label")} description={description}>
         <Select
           value={choice === "" ? NONE : choice}
           disabled={disabled}

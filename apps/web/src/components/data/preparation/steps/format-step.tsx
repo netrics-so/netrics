@@ -40,7 +40,7 @@ export function FormatStep({
         key={fieldId}
         value={format}
         onChange={setFormat}
-        hint={t("fieldFormat.formatHint")}
+        description={t("fieldFormat.formatHint")}
       />
     </>
   );

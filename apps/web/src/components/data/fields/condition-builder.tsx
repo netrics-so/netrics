@@ -23,6 +23,7 @@ import {
   type BuilderNoun,
   type RowDisplay,
 } from "../lib/builder-logic";
+import { ColumnPicker } from "../fields";
 import { ListField, LiteralField } from "./literal-field";
 import { useListKeys, useRemoveFocus } from "./removable";
 
@@ -126,7 +127,8 @@ function ComparisonRow({
     <BuilderRow label={t("builder.condition", { number })} nested={nested}>
       <div className="grid min-w-0 gap-3 phone:grid-cols-2">
         <Field label={t(`builder.${noun}`)}>
-          <Select
+          {/* Searchable from 13 columns on, as every column picker. */}
+          <ColumnPicker
             value={row.fieldId || null}
             placeholder={t("choose")}
             aria-invalid={invalid || undefined}

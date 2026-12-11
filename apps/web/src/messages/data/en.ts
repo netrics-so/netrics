@@ -643,6 +643,7 @@ export const dataEn = {
       datasetColumnNames: "{kind} · {names}",
       moreColumns: "+{count}",
       sameAsAnother: "same name and columns as another dataset",
+      nameColumn: "Name the new column.",
       loadingColumns: "Available once the columns are read.",
     },
     preparationEditor: {

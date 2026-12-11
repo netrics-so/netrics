@@ -112,7 +112,7 @@ export function stepFieldErrors(
     if (problem) errors.field = problem;
   }
   if (operation === "calculate" && !state.name.trim())
-    errors.name = t("stepForm.required");
+    errors.name = t("stepForm.nameColumn");
   if (operation === "rename")
     state.renames.forEach((rename, index) => {
       const problem = columnProblem(rename.fieldId);
