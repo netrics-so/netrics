@@ -49,6 +49,13 @@ import { seedReferenceTable, startWorkspace } from "../support/session.ts";
  *   need attention and 2 setting up (CONNECTED_COUNTS). Their next
  *   syncs are due 25 minutes to 3 hours after the clock, so the list's
  *   Next sync reads as it would (the others stay never due).
+ * - `oauthAccount` (default false, needs connected): the Search Console
+ *   source gets a fake Google grant (connection_oauth: an account
+ *   e-mail, a scope, no access token), so it is an OAuth connection as
+ *   the pages see it: Sign-in names the account and offers a different
+ *   one, a grant to reconnect shows the reconnect problem (plan Task 16
+ *   review, Task 18). Nothing reaches Google: its refresh token is the
+ *   same fake envelope as every seeded credential.
  *
  * Seeding reaches past the API and row-level security as the database's
  * owner, through the one resolver of the e2e helpers (owner-db.ts): no
@@ -74,7 +81,11 @@ export type DataSeedOptions = {
   data?: boolean;
   preparation?: boolean;
   connected?: boolean;
+  oauthAccount?: boolean;
 };
+
+/** The fake Google account of `oauthAccount`. */
+export const OAUTH_ACCOUNT_EMAIL = "search-owner@example.test";
 
 /** The Connected list's sources (option `connected`). */
 export type ConnectedSources = {
@@ -422,6 +433,14 @@ export async function seedDataWorkspace(
             update connection_state set next_due_at = ${due(minutes)}
             where connection_id = ${id}`;
       }
+      if (options.oauthAccount && connected)
+        await sql`
+          insert into connection_oauth
+            (connection_id, workspace_id, provider, account_sub,
+             account_email, granted_scopes)
+          values (${connected.ids.setup}, ${workspaceId}, 'google',
+            'e2e-google-account', ${OAUTH_ACCOUNT_EMAIL},
+            ${["https://www.googleapis.com/auth/webmasters.readonly"]})`;
       if (withRuns && connected)
         await sql`
           insert into sync_runs ${sql(

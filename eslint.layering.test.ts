@@ -284,6 +284,14 @@ describe("tokens only, outside the legacy parts", () => {
       "apps/web/src/app/workspaces/[workspaceId]/connections/[connectionId]/signed-key-panel.tsx",
       "apps/web/src/app/workspaces/[workspaceId]/connections/[connectionId]/app-store-analytics-panel.tsx",
       "apps/web/src/app/workspaces/[workspaceId]/connections/[connectionId]/app-store-reviews-panel.tsx",
+      // Its provider panels and the update review (Task 18): nothing of
+      // the connection page is legacy any more.
+      "apps/web/src/app/workspaces/[workspaceId]/connections/[connectionId]/add-ad-account-panel.tsx",
+      "apps/web/src/app/workspaces/[workspaceId]/connections/[connectionId]/custom-api-update/page.tsx",
+      "apps/web/src/app/workspaces/[workspaceId]/connections/search-console-settings.tsx",
+      "apps/web/src/app/workspaces/[workspaceId]/connections/store-connection-settings.tsx",
+      "apps/web/src/app/workspaces/[workspaceId]/connections/new/apple-ads-setup.tsx",
+      "apps/web/src/components/custom-api/connection-update-review.tsx",
       // A folder that did not exist when the list was made: covered.
       "apps/web/src/app/workspaces/[workspaceId]/reports/page.tsx",
       "apps/web/src/app/reports/page.tsx",
@@ -410,7 +418,7 @@ describe("tokens only, outside the legacy parts", () => {
 
   it.each([
     "apps/web/src/app/workspaces/[workspaceId]/custom-apis/page.tsx",
-    "apps/web/src/app/workspaces/[workspaceId]/connections/[connectionId]/add-ad-account-panel.tsx",
+    "apps/web/src/app/workspaces/[workspaceId]/connections/new/new-connection-wizard.tsx",
     "apps/web/src/app/workspaces/[workspaceId]/device-controls.tsx",
     "apps/web/src/components/studio/x.ts",
     "apps/web/src/messages/settings/en.ts",

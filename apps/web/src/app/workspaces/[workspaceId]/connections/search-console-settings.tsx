@@ -1,10 +1,31 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 
 import type { ConnectionDetail } from "@netrics/contracts";
+import { Actions } from "@netrics/ui/components/actions";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { CardOption, CardOptionGroup } from "@netrics/ui/components/card";
+import { Checkbox } from "@netrics/ui/components/checkbox";
+import { EmptyState } from "@netrics/ui/components/empty-state";
+import { Field } from "@netrics/ui/components/field";
+import { FieldGroup } from "@netrics/ui/components/field-group";
+import { Input } from "@netrics/ui/components/input";
+import { Toolbar } from "@netrics/ui/components/toolbar";
 
+import {
+  LoadErrorBanner,
+  errorDetail,
+  type ErrorDetail,
+} from "@/components/data-area/load-error-banner";
 import {
   ApiError,
   apiErrorMessage,
@@ -25,6 +46,8 @@ import {
   type SearchConsoleDimension,
 } from "@/lib/oauth-connection";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { useLeaveGuard } from "@/lib/leave-guard";
+import { useNotify } from "@/lib/notify/notify-provider";
 
 interface SearchConsoleSettingsProps {
   workspaceId: string;
@@ -36,14 +59,26 @@ interface SearchConsoleSettingsProps {
 
 type Properties =
   | { status: "loading" }
-  | { status: "error"; message: string; reconnect: boolean }
+  | { status: "error"; detail: ErrorDetail | null; reconnect: boolean }
   | { status: "ready"; properties: PropertyView[] };
 
+/** Beyond this many properties the list gets a search field. */
+export const SEARCH_FROM = 8;
+/** At most this many properties are listed at once; search for the rest. */
+export const SHOWN_AT_MOST = 50;
+
 /**
- * The Search Console property, breakdown and rows per day of a connection.
- * Properties come from the discovery route, which asks Google with the
- * connection's own authorization; saving runs the connector check, and for
- * a new connection it starts the first sync (ADR 0012).
+ * The Search Console property, breakdown and rows per day of a
+ * connection (the connector's card on Settings, plan Task 18; or
+ * FinishSetup). Properties come from the discovery route, which asks
+ * Google with the connection's own authorization, and are chosen as
+ * cards; a long list gets a search field and shows at most 50 at once
+ * (the chosen one always). Saving runs the connector check, and for a
+ * new connection it starts the first sync (ADR 0012). The name is
+ * General's.
+ *
+ * A list that could not be loaded says so in the viewer's language,
+ * what to do, then the server's words, with "Try again".
  */
 export function SearchConsoleSettings({
   workspaceId,
@@ -55,71 +90,87 @@ export function SearchConsoleSettings({
   const t = useT("connections.searchConsole");
   const common = useT("common");
   const router = useRouter();
+  const notify = useNotify();
   const maxRows = new Intl.NumberFormat(locale).format(MAX_ROW_LIMIT);
   const config = connection.config;
   const [properties, setProperties] = useState<Properties>({
     status: "loading",
   });
-  const [siteUrl, setSiteUrl] = useState(
-    typeof config.siteUrl === "string" ? config.siteUrl : "",
-  );
-  const [dimensions, setDimensions] = useState<SearchConsoleDimension[]>(() =>
-    fromDimensionsValue(config.dimensions),
-  );
-  const [rowLimit, setRowLimit] = useState(
-    String(
+  const initial = useRef({
+    siteUrl: typeof config.siteUrl === "string" ? config.siteUrl : "",
+    dimensions: fromDimensionsValue(config.dimensions),
+    rowLimit: String(
       typeof config.rowLimit === "number" ? config.rowLimit : DEFAULT_ROW_LIMIT,
     ),
+  });
+  const [siteUrl, setSiteUrl] = useState(initial.current.siteUrl);
+  const [dimensions, setDimensions] = useState<SearchConsoleDimension[]>(
+    initial.current.dimensions,
   );
-  const [name, setName] = useState(connection.name);
+  const [rowLimit, setRowLimit] = useState(initial.current.rowLimit);
+  const [search, setSearch] = useState("");
   const [pending, setPending] = useState(false);
+  const busy = useRef(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [rowLimitError, setRowLimitError] = useState<string | null>(null);
+
+  const dirty =
+    siteUrl !== initial.current.siteUrl ||
+    toDimensionsValue(dimensions) !==
+      toDimensionsValue(initial.current.dimensions) ||
+    (dimensions.length > 0 && rowLimit !== initial.current.rowLimit);
+  const leaveDialog = useLeaveGuard(dirty, common("leaveUnsaved"));
 
   const needsReconnect = connection.state.authState === "needs_reauthorization";
 
+  // The router only refreshes the page here: not a reason to load again.
+  const routerRef = useRef(router);
   useEffect(() => {
-    if (needsReconnect) {
-      // Google would refuse the stored authorization; reconnect first.
-      setProperties({ status: "error", message: "", reconnect: true });
-      return;
-    }
-    let cancelled = false;
-    listConnectionResources(workspaceId, connection.id)
-      .then(({ resources }) => {
-        if (cancelled) {
-          return;
-        }
-        const views = resources.map((resource) =>
-          propertyView(resource, locale),
-        );
-        setProperties({ status: "ready", properties: views });
-        // One property: nothing to choose.
-        setSiteUrl((current) =>
-          current === "" && views.length === 1 ? views[0]!.siteUrl : current,
-        );
-      })
-      .catch((cause: unknown) => {
-        if (cancelled) {
-          return;
-        }
-        const reconnect =
-          cause instanceof ApiError &&
-          cause.code === "oauth_reauthorization_required";
-        setProperties({
-          status: "error",
-          message: apiErrorMessage(cause, locale),
-          reconnect,
+    routerRef.current = router;
+  }, [router]);
+  const load = useCallback(
+    (isCancelled: () => boolean) => {
+      if (needsReconnect) {
+        // Google would refuse the stored authorization; reconnect first.
+        setProperties({ status: "error", detail: null, reconnect: true });
+        return;
+      }
+      listConnectionResources(workspaceId, connection.id)
+        .then(({ resources }) => {
+          if (isCancelled()) return;
+          const views = resources.map((resource) =>
+            propertyView(resource, locale),
+          );
+          setProperties({ status: "ready", properties: views });
+          // One property: nothing to choose.
+          setSiteUrl((current) =>
+            current === "" && views.length === 1 ? views[0]!.siteUrl : current,
+          );
+        })
+        .catch((cause: unknown) => {
+          if (isCancelled()) return;
+          const reconnect =
+            cause instanceof ApiError &&
+            cause.code === "oauth_reauthorization_required";
+          setProperties({
+            status: "error",
+            detail: reconnect ? null : errorDetail(cause, locale),
+            reconnect,
+          });
+          // The page shows the reconnect problem for the new state.
+          if (reconnect) routerRef.current.refresh();
         });
-        if (reconnect) {
-          // The page shows the reconnect banner for the new state.
-          router.refresh();
-        }
-      });
+    },
+    [workspaceId, connection.id, needsReconnect, locale],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    load(() => cancelled);
     return () => {
       cancelled = true;
     };
-  }, [workspaceId, connection.id, needsReconnect, router]);
+  }, [load]);
 
   function toggleDimension(dimension: SearchConsoleDimension) {
     setDimensions((current) =>
@@ -133,26 +184,32 @@ export function SearchConsoleSettings({
   const chosen = listed.find((property) => property.siteUrl === siteUrl);
   // A stored property the account no longer lists stays selectable.
   const unlisted = siteUrl !== "" && !chosen && properties.status === "ready";
+  const needle = search.trim().toLocaleLowerCase();
+  const matching = listed.filter((property) =>
+    `${property.name} ${property.siteUrl}`.toLocaleLowerCase().includes(needle),
+  );
+  const shown = matching.slice(0, SHOWN_AT_MOST);
+  // The chosen property stays in view, whatever the search.
+  if (chosen && !shown.includes(chosen)) shown.unshift(chosen);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy.current) return;
     setError(null);
-    setNotice(null);
+    setRowLimitError(null);
     if (siteUrl === "") {
       setError(t("chooseProperty"));
       return;
     }
     const limit = parseRowLimit(rowLimit);
     if (dimensions.length > 0 && limit === null) {
-      setError(t("rowLimitInvalid", { max: maxRows }));
+      setRowLimitError(t("rowLimitInvalid", { max: maxRows }));
       return;
     }
     const nextName =
-      mode === "finish"
-        ? connection.name === connectorName && chosen
-          ? `Search Console: ${chosen.name}`
-          : connection.name
-        : name.trim();
+      mode === "finish" && connection.name === connectorName && chosen
+        ? `Search Console: ${chosen.name}`
+        : connection.name;
     const nextConfig = {
       siteUrl,
       dimensions: toDimensionsValue(dimensions),
@@ -168,165 +225,206 @@ export function SearchConsoleSettings({
         (typeof config.rowLimit === "number"
           ? config.rowLimit
           : DEFAULT_ROW_LIMIT);
+    busy.current = true;
     setPending(true);
     try {
       await updateConnection(workspaceId, connection.id, {
-        ...(nextName !== "" && nextName !== connection.name
-          ? { name: nextName }
-          : {}),
+        ...(nextName !== connection.name ? { name: nextName } : {}),
         config: nextConfig,
       });
+      initial.current = { siteUrl, dimensions, rowLimit };
       if (mode === "finish") {
         router.replace(
           `/workspaces/${workspaceId}/connections/${connection.id}?setup=finished`,
         );
         return;
       }
-      setNotice(refetch ? t("savedRefetch") : t("saved"));
+      notify({
+        kind: "success",
+        title: refetch ? t("savedRefetch") : t("saved"),
+      });
       router.refresh();
     } catch (cause) {
       setError(apiErrorMessage(cause, locale));
     } finally {
+      busy.current = false;
       setPending(false);
     }
   }
 
   return (
-    <form className="stack" onSubmit={onSubmit}>
-      {mode === "edit" ? (
-        <div className="field">
-          <label htmlFor="sc-name">{t("name")}</label>
-          <input
-            id="sc-name"
-            type="text"
-            required
-            maxLength={100}
-            value={name}
-            disabled={pending}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </div>
-      ) : null}
-
-      <fieldset className="choice-group" disabled={pending}>
-        <legend>{t("property")}</legend>
+    <form
+      className="flex min-w-0 flex-col gap-5"
+      aria-label={t("formLabel")}
+      onSubmit={(event) => void onSubmit(event)}
+      noValidate
+    >
+      <div className="flex min-w-0 flex-col gap-3">
         {properties.status === "loading" ? (
-          <p className="muted">{t("loading")}</p>
-        ) : null}
-        {properties.status === "error" ? (
-          <div className="error" role="alert">
-            {properties.reconnect ? t("reconnect") : properties.message}
-          </div>
-        ) : null}
-        {properties.status === "ready" && listed.length === 0 ? (
-          <p className="muted">{t("noProperties")}</p>
-        ) : null}
-        {listed.map((property) => (
-          <label className="choice" key={property.siteUrl}>
-            <input
-              type="radio"
-              name="sc-property"
-              value={property.siteUrl}
-              checked={siteUrl === property.siteUrl}
-              onChange={() => setSiteUrl(property.siteUrl)}
+          <p role="status" className="m-0 text-sm text-ink-muted">
+            {t("loading")}
+          </p>
+        ) : properties.status === "error" ? (
+          properties.reconnect ? (
+            <Banner tone="warning" title={t("reconnectTitle")}>
+              <p className="m-0">{t("reconnect")}</p>
+            </Banner>
+          ) : (
+            <LoadErrorBanner
+              title={t("loadFailed")}
+              description={t("loadFailedDescription")}
+              detail={properties.detail}
+              action={
+                <Button
+                  size="small"
+                  variant="secondary"
+                  onClick={() => {
+                    setProperties({ status: "loading" });
+                    load(() => false);
+                  }}
+                >
+                  {common("retry")}
+                </Button>
+              }
             />
-            <span>
-              <span className="choice-title">{property.name}</span>
-              <span className="muted">
-                {" "}
-                {property.kind}
-                {property.permission ? ` · ${property.permission}` : ""}
-              </span>
-            </span>
-          </label>
-        ))}
-        {unlisted ? (
-          <label className="choice">
-            <input
-              type="radio"
-              name="sc-property"
-              value={siteUrl}
-              checked
-              readOnly
-            />
-            <span>
-              <span className="choice-title">{siteUrl}</span>
-              <span className="muted"> {t("noLongerListed")}</span>
-            </span>
-          </label>
-        ) : null}
-        <p className="help">{t("propertyHelp")}</p>
-      </fieldset>
-
-      <fieldset className="choice-group" disabled={pending}>
-        <legend>{t("breakdown")}</legend>
-        <p className="help">
-          {t("breakdownHelp", { max: MAX_BREAKDOWN_DIMENSIONS })}
+          )
+        ) : listed.length === 0 && !unlisted ? (
+          <EmptyState
+            icon="inbox"
+            title={t("noPropertiesTitle")}
+            description={t("noProperties")}
+          />
+        ) : (
+          <>
+            {listed.length > SEARCH_FROM ? (
+              <Toolbar
+                label={t("searchProperties")}
+                search={{
+                  value: search,
+                  onValueChange: setSearch,
+                  label: t("searchProperties"),
+                  clearLabel: t("clearSearch"),
+                }}
+                count={t("propertyCount", {
+                  shown: matching.length,
+                  count: listed.length,
+                })}
+              />
+            ) : null}
+            <CardOptionGroup
+              label={t("property")}
+              columns={1}
+              value={siteUrl === "" ? null : siteUrl}
+              onValueChange={(next) => {
+                setError(null);
+                setSiteUrl(next);
+              }}
+            >
+              {shown.map((property) => (
+                <CardOption
+                  key={property.siteUrl}
+                  value={property.siteUrl}
+                  title={property.name}
+                  description={
+                    property.permission
+                      ? `${property.kind} · ${property.permission}`
+                      : property.kind
+                  }
+                  disabled={pending}
+                />
+              ))}
+              {unlisted ? (
+                <CardOption
+                  value={siteUrl}
+                  title={siteUrl}
+                  description={t("noLongerListed")}
+                  disabled={pending}
+                />
+              ) : null}
+            </CardOptionGroup>
+            {matching.length === 0 && needle !== "" ? (
+              <p role="status" className="m-0 text-sm text-ink-muted">
+                {t("noMatch")}
+              </p>
+            ) : matching.length > SHOWN_AT_MOST ? (
+              <p role="status" className="m-0 text-sm text-ink-muted">
+                {t("moreProperties", {
+                  shown: SHOWN_AT_MOST,
+                  count: matching.length,
+                })}
+              </p>
+            ) : null}
+          </>
+        )}
+        <p className="m-0 max-w-prose text-[13px] leading-5 text-ink-muted">
+          {t("propertyHelp")}
         </p>
-        <div className="choice-row">
+      </div>
+
+      <FieldGroup
+        label={t("breakdown")}
+        description={t("breakdownHelp", { max: MAX_BREAKDOWN_DIMENSIONS })}
+        disabled={pending}
+      >
+        <div className="flex min-w-0 flex-wrap gap-x-6 gap-y-1">
           {SEARCH_CONSOLE_DIMENSIONS.map((dimension) => {
             const checked = dimensions.includes(dimension);
             return (
-              <label className="checkbox" key={dimension}>
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  disabled={
-                    !checked && dimensions.length >= MAX_BREAKDOWN_DIMENSIONS
-                  }
-                  onChange={() => toggleDimension(dimension)}
-                />
-                <span>{dimensionLabel(dimension, locale)}</span>
-              </label>
+              <Checkbox
+                key={dimension}
+                label={dimensionLabel(dimension, locale)}
+                checked={checked}
+                disabled={
+                  pending ||
+                  (!checked && dimensions.length >= MAX_BREAKDOWN_DIMENSIONS)
+                }
+                onCheckedChange={() => toggleDimension(dimension)}
+              />
             );
           })}
         </div>
-        {dimensions.length > 0 ? (
-          <div className="field">
-            <label htmlFor="sc-row-limit">{t("rowsPerDay")}</label>
-            <input
-              id="sc-row-limit"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={MAX_ROW_LIMIT}
-              step={1}
-              value={rowLimit}
-              aria-describedby="sc-row-limit-help"
-              onChange={(event) => setRowLimit(event.target.value)}
-            />
-            <p className="help" id="sc-row-limit-help">
-              {t("rowsHelp", { max: maxRows })}
-            </p>
-          </div>
-        ) : null}
-      </fieldset>
-
-      {mode === "finish" ? (
-        <p className="muted">{t("finishNote")}</p>
-      ) : (
-        <p className="muted">{t("editNote")}</p>
-      )}
-
-      <div className="actions">
-        <button
-          type="submit"
-          className="primary"
-          disabled={pending || properties.status === "loading"}
+      </FieldGroup>
+      {dimensions.length > 0 ? (
+        <Field
+          label={t("rowsPerDay")}
+          description={t("rowsHelp", { max: maxRows })}
+          {...(rowLimitError ? { error: rowLimitError } : {})}
         >
-          {pending
-            ? common("saving")
-            : mode === "finish"
-              ? t("saveAndSync")
-              : t("saveChanges")}
-        </button>
-      </div>
-      {notice ? <div className="notice">{notice}</div> : null}
-      {error ? (
-        <div className="error" role="alert">
-          {error}
-        </div>
+          <Input
+            id="sc-row-limit"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={MAX_ROW_LIMIT}
+            step={1}
+            value={rowLimit}
+            disabled={pending}
+            onChange={(event) => {
+              setRowLimitError(null);
+              setRowLimit(event.target.value);
+            }}
+          />
+        </Field>
       ) : null}
+
+      <p className="m-0 max-w-prose text-[13px] leading-5 text-ink-muted">
+        {mode === "finish" ? t("finishNote") : t("editNote")}
+      </p>
+      {error ? (
+        <Banner tone="error" role="alert" title={t("saveFailed")}>
+          {error}
+        </Banner>
+      ) : null}
+      <Actions>
+        <Button
+          type="submit"
+          loading={pending}
+          disabled={properties.status === "loading"}
+        >
+          {mode === "finish" ? t("saveAndSync") : t("saveChanges")}
+        </Button>
+      </Actions>
+      {leaveDialog}
     </form>
   );
 }

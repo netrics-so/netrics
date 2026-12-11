@@ -3,9 +3,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { can } from "@netrics/domain";
+import { Button } from "@netrics/ui/components/button";
+import { Page } from "@netrics/ui/components/page";
+import { Breadcrumb, PageHeader } from "@netrics/ui/components/page-header";
+import { PageState } from "@netrics/ui/components/page-state";
 
-import "@/app/styles/custom-api.css";
 import { ConnectionUpdateReview } from "@/components/custom-api/connection-update-review";
+import { DataRouteNoAccess } from "@/components/data-area/route-states";
 import {
   getConnection,
   getCustomApiConnectionUpdate,
@@ -24,9 +28,13 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /**
- * The review of a custom API connection's definition update (#808):
- * offered, never applied by itself. Members who may update connections
- * apply it; without an offer the page goes back to the connection.
+ * The review of a custom API connection's definition update (#808; plan
+ * Task 18): a full-width page whose header leads back to the source
+ * (Sources / the source), then the changes, what must be decided and the
+ * one primary action, "Update connection" (ConnectionUpdateReview).
+ * Offered, never applied by itself: a role that may not update sources
+ * gets the no-access state; without an offer the page says so and leads
+ * back.
  */
 export default async function CustomApiUpdatePage({
   params,
@@ -35,7 +43,11 @@ export default async function CustomApiUpdatePage({
 }) {
   const { workspaceId, connectionId } = await params;
   const { forwarded } = await requireSession();
-  const t = await getT("customApi.update");
+  const [t, page, items] = await Promise.all([
+    getT("customApi.update"),
+    getT("sources.connectionPage"),
+    getT("shell.items"),
+  ]);
   const [{ workspaces }, detail] = await Promise.all([
     listWorkspaces(forwarded),
     getConnection(forwarded, workspaceId, connectionId),
@@ -44,9 +56,13 @@ export default async function CustomApiUpdatePage({
   if (!membership || !detail?.connection.customApi) notFound();
   const { connection } = detail;
   const back = `/workspaces/${workspaceId}/connections/${connectionId}`;
-  const plan = can(membership.role, "connections:update")
-    ? await getCustomApiConnectionUpdate(forwarded, workspaceId, connectionId)
-    : null;
+  if (!can(membership.role, "connections:update"))
+    return <DataRouteNoAccess backHref={back} role={membership.role} />;
+  const plan = await getCustomApiConnectionUpdate(
+    forwarded,
+    workspaceId,
+    connectionId,
+  );
   const [current, pinned] = plan
     ? await Promise.all([
         getCustomApiDefinition(forwarded, workspaceId, plan.definitionId),
@@ -59,12 +75,31 @@ export default async function CustomApiUpdatePage({
       ])
     : [null, null];
   return (
-    <div className="area-page custom-api-page">
-      <header className="page-header">
-        <div>
-          <h1>{t("title", { name: connection.name })}</h1>
-        </div>
-      </header>
+    <Page width="full">
+      <PageHeader
+        breadcrumb={
+          <Breadcrumb
+            label={page("breadcrumbLabel")}
+            items={[
+              <Link key="sources" href={`/workspaces/${workspaceId}/sources`}>
+                {items("sources")}
+              </Link>,
+              <Link key="source" href={back}>
+                {connection.name}
+              </Link>,
+            ]}
+          />
+        }
+        title={t("title", { name: connection.name })}
+        {...(plan
+          ? {
+              description: t("fromTo", {
+                from: plan.fromVersion.version,
+                to: plan.toVersion.version,
+              }),
+            }
+          : {})}
+      />
       {plan && current ? (
         <ConnectionUpdateReview
           workspaceId={workspaceId}
@@ -80,14 +115,18 @@ export default async function CustomApiUpdatePage({
           variables={current.definition.document.variables}
         />
       ) : (
-        <div className="card stack">
-          <p>
-            <Link className="button" href={back}>
-              {t("back")}
-            </Link>
-          </p>
-        </div>
+        <PageState
+          kind="not-found"
+          headingLevel={2}
+          title={t("noneTitle")}
+          description={t("noneDescription")}
+          action={
+            <Button icon="chevron-left" asChild>
+              <Link href={back}>{t("back")}</Link>
+            </Button>
+          }
+        />
       )}
-    </div>
+    </Page>
   );
 }

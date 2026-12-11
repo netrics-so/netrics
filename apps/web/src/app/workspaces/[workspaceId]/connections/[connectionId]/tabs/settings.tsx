@@ -26,6 +26,7 @@ import { APPLE_ADS_CONNECTOR_ID } from "@/lib/signed-key";
 import { ConnectOAuthButton } from "../../connect-oauth-button";
 import { FinishSetup } from "../../finish-setup";
 import { connectionTabHref } from "../anchor-tabs";
+import { configFacts } from "../config-facts";
 import { ConnectionActions } from "../connection-actions";
 import { EditConnectionForm } from "../edit-connection-form";
 import { headerReasons } from "../header-reasons";
@@ -45,14 +46,6 @@ const FOCUS_ANCHORS = [
   "app-store-reviews",
   "danger-zone",
 ] as const;
-
-/** A setting's stored value as text (never a secret: config is plain). */
-function shownValue(value: unknown): string | null {
-  if (value === undefined || value === null || value === "") return null;
-  if (Array.isArray(value)) return value.map(String).join(", ");
-  if (typeof value === "object") return JSON.stringify(value);
-  return String(value);
-}
 
 /**
  * The Settings tab (spec "Detail page": name, sign-in/credentials,
@@ -130,15 +123,17 @@ export async function SettingsTab({
   const connectorName = connector?.name ?? connection.connectorName;
 
   // ── General ────────────────────────────────────────────────────────
-  // Search Console and the stores edit the name in their own panel.
-  const nameInPanel = searchConsole || storeConnection;
+  // Name and project for every connector. Search Console's and the
+  // stores' settings are in their own card (settings-panels.tsx), so
+  // each field is on the tab once (plan Task 18).
+  const ownCard = searchConsole || storeConnection;
   const fields: ConfigField[] = customApi
     ? parseConfigSchema(
         customApiConfigSchema({
           variables: [...(pinnedVersion?.document.variables ?? [])],
         }),
       )
-    : connector && connection.connectorId !== APPLE_ADS_CONNECTOR_ID
+    : connector && connection.connectorId !== APPLE_ADS_CONNECTOR_ID && !ownCard
       ? parseConfigSchema(connector.configSchema)
       : [];
   const project = projects.find((each) => each.id === connection.projectId);
@@ -167,12 +162,7 @@ export async function SettingsTab({
         ? t("projectsFailed")
         : (project?.name ?? projectT("noProject")),
     },
-    ...fields.flatMap((field) => {
-      const value = shownValue(connection.config[field.key]);
-      return value === null
-        ? []
-        : [{ id: `config-${field.key}`, term: field.label, value }];
-    }),
+    ...configFacts(fields, connection.config),
   ];
   const problem = connectionProblem({
     setupPending: connection.setupPending,
@@ -192,7 +182,12 @@ export async function SettingsTab({
       <Card
         id="edit-connection"
         title={t("generalTitle")}
-        description={t("generalDescription")}
+        description={
+          // What the card holds: the connector's settings too, or not.
+          fields.length > 0 || customApi
+            ? t("generalDescription")
+            : t("generalDescriptionBasic")
+        }
         headingLevel={2}
         {...(reviewUpdate
           ? {
@@ -229,7 +224,7 @@ export async function SettingsTab({
             connection={connection}
             connector={connector}
             projects={projectsFailed ? null : projectOptions}
-            withName={!nameInPanel}
+            withConfig={!ownCard}
             {...(pinnedVersion
               ? { customApiVariables: pinnedVersion.document.variables }
               : {})}

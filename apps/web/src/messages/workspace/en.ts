@@ -203,8 +203,6 @@ export const workspaceEn = {
   },
   connections: {
     apps: {
-      unsaved:
-        "Your connection settings or app selection have not been saved. Leave this page?",
       title: "Apps to collect",
       all: "All current and future apps",
       allHelp:
@@ -236,13 +234,22 @@ export const workspaceEn = {
       scopeHelp:
         "Ratings refer to the selected store country. Revenue stays in its original currencies; currencies are never combined into a misleading total.",
       check: "Check access and find apps",
-      checking: "Checking access…",
       accessOk: "Access checked. Choose the apps to collect.",
       accessFailed: "Access could not be verified.",
       save: "Save settings and app selection",
       start: "Save and start importing",
       saved:
         "Saved. The selected data is queued for import; existing history is kept.",
+      formLabel: "Store settings and apps",
+      found: "{count, plural, one {# app found.} other {# apps found.}}",
+      checkFirst:
+        "Check access first: the apps to choose come from that check.",
+      accessFailedDescription:
+        "Check the settings above and the key’s permissions in the store, then check access again.",
+      checkFailedTitle: "Access could not be checked",
+      checkFailedDescription:
+        "Try again. If it keeps failing, enter this connection’s key or credentials again on this tab.",
+      saveFailed: "Not saved",
     },
     projects: {
       /** Where the token's access is restored: at a named provider, or not named. */
@@ -437,7 +444,6 @@ export const workspaceEn = {
       savedRefetch:
         "Settings saved. The last 16 months are read again with the new settings.",
       saved: "Settings saved.",
-      name: "Name",
       property: "Property",
       loading: "Loading the properties of this account…",
       reconnect:
@@ -472,6 +478,21 @@ export const workspaceEn = {
         siteFullUser: "Full user",
         siteRestrictedUser: "Restricted user",
       },
+      description:
+        "Which property netrics reads, and how much detail it collects.",
+      formLabel: "Search Console settings",
+      loadFailed: "The properties could not be loaded",
+      loadFailedDescription:
+        "Try again. If it keeps failing, reconnect Google under Sign-in.",
+      reconnectTitle: "Reconnect Google first",
+      noPropertiesTitle: "No verified property",
+      searchProperties: "Search properties",
+      clearSearch: "Clear search",
+      propertyCount: "{shown} of {count}",
+      noMatch: "No property matches.",
+      moreProperties:
+        "Showing the first {shown} of {count}. Search to find the others.",
+      saveFailed: "Not saved",
     },
     signedKey: {
       openKeys: "Open App Store Connect API keys",
@@ -835,14 +856,12 @@ export const workspaceEn = {
         "Filled in the client ID, team ID and key ID from the pasted text.",
       step4Title: "Choose the ad accounts",
       checkKey: "Check key and find ad accounts",
-      checking: "Checking with Apple…",
       generateFirst: "Generate the key pair first, or paste your private key.",
       fieldRequired: "{field} is required.",
       checkFailed: "Apple Ads did not accept the key.",
       found:
         "{count, plural, one {The key reads # ad account.} other {The key reads # ad accounts.}} Each one you choose becomes its own connection, with its own currency and time zone.",
       addAnother: "To add another ad account with the same key, tick it too.",
-      accountMeta: "{currency} · days in {timeZone}",
       accountId: "ID {id}",
       notSelectableMaps: "Apple Maps ads are not supported yet.",
       notSelectableRole: "The API user has no API role in this ad account.",
@@ -852,7 +871,6 @@ export const workspaceEn = {
       selectAccount: "Choose at least one ad account.",
       create:
         "{count, plural, one {Create connection} other {Create # connections}}",
-      creating: "Creating…",
       connectionName: "Apple Ads · {account}",
       moreAboutConnector: "More about the connector",
       accountTitle: "Apple Ads ad account",
@@ -883,7 +901,6 @@ export const workspaceEn = {
       addAccountIntro:
         "The API user of this connection may read more ad accounts. Each one you add becomes its own connection with this key, which stays on the server. Nothing changes in Apple Ads.",
       addAccountButton: "Add another ad account",
-      addAccountLoading: "Asking Apple Ads…",
       addAccountFound:
         "{count, plural, one {This key reads # ad account.} other {This key reads # ad accounts.}}",
       addAccountConnected: "Connected already as {name}",
@@ -893,6 +910,26 @@ export const workspaceEn = {
         "{count, plural, one {Add # connection} other {Add # connections}}",
       addAccountAdded:
         "{count, plural, one {Added # connection with this key:} other {Added # connections with this key:}}",
+      accountsLabel: "Ad accounts",
+      stateHeader: "State",
+      stateOpen: "Can be connected",
+      stateConnected: "Connected",
+      stateUnsupported: "Not supported",
+      searchAccounts: "Search ad accounts",
+      clearSearch: "Clear search",
+      accountCount: "{shown} of {count}",
+      moreAccounts:
+        "Showing the first {shown} of {count}. Search to find the others.",
+      noMatch: "No ad account matches.",
+      noAccounts: "No ad accounts",
+      noAccountsDescription:
+        "This key reads no ad account. An Account Admin gives the API user a role in one; then look again.",
+      openConnection: "Open {name}",
+      listFailed: "The ad accounts could not be listed",
+      listFailedDescription:
+        "Try again. If it keeps failing, set up a new key in the key card above.",
+      addFailed: "Not added",
+      createFailed: "Not created",
     },
     keyPanel: {
       provider: "provider",
@@ -1023,6 +1060,8 @@ export const workspaceEn = {
         step4:
           "Revoke the key right afterwards. The Sales key netrics stores keeps reading the reports.",
       },
+      loadFailedDescription:
+        "Try again with Check again. If it keeps failing, upload the App Store Connect key again in the key card above.",
     },
     appStoreReviews: {
       title: "App Store ratings and reviews",

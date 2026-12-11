@@ -70,8 +70,12 @@ interface EditConnectionFormProps {
   mode?: "settings" | "finish";
   /** The workspace's projects, for the project select (settings mode). */
   projects?: readonly ProjectOption[] | null;
-  /** Off where a provider's own panel edits the name (Search Console, stores). */
-  withName?: boolean;
+  /**
+   * Off where the connector's own card on Settings edits its settings
+   * (Search Console, the stores): General then holds the name and the
+   * project only, so each field is on the tab once (plan Task 18).
+   */
+  withConfig?: boolean;
 }
 
 /** Where a refused save is shown: at a field, or for the whole form. */
@@ -175,7 +179,7 @@ export function EditConnectionForm({
   pickerResources = null,
   mode = "settings",
   projects = null,
-  withName = true,
+  withConfig = true,
 }: EditConnectionFormProps) {
   const locale = useLocale();
   const t = useT("connections.edit");
@@ -193,10 +197,10 @@ export function EditConnectionForm({
     () =>
       customApi
         ? customApiConfigFields(customApiVariables ?? [])
-        : connector && !fixedConfig
+        : connector && !fixedConfig && withConfig
           ? parseConfigSchema(connector.configSchema)
           : [],
-    [connector, fixedConfig, customApi, customApiVariables],
+    [connector, fixedConfig, customApi, customApiVariables, withConfig],
   );
   // Fields chosen in a picker (#891), not typed; a connection without
   // credentials (none stored) cannot list choices and keeps the text field.
@@ -265,7 +269,7 @@ export function EditConnectionForm({
     (tokenStrategy !== undefined || connection.hasCredentials);
   const needsToken = connection.state.authState === "auth_failed";
 
-  const nameChanged = withName && name.trim() !== saved.name;
+  const nameChanged = name.trim() !== saved.name;
   const projectChanged = projects !== null && projectId !== saved.projectId;
   const configChanged = fields.some(
     (field) =>
@@ -292,11 +296,11 @@ export function EditConnectionForm({
     try {
       const request = editConnectionRequest({
         connection: { ...connection, name: saved.name },
-        name: withName ? name : saved.name,
+        name,
         fields,
         configValues,
         token,
-        fixedConfig,
+        fixedConfig: fixedConfig || !withConfig,
         explicitEmpty,
       });
       // In Settings, settings the person did not touch are not sent: a
@@ -310,11 +314,11 @@ export function EditConnectionForm({
       if (token !== "") setCredentialRevision((current) => current + 1);
       setToken("");
       setSaved({
-        name: withName ? name.trim() : saved.name,
+        name: name.trim(),
         projectId,
         config: configValues,
       });
-      if (withName) setName(name.trim());
+      setName(name.trim());
       notify({ kind: "success", title: t("updated") });
       router.refresh();
     } catch (cause) {
@@ -347,26 +351,24 @@ export function EditConnectionForm({
       // The server checks the values; its reasons show at the fields.
       noValidate
     >
-      {withName ? (
-        <Field
-          label={t("name")}
-          {...(errorOf("name") ? { error: errorOf("name")! } : {})}
-        >
-          <Input
-            id="edit-name"
-            type="text"
-            required
-            maxLength={100}
-            autoComplete="off"
-            value={name}
-            disabled={pending}
-            onChange={(event) => {
-              setFailure(null);
-              setName(event.target.value);
-            }}
-          />
-        </Field>
-      ) : null}
+      <Field
+        label={t("name")}
+        {...(errorOf("name") ? { error: errorOf("name")! } : {})}
+      >
+        <Input
+          id="edit-name"
+          type="text"
+          required
+          maxLength={100}
+          autoComplete="off"
+          value={name}
+          disabled={pending}
+          onChange={(event) => {
+            setFailure(null);
+            setName(event.target.value);
+          }}
+        />
+      </Field>
       {projects !== null ? (
         <ConnectionProject
           projects={projects}
@@ -404,7 +406,7 @@ export function EditConnectionForm({
             onChange={onConfigChange}
           />
         ) : null
-      ) : fixedConfig ? null : connector ? (
+      ) : fixedConfig || !withConfig ? null : connector ? (
         <>
           {typedFields.length > 0 || finishing ? (
             <ConfigFields

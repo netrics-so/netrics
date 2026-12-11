@@ -375,6 +375,9 @@ export const sourcesEn = {
           "Up to {count, plural, one {# more item you cannot see uses} other {# more items you cannot see use}} it.",
         openKeys: "Open the {name} keys",
         removeFailed: "Not removed",
+        generalDescriptionBasic:
+          "The name of this source and the project it belongs to.",
+        providerEmpty: "No settings saved yet.",
       },
       /** The Sync tab (plan Task 14). */
       sync: {

@@ -565,10 +565,15 @@ export const customApiEn = {
       },
       environment: "Environment",
       apply: "Update connection",
-      applying: "Updating…",
       stale: "The connection changed meanwhile. Review the update again.",
       done: "The connection uses version {version} now.",
       back: "Back to the connection",
+      loginTitle: "Login",
+      failed: "Not updated",
+      fillNeeds: "Answer what the update needs first.",
+      noneTitle: "No update to review",
+      noneDescription:
+        "This connection already uses the newest version of its API, or the update is no longer offered.",
     },
     connectionRequests: {
       title: "Requests",

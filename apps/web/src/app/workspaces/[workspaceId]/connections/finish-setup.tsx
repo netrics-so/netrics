@@ -90,6 +90,7 @@ export function FinishSetup({
               workspaceId={workspaceId}
               connection={connection}
               connector={connector}
+              mode="finish"
             />
           ) : (
             <EditConnectionForm

@@ -210,8 +210,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
   },
   connections: {
     apps: {
-      unsaved:
-        "Deine Verbindungseinstellungen oder App-Auswahl sind nicht gespeichert. Seite verlassen?",
       title: "Apps für den Import",
       all: "Alle aktuellen und zukünftigen Apps",
       allHelp:
@@ -244,13 +242,22 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       scopeHelp:
         "Bewertungen gelten für das ausgewählte Store-Land. Erlöse behalten ihre ursprüngliche Währung; verschiedene Währungen werden nicht zu einer irreführenden Summe addiert.",
       check: "Zugriff prüfen und Apps finden",
-      checking: "Zugriff wird geprüft…",
       accessOk: "Zugriff geprüft. Wähle die Apps für den Import.",
       accessFailed: "Der Zugriff konnte nicht bestätigt werden.",
       save: "Einstellungen und App-Auswahl speichern",
       start: "Speichern und Import starten",
       saved:
         "Gespeichert. Der Import der ausgewählten Daten ist eingeplant; bisherige Daten bleiben erhalten.",
+      formLabel: "Store-Einstellungen und Apps",
+      found: "{count, plural, one {# App gefunden.} other {# Apps gefunden.}}",
+      checkFirst:
+        "Prüfe zuerst den Zugriff: Die Apps zur Auswahl kommen aus dieser Prüfung.",
+      accessFailedDescription:
+        "Prüfe die Einstellungen oben und die Berechtigungen des Schlüssels im Store, dann prüfe den Zugriff erneut.",
+      checkFailedTitle: "Der Zugriff konnte nicht geprüft werden",
+      checkFailedDescription:
+        "Versuch es noch einmal. Klappt es weiter nicht, gib den Schlüssel oder die Zugangsdaten dieser Verbindung auf diesem Tab neu ein.",
+      saveFailed: "Nicht gespeichert",
     },
     projects: {
       /** Where the token's access is restored: at a named provider, or not named. */
@@ -451,7 +458,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       savedRefetch:
         "Einstellungen gespeichert. Die letzten 16 Monate werden mit den neuen Einstellungen noch einmal gelesen.",
       saved: "Einstellungen gespeichert.",
-      name: "Name",
       property: "Property",
       loading: "Properties dieses Kontos werden geladen…",
       reconnect:
@@ -486,6 +492,21 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         siteFullUser: "Uneingeschränkter Nutzer",
         siteRestrictedUser: "Eingeschränkter Nutzer",
       },
+      description:
+        "Welche Property netrics liest und wie genau es die Daten erfasst.",
+      formLabel: "Einstellungen der Search Console",
+      loadFailed: "Die Properties konnten nicht geladen werden",
+      loadFailedDescription:
+        "Versuch es noch einmal. Klappt es weiter nicht, verbinde Google unter Anmeldung neu.",
+      reconnectTitle: "Verbinde Google zuerst neu",
+      noPropertiesTitle: "Keine bestätigte Property",
+      searchProperties: "Properties suchen",
+      clearSearch: "Suche leeren",
+      propertyCount: "{shown} von {count}",
+      noMatch: "Keine Property passt.",
+      moreProperties:
+        "Die ersten {shown} von {count} werden gezeigt. Such nach den anderen.",
+      saveFailed: "Nicht gespeichert",
     },
     finishSetup: {
       title: "Wähl aus, was gelesen wird",
@@ -742,7 +763,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "Client-ID, Team-ID und Schlüssel-ID aus dem eingefügten Text übernommen.",
       step4Title: "Werbekonten wählen",
       checkKey: "Schlüssel prüfen und Werbekonten finden",
-      checking: "Prüfe bei Apple …",
       generateFirst:
         "Erzeug zuerst das Schlüsselpaar oder füg deinen privaten Schlüssel ein.",
       fieldRequired: "{field} ist erforderlich.",
@@ -751,7 +771,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "{count, plural, one {Der Schlüssel liest # Werbekonto.} other {Der Schlüssel liest # Werbekonten.}} Jedes, das du wählst, wird eine eigene Verbindung mit eigener Währung und Zeitzone.",
       addAnother:
         "Um ein weiteres Werbekonto mit demselben Schlüssel hinzuzufügen, hak es auch an.",
-      accountMeta: "{currency} · Tage in {timeZone}",
       accountId: "ID {id}",
       notSelectableMaps: "Apple-Maps-Anzeigen werden noch nicht unterstützt.",
       notSelectableRole:
@@ -762,7 +781,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       selectAccount: "Wähl mindestens ein Werbekonto.",
       create:
         "{count, plural, one {Verbindung erstellen} other {# Verbindungen erstellen}}",
-      creating: "Wird erstellt …",
       connectionName: "Apple Ads · {account}",
       moreAboutConnector: "Mehr zum Connector",
       accountTitle: "Apple-Ads-Werbekonto",
@@ -794,7 +812,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       addAccountIntro:
         "Der API-Benutzer dieser Verbindung darf vielleicht weitere Werbekonten lesen. Jedes, das du hinzufügst, wird eine eigene Verbindung mit diesem Schlüssel, der auf dem Server bleibt. In Apple Ads ändert sich nichts.",
       addAccountButton: "Weiteres Werbekonto hinzufügen",
-      addAccountLoading: "Wird bei Apple Ads abgefragt…",
       addAccountFound:
         "{count, plural, one {Dieser Schlüssel liest # Werbekonto.} other {Dieser Schlüssel liest # Werbekonten.}}",
       addAccountConnected: "Schon verbunden als {name}",
@@ -804,6 +821,26 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "{count, plural, one {# Verbindung hinzufügen} other {# Verbindungen hinzufügen}}",
       addAccountAdded:
         "{count, plural, one {# Verbindung mit diesem Schlüssel hinzugefügt:} other {# Verbindungen mit diesem Schlüssel hinzugefügt:}}",
+      accountsLabel: "Werbekonten",
+      stateHeader: "Stand",
+      stateOpen: "Verbindbar",
+      stateConnected: "Verbunden",
+      stateUnsupported: "Nicht unterstützt",
+      searchAccounts: "Werbekonten suchen",
+      clearSearch: "Suche leeren",
+      accountCount: "{shown} von {count}",
+      moreAccounts:
+        "Die ersten {shown} von {count} werden gezeigt. Such nach den anderen.",
+      noMatch: "Kein Werbekonto passt.",
+      noAccounts: "Keine Werbekonten",
+      noAccountsDescription:
+        "Dieser Schlüssel liest kein Werbekonto. Ein Account Admin gibt dem API-Benutzer eine Rolle in einem; dann schau noch einmal nach.",
+      openConnection: "{name} öffnen",
+      listFailed: "Die Werbekonten konnten nicht aufgelistet werden",
+      listFailedDescription:
+        "Versuch es noch einmal. Klappt es weiter nicht, richte in der Schlüsselkarte oben einen neuen Schlüssel ein.",
+      addFailed: "Nicht hinzugefügt",
+      createFailed: "Nicht erstellt",
     },
     keyPanel: {
       provider: "Anbieter",
@@ -1052,6 +1089,8 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         step4:
           "Widerruf den Schlüssel gleich danach. Der Sales-Schlüssel, den netrics speichert, liest die Berichte weiter.",
       },
+      loadFailedDescription:
+        "Versuch es mit „Erneut prüfen“ noch einmal. Klappt es weiter nicht, lade den App-Store-Connect-Schlüssel in der Schlüsselkarte oben neu hoch.",
     },
     appStoreReviews: {
       title: "Bewertungen und Rezensionen im App Store",
