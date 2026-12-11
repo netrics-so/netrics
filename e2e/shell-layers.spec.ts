@@ -262,8 +262,20 @@ test.describe("layers in the gallery", () => {
   }, testInfo) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await openGallery(page, testInfo.project.name as Locale);
+    // The layout size (border box), which no transform changes: a layer
+    // is measured while it may still slide or scale in, and a box read
+    // through a running translate comes out a hair short (43.99999 px,
+    // #1142). At rest no transform is left, so it is what a finger gets.
+    const size = (target: Locator) =>
+      target.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return {
+          width: parseFloat(style.width),
+          height: parseFloat(style.height),
+        };
+      });
     const atLeast44 = async (target: Locator) => {
-      const box = (await target.boundingBox())!;
+      const box = await size(target);
       expect(box.width, "width").toBeGreaterThanOrEqual(44);
       expect(box.height, "height").toBeGreaterThanOrEqual(44);
     };
@@ -275,10 +287,11 @@ test.describe("layers in the gallery", () => {
     // Footer buttons, footerStart's Delete included.
     const footerButtons = sheet.locator('[data-slot="flyout-footer"] button');
     expect(await footerButtons.count()).toBe(3);
-    for (const button of await footerButtons.all()) {
-      const box = (await button.boundingBox())!;
-      expect(box.height, "footer button height").toBeGreaterThanOrEqual(44);
-    }
+    for (const button of await footerButtons.all())
+      expect(
+        (await size(button)).height,
+        "footer button height",
+      ).toBeGreaterThanOrEqual(44);
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
 
@@ -286,10 +299,6 @@ test.describe("layers in the gallery", () => {
       await page.getByTestId(trigger).click();
       const modal = page.locator('[data-slot="modal"]');
       await opened(modal);
-      // Measured after the enter transition (it scales up from 96 %).
-      await modal.evaluate((element) =>
-        Promise.all(element.getAnimations().map((a) => a.finished)),
-      );
       const buttons = modal.locator('[data-slot="modal-footer"] > button');
       expect(await buttons.count()).toBeGreaterThanOrEqual(2);
       for (const button of await buttons.all()) await atLeast44(button);

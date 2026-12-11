@@ -101,12 +101,12 @@ test("a 60-character source name is cut in the table, readable by title, and the
   const wide = seed.connected!.names.wide;
   if (locale === "en") expect(wide).toHaveLength(60);
   await gotoReady(page, `/workspaces/${seed.workspaceId}/sources`);
-  const row = list(page, locale).row(wide);
-  const name = row
+  const { table, row } = list(page, locale);
+  const name = row(wide)
     .locator('[data-slot="data-table-name"]')
     .getByText(wide, { exact: true });
-  // Point once the rows stop moving (#1132).
-  await clientRendered(row);
+  // Point once the rows stop moving: support/client-rendered.ts (#1132).
+  await clientRendered(table);
   await name.hover();
   await expect(name).toHaveAttribute("title", wide);
   expect(
