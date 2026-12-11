@@ -7,6 +7,7 @@ import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
 import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
+import { clientRendered } from "./support/client-rendered.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { ownerUrl } from "./support/owner-db.ts";
@@ -379,6 +380,8 @@ test("a long source name is cut, with the whole name as its title", async ({
   const name = row
     .locator('[data-slot="data-table-name"]')
     .getByText(seed.names.long, { exact: true });
+  // Point once the rows stop moving (#1132).
+  await clientRendered(row);
   await name.hover();
   await expect(name).toHaveAttribute("title", seed.names.long);
   // Cut: narrower than its text.
