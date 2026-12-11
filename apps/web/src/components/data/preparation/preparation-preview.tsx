@@ -2,11 +2,8 @@
 import { formatDataFormula } from "@netrics/domain";
 import { writeAutoPreview } from "@/lib/auto-preview";
 import {
-  movePreparationStep,
-  PreparationEditError,
   preparationMoveProblem,
   preparationRemovalProblem,
-  preparationStepInputs,
 } from "@/lib/preparation-editing";
 import { PreviewNotes } from "../preview-notes";
 import { PreviewTable } from "../preview-table";
@@ -47,10 +44,8 @@ export function PreparationPreview({
     record,
     openers,
     editSelected,
-    changeGraph,
-    setError,
-    setBypass,
-    setRemoving,
+    moveSelected,
+    startRemoving,
   },
 }: {
   editor: PreparationEditorController;
@@ -90,18 +85,6 @@ export function PreparationPreview({
   const removal = selectedNode
     ? preparationRemovalProblem(graph, selected)
     : "missingStep";
-  async function move(direction: "up" | "down") {
-    try {
-      await changeGraph(
-        movePreparationStep(graph, selected, direction),
-        selected,
-        [selected],
-      );
-    } catch (failure) {
-      if (failure instanceof PreparationEditError)
-        setError(t(`editErrors.${failure.problem}`));
-    }
-  }
   return (
     <div className="data-preview-panel">
       <div className="data-preview-header">
@@ -168,7 +151,7 @@ export function PreparationPreview({
                 !!moveUp
               }
               title={moveUp ? t(`editErrors.${moveUp}`) : undefined}
-              onClick={() => void move("up")}
+              onClick={() => void moveSelected("up")}
             >
               {t("moveStepUp")}
             </button>
@@ -182,7 +165,7 @@ export function PreparationPreview({
                 !!moveDown
               }
               title={moveDown ? t(`editErrors.${moveDown}`) : undefined}
-              onClick={() => void move("down")}
+              onClick={() => void moveSelected("down")}
             >
               {t("moveStepDown")}
             </button>
@@ -199,10 +182,7 @@ export function PreparationPreview({
                 openers.current.removeStep = button;
               }}
               title={removal ? t(`editErrors.${removal}`) : undefined}
-              onClick={() => {
-                setBypass(preparationStepInputs(selectedNode)[0] ?? "");
-                setRemoving(true);
-              }}
+              onClick={startRemoving}
             >
               {t("removeStep")}
             </button>

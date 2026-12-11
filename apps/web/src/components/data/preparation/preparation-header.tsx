@@ -16,7 +16,8 @@ export function PreparationHeader({
     removing,
     graph,
     dirty,
-    persist,
+    save,
+    publish,
     previewState,
     graphSignature,
     error,
@@ -53,7 +54,7 @@ export function PreparationHeader({
             !graph.nodes.length ||
             !dirty
           }
-          onClick={() => void persist(false)}
+          onClick={() => void save()}
         >
           {t(busy === "save" ? "saving" : "save")}
         </button>
@@ -73,7 +74,7 @@ export function PreparationHeader({
             !!error ||
             !!shownStepError
           }
-          onClick={() => void persist(true)}
+          onClick={() => void publish()}
         >
           {t(busy === "publish" ? "publishing" : "publish")}
         </button>

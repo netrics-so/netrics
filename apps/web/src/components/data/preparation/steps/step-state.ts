@@ -14,21 +14,9 @@ import { newDataId } from "@/lib/data-editing";
 import type { ExpressionDraft } from "@/lib/expression-draft";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import type { DetectedColumn } from "@/lib/type-detection";
+import type { operations } from "../step-kinds";
 
-export const operations = [
-  "select",
-  "rename",
-  "cast",
-  "detect",
-  "replace",
-  "filter",
-  "calculate",
-  "deduplicate",
-  "append",
-  "join",
-  "group",
-  "format",
-] as const;
+export { operations } from "../step-kinds";
 
 const valueText = (value: unknown) =>
   value === null

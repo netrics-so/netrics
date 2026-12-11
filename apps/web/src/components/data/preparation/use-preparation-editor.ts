@@ -16,6 +16,7 @@ import {
   type PreparationDraft,
 } from "@/lib/data-api";
 import {
+  appendPreparation,
   preparationAt,
   dataErrorKey,
   dataErrorLocation,
@@ -23,9 +24,19 @@ import {
   hasUnpublishedChanges,
 } from "@/lib/data-editing";
 import { useT } from "@/lib/i18n/client";
-import { recordChange, startHistory } from "@/lib/edit-history";
+import {
+  recordChange,
+  recordEdit,
+  redoEdit,
+  startHistory,
+  undoEdit,
+} from "@/lib/edit-history";
 import { useDraftSources } from "@/lib/data-source-metadata";
 import {
+  movePreparationStep,
+  PreparationEditError,
+  removePreparationStep,
+  replacePreparationStep,
   preparationStepInputs,
   preparationStepFailure,
   preparationChangeFailure,
@@ -43,7 +54,7 @@ import {
   useDraftReset,
   useDraftState,
 } from "./preparation-drafts";
-import { useStepPanelFocus } from "./preparation-steps";
+import { useStepPanelFocus, type StepEditing } from "./step-panel-focus";
 
 export type PreparationEditorProps = {
   workspaceId: string;
@@ -107,10 +118,7 @@ export function usePreparationEditor({
     [previewState, setPreviewState] = useState(""),
     // The sample is the last valid one, from before a check that failed.
     [previewStale, setPreviewStale] = useState(false);
-  const [editing, setEditing] = useState<{
-    node: PreparationNode;
-    fields: DataField[];
-  } | null>(null);
+  const [editing, setEditing] = useState<StepEditing | null>(null);
   const [removing, setRemoving] = useState(false),
     [bypass, setBypass] = useState("");
   const [adding, setAdding] = useState(false),
@@ -303,6 +311,7 @@ export function usePreparationEditor({
     // Initial preview only; each change previews itself, and an open step
     // form's edits preview automatically (below).
   }, []);
+  /** Saves the draft, or saves and publishes it (after its impact check). */
   async function persist(publish: boolean) {
     if (inputMetadata.loading || inputMetadata.error) return;
     setError(null);
@@ -517,6 +526,118 @@ export function usePreparationEditor({
     // A step applied unchanged leaves no undo step.
     setGraphHistory((h) => recordChange(h, next));
   }
+  /**
+   * Anything open or running that a step change, a selection or a save
+   * would cut short: the steps and the actions wait for it.
+   */
+  const locked =
+    !!busy ||
+    inputMetadata.loading ||
+    !!inputMetadata.error ||
+    adding ||
+    !!editing ||
+    removing;
+  /** Shows a step's sample and scrolls to its column. */
+  function selectStep(nodeId: string) {
+    setAdding(false);
+    void show(graph, nodeId, false, record, 0, true).catch(() => undefined);
+  }
+  function travel(step: typeof undoEdit) {
+    const present = step(graphHistory).present;
+    setGraphHistory(step(graphHistory));
+    setAdding(false);
+    if (present.outputs[0]) {
+      if (!present.outputs.includes(selected)) setSelected(present.outputs[0]);
+      void show(present, present.outputs[0], true).catch(() => undefined);
+    } else {
+      setPreview(null);
+      setSelected("");
+    }
+  }
+  /** Sets the first step's dataset (a new preparation, or one source). */
+  function changeSource(id: string) {
+    const initialSource = graph.nodes.find((n) => n.type === "source");
+    const outputId = initialSource?.id ?? "source";
+    const next: PreparationGraph = initialSource
+      ? replacePreparationStep(graph, outputId, [
+          { ...initialSource, datasetId: id },
+        ])
+      : {
+          version: 1,
+          nodes: [{ id: outputId, type: "source", datasetId: id }],
+          outputs: [outputId],
+        };
+    setGraphHistory((h) => recordEdit(h, next));
+    setSelected(outputId);
+    setAdding(false);
+    void show(next, outputId).catch(() => undefined);
+  }
+  function cancelAdding() {
+    setAdding(false);
+    void show(graph, currentOutput).catch(() => undefined);
+  }
+  async function applyAdding(nodes: PreparationNode[]) {
+    const next = appendPreparation(graph, nodes, currentOutput);
+    await changeGraph(
+      next,
+      currentOutput,
+      next.nodes.slice(graph.nodes.length).map((node) => node.id),
+      true,
+    );
+    setAdding(false);
+  }
+  function cancelEditing() {
+    setEditing(null);
+    void show(graph, selected).catch(() => undefined);
+  }
+  async function applyEditing(nodes: PreparationNode[]) {
+    if (!editing) return;
+    await changeGraph(
+      replacePreparationStep(graph, editing.node.id, nodes),
+      editing.node.id,
+      [editing.node.id],
+      true,
+    );
+    setEditing(null);
+  }
+  function startRemoving() {
+    if (!selectedNode) return;
+    setBypass(preparationStepInputs(selectedNode)[0] ?? "");
+    setRemoving(true);
+  }
+  function cancelRemoving() {
+    setRemoving(false);
+    void show(graph, selected).catch(() => undefined);
+  }
+  function confirmRemoving() {
+    try {
+      const next = removePreparationStep(graph, selected, bypass);
+      void changeGraph(
+        next,
+        next.nodes.some((node) => node.id === selected)
+          ? selected
+          : next.outputs[0]!,
+        [],
+      )
+        .then(() => setRemoving(false))
+        .catch(() => undefined);
+    } catch (failure) {
+      if (failure instanceof PreparationEditError)
+        setError(t(`editErrors.${failure.problem}`));
+    }
+  }
+  async function moveSelected(direction: "up" | "down") {
+    try {
+      await changeGraph(
+        movePreparationStep(graph, selected, direction),
+        selected,
+        [selected],
+      );
+    } catch (failure) {
+      if (failure instanceof PreparationEditError)
+        setError(t(`editErrors.${failure.problem}`));
+    }
+  }
   return {
     t,
     workspaceId,
@@ -529,26 +650,21 @@ export function usePreparationEditor({
     sources,
     name,
     setName,
-    graphHistory,
-    setGraphHistory,
     graph,
+    canUndo: graphHistory.past.length > 0,
+    canRedo: graphHistory.future.length > 0,
     selected,
-    setSelected,
     preview,
-    setPreview,
     previewState,
     previewStale,
     editing,
-    setEditing,
     removing,
-    setRemoving,
     bypass,
     setBypass,
     adding,
-    setAdding,
     busy,
+    locked,
     error,
-    setError,
     notice,
     proposal,
     focusRequest,
@@ -566,7 +682,8 @@ export function usePreparationEditor({
     draftKey,
     previewDraft,
     show,
-    persist,
+    save: () => persist(false),
+    publish: () => persist(true),
     restore,
     fields,
     selectedNode,
@@ -577,6 +694,19 @@ export function usePreparationEditor({
     stepsAside,
     editSelected,
     changeGraph,
+    selectStep,
+    undo: () => travel(undoEdit),
+    redo: () => travel(redoEdit),
+    changeSource,
+    startAdding: () => setAdding(true),
+    cancelAdding,
+    applyAdding,
+    cancelEditing,
+    applyEditing,
+    startRemoving,
+    cancelRemoving,
+    confirmRemoving,
+    moveSelected,
   };
 }
 

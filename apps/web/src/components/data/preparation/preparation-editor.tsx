@@ -70,7 +70,9 @@ export function PreparationEditor(props: PreparationEditorProps) {
       <div className="data-preparation-layout">
         <PreparationSteps editor={editor} />
         <div className="data-preparation-main">
-          {stepFormTitle ? <PreparationStepPanel editor={editor} /> : null}
+          {stepFormTitle ? (
+            <PreparationStepPanel editor={editor} title={stepFormTitle} />
+          ) : null}
           <PreparationPreview editor={editor} />
         </div>
       </div>
