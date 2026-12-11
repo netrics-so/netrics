@@ -32,7 +32,7 @@ const gallery = (locale: Locale) =>
     .tables as typeof galleryEn.gallery.tables;
 
 const WIDE = [1024, 1330, 1600];
-const ALL_WIDTHS = [768, 1024, 1330, 1600];
+const ALL_WIDTHS = [768, 1024, 1160, 1330, 1600];
 const data = (locale: Locale) =>
   (locale === "de" ? dataDe : dataEn).data.list as typeof dataEn.data.list;
 
@@ -93,7 +93,7 @@ async function chooseByKeyboard(page: Page, option: Locator) {
   await page.keyboard.press("Enter");
 }
 
-test("Sync health, the Connected list and the Data lists give the width to the names and text, and give way no earlier than they must (768, 1024, 1330, 1600 px)", async ({
+test("Sync health, the Connected list and the Data lists give the width to the names and text, and give way no earlier than they must (768, 1024, 1160, 1330, 1600 px)", async ({
   page,
 }, testInfo) => {
   test.setTimeout(300_000);
@@ -210,19 +210,38 @@ test("the Sort by control appears with the columns that gave way and goes with t
   ).toHaveAttribute("aria-sort", "descending");
 });
 
-test("at 1330 px the Connected list shows the whole connector name and names beyond the minimum", async ({
+test("the Connected list gives the names the width first: while a name is cut, Connector keeps its least width (1160 and 1330 px)", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const seed = await seeded(page, locale);
-  await page.setViewportSize({ width: 1330, height: 1000 });
-  const report = await tableReport(
-    await showConnected(page, seed.workspaceId, locale),
-  );
-  expect(report.layout).toBe("columns");
-  expect(report.cut.filter((text) => text.startsWith("App Store"))).toEqual([]);
-  const primary = report.columns.find((column) => column.kind === "primary")!;
-  expect(primary.width).toBeGreaterThan(report.width / 4 + 8);
+  for (const width of [1160, 1330]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const report = await tableReport(
+      await showConnected(page, seed.workspaceId, locale),
+    );
+    expect(report.layout).toBe("columns");
+    const primary = report.columns.find((column) => column.kind === "primary")!;
+    const connector = report.columns.find(
+      (column) =>
+        column.name === sources(locale).connectedList.columns.connector,
+    );
+    expect(primary.cutNow, `${width}px`).toBe(true);
+    // Connector (low priority) may have given way in a longer language;
+    // while it is a column, it keeps no more than its least width.
+    if (connector)
+      expect(connector.width, `${width}px`).toBeLessThanOrEqual(
+        connector.least + 2,
+      );
+    // Beyond its minimum (12 rem or a quarter of the table).
+    expect(primary.width, `${width}px`).toBeGreaterThan(
+      Math.max(192, report.width / 4) + 32,
+    );
+    // The short names are whole.
+    expect(
+      report.cut.filter((text) => text.startsWith("App Store sales")),
+    ).toEqual([]);
+  }
 });
 
 test("the gallery's tables keep the rule at 1024, 1330 and 1600 px", async ({

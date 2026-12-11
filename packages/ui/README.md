@@ -416,18 +416,25 @@ its columns (subgrid), one track per column.
   `maxWidth`, or when room runs out, its text wraps (a long unbroken
   token breaks anywhere, so it never forces the table wider); a chip
   or a `truncate` value is cut instead.
-- A header does not widen its column past its values by more than
-  7 rem of text: a header of one to three short words stays on one
-  line; a longer one wraps, balanced, onto two lines. So the room goes
-  to the name and the free text, not to a long header.
+- A content column's header is on one line while the table has room
+  (it counts as one of the column's values); when the table is short
+  of space it wraps, balanced, onto two lines, down to its longer half.
 - `"fill"` (default for the primary column and `truncate` ones): at
   least `minWidth` (10 rem), then a share of the spare width; its text
   never widens it (a long value is cut with its title, or wraps). The
   primary column keeps at least 12 rem or a quarter of the table,
   whichever is more. A fill column with `maxWidth` takes up to it before
   fill columns without one share the rest.
-- Who gets room: every fill column its minimum, content columns up to
-  their values, then the fill columns share the rest.
+- The name comes first: when another fill column shares the spare
+  width (a connector, a source, a project), the primary column grows to
+  its widest value before that one gets more than its minimum, so a
+  name is never cut while such a column keeps spare width. Free text
+  that can be cut beside the name is a fill column (the default for
+  `truncate`), not a content one.
+- Who gets room: every fill column its minimum, then content columns
+  up to their values and the primary column up to its widest value (if
+  another fill column shares the spare width), then the fill columns
+  share the rest.
 
 When the table's box is narrow, it gives way in steps, decided by CSS
 alone, so the server's render is the final layout (no shift after the

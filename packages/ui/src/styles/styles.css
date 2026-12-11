@@ -1430,6 +1430,12 @@
     --dt-width: 0;
     --dt-min-width: 100%;
   }
+  /* A primary column that comes first (nameFirst): its widest value
+     sizes its track (max-content), so its cells give it their width. */
+  [data-dt][data-name-first] [data-place="primary"] {
+    --dt-width: auto;
+    --dt-min-width: 0;
+  }
   [data-dt] [data-width="content"]:not([data-cut]) {
     --dt-min-width: min-content;
   }

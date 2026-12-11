@@ -67,12 +67,19 @@ const MENU_TRACK = "3.5rem";
 export function columnTrack(
   column: Column,
   overflow: TableOverflow = "cut",
+  first = false,
 ): string {
   if (columnWidth(column) === "fill") {
     const primary = column.role === "primary" && overflow === "cut";
     const least = rem(column.minWidth ?? (primary ? 12 : 10));
     const min = primary ? `max(${least}, 25%)` : least;
-    const max = column.maxWidth ? rem(column.maxWidth) : "1fr";
+    // First of several fill columns: up to its widest value, grown with
+    // the content columns before the other fill columns share the rest.
+    const max = column.maxWidth
+      ? rem(column.maxWidth)
+      : first
+        ? "max-content"
+        : "1fr";
     return `minmax(${min}, ${max})`;
   }
   if (overflow === "scroll") return "max-content";
@@ -192,6 +199,30 @@ export function layoutWidths(
  * priority columns, once they have given way). Stacked rows are their
  * own grids.
  */
+/**
+ * Whether the primary column comes first among the fill columns of
+ * `columns`: it is a fill column and another one shares spare width
+ * (1fr). Then the primary column grows to its widest value before
+ * the others get any (a name is never cut while a connector or a
+ * source keeps width beyond its least).
+ */
+export function nameFirst(columns: Column[]): boolean {
+  return (
+    columns.some(
+      (column) =>
+        column.role === "primary" &&
+        columnWidth(column) === "fill" &&
+        !column.maxWidth,
+    ) &&
+    columns.some(
+      (column) =>
+        column.role !== "primary" &&
+        columnWidth(column) === "fill" &&
+        !column.maxWidth,
+    )
+  );
+}
+
 export function columnTemplates(
   columns: Column[],
   overflow: TableOverflow,
@@ -205,7 +236,13 @@ export function columnTemplates(
     !columns.some((column) => columnWidth(column) === "fill");
   const template = (shown: Column[]) =>
     [
-      ...shown.map((column) => columnTrack(column, overflow)),
+      ...shown.map((column) =>
+        columnTrack(
+          column,
+          overflow,
+          overflow === "cut" && column.role === "primary" && nameFirst(shown),
+        ),
+      ),
       ...(filler ? ["1fr"] : []),
       ...(menu ? [MENU_TRACK] : []),
     ].join(" ");
@@ -348,10 +385,12 @@ export function HeaderCell({
   const sortable = !!column.sortValue;
   const end = column.align === "end";
   const cut = overflow === "cut";
-  // A header sizes its column by at most its longer half: it wraps,
-  // balanced, onto two lines instead of widening its column past its
-  // values (a content column in a cut table). An invisible copy of that
-  // half gives the column its least width; the label itself takes none.
+  // A content column's header (in a cut table) is on one line while the
+  // table has room, and wraps, balanced, onto two lines when it is short
+  // of space: invisible copies give the column its least width (the
+  // longer half, on one line) and its natural width (the whole header,
+  // which a fit-content track grows to while there is spare width); the
+  // label itself takes none.
   const wraps = cut && columnWidth(column) === "content";
   const label = (
     <span
@@ -375,6 +414,15 @@ export function HeaderCell({
       )}
     >
       {longerHalf(column.header)}
+    </span>
+  ) : null;
+  const naturalSizer = wraps ? (
+    <span
+      aria-hidden="true"
+      data-slot="data-table-header-natural"
+      className={cn("invisible block h-0 overflow-hidden", sortable && "pe-5")}
+    >
+      {column.header}
     </span>
   ) : null;
   // A column that can give way: while it has (its header visually
@@ -445,6 +493,7 @@ export function HeaderCell({
         <span data-slot="data-table-header-text">{column.header}</span>
       ) : null}
       {sizer}
+      {naturalSizer}
       {column.description ? (
         <span
           data-slot="data-table-header-description"
@@ -549,18 +598,20 @@ export function DataTableName({
   wrapDescription = false,
   ...native
 }: DataTableNameProps) {
+  // No zero width (w-0): a name that comes first sizes its column by
+  // its widest value (nameFirst); min-w-0 still lets it shrink and cut.
   return (
     <span
       {...native}
       data-slot="data-table-name"
-      className="flex w-0 min-w-0 flex-1 items-center gap-3"
+      className="flex min-w-0 flex-1 items-center gap-3"
     >
       {icon ? (
         <span className="grid size-8 shrink-0 place-items-center rounded-small bg-subtle text-ink ring-1 ring-line-soft ring-inset max-phone:hidden">
           {icon}
         </span>
       ) : null}
-      <span className="flex w-0 min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 flex-1 flex-col">
         <Truncate className="leading-5 font-medium text-ink">{title}</Truncate>
         {description ? (
           wrapDescription ? (

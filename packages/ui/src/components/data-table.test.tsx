@@ -717,9 +717,13 @@ describe("DataTable column widths (#1109)", () => {
   it("the primary column keeps max(12 rem, 25%) and takes the spare width; short columns size to their content", async () => {
     await mount(<Table />);
     // name (primary), status, rows (a figure), project (truncate), menu.
+    // With another fill column the name comes first: it grows to its
+    // widest value before project gets spare width (the name is never
+    // cut while project keeps more than its least width).
     expect(tracks()).toBe(
-      "minmax(max(12rem, 25%), 1fr) fit-content(15rem) fit-content(15rem) minmax(10rem, 1fr) 3.5rem",
+      "minmax(max(12rem, 25%), max-content) fit-content(15rem) fit-content(15rem) minmax(10rem, 1fr) 3.5rem",
     );
+    expect(box().hasAttribute("data-name-first")).toBe(true);
     // Without the low priority project column, once it gives way.
     expect(tracks("--data-table-columns-compact")).toBe(
       "minmax(max(12rem, 25%), 1fr) fit-content(15rem) fit-content(15rem) 3.5rem",
@@ -728,6 +732,16 @@ describe("DataTable column widths (#1109)", () => {
     // layout switches; no layout utilities on it.
     expect(table().parentElement).toBe(box());
     expect(table().className).not.toMatch(/table-(stacked|columns|dropped):/);
+  });
+
+  it("without another fill column the name takes the spare width (1fr), its cells sized by their track", async () => {
+    await mount(
+      <Table columns={COLUMNS.filter((column) => column.id !== "project")} />,
+    );
+    expect(tracks()).toBe(
+      "minmax(max(12rem, 25%), 1fr) fit-content(15rem) fit-content(15rem) 3.5rem",
+    );
+    expect(box().hasAttribute("data-name-first")).toBe(false);
   });
 
   it("decides its layout by CSS: the frame is a container named after the widths, in rem, below which it drops low columns and stacks", async () => {
@@ -775,6 +789,17 @@ describe("DataTable column widths (#1109)", () => {
     expect(classes(size)).toEqual(
       expect.arrayContaining(["invisible", "h-0", "whitespace-nowrap"]),
     );
+    // A second copy, the whole header wrapping freely, gives the column
+    // its natural width: one line while the table has room.
+    const natural = th.querySelector(
+      '[data-slot="data-table-header-natural"]',
+    )!;
+    expect(natural.textContent).toBe("Last successful synchronisation");
+    expect(natural.getAttribute("aria-hidden")).toBe("true");
+    expect(classes(natural)).toEqual(
+      expect.arrayContaining(["invisible", "h-0"]),
+    );
+    expect(classes(natural)).not.toContain("whitespace-nowrap");
   });
 
   it("longerHalf splits a header at its most balanced space", () => {

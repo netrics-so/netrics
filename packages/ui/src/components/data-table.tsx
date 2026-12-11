@@ -26,6 +26,7 @@ import {
   groupGrid,
   HeaderCell,
   layoutWidths,
+  nameFirst,
   LoadingRow,
   menuCellClasses,
   onRowLine,
@@ -303,6 +304,7 @@ export function DataTable<Row>({
         // "Sort by" control and the table.
         data-dt={cut ? "" : undefined}
         data-need={cut ? widths.need : undefined}
+        data-name-first={cut && nameFirst(columns) ? "" : undefined}
         className="contents"
       >
         {sortGives.length > 0 && sortBy ? (

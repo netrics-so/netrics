@@ -218,10 +218,9 @@ function useColumns(
         id: "connector",
         header: t("columns.connector"),
         minWidth: 8,
-        // As wide as its name, cut only when room runs out; the name
-        // column takes the spare width. Gives way first, then on the
-        // row's line.
-        width: "content",
+        // A fill column: the name comes first (it grows to its widest
+        // name before this one gets spare width). Gives way first, then
+        // on the row's line.
         priority: "low",
         cell: (row) => `${row.connectorName} ${row.version}`,
         truncate: (row) => `${row.connectorName} ${row.version}`,

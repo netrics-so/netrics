@@ -17,6 +17,10 @@ export type ColumnReport = {
   /** Width beyond the widest value of the column, on one line. */
   spare: number;
   headerLines: number;
+  /** The column's least width (px; data-least on its header). */
+  least: number;
+  /** One of its values is cut (an ellipsis) now. */
+  cutNow: boolean;
 };
 
 export type TableReport = {
@@ -131,6 +135,7 @@ export async function tableReport(table: Locator): Promise<TableReport> {
             th.querySelector('[data-slot="data-table-header-label"]') ??
             th.querySelector("button span") ??
             th;
+          const rem = parseFloat(style(document.documentElement).fontSize);
           return [
             {
               name: (label.textContent ?? "").trim(),
@@ -138,6 +143,15 @@ export async function tableReport(table: Locator): Promise<TableReport> {
               width,
               spare,
               headerLines: lines(label),
+              least: parseFloat(th.dataset.least ?? "0") * rem,
+              cutNow: cells.some((cell) =>
+                [...cell.querySelectorAll<HTMLElement>("*")].some(
+                  (node) =>
+                    style(node).textOverflow === "ellipsis" &&
+                    node.scrollWidth > node.clientWidth + 1 &&
+                    shown(node),
+                ),
+              ),
             },
           ];
         });
@@ -189,6 +203,29 @@ export function widthProblems(report: TableReport): string[] {
   for (const column of report.columns)
     if (column.headerLines > 2)
       problems.push(`header "${column.name}" on ${column.headerLines} lines`);
+  // The name comes first: while a name is cut, every other column that
+  // can be cut keeps only its least width.
+  if (primary?.cutNow)
+    for (const column of report.columns)
+      if (column.kind === "fill" && column.width > column.least + 2)
+        problems.push(
+          `"${column.name}" is ${Math.round(column.width - column.least)}px over its least width while a name is cut`,
+        );
+  // A header wraps only when the table is short of space: while a column
+  // that can be cut is wider than its least width, every content
+  // column's header is on one line.
+  const roomy = report.columns.some(
+    (column) =>
+      (column.kind === "fill" || column.kind === "primary") &&
+      !column.cutNow &&
+      column.width > column.least + 2,
+  );
+  if (roomy)
+    for (const column of report.columns)
+      if (column.kind === "content" && column.headerLines > 1)
+        problems.push(
+          `header "${column.name}" wraps while the table has spare width`,
+        );
   return problems;
 }
 

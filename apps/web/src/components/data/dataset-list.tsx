@@ -58,13 +58,9 @@ export function DatasetList(props: DataListsProps) {
         id: "source",
         header: t("columns.source"),
         minWidth: 7,
-        // A source's name: as wide as it is, cut only when room runs out,
-        // so the name column takes the spare width. Stacked rows say it
-        // in their phoneDetail.
-        width: "content",
-        // Up to 40 rem before the name takes the rest: source names are
-        // often longer than the tables' own.
-        maxWidth: 40,
+        // A fill column: the name comes first (it grows to its widest
+        // name before this one gets spare width). Stacked rows say it in
+        // their phoneDetail.
         omittable: true,
         cell: (row) => source(row) ?? "—",
         truncate: (row) => source(row) ?? "—",

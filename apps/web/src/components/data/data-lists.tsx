@@ -60,8 +60,6 @@ export function DataListsSkeleton() {
       id: "source",
       header: t("columns.source"),
       minWidth: 7,
-      width: "content",
-      maxWidth: 40,
       omittable: true,
       cell: () => null,
       truncate: () => "",
