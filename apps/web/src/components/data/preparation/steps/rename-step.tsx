@@ -4,7 +4,7 @@ import { Field } from "@netrics/ui/components/field";
 import { Input } from "@netrics/ui/components/input";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { ColumnSelect } from "../../fields";
-import { AddRowButton, RepeatRow } from "./repeat-row";
+import { AddRowButton, RepeatRow, useRepeatRows } from "./repeat-row";
 import type { StepFormState } from "./step-state";
 
 /** A rename step: columns and their new names. */
@@ -17,6 +17,7 @@ export function RenameStep({
   fields: DataField[];
   t: WebTranslator<"data">;
 }) {
+  const rows = useRepeatRows(renames.length);
   const change = (index: number, next: Partial<(typeof renames)[number]>) =>
     setRenames((list) =>
       list.map((item, at) => (at === index ? { ...item, ...next } : item)),
@@ -25,11 +26,15 @@ export function RenameStep({
     <>
       {renames.map((rename, index) => (
         <RepeatRow
-          key={index}
+          key={rows.key(index)}
           label={t("stepForm.renameRow", { number: index + 1 })}
+          removeProps={rows.removeProps}
           onRemove={
             renames.length > 1
-              ? () => setRenames((list) => list.filter((_, at) => at !== index))
+              ? () =>
+                  rows.remove(index, () =>
+                    setRenames((list) => list.filter((_, at) => at !== index)),
+                  )
               : undefined
           }
           t={t}
@@ -59,17 +64,20 @@ export function RenameStep({
       <AddRowButton
         disabled={renames.length >= fields.length}
         disabledReason={t("stepForm.allRenamed")}
+        addProps={rows.addProps}
         onClick={() =>
-          setRenames((list) => [
-            ...list,
-            {
-              fieldId:
-                fields.find(
-                  (field) => !list.some((item) => item.fieldId === field.id),
-                )?.id ?? "",
-              name: "",
-            },
-          ])
+          rows.add(() =>
+            setRenames((list) => [
+              ...list,
+              {
+                fieldId:
+                  fields.find(
+                    (field) => !list.some((item) => item.fieldId === field.id),
+                  )?.id ?? "",
+                name: "",
+              },
+            ]),
+          )
         }
       >
         {t("addRename")}

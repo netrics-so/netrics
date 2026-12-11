@@ -356,6 +356,10 @@ export const galleryEn = {
       searchable: {
         dataset: "Dataset",
         keyColumns: "Key columns",
+        otherDataset: "Other dataset",
+        required: "Choose a dataset to merge with.",
+        choose: "Choose…",
+        source: "Source (fixed by the template)",
         searchDatasets: "Search datasets",
         searchColumns: "Search columns",
         noDataset: "No dataset matches the search.",

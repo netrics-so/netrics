@@ -10,13 +10,12 @@ import { previewData, previewPreparation } from "@/lib/data-api";
 import { dataErrorKey, preparationAt } from "@/lib/data-editing";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { suggestAppendColumnMapping } from "@/lib/preparation-editing";
-import { Button } from "@netrics/ui/components/button";
 import { Checkbox } from "@netrics/ui/components/checkbox";
 import { Field } from "@netrics/ui/components/field";
 import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Select } from "@netrics/ui/components/select";
 import { InputSelect } from "../../fields/dataset-select";
-import { AddRowButton } from "./repeat-row";
+import { AddRowButton, RepeatRow, useRepeatRows } from "./repeat-row";
 import type { StepFormState } from "./step-state";
 
 /** Reads each input's columns while an append matches columns by name. */
@@ -160,53 +159,46 @@ export function AppendStep({
   sources: DataSource[];
   t: WebTranslator<"data">;
 }) {
+  const rows = useRepeatRows(appendInputs.length);
   return (
     <>
       {appendInputs.map((choice, index) => (
-        <div key={index} className="flex min-w-0 items-start gap-2">
-          <div className="min-w-0 flex-1">
-            <InputSelect
-              label={t("appendInput", { number: index + 1 })}
-              inputNodes={inputNodes}
-              nodeName={nodeName}
-              sources={sources}
-              value={choice}
-              error={fieldErrors[`input:${index}`]}
-              onChange={(next) =>
-                setAppendInputs((list) =>
-                  list.map((item, at) => (at === index ? next : item)),
-                )
-              }
-            />
-          </div>
-          {appendInputs.length > 2 ? (
-            // Level with the control (under its 13 px label), not with
-            // its error line.
-            <div className="flex h-11 shrink-0 items-center mt-6.5">
-              <Button
-                type="button"
-                variant="ghost"
-                size="small"
-                icon="trash"
-                aria-label={t("stepForm.removeItem", {
-                  name: t("appendInput", { number: index + 1 }),
-                })}
-                onClick={() =>
-                  setAppendInputs((list) =>
-                    list.filter((_, at) => at !== index),
+        <RepeatRow
+          key={rows.key(index)}
+          label={t("appendInput", { number: index + 1 })}
+          removeProps={rows.removeProps}
+          onRemove={
+            appendInputs.length > 2
+              ? () =>
+                  rows.remove(index, () =>
+                    setAppendInputs((list) =>
+                      list.filter((_, at) => at !== index),
+                    ),
                   )
-                }
-              >
-                {t("remove")}
-              </Button>
-            </div>
-          ) : null}
-        </div>
+              : undefined
+          }
+          t={t}
+        >
+          <InputSelect
+            label={t("appendInput", { number: index + 1 })}
+            inputNodes={inputNodes}
+            nodeName={nodeName}
+            sources={sources}
+            value={choice}
+            error={fieldErrors[`input:${index}`]}
+            onChange={(next) =>
+              setAppendInputs((list) =>
+                list.map((item, at) => (at === index ? next : item)),
+              )
+            }
+          />
+        </RepeatRow>
       ))}
       <AddRowButton
         disabled={appendInputs.length >= 20}
         disabledReason={t("stepForm.inputsMax")}
-        onClick={() => setAppendInputs((list) => [...list, ""])}
+        addProps={rows.addProps}
+        onClick={() => rows.add(() => setAppendInputs((list) => [...list, ""]))}
       >
         {t("addInput")}
       </AddRowButton>

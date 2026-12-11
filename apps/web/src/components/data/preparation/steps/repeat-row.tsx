@@ -2,33 +2,62 @@
 import type { ReactNode } from "react";
 import { Button } from "@netrics/ui/components/button";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
+import { BuilderRow } from "../../fields/condition-builder";
+import { useListKeys, useRemoveFocus } from "../../fields/removable";
 
 /**
- * One entry of a repeated part of a step (a rename, a pair of matching
- * columns, an aggregation): a group named by `label`, its fields, and a
- * Remove for it while there is more than one.
+ * The bookkeeping of a repeated part of a step (renames, matching
+ * columns, inputs, aggregations), as the builders keep theirs
+ * (fields/removable.ts): a stable key per entry, and after a removal the
+ * focus on the Remove now in its place, else the one before, else Add.
+ */
+export function useRepeatRows(length: number) {
+  const keys = useListKeys(length);
+  const focus = useRemoveFocus();
+  return {
+    key: (index: number) => keys.keys[index]!,
+    /** Removes entry `index`: `apply` must change the list in this event. */
+    remove: (index: number, apply: () => void) => {
+      keys.removed(index);
+      focus.removing(index);
+      apply();
+    },
+    /** Adds an entry: `apply` must change the list in this event. */
+    add: (apply: () => void) => {
+      keys.added();
+      apply();
+    },
+    removeProps: focus.removeProps,
+    addProps: focus.addProps,
+  };
+}
+
+/**
+ * One entry of a repeated part of a step: the builders' row box (one look
+ * for every row of the form), named by `label`, its fields, and a Remove
+ * for it while there is more than one.
  */
 export function RepeatRow({
   label,
   onRemove,
+  removeProps,
   t,
   children,
 }: {
   label: string;
   onRemove?: () => void;
+  /** From useRepeatRows: where the focus goes after a removal. */
+  removeProps: Record<string, string>;
   t: WebTranslator<"data">;
   children: ReactNode;
 }) {
   return (
-    <div
-      role="group"
-      aria-label={label}
-      className="flex min-w-0 flex-col gap-3 rounded-card p-4 ring-1 ring-line-soft ring-inset"
-    >
+    <BuilderRow label={label}>
       {children}
       {onRemove ? (
         <div>
           <Button
+            {...removeProps}
             type="button"
             variant="ghost"
             size="small"
@@ -40,7 +69,7 @@ export function RepeatRow({
           </Button>
         </div>
       ) : null}
-    </div>
+    </BuilderRow>
   );
 }
 
@@ -49,17 +78,21 @@ export function AddRowButton({
   onClick,
   disabled,
   disabledReason,
+  addProps,
   children,
 }: {
   onClick: () => void;
   disabled?: boolean;
   /** Why no entry can be added (with disabled). */
   disabledReason?: string;
+  /** From useRepeatRows: the focus lands here when the last row goes. */
+  addProps: Record<string, string>;
   children: ReactNode;
 }) {
   return (
     <div>
       <Button
+        {...addProps}
         type="button"
         variant="secondary"
         size="small"

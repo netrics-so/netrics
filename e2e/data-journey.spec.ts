@@ -83,6 +83,8 @@ test("a customer builds and publishes without code", async ({
   await pick(
     page.getByRole("combobox", { name: fill(t.appendInput, { number: 2 }) }),
     salesUs.name,
+    // The option's second line: a reference table, from no connection.
+    fill(t.stepForm.datasetFrom, { source: t.manual }),
   );
   await page.getByRole("checkbox", { name: t.matchAppendColumns }).check();
   // The suggested matches by name are accepted as they are.
@@ -158,7 +160,11 @@ test("a customer builds and publishes without code", async ({
 
   // 4. Confirm the entity mapping: merge Apps, one match per source row.
   await addStep(t.join);
-  await pick(page.getByRole("combobox", { name: t.otherDataset }), apps.name);
+  await pick(
+    page.getByRole("combobox", { name: t.otherDataset }),
+    apps.name,
+    fill(t.stepForm.datasetFrom, { source: t.manual }),
+  );
   await choose(page.getByRole("combobox", { name: t.leftKey }), "App");
   await choose(page.getByRole("combobox", { name: t.rightKey }), "id");
   await pick(page.getByRole("combobox", { name: t.cardinality }), t.manyToOne);

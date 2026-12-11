@@ -6,7 +6,7 @@
  * `[data-slot="combobox-content"]`, packages/ui README), so a native
  * <select> on the same page with an option of the same name does not
  * match. A Combobox's option shows a label and may show a second line
- * (where it comes from); both name it, so it is found by its label.
+ * (where it comes from); both name it, and choose() matches both.
  */
 import { expect, type Locator } from "@playwright/test";
 
@@ -18,23 +18,25 @@ const popup = (combobox: Locator) =>
       '[data-slot="select-content"]:visible, [data-slot="combobox-content"]:visible',
     );
 
-/** Opens the Select and chooses the option named `name`. */
-export async function choose(combobox: Locator, name: string): Promise<void> {
+/**
+ * Opens the Select and chooses the option named `name`. A Combobox
+ * option with a second line is chosen by both lines, `name` and
+ * `description` ("Visitors by country", "Website analytics"): its full
+ * accessible name. Exactly one option must match: two options that read
+ * the same fail the journey instead of choosing either.
+ */
+export async function choose(
+  combobox: Locator,
+  name: string,
+  description?: string,
+): Promise<void> {
   await expect(popup(combobox)).toHaveCount(0);
   await combobox.click();
-  const list = popup(combobox);
-  await list
-    .getByRole("option", { name, exact: true })
-    .or(
-      list.getByRole("option").filter({
-        has: combobox.page().locator('[data-slot="combobox-item-label"]', {
-          hasText: new RegExp(
-            `^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
-          ),
-        }),
-      }),
-    )
-    .first()
+  await popup(combobox)
+    .getByRole("option", {
+      name: description ? `${name} ${description}` : name,
+      exact: true,
+    })
     .click();
   await expect(combobox).toHaveAttribute("aria-expanded", "false");
   // Gone, not only closing: the next Select's popup is then the only one.
@@ -67,8 +69,12 @@ export async function optionsOf(combobox: Locator): Promise<string[]> {
  * Combobox of @netrics/ui alike: for journeys that cross rebuilt forms
  * (the preparation's steps) and legacy ones (the model editor).
  */
-export async function pick(control: Locator, name: string): Promise<void> {
+export async function pick(
+  control: Locator,
+  name: string,
+  description?: string,
+): Promise<void> {
   if (await control.evaluate((element) => element.tagName === "SELECT"))
     await control.selectOption({ label: name });
-  else await choose(control, name);
+  else await choose(control, name, description);
 }

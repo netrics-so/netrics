@@ -13,7 +13,7 @@ import {
   hasText,
   queryByRole,
 } from "@/test/roles";
-import { ConnectionNamesContext } from "../fields/dataset-select";
+import { DatasetOriginsContext } from "../fields/dataset-select";
 import { StepForm } from "./step-form";
 import type { StepKind } from "./step-kinds";
 
@@ -21,6 +21,7 @@ const fields: DataField[] = [
   { id: "country", name: "Country", type: "string", nullable: true },
   { id: "revenue", name: "Revenue", type: "decimal", nullable: true },
   { id: "units", name: "Units", type: "integer", nullable: true },
+  { id: "share", name: "Share", type: "number", nullable: true },
 ];
 
 /** 500 columns, more than any list can show at once. */
@@ -31,16 +32,68 @@ const wide: DataField[] = Array.from({ length: 500 }, (_, index) => ({
   nullable: true,
 }));
 
-/** Two datasets of one name, from two connections, and a reference table. */
+/**
+ * Two datasets of one name from two connections, a reference table, two
+ * reference tables of one name (told apart by their rows and columns),
+ * and two prepared outputs of one name (told apart by their preparation).
+ */
 const sources = [
-  { id: "web", name: "Visitors by country", kind: "source", connectionId: "a" },
+  {
+    id: "web",
+    name: "Visitors by country",
+    kind: "source",
+    connectionId: "a",
+    rowCount: 10,
+    fields: [],
+  },
   {
     id: "shop",
     name: "Visitors by country",
     kind: "source",
     connectionId: "b",
+    rowCount: 10,
+    fields: [],
   },
-  { id: "targets", name: "Targets", kind: "manual", connectionId: null },
+  {
+    id: "targets",
+    name: "Targets",
+    kind: "manual",
+    connectionId: null,
+    rowCount: 4,
+    fields: [],
+  },
+  {
+    id: "m1",
+    name: "Regions",
+    kind: "manual",
+    connectionId: null,
+    rowCount: 12,
+    fields: [fields[0]],
+  },
+  {
+    id: "m2",
+    name: "Regions",
+    kind: "manual",
+    connectionId: null,
+    rowCount: 3,
+    fields: [fields[0], fields[1]],
+  },
+  {
+    id: "prepared:p1:output",
+    name: "Clean sales",
+    kind: "prepared",
+    connectionId: null,
+    rowCount: 5,
+    fields: [],
+  },
+  {
+    id: "prepared:p2:output",
+    name: "Clean sales",
+    kind: "prepared",
+    connectionId: null,
+    rowCount: 5,
+    fields: [],
+  },
 ] as unknown as DataSource[];
 
 let mounted: { unmount(): Promise<void> } | null = null;
@@ -64,8 +117,11 @@ async function render({
   onApply?: (nodes: PreparationNode[]) => Promise<void>;
 } = {}) {
   mounted = await mountI18n(
-    <ConnectionNamesContext.Provider
-      value={{ a: "Website analytics", b: "Online shop" }}
+    <DatasetOriginsContext.Provider
+      value={{
+        connections: { a: "Website analytics", b: "Online shop" },
+        preparations: { p1: "EU sales", p2: "US sales" },
+      }}
     >
       <StepForm
         workspaceId="w"
@@ -78,12 +134,18 @@ async function render({
         onApply={onApply}
         onCancel={() => undefined}
       />
-    </ConnectionNamesContext.Provider>,
+    </DatasetOriginsContext.Provider>,
     locale,
   );
 }
 
-const apply = () => click(byRole("button", /^(Apply step|Preview and apply)/));
+const apply = () =>
+  click(
+    byRole(
+      "button",
+      /^(Apply step|Preview and apply|Schritt anwenden|Änderungen prüfen)/,
+    ),
+  );
 const options = () => allByRole("option");
 /** An option's first line (its label) and its second line. */
 const labelOf = (option: HTMLElement) =>
@@ -163,7 +225,9 @@ describe("step form: plain fields", () => {
     await apply();
     expect(onApply).not.toHaveBeenCalled();
     expect(find.getAttribute("aria-invalid")).toBe("true");
-    expect(accessibleDescription(find)).toContain("Enter a number");
+    expect(accessibleDescription(find)).toBe(
+      "Enter a whole number, such as 12.",
+    );
     expect((find as HTMLInputElement).value).toBe("abc");
     expect(document.activeElement).toBe(find);
     // An edit clears the mark; a number applies.
@@ -207,7 +271,13 @@ describe("step form: plain fields", () => {
       "Visitors by country · Website analytics",
       "Visitors by country · Online shop",
       "Targets · Reference table",
+      "Regions · Reference table · 12 rows · 1 column",
+      "Regions · Reference table · 3 rows · 2 columns",
+      "Clean sales · Prepared · EU sales",
+      "Clean sales · Prepared · US sales",
     ]);
+    // No two options read the same.
+    expect(new Set(options().map(describe)).size).toBe(options().length);
     await typeInto(search(), "visitors shop");
     expect(options().map(describe)).toEqual([
       "Visitors by country · Online shop",
@@ -217,7 +287,7 @@ describe("step form: plain fields", () => {
   it("an append's inputs offer earlier steps and datasets, searchable", async () => {
     await render({ kind: "append" });
     await click(byLabel("Input 2"));
-    expect(options().map(sourceOf)).toEqual([
+    expect(options().map(sourceOf).slice(0, 3)).toEqual([
       "Dataset · Website analytics",
       "Dataset · Online shop",
       "Dataset · Reference table",
@@ -231,14 +301,98 @@ describe("step form: plain fields", () => {
     // One control, not 500 checkboxes.
     expect(allByRole("checkbox")).toHaveLength(0);
     const columns = byLabel("Columns");
-    expect(columns.textContent).toBe("500 columns of 500");
+    expect(columns.textContent).toBe("500 of 500 columns chosen");
     await click(columns);
     expect(options()).toHaveLength(500);
     await typeInto(search(), "column 499");
     await settle();
     expect(options().map(labelOf)).toEqual(["Column 499"]);
     await click(byRole("button", "Clear shown"));
-    expect(columns.textContent).toBe("499 columns of 500");
+    expect(columns.textContent).toBe("499 of 500 columns chosen");
+    await typeInto(search(), "");
+    await click(byRole("button", "Clear shown"));
+    expect(columns.textContent).toBe("None of 500 columns chosen");
+  });
+
+  it("a number reads in the UI language: what the hint offers is taken", async () => {
+    for (const [locale, typed, wrong, message] of [
+      ["en", "3.5", "3,5", "Enter a number, such as 12 or 3.5."],
+      ["de", "3,5", "3.5", "Gib eine Zahl ein, etwa 12 oder 3,5."],
+    ] as const) {
+      const applied: PreparationNode[][] = [];
+      await render({
+        kind: "replace",
+        locale,
+        onApply: async (nodes) => void applied.push(nodes),
+      });
+      await click(byLabel(locale === "de" ? "Spalte" : "Column"));
+      await click(byRole("option", "Share"));
+      const find = byRole(
+        "textbox",
+        locale === "de" ? "Wert suchen" : "Find value",
+      );
+      await typeInto(find, wrong);
+      await typeInto(
+        byRole("textbox", locale === "de" ? "Ersetzen durch" : "Replace with"),
+        "0",
+      );
+      await apply();
+      expect(applied).toHaveLength(0);
+      expect(accessibleDescription(find)).toBe(message);
+      expect((find as HTMLInputElement).value).toBe(wrong);
+      await typeInto(find, typed);
+      await apply();
+      expect(applied[0]).toEqual([
+        expect.objectContaining({ type: "replace", from: 3.5, to: 0 }),
+      ]);
+      await mounted!.unmount();
+      mounted = null;
+    }
+  });
+
+  it("a whole-number column says so and gives a whole-number example", async () => {
+    await render({ kind: "replace", locale: "de" });
+    await click(byLabel("Spalte"));
+    await click(byRole("option", "Units"));
+    const find = byRole("textbox", "Wert suchen");
+    await typeInto(find, "3,5");
+    await apply();
+    expect(accessibleDescription(find)).toBe(
+      "Gib eine ganze Zahl ein, etwa 12.",
+    );
+  });
+
+  it("a dataset that is gone is said, and the form asks for another", async () => {
+    const onApply = vi.fn(async () => undefined);
+    await render({
+      initial: { id: "s", type: "source", datasetId: "deleted" },
+      onApply,
+    });
+    const dataset = byLabel("Dataset");
+    expect(dataset.textContent).toBe("Not available any more");
+    await apply();
+    expect(onApply).not.toHaveBeenCalled();
+    expect(dataset.getAttribute("aria-invalid")).toBe("true");
+    expect(accessibleDescription(dataset)).toBe(
+      "This dataset is not available any more. Choose another one.",
+    );
+  });
+
+  it("removing a rename keeps the focus in the list", async () => {
+    await render({ kind: "rename" });
+    await click(byRole("button", "Rename another column"));
+    await click(byRole("button", "Rename another column"));
+    await click(byRole("button", "Remove Rename 2"));
+    await settle();
+    // The Remove now in its place (the former third row's).
+    expect(document.activeElement).toBe(byRole("button", "Remove Rename 2"));
+    expect(allByRole("group", /^Rename \d$/)).toHaveLength(2);
+    await click(byRole("button", "Remove Rename 2"));
+    await settle();
+    // The last one left has no Remove: the focus goes to Add.
+    expect(document.activeElement).toBe(
+      byRole("button", "Rename another column"),
+    );
   });
 
   it("a single column among 500 is searchable too", async () => {

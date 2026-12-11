@@ -2,10 +2,39 @@ import {
   DataProcessingError,
   parseDataFormula,
   type DataField,
+  type DataType,
+  type Locale,
 } from "@netrics/domain";
 import { enteredValue } from "@/lib/data-editing";
+import { literalFromInput } from "@/lib/literal-input";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import type { StepFormState } from "./steps/step-state";
+
+const NUMERIC: ReadonlySet<DataType> = new Set([
+  "integer",
+  "number",
+  "decimal",
+]);
+
+/**
+ * A Replace value as its column's type reads it. Numbers are read in the
+ * UI language's notation, as the builder's fixed values are (de "3,5",
+ * en "3.5"; lib/literal-input); other types as typed. Throws a
+ * DataProcessingError whose code names what is wrong.
+ */
+export function replaceValue(
+  type: DataType,
+  text: string,
+  locale: Locale,
+): unknown {
+  if (!NUMERIC.has(type)) return enteredValue(type, text, false);
+  const literal = literalFromInput(type, text, locale);
+  if (!literal)
+    throw new DataProcessingError(
+      type === "integer" ? "data_integer_invalid" : "data_number_invalid",
+    );
+  return literal.value;
+}
 
 /** The message of a value its column's type cannot read. */
 function valueProblem(
@@ -13,6 +42,8 @@ function valueProblem(
   t: WebTranslator<"data">,
 ): string | null {
   if (!(failure instanceof DataProcessingError)) return null;
+  if (failure.code === "data_integer_invalid")
+    return t("stepForm.integerInvalid");
   if (failure.code === "data_number_invalid")
     return t("stepForm.numberInvalid");
   if (failure.code === "data_boolean_invalid")
@@ -32,12 +63,31 @@ export function stepFieldErrors(
   state: StepFormState,
   fields: DataField[],
   t: WebTranslator<"data">,
+  {
+    locale,
+    datasets,
+    inputs,
+  }: {
+    locale: Locale;
+    /** The ids of the datasets a source may read. */
+    datasets: ReadonlySet<string>;
+    /** The choices an append or a merge may read ("step:…", "dataset:…"). */
+    inputs: ReadonlySet<string>;
+  },
 ): Record<string, string> {
   const errors: Record<string, string> = {};
   const column = t("stepForm.chooseColumn");
   const { operation } = state;
-  if (operation === "source" && !state.sourceId)
-    errors.source = t("stepForm.chooseDataset");
+  if (operation === "source")
+    if (!state.sourceId) errors.source = t("stepForm.chooseDataset");
+    else if (!datasets.has(state.sourceId))
+      errors.source = t("stepForm.datasetGoneError");
+  const input = (choice: string) =>
+    !choice
+      ? t("stepForm.chooseInput")
+      : inputs.has(choice)
+        ? null
+        : t("stepForm.inputGoneError");
   if (operation === "select" && !state.keys.length)
     errors.keys = t("stepForm.chooseColumns");
   if ((operation === "cast" || operation === "replace") && !state.fieldId)
@@ -56,7 +106,7 @@ export function stepFieldErrors(
     ] as const) {
       if (empty || !type) continue;
       try {
-        enteredValue(type, text, false);
+        replaceValue(type, text, locale);
       } catch (failure) {
         const message = valueProblem(failure, t);
         if (message) errors[key] = message;
@@ -65,10 +115,12 @@ export function stepFieldErrors(
   }
   if (operation === "append")
     state.appendInputs.forEach((choice, index) => {
-      if (!choice) errors[`input:${index}`] = t("stepForm.chooseInput");
+      const problem = input(choice);
+      if (problem) errors[`input:${index}`] = problem;
     });
   if (operation === "join") {
-    if (!state.other) errors.other = t("stepForm.chooseInput");
+    const problem = input(state.other);
+    if (problem) errors.other = problem;
     state.joinKeys.forEach((pair, index) => {
       if (!pair.left) errors[`left:${index}`] = column;
       if (state.other && !pair.right) errors[`right:${index}`] = column;

@@ -7,6 +7,7 @@ import {
   type DataType,
   type FieldFormat,
   type InferredType,
+  type Locale,
   type PreparationNode,
   type TextReading,
 } from "@netrics/domain";
@@ -19,12 +20,18 @@ import { FORMAT_TYPES } from "./format-step";
 
 export { operations } from "../step-kinds";
 
-const valueText = (value: unknown) =>
+/**
+ * A stored Replace value as its input shows it: a number of a number
+ * column in the UI language's notation (de "3,5"), as the form reads it.
+ */
+const valueText = (value: unknown, numeric: boolean, locale: Locale) =>
   value === null
     ? ""
     : typeof value === "object"
       ? JSON.stringify(value)
-      : String(value);
+      : numeric
+        ? String(value).replace(".", locale === "de" ? "," : ".")
+        : String(value);
 
 /**
  * Everything the step form holds, for every step kind at once: switching
@@ -35,6 +42,7 @@ export function useStepFormState({
   fields,
   initial,
   kind = "calculate",
+  locale,
   t,
 }: {
   input: string;
@@ -42,6 +50,8 @@ export function useStepFormState({
   initial?: PreparationNode;
   /** A new step's kind, as chosen from "Add a step". */
   kind?: (typeof operations)[number];
+  /** Numbers of a stored Replace show in its notation. */
+  locale: Locale;
   t: WebTranslator<"data">;
 }) {
   // A new format step starts on the first numeric column (as choosing
@@ -106,11 +116,23 @@ export function useStepFormState({
       {},
     ),
     [loadingDetect, setLoadingDetect] = useState(false);
+  const replaceType =
+    initial?.type === "replace"
+      ? fields.find((field) => field.id === initial.fieldId)?.type
+      : undefined;
+  const replaceNumeric =
+    replaceType === "integer" ||
+    replaceType === "number" ||
+    replaceType === "decimal";
   const [from, setFrom] = useState(
-    initial?.type === "replace" ? valueText(initial.from) : "",
+    initial?.type === "replace"
+      ? valueText(initial.from, replaceNumeric, locale)
+      : "",
   );
   const [to, setTo] = useState(
-    initial?.type === "replace" ? valueText(initial.to) : "",
+    initial?.type === "replace"
+      ? valueText(initial.to, replaceNumeric, locale)
+      : "",
   );
   const [fromNull, setFromNull] = useState(
       initial?.type === "replace" && initial.from === null,

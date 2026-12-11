@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useMemo, useState, type ComponentProps } from "react";
 import {
   aggregateAcceptsField,
   type DataField,
@@ -39,10 +39,62 @@ const CUSTOM = "custom";
 export const SEARCH_COLUMNS_FROM = 13;
 
 /**
+ * The control that picks one column (no label of its own: a Field wraps
+ * it and passes its id, description and invalid state). The one rule for
+ * every column picker of the Data area's forms: from SEARCH_COLUMNS_FROM
+ * options on it is a searchable Combobox, below it a Select with the whole
+ * list in view. Used by ColumnSelect and the calculation and condition
+ * builders.
+ */
+export function ColumnPicker({
+  options,
+  value,
+  onValueChange,
+  searchable = true,
+  ...control
+}: {
+  options: { value: string; label: string; disabled?: boolean }[];
+  value: string | null;
+  onValueChange: (value: string) => void;
+  /** False keeps it a Select at any length (the legacy model editor). */
+  searchable?: boolean;
+} & Pick<
+  ComponentProps<typeof Select>,
+  | "placeholder"
+  | "disabled"
+  | "required"
+  | "id"
+  | "aria-describedby"
+  | "aria-invalid"
+  | "aria-label"
+>) {
+  const t = useT("data");
+  return searchable && options.length >= SEARCH_COLUMNS_FROM ? (
+    <Combobox
+      {...control}
+      value={value}
+      options={options}
+      onValueChange={onValueChange}
+      searchLabel={t("stepForm.searchColumns")}
+      emptyLabel={t("stepForm.noColumn")}
+      unavailableLabel={t("stepForm.columnGone")}
+    />
+  ) : (
+    <Select
+      {...control}
+      value={value}
+      options={options}
+      onValueChange={onValueChange}
+    />
+  );
+}
+
+/**
  * One column of `fields`, labelled. Empty shows "Choose…"; with `empty`
  * a "None" option clears it again. A stored column that no longer fits
  * stays as a choice (`unfit`). `searchable`: a long list (a table of 500
- * columns) gets a search field. `error` marks it and says why, at it.
+ * columns) gets a search field (ColumnPicker). `error` marks it and says
+ * why, at it.
  */
 export function ColumnSelect({
   label,
@@ -73,37 +125,27 @@ export function ColumnSelect({
   searchable?: boolean;
 }) {
   const t = useT("data");
-  const options = [
-    ...(empty && value ? [{ value: NO_COLUMN, label: t("noColumn") }] : []),
-    ...fields.map((f) => ({ value: f.id, label: f.name })),
-    ...(unfit ? [{ value: unfit.id, label: unfit.label }] : []),
-  ];
-  const change = (next: string) => onChange(next === NO_COLUMN ? "" : next);
+  const none = empty && !!value;
+  const options = useMemo(
+    () => [
+      ...(none ? [{ value: NO_COLUMN, label: t("noColumn") }] : []),
+      ...fields.map((f) => ({ value: f.id, label: f.name })),
+      ...(unfit ? [{ value: unfit.id, label: unfit.label }] : []),
+    ],
+    [none, fields, unfit?.id, unfit?.label, t],
+  );
   return (
     <Field label={label} description={description} error={error}>
-      {searchable && fields.length >= SEARCH_COLUMNS_FROM ? (
-        <Combobox
-          value={value || null}
-          placeholder={t("choose")}
-          disabled={disabled}
-          required={!empty}
-          aria-describedby={describedBy}
-          options={options}
-          onValueChange={change}
-          searchLabel={t("stepForm.searchColumns")}
-          emptyLabel={t("stepForm.noColumn")}
-        />
-      ) : (
-        <Select
-          value={value || null}
-          placeholder={t("choose")}
-          disabled={disabled}
-          required={!empty}
-          aria-describedby={describedBy}
-          options={options}
-          onValueChange={change}
-        />
-      )}
+      <ColumnPicker
+        searchable={searchable}
+        value={value || null}
+        placeholder={t("choose")}
+        disabled={disabled}
+        required={!empty}
+        aria-describedby={describedBy}
+        options={options}
+        onValueChange={(next) => onChange(next === NO_COLUMN ? "" : next)}
+      />
     </Field>
   );
 }
@@ -149,6 +191,7 @@ export function ColumnChecks({
         <Combobox
           multiple
           options={fields.map((field) => ({
+            // Rebuilt each render; the Combobox compares them by content.
             value: field.id,
             label: field.name,
           }))}

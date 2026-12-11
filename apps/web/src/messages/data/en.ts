@@ -603,7 +603,7 @@ export const dataEn = {
       noColumn: "No column matches the search.",
       noInput: "No step or dataset matches the search.",
       columnsChosen:
-        "{count, plural, =0 {No columns} one {# column} other {# columns}} of {total}",
+        "{count, plural, =0 {None} other {#}} of {total} columns chosen",
       selectShown: "Select all shown",
       clearShown: "Clear shown",
       earlierStep: "Earlier step of this preparation",
@@ -624,6 +624,18 @@ export const dataEn = {
       allRenamed: "Every column is in the list already.",
       joinKeysMax: "A merge matches up to 10 pairs of columns.",
       inputsMax: "An append reads up to 20 inputs.",
+      columnGone: "Not in this data any more",
+      datasetGone: "Not available any more",
+      datasetGoneError:
+        "This dataset is not available any more. Choose another one.",
+      inputGoneError:
+        "This step or dataset is not available any more. Choose another one.",
+      integerInvalid: "Enter a whole number, such as 12.",
+      preparedFrom: "Prepared · {name}",
+      datasetFacts:
+        "{kind} · {rows, plural, one {# row} other {# rows}} · {columns, plural, one {# column} other {# columns}}",
+      datasetColumns:
+        "{kind} · {columns, plural, one {# column} other {# columns}}",
       loadingColumns: "Available once the columns are read.",
     },
     preparationEditor: {

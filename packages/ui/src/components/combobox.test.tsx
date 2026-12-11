@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, click, mount, press, settle } from "../test/dom";
 
 import { Combobox } from "./combobox";
+import { Field } from "./field";
 
 afterEach(cleanup);
 
@@ -25,6 +26,11 @@ const nameOf = (option: HTMLElement) =>
   option.querySelector('[data-slot="combobox-item-label"]')?.textContent;
 const descriptionOf = (option: HTMLElement) =>
   option.querySelector('[data-slot="combobox-item-description"]')?.textContent;
+
+const button = (text: string) =>
+  [...document.querySelectorAll<HTMLElement>("button")].find(
+    (element) => element.textContent === text,
+  )!;
 
 async function type(input: HTMLInputElement, value: string) {
   await act(async () => {
@@ -168,18 +174,156 @@ describe("Combobox", () => {
     await mount(<Many />);
     await click(trigger());
     await type(search()!, "column 49");
-    await click(
-      document.querySelector<HTMLElement>(
-        '[data-slot="combobox-select-shown"]',
-      )!,
-    );
+    await click(button("Select all shown"));
     expect(trigger().textContent).toBe("17 of 500 columns");
     await type(search()!, "");
-    await click(
-      document.querySelector<HTMLElement>(
-        '[data-slot="combobox-clear-shown"]',
-      )!,
-    );
+    await click(button("Clear shown"));
     expect(trigger().textContent).toBe("0 of 500 columns");
+  });
+
+  it("by keyboard: ArrowDown opens with the focus in the search, arrows and Enter choose, Escape returns", async () => {
+    const chosen: string[] = [];
+    await mount(<Single onChange={(value) => chosen.push(value)} />);
+    trigger().focus();
+    // jsdom does not turn Enter on a button into a click; ArrowDown opens
+    // it as well (a browser's Enter is the click, which other tests cover).
+    await press("ArrowDown", {}, trigger());
+    await settle(50);
+    expect(document.activeElement).toBe(search());
+    await type(search()!, "visitors");
+    await press("ArrowDown", {}, search());
+    await press("ArrowDown", {}, search());
+    await press("Enter", {}, search());
+    await settle(50);
+    expect(chosen).toEqual(["b"]);
+    expect(trigger().getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(trigger());
+    await press("ArrowDown", {}, trigger());
+    await settle(50);
+    await press("Escape", {}, search());
+    await settle(50);
+    expect(trigger().getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it("multiple by keyboard: Enter ticks and unticks, the popup stays open", async () => {
+    await mount(<Many />);
+    trigger().focus();
+    await press("ArrowDown", {}, trigger());
+    await settle(50);
+    await type(search()!, "column 7");
+    // Column 7, 70–79, 107, 170–179 …: the first shown is Column 7.
+    await press("ArrowDown", {}, search());
+    await press("Enter", {}, search());
+    expect(document.querySelector("output")!.textContent).toBe("c1,c2,c7");
+    expect(trigger().getAttribute("aria-expanded")).toBe("true");
+    await press("Enter", {}, search());
+    expect(document.querySelector("output")!.textContent).toBe("c1,c2");
+  });
+
+  it("uncontrolled: starts from defaultValue and submits it by name", async () => {
+    await mount(
+      <form>
+        <Combobox
+          options={DATASETS}
+          defaultValue="c"
+          name="dataset"
+          searchLabel="Search datasets"
+          emptyLabel="None."
+          aria-label="Dataset"
+        />
+      </form>,
+    );
+    expect(trigger().textContent).toBe("Größe");
+    const form = document.querySelector("form")!;
+    expect(new FormData(form).get("dataset")).toBe("c");
+    await click(trigger());
+    await click(options()[0]!);
+    expect(trigger().textContent).toBe("Visitors by country");
+    expect(new FormData(form).get("dataset")).toBe("a");
+  });
+
+  it("read-only: legible, marked, does not open", async () => {
+    await mount(
+      <Combobox
+        options={DATASETS}
+        value="c"
+        onValueChange={() => {}}
+        readOnly
+        searchLabel="Search datasets"
+        emptyLabel="None."
+        aria-label="Dataset"
+      />,
+    );
+    expect(trigger().textContent).toBe("Größe");
+    expect(trigger().getAttribute("aria-readonly")).toBe("true");
+    await click(trigger());
+    expect(search()).toBeNull();
+  });
+
+  it("a value that is not among the options is said, not hidden", async () => {
+    await mount(
+      <Combobox
+        options={DATASETS}
+        value="deleted"
+        onValueChange={() => {}}
+        placeholder="Choose a dataset"
+        unavailableLabel="Not available any more"
+        searchLabel="Search datasets"
+        emptyLabel="None."
+        aria-label="Dataset"
+      />,
+    );
+    expect(trigger().textContent).toBe("Not available any more");
+    expect(trigger().hasAttribute("data-unavailable")).toBe(true);
+  });
+
+  it("multiple: values not among the options stay chosen through Clear shown", async () => {
+    function Stale() {
+      const [value, setValue] = useState<string[]>(["gone", "c1"]);
+      return (
+        <>
+          <Combobox
+            multiple
+            options={COLUMNS.slice(0, 20)}
+            value={value}
+            onValueChange={setValue}
+            summary={`${value.length} chosen`}
+            selectShownLabel="Select all shown"
+            clearShownLabel="Clear shown"
+            searchLabel="Search columns"
+            emptyLabel="None."
+            aria-label="Key columns"
+          />
+          <output>{value.join(",")}</output>
+        </>
+      );
+    }
+    await mount(<Stale />);
+    await click(trigger());
+    await click(button("Clear shown"));
+    expect(document.querySelector("output")!.textContent).toBe("gone");
+  });
+
+  it("in a Field: the trigger carries the error (aria-invalid, described)", async () => {
+    await mount(
+      <Field label="Dataset" error="Choose a dataset.">
+        <Combobox
+          options={DATASETS}
+          value={null}
+          onValueChange={() => {}}
+          searchLabel="Search datasets"
+          emptyLabel="None."
+        />
+      </Field>,
+    );
+    expect(trigger().getAttribute("aria-invalid")).toBe("true");
+    const described = trigger().getAttribute("aria-describedby")!;
+    expect(document.getElementById(described)?.textContent).toContain(
+      "Choose a dataset.",
+    );
+    expect(
+      document.querySelector(`label[for="${trigger().id}"]`)?.textContent,
+    ).toBe("Dataset");
   });
 });

@@ -5,7 +5,7 @@ import { Textarea } from "@netrics/ui/components/textarea";
 import { newDataId } from "@/lib/data-editing";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { AggregateFields } from "../../fields";
-import { AddRowButton, RepeatRow } from "./repeat-row";
+import { AddRowButton, RepeatRow, useRepeatRows } from "./repeat-row";
 import type { StepFormState } from "./step-state";
 
 /** A group step's aggregates, each with its filter. */
@@ -24,17 +24,21 @@ export function GroupStep({
   fields: DataField[];
   t: WebTranslator<"data">;
 }) {
+  const rows = useRepeatRows(aggregates.length);
   return (
     <>
       {aggregates.map((aggregate, index) => (
         <RepeatRow
           key={aggregate.id}
           label={t("stepForm.aggregateRow", { number: index + 1 })}
+          removeProps={rows.removeProps}
           onRemove={
             index
               ? () =>
-                  setAggregates((list) =>
-                    list.filter((a) => a.id !== aggregate.id),
+                  rows.remove(index, () =>
+                    setAggregates((list) =>
+                      list.filter((a) => a.id !== aggregate.id),
+                    ),
                   )
               : undefined
           }
@@ -69,11 +73,14 @@ export function GroupStep({
         </RepeatRow>
       ))}
       <AddRowButton
+        addProps={rows.addProps}
         onClick={() =>
-          setAggregates((list) => [
-            ...list,
-            { id: newDataId(), name: t("count"), op: "count" },
-          ])
+          rows.add(() =>
+            setAggregates((list) => [
+              ...list,
+              { id: newDataId(), name: t("count"), op: "count" },
+            ]),
+          )
         }
       >
         {t("addAggregate")}

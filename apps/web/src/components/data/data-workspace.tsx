@@ -63,7 +63,7 @@ import {
   type DataSection,
 } from "./editor-param";
 import { ModelEditor } from "./model-editor";
-import { ConnectionNamesContext } from "./fields/dataset-select";
+import { DatasetOriginsContext } from "./fields/dataset-select";
 import { PreparationEditor } from "./preparation/preparation-editor";
 import { ReferenceEditor } from "./reference-editor";
 import {
@@ -144,10 +144,24 @@ export function DataWorkspace({
    */
   split?: Record<SplitKey, number>;
 }) {
+  // For the editors' dataset pickers: where each dataset comes from.
+  const origins = useMemo(
+    () => ({
+      connections: connectionNames,
+      preparations: Object.fromEntries(
+        [
+          ...initial.preparations,
+          ...(openRecord?.kind === "preparation" && "record" in openRecord
+            ? [openRecord.record]
+            : []),
+        ].map((item) => [item.id, item.name]),
+      ),
+    }),
+    [connectionNames, initial.preparations, openRecord],
+  );
   return (
     <UrlStateProvider>
-      {/* For the editors' dataset pickers: where each dataset comes from. */}
-      <ConnectionNamesContext.Provider value={connectionNames}>
+      <DatasetOriginsContext.Provider value={origins}>
         <Workspace
           workspaceId={workspaceId}
           initial={initial}
@@ -159,7 +173,7 @@ export function DataWorkspace({
           connectionNames={connectionNames}
           split={split}
         />
-      </ConnectionNamesContext.Provider>
+      </DatasetOriginsContext.Provider>
     </UrlStateProvider>
   );
 }

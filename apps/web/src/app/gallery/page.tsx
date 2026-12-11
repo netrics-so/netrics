@@ -119,8 +119,9 @@ export default async function GalleryPage({
         <div className="narrow:col-span-2">
           <PageStateSection query={query} />
         </div>
-        {/* Last, so that opening it moves nothing the other layers'
-            snapshots show behind them. */}
+        {/* Last: placed before the layers section, it moved the page
+            content that shows behind the modal and flyout snapshots'
+            rounded corners (their baselines). */}
         <ComboboxOpenSection />
       </div>
     </main>

@@ -14,7 +14,7 @@ import { Button } from "@netrics/ui/components/button";
 import { Field } from "@netrics/ui/components/field";
 import { Select } from "@netrics/ui/components/select";
 import type { DataSource } from "@/lib/data-api";
-import { dataErrorKey, enteredValue, newDataId } from "@/lib/data-editing";
+import { dataErrorKey, newDataId } from "@/lib/data-editing";
 import {
   preparationInputNodes,
   buildAppendStep,
@@ -42,7 +42,7 @@ import { RenameStep } from "./steps/rename-step";
 import { ReplaceStep } from "./steps/replace-step";
 import { SourceStep } from "./steps/source-step";
 import type { StepKind } from "./step-kinds";
-import { stepFieldErrors } from "./step-validation";
+import { replaceValue, stepFieldErrors } from "./step-validation";
 import { operations, useStepFormState } from "./steps/step-state";
 
 export function StepForm({
@@ -81,7 +81,7 @@ export function StepForm({
     locale = useLocale(),
     nameId = useId(),
     form = useRef<HTMLFormElement>(null);
-  const state = useStepFormState({ input, fields, initial, kind, t });
+  const state = useStepFormState({ input, fields, initial, kind, locale, t });
   const {
     operation,
     setOperation,
@@ -222,8 +222,8 @@ export function StepForm({
         type: "replace",
         input,
         fieldId,
-        from: fromNull ? null : enteredValue(field.type, from, false),
-        to: toNull ? null : enteredValue(field.type, to, false),
+        from: fromNull ? null : replaceValue(field.type, from, locale),
+        to: toNull ? null : replaceValue(field.type, to, locale),
       };
     } else if (operation === "filter" || operation === "calculate") {
       const expression = resolveExpressionDraft(
@@ -368,7 +368,14 @@ export function StepForm({
     if (busy || waitReason) return;
     setError(null);
     setExpressionProblem(undefined);
-    const missing = stepFieldErrors(state, fields, t);
+    const missing = stepFieldErrors(state, fields, t, {
+      locale,
+      datasets: new Set(sources.map((source) => source.id)),
+      inputs: new Set([
+        ...inputNodes.map((node) => "step:" + node.id),
+        ...sources.map((source) => "dataset:" + source.id),
+      ]),
+    });
     if (Object.keys(missing).length) {
       setFieldErrors(missing);
       setFocusInvalid((count) => count + 1);

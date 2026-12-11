@@ -607,7 +607,7 @@ export const dataDe: Catalog<typeof dataEn> = {
       noColumn: "Keine Spalte passt zur Suche.",
       noInput: "Kein Schritt und kein Datensatz passt zur Suche.",
       columnsChosen:
-        "{count, plural, =0 {Keine Spalten} one {# Spalte} other {# Spalten}} von {total}",
+        "{count, plural, =0 {Keine} other {#}} von {total} Spalten gewählt",
       selectShown: "Alle angezeigten wählen",
       clearShown: "Angezeigte abwählen",
       earlierStep: "Früherer Schritt dieser Aufbereitung",
@@ -628,6 +628,18 @@ export const dataDe: Catalog<typeof dataEn> = {
       allRenamed: "Jede Spalte steht schon in der Liste.",
       joinKeysMax: "Ein Zusammenführen gleicht bis zu 10 Spaltenpaare ab.",
       inputsMax: "Ein Anhängen liest bis zu 20 Eingaben.",
+      columnGone: "Nicht mehr in diesen Daten",
+      datasetGone: "Nicht mehr verfügbar",
+      datasetGoneError:
+        "Dieser Datensatz ist nicht mehr verfügbar. Wähle einen anderen.",
+      inputGoneError:
+        "Dieser Schritt oder Datensatz ist nicht mehr verfügbar. Wähle einen anderen.",
+      integerInvalid: "Gib eine ganze Zahl ein, etwa 12.",
+      preparedFrom: "Aufbereitet · {name}",
+      datasetFacts:
+        "{kind} · {rows, plural, one {# Zeile} other {# Zeilen}} · {columns, plural, one {# Spalte} other {# Spalten}}",
+      datasetColumns:
+        "{kind} · {columns, plural, one {# Spalte} other {# Spalten}}",
       loadingColumns: "Verfügbar, sobald die Spalten gelesen sind.",
     },
     preparationEditor: {

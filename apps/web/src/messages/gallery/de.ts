@@ -364,6 +364,10 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       searchable: {
         dataset: "Datensatz",
         keyColumns: "Schlüsselspalten",
+        otherDataset: "Anderer Datensatz",
+        required: "Wähle einen Datensatz zum Zusammenführen.",
+        choose: "Auswählen…",
+        source: "Quelle (von der Vorlage festgelegt)",
         searchDatasets: "Datensätze durchsuchen",
         searchColumns: "Spalten durchsuchen",
         noDataset: "Kein Datensatz passt zur Suche.",

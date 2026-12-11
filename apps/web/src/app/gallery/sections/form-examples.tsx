@@ -581,6 +581,29 @@ export function SearchableChoices() {
           emptyLabel={t("searchable.noColumn")}
         />
       </Field>
+      <Field
+        label={t("searchable.otherDataset")}
+        error={t("searchable.required")}
+      >
+        <Combobox
+          options={datasets}
+          value={null}
+          onValueChange={() => {}}
+          placeholder={t("searchable.choose")}
+          searchLabel={t("searchable.searchDatasets")}
+          emptyLabel={t("searchable.noDataset")}
+        />
+      </Field>
+      <Field label={t("searchable.source")}>
+        <Combobox
+          options={datasets}
+          value="orders"
+          onValueChange={() => {}}
+          disabled
+          searchLabel={t("searchable.searchDatasets")}
+          emptyLabel={t("searchable.noDataset")}
+        />
+      </Field>
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { cn } from "#lib/cn";
 import { useLayer } from "#lib/layer-stack";
 import type { NativeAttributes } from "#lib/native";
 
+import { Button } from "./button";
 import { Icon } from "./icon";
 import { FIELD_BOX } from "./input";
 
@@ -18,13 +19,26 @@ import { FIELD_BOX } from "./input";
  * each with an optional second line that tells two equal names apart
  * (the connection a dataset comes from).
  *
+ * Like Select it is controlled (`value`, `onValueChange`) or uncontrolled
+ * (`defaultValue`, e.g. in a server form with `name`), and `readOnly`
+ * shows the value legibly without a chevron or a popup.
+ *
  * `multiple` chooses several: the options stay open as they are ticked,
- * the trigger shows the caller's `summary` ("3 of 500 columns"), and two
- * quiet buttons tick or untick every option the search shows.
+ * the trigger shows the caller's `summary` ("3 of 500 columns chosen"),
+ * and two quiet buttons tick or untick every option the search shows.
+ * Chosen values that are not among the options are kept as they are.
+ *
+ * A single value that is not among the options (a deleted dataset) is not
+ * hidden behind the placeholder: the trigger reads `unavailableLabel`, so
+ * the form can say what to do about it.
  *
  * `required` only marks the trigger (aria-required): the form checks the
  * value and says what is missing through Field, at the visible trigger.
  * A browser's own message would point at Base UI's hidden input.
+ *
+ * Speed: the options are compared by content, so a caller that rebuilds
+ * the same list on every render does not make the search work again; the
+ * folded search text is computed once per list.
  */
 
 export type ComboboxOption = {
@@ -38,20 +52,27 @@ export type ComboboxOption = {
 type ValueProps =
   | {
       multiple?: false;
-      /** The chosen value; null shows the placeholder. */
-      value: string | null;
-      onValueChange: (value: string) => void;
+      /** The chosen value (controlled); null shows the placeholder. */
+      value?: string | null;
+      /** The initially chosen value (uncontrolled). */
+      defaultValue?: string | null;
+      onValueChange?: (value: string) => void;
       summary?: never;
       selectShownLabel?: never;
       clearShownLabel?: never;
     }
   | {
       multiple: true;
-      /** The chosen values, in the options' order or any. */
-      value: readonly string[];
-      onValueChange: (value: string[]) => void;
-      /** What the trigger reads while closed ("3 of 500 columns"). */
-      summary: string;
+      /** The chosen values (controlled). */
+      value?: readonly string[];
+      /** The initially chosen values (uncontrolled). */
+      defaultValue?: readonly string[];
+      onValueChange?: (value: string[]) => void;
+      /**
+       * What the trigger reads while closed ("3 of 500 columns chosen"),
+       * or how to say it for the chosen values (uncontrolled).
+       */
+      summary: string | ((chosen: readonly string[]) => string);
       /** Ticks every option the search shows ("Select all shown"). */
       selectShownLabel: string;
       /** Unticks every option the search shows ("Clear shown"). */
@@ -67,7 +88,16 @@ export type ComboboxProps = ValueProps &
     emptyLabel: string;
     /** Shown while nothing is chosen (single). */
     placeholder?: string;
+    /**
+     * Read on the trigger when the chosen value (single) is not among the
+     * options, such as a deleted dataset; without it, the value itself.
+     */
+    unavailableLabel?: string;
     disabled?: boolean;
+    /** Legible but cannot be changed: no chevron, no popup. */
+    readOnly?: boolean;
+    /** For form submission (Base UI's hidden input carries the value). */
+    name?: string;
     /** Marks the trigger as required (aria-required); see above. */
     required?: boolean;
     /** Set by Field: the trigger's id, description and invalid state. */
@@ -88,76 +118,120 @@ function folded(text: string): string {
     .toLocaleLowerCase();
 }
 
+/** The options as a stable list: the same content keeps the same list. */
+function useStableOptions(options: ComboboxOption[]): ComboboxOption[] {
+  const key = options
+    .map(
+      (option) =>
+        `${option.value}\u0001${option.label}\u0001${option.description ?? ""}\u0001${option.disabled ? 1 : 0}`,
+    )
+    .join("\u0002");
+  // Keyed on the content, not the array's identity: callers may rebuild it.
+  return useMemo(() => options, [key]);
+}
+
 export function Combobox(props: ComboboxProps) {
   const {
-    options,
+    options: given,
     searchLabel,
     emptyLabel,
     placeholder,
+    unavailableLabel,
     disabled,
+    readOnly,
+    name,
     required,
     id,
     "aria-describedby": describedBy,
     "aria-invalid": invalid,
     className,
     multiple,
-    value,
+    value: controlled,
+    defaultValue,
     onValueChange,
     summary,
     selectShownLabel,
     clearShownLabel,
     ...native
   } = props;
+  const options = useStableOptions(given);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [own, setOwn] = useState<string | null | readonly string[]>(
+    defaultValue ?? (multiple ? [] : null),
+  );
+  const value = controlled !== undefined ? controlled : own;
+  const chosen: readonly string[] = multiple
+    ? ((value as readonly string[] | null) ?? [])
+    : [];
+  const single = multiple ? null : ((value as string | null) ?? null);
+  const change = (next: string | string[]) => {
+    if (controlled === undefined) setOwn(next);
+    (onValueChange as ((next: string | string[]) => void) | undefined)?.(next);
+  };
   // In the layer stack while open, as the Select: a press outside that
   // closes the popup does not also close the flyout it sits in.
   const ignores = useLayer(open);
-  const byValue = useMemo(
-    () => new Map(options.map((option) => [option.value, option])),
-    [options],
-  );
-  const values = useMemo(
-    () => options.map((option) => option.value),
+  const { byValue, values, searchable } = useMemo(
+    () => ({
+      byValue: new Map(options.map((option) => [option.value, option])),
+      values: options.map((option) => option.value),
+      // Folded once per list, not on every keystroke.
+      searchable: options.map(
+        (option) =>
+          [
+            option.value,
+            folded(option.label + " " + (option.description ?? "")),
+          ] as const,
+      ),
+    }),
     [options],
   );
   const shown = useMemo(() => {
     const words = folded(query).split(/\s+/).filter(Boolean);
     if (!words.length) return values;
-    return options
-      .filter((option) => {
-        const text = folded(option.label + " " + (option.description ?? ""));
-        return words.every((word) => text.includes(word));
-      })
-      .map((option) => option.value);
-  }, [options, values, query]);
+    return searchable
+      .filter(([, text]) => words.every((word) => text.includes(word)))
+      .map(([item]) => item);
+  }, [values, searchable, query]);
+  const unavailable = single !== null && !byValue.has(single);
   const label = multiple
-    ? summary
-    : value !== null
-      ? (byValue.get(value)?.label ?? null)
+    ? typeof summary === "function"
+      ? summary(chosen)
+      : summary
+    : single !== null
+      ? (byValue.get(single)?.label ?? unavailableLabel ?? single)
       : null;
+  /** Sets the chosen values; those not among the options stay chosen. */
   const setMany = (next: Set<string>) =>
-    multiple && onValueChange(values.filter((option) => next.has(option)));
+    change([
+      ...chosen.filter((item) => !byValue.has(item)),
+      ...values.filter((option) => next.has(option)),
+    ]);
   return (
     <ComboboxPrimitive.Root<string, boolean | undefined>
       multiple={multiple}
       items={values}
       filteredItems={shown}
       itemToStringLabel={(item: string) => byValue.get(item)?.label ?? item}
-      value={value as never}
+      value={(multiple ? chosen : single) as never}
       onValueChange={(next: unknown) => {
-        if (multiple) onValueChange((next as string[] | null) ?? []);
-        else if (typeof next === "string") onValueChange(next);
+        if (multiple) change((next as string[] | null) ?? []);
+        else if (typeof next === "string") change(next);
       }}
       inputValue={query}
       onInputValueChange={(next) => setQuery(next)}
-      open={open}
+      // Read-only: Base UI would still open it; it stays shut, as Select.
+      open={open && !readOnly}
       onOpenChange={(next, details) => {
+        if (next && readOnly) return;
         if (!next && ignores(details)) return;
         setOpen(next);
         if (!next) setQuery("");
       }}
       disabled={disabled}
+      readOnly={readOnly}
+      name={name}
     >
       <ComboboxPrimitive.Trigger
         {...native}
@@ -165,11 +239,16 @@ export function Combobox(props: ComboboxProps) {
         aria-describedby={describedBy}
         aria-invalid={invalid === true || invalid === "true" || undefined}
         aria-required={required || undefined}
+        aria-readonly={readOnly || undefined}
+        data-readonly={readOnly || undefined}
+        data-unavailable={unavailable || undefined}
         data-slot="combobox-trigger"
         className={cn(
           FIELD_BOX,
           "flex h-11 cursor-pointer items-center justify-between gap-2 pr-3 pl-3.5 text-left",
           "data-popup-open:field-focus data-disabled:cursor-not-allowed data-disabled:bg-subtle data-disabled:opacity-45",
+          // Read-only: the Select's read-only look, no chevron, no hover.
+          "data-readonly:cursor-default data-readonly:bg-subtle data-readonly:hover:shadow-[inset_0_0_0_1px_var(--line)]",
           className,
         )}
       >
@@ -180,7 +259,7 @@ export function Combobox(props: ComboboxProps) {
         >
           {label ?? placeholder}
         </span>
-        <span className="flex shrink-0 text-ink-muted transition-transform duration-fast ease-standard in-data-popup-open:rotate-180">
+        <span className="flex shrink-0 in-data-readonly:hidden text-ink-muted transition-transform duration-fast ease-standard in-data-popup-open:rotate-180">
           <Icon name="chevron-down" size={16} />
         </span>
       </ComboboxPrimitive.Trigger>
@@ -215,25 +294,30 @@ export function Combobox(props: ComboboxProps) {
             </div>
             {multiple && shown.length > 0 ? (
               <div className="flex flex-wrap gap-1 border-b border-line-soft p-1">
-                <button
+                {/* 44 px on touch layouts, as Actions' buttons. */}
+                <Button
                   type="button"
-                  data-slot="combobox-select-shown"
-                  className="h-8 cursor-pointer rounded-control px-3 text-[13px] font-[560] text-ink outline-none hover:bg-fill focus-visible:focus-ring-inset"
-                  onClick={() => setMany(new Set([...value, ...shown]))}
+                  variant="ghost"
+                  size="small"
+                  className="max-phone:h-11"
+                  onClick={() => setMany(new Set([...chosen, ...shown]))}
                 >
                   {selectShownLabel}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
-                  data-slot="combobox-clear-shown"
-                  className="h-8 cursor-pointer rounded-control px-3 text-[13px] font-[560] text-ink outline-none hover:bg-fill focus-visible:focus-ring-inset"
+                  variant="ghost"
+                  size="small"
+                  className="max-phone:h-11"
                   onClick={() => {
                     const hidden = new Set(shown);
-                    setMany(new Set(value.filter((item) => !hidden.has(item))));
+                    setMany(
+                      new Set(chosen.filter((item) => !hidden.has(item))),
+                    );
                   }}
                 >
                   {clearShownLabel}
-                </button>
+                </Button>
               </div>
             ) : null}
             <ComboboxPrimitive.Empty

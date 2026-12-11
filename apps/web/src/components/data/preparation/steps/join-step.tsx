@@ -1,5 +1,5 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import type {
   DataField,
   PreparationGraph,
@@ -14,7 +14,7 @@ import { dataErrorKey, preparationAt } from "@/lib/data-editing";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { ColumnSelect } from "../../fields";
 import { InputSelect } from "../../fields/dataset-select";
-import { AddRowButton, RepeatRow } from "./repeat-row";
+import { AddRowButton, RepeatRow, useRepeatRows } from "./repeat-row";
 import type { StepFormState } from "./step-state";
 
 /** Reads the other input's columns while the join step is chosen. */
@@ -106,6 +106,23 @@ export function JoinStep({
   sources: DataSource[];
   t: WebTranslator<"data">;
 }) {
+  const rows = useRepeatRows(joinKeys.length);
+  // Looked up once per render, not per column of the other input (500 ×
+  // 500 per key row before).
+  const leftFields = useMemo(
+    () => fields.filter((field) => field.type !== "json"),
+    [fields],
+  );
+  const typeOf = useMemo(
+    () => new Map(fields.map((field) => [field.id, field.type])),
+    [fields],
+  );
+  const rightFieldsFor = (left: string) => {
+    const type = typeOf.get(left);
+    return otherFields.filter(
+      (field) => field.type !== "json" && (!type || field.type === type),
+    );
+  };
   const changeKey = (index: number, next: Partial<(typeof joinKeys)[number]>) =>
     setJoinKeys((list) =>
       list.map((item, at) => (at === index ? { ...item, ...next } : item)),
@@ -128,12 +145,15 @@ export function JoinStep({
       />
       {joinKeys.map((pair, index) => (
         <RepeatRow
-          key={index}
+          key={rows.key(index)}
           label={t("stepForm.joinKeyRow", { number: index + 1 })}
+          removeProps={rows.removeProps}
           onRemove={
             joinKeys.length > 1
               ? () =>
-                  setJoinKeys((list) => list.filter((_, at) => at !== index))
+                  rows.remove(index, () =>
+                    setJoinKeys((list) => list.filter((_, at) => at !== index)),
+                  )
               : undefined
           }
           t={t}
@@ -141,7 +161,7 @@ export function JoinStep({
           <div className="grid min-w-0 gap-4 phone:grid-cols-2">
             <ColumnSelect
               label={t("leftKey")}
-              fields={fields.filter((field) => field.type !== "json")}
+              fields={leftFields}
               value={pair.left}
               onChange={(left) => changeKey(index, { left })}
               error={fieldErrors[`left:${index}`]}
@@ -149,12 +169,7 @@ export function JoinStep({
             />
             <ColumnSelect
               label={t("rightKey")}
-              fields={otherFields.filter((field) => {
-                const left = fields.find((field) => field.id === pair.left);
-                return (
-                  field.type !== "json" && (!left || field.type === left.type)
-                );
-              })}
+              fields={rightFieldsFor(pair.left)}
               value={pair.right}
               onChange={(right) => changeKey(index, { right })}
               disabled={loadingOther}
@@ -167,8 +182,11 @@ export function JoinStep({
       <AddRowButton
         disabled={joinKeys.length >= 10}
         disabledReason={t("stepForm.joinKeysMax")}
+        addProps={rows.addProps}
         onClick={() =>
-          setJoinKeys((list) => [...list, { left: "", right: "" }])
+          rows.add(() =>
+            setJoinKeys((list) => [...list, { left: "", right: "" }]),
+          )
         }
       >
         {t("addJoinKey")}
