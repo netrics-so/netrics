@@ -317,7 +317,10 @@ container and how baselines are made.
   buttons in the back slot and the footer are 44 px high. Pass the
   step's key as `step`: when it changes, the focus moves to the title
   (`tabIndex` -1, no ring), so a followed step link never leaves it
-  on the page's body; not on the first render.
+  on the page's body; not on the first render. Inside a page that
+  has its own header (a saved custom API's Builder tab under its
+  `PageHeader` and tabs) leave out `title` and `back`: the frame then
+  has no heading of its own, only the Stepper, the step and the footer.
 - `Stepper` is a navigation (`label`) around an ordered list of
   `steps` (`id`, `label`, `state`: `done`, `current` or `upcoming`). A
   done step with `render` is that link (`render={<Link href="?step=connect" />}`,

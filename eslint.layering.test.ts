@@ -292,6 +292,10 @@ describe("tokens only, outside the legacy parts", () => {
       "apps/web/src/app/workspaces/[workspaceId]/connections/store-connection-settings.tsx",
       "apps/web/src/app/workspaces/[workspaceId]/connections/new/apple-ads-setup.tsx",
       "apps/web/src/components/custom-api/connection-update-review.tsx",
+      // The custom API builder's frame and the new custom API's page
+      // (Task 21).
+      "apps/web/src/components/custom-api/builder.tsx",
+      "apps/web/src/app/workspaces/[workspaceId]/custom-apis/new/page.tsx",
       // Add source (Task 19): the wizard, its page and the connector grid.
       "apps/web/src/app/workspaces/[workspaceId]/connections/new/page.tsx",
       "apps/web/src/app/workspaces/[workspaceId]/connections/new/new-connection-wizard.tsx",
@@ -422,7 +426,7 @@ describe("tokens only, outside the legacy parts", () => {
   });
 
   it.each([
-    "apps/web/src/app/workspaces/[workspaceId]/custom-apis/new/page.tsx",
+    "apps/web/src/components/custom-api/step-basics.tsx",
     "apps/web/src/app/workspaces/[workspaceId]/connections/oauth-outcome.tsx",
     "apps/web/src/components/sources/connector-icon.tsx",
     "apps/web/src/app/workspaces/[workspaceId]/device-controls.tsx",

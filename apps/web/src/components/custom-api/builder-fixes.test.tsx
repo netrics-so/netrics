@@ -182,7 +182,10 @@ describe("custom API builder review fixes", () => {
         />,
         locale,
       );
-      expect(html).toMatch(/class="primary">(Continue|Weiter)</);
+      // Continue is enabled (the footer's primary Button, plan Task 21).
+      expect(html).toMatch(
+        /<button(?=[^>]*data-variant="primary")(?![^>]*aria-disabled="true")[^>]*><span[^>]*>(Continue|Weiter)</,
+      );
       expect(html).toContain(
         locale === "en"
           ? "To send a test request, enter and save the login."

@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import postgres from "postgres";
 
+import { commonDe } from "../apps/web/src/messages/common/de.ts";
+import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { customApiDe } from "../apps/web/src/messages/custom-api/de.ts";
 import { customApiEn } from "../apps/web/src/messages/custom-api/en.ts";
 import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
@@ -21,6 +23,7 @@ import { ownerUrl } from "./support/owner-db.ts";
 import { labels as dataLabels, type Locale } from "./support/labels.ts";
 import { startWorkspace } from "./support/session.ts";
 import { bodyRows } from "./support/table.ts";
+import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 
 /** The fixture server's bearer token. */
 const TOKEN = FIXTURE_SECRETS.token;
@@ -28,11 +31,35 @@ const TOKEN = FIXTURE_SECRETS.token;
 const labels = (locale: Locale) =>
   ((locale === "de" ? customApiDe : customApiEn) as typeof customApiEn)
     .customApi;
+const common = (locale: Locale) =>
+  ((locale === "de" ? commonDe : commonEn) as typeof commonEn).common;
 const detail = (locale: Locale) =>
   ((locale === "de" ? workspaceDe : workspaceEn) as typeof workspaceEn)
     .connections.detail;
 const sources = (locale: Locale) =>
   ((locale === "de" ? sourcesDe : sourcesEn) as typeof sourcesEn).sources;
+
+/** The builder's Stepper (plan Task 21). */
+const builderStepper = (page: Page, locale: Locale) =>
+  page.getByRole("navigation", { name: labels(locale).stepper.label });
+
+/** A done step's link in the builder's Stepper. */
+const stepperLink = (
+  page: Page,
+  locale: Locale,
+  step: keyof ReturnType<typeof labels>["steps"],
+) =>
+  builderStepper(page, locale).getByRole("link", {
+    name: labels(locale).steps[step],
+  });
+
+/** The step the builder shows: its heading. */
+const stepHeading = (
+  page: Page,
+  locale: Locale,
+  step: keyof ReturnType<typeof labels>["steps"],
+) =>
+  page.getByRole("heading", { name: labels(locale).steps[step], exact: true });
 
 /** The page never holds the token once it was sent. */
 async function noToken(page: Page) {
@@ -224,7 +251,7 @@ test("a member builds, tests and connects a custom API", async ({
     .getByRole("table", { name: c.list.tableLabel })
     .getByRole("link", { name: "Shop API" })
     .click();
-  await page.getByRole("button", { name: c.steps.review }).click();
+  await stepperLink(page, locale, "review").click();
   await page.locator("#custom-api-refresh").fill("30");
   await page.getByRole("button", { name: c.review.saveVersion }).click();
   await expect(page).toHaveURL(
@@ -789,10 +816,7 @@ test("a member confirms a JSON-body POST test before it is sent", async ({
     page,
     `/workspaces/${workspaceId}/custom-apis/${definitionId}`,
   );
-  await page
-    .locator(".custom-api-stepper")
-    .getByRole("button", { name: c.steps.request })
-    .click();
+  await stepperLink(page, locale, "request").click();
   await expect(
     page.getByRole("heading", { name: c.steps.request }),
   ).toBeVisible();
@@ -1040,4 +1064,291 @@ test("a member builds a JSON POST stream and confirms it at save", async ({
   const requests = page.locator("#custom-api-requests");
   await expect(requests).toContainText("POST /query");
   await expect(requests).toContainText(c.connectionRequests.jsonReadOnly);
+});
+
+/**
+ * Plan Task 21: the builder's step is in the URL. Entered the way a user
+ * does (the Custom APIs list's "Build a custom API"), browser Back and
+ * Forward walk the steps with what was typed, and nothing asks between
+ * them (Review Focus 4 and 5).
+ */
+test("Back in the browser returns to the previous step with its values", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const c = labels(locale);
+  const dialogs: string[] = [];
+  page.on("dialog", (dialog) => {
+    dialogs.push(dialog.type());
+    void dialog.dismiss();
+  });
+  const { workspaceId } = await startWorkspace(page, locale);
+  await gotoReady(page, `/workspaces/${workspaceId}/custom-apis`);
+  await page.getByRole("link", { name: c.list.build }).first().click();
+  await expect(stepHeading(page, locale, "basics")).toBeVisible();
+  await page.locator("#custom-api-name").fill("Steps API");
+  await page.locator("#custom-api-base-url-0").fill(CUSTOM_API_ORIGIN);
+  await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
+  await expect(stepHeading(page, locale, "login")).toBeVisible();
+  await expect(page).toHaveURL(/\?draft=[0-9a-f-]{36}&step=login$/);
+  await page.getByLabel(c.login.methods.none).check();
+  await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
+  await expect(stepHeading(page, locale, "request")).toBeVisible();
+  // The step's name has the focus.
+  await expect(stepHeading(page, locale, "request")).toBeFocused();
+  await page.locator("#custom-api-path").fill("/builder/stats");
+
+  await page.goBack();
+  await expect(stepHeading(page, locale, "login")).toBeVisible();
+  await expect(page).toHaveURL(/&step=login$/);
+  await expect(page.getByLabel(c.login.methods.none)).toBeChecked();
+  await page.goForward();
+  await expect(stepHeading(page, locale, "request")).toBeVisible();
+  await expect(page.locator("#custom-api-path")).toHaveValue("/builder/stats");
+  await page.goBack();
+  await page.goBack();
+  await expect(stepHeading(page, locale, "basics")).toBeVisible();
+  await expect(page.locator("#custom-api-name")).toHaveValue("Steps API");
+  await expect(page.locator("#custom-api-base-url-0")).toHaveValue(
+    CUSTOM_API_ORIGIN,
+  );
+  // (On the builder's first entry the Back guard stands above it, so the
+  // browser's Forward entries are gone, as in Add source; the Stepper and
+  // Continue go forward.)
+  await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
+  await expect(stepHeading(page, locale, "login")).toBeVisible();
+  await stepperLink(page, locale, "request").click();
+  await expect(stepHeading(page, locale, "request")).toBeVisible();
+  await expect(page.locator("#custom-api-path")).toHaveValue("/builder/stats");
+  // Between its steps nothing is lost: no question, in the app or the
+  // browser's.
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  expect(dialogs).toEqual([]);
+
+  // The Stepper: done steps are links, the rest are not.
+  await expect(stepperLink(page, locale, "basics")).toBeVisible();
+  await expect(
+    builderStepper(page, locale).getByRole("link", { name: c.steps.paging }),
+  ).toHaveCount(0);
+  await stepperLink(page, locale, "basics").click();
+  await expect(stepHeading(page, locale, "basics")).toBeVisible();
+  // The step and the draft in the URL, whichever entry it came from.
+  await expect(page).toHaveURL(/[?&]step=basics(&|$)/);
+  await expect(page).toHaveURL(/[?&]draft=[0-9a-f-]{36}(&|$)/);
+
+  // Back from the builder's first entry would leave it: one question.
+  for (const step of ["request", "login", "basics"] as const) {
+    await page.goBack();
+    await expect(stepHeading(page, locale, step)).toBeVisible();
+  }
+  await page.goBack();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText(c.errors.leave);
+  await expect(dialog).toHaveCount(1);
+  await dialog.getByRole("button", { name: common(locale).stay }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/\/custom-apis\/new/);
+  await expect(stepHeading(page, locale, "basics")).toBeVisible();
+  await page.goBack();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: common(locale).leave })
+    .click();
+  await expect(page).toHaveURL(
+    new RegExp(`/workspaces/${workspaceId}/custom-apis$`),
+  );
+});
+
+test("reload on step 3 of a saved draft stays on step 3", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const c = labels(locale);
+  const asked: string[] = [];
+  page.on("dialog", (dialog) => {
+    asked.push(dialog.type());
+    void dialog.accept();
+  });
+  const workspaceId = await newRequest(page, locale, "Reload API");
+  await page.locator("#custom-api-path").fill("/builder/stats");
+  await expect(page).toHaveURL(/\?draft=[0-9a-f-]{36}&step=request$/);
+  const url = page.url();
+  await page.reload();
+  await shortcutReady(page, "palette");
+  await expect(stepHeading(page, locale, "request")).toBeVisible();
+  expect(page.url()).toBe(url);
+  await expect(page.locator("#custom-api-path")).toHaveValue("/builder/stats");
+  await expect(page.locator("#custom-api-name")).toHaveCount(0);
+  // The reload asked the browser's own question once (unsaved work).
+  expect(asked).toEqual(["beforeunload"]);
+  // Back walks to Login and Basics of the restored draft.
+  await stepperLink(page, locale, "login").click();
+  await expect(stepHeading(page, locale, "login")).toBeVisible();
+  await expect(page.getByLabel(c.login.methods.none)).toBeChecked();
+  await page.goBack();
+  await expect(stepHeading(page, locale, "request")).toBeVisible();
+  // A step typed ahead of what is filled in opens the first open one.
+  await gotoReady(
+    page,
+    `/workspaces/${workspaceId}/custom-apis/new?step=paging`,
+  );
+  await expect(stepHeading(page, locale, "basics")).toBeVisible();
+  await expect(page).toHaveURL(/\/custom-apis\/new\?step=basics$/);
+});
+
+/**
+ * Review Focus 5: an edited builder on a saved custom API, entered by the
+ * list's row link, asks once before every exit that drops the edit: the
+ * menu, a tab of the definition, the header's Archive and browser Back.
+ * "Stay" keeps the edit and the URL.
+ */
+test("an edited builder asks before leaving by the menu", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const c = labels(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  const created = await page.request.post(
+    `/v1/workspaces/${workspaceId}/custom-api/definitions`,
+    {
+      headers: { origin: ORIGIN },
+      data: {
+        document: {
+          schemaVersion: 2,
+          name: "Guarded API",
+          environments: [
+            {
+              id: "production",
+              name: "Production",
+              baseUrl: CUSTOM_API_ORIGIN,
+            },
+          ],
+          auth: { type: "none" },
+          streams: [
+            {
+              key: "stats",
+              name: "Stats",
+              request: { path: "/builder/stats" },
+              pagination: { type: "none" },
+              records: "data",
+              fields: [
+                {
+                  id: "date",
+                  name: "Date",
+                  path: "date",
+                  type: "date",
+                  nullable: false,
+                },
+              ],
+              keyFields: ["date"],
+              mode: "upsert",
+            },
+          ],
+        },
+      },
+    },
+  );
+  expect(created.status(), await created.text()).toBe(201);
+  await gotoReady(page, `/workspaces/${workspaceId}/custom-apis`);
+  await page
+    .getByRole("table", { name: c.list.tableLabel })
+    .getByRole("link", { name: "Guarded API" })
+    .click();
+  await expect(stepHeading(page, locale, "basics")).toBeVisible();
+  const definitionUrl = page.url();
+
+  // Clean: the menu just goes, and Back returns.
+  await page.getByTestId("nav-sources").click();
+  await expect(page).toHaveURL(/\/sources$/);
+  await page.goBack();
+  await expect(stepHeading(page, locale, "basics")).toBeVisible();
+
+  await page.locator("#custom-api-name").fill("Guarded API v2");
+  const stay = async () => {
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toContainText(c.errors.leave);
+    // One question, not one per guard.
+    await expect(dialog).toHaveCount(1);
+    await dialog.getByRole("button", { name: common(locale).stay }).click();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    expect(page.url()).toBe(definitionUrl);
+    await expect(page.locator("#custom-api-name")).toHaveValue(
+      "Guarded API v2",
+    );
+  };
+  await page.getByTestId("nav-sources").click();
+  await stay();
+  await page
+    .getByRole("navigation", { name: c.detail.tabsLabel })
+    .getByRole("link", { name: c.detail.tabs.connections })
+    .click();
+  await stay();
+  // Archive: its own question, then the leave question once.
+  const header = page.locator('[data-slot="page-header"]');
+  await header.getByRole("button", { name: c.menu.more }).click();
+  await page.getByRole("menuitem", { name: c.menu.archive }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: c.menu.archive })
+    .click();
+  await stay();
+  // Browser Back off the page (the list lies below): asks once too.
+  await page.goBack();
+  await stay();
+  // Leave by the menu: gone, nothing archived.
+  await page.getByTestId("nav-sources").click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: common(locale).leave })
+    .click();
+  await expect(page).toHaveURL(/\/sources$/);
+  await gotoReady(page, `/workspaces/${workspaceId}/custom-apis`);
+  await expect(
+    page
+      .getByRole("table", { name: c.list.tableLabel })
+      .getByRole("link", { name: "Guarded API" }),
+  ).toBeVisible();
+});
+
+/** Review Focus 1: the German step names in the Stepper. */
+test("the six German step names fit the Stepper at 1280 px and collapse at 375 px", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "de", "German only");
+  const c = labels("de");
+  const { workspaceId } = await startWorkspace(page, "de");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await gotoReady(page, `/workspaces/${workspaceId}/custom-apis/new`);
+  const nav = builderStepper(page, "de");
+  const names = nav.locator(
+    '[data-slot="stepper-list"] [data-slot="truncate"]',
+  );
+  await expect(names).toHaveCount(6);
+  // Six names in the 720 px column, nothing widened: a name that does
+  // not fit whole is cut on one line and read whole from its title (the
+  // package's Truncate), and stays whole for assistive technology.
+  const steps = Object.values(c.steps);
+  for (let i = 0; i < 6; i++) {
+    const name = names.nth(i);
+    await expect(name).toHaveText(steps[i]!);
+    const box = await name.evaluate((element) => ({
+      cut: element.scrollWidth > element.clientWidth,
+      right: element.getBoundingClientRect().right,
+      navRight: element.closest("nav")!.getBoundingClientRect().right,
+    }));
+    expect(box.right).toBeLessThanOrEqual(box.navRight + 1);
+    if (box.cut) {
+      await name.hover();
+      await expect(name).toHaveAttribute("title", steps[i]!);
+    }
+  }
+  await expectNoHorizontalOverflow(page);
+
+  await page.setViewportSize({ width: 375, height: 800 });
+  const compact = nav.locator('[data-slot="stepper-compact"]');
+  await expect(compact).toBeVisible();
+  await expect(compact).toContainText("Schritt 1 von 6");
+  await expect(compact).toContainText(c.steps.basics);
+  await expect(nav.locator('[data-slot="stepper-list"]')).toBeHidden();
+  await expectNoHorizontalOverflow(page);
 });

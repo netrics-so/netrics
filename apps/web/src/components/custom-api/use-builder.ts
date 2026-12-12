@@ -1,0 +1,868 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { flushSync } from "react-dom";
+
+import type {
+  CustomApiDefinitionResponse,
+  CustomApiTestResponse,
+} from "@netrics/contracts";
+
+import { CustomApiRequestError } from "@/lib/custom-api";
+import {
+  BUILDER_STEPS,
+  draftTestFingerprint,
+  emptyBuilderState,
+  requiredSecrets,
+  resolveBuilderStep,
+  stateFromDefinition,
+  stepHints,
+  stepIssues,
+  withReadOnlyChecked,
+  type BuilderState,
+  type BuilderStep,
+  type StepOptions,
+} from "@/lib/custom-api-builder";
+import {
+  readStoredBuilder,
+  writeStoredBuilder,
+} from "@/lib/custom-api-storage";
+import { useLocale, useT } from "@/lib/i18n/client";
+import {
+  pushPageState,
+  releaseHistoryGuard,
+  replacePageState,
+  subscribePageState,
+  useBackLeavesPage,
+  useLeaveGuard,
+} from "@/lib/leave-guard";
+import { useNotify } from "@/lib/notify/notify-provider";
+import { viewerTimeZone } from "@/lib/viewer-time-zone";
+
+import {
+  afterSecretsSent,
+  builderErrorMessage,
+  defaultClient,
+  draftReady,
+  ensureDraft,
+  moveToStep,
+  readOnlyChallenge,
+  runTest,
+  saveAndConnect,
+  startSignIn,
+  syncDraft,
+  testReady,
+  typedSecretsFor,
+  type BuilderClient,
+} from "./builder-actions";
+
+type SavedDefinition = CustomApiDefinitionResponse["definition"];
+type Pending =
+  "draft" | "store" | "secrets" | "test" | "save" | "discard" | null;
+
+/** A test waiting for "this request only reads data" (ADR 0030 §2). */
+export interface PendingChallenge {
+  hash: string;
+  pages: number;
+  /** draftTestFingerprint of the request the server hashed. */
+  fingerprint: string;
+}
+
+/** The challenge is still about the request the state would send. */
+export function challengeCurrent(
+  challenge: PendingChallenge,
+  state: BuilderState,
+): boolean {
+  return challenge.fingerprint === draftTestFingerprint(state);
+}
+
+/**
+ * The confirmation a test sends without asking again: the last confirmed
+ * one, while the request is exactly the one it was given for.
+ */
+export function rememberedConfirmation(
+  confirmed: Pick<PendingChallenge, "hash" | "fingerprint"> | null,
+  state: BuilderState,
+): string | undefined {
+  return confirmed && confirmed.fingerprint === draftTestFingerprint(state)
+    ? confirmed.hash
+    : undefined;
+}
+
+/**
+ * The remembered test confirmation after an edit (ADR 0030 §2): kept while
+ * the request is the same, dropped by the first request-shaping change.
+ * Once dropped it stays dropped, so undoing the change asks again.
+ */
+export function keptTestConfirmation<
+  T extends Pick<PendingChallenge, "hash" | "fingerprint">,
+>(confirmed: T | null, state: BuilderState): T | null {
+  return confirmed && confirmed.fingerprint === draftTestFingerprint(state)
+    ? confirmed
+    : null;
+}
+
+/**
+ * A finished test applied to the state as it is now (#887). Without an
+ * edit since the test started, the test's state; otherwise the newer
+ * edits stay and only what the test learned is taken (the stored secret
+ * names and the result), so neither an edit nor an invalidated
+ * confirmation is overwritten by the snapshot the test was sent from.
+ */
+export function stateAfterTest(
+  current: BuilderState,
+  sent: BuilderState,
+  result: BuilderState,
+  original?: CustomApiDefinitionResponse["definition"]["document"],
+): BuilderState {
+  if (current === sent) return result;
+  return withReadOnlyChecked(
+    { ...current, secretsSet: result.secretsSet, lastTest: result.lastTest },
+    original,
+  );
+}
+
+/** Whether the request changed while a test ran (#887). */
+export interface TestWatch {
+  /** draftTestFingerprint of the request the test sent. */
+  fingerprint: string;
+  /** A request-shaping edit happened since; it stays true once set. */
+  shaped: boolean;
+}
+
+/** Starts watching the edits made while a test of `sent` runs. */
+export function watchTest(sent: BuilderState): TestWatch {
+  return { fingerprint: draftTestFingerprint(sent), shaped: false };
+}
+
+/**
+ * The watch after the state became `state`: an edit that shapes the
+ * request marks it for good, so an edit that is undone still counts.
+ */
+export function watchEdit(watch: TestWatch, state: BuilderState): TestWatch {
+  return watch.shaped || draftTestFingerprint(state) === watch.fingerprint
+    ? watch
+    : { ...watch, shaped: true };
+}
+
+/**
+ * The test confirmation to remember after a confirmed test was sent: only
+ * when no request-shaping edit happened during the test, so a confirmation
+ * dropped by an edit (even one undone since) never comes back, while
+ * renaming the definition keeps it (#887).
+ */
+export function confirmationAfterTest(
+  hash: string | undefined,
+  sent: BuilderState,
+  watch: TestWatch,
+): Pick<PendingChallenge, "hash" | "fingerprint"> | null {
+  return hash && !watch.shaped
+    ? { hash, fingerprint: draftTestFingerprint(sent) }
+    : null;
+}
+
+/**
+ * The typed secrets after a test stored `sent` on the draft (#887): those
+ * still holding the value sent are cleared; one typed or changed while the
+ * test ran stays, as it was never stored.
+ */
+export function secretInputsAfterTest(
+  current: Record<string, string>,
+  sent: Readonly<Record<string, string>> | null,
+): Record<string, string> {
+  if (!sent) return current;
+  const next: Record<string, string> = {};
+  for (const [name, value] of Object.entries(current))
+    if (sent[name] !== value) next[name] = value;
+  return next;
+}
+
+export interface CustomApiBuilderProps {
+  workspaceId: string;
+  /** Editing a saved definition (its current version). */
+  definition?: SavedDefinition;
+  /** May edit (new: connections:create; saved: connections:update). */
+  canEdit: boolean;
+  projects: ReadonlyArray<{
+    id: string;
+    name: string;
+    archivedAt: string | null;
+  }>;
+  /** The draft of this builder (`?draft=`), kept across a reload. */
+  draftId?: string | null;
+  /** The `?step=` the page was loaded with (its first render's step). */
+  step?: string | null;
+  /** Tests: where to start. */
+  initial?: { state?: BuilderState; step?: BuilderStep; baseVersion?: number };
+  /** Tests: the API client. */
+  api?: BuilderClient;
+}
+
+/**
+ * The query string `search` with `changes` applied (null removes one),
+ * as `?a=b` or "" when nothing is left.
+ */
+export function withQuery(
+  search: string,
+  changes: Record<string, string | null>,
+): string {
+  const params = new URLSearchParams(search);
+  for (const [name, value] of Object.entries(changes)) {
+    if (value === null) params.delete(name);
+    else params.set(name, value);
+  }
+  const query = params.toString();
+  return query ? `?${query}` : "";
+}
+
+/**
+ * Whether a history entry's URL shows the builder this page shows: the
+ * same path, and not another tab of a saved definition's page (another
+ * `?tab=` there unmounts the builder; an unknown one shows it).
+ */
+export function builderEntry(url: URL, pathname: string): boolean {
+  const tab = url.searchParams.get("tab");
+  return (
+    url.pathname === pathname && tab !== "connections" && tab !== "history"
+  );
+}
+
+/** The page's own URL: path and query; on the server, the query only. */
+const clientUrl = () => window.location.pathname + window.location.search;
+
+/**
+ * The builder's state and actions (plan Task 21), apart from rendering:
+ * the definition being built, its draft (the test login on the server,
+ * created on the first entry to Login, and the tab's session copy that a
+ * reload or the OAuth round trip restores, `?draft=`), the test watch
+ * (#887), saving, and the step in the URL.
+ *
+ * The step is `?step=`. A step change runs the draft's update first
+ * (moveToStep), then adds a history entry (pushPageState), so browser
+ * Back and Forward walk the steps; the page stays mounted and keeps what
+ * was typed. A requested step is resolved when the URL asks for it
+ * (resolveBuilderStep): one ahead of what is filled in opens the first
+ * step that is not complete, and its URL is replaced (not pushed). The
+ * step shown for a URL stays what it was resolved to, so an edit (or a
+ * test's answer) never moves the page off the step it is on.
+ *
+ * Unsaved work: from the first edit (or once a draft exists) until it is
+ * saved or discarded, leaving by a link (the menu, a tab of the
+ * definition's page, the back link), the palette, the header's Archive
+ * or a reload asks once. Browser Back asks only where it would leave the
+ * builder (the entry below is not the builder's: useBackLeavesPage);
+ * between steps it loses nothing.
+ */
+export function useBuilder({
+  workspaceId,
+  definition,
+  draftId: initialDraftId = null,
+  step: loadedStep = null,
+  initial,
+  api = defaultClient,
+}: CustomApiBuilderProps) {
+  const t = useT("customApi");
+  const locale = useLocale();
+  const router = useRouter();
+  const notify = useNotify();
+  const [state, setState] = useState<BuilderState>(() => {
+    if (initial?.state) return initial.state;
+    if (definition) {
+      const state = stateFromDefinition(definition.document);
+      return { ...state, projectId: definition.projectId };
+    }
+    return emptyBuilderState(locale, "UTC");
+  });
+  const [draftId, setDraftId] = useState<string | null>(initialDraftId);
+  const [pending, setPending] = useState<Pending>(null);
+  /** A request runs: a second click while it does is ignored. */
+  const busyRef = useRef(false);
+  const [error, setError] = useState<string | null>(null);
+  const [testError, setTestError] = useState<string | null>(null);
+  /**
+   * A JSON-body POST test waiting for its read-only confirmation (ADR
+   * 0030): the server's hash, and the fingerprint of the request it was
+   * asked for. Only the state, never a copy of it, is sent on confirm.
+   */
+  const [challenge, setChallenge] = useState<PendingChallenge | null>(null);
+  /** The last test request confirmed and sent: its hash and fingerprint. */
+  const [confirmedTest, setConfirmedTest] = useState<Pick<
+    PendingChallenge,
+    "hash" | "fingerprint"
+  > | null>(null);
+  const [secretsLost, setSecretsLost] = useState(false);
+  const [testedFields, setTestedFields] = useState<string | null>(null);
+  const [pagingTest, setPagingTest] = useState<CustomApiTestResponse | null>(
+    null,
+  );
+  const [saved, setSaved] = useState<CustomApiDefinitionResponse | null>(null);
+  const [stale, setStale] = useState(false);
+  // Editing: the version this editor's state was loaded from. A reload or
+  // the OAuth round trip keeps it, so a newer save by someone else answers
+  // custom_api_definition_stale instead of being overwritten.
+  const [baseVersion, setBaseVersion] = useState<number | null>(
+    initial?.baseVersion ?? definition?.currentVersion ?? null,
+  );
+  // Secrets typed but not saved yet: only here, never stored.
+  const [secretInputs, setSecretInputs] = useState<Record<string, string>>({});
+  /** Something was edited since the page loaded. */
+  const [touched, setTouched] = useState(false);
+  /** Saved, discarded or off to the provider's sign-in: nothing to keep. */
+  const [finished, setFinished] = useState(false);
+  /** The mount's restore ran (the session copy, if any, is in the state). */
+  const [ready, setReady] = useState(false);
+  /** The step the session copy was on, while the URL names none yet. */
+  const [restoredStep, setRestoredStep] = useState<BuilderStep | null>(null);
+  /** While a test runs: whether an edit shaped the request (#887). */
+  const testWatch = useRef<TestWatch | null>(null);
+  useEffect(() => {
+    if (testWatch.current)
+      testWatch.current = watchEdit(testWatch.current, state);
+  }, [state]);
+  const editing = definition !== undefined;
+  // The document saveAndConnect saves against: the step checks use it too.
+  const stepOptions: StepOptions = {
+    editing,
+    ...(definition ? { original: definition.document } : {}),
+  };
+  const definitionId = definition?.id ?? null;
+
+  // The URL: `?step=` and `?draft=` (the server's render knows the query
+  // the page was loaded with).
+  const serverUrl = withQuery("", {
+    ...(initialDraftId ? { draft: initialDraftId } : {}),
+    ...(loadedStep ? { step: loadedStep } : {}),
+  });
+  const url = useSyncExternalStore(
+    subscribePageState,
+    clientUrl,
+    () => serverUrl,
+  );
+  const queryAt = url.indexOf("?");
+  const pathname = queryAt < 0 ? url : url.slice(0, queryAt);
+  const search = queryAt < 0 ? "" : url.slice(queryAt);
+  const urlStep = new URLSearchParams(search).get("step");
+  const requested =
+    urlStep ?? restoredStep ?? initial?.step ?? ("basics" as const);
+  /** A session copy is on its way: nothing of a step shows meanwhile. */
+  const restoring = !ready && initialDraftId !== null && !initial?.state;
+  // The step a URL opens is decided once, when the URL asks for it.
+  const [shown, setShown] = useState<{
+    requested: string;
+    step: BuilderStep;
+  } | null>(null);
+  const step: BuilderStep =
+    shown?.requested === requested
+      ? shown.step
+      : resolveBuilderStep(requested, state, stepOptions);
+  useEffect(() => {
+    if (ready && shown?.requested !== requested) setShown({ requested, step });
+  }, [ready, shown, requested, step]);
+  // A URL that asks for another step (ahead of what is filled in, or no
+  // step at all) shows the step it resolves to, in place.
+  useEffect(() => {
+    if (!ready || finished || urlStep === null || urlStep === step) return;
+    if (shown?.requested !== requested) return;
+    replacePageState(pathname + withQuery(search, { step }));
+  }, [ready, finished, urlStep, step, shown, requested, pathname, search]);
+  /** The URL of another step of this page. */
+  // Every step's entry names the draft: an entry written before the draft
+  // existed (below the Back guard's extra entry, which learned it) does
+  // not pass its missing `?draft=` on.
+  const stepHref = (target: BuilderStep) =>
+    pathname +
+    withQuery(search, { step: target, ...(draftId ? { draft: draftId } : {}) });
+
+  // A new definition counts days in the viewer's time zone; a reload or
+  // the OAuth round trip restores the builder from the session.
+  useEffect(() => {
+    setReady(true);
+    if (initial?.state) return;
+    const stored = initialDraftId
+      ? readStoredBuilder(workspaceId, initialDraftId, definitionId)
+      : null;
+    if (stored) {
+      setState(stored.state);
+      if (stored.baseVersion !== null) setBaseVersion(stored.baseVersion);
+    } else if (!definition)
+      setState((current) => ({
+        ...current,
+        defaults: { ...current.defaults, timeZone: viewerTimeZone() },
+      }));
+    // The sign-in outcome was shown by the page: a reload must not show it
+    // again. `?draft=` stays, so a reload keeps the test login; the step
+    // the copy was on goes into the URL, so Back and Forward know it.
+    const here = new URL(window.location.href);
+    const restored =
+      stored && !here.searchParams.has("step") ? stored.step : null;
+    if (restored) setRestoredStep(restored);
+    if (here.searchParams.has("oauth") || restored) {
+      here.searchParams.delete("oauth");
+      if (restored) here.searchParams.set("step", restored);
+      replacePageState(here.pathname + here.search + here.hash);
+    }
+    // Once, on mount (the props are the page's first render).
+  }, []);
+
+  useEffect(() => {
+    if (draftId && !finished && ready)
+      writeStoredBuilder(workspaceId, draftId, {
+        state,
+        step,
+        definitionId,
+        baseVersion,
+      });
+  }, [
+    workspaceId,
+    draftId,
+    definitionId,
+    state,
+    step,
+    baseVersion,
+    finished,
+    ready,
+  ]);
+
+  // Unsaved work asks before it is lost: one question, whatever leaves.
+  const dirty = !finished && (touched || draftId !== null);
+  const leaveMessage = t("errors.leave");
+  const leaveDialog = useLeaveGuard(dirty, leaveMessage);
+  // Browser Back asks only where it leaves the builder: between its steps
+  // nothing is lost. Read from the history as it stands, never from how
+  // the builder was entered (lib/leave-guard backLeavesPage).
+  const backLeaves = useBackLeavesPage((entry) =>
+    builderEntry(entry, window.location.pathname),
+  );
+  const backGuarded = dirty && backLeaves;
+  const listHref = `/workspaces/${workspaceId}/custom-apis`;
+  const backDialog = useLeaveGuard(backGuarded, leaveMessage, {
+    history: true,
+    entryKey: backGuarded ? step : null,
+    // Leave chosen with nothing of the app below (a new tab, back from
+    // the provider's sign-in): to the list, not nowhere.
+    onLeaveInPlace: () => router.push(listHref),
+  });
+  const dialogs: ReactNode = [leaveDialog, backDialog];
+
+  // A typed value whose name the definition no longer declares (a variable
+  // unticked as secret, renamed or removed) is dropped, never sent.
+  const declared = requiredSecrets(state).join("\n");
+  useEffect(() => {
+    const names = new Set(declared.split("\n"));
+    setSecretInputs((current) => {
+      const stale = Object.keys(current).filter((name) => !names.has(name));
+      if (stale.length === 0) return current;
+      const next = { ...current };
+      for (const name of stale) delete next[name];
+      return next;
+    });
+  }, [declared]);
+
+  // A pending read-only challenge holds only for the request it showed:
+  // an edit that shapes the request, or another test environment, drops
+  // it, and the test has to be sent (and confirmed) again.
+  const challengeHolds =
+    challenge !== null && challengeCurrent(challenge, state);
+  useEffect(() => {
+    if (challenge && !challengeHolds) {
+      setChallenge(null);
+      setTestError(t("test.readOnly.changed"));
+    }
+  }, [challenge, challengeHolds, t]);
+  // So does a remembered confirmation: the first request-shaping edit
+  // drops it for good, and undoing that edit asks again.
+  const testConfirmationHolds =
+    keptTestConfirmation(confirmedTest, state) !== null;
+  useEffect(() => {
+    if (confirmedTest && !testConfirmationHolds) setConfirmedTest(null);
+  }, [confirmedTest, testConfirmationHolds]);
+
+  // Every edit drops the read-only confirmations whose request it changed.
+  const update = (change: (current: BuilderState) => BuilderState) => {
+    setTouched(true);
+    setState((current) =>
+      withReadOnlyChecked(change(current), definition?.document),
+    );
+  };
+
+  const message = (cause: unknown) => builderErrorMessage(cause, locale);
+
+  /** A refused draft request: an expired draft starts the login again. */
+  const refused = (cause: unknown, current: BuilderState): BuilderState => {
+    if (cause instanceof CustomApiRequestError) {
+      if (cause.code === "custom_api_draft_not_found") {
+        setDraftId(null);
+        return { ...current, secretsSet: [] };
+      }
+      if (cause.code === "custom_api_credentials_host_changed") {
+        setSecretsLost(true);
+        return { ...current, secretsSet: [] };
+      }
+    }
+    return current;
+  };
+
+  /** The draft's id into the URL, in place (`?draft=`). */
+  const rememberDraft = (id: string) => {
+    if (id === draftId) return;
+    setDraftId(id);
+    replacePageState(
+      window.location.pathname +
+        withQuery(window.location.search, { draft: id }) +
+        window.location.hash,
+    );
+  };
+
+  /** Runs one request at a time; a second one meanwhile is ignored. */
+  async function once(kind: Exclude<Pending, null>, work: () => Promise<void>) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setPending(kind);
+    try {
+      await work();
+    } finally {
+      busyRef.current = false;
+      setPending(null);
+    }
+  }
+
+  /**
+   * To another step: the draft is brought up to date first (created on
+   * the first entry to Login), then the step gets a history entry.
+   */
+  function goTo(target: BuilderStep) {
+    return once("draft", async () => {
+      setError(null);
+      try {
+        const entered = await moveToStep(
+          api,
+          {
+            workspaceId,
+            draftId,
+            ...(definition ? { definitionId: definition.id } : {}),
+            state,
+            target,
+            createDraft: !editing,
+            secrets: secretInputs,
+          },
+          secretsLost,
+        );
+        // The state the step is resolved against is in place before the
+        // URL asks for it.
+        flushSync(() => {
+          if (entered.draftId) rememberDraft(entered.draftId);
+          // Typed replacements were stored with the move; a loss in the
+          // same update still warns.
+          if (entered.clearInputs) setSecretInputs({});
+          setSecretsLost(entered.warning);
+          setState(entered.state);
+        });
+        // The URL as it is now (the draft's id may have just joined it).
+        if (target !== step)
+          pushPageState(
+            window.location.pathname +
+              withQuery(window.location.search, {
+                step: target,
+                ...((entered.draftId ?? draftId)
+                  ? { draft: (entered.draftId ?? draftId)! }
+                  : {}),
+              }) +
+              window.location.hash,
+          );
+      } catch (cause) {
+        setState(refused(cause, state));
+        setError(message(cause));
+      }
+    });
+  }
+
+  async function saveSecrets(secrets: Record<string, string>) {
+    setError(null);
+    setPending("secrets");
+    try {
+      const id = await ensureDraft(api, workspaceId, draftId, definition?.id);
+      rememberDraft(id);
+      const synced = await syncDraft(api, workspaceId, id, state, secrets);
+      setState(synced.state);
+      setSecretsLost(false);
+      setSecretInputs((current) => {
+        const next = { ...current };
+        for (const name of Object.keys(secrets)) delete next[name];
+        return next;
+      });
+      return true;
+    } catch (cause) {
+      setState((current) => refused(cause, current));
+      setError(message(cause));
+      return false;
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function test(
+    pages: number,
+    from: BuilderState = state,
+    confirmedNow?: string,
+  ) {
+    // A request confirmed before is sent again with its confirmation
+    // while it is exactly the same; any change asks again.
+    const readOnlyConfirmation =
+      confirmedNow ?? rememberedConfirmation(confirmedTest, from);
+    setTestError(null);
+    setError(null);
+    setChallenge(null);
+    setState(from);
+    if (!testReady(from)) {
+      setTestError(t("issues.definitionInvalid"));
+      return;
+    }
+    setPending("test");
+    testWatch.current = watchTest(from);
+    // The secrets this test stores on the draft, as typed now.
+    const sentSecrets = typedSecretsFor(from, secretInputs);
+    try {
+      const id = await ensureDraft(api, workspaceId, draftId, definition?.id);
+      rememberDraft(id);
+      const result = await runTest(
+        api,
+        workspaceId,
+        id,
+        from,
+        pages,
+        secretInputs,
+        readOnlyConfirmation,
+      );
+      // Edits made while the test ran stay (#887).
+      const remembered = confirmationAfterTest(
+        readOnlyConfirmation,
+        from,
+        testWatch.current ?? { ...watchTest(from), shaped: true },
+      );
+      setState((current) =>
+        stateAfterTest(current, from, result.state, definition?.document),
+      );
+      if (remembered) setConfirmedTest(remembered);
+      const after = afterSecretsSent(result, secretsLost);
+      if (after.clearInputs)
+        setSecretInputs((current) =>
+          secretInputsAfterTest(current, sentSecrets),
+        );
+      setSecretsLost(after.secretsLost);
+      setTestedFields(JSON.stringify(result.state.stream.fields));
+      setPagingTest(pages > 1 ? result.state.lastTest : null);
+    } catch (cause) {
+      const hash = readOnlyChallenge(cause);
+      if (hash !== null && hash !== readOnlyConfirmation) {
+        // Nothing was sent: show the request and ask.
+        setChallenge({ hash, pages, fingerprint: draftTestFingerprint(from) });
+        return;
+      }
+      setState((current) => refused(cause, current));
+      setTestError(message(cause));
+    } finally {
+      testWatch.current = null;
+      setPending(null);
+    }
+  }
+
+  async function signIn() {
+    if (!draftId) return;
+    setError(null);
+    setPending("draft");
+    try {
+      const started = await startSignIn(api, { workspaceId, draftId, state });
+      setState(started.state);
+      if (started.kind === "secretsLost") {
+        // The current settings moved the login elsewhere: nothing started.
+        setSecretsLost(true);
+        setError(t("login.hostChanged"));
+        setPending(null);
+        return;
+      }
+      writeStoredBuilder(workspaceId, draftId, {
+        state: started.state,
+        step,
+        definitionId,
+        baseVersion,
+      });
+      // Leaving on purpose: no question, and no extra history entry left
+      // behind the provider's pages.
+      flushSync(() => setFinished(true));
+      await releaseHistoryGuard();
+      window.location.assign(started.authorizationUrl);
+    } catch (cause) {
+      setFinished(false);
+      setState((current) => refused(cause, current));
+      setError(message(cause));
+      setPending(null);
+    }
+  }
+
+  /** Saves the definition (and connects a new one); one save at a time. */
+  function save() {
+    return once("save", async () => {
+      setError(null);
+      try {
+        const result = await saveAndConnect(api, {
+          workspaceId,
+          draftId,
+          state,
+          ...(definition
+            ? {
+                editing: {
+                  id: definition.id,
+                  currentVersion: baseVersion ?? definition.currentVersion,
+                  document: definition.document,
+                },
+              }
+            : {}),
+          ...(saved ? { saved } : {}),
+        });
+        if (result.kind === "promoteFailed") {
+          setSaved(result.saved);
+          setError(`${t("review.promoteFailed")} ${message(result.error)}`);
+          return;
+        }
+        flushSync(() => setFinished(true));
+        if (draftId) writeStoredBuilder(workspaceId, draftId, null);
+        await releaseHistoryGuard();
+        if (result.kind === "connected")
+          router.push(
+            `/workspaces/${workspaceId}/connections/${result.connectionId}`,
+          );
+        else {
+          router.push(listHref);
+          router.refresh();
+        }
+      } catch (cause) {
+        if (
+          cause instanceof CustomApiRequestError &&
+          cause.code === "custom_api_definition_stale"
+        )
+          setStale(true);
+        setError(message(cause));
+      }
+    });
+  }
+
+  /**
+   * Keeps the builder as it is now (the footer's Save draft): the draft
+   * holds the definition (created now if there is none), with the
+   * secrets typed but not saved yet, and the tab's session copy follows
+   * it, so a reload, the back link and `?draft=` bring it back. Nothing
+   * else is stored than a step change stores.
+   */
+  function saveDraft() {
+    return once("store", async () => {
+      setError(null);
+      try {
+        const id = await ensureDraft(api, workspaceId, draftId, definition?.id);
+        rememberDraft(id);
+        if (draftReady(state)) {
+          const typed = typedSecretsFor(state, secretInputs);
+          const synced = await syncDraft(
+            api,
+            workspaceId,
+            id,
+            state,
+            typed ?? undefined,
+          );
+          setState(synced.state);
+          if (typed) setSecretInputs({});
+          setSecretsLost(synced.secretsLost);
+        }
+        notify({ kind: "success", title: t("nav.draftSaved") });
+      } catch (cause) {
+        setState((current) => refused(cause, current));
+        setError(message(cause));
+      }
+    });
+  }
+
+  function discard() {
+    return once("discard", async () => {
+      flushSync(() => setFinished(true));
+      if (draftId) {
+        writeStoredBuilder(workspaceId, draftId, null);
+        await api.deleteDraft(workspaceId, draftId).catch(() => {});
+      }
+      await releaseHistoryGuard();
+      router.push(listHref);
+    });
+  }
+
+  const index = BUILDER_STEPS.indexOf(step);
+  // Secrets typed for every missing name are saved by Continue.
+  const typed = new Set(
+    Object.keys(typedSecretsFor(state, secretInputs) ?? {}),
+  );
+  const missing = requiredSecrets(state).filter(
+    (name) => !state.secretsSet.includes(name),
+  );
+  const typedCoversMissing =
+    missing.length > 0 && missing.every((name) => typed.has(name));
+  const issues = stepIssues(state, step, stepOptions).filter(
+    (key) =>
+      !typedCoversMissing ||
+      (key !== "issues.secretMissing" && key !== "issues.secretValueMissing"),
+  );
+  const hints = stepHints(state, step, stepOptions);
+  const setSecretInput = (name: string, value: string | undefined) =>
+    setSecretInputs((current) => {
+      const next = { ...current };
+      if (value === undefined) delete next[name];
+      else next[name] = value;
+      return next;
+    });
+  const fieldsChanged =
+    testedFields !== null &&
+    testedFields !== JSON.stringify(state.stream.fields);
+
+  return {
+    state,
+    update,
+    step,
+    index,
+    stepHref,
+    goTo,
+    restoring,
+    stepOptions,
+    editing,
+    definition,
+    draftId,
+    pending,
+    busy: pending !== null,
+    error,
+    testError,
+    stale,
+    saved,
+    secretsLost,
+    secretInputs,
+    setSecretInput,
+    missing,
+    issues,
+    hints,
+    dirty,
+    fieldsChanged,
+    pagingTest,
+    challenge: challenge && challengeHolds ? challenge : null,
+    cancelChallenge: () => setChallenge(null),
+    saveSecrets,
+    test,
+    signIn,
+    save,
+    saveDraft,
+    discard,
+    dialogs,
+  };
+}
+
+export type BuilderController = ReturnType<typeof useBuilder>;
