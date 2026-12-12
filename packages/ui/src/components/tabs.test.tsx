@@ -36,6 +36,34 @@ describe("Tabs", () => {
     expect(html).not.toContain("History panel");
   });
 
+  it("shows a tab's count and an error mark that its name says in words", () => {
+    const html = renderToStaticMarkup(
+      <Tabs defaultValue="tables">
+        <TabsList aria-label="Model">
+          <TabsTrigger value="tables" count="2">
+            Tables
+          </TabsTrigger>
+          <TabsTrigger value="measures" count="5" problem="needs attention">
+            Measures
+          </TabsTrigger>
+          <TabsTrigger value="dimensions">Dimensions</TabsTrigger>
+        </TabsList>
+      </Tabs>,
+    );
+    expect(html).toMatch(
+      /role="tab"[^>]*>Tables<span data-slot="tabs-trigger-count"[^>]*>2<\/span><\/button>/,
+    );
+    const measures = /<button[^>]*>Measures.*?<\/button>/.exec(html)![0];
+    expect(measures).toContain('data-slot="tabs-trigger-count"');
+    expect(measures).toContain(">5</span>");
+    // The mark is an icon (hidden) and words for assistive technology.
+    expect(measures).toContain('data-slot="tabs-trigger-problem"');
+    expect(measures).toContain('aria-hidden="true"');
+    expect(measures).toContain('<span class="sr-only">needs attention</span>');
+    // Without either, a tab is its label alone.
+    expect(html).toMatch(/role="tab"[^>]*>Dimensions<\/button>/);
+  });
+
   it("marks a disabled tab and draws focus with the small radius", () => {
     const html = renderToStaticMarkup(
       <Tabs defaultValue="a">

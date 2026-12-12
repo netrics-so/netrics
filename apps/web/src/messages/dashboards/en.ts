@@ -329,7 +329,6 @@ export const dashboardsEn = {
       overview:
         "Projects: {active, plural, =0 {none active} other {# active}}{archived, plural, =0 {} other { · # archived}}.",
       archived: "Archived",
-      saving: "Saving…",
       savedTo: "Saved to {name}",
       savedNone: "Saved: no project",
       project: "Project",

@@ -25,11 +25,17 @@ export function ModelPreviewTable({
   result,
   sources,
   loading = false,
+  inPane = false,
+  label,
 }: {
   query: ModelPreviewQuery;
   result: ModelResult;
   sources: DataSource[];
   loading?: boolean;
+  /** In an editor's pane: takes its height (PreviewTable `inPane`). */
+  inPane?: boolean;
+  /** The table's name (PreviewTable's default otherwise). */
+  label?: string;
 }) {
   const locale = useLocale();
   const percent = new Set(
@@ -78,5 +84,13 @@ export function ModelPreviewTable({
       ]),
     ]),
   );
-  return <PreviewTable fields={fields} rows={rows} loading={loading} />;
+  return (
+    <PreviewTable
+      fields={fields}
+      rows={rows}
+      loading={loading}
+      inPane={inPane}
+      label={label}
+    />
+  );
 }

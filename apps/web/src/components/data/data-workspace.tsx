@@ -31,7 +31,6 @@ import {
   UrlStateProvider,
   useUrlState,
 } from "@/components/data-area/use-url-state";
-import { ProjectAssignment } from "@/components/project-select";
 import { StoreUpdateSummary } from "@/components/store-update-summary";
 import {
   setDataProject,
@@ -563,10 +562,11 @@ function Workspace({
     projects,
     value: savedRecord?.projectId ?? null,
     onSave: async (projectId) => {
-      if (!savedRecord || openKind !== "preparation") return;
+      if (!savedRecord || (openKind !== "preparation" && openKind !== "model"))
+        return;
       const moved = await setDataProject(
         workspaceId,
-        "preparations",
+        openKind === "preparation" ? "preparations" : "models",
         savedRecord.id,
         projectId,
       );
@@ -673,128 +673,47 @@ function Workspace({
         onBack={() => void toList()}
       />
     );
-  } else if (session.param.kind === "preparation") {
-    // The rebuilt editor is the page (EditorFrame, `<Page fill>`): straight
-    // in the shell's <main>, without the list's header and tabs.
+  } else if (
+    session.param.kind === "preparation" ||
+    session.param.kind === "model"
+  ) {
+    // The rebuilt editors are the page (EditorFrame, `<Page fill>`):
+    // straight in the shell's <main>, without the list's header and tabs.
     const { param, initial: record, key } = session;
     const saved = editor.record;
+    const kind = param.kind;
+    // Move to project and Delete, once the item is saved.
+    const menuActions = saved ? (
+      <>
+        {projects.length > 0 || saved.projectId ? (
+          <PageAction icon="folder" onClick={moveTo.open}>
+            {t("moveToProject.action")}
+          </PageAction>
+        ) : null}
+        <PageAction
+          icon="trash"
+          tone="danger"
+          disabled={deleteBlocked !== null || deleter.deleting !== null}
+          disabledReason={deleteBlocked ?? undefined}
+          onClick={() => void deleter.ask(kind, saved.id, savedName)}
+        >
+          {t("delete.action")}
+        </PageAction>
+      </>
+    ) : null;
     return (
       <DataNavContext.Provider value={nav}>
-        <PreparationEditor
-          key={key}
-          workspaceId={workspaceId}
-          backHref={listHref}
-          initialSplit={split?.preparation}
-          sources={editor.sources}
-          projectId={scope.active}
-          initial={record as PreparationDraft | null}
-          sourceId={param.sourceId}
-          notice={deleter.notice}
-          menuActions={
-            saved ? (
-              <>
-                {projects.length > 0 || saved.projectId ? (
-                  <PageAction icon="folder" onClick={moveTo.open}>
-                    {t("moveToProject.action")}
-                  </PageAction>
-                ) : null}
-                <PageAction
-                  icon="trash"
-                  tone="danger"
-                  disabled={deleteBlocked !== null || deleter.deleting !== null}
-                  disabledReason={deleteBlocked ?? undefined}
-                  onClick={() =>
-                    void deleter.ask("preparation", saved.id, savedName)
-                  }
-                >
-                  {t("delete.action")}
-                </PageAction>
-              </>
-            ) : null
-          }
-          onSaved={(draft) => {
-            editor.saved(draft.id, draft.projectId);
-            setData((value) => ({
-              ...value,
-              preparations: [
-                ...value.preparations.filter((p) => p.id !== draft.id),
-                draft,
-              ],
-            }));
-            if (draft.publishedVersion) void refresh();
-          }}
-          onClose={() => void close()}
-          onDirty={setDirty}
-        />
-        {/* Finds the scroll container; takes no room. */}
-        <span ref={anchor} hidden />
-        <Fragment key="move">{moveTo.dialog}</Fragment>
-        <Fragment key="delete">{deleter.dialog}</Fragment>
-        <Fragment key="close">{confirmation.dialog}</Fragment>
-        <Fragment key="leave">{leaveDialog}</Fragment>
-      </DataNavContext.Provider>
-    );
-  } else {
-    const { param, initial: record, key } = session;
-    const saved = editor.record;
-    const name =
-      saved && param.kind === "model"
-        ? data.models.find((m) => m.id === saved.id)?.name
-        : undefined;
-    body = (
-      // The legacy editors' styles (data.css) hang off this class.
-      <div className="data-page flex flex-col gap-4">
-        {saved && param.kind !== "reference" ? (
-          <div className="flex flex-wrap items-end gap-3">
-            {projects.length > 0 || saved.projectId ? (
-              <ProjectAssignment
-                key={saved.key}
-                projects={projects}
-                value={saved.projectId}
-                onSave={async (projectId) => {
-                  const moved = await setDataProject(
-                    workspaceId,
-                    "models",
-                    saved.id,
-                    projectId,
-                  );
-                  editor.moved(moved.projectId);
-                  // The lists follow the active project: it joins or leaves.
-                  void refresh();
-                }}
-                describeError={(failure) =>
-                  t(`errors.${dataErrorKey(failure)}`)
-                }
-              />
-            ) : null}
-            <Button
-              variant="danger"
-              icon="trash"
-              loading={deleter.deleting === saved.id}
-              disabled={deleteBlocked !== null || deleter.deleting !== null}
-              disabledReason={deleteBlocked ?? undefined}
-              aria-label={t("delete.actionNamed", {
-                name: name ?? (record && "name" in record ? record.name : ""),
-              })}
-              onClick={() =>
-                void deleter.ask(
-                  "model",
-                  saved.id,
-                  name ?? (record && "name" in record ? record.name : ""),
-                )
-              }
-            >
-              {t("delete.action")}
-            </Button>
-          </div>
-        ) : null}
-        {param.kind === "model" ? (
+        {kind === "model" ? (
           <ModelEditor
             key={key}
             workspaceId={workspaceId}
+            backHref={listHref}
+            initialSplit={split?.model}
             sources={editor.sources}
             projectId={scope.active}
             initial={record as ModelDraft | null}
+            notice={deleter.notice}
+            menuActions={menuActions}
             onSaved={(model) => {
               editor.saved(model.id, model.projectId);
               setData((value) => ({
@@ -809,19 +728,57 @@ function Workspace({
             onDirty={setDirty}
           />
         ) : (
-          <ReferenceEditor
+          <PreparationEditor
             key={key}
             workspaceId={workspaceId}
-            initial={(record as ReferenceTable | null) ?? undefined}
-            onDirty={setDirty}
-            onClose={() => void close()}
-            onSaved={() => {
-              setDirty(false);
-              void toList();
-              void refresh();
+            backHref={listHref}
+            initialSplit={split?.preparation}
+            sources={editor.sources}
+            projectId={scope.active}
+            initial={record as PreparationDraft | null}
+            sourceId={param.sourceId}
+            notice={deleter.notice}
+            menuActions={menuActions}
+            onSaved={(draft) => {
+              editor.saved(draft.id, draft.projectId);
+              setData((value) => ({
+                ...value,
+                preparations: [
+                  ...value.preparations.filter((p) => p.id !== draft.id),
+                  draft,
+                ],
+              }));
+              if (draft.publishedVersion) void refresh();
             }}
+            onClose={() => void close()}
+            onDirty={setDirty}
           />
         )}
+        {/* Finds the scroll container; takes no room. */}
+        <span ref={anchor} hidden />
+        <Fragment key="move">{moveTo.dialog}</Fragment>
+        <Fragment key="delete">{deleter.dialog}</Fragment>
+        <Fragment key="close">{confirmation.dialog}</Fragment>
+        <Fragment key="leave">{leaveDialog}</Fragment>
+      </DataNavContext.Provider>
+    );
+  } else {
+    const { initial: record, key } = session;
+    body = (
+      // The legacy reference editor's styles (data.css) hang off this class.
+      <div className="data-page flex flex-col gap-4">
+        <ReferenceEditor
+          key={key}
+          workspaceId={workspaceId}
+          initial={(record as ReferenceTable | null) ?? undefined}
+          onDirty={setDirty}
+          onClose={() => void close()}
+          onSaved={() => {
+            setDirty(false);
+            void toList();
+            void refresh();
+          }}
+        />
       </div>
     );
   }

@@ -25,6 +25,8 @@ import {
   openList,
   prepareTable,
   rowLink,
+  addModelTable,
+  openModelTab,
 } from "./support/data-page.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 
@@ -277,7 +279,8 @@ test("a customer builds and publishes without code", async ({
   await openList(page, t, "models");
   await createNew(page, t, "model");
   await page.getByRole("textbox", { name: t.modelName }).fill("Sales");
-  await page.getByRole("checkbox", { name: preparationName }).check();
+  await addModelTable(page, t, preparationName);
+  await openModelTab(page, t, "measures");
 
   // Measure blocks have no accessible name of their own; a new measure is
   // always the last one, so its fields are the last of their kind.
@@ -713,28 +716,35 @@ test("opening a model changes the URL; Back returns to the Models list; a dirty 
   );
   await expect(dataTable(page, t, "models").getByRole("row")).toHaveCount(2);
 
-  // Forward opens it again; once changed, a tab link asks first.
+  // Forward opens it again; once changed, browser Back asks first.
   await page.goForward();
   await expect(name).toHaveValue("Revenue");
   await name.fill("Revenue changed");
-  await dataTab(page, t, "datasets").click();
+  await page.goBack();
   const leave = page.getByRole("alertdialog", { name: t.unsaved });
   await expect(leave).toBeVisible();
   await leave.getByRole("button", { name: common.stay }).click();
   await expect(leave).toHaveCount(0);
   await expect(name).toHaveValue("Revenue changed");
   await expect(page).toHaveURL(`${base}?model=${modelId}`);
-  // The editor's own Back asks too.
-  await page.getByRole("button", { name: t.back }).click();
-  const discard = page.getByRole("alertdialog", { name: t.unsaved });
-  await expect(discard).toBeVisible();
-  await discard.getByRole("button", { name: common.stay }).click();
-  await expect(discard).toHaveCount(0);
+  // A sidebar link asks too, once; Stay keeps the draft where it is.
+  await page.getByTestId("nav-syncHealth").click();
+  await expect(leave).toHaveCount(1);
+  await leave.getByRole("button", { name: common.stay }).click();
+  await expect(leave).toHaveCount(0);
   await expect(name).toHaveValue("Revenue changed");
-  await dataTab(page, t, "datasets").click();
+  await expect(page).toHaveURL(`${base}?model=${modelId}`);
+  // The editor's own Back asks too (the same question).
+  await backToData(page, t).click();
+  await expect(leave).toBeVisible();
+  await leave.getByRole("button", { name: common.stay }).click();
+  await expect(leave).toHaveCount(0);
+  await expect(name).toHaveValue("Revenue changed");
+  // Leave closes onto the list it came from, with its search.
+  await backToData(page, t).click();
   await leave.getByRole("button", { name: common.leave }).click();
-  await expect(page).toHaveURL(base);
-  await expect(dataTable(page, t, "datasets")).toBeVisible();
+  await expect(page).toHaveURL(`${base}?section=models&q=Reve`);
+  await expect(dataTable(page, t, "models")).toBeVisible();
 });
 
 test("?section=models survives reload", async ({ page }, testInfo) => {
@@ -916,7 +926,7 @@ test("by the keyboard alone: header, tabs, toolbar, rows and a row's menu; Back 
 
   // The editor's own Back returns there too.
   await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: t.back }).click();
+  await backToData(page, t).click();
   await expect(row24).toBeFocused();
   await expect(page).toHaveURL(/\?section=models&q=Model$/);
 });

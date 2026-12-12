@@ -13,6 +13,7 @@ import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 
 import { mergeChildProps } from "./button";
+import { Icon } from "./icon";
 
 /** Our wrappers take a plain class string, merged with their own. */
 type WithClassName<P> = Omit<P, "className"> & { className?: string };
@@ -148,21 +149,54 @@ export function TabsList({
   );
 }
 
+/** The figure after a tab's label, as LinkTab shows it. */
+const COUNT =
+  "rounded-full bg-fill px-1.5 text-xs leading-5 font-semibold text-ink-muted tabular-nums";
+
+export type TabsTriggerProps = WithClassName<TabsPrimitive.Tab.Props> & {
+  /** A figure after the label ("12"), already formatted. */
+  count?: string;
+  /**
+   * The tab's content needs attention: an error mark after the label,
+   * and these words in the tab's name ("needs attention"), so it is not
+   * told by colour alone.
+   */
+  problem?: string;
+};
+
 export function TabsTrigger({
   className,
+  count,
+  problem,
+  children,
   ...props
-}: WithClassName<TabsPrimitive.Tab.Props>) {
+}: TabsTriggerProps) {
+  const marked = count !== undefined || problem !== undefined;
   return (
     <TabsPrimitive.Tab
       data-slot="tabs-trigger"
       className={cn(
         ...TAB,
+        marked && "inline-flex items-center gap-1.5",
         "data-active:text-ink data-active:after:opacity-100",
         "disabled:pointer-events-none disabled:opacity-45 data-disabled:pointer-events-none data-disabled:opacity-45",
         className,
       )}
       {...props}
-    />
+    >
+      {children}
+      {count !== undefined ? (
+        <span data-slot="tabs-trigger-count" className={COUNT}>
+          {count}
+        </span>
+      ) : null}
+      {problem !== undefined ? (
+        <span data-slot="tabs-trigger-problem" className="inline-flex">
+          <Icon name="error" size={14} className="text-bad" />
+          <span className="sr-only">{problem}</span>
+        </span>
+      ) : null}
+    </TabsPrimitive.Tab>
   );
 }
 
@@ -260,10 +294,7 @@ export function LinkTab({
         merged,
         children,
         count ? (
-          <span
-            data-slot="link-tab-count"
-            className="rounded-full bg-fill px-1.5 text-xs leading-5 font-semibold text-ink-muted tabular-nums"
-          >
+          <span data-slot="link-tab-count" className={COUNT}>
             {count}
           </span>
         ) : null,

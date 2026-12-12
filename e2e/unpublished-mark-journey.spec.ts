@@ -5,7 +5,12 @@ import { createModel, readModel, readPreparation } from "./support/api.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
-import { addStep, openList, prepareTable } from "./support/data-page.ts";
+import {
+  addStep,
+  openList,
+  prepareTable,
+  openModelTab,
+} from "./support/data-page.ts";
 import { pick } from "./support/select.ts";
 
 /**
@@ -82,9 +87,12 @@ test("undoing back to the published definition clears the mark", async ({
   await expect(chip).toHaveText(published);
   await page.getByRole("button", { name: t.redo, ...exact }).click();
   await expectChanged();
-  const changed = `${published} · ${t.changed}`;
-  // The model editor (not rebuilt yet) keeps its meta line.
-  const meta = page.locator(".data-editor-header .page-meta");
+  // The model editor's header is the same frame: its chip, and the
+  // published version under the title while the draft differs.
+  const expectChangedFrom = async (version: string) => {
+    await expect(chip).toHaveText(t.changed);
+    await expect(header).toContainText(version);
+  };
 
   // 4. A published model on the published preparation: a renamed measure is
   // marked until undone.
@@ -119,16 +127,17 @@ test("undoing back to the published definition clears the mark", async ({
     (await readModel(page, workspaceId, "Marked model")).publishedVersion,
   ).toBe(1);
   await page.goto(`/workspaces/${workspaceId}/data?model=${modelId}`);
-  await expect(meta).toHaveText(published);
+  await expect(chip).toHaveText(published);
+  await openModelTab(page, t, "measures");
   const measureName = page.getByRole("textbox", {
     name: t.measureName,
     ...exact,
   });
   await measureName.fill("Revenue total");
-  await expect(meta).toHaveText(changed);
+  await expectChangedFrom(published);
   await page.getByRole("button", { name: t.undo, ...exact }).click();
   await expect(measureName).toHaveValue("Revenue");
-  await expect(meta).toHaveText(published);
+  await expect(chip).toHaveText(published);
 
   // 5. Published from a restore of v1, it reads v1's pinned inputs. Once
   // the preparation is published again, using the latest published inputs
@@ -141,7 +150,7 @@ test("undoing back to the published definition clears the mark", async ({
   await publishModel(page, workspaceId, modelId, 2);
   await page.goto(`/workspaces/${workspaceId}/data?model=${modelId}`);
   const publishedRestore = fill(t.published, { version: 2 });
-  await expect(meta).toHaveText(publishedRestore);
+  await expect(chip).toHaveText(publishedRestore);
   const republished = await page.request.post(
     `/v1/workspaces/${workspaceId}/data/preparations/${preparation.id}/publish`,
     { headers: { origin: ORIGIN }, data: { version: preparation.version } },
@@ -149,12 +158,12 @@ test("undoing back to the published definition clears the mark", async ({
   expect(republished.status(), await republished.text()).toBe(200);
   // Still on v1's pins: unmarked.
   await page.reload();
-  await expect(meta).toHaveText(publishedRestore);
+  await expect(chip).toHaveText(publishedRestore);
   await page.getByRole("button", { name: t.adoptLatestInputs }).click();
   await expect(
     page.getByRole("status").filter({ hasText: t.latestInputsNotice }),
   ).toBeVisible();
-  await expect(meta).toHaveText(`${publishedRestore} · ${t.changed}`);
+  await expectChangedFrom(publishedRestore);
 });
 
 /**

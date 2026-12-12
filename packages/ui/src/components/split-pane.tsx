@@ -41,6 +41,14 @@ export type SplitPaneProps = {
   onRatioChange?: (ratio: number) => void;
   /** Below 1020 px the panes stack behind tabs: their names. */
   stacked: { label: string; startLabel: string; endLabel: string };
+  /**
+   * The pane shown while stacked, controlled ("start" by default,
+   * uncontrolled): an editor brings its form forward to show a problem
+   * there. Side by side both show, whatever it says.
+   */
+  pane?: "start" | "end";
+  /** The user chose the other stacked pane (its tab). */
+  onPaneChange?: (pane: "start" | "end") => void;
 } & NativeAttributes;
 
 const KEYS = new Set(["ArrowLeft", "ArrowRight", "Home", "End"]);
@@ -89,6 +97,8 @@ export function SplitPane(props: SplitPaneProps) {
     defaultRatio = 0.5,
     onRatioChange,
     stacked: text,
+    pane: shownPane,
+    onPaneChange,
     ...native
   } = props;
   const [own, setOwn] = useState(() => clampRatio(defaultRatio));
@@ -109,7 +119,12 @@ export function SplitPane(props: SplitPaneProps) {
       : held && held.props === props
         ? held.ratio
         : clampRatio(ratio);
-  const [tab, setTab] = useState<"start" | "end">("start");
+  const [ownTab, setOwnTab] = useState<"start" | "end">("start");
+  const tab = shownPane ?? ownTab;
+  const setTab = (next: "start" | "end") => {
+    if (shownPane === undefined) setOwnTab(next);
+    onPaneChange?.(next);
+  };
   const stacked = useSyncExternalStore(subscribeNarrow, isStacked, () => false);
   const id = useId();
   const bodyRef = useRef<HTMLDivElement>(null);

@@ -120,6 +120,9 @@ export function DatasetSelect({
   disabled,
   error,
   id,
+  required = true,
+  emptyLabel,
+  description,
 }: {
   label: string;
   sources: DataSource[];
@@ -130,6 +133,12 @@ export function DatasetSelect({
   /** What is wrong with the choice (it is then aria-invalid). */
   error?: string;
   id?: string;
+  /** False for a picker that adds (Add table): nothing is missing. */
+  required?: boolean;
+  /** Shown when the search matches nothing ("No dataset matches"). */
+  emptyLabel?: string;
+  /** One line under it, tied to it (why it is disabled, say). */
+  description?: string;
 }) {
   const t = useT("data");
   const line = useDatasetLines(sources);
@@ -143,18 +152,18 @@ export function DatasetSelect({
     [sources, line],
   );
   return (
-    <Field label={label} error={error}>
+    <Field label={label} error={error} description={description}>
       <Combobox
         id={id}
         value={value || null}
         placeholder={placeholder ?? t("chooseSource")}
         unavailableLabel={t("stepForm.datasetGone")}
         disabled={disabled}
-        required
+        required={required}
         options={options}
         onValueChange={onChange}
         searchLabel={t("stepForm.searchDatasets")}
-        emptyLabel={t("stepForm.noDataset")}
+        emptyLabel={emptyLabel ?? t("stepForm.noDataset")}
       />
     </Field>
   );

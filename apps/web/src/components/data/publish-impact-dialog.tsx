@@ -6,7 +6,9 @@ import { useT } from "@/lib/i18n/client";
 /**
  * Saves (when needed), then asks before publishing, with the impact list.
  * Every publish asks, a first one too ("Nothing uses this yet"), so
- * preparations and models behave alike (#632). Answers whether it published.
+ * preparations and models behave alike (#632): the question lists the
+ * dashboards and screens that read the item, or says nothing does yet;
+ * Cancel publishes nothing. Answers whether it published.
  */
 export async function publishAfterConfirmation<T>(steps: {
   save: () => Promise<T>;

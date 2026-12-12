@@ -79,16 +79,14 @@ test("switching projects refreshes the page; un-archiving does not switch back",
   await expect(models).toContainText("2");
   expect(reloads).toBe(0);
 
-  // 3. An unsaved edit survives a switch: the editor keeps its draft while
-  // the lists follow the project.
+  // 3. An unsaved edit survives a switch: the editor (the page while it
+  // is open) keeps its draft while the project changes under it.
   await page.getByText("Unassigned", { exact: true }).click();
   const name = page.getByLabel(t.modelName, { exact: true });
   await name.fill("Unassigned EDITED");
   await chooseProject(page, "Marketing");
-  await expect(models).toContainText("1");
   await expect(name).toHaveValue("Unassigned EDITED");
   await chooseProject(page, shell.allProjects);
-  await expect(models).toContainText("2");
   await expect(name).toHaveValue("Unassigned EDITED");
 
   // 4. Switched elsewhere (another tab): the page follows on its next

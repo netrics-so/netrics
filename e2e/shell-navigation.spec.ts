@@ -7,11 +7,9 @@ import { shellEn } from "../apps/web/src/messages/shell/en.ts";
 import { studioDe } from "../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import { MENU_COOKIE } from "../apps/web/src/lib/preference-cookies.ts";
-import { salesEu } from "./fixtures/journey.ts";
-import { fill, labels, type Locale } from "./support/labels.ts";
+import { labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
-import { seedReferenceTable, startWorkspace } from "./support/session.ts";
-import { createModel } from "./support/api.ts";
+import { startWorkspace } from "./support/session.ts";
 import { shortcutReady } from "./support/shortcuts.ts";
 import { becomeViewer } from "./support/viewer.ts";
 import { gotoReady } from "./support/ready.ts";
@@ -232,43 +230,18 @@ test("Cmd/Ctrl+B does nothing behind a native modal dialog", async ({
   const locale = testInfo.project.name as Locale;
   const t = labels(locale);
   const { workspaceId } = await startWorkspace(page, locale);
-  const datasetId = await seedReferenceTable(page, workspaceId, salesEu);
-  // The model editor (not rebuilt yet) asks before publishing in a native
-  // <dialog> opened with showModal(); the rebuilt editors use a Modal of
-  // the layer stack, which the shortcut also respects.
-  const modelId = await createModel(page, workspaceId, {
-    name: "Shell sales",
-    definition: {
-      version: 1,
-      datasets: [datasetId],
-      relationships: [],
-      dimensions: [],
-      measures: [
-        {
-          id: "revenue",
-          name: "Revenue",
-          kind: "aggregate",
-          datasetId,
-          aggregate: {
-            id: "revenue",
-            name: "Revenue",
-            op: "sum",
-            fieldId: "revenue",
-          },
-        },
-      ],
-    },
-  });
-  await gotoReady(page, `/workspaces/${workspaceId}/data?model=${modelId}`);
-  // Publish needs a checked preview first.
-  await page.getByRole("button", { name: t.previewNow }).click();
-  await expect(
-    page.getByRole("button", { name: t.publish, exact: true }),
-  ).toBeEnabled();
-  await page.getByRole("button", { name: t.publish, exact: true }).click();
-  const dialog = page.getByRole("dialog", {
-    name: fill(t.impact.title, { name: "Shell sales" }),
-  });
+  // The Data editors ask in a Modal of the layer stack now; the legacy
+  // pages (the Studio, a store update's review) still open native
+  // <dialog>s with showModal(). One of those, opened on a plain page.
+  await gotoReady(page, `/workspaces/${workspaceId}/data`);
+  await page.evaluate((title) => {
+    const native = document.createElement("dialog");
+    native.setAttribute("aria-label", title);
+    native.textContent = title;
+    document.body.append(native);
+    native.showModal();
+  }, t.title);
+  const dialog = page.getByRole("dialog", { name: t.title });
   await expect(dialog).toBeVisible();
   expect(
     await page.evaluate(() => document.querySelector("dialog:modal") !== null),

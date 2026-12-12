@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api";
 import { deleteDataItem } from "@/lib/data-api";
@@ -60,6 +60,19 @@ const model = {
 };
 
 let unmount: (() => Promise<void>) | null = null;
+beforeEach(() => {
+  // jsdom has no matchMedia (the editors' SplitPane asks it).
+  window.matchMedia = ((query: string) => ({
+    matches: true,
+    media: query,
+    onchange: null,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
+});
 afterEach(async () => {
   await unmount?.();
   unmount = null;
@@ -131,7 +144,9 @@ describe("the delete action", () => {
       `?section=models&model=${MODEL}`,
       "de",
     );
-    expect(byRole("button", "Revenue löschen")).toBeTruthy();
+    // In the editor's "…" menu (the header's copy).
+    await click(allByRole("button", "Weitere Aktionen")[0]!);
+    expect(byRole("menuitem", "Löschen")).toBeTruthy();
   });
 
   it("names what still uses it when the server refuses", async () => {

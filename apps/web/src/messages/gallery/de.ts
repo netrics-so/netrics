@@ -297,6 +297,7 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       inPage: "Tabs auf der Seite",
       links: "Tabs als Links",
       historyCount: "30",
+      settingsProblem: "braucht Aufmerksamkeit",
     },
     form: {
       heading: "Formular",

@@ -86,10 +86,8 @@ export function PreparationPreview({
     <div className="flex h-full min-h-0 min-w-0 flex-col gap-3 p-1">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-          <h2 className="m-0 text-[17px] font-semibold tracking-[-0.01em] text-ink">
-            {t("sample")}
-          </h2>
-          <p className="m-0 text-[13px] text-ink-muted">{t("sampleHint")}</p>
+          <h2 className="m-0 text-lg font-semibold text-ink">{t("sample")}</h2>
+          <p className="m-0 text-sm text-ink-muted">{t("sampleHint")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <Switch

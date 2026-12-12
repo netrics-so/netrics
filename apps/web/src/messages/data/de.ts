@@ -455,7 +455,6 @@ export const dataDe: Catalog<typeof dataEn> = {
     referenceLoadProgress: "Tabelle wird geladen: {loaded} von {total} Zeilen.",
     referenceSaveProgress:
       "Tabelle wird gespeichert: {saved} von {total} Zeilen.",
-    datasets: "Datensätze",
     newReference: "Referenzdaten eingeben",
     back: "Zurück zu den Daten",
     source: "Quelle",
@@ -565,7 +564,6 @@ export const dataDe: Catalog<typeof dataEn> = {
     republish: "Aktualisierte Eingaben veröffentlichen",
     previewBeforePublish:
       "Veröffentlicht wird nur, was eine Vorschau geprüft hat: Zeige zuerst die Vorschau des aktuellen Entwurfs.",
-    previewNow: "Vorschau zeigen",
     unit: "Einheit",
     unitHint:
       "Optionale Einheit, zum Beispiel visits oder currency. Verwende für Geldbeträge eine Währungsspalte.",
@@ -678,6 +676,66 @@ export const dataDe: Catalog<typeof dataEn> = {
       publishFixStep: "Behebe zuerst den fehlgeschlagenen Schritt.",
       chooseSourceFirst: "Wähle zuerst einen Datensatz.",
       nameFirst: "Gib zuerst einen Namen ein.",
+    },
+    modelEditor: {
+      panes: "Modell und Vorschau",
+      divider: "Breite von Modell und Vorschau ändern",
+      edit: "Modell",
+      preview: "Vorschau",
+      more: "Weitere Aktionen",
+      history: "Versionsverlauf",
+      historyNeedsSave:
+        "Speichere zuerst den Entwurf: Die Versionen beginnen damit.",
+      parts: "Teile des Modells",
+      tabs: {
+        tables: "Tabellen",
+        relationships: "Beziehungen",
+        measures: "Kennzahlen",
+        dimensions: "Dimensionen",
+      },
+      problem: "braucht Aufmerksamkeit",
+      nameFirst: "Gib zuerst einen Namen ein.",
+      nothingToSave: "Keine ungespeicherten Änderungen.",
+      measureFirst: "Füge zuerst eine Kennzahl hinzu.",
+      nothingToPublish: "Dieser Entwurf ist die veröffentlichte Version.",
+      publishFixTab: "Behebe zuerst, was im Tab {tab} markiert ist.",
+      publishAfterError: "Zeige nach dem Fehler oben erneut die Vorschau.",
+      waiting: "Verfügbar, sobald die Eingabeversionen geladen sind.",
+      addTable: "Tabelle hinzufügen",
+      noTableMatch: "Keine Tabelle passt.",
+      noTables: "Noch keine Tabellen",
+      noTablesHint:
+        "Füge die Tabellen hinzu, die dieses Modell liest: Kennzahlen zählen ihre Zeilen.",
+      tableActions: "Aktionen für {name}",
+      removeTable: "Tabelle entfernen",
+      tableInUse:
+        "Von Beziehungen, Dimensionen oder Kennzahlen verwendet: Entferne diese zuerst.",
+      tableGone:
+        "Diese Tabelle ist nicht mehr verfügbar. Entferne sie aus dem Modell.",
+      relationshipActions: "Aktionen für {name}",
+      editRelationship: "Bearbeiten",
+      doneRelationshipNamed: "Fertig: {name}",
+      keyRequired: "Wähle eine Spalte.",
+      keyTypeMismatch: "Wähle eine Spalte vom selben Typ wie {column}.",
+      chooseTable: "Tabelle auswählen",
+      allTablesAdded: "Alle Tabellen sind im Modell.",
+      nothingToUndo: "Nichts rückgängig zu machen.",
+      nothingToRedo: "Nichts zu wiederholen.",
+      editRelationshipNamed: "{name} bearbeiten",
+      doneRelationship: "Fertig",
+      removeRelationship: "Beziehung entfernen",
+      incomplete: "Unvollständig",
+      relationshipNeedsTables:
+        "Füge zuerst eine zweite Tabelle hinzu: Eine Beziehung verbindet zwei.",
+      noRelationships: "Noch keine Beziehungen",
+      noRelationshipsHint:
+        "Verbinde zwei Tabellen über einen gemeinsamen Schlüssel, wenn eine Kennzahl die eine liest und nach der anderen gruppiert.",
+      keyMissing: "…",
+      previewNeedsTable:
+        "Die Vorschau erscheint, sobald eine Tabelle gewählt ist.",
+      previewNeedsMeasure:
+        "Die Vorschau erscheint, sobald das Modell eine Kennzahl hat.",
+      previewNotRun: "Wähle, was die Vorschau zeigen soll, dann Vorschau.",
     },
     moveToProject: {
       action: "In Projekt verschieben",
@@ -801,14 +859,11 @@ export const dataDe: Catalog<typeof dataEn> = {
     any: "Mindestens einmal wahr",
     all: "Alle wahr",
     orderBy: "Datum des Stands",
-    relationships: "Beziehungen",
     dimensions: "Dimensionen",
     measures: "Kennzahlen",
     addRelationship: "Beziehung hinzufügen",
     addDimension: "Dimension hinzufügen",
     addMeasure: "Kennzahl hinzufügen",
-    modelHint:
-      "Verknüpfe gemeinsame Entitäten und definiere Kennzahlen. Jede Faktentabelle wird einzeln aggregiert, bevor Ergebnisse verbunden werden.",
     factDataset: "Daten mit wiederholten Schlüsseln",
     dimensionDataset: "Daten mit eindeutigen Schlüsseln",
     dimensionLabel: "Spalte für Anzeigenamen (optional)",
