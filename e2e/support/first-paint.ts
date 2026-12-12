@@ -53,36 +53,60 @@ export async function layoutBeforeAndAfterHydration(
 /**
  * The sizes of a DataTable (by its caption) as the server sends it and
  * after hydration (#1140): each row's height and each shown column's
- * width, in whole pixels, and the text of its first <time>, so a caller
- * can check the time did change from its server form to its words.
+ * width, in whole pixels, and the text of its first <time>. The second
+ * measure waits for the browser's own render of the relative times, and
+ * fails, saying so, when it never comes:
+ *
+ * - times the server marks as its own (`data-clock="server"`, until the
+ *   browser's clock takes over) are all taken over, when the server's
+ *   render marks any; the words may then be the same as the server's;
+ * - else the first time's text changes from the server's form (a date)
+ *   to its words.
  */
 export async function sizesBeforeAndAfterHydration(
   page: Page,
   url: string,
   caption: string,
 ) {
-  return beforeAndAfterHydration(page, url, () =>
-    page.evaluate((name) => {
-      const table = [...document.querySelectorAll("table")].find(
-        (candidate) => candidate.querySelector("caption")?.textContent === name,
-      );
-      if (
-        !table ||
-        table.getBoundingClientRect().width === 0 ||
-        table.getAttribute("aria-busy") === "true" ||
-        !table.querySelector('[data-slot="data-table-link"]')
-      )
-        return null;
-      return {
-        rows: [...table.querySelectorAll("tbody tr")].map((row) =>
-          Math.round(row.getBoundingClientRect().height),
-        ),
-        columns: [...table.querySelectorAll("thead th")]
-          .filter((th) => getComputedStyle(th).position !== "absolute")
-          .map((th) => Math.round(th.getBoundingClientRect().width)),
-        time: table.querySelector("tbody time")?.textContent ?? null,
-      };
-    }, caption),
+  return beforeAndAfterHydration(
+    page,
+    url,
+    () =>
+      page.evaluate((name) => {
+        const table = [...document.querySelectorAll("table")].find(
+          (candidate) =>
+            candidate.querySelector("caption")?.textContent === name,
+        );
+        if (
+          !table ||
+          table.getBoundingClientRect().width === 0 ||
+          table.getAttribute("aria-busy") === "true" ||
+          !table.querySelector('[data-slot="data-table-link"]')
+        )
+          return null;
+        return {
+          rows: [...table.querySelectorAll("tbody tr")].map((row) =>
+            Math.round(row.getBoundingClientRect().height),
+          ),
+          columns: [...table.querySelectorAll("thead th")]
+            .filter((th) => getComputedStyle(th).position !== "absolute")
+            .map((th) => Math.round(th.getBoundingClientRect().width)),
+          time: table.querySelector("tbody time")?.textContent ?? null,
+          clocks: {
+            marked: table.querySelector("time[data-clock]") !== null,
+            server: table.querySelectorAll('time[data-clock="server"]').length,
+          },
+        };
+      }, caption),
+    // The browser's render of the times may land after the palette
+    // shortcut listens: wait for it.
+    {
+      ready: (before, after) =>
+        before.clocks.marked
+          ? after.clocks.server === 0
+          : after.time !== before.time,
+      waitingFor: `the browser to render the relative times in "${caption}" (no time[data-clock="server"] left, or the first time's text changed from its server form)`,
+    },
   );
 }
 
@@ -95,6 +119,15 @@ async function beforeAndAfterHydration<T>(
   page: Page,
   url: string,
   measure: () => Promise<T | null>,
+  /**
+   * What hydration changes on its own, after the page answers keys: the
+   * second measure waits (up to 10 s) until `ready` holds, and fails,
+   * naming `waitingFor`, when it does not.
+   */
+  settled?: {
+    ready: (before: T, after: T) => boolean;
+    waitingFor: string;
+  },
 ) {
   let release = () => {};
   const gate = new Promise<void>((resolve) => (release = resolve));
@@ -122,6 +155,19 @@ async function beforeAndAfterHydration<T>(
   await shortcutReady(page, "palette");
   await page.unroute(scripts);
   await page.evaluate(() => document.fonts.ready);
+  if (settled && before !== null)
+    await expect
+      .poll(
+        async () => {
+          const now = await measure();
+          return now !== null && settled.ready(before, now);
+        },
+        {
+          timeout: 10_000,
+          message: `Hydration did not finish within 10 s: waited for ${settled.waitingFor}.`,
+        },
+      )
+      .toBe(true);
   const after = await measure();
   return { before, after };
 }
