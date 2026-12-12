@@ -128,15 +128,16 @@ export default async function CustomApiPage({
           ? query.draft
           : null;
       content = (
-        <>
-          <BuilderOAuthOutcome outcome={parseOAuthOutcome(query.oauth)} />
-          <BuilderTab
-            workspaceId={workspaceId}
-            definition={definition}
-            projects={projects}
-            draftId={draftId}
-          />
-        </>
+        <BuilderTab
+          workspaceId={workspaceId}
+          definition={definition}
+          projects={projects}
+          draftId={draftId}
+          step={typeof query.step === "string" ? query.step : null}
+          banner={
+            <BuilderOAuthOutcome outcome={parseOAuthOutcome(query.oauth)} />
+          }
+        />
       );
     } else {
       content = <CustomApiSummary definition={definition} />;

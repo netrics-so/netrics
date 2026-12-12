@@ -1770,6 +1770,51 @@ export function stepIssues(
   return options.editing ? all.filter((key) => !EDIT_HINTS.has(key)) : all;
 }
 
+/** The first step that is not complete, or the last one. */
+export function firstOpenStep(
+  state: BuilderState,
+  options: StepOptions = {},
+): BuilderStep {
+  return (
+    BUILDER_STEPS.find((step) => stepIssues(state, step, options).length > 0) ??
+    "review"
+  );
+}
+
+/** A step can be opened when every step before it is complete. */
+export function reachable(
+  state: BuilderState,
+  step: BuilderStep,
+  options: StepOptions = {},
+): boolean {
+  const index = BUILDER_STEPS.indexOf(step);
+  return BUILDER_STEPS.slice(0, index).every(
+    (before) => stepIssues(state, before, options).length === 0,
+  );
+}
+
+/** Whether a `?step=` value names a step of the builder. */
+export function isBuilderStep(value: unknown): value is BuilderStep {
+  return BUILDER_STEPS.includes(value as BuilderStep);
+}
+
+/**
+ * The step a `?step=` value opens (plan Task 21): the step it names when
+ * every step before it is complete, otherwise the first step that is
+ * not (never ahead of what is filled in); a value that names no step
+ * opens Basics.
+ */
+export function resolveBuilderStep(
+  requested: string | null | undefined,
+  state: BuilderState,
+  options: StepOptions = {},
+): BuilderStep {
+  if (!isBuilderStep(requested)) return "basics";
+  return reachable(state, requested, options)
+    ? requested
+    : firstOpenStep(state, options);
+}
+
 /**
  * Editing a saved definition needs no credentials or test values: saving
  * does not test. There those checks are hints, not gates, so every step

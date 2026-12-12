@@ -126,7 +126,10 @@ test("a member signs in a custom API with OAuth (authorization code)", async ({
   });
   await page.getByRole("button", { name: c.login.signIn }).click();
   await expect(page.getByText(c.oauth.denied)).toBeVisible();
-  await expect(page).toHaveURL(/\/custom-apis\/new\?draft=[0-9a-f-]{36}$/);
+  // The step the draft was on joins the URL (plan Task 21).
+  await expect(page).toHaveURL(
+    /\/custom-apis\/new\?draft=[0-9a-f-]{36}&step=login$/,
+  );
   await page.unroute(`${CUSTOM_API_ORIGIN}/oauth/authorize**`);
 
   // Signed in: the builder comes back on Login, with the draft.
@@ -136,7 +139,10 @@ test("a member signs in a custom API with OAuth (authorization code)", async ({
   await page.getByRole("button", { name: c.login.signIn }).click();
   await expect(page.getByText(c.oauth.connected)).toBeVisible();
   // The outcome is not kept in the address (a reload won't show it again).
-  await expect(page).toHaveURL(/\/custom-apis\/new\?draft=[0-9a-f-]{36}$/);
+  // The step the draft was on joins the URL (plan Task 21).
+  await expect(page).toHaveURL(
+    /\/custom-apis\/new\?draft=[0-9a-f-]{36}&step=login$/,
+  );
   await expect(
     page.getByRole("heading", { name: c.steps.login }),
   ).toBeVisible();

@@ -582,6 +582,21 @@ describe("useLeaveGuard history: one page of several steps (entryKey, pushPageSt
     expect(backLeavesPage()).toBe(true);
   });
 
+  it("replacePageState keeps the guard's base mark on the entry it rewrites (plan Task 21)", async () => {
+    await start();
+    window.history.replaceState(
+      { netricsLeaveGuardBase: "doc:1", netricsPageStep: true, other: 1 },
+      "",
+      "/wizard",
+    );
+    replacePageState("/wizard?draft=d");
+    expect(window.location.search).toBe("?draft=d");
+    expect(window.history.state).toEqual({
+      netricsLeaveGuardBase: "doc:1",
+      netricsPageStep: true,
+    });
+  });
+
   it("on the guard's extra entry, Back leaves as it does from the entry it stands for", async () => {
     await start();
     // Armed on the first entry: the page stands one above it.
@@ -715,6 +730,24 @@ describe("backLeavesFrom: Back by the entry below", () => {
     ],
   ])("%s", (_, below, leaves) => {
     expect(backLeavesFrom(below, wizard)).toBe(leaves);
+  });
+
+  it("a page that shares its path narrows it: another tab of the same path leaves (plan Task 21)", () => {
+    const definition = "/workspaces/w/custom-apis/d";
+    const builderOnly = (url: URL) =>
+      url.pathname === definition && url.searchParams.get("tab") === null;
+    const below = (query: string) => ({
+      sameDocument: true,
+      url: `${origin}${definition}${query}`,
+    });
+    expect(backLeavesFrom(below("?step=login"), definition, builderOnly)).toBe(
+      false,
+    );
+    expect(
+      backLeavesFrom(below("?tab=connections"), definition, builderOnly),
+    ).toBe(true);
+    // Without the predicate the path alone decides, as before.
+    expect(backLeavesFrom(below("?tab=connections"), definition)).toBe(false);
   });
 });
 
