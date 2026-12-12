@@ -278,6 +278,9 @@ describe("custom API builder: Response", () => {
         ? "Don&#x27;t add an Authorization header."
         : "Füge keinen Authorization-Header hinzu.",
     );
-    expect(html).toMatch(/class="primary" disabled="">(Continue|Weiter)</);
+    // Continue is disabled (the footer's primary Button, plan Task 21).
+    expect(html).toMatch(
+      /<button(?=[^>]*data-variant="primary")(?=[^>]*aria-disabled="true")[^>]*><span[^>]*>(Continue|Weiter)</,
+    );
   });
 });

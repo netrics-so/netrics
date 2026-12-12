@@ -306,6 +306,7 @@ export function replacePageState(href: string): void {
     // and learns the new URL (with its keys in the state it would not).
     window.history.replaceState({ [SENTINEL]: sentinel.token }, "", href);
     sentinel = { ...sentinel, href: window.location.href };
+    for (const moved of [...positionListeners]) moved();
     return;
   }
   // The entry stays what it is: one put above another of the page, or not.
@@ -314,6 +315,7 @@ export function replacePageState(href: string): void {
     "",
     href,
   );
+  for (const moved of [...positionListeners]) moved();
 }
 
 /**
@@ -327,14 +329,23 @@ export function replacePageState(href: string): void {
 export function backLeavesFrom(
   below: HistoryEntryBelow | null | undefined,
   pathname: string,
+  samePage: SamePage = (url) => url.pathname === pathname,
 ): boolean {
   if (!below || !below.sameDocument || below.url === null) return true;
   try {
-    return new URL(below.url).pathname !== pathname;
+    return !samePage(new URL(below.url));
   } catch {
     return true;
   }
 }
+
+/**
+ * Whether an entry's URL shows the page that asks (backLeavesPage). The
+ * default is its path; a page that shares its path with others (a
+ * definition's Builder tab beside its Connections and History tabs, which
+ * another `?tab=` unmounts) narrows it.
+ */
+export type SamePage = (url: URL) => boolean;
 
 /**
  * The page stands on the guard's extra entry: the sentinel it holds, or
@@ -362,20 +373,29 @@ function onExtraEntry(): boolean {
  * rewrites the entry it is on) or that the router pushed itself asks
  * once too often there, never too seldom.
  */
-export function backLeavesPage(): boolean {
+export function backLeavesPage(samePage?: SamePage): boolean {
   if (typeof window === "undefined") return true;
   const onExtra = onExtraEntry();
   const index = currentIndex();
   const entries = navigationApi()?.entries?.();
   if (index !== null && entries) {
     const at = onExtra ? index - 1 : index;
-    return backLeavesFrom(entries[at - 1], window.location.pathname);
+    return backLeavesFrom(entries[at - 1], window.location.pathname, samePage);
   }
   return !(onExtra ? baseIsStep : isStep(stateOf()));
 }
 
 /** Told when the page's place in the history may have changed. */
 const positionListeners = new Set<() => void>();
+/**
+ * Calls `changed` (after a microtask) whenever the page's place in the
+ * history or its URL may have changed: a traversal, the router's push or
+ * replace, pushPageState and replacePageState. For a page that reads its
+ * own URL state from `location` (the custom API builder's `?step=`).
+ */
+export function subscribePageState(changed: () => void): () => void {
+  return subscribePosition(changed);
+}
 function subscribePosition(changed: () => void): () => void {
   let subscribed = true;
   // After the caller's own work is done: the router writes the history
@@ -403,8 +423,12 @@ function subscribePosition(changed: () => void): () => void {
  * the browser), also when its URL stays the same. On the server and
  * while hydrating, Back counts as leaving.
  */
-export function useBackLeavesPage(): boolean {
-  return useSyncExternalStore(subscribePosition, backLeavesPage, () => true);
+export function useBackLeavesPage(samePage?: SamePage): boolean {
+  return useSyncExternalStore(
+    subscribePosition,
+    () => backLeavesPage(samePage),
+    () => true,
+  );
 }
 
 /** Forgets the guard's history state (its page is gone). */

@@ -66,6 +66,24 @@ describe("WizardFrame", () => {
     expect(slot("wizard-footer-actions").textContent).toBe("BackContinue");
   });
 
+  it("without a title (inside a page with its own header) renders no heading or back link, and keeps the Stepper, step and footer", async () => {
+    await mount(
+      <WizardFrame
+        stepper={<nav aria-label="Steps">steps</nav>}
+        footer={<button type="button">Continue</button>}
+      >
+        <p>Step content</p>
+      </WizardFrame>,
+    );
+    expect(document.querySelectorAll("h1")).toHaveLength(0);
+    expect(document.querySelector('[data-slot="wizard-back"]')).toBeNull();
+    const nav = slot("wizard-header").querySelector("nav")!;
+    const content = slot("wizard-body").querySelector("p")!;
+    expect(follows(nav, content)).toBe(true);
+    expect(follows(content, slot("wizard-footer"))).toBe(true);
+    expect(slot("wizard-footer-actions").textContent).toBe("Continue");
+  });
+
   it("pins the footer to the bottom of the scroll container, reaching its edges", async () => {
     await mount(frame());
     const footer = slot("wizard-footer");

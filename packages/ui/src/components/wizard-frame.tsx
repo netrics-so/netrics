@@ -8,12 +8,17 @@ import type { NativeAttributes } from "#lib/native";
 export type WizardWidth = "column" | "full";
 
 export type WizardFrameProps = {
-  /** The wizard's name: the page's one <h1>. */
-  title: string;
+  /**
+   * The wizard's name: the page's one <h1>. Without it the frame has no
+   * heading, back link or description of its own: a wizard inside a page
+   * whose header names it (a saved custom API's Builder tab under its
+   * PageHeader and tabs). The Stepper, the step and the footer stay.
+   */
+  title?: string;
   /** One or two lines under the title. */
   description?: string;
-  /** The way out, above the title: a back or cancel link. */
-  back: ReactNode;
+  /** The way out, above the title: a back or cancel link (with `title`). */
+  back?: ReactNode;
   /** The Stepper. */
   stepper: ReactNode;
   /** The current step's content. */
@@ -102,26 +107,30 @@ export function WizardFrame({
         data-slot="wizard-header"
         className={cn("flex w-full min-w-0 flex-col gap-5", COLUMN)}
       >
-        <div className="flex min-w-0 flex-col items-start gap-1.5">
-          <div
-            data-slot="wizard-back"
-            className={cn("flex max-w-full min-w-0", TOUCH)}
-          >
-            {back}
+        {title ? (
+          <div className="flex min-w-0 flex-col items-start gap-1.5">
+            {back ? (
+              <div
+                data-slot="wizard-back"
+                className={cn("flex max-w-full min-w-0", TOUCH)}
+              >
+                {back}
+              </div>
+            ) : null}
+            <h1
+              ref={heading}
+              tabIndex={-1}
+              className="m-0 max-w-full min-w-0 text-[28px] leading-[1.2] font-semibold tracking-[-0.025em] text-balance break-words hyphens-auto text-ink outline-none max-phone:text-2xl"
+            >
+              {title}
+            </h1>
+            {description ? (
+              <p className="m-0 max-w-prose text-sm leading-5 break-words hyphens-auto text-ink-muted">
+                {description}
+              </p>
+            ) : null}
           </div>
-          <h1
-            ref={heading}
-            tabIndex={-1}
-            className="m-0 max-w-full min-w-0 text-[28px] leading-[1.2] font-semibold tracking-[-0.025em] text-balance break-words hyphens-auto text-ink outline-none max-phone:text-2xl"
-          >
-            {title}
-          </h1>
-          {description ? (
-            <p className="m-0 max-w-prose text-sm leading-5 break-words hyphens-auto text-ink-muted">
-              {description}
-            </p>
-          ) : null}
-        </div>
+        ) : null}
         {stepper}
       </header>
       <div

@@ -1,13 +1,12 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import type { CustomApiDefinitionResponse } from "@netrics/contracts";
 
-// The builder keeps its own styles until Tasks 21 to 23 rebuild it.
-import "@/app/styles/custom-api.css";
-import "@/app/styles/data.css";
 import { CustomApiBuilder } from "@/components/custom-api/builder";
 
-/** The Builder tab: the builder as it is, on the current version. */
+/** The Builder tab: the builder on the current version (plan Task 21). */
 export function BuilderTab(props: {
   workspaceId: string;
   definition: CustomApiDefinitionResponse["definition"];
@@ -17,18 +16,22 @@ export function BuilderTab(props: {
     archivedAt: string | null;
   }>;
   draftId: string | null;
+  /** The `?step=` the page was loaded with. */
+  step: string | null;
+  /** The OAuth sign-in's outcome, above the step. */
+  banner?: ReactNode;
 }) {
   return (
-    <div className="custom-api-page min-w-0">
-      <CustomApiBuilder
-        // A restored version reloads the builder on its document.
-        key={props.definition.currentVersion}
-        workspaceId={props.workspaceId}
-        definition={props.definition}
-        canEdit
-        projects={props.projects}
-        draftId={props.draftId}
-      />
-    </div>
+    <CustomApiBuilder
+      // A restored version reloads the builder on its document.
+      key={props.definition.currentVersion}
+      workspaceId={props.workspaceId}
+      definition={props.definition}
+      canEdit
+      projects={props.projects}
+      draftId={props.draftId}
+      step={props.step}
+      banner={props.banner}
+    />
   );
 }

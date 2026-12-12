@@ -716,6 +716,24 @@ describe("backLeavesFrom: Back by the entry below", () => {
   ])("%s", (_, below, leaves) => {
     expect(backLeavesFrom(below, wizard)).toBe(leaves);
   });
+
+  it("a page that shares its path narrows it: another tab of the same path leaves (plan Task 21)", () => {
+    const definition = "/workspaces/w/custom-apis/d";
+    const builderOnly = (url: URL) =>
+      url.pathname === definition && url.searchParams.get("tab") === null;
+    const below = (query: string) => ({
+      sameDocument: true,
+      url: `${origin}${definition}${query}`,
+    });
+    expect(backLeavesFrom(below("?step=login"), definition, builderOnly)).toBe(
+      false,
+    );
+    expect(
+      backLeavesFrom(below("?tab=connections"), definition, builderOnly),
+    ).toBe(true);
+    // Without the predicate the path alone decides, as before.
+    expect(backLeavesFrom(below("?tab=connections"), definition)).toBe(false);
+  });
 });
 
 describe("backLeavesPage with the Navigation API", () => {

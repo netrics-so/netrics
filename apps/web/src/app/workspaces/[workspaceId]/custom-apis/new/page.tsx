@@ -3,11 +3,11 @@ import { notFound } from "next/navigation";
 
 import { can } from "@netrics/domain";
 
-import "@/app/styles/custom-api.css";
-import "@/app/styles/data.css";
 import { CustomApiBuilder } from "@/components/custom-api/builder";
 import { BuilderOAuthOutcome } from "@/components/custom-api/oauth-outcome";
+import { DataRouteNoAccess } from "@/components/data-area/route-states";
 import { listProjects, listWorkspaces } from "@/lib/api";
+import { workspacePath } from "@/lib/app-nav";
 import { getT } from "@/lib/i18n/server";
 import { parseOAuthOutcome } from "@/lib/oauth-connection";
 import { requireSession } from "@/lib/session";
@@ -21,7 +21,12 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** The builder for a new custom API (#807); `?draft=` keeps its test login. */
+/**
+ * The builder for a new custom API (#807, plan Task 21): a wizard page of
+ * its own (WizardFrame, straight in the shell's scroll container), its
+ * step in `?step=`, `?draft=` keeping its test login. A role that may not
+ * build one gets the no-access state.
+ */
 export default async function NewCustomApiPage({
   params,
   searchParams,
@@ -32,32 +37,29 @@ export default async function NewCustomApiPage({
   const { workspaceId } = await params;
   const query = await searchParams;
   const { forwarded } = await requireSession();
-  const t = await getT("customApi");
   const { workspaces } = await listWorkspaces(forwarded);
   const membership = workspaces.find((w) => w.id === workspaceId);
   if (!membership) notFound();
-  const canCreate = can(membership.role, "connections:create");
+  if (!can(membership.role, "connections:create"))
+    return (
+      <DataRouteNoAccess
+        backHref={workspacePath(workspaceId, "custom-apis")}
+        role={membership.role}
+      />
+    );
   const { projects } = await listProjects(forwarded, workspaceId);
   const draftId =
     typeof query.draft === "string" && UUID.test(query.draft)
       ? query.draft
       : null;
   return (
-    <div className="area-page custom-api-page">
-      <header className="page-header">
-        <h1>{t("title.new")}</h1>
-      </header>
-      <BuilderOAuthOutcome outcome={parseOAuthOutcome(query.oauth)} />
-      {canCreate ? (
-        <CustomApiBuilder
-          workspaceId={workspaceId}
-          canEdit
-          projects={projects}
-          draftId={draftId}
-        />
-      ) : (
-        <p className="muted">{t("viewer.readOnly")}</p>
-      )}
-    </div>
+    <CustomApiBuilder
+      workspaceId={workspaceId}
+      canEdit
+      projects={projects}
+      draftId={draftId}
+      step={typeof query.step === "string" ? query.step : null}
+      banner={<BuilderOAuthOutcome outcome={parseOAuthOutcome(query.oauth)} />}
+    />
   );
 }
