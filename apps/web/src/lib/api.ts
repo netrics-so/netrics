@@ -558,15 +558,21 @@ export function listConnections(
   );
 }
 
-/** The workspace's custom API definitions (milestone 13), archived ones aside. */
+/**
+ * The workspace's custom API definitions (milestone 13), archived ones
+ * aside unless `includeArchived`.
+ */
 export function listCustomApiDefinitions(
   forwarded: Headers,
   workspaceId: string,
+  options: { includeArchived?: boolean } = {},
 ): Promise<CustomApiDefinitionListResponse> {
   return serverGet(
     customApiDefinitionListResponseSchema,
     forwarded,
-    `/v1/workspaces/${workspaceId}/custom-api/definitions`,
+    `/v1/workspaces/${workspaceId}/custom-api/definitions${
+      options.includeArchived ? "?includeArchived=true" : ""
+    }`,
   );
 }
 

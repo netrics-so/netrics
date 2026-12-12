@@ -3,7 +3,6 @@
 import type { ConnectionAuthState, ConnectionHealth } from "@netrics/contracts";
 import { Button } from "@netrics/ui/components/button";
 import {
-  chipLeastWidth,
   DataTable,
   DataTableName,
   type DataTableColumn,
@@ -32,7 +31,10 @@ import {
   type MouseEvent,
 } from "react";
 
-import { ConnectionStatusChip } from "@/components/data-area/connection-status-chip";
+import {
+  ConnectionStatusChip,
+  useConnectionStatusWidth,
+} from "@/components/data-area/connection-status-chip";
 import { ConnectorMark } from "@/components/data-area/connector-mark";
 import { RelativeTime } from "@/components/data-area/relative-time";
 import { useUrlState } from "@/components/data-area/use-url-state";
@@ -157,39 +159,11 @@ function NextSync({ row, locale }: { row: SourceRow; locale: string }) {
   return <RelativeTime value={row.state.nextDueAt} locale={locale} />;
 }
 
-/**
- * The status column's least width: its longest chip, over every state
- * (and "Finish setup"), so the loaded table and its skeleton give way at
- * the same width. A rate limit's long words are left out: such a chip is
- * cut rather than stack every row.
- */
-/** Every state a source's chip can say (checked against the contract). */
-const HEALTH_STATES = Object.keys({
-  ok: true,
-  auth_failed: true,
-  needs_reauthorization: true,
-  outage: true,
-  pending: true,
-} satisfies Record<ConnectionHealth, true>) as ConnectionHealth[];
-
-function useStatusWidth(): number {
-  const states = useT("health.states");
-  const workspace = useT("workspace");
-  return useMemo(
-    () =>
-      chipLeastWidth([
-        ...HEALTH_STATES.map((health) => states(health)),
-        workspace("finishSetup"),
-      ]),
-    [states, workspace],
-  );
-}
-
 /** The columns; the same for the table and its skeleton. */
 function useColumns(
   logos: Record<string, string>,
 ): DataTableColumn<SourceRow>[] {
-  const statusWidth = useStatusWidth();
+  const statusWidth = useConnectionStatusWidth();
   const t = useListText();
   const locale = useLocale();
   const paused = usePausedReason();

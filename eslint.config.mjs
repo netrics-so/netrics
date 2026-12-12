@@ -246,7 +246,9 @@ export const LEGACY_WEB = [
     // Still legacy: the OAuth outcome banner the workspace's Overview
     // shares (Finding 8).
     "connections/oauth-outcome.tsx",
-    "custom-apis/**",
+    // Custom APIs (Task 20): the list, a definition's page and connect
+    // are rebuilt; the builder for a new one waits for Tasks 21 to 23.
+    "custom-apis/new/page.tsx",
     "dashboards/**",
     "goals/**",
     "screens/**",
@@ -259,19 +261,14 @@ export const LEGACY_WEB = [
     "health-badge.tsx",
   ].map((path) => `apps/web/src/app/workspaces/\\[workspaceId\\]/${path}`),
   // Custom APIs: a connection's requests and a test's request log
-  // (stage 2, Task 14) and the update review (Task 18) are rebuilt; the
-  // builder and the rest, file by file.
+  // (stage 2, Task 14), the update review (Task 18) and the list, a
+  // definition's page and connect (Task 20) are rebuilt; the builder,
+  // file by file (Tasks 21 to 23).
   ...[
     "builder-actions.ts",
     "builder.tsx",
-    "connect-definition.tsx",
-    "definition-connections.tsx",
-    "definition-list.tsx",
-    "export-definition.tsx",
     "field-mapping.tsx",
-    "import-definition.tsx",
     "json-tree.tsx",
-    "oauth-outcome.tsx",
     "read-only-confirm.tsx",
     "request-body.tsx",
     "step-basics.tsx",
@@ -281,10 +278,8 @@ export const LEGACY_WEB = [
     "step-request.tsx",
     "step-response.tsx",
     "step-schedule.tsx",
-    "summary.tsx",
     "test-fixtures.ts",
     "test-panel.tsx",
-    "version-history.tsx",
   ].map((file) => `apps/web/src/components/custom-api/${file}`),
   // Data editors: the building blocks are rebuilt (stage 2, Task 25),
   // and the preparation editor (components/data/preparation/, Tasks 27

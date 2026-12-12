@@ -53,12 +53,19 @@ export function RelativeTime({
   value,
   locale,
   empty = "—",
+  initial: firstForm = "datetime",
 }: {
   /** An ISO time, or null when there is none. */
   value: string | null;
   locale: string;
   /** Shown without a time. */
   empty?: string;
+  /**
+   * What the server and hydration show: "datetime" (default) the whole
+   * time with its zone, "date" the date only (the whole time in its
+   * title), for a column kept to one line of a fixed width (#1140).
+   */
+  initial?: "datetime" | "date";
 }) {
   const clock = useSyncExternalStore(subscribe, now, beforeHydration);
   const zone = useViewerTimeZone();
@@ -72,7 +79,12 @@ export function RelativeTime({
     const text = `${initial} ${zone}`;
     return (
       <time dateTime={value} title={text}>
-        {text}
+        {firstForm === "date"
+          ? new Intl.DateTimeFormat(locale, {
+              dateStyle: "medium",
+              timeZone: zone,
+            }).format(Date.parse(value))
+          : text}
       </time>
     );
   }

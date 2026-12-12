@@ -1,10 +1,13 @@
 "use client";
 
 import type { ConnectionHealth } from "@netrics/contracts";
+import { chipLeastWidth } from "@netrics/ui/components/data-table";
 import {
   StatusChip,
   type StatusTone,
 } from "@netrics/ui/components/status-chip";
+
+import { useMemo } from "react";
 
 import { useLocale, useT } from "@/lib/i18n/client";
 import { rateLimitLabel } from "@/lib/rate-limit";
@@ -50,4 +53,33 @@ export function ConnectionStatusChip({
   );
   if (limited) return <StatusChip tone="warning">{limited}</StatusChip>;
   return <StatusChip tone={TONES[health]}>{t(health)}</StatusChip>;
+}
+
+/** Every state a source's chip can say (checked against the contract). */
+const HEALTH_STATES = Object.keys({
+  ok: true,
+  auth_failed: true,
+  needs_reauthorization: true,
+  outage: true,
+  pending: true,
+} satisfies Record<ConnectionHealth, true>) as ConnectionHealth[];
+
+/**
+ * A status column of sources' chips: its least width, the longest chip
+ * over every state (and "Finish setup"), so a loaded table and its
+ * skeleton give way at the same width. A rate limit's long words are
+ * left out: such a chip is cut rather than stack every row. Shared by
+ * the Connected list and a custom API's Connections tab.
+ */
+export function useConnectionStatusWidth(): number {
+  const states = useT("health.states");
+  const workspace = useT("workspace");
+  return useMemo(
+    () =>
+      chipLeastWidth([
+        ...HEALTH_STATES.map((health) => states(health)),
+        workspace("finishSetup"),
+      ]),
+    [states, workspace],
+  );
 }

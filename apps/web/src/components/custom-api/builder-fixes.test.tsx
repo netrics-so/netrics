@@ -301,7 +301,7 @@ describe("custom API builder review fixes", () => {
         secretVariables: {},
         credentials: { clientId: "c", clientSecret: "secret-1" },
       },
-      onCreated: (id: string) => (created = id),
+      onCreated: (connection: { id: string }) => (created = connection.id),
     };
     await expect(
       connectAndSignIn(api, { ...input, connectionId: null }),
@@ -321,6 +321,7 @@ describe("custom API builder review fixes", () => {
     });
     expect(retry).toEqual({
       connectionId: D,
+      connection: { id: D },
       authorizationUrl: "https://auth.example.test/a",
     });
     expect(connectDefinition).toHaveBeenCalledTimes(1);

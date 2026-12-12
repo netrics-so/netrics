@@ -332,6 +332,18 @@ export async function exportDefinition(
   }
 }
 
+/** Archives a definition: out of the default list, no new versions or connections. */
+export function archiveDefinition(
+  workspaceId: string,
+  definitionId: string,
+): Promise<CustomApiDefinitionResponse> {
+  return send(
+    customApiDefinitionResponseSchema,
+    "POST",
+    `${definitionPath(workspaceId, definitionId)}/archive`,
+  );
+}
+
 export function importDefinition(
   workspaceId: string,
   body: ImportCustomApiDefinitionRequest,

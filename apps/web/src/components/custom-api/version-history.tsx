@@ -1,17 +1,35 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import type {
   CustomApiDefinition,
   CustomApiVersionHistory,
 } from "@netrics/contracts";
+import { Actions } from "@netrics/ui/components/actions";
+import { Button } from "@netrics/ui/components/button";
+import {
+  chipLeastWidth,
+  DataTable,
+  DataTableName,
+  type DataTableColumn,
+} from "@netrics/ui/components/data-table";
+import { DropdownMenuItem } from "@netrics/ui/components/dropdown-menu";
+import { EmptyState } from "@netrics/ui/components/empty-state";
+import { StatusChip } from "@netrics/ui/components/status-chip";
 
 import { useConfirmation, type Question } from "@/components/confirm-dialog";
+import {
+  errorDetail,
+  LoadErrorBanner,
+  type ErrorDetail,
+} from "@/components/data-area/load-error-banner";
+import { GuardedFlyout } from "@/components/guarded-flyout";
 import { apiErrorMessage } from "@/lib/api";
 import { getVersion, listVersions, restoreVersion } from "@/lib/custom-api";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { useNotify } from "@/lib/notify/notify-provider";
 import { useViewerTimeZone } from "@/lib/viewer-time-zone";
 
 import { CustomApiSummary } from "./summary";
@@ -27,6 +45,8 @@ const defaultHistoryClient: HistoryClient = {
   getVersion,
   restoreVersion,
 };
+
+type Entry = CustomApiVersionHistory["versions"][number];
 
 /**
  * Restoring a version (#808): asks first; a confirmed restore saves the
@@ -54,79 +74,104 @@ export async function restoreFlow(
 }
 
 /**
- * A custom API's versions (#808), newest first, 20 per page: who saved
- * each and when, the earlier version a restore equals, a read-only view,
- * and "Restore this version" for members who may change it.
+ * A custom API's History tab (#808, plan Task 20): its versions newest
+ * first, 20 a page, as a table: the version (the current one marked),
+ * when it was saved and by whom, and what it holds (an earlier version
+ * it equals, its data sets and fields). Each row's menu: View (the
+ * version read only, in a flyout) and "Restore this version", which asks
+ * in a dialog that names the version; the current version cannot be
+ * restored onto itself, and a member who may not change the custom API
+ * sees why (`restoreReason`). A restore is a new version: the page
+ * reloads with it and tells the result.
  */
 export function VersionHistory({
   workspaceId,
   definitionId,
   currentVersion,
-  canRestore,
-  initial = null,
+  restoreReason,
+  initial,
   client = defaultHistoryClient,
 }: {
   workspaceId: string;
   definitionId: string;
   currentVersion: number;
-  canRestore: boolean;
+  /** Why restoring is not possible (role, archived), or null. */
+  restoreReason: string | null;
   /** The first page, rendered by the server. */
-  initial?: CustomApiVersionHistory | null;
+  initial: CustomApiVersionHistory;
   client?: HistoryClient;
 }) {
   const t = useT("customApi.history");
   const common = useT("common");
   const locale = useLocale();
-  const timeZone = useViewerTimeZone();
+  const zone = useViewerTimeZone();
   const router = useRouter();
+  const notify = useNotify();
   const { ask, dialog } = useConfirmation();
-  const [page, setPage] = useState<CustomApiVersionHistory | null>(initial);
+  const [page, setPage] = useState<CustomApiVersionHistory>(initial);
+  // The `before` of each older page shown, so Newer can go back.
   const [before, setBefore] = useState<number[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{
+    detail: ErrorDetail;
+    retry: () => void;
+  } | null>(null);
   const [viewing, setViewing] = useState<{
-    version: number;
+    entry: Entry;
     document: CustomApiDefinition;
   } | null>(null);
   const sequence = useRef(0);
+  const restoring = useRef(false);
 
-  async function load(older?: number) {
+  const when = useMemo(() => {
+    const format = new Intl.DateTimeFormat(locale, {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: zone,
+    });
+    return (entry: Entry) => format.format(Date.parse(entry.createdAt));
+  }, [locale, zone]);
+
+  async function load(older: number | undefined, stack: number[]) {
     const request = ++sequence.current;
     setLoading(true);
-    setError(null);
+    setFailure(null);
     try {
       const next = await client.listVersions(workspaceId, definitionId, older);
-      if (request === sequence.current) setPage(next);
+      if (request !== sequence.current) return;
+      setPage(next);
+      setBefore(stack);
     } catch (cause) {
       if (request === sequence.current)
-        setError(apiErrorMessage(cause, locale));
+        setFailure({
+          detail: errorDetail(cause, locale),
+          retry: () => void load(older, stack),
+        });
     } finally {
       if (request === sequence.current) setLoading(false);
     }
   }
 
-  useEffect(() => {
-    if (!initial) void load();
-    return () => {
-      sequence.current++;
-    };
-    // Reload when a new version arrives.
-  }, [currentVersion]);
-
-  async function view(version: number) {
-    if (viewing?.version === version) return setViewing(null);
-    setError(null);
+  async function view(entry: Entry) {
+    setFailure(null);
     try {
-      setViewing(await client.getVersion(workspaceId, definitionId, version));
+      const { document } = await client.getVersion(
+        workspaceId,
+        definitionId,
+        entry.version,
+      );
+      setViewing({ entry, document });
     } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
+      setFailure({
+        detail: errorDetail(cause, locale),
+        retry: () => void view(entry),
+      });
     }
   }
 
   async function restore(version: number) {
-    setError(null);
-    setNotice(null);
+    if (restoring.current) return;
+    restoring.current = true;
     try {
       const result = await restoreFlow(client, ask, {
         workspaceId,
@@ -134,124 +179,182 @@ export function VersionHistory({
         version,
         baseVersion: currentVersion,
         question: {
-          title: t("restore"),
+          title: t("restoreTitle", { version }),
           text: t("restoreConfirm", { version }),
-          confirm: t("restore"),
+          confirm: t("restoreAction", { version }),
           cancel: common("cancel"),
         },
       });
       if (!result.restored) return;
-      setNotice(t("restored", { version, current: result.currentVersion }));
-      setBefore([]);
+      notify({
+        kind: "success",
+        title: t("restored", { version, current: result.currentVersion }),
+      });
+      // The page reloads with the new version (its history starts over).
       router.refresh();
-      await load();
     } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
+      notify({ kind: "error", title: apiErrorMessage(cause, locale) });
+    } finally {
+      restoring.current = false;
     }
   }
 
+  const columns = useMemo<DataTableColumn<Entry>[]>(
+    () => [
+      {
+        id: "version",
+        header: t("columns.version"),
+        role: "primary",
+        priority: "always",
+        cell: (entry) => (
+          <DataTableName
+            title={t("versionName", { version: entry.version })}
+            {...(entry.sameAs !== null
+              ? { description: t("sameAs", { version: entry.sameAs }) }
+              : {})}
+          />
+        ),
+      },
+      {
+        id: "status",
+        header: t("columns.status"),
+        role: "status",
+        minWidth: chipLeastWidth([t("current")]),
+        cell: (entry) =>
+          entry.current ? (
+            <StatusChip tone="ok">{t("current")}</StatusChip>
+          ) : null,
+      },
+      {
+        id: "when",
+        header: t("columns.when"),
+        minWidth: 9,
+        cell: (entry) => <time dateTime={entry.createdAt}>{when(entry)}</time>,
+      },
+      {
+        id: "author",
+        header: t("columns.author"),
+        priority: "low",
+        width: "fill",
+        minWidth: 8,
+        cell: (entry) => entry.author?.name ?? t("unknownAuthor"),
+        truncate: (entry) => entry.author?.name ?? t("unknownAuthor"),
+      },
+      {
+        id: "changes",
+        header: t("columns.changes"),
+        priority: "low",
+        cell: (entry) =>
+          t("summary", {
+            streams: entry.summary.streams,
+            fields: entry.summary.fields,
+          }),
+      },
+    ],
+    [t, when],
+  );
+
+  const paged = before.length > 0 || page.nextBefore !== null;
   return (
-    <section
-      className="card custom-api-history"
-      aria-labelledby="custom-api-history"
-    >
-      <h2 id="custom-api-history">{t("title")}</h2>
-      {notice ? (
-        <p className="notice" role="status">
-          {notice}
-        </p>
+    <div className="flex min-w-0 flex-col gap-4">
+      {failure ? (
+        <LoadErrorBanner
+          title={t("loadFailed")}
+          description={t("loadFailedDescription")}
+          detail={failure.detail}
+          alert
+          action={
+            <Button variant="secondary" size="small" onClick={failure.retry}>
+              {t("retry")}
+            </Button>
+          }
+        />
       ) : null}
-      {error ? (
-        <div role="alert">
-          <p className="error">{error}</p>
-          <button type="button" onClick={() => void load()}>
-            {t("retry")}
-          </button>
-        </div>
-      ) : null}
-      {loading && !page ? (
-        <p className="page-meta" role="status">
-          {t("loading")}
-        </p>
-      ) : null}
-      {page ? (
-        <ul className="custom-api-history-list">
-          {page.versions.map((entry) => (
-            <li key={entry.id} data-version={entry.version}>
-              <div>
-                <strong>
-                  {t("byAt", {
-                    version: entry.version,
-                    author: entry.author?.name ?? t("unknownAuthor"),
-                    time: new Date(entry.createdAt).toLocaleString(locale, {
-                      timeZone,
-                    }),
-                  })}
-                </strong>
-                {entry.current ? (
-                  <span className="badge">{t("current")}</span>
-                ) : null}
-                <p className="page-meta">
-                  {entry.sameAs !== null
-                    ? `${t("sameAs", { version: entry.sameAs })} · `
-                    : ""}
-                  {t("summary", {
-                    streams: entry.summary.streams,
-                    fields: entry.summary.fields,
-                  })}
-                </p>
-              </div>
-              <div className="actions">
-                <button
-                  type="button"
-                  aria-expanded={viewing?.version === entry.version}
-                  onClick={() => void view(entry.version)}
+      <DataTable<Entry>
+        label={t("tableLabel")}
+        columns={columns}
+        rows={page.versions}
+        rowKey={(entry) => entry.id}
+        locale={locale}
+        loading={loading}
+        rowMenu={(entry) => (
+          <>
+            <DropdownMenuItem onClick={() => void view(entry)}>
+              {t("view")}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              icon="refresh"
+              disabled={entry.current || restoreReason !== null}
+              disabledReason={
+                entry.current
+                  ? t("currentReason")
+                  : (restoreReason ?? undefined)
+              }
+              onClick={() => void restore(entry.version)}
+            >
+              {t("restore")}
+            </DropdownMenuItem>
+          </>
+        )}
+        rowMenuLabel={(entry) => t("menuLabel", { version: entry.version })}
+        empty={<EmptyState icon="inbox" title={t("empty")} />}
+        footer={
+          paged ? (
+            <nav aria-label={t("pagesLabel")}>
+              <Actions align="end">
+                <Button
+                  variant="secondary"
+                  icon="chevron-left"
+                  disabled={loading || before.length === 0}
+                  onClick={() => {
+                    const stack = before.slice(0, -1);
+                    void load(stack.at(-1), stack);
+                  }}
                 >
-                  {viewing?.version === entry.version ? t("hide") : t("view")}
-                </button>
-                {canRestore && !entry.current ? (
-                  <button
-                    type="button"
-                    onClick={() => void restore(entry.version)}
-                  >
-                    {t("restore")}
-                  </button>
-                ) : null}
-              </div>
-              {viewing?.version === entry.version ? (
-                <CustomApiSummary definition={{ document: viewing.document }} />
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {page && (before.length > 0 || page.nextBefore !== null) ? (
-        <div className="actions">
-          <button
-            type="button"
-            disabled={loading || before.length === 0}
-            onClick={() => {
-              const previous = before.slice(0, -1);
-              setBefore(previous);
-              void load(previous.at(-1));
-            }}
-          >
-            {t("newer")}
-          </button>
-          <button
-            type="button"
-            disabled={loading || page.nextBefore === null}
-            onClick={() => {
-              const next = page.nextBefore!;
-              setBefore([...before, next]);
-              void load(next);
-            }}
-          >
-            {t("older")}
-          </button>
-        </div>
-      ) : null}
+                  {t("newer")}
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={loading || page.nextBefore === null}
+                  onClick={() => {
+                    const next = page.nextBefore;
+                    if (next !== null) void load(next, [...before, next]);
+                  }}
+                >
+                  {t("older")}
+                </Button>
+              </Actions>
+            </nav>
+          ) : undefined
+        }
+      />
+      <GuardedFlyout
+        open={viewing !== null}
+        onOpenChange={(open) => (open ? undefined : setViewing(null))}
+        title={
+          viewing
+            ? t("viewTitle", { version: viewing.entry.version })
+            : t("title")
+        }
+        {...(viewing
+          ? { description: t("viewDescription", { time: when(viewing.entry) }) }
+          : {})}
+        closeLabel={common("close")}
+        footer={
+          <Button variant="secondary" onClick={() => setViewing(null)}>
+            {common("close")}
+          </Button>
+        }
+      >
+        {viewing ? (
+          <CustomApiSummary
+            definition={{ document: viewing.document }}
+            readOnlyNote={false}
+            headingLevel={3}
+          />
+        ) : null}
+      </GuardedFlyout>
       {dialog}
-    </section>
+    </div>
   );
 }

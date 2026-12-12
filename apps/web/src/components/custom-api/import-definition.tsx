@@ -1,11 +1,35 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import {
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type RefObject,
+} from "react";
 
-import { CUSTOM_API_IMPORT_MAX_BYTES } from "@netrics/contracts";
+import type { Locale } from "@netrics/domain";
+import {
+  CUSTOM_API_IMPORT_MAX_BYTES,
+  customApiExportSchema,
+} from "@netrics/contracts";
+import { Button } from "@netrics/ui/components/button";
+import { Checkbox } from "@netrics/ui/components/checkbox";
+import { Field } from "@netrics/ui/components/field";
+import { FieldGroup } from "@netrics/ui/components/field-group";
+import { Input } from "@netrics/ui/components/input";
+import { Select } from "@netrics/ui/components/select";
+import { Textarea } from "@netrics/ui/components/textarea";
 
-import { apiErrorMessage } from "@/lib/api";
+import { useConfirmation } from "@/components/confirm-dialog";
+import {
+  errorDetail,
+  LoadErrorBanner,
+  type ErrorDetail,
+} from "@/components/data-area/load-error-banner";
+import { GuardedFlyout } from "@/components/guarded-flyout";
 import { CustomApiRequestError, importDefinition } from "@/lib/custom-api";
 import { useLocale, useT } from "@/lib/i18n/client";
 
@@ -23,6 +47,24 @@ export function readImportFile(
   } catch {
     return { ok: false, error: "notJson" };
   }
+}
+
+/**
+ * Pasted or chosen text checked before anything is sent: not empty, at
+ * most 512 KB, JSON, and an exported definition's envelope (the server
+ * checks the definition inside it).
+ */
+export function checkImportText(
+  text: string,
+):
+  | { ok: true; file: unknown }
+  | { ok: false; error: "missing" | "tooLarge" | "notJson" | "notExport" } {
+  if (text.trim() === "") return { ok: false, error: "missing" };
+  const read = readImportFile(text, new TextEncoder().encode(text).length);
+  if (!read.ok) return read;
+  if (!customApiExportSchema.safeParse(read.file).success)
+    return { ok: false, error: "notExport" };
+  return read;
 }
 
 /**
@@ -79,164 +121,305 @@ export async function importFlow(
   }
 }
 
-/** The issues of a refused file: where, and what is wrong (never values). */
-export function ImportIssues({
-  message,
-  issues,
-}: {
-  message: string;
-  issues: Issue[];
-}) {
-  const t = useT("customApi.import");
-  return (
-    <div className="error" role="alert">
-      <p>{issues.length ? t("invalid") : message}</p>
-      {issues.length ? (
-        <ul className="custom-api-import-issues">
-          {issues.map((issue, index) => (
-            <li key={`${issue.path}-${index}`}>
-              {issue.path ? <code>{issue.path}</code> : null} {issue.message}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
-  );
+/** A refused definition's issues in one line: where, and what (never values). */
+export function issuesText(issues: readonly Issue[]): string {
+  return issues
+    .map((issue) =>
+      issue.path ? `${issue.path}: ${issue.message}` : issue.message,
+    )
+    .join("; ");
 }
 
+type Problems = {
+  definition?: string;
+  readOnly?: string;
+  /** A refusal that names no field. */
+  banner?: ErrorDetail;
+};
+
+/** Where a server refusal shows: at the definition, the confirmation, or the banner. */
+export function importProblems(
+  result: { cause: unknown; issues: Issue[] },
+  locale: Locale,
+  text: (key: "invalid", values: { issues: string }) => string,
+): Problems {
+  if (result.issues.length)
+    return {
+      definition: text("invalid", { issues: issuesText(result.issues) }),
+    };
+  const code =
+    result.cause instanceof CustomApiRequestError ? result.cause.code : null;
+  const detail = errorDetail(result.cause, locale);
+  if (code === "custom_api_import_read_only_unconfirmed")
+    return { readOnly: detail.text };
+  if (code?.startsWith("custom_api_import") || code === "invalid_request")
+    return { definition: detail.text };
+  return { banner: detail };
+}
+
+const NO_PROJECT = "none";
+
 /**
- * Import of an exported custom API (#808): a JSON file of at most 512 KB,
- * an optional name and project; the new definition opens on success.
+ * Import of an exported custom API (#808, plan Task 20) in a flyout from
+ * the list's header: the definition pasted or read from a chosen file
+ * (at most 512 KB), an optional name and project, and, for a definition
+ * that sends JSON bodies with POST, the importer's own confirmation. One
+ * primary action, Import. The text is checked before it is sent; a
+ * refusal shows at the field it concerns (the definition's issues with
+ * their paths), anything else in the flyout's banner, and nothing typed
+ * is lost. A double click sends once. While something is entered,
+ * leaving asks (GuardedFlyout) and closing asks before it is dropped.
+ * The new definition opens on success.
  */
 export function ImportDefinition({
   workspaceId,
   projects,
+  open,
+  onClose,
+  returnFocusTo,
   client = { importDefinition },
 }: {
   workspaceId: string;
   projects: { id: string; name: string }[];
+  open: boolean;
+  onClose: () => void;
+  returnFocusTo?: RefObject<HTMLElement | null>;
   client?: { importDefinition: typeof importDefinition };
 }) {
   const t = useT("customApi.import");
+  const common = useT("common");
   const locale = useLocale();
   const router = useRouter();
-  const [file, setFile] = useState<unknown>(undefined);
+  const formId = `${useId()}import`;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const confirm = useConfirmation();
+  const [text, setText] = useState("");
+  const [fileName, setFileName] = useState<string | null>(null);
   const [name, setName] = useState("");
-  const [projectId, setProjectId] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
+  const [projectId, setProjectId] = useState<string>(NO_PROJECT);
   const [readOnly, setReadOnly] = useState(false);
-  const sendsJson = file !== undefined && importSendsJsonBodies(file);
-  const [problem, setProblem] = useState<{
-    message: string;
-    issues: Issue[];
-  } | null>(null);
+  const [problems, setProblems] = useState<Problems>({});
+  const [pending, setPending] = useState(false);
+  const [done, setDone] = useState(false);
+  const busy = useRef(false);
+  const asking = useRef(false);
+
+  // Parsed once per text, not on every keystroke in another field.
+  const checked = useMemo(() => checkImportText(text), [text]);
+  const sendsJson = checked.ok && importSendsJsonBodies(checked.file);
+  const dirty =
+    !done &&
+    (text !== "" || name !== "" || projectId !== NO_PROJECT || readOnly);
+
+  function reset() {
+    setText("");
+    setFileName(null);
+    setName("");
+    setProjectId(NO_PROJECT);
+    setReadOnly(false);
+    setProblems({});
+  }
+  function close() {
+    reset();
+    onClose();
+  }
+  async function askToDiscard() {
+    if (asking.current || pending) return;
+    asking.current = true;
+    const discard = await confirm.ask({
+      title: t("discardTitle"),
+      text: t("discardText"),
+      confirm: t("discard"),
+      cancel: t("keepEditing"),
+      destructive: true,
+    });
+    asking.current = false;
+    if (discard) close();
+  }
+  const requestClose = () =>
+    pending ? undefined : dirty ? void askToDiscard() : close();
 
   async function choose(chosen: File | undefined) {
-    setProblem(null);
-    setFile(undefined);
-    setReadOnly(false);
     if (!chosen) return;
-    const read = readImportFile(
-      chosen.size > CUSTOM_API_IMPORT_MAX_BYTES ? "" : await chosen.text(),
-      chosen.size,
-    );
-    if (!read.ok) setProblem({ message: t(read.error), issues: [] });
-    else setFile(read.file);
+    setProblems({});
+    if (chosen.size > CUSTOM_API_IMPORT_MAX_BYTES) {
+      setProblems({ definition: t("tooLarge") });
+      return;
+    }
+    setText(await chosen.text());
+    setFileName(chosen.name);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (file === undefined) return;
+    if (busy.current) return;
+    const result = checkImportText(text);
+    if (!result.ok) {
+      setProblems({ definition: t(result.error) });
+      return;
+    }
+    if (importSendsJsonBodies(result.file) && !readOnly) {
+      setProblems({ readOnly: t("readOnlyMissing") });
+      return;
+    }
+    busy.current = true;
     setPending(true);
-    setProblem(null);
-    const result = await importFlow(client, workspaceId, {
-      file,
+    setProblems({});
+    const sent = await importFlow(client, workspaceId, {
+      file: result.file,
       name,
-      projectId,
-      readOnlyConfirmed: sendsJson && readOnly,
+      projectId: projectId === NO_PROJECT ? null : projectId,
+      readOnlyConfirmed: importSendsJsonBodies(result.file) && readOnly,
     });
-    if (result.ok) {
+    if (sent.ok) {
+      setDone(true);
       router.push(
-        `/workspaces/${workspaceId}/custom-apis/${result.definitionId}`,
+        `/workspaces/${workspaceId}/custom-apis/${sent.definitionId}`,
       );
       return;
     }
+    busy.current = false;
     setPending(false);
-    setProblem({
-      message: apiErrorMessage(result.cause, locale),
-      issues: result.issues,
-    });
+    setProblems(importProblems(sent, locale, t));
   }
 
   return (
-    <form className="card stack custom-api-import" onSubmit={submit}>
-      <h2>{t("title")}</h2>
-      <div className="field">
-        <label htmlFor="custom-api-import-file">{t("choose")}</label>
-        <input
-          id="custom-api-import-file"
-          type="file"
-          accept="application/json,.json"
-          disabled={pending}
-          onChange={(event) => void choose(event.target.files?.[0])}
-        />
-      </div>
-      <div className="field">
-        <label htmlFor="custom-api-import-name">{t("name")}</label>
-        <input
-          id="custom-api-import-name"
-          type="text"
-          maxLength={100}
-          value={name}
-          disabled={pending}
-          onChange={(event) => setName(event.target.value)}
-        />
-      </div>
-      {projects.length ? (
-        <div className="field">
-          <label htmlFor="custom-api-import-project">{t("project")}</label>
-          <select
-            id="custom-api-import-project"
-            value={projectId ?? ""}
-            disabled={pending}
-            onChange={(event) => setProjectId(event.target.value || null)}
-          >
-            <option value="">{t("noProject")}</option>
-            {projects.map((project) => (
-              <option key={project.id} value={project.id}>
-                {project.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      ) : null}
-      {sendsJson ? (
-        <div className="field">
-          <p className="notice warning">{t("jsonBodies")}</p>
-          <label className="checkbox">
-            <input
-              id="custom-api-import-read-only"
-              type="checkbox"
-              checked={readOnly}
+    <>
+      <GuardedFlyout
+        open={open}
+        onOpenChange={(next) => (next ? undefined : requestClose())}
+        title={t("title")}
+        description={t("description")}
+        closeLabel={common("close")}
+        dirty={dirty}
+        onDiscardRequest={() => void askToDiscard()}
+        {...(returnFocusTo ? { returnFocusTo } : {})}
+        footer={
+          <>
+            <Button
+              variant="secondary"
               disabled={pending}
-              onChange={(event) => setReadOnly(event.target.checked)}
-            />{" "}
-            {t("readOnlyConfirm")}
-          </label>
-        </div>
-      ) : null}
-      {problem ? (
-        <ImportIssues message={problem.message} issues={problem.issues} />
-      ) : null}
-      <div className="actions">
-        <button
-          type="submit"
-          className="primary"
-          disabled={pending || file === undefined || (sendsJson && !readOnly)}
+              onClick={requestClose}
+            >
+              {common("cancel")}
+            </Button>
+            <Button type="submit" form={formId} loading={pending || done}>
+              {t("button")}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id={formId}
+          className="flex min-w-0 flex-col gap-5"
+          onSubmit={(event) => void submit(event)}
+          noValidate
         >
-          {pending ? t("importing") : t("button")}
-        </button>
-      </div>
-    </form>
+          {problems.banner ? (
+            <LoadErrorBanner
+              title={t("failedTitle")}
+              description={t("failedDescription")}
+              detail={problems.banner}
+              alert
+            />
+          ) : null}
+          <Field
+            label={t("file")}
+            description={
+              fileName
+                ? `${t("chosen", { name: fileName })} · ${t("fileDescription")}`
+                : t("fileDescription")
+            }
+            {...(problems.definition ? { error: problems.definition } : {})}
+          >
+            <Textarea
+              rows={8}
+              spellCheck={false}
+              autoComplete="off"
+              value={text}
+              disabled={pending}
+              onChange={(event) => {
+                setText(event.target.value);
+                setFileName(null);
+                setProblems((current) => ({
+                  ...current,
+                  definition: undefined,
+                  banner: undefined,
+                }));
+              }}
+            />
+          </Field>
+          <div>
+            <Button
+              variant="secondary"
+              size="small"
+              disabled={pending}
+              onClick={() => fileInput.current?.click()}
+            >
+              {t("chooseFile")}
+            </Button>
+            <input
+              ref={fileInput}
+              type="file"
+              accept="application/json,.json"
+              hidden
+              onChange={(event) => {
+                void choose(event.target.files?.[0]);
+                event.target.value = "";
+              }}
+            />
+          </div>
+          <Field
+            label={t("name")}
+            optionalLabel={t("optional")}
+            description={t("nameDescription")}
+          >
+            <Input
+              maxLength={100}
+              value={name}
+              disabled={pending}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </Field>
+          {projects.length ? (
+            <Field label={t("project")}>
+              <Select
+                options={[
+                  { value: NO_PROJECT, label: t("noProject") },
+                  ...projects.map((project) => ({
+                    value: project.id,
+                    label: project.name,
+                  })),
+                ]}
+                value={projectId}
+                disabled={pending}
+                onValueChange={setProjectId}
+              />
+            </Field>
+          ) : null}
+          {sendsJson ? (
+            <FieldGroup
+              label={t("jsonBodiesTitle")}
+              description={t("jsonBodies")}
+              {...(problems.readOnly ? { error: problems.readOnly } : {})}
+            >
+              <Checkbox
+                label={t("readOnlyConfirm")}
+                checked={readOnly}
+                disabled={pending}
+                onCheckedChange={(on) => {
+                  setReadOnly(on);
+                  setProblems((current) => ({
+                    ...current,
+                    readOnly: undefined,
+                  }));
+                }}
+              />
+            </FieldGroup>
+          ) : null}
+        </form>
+      </GuardedFlyout>
+      {confirm.dialog}
+    </>
   );
 }

@@ -436,8 +436,10 @@ describe("custom API builder: Basics and Login", () => {
         : "Du kannst diese eigene API ansehen.",
     );
     expect(html).toContain("https://api.example.test");
+    // The login method as a fact of the summary (plan Task 20).
+    expect(html).toContain(locale === "en" ? ">Login<" : ">Anmeldung<");
     expect(html).toContain(
-      locale === "en" ? "Login: Bearer token" : "Anmeldung: Bearer-Token",
+      locale === "en" ? ">Bearer token<" : ">Bearer-Token<",
     );
     expect(html).not.toContain("<input");
     expect(api.createDraft).not.toHaveBeenCalled();

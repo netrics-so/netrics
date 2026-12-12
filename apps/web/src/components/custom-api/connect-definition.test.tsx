@@ -1,150 +1,123 @@
-import { describe, expect, it, vi } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type {
-  CustomApiDefinition,
-  CustomApiDefinitionResponse,
-} from "@netrics/contracts";
 import type { Locale } from "@netrics/domain";
 
-import { ConnectDefinition, connectRequest } from "./connect-definition";
+import { CustomApiRequestError } from "@/lib/custom-api";
+import { mountI18n } from "@/lib/i18n/test-render";
+import { customApiDe } from "@/messages/custom-api/de";
+import { customApiEn } from "@/messages/custom-api/en";
+import { click, typeInto } from "@/test/interact";
+import {
+  accessibleDescription,
+  byLabel,
+  byRole,
+  hasText,
+  queryByRole,
+} from "@/test/roles";
+
+import {
+  ConnectDefinition,
+  connectProblem,
+  connectRequest,
+  type ConnectClient,
+} from "./connect-definition";
+import { definitionFixture as definition } from "./definition-fixture";
 import { W } from "./test-fixtures";
-import { renderI18n } from "@/lib/i18n/test-render";
 
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/",
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
 }));
 
-// Connect an existing custom API (#807), in English and German.
+// Connect an existing custom API (#807, plan Task 20), in English and German.
 
-const LOCALES: Locale[] = ["en", "de"];
+const en = customApiEn.customApi;
 
-function definition(
-  patch: Partial<CustomApiDefinition> = {},
-): CustomApiDefinitionResponse["definition"] {
-  return {
-    id: "33333333-3333-4333-8333-333333333333",
-    name: "Shop API",
-    projectId: null,
-    currentVersion: 2,
-    archivedAt: null,
-    connectionCount: 1,
-    createdAt: "2026-11-01T10:00:00.000Z",
-    updatedAt: "2026-11-02T10:00:00.000Z",
-    datasetVersions: { stats: 1 },
-    document: {
-      schemaVersion: 3,
-      name: "Shop API",
-      environments: [
-        {
-          id: "production",
-          name: "Production",
-          baseUrl: "https://api.example.test",
-        },
-        {
-          id: "staging",
-          name: "Staging",
-          baseUrl: "https://staging.example.test",
-        },
-      ],
-      variables: [
-        { id: "account_id", label: "Account ID", secret: false },
-        { id: "signing_key", label: "Signing key", secret: true },
-      ],
-      auth: { type: "bearer", headerName: "Authorization", prefix: "Bearer" },
-      defaults: { refreshMinutes: 60, timeZone: "UTC" },
-      streams: [
-        {
-          key: "stats",
-          name: "Stats",
-          request: {
-            path: "/accounts/{{account_id}}/stats",
-            query: {},
-            headers: {},
-          },
-          pagination: { type: "none" },
-          records: "data",
-          fields: [
-            {
-              id: "day",
-              name: "Day",
-              path: "date",
-              type: "date",
-              nullable: false,
-              classification: "internal",
-            },
-          ],
-          keyFields: ["day"],
-          mode: "upsert",
-          window: { type: "none" },
-          retentionDays: null,
-        },
-      ],
-      ...patch,
-    },
-  };
+let unmount: (() => Promise<void>) | null = null;
+afterEach(async () => {
+  await unmount?.();
+  unmount = null;
+});
+
+async function mount(
+  props: {
+    value?: ReturnType<typeof definition>;
+    api?: Partial<ConnectClient>;
+    onConnected?: (connection: { id: string }) => void;
+  } = {},
+  locale: Locale = "en",
+) {
+  ({ unmount } = await mountI18n(
+    <ConnectDefinition
+      workspaceId={W}
+      definition={props.value ?? definition()}
+      projects={[]}
+      api={props.api as ConnectClient}
+      {...(props.onConnected
+        ? { onConnected: props.onConnected as never }
+        : {})}
+    />,
+    locale,
+  ));
 }
 
-const render = (locale: Locale, value = definition()) =>
-  renderI18n(
-    <ConnectDefinition workspaceId={W} definition={value} projects={[]} />,
-    locale,
-  );
-
-describe("connect an existing custom API", () => {
-  it("connects with an environment, values and a token", () => {
-    const body = connectRequest(definition(), {
-      name: " Shop EU ",
-      environmentId: "staging",
-      values: { account_id: "42" },
-      secrets: { token: "fx-bearer-token-0001", signing_key: "sk-0001" },
-      projectId: null,
-    });
-    expect(body).toEqual({
+describe("connectRequest", () => {
+  it("splits plain values, secret values and the login's credentials", () => {
+    expect(
+      connectRequest(definition(), {
+        name: " Shop EU ",
+        environmentId: "staging",
+        values: { account_id: "42" },
+        secrets: { token: "fx-bearer-token-0001", signing_key: "sk-0001" },
+        projectId: null,
+      }),
+    ).toEqual({
       name: "Shop EU",
       environmentId: "staging",
       variables: { account_id: "42" },
       secretVariables: { signing_key: "sk-0001" },
       credentials: { token: "fx-bearer-token-0001" },
     });
-    const html = render("en");
-    expect(html).toContain(
-      '<option value="staging">Staging (https://staging.example.test)</option>',
-    );
-    expect(html).toContain('value="Shop API (Production)"');
-    expect(html).toContain(">Connect</button>");
   });
 
-  it("sends an interval of the connection's own and offers the definition's as default (#962)", () => {
-    const body = connectRequest(definition(), {
+  it("sends an interval of the connection's own only (#962)", () => {
+    const base = {
       name: "Shop",
       environmentId: "production",
       values: {},
       secrets: {},
       projectId: null,
-      refreshMinutes: 30,
-    });
-    expect(body.refreshMinutes).toBe(30);
+    };
     expect(
-      connectRequest(definition(), {
-        name: "Shop",
-        environmentId: "production",
-        values: {},
-        secrets: {},
-        projectId: null,
-        refreshMinutes: null,
-      }),
+      connectRequest(definition(), { ...base, refreshMinutes: 30 })
+        .refreshMinutes,
+    ).toBe(30);
+    expect(
+      connectRequest(definition(), { ...base, refreshMinutes: null }),
     ).not.toHaveProperty("refreshMinutes");
-    const html = render("en");
-    expect(html).toContain("Sync every");
-    expect(html).toContain("Definition default (1 hour)");
-    expect(html).toContain("Between 15 minutes and 7 days.");
-    expect(render("de")).toContain("Standard der Definition (1 Stunde)");
+  });
+});
+
+describe("the connect form", () => {
+  it("names the connection after the environment and offers each environment", async () => {
+    await mount();
+    expect((byLabel(en.connect.name) as HTMLInputElement).value).toBe(
+      "Shop API (Production)",
+    );
+    expect(byRole("combobox", en.connect.environment).textContent).toContain(
+      "Production (https://api.example.test)",
+    );
+    expect(byRole("combobox", en.connect.refresh).textContent).toContain(
+      "Definition default (1 hour)",
+    );
+    expect(hasText("Between 15 minutes and 7 days.")).toBe(true);
+    expect(byRole("button", en.connect.submit)).not.toBeNull();
   });
 
-  it.each(LOCALES)(
-    "hides the environment choice for a single environment (%s)",
-    (locale) => {
-      const one = definition({
+  it("hides the environment choice for a single environment", async () => {
+    await mount({
+      value: definition({
         environments: [
           {
             id: "production",
@@ -152,34 +125,107 @@ describe("connect an existing custom API", () => {
             baseUrl: "https://api.example.test",
           },
         ],
-      });
-      const html = render(locale, one);
-      expect(html).not.toContain("custom-api-connect-environment");
-      expect(html).toContain('value="Shop API"');
-      expect(html).toContain(
-        locale === "en" ? ">Connect</button>" : ">Verbinden</button>",
-      );
-    },
-  );
+      }),
+    });
+    expect(queryByRole("combobox", en.connect.environment)).toBeNull();
+    expect((byLabel(en.connect.name) as HTMLInputElement).value).toBe(
+      "Shop API",
+    );
+  });
 
-  it.each(LOCALES)(
-    "asks for the secret connection values as secrets (%s)",
-    (locale) => {
-      const html = render(locale);
-      // Masked secret fields, no password fields (#1124).
-      expect(html).toMatch(
-        /<label for="custom-api-connect-secret-signing_key">Signing key<\/label><input(?=[^>]*id="custom-api-connect-secret-signing_key")(?=[^>]*data-1p-ignore="true")/,
+  it("asks for secrets in masked fields no password manager takes (#1124)", async () => {
+    vi.stubGlobal("CSS", { supports: () => true });
+    await mount();
+    const values = byRole("group", en.connect.values);
+    expect(byLabel("Account ID", values)).not.toBeNull();
+    const login = byRole("group", en.connect.login);
+    for (const name of ["Signing key", en.login.token]) {
+      const field = byLabel(name, login);
+      expect(field.getAttribute("type")).not.toBe("password");
+      expect(field.getAttribute("data-1p-ignore")).toBe("true");
+      expect(field.getAttribute("autocomplete")).toBe("off");
+    }
+    vi.unstubAllGlobals();
+  });
+
+  it("shows a refused login at its field and keeps everything typed; a retry updates instead of creating twice", async () => {
+    const connectDefinition = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new CustomApiRequestError(400, "custom_api_credentials_invalid"),
+      )
+      .mockResolvedValueOnce({ connection: { id: "c1", projectId: null } });
+    const onConnected = vi.fn();
+    await mount({ api: { connectDefinition }, onConnected });
+    await typeInto(byLabel("Account ID"), "42");
+    await typeInto(byLabel(en.login.token), "wrong-token");
+    await click(byRole("button", en.connect.submit));
+    const token = byLabel(en.login.token) as HTMLInputElement;
+    expect(token.getAttribute("aria-invalid")).toBe("true");
+    expect(accessibleDescription(token)).not.toBe("");
+    expect(token.value).toBe("wrong-token");
+    expect((byLabel("Account ID") as HTMLInputElement).value).toBe("42");
+    expect(queryByRole("alert")?.textContent ?? "").not.toContain(
+      en.connect.failedTitle,
+    );
+    await typeInto(token, "right-token");
+    await click(byRole("button", en.connect.submit));
+    expect(connectDefinition).toHaveBeenCalledTimes(2);
+    expect(onConnected).toHaveBeenCalledWith({ id: "c1", projectId: null });
+  });
+
+  it("a refusal that names no field shows the form's banner", async () => {
+    const connectDefinition = vi
+      .fn()
+      .mockRejectedValue(
+        new CustomApiRequestError(409, "custom_api_connection_limit"),
       );
-      expect(html).toMatch(
-        /<label for="custom-api-connect-account_id">Account ID<\/label><input id="custom-api-connect-account_id" value=""/,
-      );
-      expect(html).toMatch(
-        /<input(?=[^>]*id="custom-api-connect-secret-token")(?=[^>]*data-1p-ignore="true")/,
-      );
-      expect(html).not.toContain('type="password"');
-      expect(html).toContain(
-        locale === "en" ? "Connection values" : "Verbindungswerte",
-      );
-    },
-  );
+    await mount({ api: { connectDefinition } });
+    await click(byRole("button", en.connect.submit));
+    expect(hasText(en.connect.failedTitle)).toBe(true);
+  });
+
+  it("speaks German", async () => {
+    await mount({}, "de");
+    const de = customApiDe.customApi.connect;
+    expect(byLabel(de.name)).not.toBeNull();
+    expect(byRole("group", de.values)).not.toBeNull();
+    expect(byRole("button", de.submit)).not.toBeNull();
+    expect(hasText("Standard der Definition (1 Stunde)")).toBe(true);
+  });
+});
+
+describe("connectProblem", () => {
+  const fields = {
+    environment: true,
+    values: ["account_id"],
+    secretValues: ["signing_key"],
+    credentials: ["token"],
+  };
+  it("places each refusal at the field it names", () => {
+    const at = (code: string) =>
+      connectProblem(new CustomApiRequestError(400, code), "en", fields);
+    expect(at("custom_api_credentials_invalid")).toMatchObject({
+      field: "secret:token",
+    });
+    expect(at("custom_api_variables_invalid")).toMatchObject({
+      field: "value:account_id",
+    });
+    expect(at("custom_api_environment_not_found")).toMatchObject({
+      field: "environment",
+    });
+    expect(at("custom_api_connection_limit")).toHaveProperty("banner");
+    // About the token URL's host, not a value typed here.
+    expect(at("custom_api_credentials_host_changed")).toHaveProperty("banner");
+  });
+
+  it("puts a refused OAuth client at its secret, not its plain client ID", () => {
+    expect(
+      connectProblem(
+        new CustomApiRequestError(400, "custom_api_credentials_invalid"),
+        "en",
+        { ...fields, credentials: ["clientId", "clientSecret"] },
+      ),
+    ).toMatchObject({ field: "secret:clientSecret" });
+  });
 });
