@@ -53,8 +53,15 @@ export async function layoutBeforeAndAfterHydration(
 /**
  * The sizes of a DataTable (by its caption) as the server sends it and
  * after hydration (#1140): each row's height and each shown column's
- * width, in whole pixels, and the text of its first <time>, so a caller
- * can check the time did change from its server form to its words.
+ * width, in whole pixels, and the text of its first <time>. The second
+ * measure waits for the browser's own render of the relative times, and
+ * fails, saying so, when it never comes:
+ *
+ * - times the server marks as its own (`data-clock="server"`, until the
+ *   browser's clock takes over) are all taken over, when the server's
+ *   render marks any; the words may then be the same as the server's;
+ * - else the first time's text changes from the server's form (a date)
+ *   to its words.
  */
 export async function sizesBeforeAndAfterHydration(
   page: Page,
@@ -85,11 +92,21 @@ export async function sizesBeforeAndAfterHydration(
             .filter((th) => getComputedStyle(th).position !== "absolute")
             .map((th) => Math.round(th.getBoundingClientRect().width)),
           time: table.querySelector("tbody time")?.textContent ?? null,
+          clocks: {
+            marked: table.querySelector("time[data-clock]") !== null,
+            server: table.querySelectorAll('time[data-clock="server"]').length,
+          },
         };
       }, caption),
-    // The words replace the server's date in a render after hydration,
-    // which may land after the palette shortcut listens: wait for it.
-    (before, after) => after.time !== before.time,
+    // The browser's render of the times may land after the palette
+    // shortcut listens: wait for it.
+    {
+      ready: (before, after) =>
+        before.clocks.marked
+          ? after.clocks.server === 0
+          : after.time !== before.time,
+      waitingFor: `the browser to render the relative times in "${caption}" (no time[data-clock="server"] left, or the first time's text changed from its server form)`,
+    },
   );
 }
 
@@ -104,10 +121,13 @@ async function beforeAndAfterHydration<T>(
   measure: () => Promise<T | null>,
   /**
    * What hydration changes on its own, after the page answers keys: the
-   * second measure waits (up to 10 s) until it holds. A caller still
-   * checks it, so a page that never changes fails there.
+   * second measure waits (up to 10 s) until `ready` holds, and fails,
+   * naming `waitingFor`, when it does not.
    */
-  settled?: (before: T, after: T) => boolean,
+  settled?: {
+    ready: (before: T, after: T) => boolean;
+    waitingFor: string;
+  },
 ) {
   let release = () => {};
   const gate = new Promise<void>((resolve) => (release = resolve));
@@ -140,12 +160,14 @@ async function beforeAndAfterHydration<T>(
       .poll(
         async () => {
           const now = await measure();
-          return now !== null && settled(before, now);
+          return now !== null && settled.ready(before, now);
         },
-        { timeout: 10_000 },
+        {
+          timeout: 10_000,
+          message: `Hydration did not finish within 10 s: waited for ${settled.waitingFor}.`,
+        },
       )
-      .toBe(true)
-      .catch(() => undefined);
+      .toBe(true);
   const after = await measure();
   return { before, after };
 }

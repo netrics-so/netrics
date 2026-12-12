@@ -287,8 +287,9 @@ test("the Custom APIs list keeps its rows and columns on hydration", async ({
       c.list.tableLabel,
     );
     expect(before, `${width}px`).not.toBeNull();
-    // The server's date gave way to words: hydration did happen.
-    expect(after!.time).not.toBe(before!.time);
+    // Hydration did happen: the helper waited for the browser's render of
+    // the times (and fails, saying so, when it never comes).
+    expect(after, `${width}px`).not.toBeNull();
     expect(after!.rows, `rows at ${width}px`).toEqual(before!.rows);
     expect(after!.columns, `columns at ${width}px`).toEqual(before!.columns);
   }
