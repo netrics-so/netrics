@@ -1,173 +1,202 @@
 "use client";
+import { useMemo } from "react";
 import type { ModelDimension } from "@netrics/domain";
-import { newDataId } from "@/lib/data-editing";
-import { isWindowedMeasure } from "@/lib/model-measures";
-import { ColumnSelect } from "../fields";
-import { newDimension } from "./model-logic";
-import { sourceSelectFor } from "./source-select";
+import { Button } from "@netrics/ui/components/button";
+import {
+  DataTable,
+  DataTableName,
+  type DataTableColumn,
+} from "@netrics/ui/components/data-table";
+import { DropdownMenuItem } from "@netrics/ui/components/dropdown-menu";
+import { EmptyState } from "@netrics/ui/components/empty-state";
+import { StatusChip } from "@netrics/ui/components/status-chip";
+import { useLocale } from "@/lib/i18n/client";
+import { DimensionFlyout } from "./dimension-flyout";
+import { dimensionReads, dimensionType, problemText } from "./item-text";
+import { itemActions } from "./model-item-actions";
+import {
+  dimensionProblems,
+  dimensionUses,
+  type ItemProblem,
+} from "./model-items";
+import { RowButton, useItemFlyout } from "./use-item-flyout";
 import type { ModelEditorController } from "./use-model-editor";
 
-/** The model's dimensions, each on a column of one of its tables. */
+type Row = { dimension: ModelDimension; label: string; problem?: ItemProblem };
+
+/**
+ * The model's dimensions as a list in the order the model defines: the
+ * name with the column and table it reads under it (it opens the
+ * dimension's flyout), its type (a date's or a time's grain) and, only
+ * when something is wrong, its status with the reason under the row. The
+ * row menu edits, duplicates or removes one; Remove is refused, naming
+ * what reads it, while windows are dated by it or the shared filter
+ * names it. "New dimension" is above the list and in its empty state.
+ */
 export function ModelDimensions({ editor }: { editor: ModelEditorController }) {
   const {
     t,
     definition,
-    setGroupBy,
-    addedDimensionId,
-    setAddedDimensionId,
+    sources,
     selectedSources,
     fieldsFor,
-    change,
+    labels,
+    dimensionName,
+    filterText,
+    locked,
+    parts: { item, setItem },
   } = editor;
-  const sourceSelect = sourceSelectFor(editor);
-  return (
-    <section className="data-model-section">
-      <div className="data-section-heading">
-        <h3>{t("dimensions")}</h3>
-        <button
-          type="button"
-          disabled={!selectedSources.length}
-          onClick={() => {
-            const id = newDataId();
-            change({
-              dimensions: [
-                ...definition.dimensions,
-                newDimension(id, selectedSources[0]!.id),
-              ],
-            });
-            setAddedDimensionId(id);
-          }}
-        >
-          {t("addDimension")}
-        </button>
-      </div>
-      {!definition.dimensions.length ? (
-        <p className="page-meta">{t("noDimensions")}</p>
-      ) : null}
-      {definition.dimensions.map((dimension) => {
-        const update = (patch: Partial<ModelDimension>, editKey?: string) =>
-          change(
-            {
-              dimensions: definition.dimensions.map((d) =>
-                d.id === dimension.id ? { ...d, ...patch } : d,
-              ),
-            },
-            editKey,
-          );
-        const anchoring = definition.measures.filter(
-          (m) => isWindowedMeasure(m) && m.timeDimensionId === dimension.id,
-        );
-        return (
-          <div
-            className="data-model-row data-model-row--dimension"
-            key={dimension.id}
-          >
-            <label className="field">
-              {t("dimensionName")}
-              <input
-                maxLength={100}
-                required
-                placeholder={t("dimensionNamePlaceholder")}
-                autoFocus={dimension.id === addedDimensionId}
-                value={dimension.name}
-                onChange={(e) =>
-                  update(
-                    { name: e.target.value },
-                    `dimension:${dimension.id}:name`,
-                  )
-                }
-              />
-            </label>
-            {/* A window's anchor keeps its date column: another source
-                or column could change its type or alignment. */}
-            {sourceSelect(
-              t("sourceName"),
-              dimension.datasetId,
-              (datasetId) =>
-                update({
-                  datasetId,
-                  fieldId: "",
-                  labelFieldId: undefined,
-                  timeAlignment: undefined,
-                }),
-              anchoring.length ? dimension.id + "-in-use" : undefined,
+  const locale = useLocale();
+  const known = useMemo(() => new Set(sources.map((s) => s.id)), [sources]);
+  const flyout = useItemFlyout(item, "dimension");
+  const actions = itemActions(editor);
+  const tableName = (id: string) =>
+    sources.find((s) => s.id === id)?.name ?? id;
+  const rows: Row[] = definition.dimensions.map((dimension) => {
+    const problem = dimensionProblems(
+      definition,
+      fieldsFor,
+      known,
+      dimension,
+    )[0];
+    return {
+      dimension,
+      label: dimensionName(dimension.id),
+      ...(problem ? { problem } : {}),
+    };
+  });
+  const newDimension = (
+    <Button
+      variant="secondary"
+      icon="plus"
+      disabled={locked || !selectedSources.length}
+      disabledReason={
+        selectedSources.length
+          ? undefined
+          : t("modelEditor.needsTableDimension")
+      }
+      onClick={() => setItem({ kind: "dimension", id: null })}
+    >
+      {t("modelEditor.newDimension")}
+    </Button>
+  );
+  const columns: DataTableColumn<Row>[] = [
+    {
+      id: "name",
+      header: t("modelEditor.columnName"),
+      role: "primary",
+      cell: (row) => (
+        <DataTableName
+          title={row.label}
+          description={dimensionReads(t, row.dimension, {
+            tableName,
+            fieldsFor,
+          })}
+        />
+      ),
+    },
+    {
+      id: "type",
+      header: t("modelEditor.columnType"),
+      priority: "low",
+      cell: (row) => dimensionType(t, row.dimension, fieldsFor),
+    },
+  ];
+  if (rows.some((row) => row.problem))
+    columns.push({
+      id: "status",
+      header: t("modelEditor.columnStatus"),
+      role: "status",
+      cell: (row) =>
+        row.problem ? (
+          <StatusChip tone={row.problem.kind === "error" ? "error" : "warning"}>
+            {t(
+              row.problem.kind === "error"
+                ? "modelEditor.error"
+                : "modelEditor.incomplete",
             )}
-            <ColumnSelect
-              label={t("field")}
-              disabled={anchoring.length > 0}
-              describedBy={
-                anchoring.length ? dimension.id + "-in-use" : undefined
-              }
-              fields={fieldsFor(dimension.datasetId).filter(
-                (f) => f.type !== "json",
-              )}
-              value={dimension.fieldId}
-              onChange={(fieldId) => {
-                const type = fieldsFor(dimension.datasetId).find(
-                  (f) => f.id === fieldId,
-                )?.type;
-                update({
-                  fieldId,
-                  timeAlignment:
-                    type === "date"
-                      ? "reporting_date"
-                      : type === "timestamp"
-                        ? "instant"
-                        : undefined,
-                });
-              }}
-            />
-            <label className="field">
-              {t("dimensionLabel")}
-              <select
-                value={dimension.labelFieldId ?? ""}
-                onChange={(event) =>
-                  update({ labelFieldId: event.target.value || undefined })
+          </StatusChip>
+        ) : null,
+    });
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      {rows.length ? (
+        <div className="flex justify-end">{newDimension}</div>
+      ) : null}
+      <DataTable<Row>
+        label={t("modelEditor.dimensionsTable")}
+        columns={columns}
+        rows={rows}
+        rowKey={(row) => row.dimension.id}
+        locale={locale}
+        rowLink={(row, content) => (
+          <RowButton
+            onOpen={() => setItem({ kind: "dimension", id: row.dimension.id })}
+          >
+            {content}
+          </RowButton>
+        )}
+        rowDetail={(row) => (row.problem ? problemText(t, row.problem) : null)}
+        rowMenuLabel={(row) =>
+          t("modelEditor.itemActions", { name: row.label })
+        }
+        rowMenu={(row) => {
+          const id = row.dimension.id;
+          const uses = dimensionUses(definition, id, filterText);
+          const names = [
+            ...uses.measures.map((m) => labels.get(m.id) ?? m.name),
+            ...(uses.sharedFilter ? [t("modelEditor.sharedFilterUse")] : []),
+          ];
+          return (
+            <>
+              <DropdownMenuItem
+                icon="pencil"
+                onClick={() => setItem({ kind: "dimension", id })}
+              >
+                {t("modelEditor.editItem")}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                icon="copy"
+                onClick={() =>
+                  setItem({ kind: "dimension", id: null, copyOf: id })
                 }
               >
-                <option value="">{t("dimensionLabelNone")}</option>
-                {fieldsFor(dimension.datasetId)
-                  .filter((field) => field.type === "string")
-                  .map((field) => (
-                    <option key={field.id} value={field.id}>
-                      {field.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              disabled={anchoring.length > 0}
-              aria-describedby={
-                anchoring.length ? dimension.id + "-in-use" : undefined
-              }
-              onClick={() => {
-                change({
-                  dimensions: definition.dimensions.filter(
-                    (d) => d.id !== dimension.id,
-                  ),
-                  measures: definition.measures.map((measure) => ({
-                    ...measure,
-                    requiredDimensions: measure.requiredDimensions?.filter(
-                      (id) => id !== dimension.id,
-                    ),
-                  })),
-                });
-                setGroupBy((ids) => ids.filter((id) => id !== dimension.id));
-              }}
-            >
-              {t("remove")}
-            </button>
-            {anchoring.length ? (
-              <p className="help" id={dimension.id + "-in-use"}>
-                {t("dimensionInUse", {
-                  names: anchoring.map((m) => m.name).join(", "),
-                })}
-              </p>
-            ) : null}
-          </div>
-        );
-      })}
-    </section>
+                {t("modelEditor.duplicate")}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                icon="trash"
+                tone="danger"
+                disabled={names.length > 0}
+                disabledReason={
+                  names.length
+                    ? t("modelEditor.inUseBy", { names: names.join(", ") })
+                    : undefined
+                }
+                onClick={() => actions.removeDimension(id)}
+              >
+                {t("remove")}
+              </DropdownMenuItem>
+            </>
+          );
+        }}
+        empty={
+          <EmptyState
+            icon="table"
+            title={t("modelEditor.noDimensionsTitle")}
+            description={t("noDimensions")}
+            action={newDimension}
+          />
+        }
+      />
+      {flyout.shown ? (
+        <DimensionFlyout
+          key={flyout.shown.key}
+          editor={editor}
+          item={flyout.shown.item}
+          open={flyout.open}
+          onClose={() => setItem(null)}
+        />
+      ) : null}
+    </div>
   );
 }

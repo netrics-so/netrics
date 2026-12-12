@@ -276,7 +276,7 @@ describe("ModelEditor on the editor frame", () => {
       "Teile des Modells",
     ],
   ] as const)(
-    "shows the parts in four tabs with their counts, at Tables (%s)",
+    "shows the parts in four tabs with their counts, at Measures (%s)",
     async (locale, tables, relationships, measures, dimensions, list) => {
       stubApi();
       await open(draft(), locale);
@@ -290,10 +290,10 @@ describe("ModelEditor on the editor frame", () => {
         `${measures}2`,
         `${dimensions}1`,
       ]);
-      // Tables until Task 31 rebuilds Measures (which revisits this).
-      expect(tab(new RegExp("^" + tables)).getAttribute("aria-selected")).toBe(
-        "true",
-      );
+      // A model with measures opens at them, the part edited most.
+      expect(
+        tab(new RegExp("^" + measures)).getAttribute("aria-selected"),
+      ).toBe("true");
       expect(byRole("heading", "Sales model").tagName).toBe("H1");
     },
   );
@@ -444,7 +444,8 @@ describe("ModelEditor on the editor frame", () => {
     expect(alerts).toHaveLength(1);
     expect(alerts[0]!.closest('[data-slot="banner"]')).not.toBeNull();
     // The draft stays as it was: its tab, tables and name.
-    expect(tab(/^Tables/).getAttribute("aria-selected")).toBe("true");
+    expect(tab(/^Measures/).getAttribute("aria-selected")).toBe("true");
+    await click(tab(/^Tables/));
     expect(
       allByRole("listitem", undefined, byRole("list", "Tables")),
     ).toHaveLength(2);
@@ -617,6 +618,7 @@ describe("ModelEditor on the editor frame", () => {
       "Nothing to redo.",
     );
     // Both tables are in the model: the picker says so.
+    await click(tab(/^Tables/));
     const add = byRole("combobox", "Add table");
     expect(
       add.hasAttribute("disabled") || add.dataset.disabled !== undefined,

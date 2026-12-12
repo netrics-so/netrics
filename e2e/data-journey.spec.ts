@@ -26,6 +26,10 @@ import {
   prepareTable,
   rowLink,
   addModelTable,
+  applyItem,
+  editModelItem,
+  itemFlyout,
+  newModelItem,
   openModelTab,
 } from "./support/data-page.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
@@ -282,63 +286,68 @@ test("a customer builds and publishes without code", async ({
   await addModelTable(page, t, preparationName);
   await openModelTab(page, t, "measures");
 
-  // Measure blocks have no accessible name of their own; a new measure is
-  // always the last one, so its fields are the last of their kind.
+  // Each measure in its flyout: New measure, its fields, Add measure.
+  const flyout = itemFlyout(page);
   const addMeasure = async (name: string) => {
-    await page.getByRole("button", { name: t.addMeasure }).click();
-    await page.getByRole("textbox", { name: t.measureName }).last().fill(name);
+    await newModelItem(page, t, "measure");
+    await flyout.getByRole("textbox", { name: t.measureName }).fill(name);
   };
   const sumOfRevenue = async () => {
     await choose(
-      page.getByRole("combobox", { name: t.aggregate, ...exact }).last(),
+      flyout.getByRole("combobox", { name: t.aggregate, ...exact }),
       t.sum,
     );
     await choose(
-      page.getByRole("combobox", { name: t.field, ...exact }).last(),
+      flyout.getByRole("combobox", { name: t.field, ...exact }),
       "Revenue",
     );
   };
   await addMeasure("Revenue");
   await sumOfRevenue();
+  await applyItem(page, t.addMeasure);
 
   await addMeasure("German revenue");
   await sumOfRevenue();
-  await page.getByRole("button", { name: t.addMeasureFilter }).last().click();
+  await flyout.getByRole("button", { name: t.addMeasureFilter }).click();
   await expect(
-    page.getByRole("combobox", { name: t.measureFilter }),
+    flyout.getByRole("combobox", { name: t.measureFilter }),
   ).not.toBeVisible();
   await pick(
-    page.getByRole("combobox", { name: b.column, ...exact }).last(),
+    flyout.getByRole("combobox", { name: b.column, ...exact }).last(),
     "Germany",
   );
   await pick(
-    page.getByRole("combobox", { name: b.operator }).last(),
+    flyout.getByRole("combobox", { name: b.operator }).last(),
     b.operators.eq,
   );
-  const germany = page.getByRole("switch", { name: b.literal }).last();
+  const germany = flyout.getByRole("switch", { name: b.literal }).last();
   await germany.click();
   await expect(germany).toHaveAttribute("aria-checked", "true");
+  await applyItem(page, t.addMeasure);
 
   await addMeasure("German share");
   await pick(
-    page.getByRole("combobox", { name: t.measureKind, ...exact }).last(),
+    flyout.getByRole("combobox", { name: t.measureKind, ...exact }),
     t.formulaMeasure,
   );
-  await expect(page.getByRole("combobox", { name: t.formula })).toHaveCount(0);
-  await operand(page.getByRole("group", { name: b.value, ...exact }), b, {
+  await expect(flyout.getByRole("combobox", { name: t.formula })).toHaveCount(
+    0,
+  );
+  await operand(flyout.getByRole("group", { name: b.value, ...exact }), b, {
     measure: "German revenue",
     noun: b.measure,
   });
   await pick(
-    page.getByRole("combobox", { name: b.operation }),
+    flyout.getByRole("combobox", { name: b.operation }),
     b.arithmetic.divide,
   );
-  await operand(page.getByRole("group", { name: b.secondValue }), b, {
+  await operand(flyout.getByRole("group", { name: b.secondValue }), b, {
     measure: "Revenue",
     noun: b.measure,
   });
-  await pick(page.getByRole("combobox", { name: b.result }), b.wrap.round);
-  await page.getByRole("spinbutton", { name: b.digits, ...exact }).fill("2");
+  await pick(flyout.getByRole("combobox", { name: b.result }), b.wrap.round);
+  await flyout.getByRole("spinbutton", { name: b.digits, ...exact }).fill("2");
+  await applyItem(page, t.addMeasure);
 
   await page.getByRole("button", { name: t.preview, ...exact }).click();
   const shareColumn = page.getByRole("columnheader", {
@@ -392,11 +401,12 @@ test("a customer builds and publishes without code", async ({
 
   // 9. A saved draft does not change the dashboard: German revenue becomes
   // the largest German sale instead of their sum.
-  // Revenue, German revenue, German share: the second aggregation.
+  await editModelItem(page, t, "measures", "German revenue");
   await choose(
-    page.getByRole("combobox", { name: t.aggregate, ...exact }).nth(1),
+    itemFlyout(page).getByRole("combobox", { name: t.aggregate, ...exact }),
     t.max,
   );
+  await applyItem(page, t.modelEditor.applyChanges);
   await saveDraft.click();
   await expect
     .poll(async () => (await readModel(page, workspaceId, "Sales")).version)
@@ -447,17 +457,26 @@ test("a customer builds and publishes without code", async ({
     ),
   );
 
-  // 11. The same calculation read as a formula, and back: nothing to save,
-  // and the stored model stays byte for byte as published.
-  // German revenue's filter and German share each have a view switch;
-  // German share's is the last.
-  const shareViews = page.getByRole("radiogroup", { name: b.view }).last();
+  // 11. The same calculation read as a formula, and back: nothing to
+  // apply (Cancel asks nothing), nothing to save, and the stored model
+  // stays byte for byte as published.
+  await editModelItem(page, t, "measures", "German share");
+  const shareViews = itemFlyout(page).getByRole("radiogroup", {
+    name: b.view,
+  });
   await shareViews.getByRole("radio", { name: t.formula }).check();
-  await expect(page.getByRole("combobox", { name: t.formula })).toHaveValue(
-    expected.germanShareFormula,
-  );
+  await expect(
+    itemFlyout(page).getByRole("combobox", { name: t.formula }),
+  ).toHaveValue(expected.germanShareFormula);
   await shareViews.getByRole("radio", { name: b.visual }).check();
-  await expect(page.getByRole("combobox", { name: t.formula })).toHaveCount(0);
+  await expect(
+    itemFlyout(page).getByRole("combobox", { name: t.formula }),
+  ).toHaveCount(0);
+  await itemFlyout(page)
+    .getByRole("button", { name: t.cancel, ...exact })
+    .click();
+  await expect(itemFlyout(page)).toHaveCount(0);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(saveDraft).toBeDisabled();
   const reread = await readModel(page, workspaceId, "Sales");
   expect(reread.version).toBe(model.version);

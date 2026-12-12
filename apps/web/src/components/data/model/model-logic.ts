@@ -266,32 +266,6 @@ export function resolveModelDrafts(
 }
 
 /**
- * Sets an aggregate's filter draft, or removes the filter with its draft
- * (`draft` null), as one undo step.
- */
-export function withMeasureFilter(
-  history: EditHistory<ModelEdit>,
-  measure: ModelMeasure,
-  draft: ExpressionDraft | null,
-): EditHistory<ModelEdit> {
-  const key = `${measure.id}:filter`;
-  const { [key]: _removed, ...drafts } = history.present.expressionDrafts;
-  return recordChange(history, {
-    definition: draft
-      ? history.present.definition
-      : {
-          ...history.present.definition,
-          measures: history.present.definition.measures.map((m) => {
-            if (m.id !== measure.id || m.kind !== "aggregate") return m;
-            const { filter: _filter, ...aggregate } = m.aggregate;
-            return { ...m, aggregate };
-          }),
-        },
-    expressionDrafts: draft ? { ...drafts, [key]: draft } : drafts,
-  });
-}
-
-/**
  * The required dimensions a preview of `measureIds` neither groups by nor
  * filters to one value: the server refuses such a preview (and so
  * publishing). A filter that does not parse filters nothing here.
