@@ -16,7 +16,10 @@ import {
   ConnectionStatusChip,
   useConnectionStatusWidth,
 } from "@/components/data-area/connection-status-chip";
-import { RelativeTime } from "@/components/data-area/relative-time";
+import {
+  RELATIVE_TIME_LEAST_WIDTH,
+  RelativeTime,
+} from "@/components/data-area/relative-time";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 /** A connection of the custom API as its tab shows it; serialisable. */
@@ -87,16 +90,10 @@ export function DefinitionConnections({
       {
         id: "lastSync",
         header: t("columns.lastSync"),
-        // One line of one width before and after hydration (#1140).
-        minWidth: 9.5,
-        maxWidth: 9.5,
+        minWidth: RELATIVE_TIME_LEAST_WIDTH,
         omittable: true,
         cell: (row) => (
-          <RelativeTime
-            value={row.lastSuccessAt}
-            locale={locale}
-            initial="date"
-          />
+          <RelativeTime value={row.lastSuccessAt} locale={locale} />
         ),
         sortValue: (row) =>
           row.lastSuccessAt === null ? null : Date.parse(row.lastSuccessAt),
@@ -144,17 +141,12 @@ export function DefinitionConnections({
         </>
       )}
       rowMenuLabel={(row) => t("menuLabel", { name: row.name })}
-      // Under the row at every width, wrapping, never cut: on a phone the
-      // stacked row's name line can be cut beside a long status chip
-      // (#1160), this notice is not.
+      // Under the row at every width, wrapping, never cut: the notice
+      // reads whole beside any status chip.
       rowDetail={(row) => (row.updateAvailable ? t("updateAvailable") : null)}
       phoneDetail={(row) =>
         row.lastSuccessAt ? (
-          <RelativeTime
-            value={row.lastSuccessAt}
-            locale={locale}
-            initial="date"
-          />
+          <RelativeTime value={row.lastSuccessAt} locale={locale} />
         ) : null
       }
       empty={

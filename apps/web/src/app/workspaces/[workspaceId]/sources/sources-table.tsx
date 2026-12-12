@@ -36,7 +36,10 @@ import {
   useConnectionStatusWidth,
 } from "@/components/data-area/connection-status-chip";
 import { ConnectorMark } from "@/components/data-area/connector-mark";
-import { RelativeTime } from "@/components/data-area/relative-time";
+import {
+  RELATIVE_TIME_LEAST_WIDTH,
+  RelativeTime,
+} from "@/components/data-area/relative-time";
 import { useUrlState } from "@/components/data-area/use-url-state";
 import { useLocale, useT } from "@/lib/i18n/client";
 
@@ -219,7 +222,7 @@ function useColumns(
       {
         id: "lastSuccess",
         header: t("columns.lastSuccess"),
-        minWidth: 5.5,
+        minWidth: RELATIVE_TIME_LEAST_WIDTH,
         // Stacked rows say it in their phoneDetail.
         omittable: true,
         cell: (row) => (
@@ -233,7 +236,7 @@ function useColumns(
       {
         id: "nextSync",
         header: t("columns.nextSync"),
-        minWidth: 5.5,
+        minWidth: RELATIVE_TIME_LEAST_WIDTH,
         priority: "low",
         cell: (row) => <NextSync row={row} locale={locale} />,
       },

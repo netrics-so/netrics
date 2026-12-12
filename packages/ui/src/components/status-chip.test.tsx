@@ -33,7 +33,20 @@ describe("StatusChip", () => {
     expect(html).not.toMatch(/^<span[^>]*class="[^"]*(?<!:)\bshrink-0\b/);
     expect(html).toMatch(/before:shrink-0/);
     expect(html).toMatch(
-      /<span class="min-w-0 truncate">Waiting for the first import<\/span>/,
+      /<span class="min-w-0 overflow-hidden text-ellipsis [^"]*\[white-space:var\(--truncate-wrap,nowrap\)\]">Waiting for the first import<\/span>/,
     );
+    expect(html).toMatch(
+      /^<span[^>]*class="[^"]*\[white-space:var\(--truncate-wrap,nowrap\)\]/,
+    );
+  });
+
+  it("wraps at a word, balanced, where its container lets it (a stacked table row, #1160)", () => {
+    const html = renderToStaticMarkup(
+      <StatusChip tone="error">Anmeldung fehlgeschlagen</StatusChip>,
+    );
+    expect(html).toMatch(/<span class="[^"]*\btext-balance\b/);
+    // At a word: its least width (min-content) stays its longest word.
+    expect(html).toMatch(/<span class="[^"]*\[overflow-wrap:break-word\]/);
+    expect(html).not.toContain("overflow-wrap:anywhere");
   });
 });

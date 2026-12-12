@@ -26,7 +26,10 @@ import {
   useState,
 } from "react";
 
-import { RelativeTime } from "@/components/data-area/relative-time";
+import {
+  RELATIVE_TIME_LEAST_WIDTH,
+  RelativeTime,
+} from "@/components/data-area/relative-time";
 import { searchKey } from "@/components/data-area/search-key";
 import { useUrlState } from "@/components/data-area/use-url-state";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -52,9 +55,9 @@ import { ImportDefinition } from "./import-definition";
  * place (useUrlState().shallow), like the Connected list's filters.
  * Archived definitions are hidden until "Show archived" is on.
  *
- * Updated stays one line of a fixed width before and after hydration
- * (#1140): the server shows the date only, the browser then the words
- * ("3 hours ago"); both fit its 9.5 rem, so no row or column moves.
+ * Updated says the same words on the server and in the browser (#1140,
+ * RelativeTime), on one line, in a column that holds the longest
+ * (RELATIVE_TIME_LEAST_WIDTH), so no row or column moves.
  */
 
 export type CustomApiListProps = {
@@ -68,9 +71,6 @@ export type CustomApiListProps = {
 };
 
 type Query = { search: string; archived: boolean };
-
-/** Updated: one line, the same width before and after hydration. */
-const UPDATED_WIDTH = 9.5;
 
 function parseQuery(params: URLSearchParams): Query {
   return {
@@ -154,13 +154,9 @@ function useColumns(): DataTableColumn<CustomApiDefinitionSummary>[] {
       {
         id: "updated",
         header: t("columns.updated"),
-        // One line of one width before and after hydration (#1140).
-        minWidth: UPDATED_WIDTH,
-        maxWidth: UPDATED_WIDTH,
+        minWidth: RELATIVE_TIME_LEAST_WIDTH,
         priority: "low",
-        cell: (row) => (
-          <RelativeTime value={row.updatedAt} locale={locale} initial="date" />
-        ),
+        cell: (row) => <RelativeTime value={row.updatedAt} locale={locale} />,
         sortValue: (row) => Date.parse(row.updatedAt),
       },
       {

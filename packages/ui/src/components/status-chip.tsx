@@ -28,7 +28,7 @@ export function StatusChip({
       data-slot="status-chip"
       data-tone={tone}
       className={cn(
-        "inline-flex w-fit max-w-full min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs leading-4 font-semibold whitespace-nowrap",
+        "inline-flex w-fit max-w-full min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs leading-4 font-semibold [white-space:var(--truncate-wrap,nowrap)]",
         "before:size-1.5 before:shrink-0 before:rounded-full before:bg-current",
         TONES[tone],
         className,
@@ -36,8 +36,13 @@ export function StatusChip({
       {...props}
     >
       {/* One line; cut with an ellipsis in a narrow container, the full
-          text stays in the DOM. */}
-      <span className="min-w-0 truncate">{children}</span>
+          text stays in the DOM. Where a container sets
+          --truncate-wrap: normal (a stacked DataTable row's status,
+          #1160) it wraps at a word instead, balanced: its least width
+          stays its longest word. */}
+      <span className="min-w-0 overflow-hidden text-ellipsis [overflow-wrap:break-word] text-balance [white-space:var(--truncate-wrap,nowrap)]">
+        {children}
+      </span>
     </span>
   );
 }

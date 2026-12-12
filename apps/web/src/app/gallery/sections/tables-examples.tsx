@@ -764,6 +764,70 @@ export function TimedRuns() {
   );
 }
 
+type ChipRow = {
+  id: string;
+  name: "chipsShortName" | "chipsLongName";
+  chip: "chipsSignInFailed" | "chipsReauthorize";
+};
+
+const CHIP_ROWS: ChipRow[] = [
+  { id: "short", name: "chipsShortName", chip: "chipsSignInFailed" },
+  { id: "long", name: "chipsLongName", chip: "chipsReauthorize" },
+];
+
+/**
+ * A short name and a long name, each beside a long status chip, with a
+ * second line and a row menu (#1160): on a phone the stacked row gives
+ * the name its content's width first, the chip keeps its longest word
+ * and wraps at a word, and the name and its second line wrap instead of
+ * being cut.
+ */
+export function ChipNames() {
+  const t = useT("gallery.tables");
+  const { locale } = useSourceText();
+  const columns: DataTableColumn<ChipRow>[] = [
+    {
+      id: "name",
+      header: t("name"),
+      role: "primary",
+      cell: (row) => (
+        <DataTableName
+          icon={<Icon name="api" size={16} />}
+          title={t(row.name)}
+          description={t("chipsUpdate")}
+        />
+      ),
+    },
+    {
+      id: "status",
+      header: t("status"),
+      role: "status",
+      minWidth: chipLeastWidth([t("chipsSignInFailed"), t("chipsReauthorize")]),
+      cell: (row) => <StatusChip tone="error">{t(row.chip)}</StatusChip>,
+    },
+  ];
+  return (
+    <DataTable<ChipRow>
+      label={t("chipsLabel")}
+      data-testid="gallery-table-chips"
+      columns={columns}
+      rows={CHIP_ROWS}
+      rowKey={(row) => row.id}
+      rowLink={(row, content) => (
+        <Link href={`/gallery/page-frame?shop=${row.id}`} prefetch={false}>
+          {content}
+        </Link>
+      )}
+      rowMenuLabel={(row) => t("menuLabel", { name: t(row.name) })}
+      rowMenu={() => (
+        <DropdownMenuItem icon="pencil">{t("edit")}</DropdownMenuItem>
+      )}
+      locale={locale}
+      empty={null}
+    />
+  );
+}
+
 /** Three columns, for the narrow loading and empty examples. */
 function useStateColumns(): DataTableColumn<SampleSource>[] {
   const { t, name, rows } = useSourceText();

@@ -7,6 +7,7 @@ import type { Locale } from "@netrics/domain";
 
 import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
 import { registerLeaveCheck } from "@/lib/leave-check";
+import { RequestTimeProvider } from "@/lib/request-time";
 import { customApiDe } from "@/messages/custom-api/de";
 import { customApiEn } from "@/messages/custom-api/en";
 import { click, settle } from "@/test/interact";
@@ -359,21 +360,23 @@ describe("the Custom APIs list", () => {
   });
 });
 
-describe("Updated keeps one line of one width (#1140)", () => {
-  it("shows the date only before hydration, the whole time in its title", () => {
+describe("Updated says the same words on the server and in the browser (#1140)", () => {
+  it("says how long ago for the request time before hydration, the whole time in its title", () => {
     const html = renderI18n(
-      <CustomApiList
-        workspaceId="w"
-        definitions={[SHOP]}
-        access={EDITOR}
-        createReason={null}
-        projects={[]}
-      />,
+      <RequestTimeProvider now={Date.parse("2026-11-21T12:00:00.000Z")}>
+        <CustomApiList
+          workspaceId="w"
+          definitions={[SHOP]}
+          access={EDITOR}
+          createReason={null}
+          projects={[]}
+        />
+      </RequestTimeProvider>,
     );
     expect(html).toContain(
       '<time dateTime="2026-11-21T09:00:00.000Z" title="Nov 21, 2026, 9:00',
     );
-    expect(html).toMatch(/>Nov 21, 2026<\/time>/);
+    expect(html).toMatch(/>3 hours ago<\/time>/);
   });
 });
 

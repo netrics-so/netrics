@@ -2,6 +2,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { THEME_COOKIE } from "../../apps/web/src/lib/preference-cookies.ts";
 import { layoutBeforeAndAfterHydration } from "../support/first-paint.ts";
+import { clientRendered } from "../support/client-rendered.ts";
 import { hydrated } from "../support/hydrated.ts";
 import { ORIGIN } from "../support/origin.ts";
 import {
@@ -14,8 +15,10 @@ import {
   expectNoA11yViolations,
   expectNoHorizontalOverflow,
   forEachPageVariant,
+  SIZES,
   snap,
   useSize,
+  variant,
   type Variant,
 } from "./variants.ts";
 
@@ -159,8 +162,8 @@ forEachPageVariant((v) => {
     await expect(table.locator('[data-slot="data-table-row"]')).toHaveCount(
       seed.runs.byRange["24h"].runs,
     );
-    // Hydrated: the relative times are written in the browser.
-    await expect(table.locator("time").first()).toHaveText(/ago$/);
+    // Hydrated: the relative times follow the browser's (pinned) clock.
+    await clientRendered(table);
     await checkDataPage(page, "sync-health", v);
   });
 });
@@ -176,7 +179,7 @@ forEachPageVariant((v) => {
     await expect(
       page.locator(`${CONTENT} [data-slot="pagination"] a`).first(),
     ).toBeAttached();
-    await expect(table.locator("time").first()).toHaveText(/ago$/);
+    await clientRendered(table);
     await checkDataPage(page, "sync-health-paged", v);
   });
 });
@@ -193,12 +196,34 @@ forEachPageVariant((v) => {
     await expect(table.locator('[data-slot="data-table-row"]')).toHaveCount(
       CONNECTED_COUNTS.all,
     );
-    // Hydrated: the relative words ("yesterday") stand in for the
-    // absolute time in UTC the server writes.
-    await expect(table.locator("time").first()).not.toHaveText(/UTC$/);
+    // Hydrated: the relative words follow the browser's (pinned) clock,
+    // not the server's.
+    await clientRendered(table);
     await checkDataPage(page, "connected", v);
   });
 });
+
+// The Connected list in German on a phone and a tablet (Chromium, light):
+// its longest chip, "Anmeldung fehlgeschlagen", beside its names in
+// stacked rows (#1160); the other data pages are English only.
+for (const size of SIZES.filter(
+  (s) => s.name === "phone" || s.name === "tablet",
+)) {
+  const v = variant(size, "de", "light");
+  test(`connected ${v.id}`, async ({ page, context, browserName }) => {
+    test.skip(browserName !== "chromium", "German data pages: Chromium only");
+    await openDataPage(page, context, v, () => "/sources", {
+      runs: false,
+      connected: true,
+    });
+    const table = page.locator(`${CONTENT} table`);
+    await expect(table.locator('[data-slot="data-table-row"]')).toHaveCount(
+      CONNECTED_COUNTS.all,
+    );
+    await clientRendered(table);
+    await checkDataPage(page, "connected", v);
+  });
+}
 
 // The Connected list after deleting an Apple Ads connection: the lasting
 // banner with the longest text and the link to Apple Ads above the list.
@@ -216,7 +241,7 @@ forEachPageVariant((v) => {
     );
     await expect(page.locator(`${CONTENT} [data-slot="banner"]`)).toBeVisible();
     const table = page.locator(`${CONTENT} table`);
-    await expect(table.locator("time").first()).not.toHaveText(/UTC$/);
+    await clientRendered(table);
     await checkDataPage(page, "connected-banner", v);
   });
 });
@@ -238,8 +263,8 @@ forEachPageVariant((v) => {
     );
     const runs = page.locator(`${CONTENT} table`);
     await expect(runs.locator('[data-slot="data-table-row"]')).toHaveCount(5);
-    // Hydrated: the relative words stand in for the server's UTC times.
-    await expect(runs.locator("time").first()).toHaveText(/ago$/);
+    // Hydrated: the relative words follow the browser's (pinned) clock.
+    await clientRendered(runs);
     await checkDataPage(page, "connection-overview", v);
   });
 });
@@ -386,8 +411,8 @@ forEachPageVariant((v) => {
     await expect(
       page.locator(`${CONTENT} [data-slot="pagination"] a`).first(),
     ).toBeAttached();
-    // Hydrated: the relative words stand in for the server's UTC times.
-    await expect(runs.locator("time").first()).toHaveText(/ago$/);
+    // Hydrated: the relative words follow the browser's (pinned) clock.
+    await clientRendered(runs);
     await checkDataPage(page, "connection-sync", v, { unpinned: true });
   });
 });
@@ -433,7 +458,7 @@ for (const [name, tab] of [
       );
       const runs = page.locator(`${CONTENT} table`);
       await expect(runs.locator('[data-slot="data-table-row"]')).toHaveCount(5);
-      await expect(runs.locator("time").first()).toHaveText(/ago$/);
+      await clientRendered(runs);
       await checkDataPage(page, name, v, { unpinned: true });
     });
   });
