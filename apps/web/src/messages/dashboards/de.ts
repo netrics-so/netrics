@@ -340,7 +340,6 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       overview:
         "Projekte: {active, plural, =0 {keine aktiven} other {# aktiv}}{archived, plural, =0 {} other { · # archiviert}}.",
       archived: "Archiviert",
-      saving: "Wird gespeichert …",
       savedTo: "In {name} gespeichert",
       savedNone: "Gespeichert: kein Projekt",
       project: "Projekt",

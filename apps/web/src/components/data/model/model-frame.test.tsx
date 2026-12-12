@@ -13,7 +13,11 @@ import {
   byRole,
   queryByRole,
 } from "@/test/roles";
-import { breakingImpact, modelTabProblems } from "./model-checks";
+import {
+  modelTabProblems,
+  relationshipProblems,
+  unsendableRelationship,
+} from "./model-checks";
 import { ModelEditor } from "./model-editor";
 
 vi.mock("next/navigation", () => ({
@@ -272,7 +276,7 @@ describe("ModelEditor on the editor frame", () => {
       "Teile des Modells",
     ],
   ] as const)(
-    "shows the parts in four tabs with their counts, at Measures for a model with tables (%s)",
+    "shows the parts in four tabs with their counts, at Tables (%s)",
     async (locale, tables, relationships, measures, dimensions, list) => {
       stubApi();
       await open(draft(), locale);
@@ -286,9 +290,10 @@ describe("ModelEditor on the editor frame", () => {
         `${measures}2`,
         `${dimensions}1`,
       ]);
-      expect(
-        tab(new RegExp("^" + measures)).getAttribute("aria-selected"),
-      ).toBe("true");
+      // Tables until Task 31 rebuilds Measures (which revisits this).
+      expect(tab(new RegExp("^" + tables)).getAttribute("aria-selected")).toBe(
+        "true",
+      );
       expect(byRole("heading", "Sales model").tagName).toBe("H1");
     },
   );
@@ -392,11 +397,16 @@ describe("ModelEditor on the editor frame", () => {
     );
   });
 
-  it("publishes at once when nothing reads the model", async () => {
+  it("asks on every publish, as a preparation does: nothing reads it yet, says so (#632)", async () => {
     const calls = stubApi({ impact: impact([]) });
     await open(draft());
     await previewNow();
     await click(headerButton(/^Publish/));
+    await settle(30);
+    const dialog = byRole("dialog", "Publish Sales model?");
+    expect(dialog.textContent).toContain("Nothing uses this yet.");
+    expect(writes(calls, "/publish")).toHaveLength(0);
+    await click(byRole("button", "Publish", dialog));
     await settle(30);
     expect(queryByRole("dialog")).toBeNull();
     expect(writes(calls, "/publish")).toHaveLength(1);
@@ -425,9 +435,10 @@ describe("ModelEditor on the editor frame", () => {
       publish: () => json(409, { error: "version_conflict" }),
     });
     await open(draft());
-    await click(tab(/^Tables/));
     await previewNow();
     await click(headerButton(/^Publish/));
+    await settle(30);
+    await click(byRole("button", "Publish", byRole("dialog")));
     await settle(30);
     const alerts = allByRole("alert");
     expect(alerts).toHaveLength(1);
@@ -475,6 +486,142 @@ describe("ModelEditor on the editor frame", () => {
       name: "Sales model",
       adoptLatestInputs: true,
     });
+  });
+
+  it.each(["Save draft", "Preview"] as const)(
+    "%s stops at a collapsed incomplete relationship: its form opens, the empty key marked and focused, nothing sent",
+    async (action) => {
+      const calls = stubApi();
+      await open(draft());
+      await click(tab(/^Relationships/));
+      await click(byRole("button", "Add relationship"));
+      // Its form opened; Done closes it, incomplete.
+      await click(byRole("button", /^Done editing/));
+      expect(queryByRole("group", /→ Apps\.…$/)).toBeNull();
+      await click(tab(/^Tables/));
+      const sent = calls.length;
+      await click(
+        action === "Save draft"
+          ? headerButton(/^Save draft$/)
+          : byRole("button", "Preview", previewPane()),
+      );
+      await settle(30);
+      expect(calls.slice(sent).filter((c) => c.method !== "GET")).toEqual([]);
+      expect(tab(/^Relationships/).getAttribute("aria-selected")).toBe("true");
+      const form = byRole("group", "Sales.… → Apps.…");
+      const key = byRole("combobox", "Column in this data", form);
+      expect(key.getAttribute("aria-invalid")).toBe("true");
+      expect(accessibleDescription(key)).toBe("Choose a column.");
+      expect(document.activeElement).toBe(key);
+    },
+  );
+
+  it("below 1020 px, Preview at a collapsed incomplete relationship brings the model's pane forward, its key focused", async () => {
+    // Stacked: the panes are tabs (Model, Preview).
+    window.matchMedia = ((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+    const calls = stubApi();
+    await open(draft());
+    await click(tab(/^Relationships/));
+    await click(byRole("button", "Add relationship"));
+    await click(byRole("button", /^Done editing/));
+    // The user looks at the preview and asks for one.
+    await click(byRole("tab", "Preview"));
+    const model = byRole("tab", "Model");
+    expect(model.getAttribute("aria-selected")).toBe("false");
+    const sent = calls.length;
+    const previewPanel = document.getElementById(
+      byRole("tab", "Preview").getAttribute("aria-controls")!,
+    )!;
+    await click(byRole("button", "Preview", previewPanel));
+    await settle(30);
+    expect(calls.slice(sent).filter((c) => c.method !== "GET")).toEqual([]);
+    // The model's pane is in front, at the relationship, its key focused.
+    expect(model.getAttribute("aria-selected")).toBe("true");
+    const panel = document.getElementById(
+      model.getAttribute("aria-controls")!,
+    )!;
+    expect(panel.hasAttribute("inert")).toBe(false);
+    const key = byRole(
+      "combobox",
+      "Column in this data",
+      byRole("group", "Sales.… → Apps.…"),
+    );
+    expect(accessibleDescription(key)).toBe("Choose a column.");
+    expect(document.activeElement).toBe(key);
+  });
+
+  it("saves a draft whose keys no longer share a type, as the server does; Preview stops at it, explained", async () => {
+    const calls = stubApi();
+    await open(
+      draft({
+        definition: {
+          ...twoTables,
+          relationships: [
+            {
+              ...twoTables.relationships[0]!,
+              // Sales.Amount (a decimal) to Apps.ID (text).
+              from: { datasetId: "sales", fieldId: "amount" },
+            },
+          ],
+        },
+      }),
+    );
+    await typeInto(byRole("textbox", "Model name"), "Sales model 2");
+    await click(headerButton(/^Save draft$/));
+    await settle(30);
+    expect(writes(calls).filter((c) => c.method === "PUT")).toHaveLength(1);
+    // The tab stays marked; a preview stops at the row and says why.
+    expect(accessibleName(tab(/^Relationships/))).toContain("needs attention");
+    const sent = calls.length;
+    await click(byRole("button", "Preview", previewPane()));
+    await settle(30);
+    expect(calls.slice(sent).filter((c) => c.method !== "GET")).toEqual([]);
+    const key = byRole(
+      "combobox",
+      "Matching column",
+      byRole("group", "Sales.Amount → Apps.ID"),
+    );
+    expect(accessibleDescription(key)).toBe(
+      "Choose a column of the same type as Amount.",
+    );
+  });
+
+  it("names the Edit toggle by its visible word: Edit, then Done", async () => {
+    stubApi();
+    await open(draft());
+    await click(tab(/^Relationships/));
+    const toggle = byRole("button", "Edit Sales.App → Apps.ID");
+    expect(toggle.textContent).toBe("Edit");
+    await click(toggle);
+    const done = byRole("button", "Done editing Sales.App → Apps.ID");
+    expect(done.textContent).toBe("Done");
+    expect(done.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("says why Undo, Redo and a full Add table are disabled", async () => {
+    stubApi();
+    await open(draft());
+    expect(accessibleDescription(byRole("button", "Undo"))).toBe(
+      "Nothing to undo.",
+    );
+    expect(accessibleDescription(byRole("button", "Redo"))).toBe(
+      "Nothing to redo.",
+    );
+    // Both tables are in the model: the picker says so.
+    const add = byRole("combobox", "Add table");
+    expect(
+      add.hasAttribute("disabled") || add.dataset.disabled !== undefined,
+    ).toBe(true);
+    expect(accessibleDescription(add)).toBe("Every table is in the model.");
   });
 
   it("opens History from `&history=1` once and takes it out of the URL", async () => {
@@ -534,14 +681,48 @@ describe("model checks", () => {
       ...modelTabProblems(twoTables, known, fieldsFor, "revenue:filter"),
     ]).toEqual(["measures"]);
   });
-  it("calls a publish breaking only when a dashboard or screen reads the model", () => {
-    expect(breakingImpact(impact([]))).toBe(false);
-    expect(breakingImpact(impact(["Sales overview"]))).toBe(true);
+  it("lets a draft with every key chosen save; a preview needs complete keys", () => {
+    const empty = {
+      ...twoTables,
+      relationships: [
+        {
+          ...twoTables.relationships[0]!,
+          to: { datasetId: "apps", fieldId: "" },
+        },
+      ],
+    };
+    const gone = {
+      ...twoTables,
+      relationships: [
+        {
+          ...twoTables.relationships[0]!,
+          to: { datasetId: "apps", fieldId: "removed" },
+        },
+      ],
+    };
+    expect(unsendableRelationship(empty, fieldsFor, "save")?.id).toBe("r1");
+    expect(unsendableRelationship(gone, fieldsFor, "save")).toBeUndefined();
+    expect(unsendableRelationship(gone, fieldsFor, "query")?.id).toBe("r1");
     expect(
-      breakingImpact({
-        ...impact([]),
-        hidden: { preparations: 0, models: 0, dashboards: 0, screens: 1 },
-      }),
-    ).toBe(true);
+      unsendableRelationship(twoTables, fieldsFor, "query"),
+    ).toBeUndefined();
+  });
+  it("marks a relationship whose matching column has another type", () => {
+    const mismatch: SemanticModelDefinition = {
+      ...twoTables,
+      relationships: [
+        {
+          ...twoTables.relationships[0]!,
+          // Sales.Amount (a decimal) to Apps.ID (text).
+          from: { datasetId: "sales", fieldId: "amount" },
+        },
+      ],
+    };
+    expect([...modelTabProblems(mismatch, known, fieldsFor)]).toEqual([
+      "relationships",
+    ]);
+    expect(
+      relationshipProblems(mismatch, fieldsFor, mismatch.relationships[0]!),
+    ).toEqual({ to: "type" });
   });
 });

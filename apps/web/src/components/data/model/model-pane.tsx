@@ -95,6 +95,17 @@ export function ModelPane({ editor }: { editor: ModelEditorController }) {
               variant="ghost"
               size="small"
               disabled={!available || locked}
+              disabledReason={
+                locked
+                  ? undefined
+                  : !available
+                    ? t(
+                        key === "undo"
+                          ? "modelEditor.nothingToUndo"
+                          : "modelEditor.nothingToRedo",
+                      )
+                    : undefined
+              }
               onClick={() => stepHistory(step)}
             >
               {t(key)}

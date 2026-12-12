@@ -103,9 +103,14 @@ export function ModelTables({
       <div className="max-w-120">
         <DatasetSelect
           label={t("modelEditor.addTable")}
-          placeholder={t("chooseSource")}
+          placeholder={t("modelEditor.chooseTable")}
           required={false}
           emptyLabel={t("modelEditor.noTableMatch")}
+          // Combobox has no disabledReason: the reason is the line under
+          // it, which also describes it.
+          description={
+            unchosen.length ? undefined : t("modelEditor.allTablesAdded")
+          }
           disabled={locked || !unchosen.length}
           sources={unchosen}
           value={null}

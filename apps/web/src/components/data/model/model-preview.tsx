@@ -80,11 +80,11 @@ export function ModelPreview({
         <div className="min-w-0">
           <h2
             id="model-preview-title"
-            className="m-0 text-[17px] font-semibold tracking-[-0.01em] text-ink"
+            className="m-0 text-lg font-semibold text-ink"
           >
             {t("preview")}
           </h2>
-          <p className="m-0 text-[13px] text-ink-muted">
+          <p className="m-0 text-sm text-ink-muted">
             {t(
               !result
                 ? "previewInitial"

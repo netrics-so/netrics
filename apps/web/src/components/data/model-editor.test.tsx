@@ -8,7 +8,7 @@ import {
 } from "@netrics/domain";
 import type { ExpressionDraft } from "@/lib/expression-draft";
 import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
-import { optionsOf } from "@/test/interact";
+import { click, optionsOf } from "@/test/interact";
 import { accessibleDescription, byRole } from "@/test/roles";
 import type { DataSource, ModelDraft } from "@/lib/data-api";
 import { startHistory } from "@/lib/edit-history";
@@ -199,6 +199,8 @@ async function mountEditor(
     />,
     locale,
   );
+  // The editor opens at Tables; these tests read the Measures tab.
+  await click(byRole("tab", locale === "de" ? /^Kennzahlen/ : /^Measures/));
 }
 /** The measure card named `name` (a group). */
 const measureCard = (name: string) => byRole("group", name);
@@ -497,8 +499,11 @@ describe("model editor windowed measures", () => {
     "offers disabled undo and redo before any edit (%s)",
     async (locale, undo, redo) => {
       await mountEditor([revenue], locale);
-      expect(byRole("button", undo).hasAttribute("disabled")).toBe(true);
-      expect(byRole("button", redo).hasAttribute("disabled")).toBe(true);
+      // Disabled with a reason: focusable, aria-disabled.
+      for (const name of [undo, redo])
+        expect(byRole("button", name).getAttribute("aria-disabled")).toBe(
+          "true",
+        );
     },
   );
 });

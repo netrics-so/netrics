@@ -284,7 +284,10 @@ container and how baselines are made.
 - Below 1020 px (`narrow`) the divider goes and the panes stack behind
   two tabs (`stacked`: the tab list's `label`, `startLabel`,
   `endLabel`). Both panes stay mounted in both forms, so the hidden one
-  keeps its input and scroll position.
+  keeps its input and scroll position. `pane` and `onPaneChange` go
+  together: they control which stacked pane shows ("start" by default),
+  so an editor can bring its form forward to show a problem there; side
+  by side both show.
 - Panes have no padding or margin and nothing of SplitPane paints
   outside its own box (a focused pane draws its ring inside itself), so
   it can sit flush with a page's edges. Content that has controls at

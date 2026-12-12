@@ -9,7 +9,11 @@ import {
   type ModelMeasure,
   type ModelDimension,
 } from "@netrics/domain";
+import { ApiError } from "@/lib/api";
 import { readDataImpact, type ModelDraft } from "@/lib/data-api";
+import { dataErrorKey } from "@/lib/data-editing";
+import type { WebTranslator } from "@/lib/i18n/catalogs";
+import { previewFailureKey } from "@/lib/model-measures";
 import type { ImpactCheck } from "../publish-impact-dialog";
 import {
   resolveExpressionDraft,
@@ -309,4 +313,35 @@ export function previewMissingScope(
     groupBy: query.groupBy,
     ...(filter ? { filter } : {}),
   });
+}
+
+/**
+ * What a failed preview says in its pane: a display name of several
+ * values says how many, and of what; a missing scope says nothing while
+ * the scope hint explains it (`scopeExplained`).
+ */
+export function previewErrorText(
+  failure: unknown,
+  {
+    t,
+    dimensionName,
+    scopeExplained,
+  }: {
+    t: WebTranslator<"data">;
+    dimensionName: (id: string) => string;
+    scopeExplained: boolean;
+  },
+): string | null {
+  if (
+    failure instanceof ApiError &&
+    failure.code === "model_filter_label_several_values" &&
+    failure.details.count &&
+    failure.details.fieldId
+  )
+    return t("errors.labelSeveralCount", {
+      count: failure.details.count,
+      dimension: dimensionName(failure.details.fieldId),
+    });
+  const key = previewFailureKey(dataErrorKey(failure), scopeExplained);
+  return key ? t(`errors.${key}`) : null;
 }

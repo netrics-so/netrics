@@ -5,7 +5,12 @@ import { createModel, readModel, readPreparation } from "./support/api.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
-import { addStep, openList, prepareTable } from "./support/data-page.ts";
+import {
+  addStep,
+  openList,
+  prepareTable,
+  openModelTab,
+} from "./support/data-page.ts";
 import { pick } from "./support/select.ts";
 
 /**
@@ -123,6 +128,7 @@ test("undoing back to the published definition clears the mark", async ({
   ).toBe(1);
   await page.goto(`/workspaces/${workspaceId}/data?model=${modelId}`);
   await expect(chip).toHaveText(published);
+  await openModelTab(page, t, "measures");
   const measureName = page.getByRole("textbox", {
     name: t.measureName,
     ...exact,

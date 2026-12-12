@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { SemanticModelDefinition } from "@netrics/domain";
 import { salesEu } from "./fixtures/journey.ts";
 import { createModel, readModel } from "./support/api.ts";
+import { openModelTab } from "./support/data-page.ts";
 import { choose, optionsOf } from "./support/select.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
@@ -39,6 +40,8 @@ test("a new measure is named by typing and sums only numbers", async ({
     definition,
   });
   await page.goto(`/workspaces/${workspaceId}/data?model=${modelId}`);
+  // The editor opens at Tables; measures are their own tab.
+  await openModelTab(page, t, "measures");
 
   const names = page.getByRole("textbox", { name: t.measureName, ...exact });
   await expect(names).toHaveCount(1);
@@ -124,6 +127,8 @@ test("a stored column that no longer fits stays and the model saves", async ({
     definition,
   });
   await page.goto(`/workspaces/${workspaceId}/data?model=${modelId}`);
+  // The editor opens at Tables; measures are their own tab.
+  await openModelTab(page, t, "measures");
 
   const card = page.locator(".data-measure").nth(1);
   const column = card.getByRole("combobox", { name: t.field, ...exact });

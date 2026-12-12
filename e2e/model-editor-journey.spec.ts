@@ -9,6 +9,7 @@ import {
   createNew,
   modelTab,
   openList,
+  openModelTab,
 } from "./support/data-page.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { choose } from "./support/select.ts";
@@ -40,10 +41,13 @@ test("Back to data from a dirty model asks once; Stay keeps it guarded", async (
   await expect(questions).toHaveCount(1);
   await questions.getByRole("button", { name: common.stay }).click();
   await expect(questions).toHaveCount(0);
-  // No second question comes after the first is answered.
-  await page.waitForTimeout(300);
-  await expect(questions).toHaveCount(0);
+  // No second question comes after the first is answered: the editor
+  // takes typing again (a second question would hold the focus), and
+  // still none shows.
+  await name.fill("Unsaved model");
   await expect(name).toHaveValue("Unsaved model");
+  await expect(name).toBeFocused();
+  await expect(questions).toHaveCount(0);
 
   // Still guarded: browser Back asks.
   await page.goBack();
@@ -57,6 +61,23 @@ test("Back to data from a dirty model asks once; Stay keeps it guarded", async (
   await expect(page).not.toHaveURL(/model=/);
   await expect(questions).toHaveCount(0);
   await expect(name).toHaveCount(0);
+
+  // Again dirty, Stay at Back to data: a reload still asks (the browser's
+  // own question, beforeunload).
+  await createNew(page, t, "model");
+  await hydrated(name);
+  await name.fill("Unsaved again");
+  await backToData(page, t).click();
+  await questions.getByRole("button", { name: common.stay }).click();
+  await expect(questions).toHaveCount(0);
+  let unloadAsked = false;
+  page.once("dialog", (dialog) => {
+    unloadAsked = dialog.type() === "beforeunload";
+    void dialog.dismiss();
+  });
+  await page.reload({ timeout: 3_000 }).catch(() => undefined);
+  await expect.poll(() => unloadAsked).toBe(true);
+  await expect(name).toHaveValue("Unsaved again");
 });
 
 test("two tables and a relationship: counts on the tabs, a mark on the one to fix", async ({
@@ -89,10 +110,8 @@ test("two tables and a relationship: counts on the tabs, a mark on the one to fi
   const tables = modelTab(page, t, "tables");
   await hydrated(tables);
   await expect(tables).toHaveAccessibleName(`${t.modelEditor.tabs.tables} 2`);
-  await expect(modelTab(page, t, "measures")).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  // It opens at Tables (until Task 31 rebuilds Measures).
+  await expect(tables).toHaveAttribute("aria-selected", "true");
 
   // A relationship without its keys marks its tab, and Publish says
   // where to look.
@@ -154,4 +173,59 @@ test("on a phone, Save is the first item of the … menu", async ({
   await expect(items.first()).toHaveAccessibleDescription(
     t.modelEditor.measureFirst,
   );
+});
+
+test("on a phone, Preview at a closed incomplete relationship shows it: the model's tab, the row, the key", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  await page.setViewportSize({ width: 375, height: 800 });
+  const { workspaceId } = await startWorkspace(page, locale);
+  const sales = await seedReferenceTable(page, workspaceId, salesEu);
+  const other = await seedReferenceTable(page, workspaceId, salesUs);
+  const modelId = await createModel(page, workspaceId, {
+    name: "Phone model",
+    definition: {
+      version: 1,
+      datasets: [sales, other],
+      relationships: [],
+      dimensions: [],
+      measures: [
+        {
+          id: "orders",
+          name: "Orders",
+          kind: "aggregate",
+          datasetId: sales,
+          aggregate: { id: "orders", name: "Orders", op: "count" },
+        },
+      ],
+    },
+  });
+  await page.goto(`/workspaces/${workspaceId}/data?model=${modelId}`);
+  await openModelTab(page, t, "relationships");
+  await page.getByRole("button", { name: t.addRelationship }).click();
+  // Its form opens; Done closes it, incomplete.
+  await page
+    .getByRole("button", {
+      name: new RegExp("^" + t.modelEditor.doneRelationship),
+    })
+    .click();
+  const modelPane = page.getByRole("tab", {
+    name: t.modelEditor.edit,
+    exact: true,
+  });
+  await page
+    .getByRole("tab", { name: t.modelEditor.preview, exact: true })
+    .click();
+  await expect(modelPane).toHaveAttribute("aria-selected", "false");
+  await page
+    .getByRole("region", { name: t.preview, exact: true })
+    .getByRole("button", { name: t.preview, exact: true })
+    .click();
+  // The model's pane is in front, the row's form open, its key focused.
+  await expect(modelPane).toHaveAttribute("aria-selected", "true");
+  const key = page.getByRole("combobox", { name: t.leftKey, exact: true });
+  await expect(key).toBeFocused();
+  await expect(key).toHaveAccessibleDescription(t.modelEditor.keyRequired);
 });

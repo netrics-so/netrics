@@ -365,8 +365,10 @@ test("a customer builds and publishes without code", async ({
   const modelTitle = fill(t.impact.title, { name: "Sales" });
   await saveDraft.click();
   await expect.poll(async () => (await storedModel())?.version).toBe(1);
-  // Nothing reads the model yet: it publishes without asking.
-  await page.getByRole("button", { name: t.publish, exact: true }).click();
+  // Saved first, so the dialog opens; nothing uses the model yet.
+  await publish(page, t, modelTitle, (dialog) =>
+    expect(dialog.getByText(t.impact.none)).toBeVisible(),
+  );
   await expect
     .poll(
       async () =>
@@ -409,8 +411,7 @@ test("a customer builds and publishes without code", async ({
       ...exact,
     }),
   ).toBeVisible();
-  // A dashboard reads it now: publishing asks, listing the dashboard
-  // that will change, then changes it.
+  // Publishing lists the dashboard that will change, then changes it.
   await publish(page, t, modelTitle, (dialog) =>
     expect(
       dialog.getByRole("listitem").filter({ hasText: dashboardName }),
@@ -722,6 +723,13 @@ test("opening a model changes the URL; Back returns to the Models list; a dirty 
   await page.goBack();
   const leave = page.getByRole("alertdialog", { name: t.unsaved });
   await expect(leave).toBeVisible();
+  await leave.getByRole("button", { name: common.stay }).click();
+  await expect(leave).toHaveCount(0);
+  await expect(name).toHaveValue("Revenue changed");
+  await expect(page).toHaveURL(`${base}?model=${modelId}`);
+  // A sidebar link asks too, once; Stay keeps the draft where it is.
+  await page.getByTestId("nav-syncHealth").click();
+  await expect(leave).toHaveCount(1);
   await leave.getByRole("button", { name: common.stay }).click();
   await expect(leave).toHaveCount(0);
   await expect(name).toHaveValue("Revenue changed");

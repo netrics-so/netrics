@@ -91,10 +91,14 @@ test("a scoped model publishes without guessing the grouping", async ({
   await expect(preview.getByText(t.freshPreview)).toBeVisible();
   await expect(preview.getByRole("alert")).toHaveCount(0);
 
-  // 3. Publish: nothing reads the model yet, so it publishes without
-  // asking.
+  // 3. Publish: the impact confirmation, then the published model.
   await publish.click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const dialog = page.getByRole("dialog", {
+    name: fill(t.impact.title, { name: "Per country" }),
+  });
+  await dialog
+    .getByRole("button", { name: t.impact.confirm, ...exact })
+    .click();
   await expect(
     page.getByRole("status").filter({ hasText: t.publishedNotice }),
   ).toBeVisible();

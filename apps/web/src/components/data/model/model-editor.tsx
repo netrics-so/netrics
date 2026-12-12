@@ -109,6 +109,8 @@ export function ModelEditor({
         preview={<ModelPreview editor={editor} />}
         splitKey="model"
         initialSplit={initialSplit}
+        pane={editor.pane}
+        onPaneChange={editor.setPane}
         labels={{
           divider: t("modelEditor.divider"),
           panes: t("modelEditor.panes"),

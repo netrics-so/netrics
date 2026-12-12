@@ -27,13 +27,8 @@ import {
 } from "@/lib/data-api";
 import { dataErrorKey } from "@/lib/data-editing";
 import { useT } from "@/lib/i18n/client";
-import {
-  keepModelSelection,
-  previewFailureKey,
-  withMeasureScope,
-} from "@/lib/model-measures";
+import { keepModelSelection, withMeasureScope } from "@/lib/model-measures";
 import type { ModelPreviewQuery } from "../model-preview-table";
-import { ApiError } from "@/lib/api";
 import {
   publishAfterConfirmation,
   usePublishImpact,
@@ -48,15 +43,16 @@ import {
   modelEditorState,
   modelImpact,
   modelPublishKind,
+  previewErrorText,
   previewMissingScope,
   resolveModelDrafts,
   withMeasureFilter,
   type ModelEdit,
 } from "./model-logic";
 import {
-  breakingImpact,
   initialModelTab,
   modelTabProblems,
+  unsendableRelationship,
   type ModelTab,
 } from "./model-checks";
 
@@ -87,14 +83,41 @@ export function useModelEditor({
     scopeHintId = useId();
   const fieldsRef = useRef<HTMLDivElement>(null);
   // The left pane's tab; an invalid field shows its own tab first.
-  const [tab, setTab] = useState<ModelTab>(() =>
-    initialModelTab(initial?.definition ?? EMPTY),
+  const [tab, setTab] = useState<ModelTab>(initialModelTab);
+  // Below 1020 px, the pane shown: a problem brings the model forward.
+  const [pane, setPane] = useState<"edit" | "preview">("edit");
+  // The relationship whose form is open under its row, and the one whose
+  // missing keys are marked (Save or Preview found it incomplete).
+  const [openRelationship, setOpenRelationship] = useState<string | null>(null);
+  const [checkedRelationship, setCheckedRelationship] = useState<string | null>(
+    null,
   );
-  const valid = () => {
+  /**
+   * Whether the draft can be sent (unsendableRelationship). A relationship
+   * that cannot opens on its tab, the model's pane in front, its key
+   * marked and focused; else the first field the browser finds invalid.
+   */
+  const valid = (sending: "save" | "query" = "query") => {
+    const broken = unsendableRelationship(definition, fieldsFor, sending);
+    if (broken) {
+      setPane("edit");
+      setTab("relationships");
+      setOpenRelationship(broken.id);
+      setCheckedRelationship(broken.id);
+      requestAnimationFrame(() =>
+        fieldsRef.current
+          ?.querySelector<HTMLElement>(
+            `[data-relationship="${broken.id}"] [aria-invalid="true"]`,
+          )
+          ?.focus(),
+      );
+      return false;
+    }
     const input = fieldsRef.current?.querySelector<
       HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
     >("input:invalid,select:invalid,textarea:invalid");
     if (!input) return true;
+    setPane("edit");
     const panel = input.closest<HTMLElement>("[data-model-tab]");
     const owner = panel?.dataset.modelTab as ModelTab | undefined;
     if (owner && owner !== tab) {
@@ -349,24 +372,15 @@ export function useModelEditor({
       setPreviewed({ model, measureIds, groupBy: grouping });
       setPreviewState(current + ranWith);
     } catch (failure) {
-      // A missing scope is explained, with its fix, by the scope hint while
-      // it is shown for the grouping the preview ran with.
-      const key = previewFailureKey(
-        dataErrorKey(failure),
-        scopeHintShown && grouping === groupBy,
+      setPreviewError(
+        previewErrorText(failure, {
+          t,
+          dimensionName,
+          // The scope hint explains a missing scope, with its fix, while
+          // it is shown for the grouping the preview ran with.
+          scopeExplained: scopeHintShown && grouping === groupBy,
+        }),
       );
-      // A display name of several values says how many, and of what.
-      const shared =
-        failure instanceof ApiError &&
-        failure.code === "model_filter_label_several_values" &&
-        failure.details.count &&
-        failure.details.fieldId
-          ? t("errors.labelSeveralCount", {
-              count: failure.details.count,
-              dimension: dimensionName(failure.details.fieldId),
-            })
-          : null;
-      setPreviewError(shared ?? (key ? t(`errors.${key}`) : null));
       setResult(null);
     } finally {
       setBusy(null);
@@ -383,7 +397,8 @@ export function useModelEditor({
   const persisting = useRef(false);
   async function persist(publish: boolean) {
     if (persisting.current) return;
-    if (inputMetadata.loading || inputMetadata.error || !valid()) return;
+    const sending = publish ? "query" : "save";
+    if (inputMetadata.loading || inputMetadata.error || !valid(sending)) return;
     persisting.current = true;
     setBusy(publish ? "publish" : "save");
     setError(null);
@@ -425,15 +440,12 @@ export function useModelEditor({
       }
       const outcome = await publishAfterConfirmation({
         save,
-        // Only a publish that changes what dashboards or screens show
-        // asks, with them listed; an unreadable impact asks too.
-        confirm: async (draft) => {
-          const load = () =>
-            modelImpact(workspaceId, draft.id, draft.definition);
-          const check = await load().catch(() => null);
-          if (check && !breakingImpact(check.impact)) return true;
-          return confirmation.ask(check ? async () => check : load);
-        },
+        // Every publish asks, as a preparation's does (#632): what reads
+        // the model, or that nothing does yet.
+        confirm: (draft) =>
+          confirmation.ask(() =>
+            modelImpact(workspaceId, draft.id, draft.definition),
+          ),
         publish: async (draft) => {
           const published = await publishModel(
             workspaceId,
@@ -515,6 +527,11 @@ export function useModelEditor({
     fieldsRef,
     tab,
     setTab,
+    pane,
+    setPane,
+    openRelationship,
+    setOpenRelationship,
+    checkedRelationship,
     record,
     name,
     title,

@@ -226,6 +226,27 @@ describe("SplitPane", () => {
     expect(start.textContent).toBe("Form");
   });
 
+  it("shows the stacked pane its parent asks for, and reports the user's choice", async () => {
+    wide = false;
+    const onPaneChange = vi.fn();
+    const { container, rerender } = await mount(
+      pane({ pane: "end", onPaneChange }),
+    );
+    const panels = () => container.querySelectorAll('[role="tabpanel"]');
+    // The parent shows the preview…
+    expect(panels()[0]!.hasAttribute("inert")).toBe(true);
+    expect(panels()[1]!.hasAttribute("inert")).toBe(false);
+    // …and brings the form forward (an editor showing a problem there).
+    await rerender(pane({ pane: "start", onPaneChange }));
+    expect(panels()[0]!.hasAttribute("inert")).toBe(false);
+    expect(panels()[1]!.hasAttribute("inert")).toBe(true);
+    // A tab the user picks is reported; the parent decides.
+    const tabs = container.querySelectorAll<HTMLElement>('[role="tab"]');
+    await act(async () => tabs[1]!.click());
+    expect(onPaneChange).toHaveBeenCalledWith("end");
+    expect(panels()[0]!.hasAttribute("inert")).toBe(false);
+  });
+
   it("is a pair of tab panels when stacked, the separator still naming the start pane", async () => {
     wide = false;
     const { container } = await mount(pane());

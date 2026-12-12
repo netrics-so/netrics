@@ -1,5 +1,4 @@
 "use client";
-import { useState } from "react";
 import type { ModelRelationship } from "@netrics/domain";
 import { Button } from "@netrics/ui/components/button";
 import { Card } from "@netrics/ui/components/card";
@@ -17,7 +16,7 @@ import { StatusChip } from "@netrics/ui/components/status-chip";
 import { newDataId } from "@/lib/data-editing";
 import { ColumnSelect } from "../fields";
 import { DatasetSelect } from "../fields/dataset-select";
-import { relationshipComplete } from "./model-checks";
+import { relationshipComplete, relationshipProblems } from "./model-checks";
 import type { ModelEditorController } from "./use-model-editor";
 
 type Editor = Pick<
@@ -29,19 +28,30 @@ type Editor = Pick<
   | "fieldsFor"
   | "change"
   | "locked"
+  | "openRelationship"
+  | "setOpenRelationship"
+  | "checkedRelationship"
 >;
 
 /**
  * The relationships between the model's tables, one row each that reads
  * as a sentence ("Orders.Customer → Customers.ID"), its expected matches
- * under it. Edit opens its small form under the row; Remove is in the
- * row's menu. "Add relationship" adds one between the first two tables
- * and opens its form.
+ * under it. Edit opens its small form under the row (one at a time;
+ * Save or Preview opens an incomplete one and marks its empty key);
+ * Remove is in the row's menu. "Add relationship" adds one between the
+ * first two tables and opens its form.
  */
 export function ModelRelationships({ editor }: { editor: Editor }) {
-  const { t, definition, sources, selectedSources, change, locked } = editor;
-  // The relationship whose form is open.
-  const [open, setOpen] = useState<string | null>(null);
+  const {
+    t,
+    definition,
+    sources,
+    selectedSources,
+    change,
+    locked,
+    openRelationship: open,
+    setOpenRelationship: setOpen,
+  } = editor;
   const tableName = (id: string) =>
     sources.find((s) => s.id === id)?.name ?? id;
   const end = (side: ModelRelationship["from"]) => {
@@ -88,9 +98,14 @@ export function ModelRelationships({ editor }: { editor: Editor }) {
                         variant="secondary"
                         size="small"
                         icon="pencil"
-                        aria-label={t("modelEditor.editRelationshipNamed", {
-                          name,
-                        })}
+                        // The visible word is in the name: Edit, or Done
+                        // while its form is open.
+                        aria-label={t(
+                          editing
+                            ? "modelEditor.doneRelationshipNamed"
+                            : "modelEditor.editRelationshipNamed",
+                          { name },
+                        )}
                         aria-expanded={editing}
                         disabled={locked}
                         onClick={() =>
@@ -189,7 +204,14 @@ export function ModelRelationships({ editor }: { editor: Editor }) {
  * after it, two columns from 720 px.
  */
 function RelationshipForm({
-  editor: { t, definition, selectedSources, fieldsFor, change },
+  editor: {
+    t,
+    definition,
+    selectedSources,
+    fieldsFor,
+    change,
+    checkedRelationship,
+  },
   relationship,
   name,
 }: {
@@ -206,10 +228,16 @@ function RelationshipForm({
   const left = fieldsFor(relationship.from.datasetId).find(
     (f) => f.id === relationship.from.fieldId,
   );
+  // Marked once Save or Preview found this relationship incomplete.
+  const problems =
+    checkedRelationship === relationship.id
+      ? relationshipProblems(definition, fieldsFor, relationship)
+      : {};
   return (
     <div
       role="group"
       aria-label={name}
+      data-relationship={relationship.id}
       className="grid min-w-0 gap-4 phone:grid-cols-2"
     >
       <DatasetSelect
@@ -225,6 +253,7 @@ function RelationshipForm({
           (f) => f.type !== "json",
         )}
         value={relationship.from.fieldId}
+        error={problems.from ? t("modelEditor.keyRequired") : undefined}
         onChange={(fieldId) =>
           update({ from: { ...relationship.from, fieldId } })
         }
@@ -242,6 +271,13 @@ function RelationshipForm({
           (f) => f.type !== "json" && (!left || f.type === left.type),
         )}
         value={relationship.to.fieldId}
+        error={
+          problems.to === "type" && left
+            ? t("modelEditor.keyTypeMismatch", { column: left.name })
+            : problems.to
+              ? t("modelEditor.keyRequired")
+              : undefined
+        }
         onChange={(fieldId) => update({ to: { ...relationship.to, fieldId } })}
       />
       <Field label={t("cardinality")}>

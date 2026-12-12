@@ -46,6 +46,14 @@ export type EditorFrameProps = {
   splitKey: SplitKey;
   /** The split the server read from the cookie (parseSplit). */
   initialSplit: number;
+  /**
+   * Below 1020 px, the pane shown (SplitPane `pane`), controlled: an
+   * editor brings its form forward to show a problem there. Uncontrolled
+   * without it.
+   */
+  pane?: "edit" | "preview";
+  /** The user chose the other pane's tab. */
+  onPaneChange?: (pane: "edit" | "preview") => void;
   labels: {
     /** The divider's name. */
     divider: string;
@@ -96,6 +104,8 @@ export function EditorFrame({
   splitKey,
   initialSplit,
   labels,
+  pane,
+  onPaneChange,
 }: EditorFrameProps) {
   const [ratio, setRatio] = useState(() => clampRatio(initialSplit));
   const remember = (next: number) => {
@@ -159,6 +169,13 @@ export function EditorFrame({
           onRatioChange={remember}
           start={edit}
           end={preview}
+          {...(pane ? { pane: pane === "edit" ? "start" : "end" } : {})}
+          {...(onPaneChange
+            ? {
+                onPaneChange: (side: "start" | "end") =>
+                  onPaneChange(side === "start" ? "edit" : "preview"),
+              }
+            : {})}
           stacked={{
             label: labels.panes,
             startLabel: labels.edit,
