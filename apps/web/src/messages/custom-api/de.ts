@@ -31,10 +31,6 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       discarding: "Wird verworfen …",
       before: "Bevor du weitermachst:",
       backToList: "Eigene APIs",
-      saveDraft: "Entwurf speichern",
-      draftSaved:
-        "Entwurf gespeichert. Lädst du die Seite neu, ist er wieder da.",
-      nothingToSave: "Es hat sich noch nichts geändert.",
       completeFirst: "Schließe zuerst diesen Schritt ab: siehe die Liste oben.",
       restoring: "Der Entwurf wird geladen …",
     },

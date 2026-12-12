@@ -7,18 +7,26 @@ import type { NativeAttributes } from "#lib/native";
 
 export type WizardWidth = "column" | "full";
 
-export type WizardFrameProps = {
-  /**
-   * The wizard's name: the page's one <h1>. Without it the frame has no
-   * heading, back link or description of its own: a wizard inside a page
-   * whose header names it (a saved custom API's Builder tab under its
-   * PageHeader and tabs). The Stepper, the step and the footer stay.
-   */
-  title?: string;
-  /** One or two lines under the title. */
-  description?: string;
-  /** The way out, above the title: a back or cancel link (with `title`). */
-  back?: ReactNode;
+/**
+ * The frame's own heading: a full-page wizard names itself and gives its
+ * way out; a wizard inside a page whose header names it (a saved custom
+ * API's Builder tab under its PageHeader and tabs) has neither, so the
+ * page keeps one <h1>.
+ */
+type WizardHeading =
+  | {
+      /** The wizard's name: the page's one <h1>. */
+      title: string;
+      /** One or two lines under the title. */
+      description?: string;
+      /** The way out, above the title: a back or cancel link. */
+      back: ReactNode;
+    }
+  | { title?: never; description?: never; back?: never };
+
+export type WizardStepperWidth = "column" | "full";
+
+export type WizardFrameProps = WizardHeading & {
   /** The Stepper. */
   stepper: ReactNode;
   /** The current step's content. */
@@ -32,6 +40,13 @@ export type WizardFrameProps = {
    * full: the whole width (a grid of cards, a builder).
    */
   width?: WizardWidth;
+  /**
+   * column (default): the Stepper keeps to the 720 px column with the
+   * header; full: it spans the frame's width, for six or more steps
+   * whose names would be cut in the column (the custom API builder). The
+   * step and the footer's actions keep their own width.
+   */
+  stepperWidth?: WizardStepperWidth;
   /**
    * The current step's key (its `?step=` value). When it changes after
    * the first render, the focus moves to the title, so a followed step
@@ -76,6 +91,8 @@ const TOUCH = "max-phone:[&_[data-slot=button]]:min-h-11";
  *
  * Header, Stepper and footer actions keep to the 720 px column in both
  * widths, so they line up with a form; `full` only widens the content.
+ * `stepperWidth="full"` lets the Stepper alone span the frame (the title
+ * stays in the column).
  */
 export function WizardFrame({
   title,
@@ -86,6 +103,7 @@ export function WizardFrame({
   footer,
   footerStart,
   width = "column",
+  stepperWidth = "column",
   step,
   ...native
 }: WizardFrameProps) {
@@ -105,10 +123,19 @@ export function WizardFrame({
     >
       <header
         data-slot="wizard-header"
-        className={cn("flex w-full min-w-0 flex-col gap-5", COLUMN)}
+        data-stepper-width={stepperWidth}
+        className={cn(
+          "flex w-full min-w-0 flex-col gap-5",
+          stepperWidth === "column" && COLUMN,
+        )}
       >
         {title ? (
-          <div className="flex min-w-0 flex-col items-start gap-1.5">
+          <div
+            className={cn(
+              "flex min-w-0 flex-col items-start gap-1.5",
+              stepperWidth === "full" && COLUMN,
+            )}
+          >
             {back ? (
               <div
                 data-slot="wizard-back"

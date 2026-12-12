@@ -12,22 +12,27 @@ import {
   type BuilderState,
 } from "@/lib/custom-api-builder";
 import { mountI18n } from "@/lib/i18n/test-render";
+import { dirtyChecks } from "@/lib/leave-check";
+import { writeStoredBuilder } from "@/lib/custom-api-storage";
+import { commonEn } from "@/messages/common/en";
 import { customApiDe } from "@/messages/custom-api/de";
 import { customApiEn } from "@/messages/custom-api/en";
 import { click, settle, typeInto } from "@/test/interact";
 import { allByRole, byRole, queryByRole } from "@/test/roles";
 
 import { CustomApiBuilder } from "./builder";
+import { CustomApiRequestError } from "@/lib/custom-api";
 import { builderEntry, withQuery } from "./use-builder";
 import type { BuilderClient } from "./builder-actions";
 import { definitionFixture } from "./definition-fixture";
 import { DRAFT, D, W } from "./test-fixtures";
 
 const push = vi.fn();
+const replace = vi.fn();
 vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
-  useRouter: () => ({ push, replace: () => {}, refresh: () => {} }),
+  useRouter: () => ({ push, replace, refresh: () => {} }),
 }));
 vi.mock("@/lib/notify/notify-provider", () => ({ useNotify: () => vi.fn() }));
 
@@ -70,13 +75,17 @@ function client(draft: Partial<CustomApiDraft> = {}) {
 }
 
 let unmount: (() => Promise<void>) | null = null;
-beforeEach(() => push.mockClear());
+beforeEach(() => {
+  push.mockClear();
+  replace.mockClear();
+});
 afterEach(async () => {
   await unmount?.();
   unmount = null;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   window.history.replaceState(null, "", "/");
+  window.sessionStorage.clear();
 });
 
 /** The builder of a new custom API on `url`, with `state` loaded. */
@@ -170,11 +179,13 @@ describe("useBuilder: the step in the URL", () => {
     await settle();
     expect(stepHeading()).toBe(en.steps.basics);
     expect(api.updateDraft.mock.calls.length).toBe(calls);
-    // That entry was written before the draft existed: the next step's
-    // entry names the draft all the same.
+    // That entry was written before the draft existed: it gets the
+    // draft's id in place (a reload there restores the draft), and the
+    // next step's entry names it too.
+    expect(window.location.search).toBe(`?draft=${D}`);
     await click(byRole("button", en.nav.continue));
     await settle();
-    expect(window.location.search).toBe(`?step=login&draft=${D}`);
+    expect(window.location.search).toBe(`?draft=${D}&step=login`);
     expect(api.createDraft).toHaveBeenCalledOnce();
   });
 
@@ -306,8 +317,9 @@ describe("useBuilder: unsaved work", () => {
       ),
     );
     // One leave question, not one per guard.
+    // No test login yet: the question is about unsaved changes.
     const questions = allByRole("alertdialog").filter((dialog) =>
-      dialog.textContent?.includes(en.errors.leave),
+      dialog.textContent?.includes(commonEn.common.leaveUnsaved),
     );
     expect(questions).toHaveLength(1);
     await click(byRole("button", /^(Stay|Bleiben)$/, questions[0]!));
@@ -364,7 +376,224 @@ describe("useBuilder: unsaved work", () => {
       ),
     );
     await settle();
-    expect(document.body.textContent).not.toContain(en.errors.leave);
+    expect(document.body.textContent).not.toContain(
+      commonEn.common.leaveUnsaved,
+    );
     expect(fetch).toHaveBeenCalledOnce();
+  });
+});
+
+describe("useBuilder: fix round 1", () => {
+  const savedAt = (query = "") => {
+    const definition = definitionFixture();
+    window.history.replaceState(
+      null,
+      "",
+      `/workspaces/${W}/custom-apis/${definition.id}${query}`,
+    );
+    return definition;
+  };
+
+  it("a secret typed alone on a saved definition is unsaved work: leaving asks", async () => {
+    const definition = savedAt("?step=login");
+    ({ unmount } = await mountI18n(
+      <CustomApiBuilder
+        workspaceId={W}
+        definition={definition}
+        canEdit
+        projects={[]}
+        api={client() as unknown as BuilderClient}
+      />,
+    ));
+    await settle();
+    expect(stepHeading()).toBe(en.steps.login);
+    expect(dirtyChecks()).toHaveLength(0);
+    const token = document.querySelector<HTMLInputElement>(
+      "#custom-api-secret-token",
+    )!;
+    await typeInto(token, "a-new-token");
+    await settle();
+    expect(dirtyChecks().length).toBeGreaterThan(0);
+  });
+
+  it("a ?draft= without a copy in this tab is dropped in place and asks nothing", async () => {
+    window.history.replaceState(null, "", `${NEW}?draft=${D}&step=basics`);
+    const api = client();
+    ({ unmount } = await mountI18n(
+      <CustomApiBuilder
+        workspaceId={W}
+        canEdit
+        projects={[]}
+        draftId={D}
+        step="basics"
+        api={api as unknown as BuilderClient}
+      />,
+    ));
+    await settle();
+    expect(window.location.search).toBe("?step=basics");
+    expect(dirtyChecks()).toHaveLength(0);
+    expect(stepHeading()).toBe(en.steps.basics);
+  });
+
+  it("a session copy restored after a reload is unsaved work, on its step", async () => {
+    writeStoredBuilder(W, D, {
+      state: basics(),
+      step: "login",
+      definitionId: null,
+      baseVersion: null,
+    });
+    window.history.replaceState(null, "", `${NEW}?draft=${D}`);
+    ({ unmount } = await mountI18n(
+      <CustomApiBuilder
+        workspaceId={W}
+        canEdit
+        projects={[]}
+        draftId={D}
+        api={client() as unknown as BuilderClient}
+      />,
+    ));
+    await settle();
+    expect(stepHeading()).toBe(en.steps.login);
+    expect(window.location.search).toBe(`?draft=${D}&step=login`);
+    expect(dirtyChecks().length).toBeGreaterThan(0);
+    writeStoredBuilder(W, D, null);
+  });
+
+  it("a saved version replaces the builder's entry, and the footer has no Save draft", async () => {
+    const definition = savedAt("?step=review");
+    const api = client();
+    api.saveDefinitionVersion.mockResolvedValue({
+      definition: { ...definition, currentVersion: 3 },
+    } as never);
+    ({ unmount } = await mountI18n(
+      <CustomApiBuilder
+        workspaceId={W}
+        definition={definition}
+        canEdit
+        projects={[]}
+        api={api as unknown as BuilderClient}
+      />,
+    ));
+    await settle();
+    expect(document.body.textContent).not.toContain("Save draft");
+    await click(byRole("button", en.review.saveVersion));
+    await settle();
+    expect(replace).toHaveBeenCalledWith(`/workspaces/${W}/custom-apis`);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("writes the draft only onto its own entries, never onto the page it is left for", async () => {
+    await mountNew(NEW, basics());
+    await click(byRole("button", en.nav.continue));
+    await settle();
+    expect(window.location.search).toBe(`?draft=${D}&step=login`);
+    // Leaving: the router shows the list's URL before the builder goes.
+    await act(async () => {
+      window.history.pushState(null, "", `/workspaces/${W}/custom-apis`);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await settle();
+    expect(window.location.search).toBe("");
+  });
+
+  it("a stale save shows one alert", async () => {
+    const definition = savedAt("?step=review");
+    const api = client();
+    api.saveDefinitionVersion.mockRejectedValue(
+      new CustomApiRequestError(409, "custom_api_definition_stale"),
+    );
+    ({ unmount } = await mountI18n(
+      <CustomApiBuilder
+        workspaceId={W}
+        definition={definition}
+        canEdit
+        projects={[]}
+        api={api as unknown as BuilderClient}
+      />,
+    ));
+    await settle();
+    await click(byRole("button", en.review.saveVersion));
+    await settle();
+    expect(allByRole("alert")).toHaveLength(1);
+    expect(allByRole("alert")[0]!.textContent).toContain(en.review.stale);
+  });
+
+  it("a modified click on a done step leaves it to the browser", async () => {
+    const api = await mountNew(`${NEW}?step=login`, basics());
+    const link = allByRole(
+      "link",
+      undefined,
+      byRole("navigation", en.stepper.label),
+    )[0]!;
+    const event = new MouseEvent("click", {
+      bubbles: true,
+      cancelable: true,
+      metaKey: true,
+    });
+    await act(async () => link.dispatchEvent(event));
+    expect(event.defaultPrevented).toBe(false);
+    expect(api.updateDraft).not.toHaveBeenCalled();
+    expect(stepHeading()).toBe(en.steps.login);
+  });
+
+  it("Archive with unsaved edits, then Leave: the archive goes out and no dialog stays", async () => {
+    const definition = savedAt();
+    const fetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            definition: { ...definition, archivedAt: "2026-12-12T10:00:00Z" },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+    );
+    vi.stubGlobal("fetch", fetch);
+    ({ unmount } = await mountI18n(
+      <>
+        <DefinitionHeader
+          workspaceId={W}
+          definition={definition}
+          connectionCount={1}
+          access={{ canCreate: true, canUpdate: true }}
+        />
+        <CustomApiBuilder
+          workspaceId={W}
+          definition={definition}
+          canEdit
+          projects={[]}
+          api={client() as unknown as BuilderClient}
+        />
+      </>,
+    ));
+    await settle();
+    await typeInto(
+      document.querySelector<HTMLInputElement>("#custom-api-name")!,
+      "Shop API v2",
+    );
+    await settle();
+    await click(allByRole("button", en.menu.more)[0]!);
+    for (let i = 0; i < 20 && !document.querySelector('[role="menu"]'); i++)
+      await settle();
+    await click(
+      allByRole("menuitem").find(
+        (item) => item.textContent === en.menu.archive,
+      )!,
+    );
+    await click(
+      byRole(
+        "button",
+        en.menu.archive,
+        byRole("alertdialog", "Archive Shop API?"),
+      ),
+    );
+    const question = allByRole("alertdialog").find(
+      (dialog) =>
+        dialog.textContent?.includes(en.errors.leave) ||
+        dialog.textContent?.includes("unsaved"),
+    )!;
+    await click(byRole("button", /^(Leave|Verlassen)$/, question));
+    await settle(60);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(queryByRole("alertdialog")).toBeNull();
   });
 });

@@ -582,6 +582,21 @@ describe("useLeaveGuard history: one page of several steps (entryKey, pushPageSt
     expect(backLeavesPage()).toBe(true);
   });
 
+  it("replacePageState keeps the guard's base mark on the entry it rewrites (plan Task 21)", async () => {
+    await start();
+    window.history.replaceState(
+      { netricsLeaveGuardBase: "doc:1", netricsPageStep: true, other: 1 },
+      "",
+      "/wizard",
+    );
+    replacePageState("/wizard?draft=d");
+    expect(window.location.search).toBe("?draft=d");
+    expect(window.history.state).toEqual({
+      netricsLeaveGuardBase: "doc:1",
+      netricsPageStep: true,
+    });
+  });
+
   it("on the guard's extra entry, Back leaves as it does from the entry it stands for", async () => {
     await start();
     // Armed on the first entry: the page stands one above it.

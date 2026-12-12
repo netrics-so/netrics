@@ -202,9 +202,8 @@ export function useDefinitionActions(
                     // refresh is not a navigation: unsaved work of the page
                     // would go without a word. So Archive asks the page's
                     // leave checks (lib/leave-check) once, as any exit
-                    // does. The legacy builder registers none yet (Task 21
-                    // gives it its leave guard), so on the Builder tab this
-                    // asks nothing today. "Leave" is announced only once
+                    // does: on the Builder tab, the builder's unsaved
+                    // edits (its leave guard, Task 21). "Leave" is announced only once
                     // the archive went through: a refused one leaves every
                     // guard armed.
                     const dirty = dirtyChecks();

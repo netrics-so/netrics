@@ -71,15 +71,17 @@ type BuilderProps = CustomApiBuilderProps & {
 
 /**
  * The six-step custom API builder (#807): Basics, Login, Request, Response,
- * Paging and time window, Schedule and review, with the test panel beside
+ * Paging and time window, Schedule and review, with the test panel under
  * steps 3 to 6. The draft connection is created on the first entry to
  * Login, never on page load.
  *
  * Built on WizardFrame and Stepper (plan Task 21): the same frame, Stepper
  * and footer for a new custom API (a page of its own, with its title and
  * the way back to the list) and for a saved one's Builder tab (under the
- * definition's header and tabs, so without a title of its own). The step
- * is in the URL (`?step=`); state, draft and leave guards are useBuilder's.
+ * definition's header and tabs, so without a title of its own). The
+ * Stepper spans the frame, so its six names show whole; every step and
+ * the test panel under it keep the 720 px column. The step is in the URL
+ * (`?step=`); state, draft and leave guards are useBuilder's.
  * The step bodies stay the legacy ones until Tasks 22 and 23.
  */
 export function CustomApiBuilder(props: BuilderProps) {
@@ -137,6 +139,15 @@ function Builder({ banner, ...props }: BuilderProps) {
                   <ShallowLink
                     href={b.stepHref(id)}
                     onClick={(event) => {
+                      // A new tab or window opens the link as it is.
+                      if (
+                        event.button !== 0 ||
+                        event.metaKey ||
+                        event.ctrlKey ||
+                        event.shiftKey ||
+                        event.altKey
+                      )
+                        return;
                       event.preventDefault();
                       void b.goTo(id);
                     }}
@@ -180,7 +191,9 @@ function Builder({ banner, ...props }: BuilderProps) {
         <Button
           loading={b.pending === "draft"}
           disabled={b.busy || b.restoring || incomplete !== null}
-          disabledReason={incomplete ?? undefined}
+          disabledReason={
+            b.restoring ? t("nav.restoring") : (incomplete ?? undefined)
+          }
           onClick={() => void b.goTo(BUILDER_STEPS[index + 1]!)}
         >
           {t("nav.continue")}
@@ -189,24 +202,9 @@ function Builder({ banner, ...props }: BuilderProps) {
     </>
   );
   const footerStart = (
-    <>
-      <Button
-        variant="secondary"
-        loading={b.pending === "store"}
-        disabled={b.busy || !b.dirty}
-        disabledReason={b.dirty ? undefined : t("nav.nothingToSave")}
-        onClick={() => void b.saveDraft()}
-      >
-        {t("nav.saveDraft")}
-      </Button>
-      <Button
-        variant="ghost"
-        disabled={b.busy}
-        onClick={() => void b.discard()}
-      >
-        {b.pending === "discard" ? t("nav.discarding") : t("nav.discard")}
-      </Button>
-    </>
+    <Button variant="ghost" disabled={b.busy} onClick={() => void b.discard()}>
+      {b.pending === "discard" ? t("nav.discarding") : t("nav.discard")}
+    </Button>
   );
 
   const baseUrl = testBaseUrl(b);
@@ -219,9 +217,8 @@ function Builder({ banner, ...props }: BuilderProps) {
       <Skeleton className="h-60 w-full" />
     </div>
   ) : (
-    // The test panel under the step, at the step's width: its request log
-    // and preview tables need it (the legacy builder put it beside only
-    // from 1500 px).
+    // The test panel under the step, in the step's column (its request
+    // log scrolls inside its own table).
     <div className="flex min-w-0 flex-col gap-6">
       <section
         aria-labelledby={headingId}
@@ -247,7 +244,10 @@ function Builder({ banner, ...props }: BuilderProps) {
             projects={props.projects}
           />
         </Card>
-        {b.error ? <Banner tone="error" role="alert" title={b.error} /> : null}
+        {/* One banner: a stale version says it all. */}
+        {b.error && !b.stale ? (
+          <Banner tone="error" role="alert" title={b.error} />
+        ) : null}
         <StepChecks b={b} />
       </section>
       {withPanel ? (
@@ -282,28 +282,35 @@ function Builder({ banner, ...props }: BuilderProps) {
     </div>
   );
 
-  return (
-    <WizardFrame
-      {...(definition
-        ? {}
-        : {
-            title: t("title.new"),
-            back: (
-              <Button variant="ghost" icon="chevron-left" asChild>
-                <Link href={`/workspaces/${props.workspaceId}/custom-apis`}>
-                  {t("nav.backToList")}
-                </Link>
-              </Button>
-            ),
-          })}
-      stepper={stepper}
-      footer={footer}
-      footerStart={footerStart}
-      width={withPanel ? "full" : "column"}
-      data-testid="custom-api-builder"
-    >
+  const frame = {
+    stepper,
+    footer,
+    footerStart,
+    stepperWidth: "full",
+    "data-testid": "custom-api-builder",
+  } as const;
+  const body = (
+    <>
       {content}
       {b.dialogs}
+    </>
+  );
+  // A saved custom API's page names it (its header and tabs above).
+  return definition ? (
+    <WizardFrame {...frame}>{body}</WizardFrame>
+  ) : (
+    <WizardFrame
+      {...frame}
+      title={t("title.new")}
+      back={
+        <Button variant="ghost" icon="chevron-left" asChild>
+          <Link href={`/workspaces/${props.workspaceId}/custom-apis`}>
+            {t("nav.backToList")}
+          </Link>
+        </Button>
+      }
+    >
+      {body}
     </WizardFrame>
   );
 }

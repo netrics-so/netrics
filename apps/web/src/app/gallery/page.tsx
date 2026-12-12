@@ -30,6 +30,7 @@ import { TabsSection } from "./sections/tabs";
 import { TokensSection } from "./sections/tokens";
 import { TooltipSection } from "./sections/tooltip";
 import { WizardSection, type GalleryQuery } from "./sections/wizard";
+import { WizardEmbeddedSection } from "./sections/wizard-embedded";
 
 /**
  * The component gallery (ADR 0033, spec "Gallery"): every component of
@@ -112,6 +113,9 @@ export default async function GalleryPage({
         </div>
         <div className="narrow:col-span-2">
           <WizardSection query={query} />
+        </div>
+        <div className="narrow:col-span-2">
+          <WizardEmbeddedSection />
         </div>
         <div className="narrow:col-span-2">
           <TablesSection />

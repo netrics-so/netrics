@@ -84,6 +84,52 @@ describe("WizardFrame", () => {
     expect(slot("wizard-footer-actions").textContent).toBe("Continue");
   });
 
+  it("stepperWidth full lets the Stepper span the frame; the title and the step keep the 720 px column", async () => {
+    await mount(
+      <WizardFrame
+        title="Build a custom API"
+        back={<a href="/custom-apis">Custom APIs</a>}
+        stepper={<nav aria-label="Steps">steps</nav>}
+        footer={<button type="button">Continue</button>}
+        stepperWidth="full"
+      >
+        <p>Step content</p>
+      </WizardFrame>,
+    );
+    const header = slot("wizard-header");
+    expect(header.className).not.toContain("max-w-180");
+    expect(header.dataset.stepperWidth).toBe("full");
+    expect(document.querySelector("h1")!.parentElement!.className).toContain(
+      "max-w-180",
+    );
+    expect(slot("wizard-body").className).toContain("max-w-180");
+  });
+
+  it("by default the whole header keeps to the column", async () => {
+    await mount(frame());
+    expect(slot("wizard-header").className).toContain("max-w-180");
+  });
+
+  it("types: a titled frame needs its way out; no description without a title", () => {
+    const stepper = <nav aria-label="Steps">steps</nav>;
+    const footer = <button type="button">Continue</button>;
+    const titled = (
+      // @ts-expect-error A titled frame without `back` (its way out).
+      <WizardFrame title="Add source" stepper={stepper} footer={footer}>
+        x
+      </WizardFrame>
+    );
+    const described = (
+      // @ts-expect-error A description without a title would be dropped.
+      <WizardFrame description="Lost" stepper={stepper} footer={footer}>
+        x
+      </WizardFrame>
+    );
+    void titled;
+    void described;
+    expect(true).toBe(true);
+  });
+
   it("pins the footer to the bottom of the scroll container, reaching its edges", async () => {
     await mount(frame());
     const footer = slot("wizard-footer");
