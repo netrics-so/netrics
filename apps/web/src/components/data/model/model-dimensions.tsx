@@ -50,6 +50,15 @@ export function ModelDimensions({ editor }: { editor: ModelEditorController }) {
   const known = useMemo(() => new Set(sources.map((s) => s.id)), [sources]);
   const flyout = useItemFlyout(item, "dimension");
   const actions = itemActions(editor);
+  // The focus goes back to the control that opened the flyout (a menu's
+  // item hands it to the menu's button by itself).
+  const open = (
+    next: Parameters<typeof setItem>[0],
+    from: HTMLElement | null = null,
+  ) => {
+    flyout.opener.current = from;
+    setItem(next);
+  };
   const tableName = (id: string) =>
     sources.find((s) => s.id === id)?.name ?? id;
   const rows: Row[] = definition.dimensions.map((dimension) => {
@@ -75,7 +84,9 @@ export function ModelDimensions({ editor }: { editor: ModelEditorController }) {
           ? undefined
           : t("modelEditor.needsTableDimension")
       }
-      onClick={() => setItem({ kind: "dimension", id: null })}
+      onClick={(event) =>
+        open({ kind: "dimension", id: null }, event.currentTarget)
+      }
     >
       {t("modelEditor.newDimension")}
     </Button>
@@ -131,7 +142,9 @@ export function ModelDimensions({ editor }: { editor: ModelEditorController }) {
         locale={locale}
         rowLink={(row, content) => (
           <RowButton
-            onOpen={() => setItem({ kind: "dimension", id: row.dimension.id })}
+            onOpen={(link) =>
+              open({ kind: "dimension", id: row.dimension.id }, link)
+            }
           >
             {content}
           </RowButton>
@@ -143,22 +156,28 @@ export function ModelDimensions({ editor }: { editor: ModelEditorController }) {
         rowMenu={(row) => {
           const id = row.dimension.id;
           const uses = dimensionUses(definition, id, filterText);
+          // Windows dated by it, measures that keep it separate, the
+          // shared filter: each named once.
           const names = [
-            ...uses.measures.map((m) => labels.get(m.id) ?? m.name),
+            ...new Set(
+              [...uses.measures, ...uses.scoped].map(
+                (m) => labels.get(m.id) ?? m.name,
+              ),
+            ),
             ...(uses.sharedFilter ? [t("modelEditor.sharedFilterUse")] : []),
           ];
           return (
             <>
               <DropdownMenuItem
                 icon="pencil"
-                onClick={() => setItem({ kind: "dimension", id })}
+                onClick={() => open({ kind: "dimension", id })}
               >
                 {t("modelEditor.editItem")}
               </DropdownMenuItem>
               <DropdownMenuItem
                 icon="copy"
                 onClick={() =>
-                  setItem({ kind: "dimension", id: null, copyOf: id })
+                  open({ kind: "dimension", id: null, copyOf: id })
                 }
               >
                 {t("modelEditor.duplicate")}
@@ -194,6 +213,7 @@ export function ModelDimensions({ editor }: { editor: ModelEditorController }) {
           editor={editor}
           item={flyout.shown.item}
           open={flyout.open}
+          returnFocusTo={flyout.opener}
           onClose={() => setItem(null)}
         />
       ) : null}

@@ -1,5 +1,12 @@
 "use client";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import {
   canonicalJson,
   DataProcessingError,
@@ -54,6 +61,7 @@ export type MeasureEditor = Pick<
   | "measureIds"
   | "setMeasureIds"
   | "setGroupBy"
+  | "parts"
 >;
 
 const KINDS = [
@@ -109,11 +117,14 @@ export function MeasureFlyout({
   editor,
   item,
   open,
+  returnFocusTo,
   onClose,
 }: {
   editor: MeasureEditor;
   item: OpenItem;
   open: boolean;
+  /** The control that opened it, which takes the focus back. */
+  returnFocusTo?: RefObject<HTMLElement | null>;
   onClose: () => void;
 }) {
   const {
@@ -282,6 +293,8 @@ export function MeasureFlyout({
       submitLabel={t(start.stored ? "modelEditor.applyChanges" : "addMeasure")}
       onClose={onClose}
       onSubmit={submit}
+      onDirtyChange={editor.parts.setItemDirty}
+      returnFocusTo={returnFocusTo}
     >
       <div ref={form} className="flex min-w-0 flex-col gap-5">
         <Field label={t("measureName")} error={errors.name}>
@@ -426,10 +439,8 @@ export function MeasureFlyout({
                   ? expressionProblem
                   : undefined
               }
+              description={t("measureFormulaHelp")}
             />
-            <p className="m-0 text-sm text-ink-muted">
-              {t("measureFormulaHelp")}
-            </p>
           </div>
         )}
         {definition.dimensions.length ? (

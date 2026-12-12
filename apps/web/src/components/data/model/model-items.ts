@@ -34,7 +34,8 @@ export type ItemField =
 /** What is wrong, in words the form and the list say (`modelEditor.problems.<code>`). */
 export type ItemProblemCode =
   | "name"
-  | "tableGone"
+  | "tableNotInModel"
+  | "tableUnavailable"
   | "columnRequired"
   | "columnGone"
   | "columnUnfit"
@@ -67,12 +68,20 @@ const error = (
   save = false,
 ): ItemProblem => ({ field, code, kind: "error", save });
 
-/** Whether a table is chosen in the model and known to the catalog. */
-const tableOk = (
+/**
+ * What is wrong with an item's table: not (any more) among the model's
+ * tables, or chosen but gone from the catalog; null when it is fine.
+ */
+const tableProblem = (
   definition: SemanticModelDefinition,
   known: ReadonlySet<string>,
   datasetId: string,
-) => definition.datasets.includes(datasetId) && known.has(datasetId);
+): ItemProblem | null =>
+  !definition.datasets.includes(datasetId)
+    ? error("table", "tableNotInModel")
+    : !known.has(datasetId)
+      ? error("table", "tableUnavailable")
+      : null;
 
 /** What keeps a measure from working, field by field, in form order. */
 export function measureProblems(
@@ -86,8 +95,9 @@ export function measureProblems(
   if (!measure.name.trim())
     problems.push(incomplete("name", "name", measure.name === ""));
   if (measure.kind === "aggregate") {
-    if (!tableOk(definition, known, measure.datasetId)) {
-      problems.push(error("table", "tableGone"));
+    const table = tableProblem(definition, known, measure.datasetId);
+    if (table) {
+      problems.push(table);
       return problems;
     }
     const { op, fieldId, orderBy } = measure.aggregate;
@@ -134,8 +144,9 @@ export function dimensionProblems(
   const problems: ItemProblem[] = [];
   if (!dimension.name.trim())
     problems.push(incomplete("name", "name", dimension.name === ""));
-  if (!tableOk(definition, known, dimension.datasetId)) {
-    problems.push(error("table", "tableGone"));
+  const table = tableProblem(definition, known, dimension.datasetId);
+  if (table) {
+    problems.push(table);
     return problems;
   }
   const fields = fieldsFor(dimension.datasetId);
@@ -202,14 +213,19 @@ export function measureUses(
 }
 
 /**
- * What reads a dimension: the windows it dates, and whether the preview's
- * shared filter names it (a filter that does not parse names nothing).
+ * What reads a dimension: the windows it dates (`measures`), the measures
+ * that keep it separate (`scoped`), and whether the preview's shared
+ * filter names it (a filter that does not parse names nothing).
  */
 export function dimensionUses(
   definition: SemanticModelDefinition,
   id: string,
   filterText: string,
-): { measures: ModelMeasure[]; sharedFilter: boolean } {
+): {
+  measures: ModelMeasure[];
+  scoped: ModelMeasure[];
+  sharedFilter: boolean;
+} {
   let sharedFilter = false;
   if (filterText.trim())
     try {
@@ -223,6 +239,9 @@ export function dimensionUses(
   return {
     measures: definition.measures.filter(
       (m) => isWindowedMeasure(m) && m.timeDimensionId === id,
+    ),
+    scoped: definition.measures.filter((m) =>
+      m.requiredDimensions?.includes(id),
     ),
     sharedFilter,
   };

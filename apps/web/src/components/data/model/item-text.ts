@@ -69,7 +69,14 @@ export function measureComputes(
     case "aggregate": {
       const { op, fieldId } = measure.aggregate;
       const table = tableName(measure.datasetId);
-      if (!fieldId) return t("modelEditor.computesCount", { table });
+      if (!fieldId)
+        // A count reads rows; any other aggregation still needs its column.
+        return op === "count"
+          ? t("modelEditor.computesCount", { table })
+          : t("modelEditor.computesNoColumn", {
+              aggregate: aggregateLabel(t, op),
+              table,
+            });
       const column =
         fieldsFor(measure.datasetId).find((f) => f.id === fieldId)?.name ??
         fieldId;

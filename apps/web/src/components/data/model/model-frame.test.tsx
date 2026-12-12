@@ -678,10 +678,6 @@ describe("model checks", () => {
       "relationships",
       "tables",
     ]);
-    // An expression that failed to resolve marks its measure's tab.
-    expect([
-      ...modelTabProblems(twoTables, known, fieldsFor, "revenue:filter"),
-    ]).toEqual(["measures"]);
   });
   it("lets a draft with every key chosen save; a preview needs complete keys", () => {
     const empty = {

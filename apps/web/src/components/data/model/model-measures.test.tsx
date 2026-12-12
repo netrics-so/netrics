@@ -252,6 +252,36 @@ describe("a measure's flyout", () => {
     expect(queryByRole("dialog")).toBeNull();
   });
 
+  it("reports typed input it has not applied as unsaved, so Back and reload ask", async () => {
+    stubApi();
+    const reports: boolean[] = [];
+    await openEditor(draft(model([revenue])), "en", [sales, apps], (dirty) =>
+      reports.push(dirty),
+    );
+    expect(reports.at(-1)).toBe(false);
+    await click(rowButton("Revenue"));
+    expect(reports.at(-1)).toBe(false);
+    await typeInto(byRole("textbox", "Measure name", flyout()), "Gross");
+    await settle(20);
+    // The model itself is unchanged; the flyout's input is unsaved work.
+    expect(reports.at(-1)).toBe(true);
+    await press("Escape");
+    await click(byRole("button", "Discard", byRole("alertdialog")));
+    await settle(40);
+    expect(reports.at(-1)).toBe(false);
+    // Closed, the focus goes back to the row it was opened from (a click
+    // focuses nothing in Safari and Firefox on macOS, as in jsdom).
+    await click(rowButton("Revenue"));
+    await click(byRole("button", "Cancel", flyout()));
+    for (
+      let i = 0;
+      i < 50 && document.querySelector('[data-slot="flyout"]');
+      i++
+    )
+      await settle(20);
+    expect(document.activeElement).toBe(rowButton("Revenue"));
+  });
+
   it("applies an edit as one undo step; a second submit adds nothing", async () => {
     await open([revenue]);
     await click(rowButton("Revenue"));
@@ -315,8 +345,9 @@ describe("a measure's flyout", () => {
     expect(queryByRole("dialog")).toBeNull();
   });
 
-  it("adds a new measure, and one switched to Aggregate, on the first chosen table the catalog knows (Task 29, bug 5)", async () => {
-    // "gone" is chosen first but not in the catalog any more.
+  it("adds a new measure, and one switched to Aggregate, on the first table of the model the catalog knows (Task 29, bug 5)", async () => {
+    // "gone" is chosen first but not in the catalog any more; then Apps
+    // and Sales, which the catalog lists the other way round.
     stubApi();
     await openEditor(
       draft(
@@ -329,15 +360,13 @@ describe("a measure's flyout", () => {
               expression: { kind: "literal", type: "integer", value: 1 },
             },
           ],
-          { datasets: ["gone", "sales"] },
+          { datasets: ["gone", "apps", "sales"] },
         ),
       ),
     );
     await click(byRole("tab", /^Measures/));
     await click(allByRole("button", "New measure")[0]!);
-    expect(byRole("combobox", "Table", flyout()).textContent).toContain(
-      "Sales",
-    );
+    expect(byRole("combobox", "Table", flyout()).textContent).toContain("Apps");
     await click(byRole("button", "Cancel", flyout()));
     await settle(40);
     await click(rowButton("Fixed"));
@@ -345,13 +374,11 @@ describe("a measure's flyout", () => {
       byRole("combobox", "Measure type", flyout()),
       "Aggregate a column",
     );
-    expect(byRole("combobox", "Table", flyout()).textContent).toContain(
-      "Sales",
-    );
+    expect(byRole("combobox", "Table", flyout()).textContent).toContain("Apps");
     await click(byRole("button", "Apply changes"));
     await settle(40);
     expect(bodyRows("Measures of the model")[0]!.textContent).toContain(
-      "Count of rows in Sales",
+      "Count of rows in Apps",
     );
   });
 
@@ -416,6 +443,32 @@ describe("removing a measure", () => {
     await click(byRole("button", "Remove measure"));
     await settle(40);
     expect(bodyRows("Measures of the model")).toHaveLength(1);
+  });
+
+  it("says it is checking while it reads the impact, and takes one Remove at a time", async () => {
+    const calls = stubApi({ impact: impact([]) });
+    const answer = globalThis.fetch;
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (String(url).includes("/impact")) await held;
+      return answer(url, init);
+    });
+    await openEditor(draft(model([revenue, orders]), { publishedVersion: 2 }));
+    await click(await menu("Orders", "Remove"));
+    const row = bodyRows("Measures of the model")[1]!;
+    expect(byRole("status", undefined, row).textContent).toBe(
+      "Checking which dashboards read this measure…",
+    );
+    // A second Remove while it reads does nothing.
+    const again = await menu("Revenue", "Remove");
+    expect(unavailable(again)).toBe(true);
+    await press("Escape");
+    release();
+    await settle(60);
+    expect(calls.filter((c) => c.url.includes("/impact"))).toHaveLength(1);
+    expect(bodyRows("Measures of the model")).toHaveLength(1);
+    expect(queryByRole("status", undefined, table())).toBeNull();
   });
 
   it("goes at once when nothing reads it", async () => {

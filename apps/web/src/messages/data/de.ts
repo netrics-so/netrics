@@ -764,6 +764,7 @@ export const dataDe: Catalog<typeof dataEn> = {
       changeMeasuresExist: "Beide Veränderungskennzahlen gibt es schon.",
       computesCount: "Anzahl der Zeilen in {table}",
       computesAggregate: "{aggregate} von {column} in {table}",
+      computesNoColumn: "{aggregate} in {table}: Wähle eine Spalte",
       computesRolling: "{base} über {window}",
       computesOffset: "{output} von {base}, {comparison}",
       dimensionReads: "{column} in {table}",
@@ -781,9 +782,13 @@ export const dataDe: Catalog<typeof dataEn> = {
       removeFailed:
         "Nicht feststellbar, welche Dashboards diese Kennzahl lesen. Sie können nach dem nächsten Veröffentlichen einen Fehler zeigen.",
       removeMeasure: "Kennzahl entfernen",
+      removeChecking: "Prüfe, welche Dashboards diese Kennzahl lesen …",
       problems: {
         name: "Gib einen Namen ein.",
-        tableGone: "Diese Tabelle ist nicht mehr im Modell. Wähle eine andere.",
+        tableNotInModel:
+          "Diese Tabelle gehört nicht zu den Tabellen des Modells. Wähle eine andere.",
+        tableUnavailable:
+          "Diese Tabelle ist nicht mehr verfügbar. Wähle eine andere.",
         columnRequired: "Wähle eine Spalte.",
         columnGone:
           "Diese Spalte ist nicht mehr in den Daten. Wähle eine andere.",

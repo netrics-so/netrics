@@ -126,8 +126,10 @@ export function ModelPreview({
         </div>
       ) : null}
       {/* What to preview, once there is a measure to preview: with no
-          measure the pane says only what makes rows appear. */}
-      {definition.measures.length ? (
+          measure the pane says only what makes rows appear. A filter
+          that holds text stays in view: it may keep a dimension from
+          being removed, and can be cleared here. */}
+      {definition.measures.length || filterText.trim() ? (
         <Field label={t("sharedFilter")} description={t("sharedFilterHelp")}>
           <Textarea
             id={filterId}

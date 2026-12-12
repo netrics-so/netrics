@@ -15,6 +15,7 @@ import {
   dimensions,
   draft,
   headerButton,
+  orders,
   model,
   openEditor,
   press,
@@ -167,6 +168,37 @@ describe("a dimension's flyout", () => {
   });
 });
 
+describe("an anchor date whose column is gone", () => {
+  it("takes another date column in its flyout, its table kept", async () => {
+    await open(
+      model([revenue, rolling], {
+        dimensions: [
+          {
+            id: "day",
+            name: "Reporting day",
+            datasetId: "sales",
+            fieldId: "old_date",
+            timeAlignment: "reporting_date",
+          },
+        ],
+      }),
+    );
+    await click(
+      allByRole("button", /^Reporting day/, byRole("table", tableName.en))[0]!,
+    );
+    expect(unavailable(byRole("combobox", "Table", flyout()))).toBe(true);
+    const column = byRole("combobox", "Column", flyout());
+    expect(unavailable(column)).toBe(false);
+    // Only date columns: it stays a reporting date.
+    await choose(column, "Date");
+    await click(byRole("button", "Apply changes"));
+    await settle(40);
+    expect(queryByRole("dialog")).toBeNull();
+    expect(bodyRows(tableName.en)[0]!.textContent).toContain("Date in Sales");
+    expect(bodyRows(tableName.en)[0]!.textContent).not.toContain("Error");
+  });
+});
+
 describe("removing a dimension", () => {
   it("is refused while windows are dated by it or the shared filter names it, naming them", async () => {
     await open(model([revenue, rolling, previous]));
@@ -183,27 +215,68 @@ describe("removing a dimension", () => {
     );
   });
 
-  it("takes it out of every measure's required scope and the grouping", async () => {
-    const calls = stubApi();
-    await openEditor(
-      draft(model([{ ...revenue, requiredDimensions: ["app"] }])),
+  it("is refused while measures keep it separate, naming them", async () => {
+    await open(model([{ ...revenue, requiredDimensions: ["app"] }, orders]));
+    const remove = await menu("App dimension", "Remove");
+    expect(unavailable(remove)).toBe(true);
+    expect(accessibleDescription(remove)).toBe(
+      "In use by Revenue: remove or change those first.",
     );
+  });
+
+  it("goes, and leaves the grouping, when nothing reads it", async () => {
+    const calls = stubApi();
+    await openEditor(draft(model([revenue])));
     await click(byRole("tab", /^Dimensions/));
+    await click(
+      byRole("checkbox", "App dimension", byRole("group", "Show results by")),
+    );
+    await click(await menu("App dimension", "Remove"));
+    expect(bodyRows(tableName.en)).toHaveLength(2);
     expect(
-      byRole(
+      queryByRole(
         "checkbox",
         "App dimension",
         byRole("group", "Show results by"),
-      ).getAttribute("aria-checked"),
-    ).toBe("true");
-    await click(await menu("App dimension", "Remove"));
-    expect(bodyRows(tableName.en)).toHaveLength(2);
+      ),
+    ).toBeNull();
     await click(headerButton(/^Save draft$/));
     await settle(60);
     const sent = writes(calls)[0]!.body as {
       definition: SemanticModelDefinition;
     };
-    expect(sent.definition.measures[0]!.requiredDimensions).toEqual([]);
+    expect(sent.definition.dimensions.map((d) => d.id)).toEqual([
+      "day",
+      "moment",
+    ]);
+  });
+
+  it("keeps a shared filter that blocks it in view, even without measures", async () => {
+    await open(model([revenue]));
+    await typeInto(byRole("textbox", "Shared filter"), '[App dimension] = "x"');
+    await click(byRole("tab", /^Measures/));
+    await click(
+      byRole(
+        "button",
+        "Actions for Revenue",
+        byRole("table", "Measures of the model"),
+      ),
+    );
+    await click(byRole("menuitem", "Remove"));
+    await settle(40);
+    // No measure left: the filter that blocks the removal can still be
+    // seen, and cleared.
+    expect(bodyRows("Measures of the model")).toHaveLength(0);
+    const filter = byRole("textbox", "Shared filter") as HTMLTextAreaElement;
+    expect(filter.value).toBe('[App dimension] = "x"');
+    await click(byRole("tab", /^Dimensions/));
+    expect(accessibleDescription(await menu("App dimension", "Remove"))).toBe(
+      "In use by the shared filter: remove or change those first.",
+    );
+    await press("Escape");
+    await typeInto(filter, "");
+    expect(queryByRole("textbox", "Shared filter")).toBeNull();
+    expect(unavailable(await menu("App dimension", "Remove"))).toBe(false);
   });
 });
 

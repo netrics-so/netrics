@@ -1,5 +1,12 @@
 "use client";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { canonicalJson, type ModelDimension } from "@netrics/domain";
 import { Field } from "@netrics/ui/components/field";
 import { Input } from "@netrics/ui/components/input";
@@ -67,11 +74,14 @@ export function DimensionFlyout({
   editor,
   item,
   open,
+  returnFocusTo,
   onClose,
 }: {
   editor: DimensionEditor;
   item: OpenItem;
   open: boolean;
+  /** The control that opened it, which takes the focus back. */
+  returnFocusTo?: RefObject<HTMLElement | null>;
   onClose: () => void;
 }) {
   const {
@@ -134,6 +144,15 @@ export function DimensionFlyout({
   const grain = alignmentOf(type);
   const labelFields = fields.filter((f) => f.type === "string");
   const describedBy = anchoring.length ? inUseId : undefined;
+  // Its column gone from the data, an anchor date can take another date
+  // column (it stays a reporting date); its table stays as it is.
+  const columnGone = dimensionProblems(
+    definition,
+    fieldsFor,
+    known,
+    start.dimension,
+  ).some((p) => p.code === "columnGone");
+  const columnLocked = anchoring.length > 0 && !columnGone;
   return (
     <ItemFlyout
       open={open}
@@ -150,6 +169,8 @@ export function DimensionFlyout({
       )}
       onClose={onClose}
       onSubmit={submit}
+      onDirtyChange={editor.parts.setItemDirty}
+      returnFocusTo={returnFocusTo}
     >
       <div ref={form} className="flex min-w-0 flex-col gap-5">
         <Field label={t("dimensionName")} error={errors.name}>
@@ -190,9 +211,11 @@ export function DimensionFlyout({
         <ColumnSelect
           label={t("field")}
           searchable
-          disabled={anchoring.length > 0}
+          disabled={columnLocked}
           describedBy={describedBy}
-          fields={fields.filter((f) => f.type !== "json")}
+          fields={fields.filter((f) =>
+            anchoring.length ? f.type === "date" : f.type !== "json",
+          )}
           value={draft.fieldId}
           error={errors.field}
           description={

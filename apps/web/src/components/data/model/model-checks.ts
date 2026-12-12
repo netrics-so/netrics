@@ -135,14 +135,12 @@ export function unsendableRelationship(
  * columns or with columns of two types, a measure or a dimension with a
  * problem (`measureProblems`, `dimensionProblems`: a blank name, a
  * column gone or that its aggregation cannot read (#631), a missing base
- * or date), or the expression that failed to resolve (`problemKey`,
- * `<measureId>:…`).
+ * or date).
  */
 export function modelTabProblems(
   definition: SemanticModelDefinition,
   known: ReadonlySet<string>,
   fieldsFor: FieldsFor,
-  problemKey: string | null = null,
 ): Set<ModelTab> {
   const tabs = new Set<ModelTab>();
   if (definition.datasets.some((id) => !known.has(id))) tabs.add("tables");
@@ -154,9 +152,7 @@ export function modelTabProblems(
     tabs.add("relationships");
   if (
     definition.measures.some(
-      (m) =>
-        problemKey?.startsWith(m.id + ":") ||
-        measureProblems(definition, fieldsFor, known, m).length > 0,
+      (m) => measureProblems(definition, fieldsFor, known, m).length > 0,
     )
   )
     tabs.add("measures");

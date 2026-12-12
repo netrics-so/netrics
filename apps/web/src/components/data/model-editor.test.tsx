@@ -2,11 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DataImpact } from "@netrics/contracts";
 import {
-  emptyVisualModel,
   type ModelMeasure,
   type SemanticModelDefinition,
 } from "@netrics/domain";
-import type { ExpressionDraft } from "@/lib/expression-draft";
 import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
 import { accessibleDescription, byRole } from "@/test/roles";
 import type { DataSource, ModelDraft } from "@/lib/data-api";
@@ -239,16 +237,6 @@ describe("model editor unsaved changes", () => {
       />,
     );
     expect(html).not.toContain("Unpublished changes");
-    // Unedited drafts (a view switched without typing) are not edits.
-    expect(
-      modelEditorState("M", model, {
-        "share:formula": {
-          view: "formula",
-          text: "[Income] / [Spend]",
-          edited: false,
-        },
-      }),
-    ).toBe(modelEditorState("M", model, {}));
     // Key order is not a change.
     const reverse = (value: unknown): unknown =>
       Array.isArray(value)
@@ -262,45 +250,21 @@ describe("model editor unsaved changes", () => {
           : value;
     const reordered = reverse(model) as SemanticModelDefinition;
     expect(JSON.stringify(reordered)).not.toBe(JSON.stringify(model));
-    expect(modelEditorState("M", reordered, {})).toBe(
-      modelEditorState("M", model, {}),
-    );
+    expect(modelEditorState("M", reordered)).toBe(modelEditorState("M", model));
+    // A renamed measure is.
     expect(
-      modelEditorState("M", model, {
-        "revenue:filter": {
-          view: "formula",
-          text: '[App] = "y"',
-          edited: true,
-        },
+      modelEditorState("M", {
+        ...model,
+        measures: [{ ...filtered, name: "Gross" }, share],
       }),
-    ).not.toBe(modelEditorState("M", model, {}));
-  });
-
-  it("does not count switching an edited draft's view as a change", () => {
-    const model = definition([filtered]);
-    const rows: ExpressionDraft = {
-      view: "visual",
-      model: emptyVisualModel("condition"),
-      edited: true,
-    };
-    const text = "[App] = NULL";
-    expect(
-      modelEditorState("M", model, {
-        "revenue:filter": {
-          view: "formula",
-          text,
-          edited: true,
-          origin: { text, model: rows.model },
-        },
-      }),
-    ).toBe(modelEditorState("M", model, { "revenue:filter": rows }));
+    ).not.toBe(modelEditorState("M", model));
   });
 });
 
 describe("model editor edits", () => {
   it("records no undo step for a change that changes nothing", () => {
     const model = definition([revenue]);
-    const history = startHistory({ definition: model, expressionDrafts: {} });
+    const history = startHistory({ definition: model });
     expect(
       changeModelDefinition(history, {
         measures: model.measures.map((m) => ({ ...m })),

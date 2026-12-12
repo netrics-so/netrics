@@ -216,6 +216,7 @@ export async function openEditor(
   initial: ModelDraft | null,
   locale: "en" | "de" = "en",
   sources: DataSource[] = [sales, apps],
+  onDirty: (dirty: boolean) => void = () => {},
 ) {
   await mounted?.unmount();
   mounted = await mountI18n(
@@ -226,7 +227,7 @@ export async function openEditor(
       initial={initial}
       onSaved={() => {}}
       onClose={() => {}}
-      onDirty={() => {}}
+      onDirty={onDirty}
     />,
     locale,
   );

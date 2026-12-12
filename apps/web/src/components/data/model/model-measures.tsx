@@ -71,13 +71,28 @@ export function ModelMeasures({ editor }: { editor: ModelEditorController }) {
       ...(problem ? { problem } : {}),
     };
   });
-  const open = (next: Parameters<typeof setItem>[0]) => setItem(next);
+  // The focus goes back to the control that opened the flyout (a menu's
+  // item hands it to the menu's button by itself).
+  const open = (
+    next: Parameters<typeof setItem>[0],
+    from: HTMLElement | null = null,
+  ) => {
+    flyout.opener.current = from;
+    setItem(next);
+  };
+  // The measure whose impact is being read for its removal: said under
+  // its row; another Remove waits for it.
+  const [removing, setRemoving] = useState<string | null>(null);
+  const reading = useRef(false);
   async function remove(row: Row) {
     // Only a published model is read by dashboards.
     if (!record?.publishedVersion) {
       latest.current.removeMeasure(row.measure.id);
       return;
     }
+    if (reading.current) return;
+    reading.current = true;
+    setRemoving(row.measure.id);
     let impact: DataImpact | "failed";
     try {
       impact = await readDataImpact(workspaceId, {
@@ -87,6 +102,9 @@ export function ModelMeasures({ editor }: { editor: ModelEditorController }) {
       });
     } catch {
       impact = "failed";
+    } finally {
+      reading.current = false;
+      setRemoving(null);
     }
     if (
       impact !== "failed" &&
@@ -106,7 +124,9 @@ export function ModelMeasures({ editor }: { editor: ModelEditorController }) {
       disabledReason={
         selectedSources.length ? undefined : t("modelEditor.needsTableMeasure")
       }
-      onClick={() => open({ kind: "measure", id: null })}
+      onClick={(event) =>
+        open({ kind: "measure", id: null }, event.currentTarget)
+      }
     >
       {t("modelEditor.newMeasure")}
     </Button>
@@ -168,15 +188,19 @@ export function ModelMeasures({ editor }: { editor: ModelEditorController }) {
         locale={locale}
         rowLink={(row, content) => (
           <RowButton
-            onOpen={() => open({ kind: "measure", id: row.measure.id })}
+            onOpen={(link) =>
+              open({ kind: "measure", id: row.measure.id }, link)
+            }
           >
             {content}
           </RowButton>
         )}
         rowDetail={(row) =>
-          row.problem
-            ? problemText(t, row.problem, row.measure, fieldsFor)
-            : null
+          row.measure.id === removing ? (
+            <span role="status">{t("modelEditor.removeChecking")}</span>
+          ) : row.problem ? (
+            problemText(t, row.problem, row.measure, fieldsFor)
+          ) : null
         }
         rowMenuLabel={(row) =>
           t("modelEditor.itemActions", { name: row.label })
@@ -221,7 +245,7 @@ export function ModelMeasures({ editor }: { editor: ModelEditorController }) {
               <DropdownMenuItem
                 icon="trash"
                 tone="danger"
-                disabled={uses.length > 0}
+                disabled={uses.length > 0 || removing !== null}
                 disabledReason={
                   uses.length
                     ? t("modelEditor.inUseBy", {
@@ -251,6 +275,7 @@ export function ModelMeasures({ editor }: { editor: ModelEditorController }) {
           editor={editor}
           item={flyout.shown.item}
           open={flyout.open}
+          returnFocusTo={flyout.opener}
           onClose={() => setItem(null)}
         />
       ) : null}

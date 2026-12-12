@@ -752,6 +752,7 @@ export const dataEn = {
       changeMeasuresExist: "Both change measures exist already.",
       computesCount: "Count of rows in {table}",
       computesAggregate: "{aggregate} of {column} in {table}",
+      computesNoColumn: "{aggregate} in {table}: choose a column",
       computesRolling: "{base} over {window}",
       computesOffset: "{output} of {base}, {comparison}",
       dimensionReads: "{column} in {table}",
@@ -769,9 +770,13 @@ export const dataEn = {
       removeFailed:
         "Could not check which dashboards read this measure. They may show an error after the next publish.",
       removeMeasure: "Remove measure",
+      removeChecking: "Checking which dashboards read this measure…",
       problems: {
         name: "Enter a name.",
-        tableGone: "This table is not in the model any more. Choose another.",
+        tableNotInModel:
+          "This table is not one of the model's tables. Choose another.",
+        tableUnavailable:
+          "This table is not available any more. Choose another.",
         columnRequired: "Choose a column.",
         columnGone: "This column is not in the data any more. Choose another.",
         columnUnfit:

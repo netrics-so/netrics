@@ -1,5 +1,11 @@
 "use client";
-import { useRef, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Button } from "@netrics/ui/components/button";
 import { useConfirmation } from "@/components/confirm-dialog";
 import { GuardedFlyout } from "@/components/guarded-flyout";
@@ -21,6 +27,8 @@ export function ItemFlyout({
   submitLabel,
   onClose,
   onSubmit,
+  onDirtyChange,
+  returnFocusTo,
   children,
 }: {
   open: boolean;
@@ -33,6 +41,13 @@ export function ItemFlyout({
   /** Closes the flyout and forgets what was typed. */
   onClose: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  /**
+   * Whether it holds unapplied input, for the editor's leave guard (browser
+   * Back and reload ask through the page, once).
+   */
+  onDirtyChange: (dirty: boolean) => void;
+  /** The control that opened it (Flyout's returnFocusTo). */
+  returnFocusTo?: RefObject<HTMLElement | null> | undefined;
   children: ReactNode;
 }) {
   const t = useT("data");
@@ -52,6 +67,11 @@ export function ItemFlyout({
     if (discard) onClose();
   }
   const close = () => (dirty ? void askToDiscard() : onClose());
+  const unsaved = open && dirty;
+  useEffect(() => {
+    onDirtyChange(unsaved);
+  }, [unsaved, onDirtyChange]);
+  useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
   return (
     <>
       <GuardedFlyout
@@ -62,6 +82,7 @@ export function ItemFlyout({
         closeLabel={t("close")}
         dirty={dirty}
         onDiscardRequest={() => void askToDiscard()}
+        {...(returnFocusTo ? { returnFocusTo } : {})}
         footer={
           <>
             <Button variant="ghost" onClick={close}>

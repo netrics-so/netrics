@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ModelMeasure, SemanticModelDefinition } from "@netrics/domain";
-import { click, optionsOf, settle } from "@/test/interact";
+import { click, optionsOf, settle, typeInto } from "@/test/interact";
 import {
   accessibleDescription,
   allByRole,
@@ -381,6 +381,24 @@ describe("formulas and filters", () => {
       expect(flyout().textContent).not.toContain(title);
     },
   );
+
+  it("keeps a formula that does not check open, marked at its field with the text kept", async () => {
+    await open([sum("income", "Income"), sum("spend", "Spend"), share]);
+    await edit("Share formula");
+    await click(byRole("radio", "Formula", flyout()));
+    const formula = byRole("combobox", "Formula", flyout()) as HTMLInputElement;
+    await typeInto(formula, "[Income] +");
+    await click(byRole("button", "Apply changes"));
+    await settle(60);
+    expect(byRole("dialog")).toBeTruthy();
+    expect(formula.getAttribute("aria-invalid")).toBe("true");
+    expect(formula.value).toBe("[Income] +");
+    expect(document.activeElement).toBe(formula);
+    // Its help is tied to it.
+    expect(accessibleDescription(formula)).toContain(
+      "Reference measures by name",
+    );
+  });
 
   it("removes a filter as part of the edit, kept until applied", async () => {
     await open([filtered]);

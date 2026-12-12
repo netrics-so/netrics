@@ -35,6 +35,9 @@ export function useModelParts(initialTab: () => ModelTab) {
     null,
   );
   const [item, setItem] = useState<OpenItem | null>(null);
+  // Input typed in the open flyout and not applied yet: unsaved work, so
+  // browser Back, reload and links ask, as for the model's own changes.
+  const [itemDirty, setItemDirty] = useState(false);
   /**
    * Whether the draft can be sent: a relationship that cannot opens on its
    * tab, its key marked and focused; a measure or dimension that cannot
@@ -94,6 +97,8 @@ export function useModelParts(initialTab: () => ModelTab) {
     checkedRelationship,
     item,
     setItem,
+    itemDirty,
+    setItemDirty,
     valid,
   };
 }

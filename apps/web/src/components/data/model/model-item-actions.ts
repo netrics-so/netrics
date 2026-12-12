@@ -69,20 +69,13 @@ export function itemActions({
           ),
     });
   }
-  /** Also from every measure's required scope, and from the grouping. */
+  /**
+   * And from the grouping. Only one nothing reads is removed (the list
+   * refuses the rest, dimensionUses): no measure keeps it separate.
+   */
   function removeDimension(id: string) {
     change({
       dimensions: definition.dimensions.filter((d) => d.id !== id),
-      measures: definition.measures.map((measure) =>
-        measure.requiredDimensions?.includes(id)
-          ? {
-              ...measure,
-              requiredDimensions: measure.requiredDimensions.filter(
-                (other) => other !== id,
-              ),
-            }
-          : measure,
-      ),
     });
     setGroupBy((ids) => ids.filter((other) => other !== id));
   }

@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { cn } from "@netrics/ui/lib/cn";
 import type { OpenItem } from "./use-model-parts";
 
@@ -11,14 +11,20 @@ import type { OpenItem } from "./use-model-parts";
 export function useItemFlyout(
   item: OpenItem | null,
   kind: OpenItem["kind"],
-): { open: boolean; shown: { item: OpenItem; key: number } | null } {
+): {
+  open: boolean;
+  shown: { item: OpenItem; key: number } | null;
+  /** The control that opened it (a row, New …), for the focus on close. */
+  opener: RefObject<HTMLElement | null>;
+} {
+  const opener = useRef<HTMLElement | null>(null);
   const open = item?.kind === kind ? item : null;
   const [shown, setShown] = useState<{ item: OpenItem; key: number } | null>(
     null,
   );
   if (open && shown?.item !== open)
     setShown({ item: open, key: (shown?.key ?? 0) + 1 });
-  return { open: !!open, shown };
+  return { open: !!open, shown, opener };
 }
 
 /**
@@ -33,7 +39,8 @@ export function RowButton({
   className,
   ...props
 }: {
-  onOpen: () => void;
+  /** With the row's own link (not a cut cell's hidden copy). */
+  onOpen: (row: HTMLElement | null) => void;
   children: ReactNode;
   className?: string;
 }) {
@@ -42,7 +49,14 @@ export function RowButton({
       type="button"
       {...props}
       className={cn("w-full cursor-pointer text-start", className)}
-      onClick={onOpen}
+      onClick={(event) =>
+        onOpen(
+          event.currentTarget
+            .closest('[role="row"]')
+            ?.querySelector<HTMLElement>('[data-slot="data-table-link"]') ??
+            null,
+        )
+      }
     >
       {children}
     </button>

@@ -297,6 +297,17 @@ test("on a phone, a measure's flyout asks before it drops typed input, and Previ
     exact: true,
   });
   await name.fill("All orders");
+  // Typed but not applied, the model itself clean: browser Back asks once
+  // (the page's Stay / Leave), and Stay keeps the flyout and its input.
+  const common = (locale === "de" ? commonDe : commonEn).common;
+  await page.goBack();
+  const questions = page.getByRole("alertdialog");
+  await expect(questions).toHaveCount(1);
+  await questions.getByRole("button", { name: common.stay }).click();
+  await expect(questions).toHaveCount(0);
+  await expect(name).toHaveValue("All orders");
+  await expect(page).toHaveURL(new RegExp(`model=${modelId}`));
+  await name.focus();
   await page.keyboard.press("Escape");
   const question = page.getByRole("alertdialog", {
     name: t.modelEditor.discardTitle,

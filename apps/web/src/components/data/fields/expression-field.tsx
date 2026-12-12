@@ -40,6 +40,7 @@ export function ExpressionField({
   draft,
   onDraftChange,
   problem,
+  description,
 }: {
   label: string;
   target: VisualTarget;
@@ -49,6 +50,8 @@ export function ExpressionField({
   draft: ExpressionDraft | undefined;
   onDraftChange: (draft: ExpressionDraft) => void;
   problem?: { code: string; fieldId?: string };
+  /** One line under the rows or the formula, tied to them (how to write it). */
+  description?: string;
 }) {
   const t = useT("data"),
     id = useId();
@@ -93,7 +96,8 @@ export function ExpressionField({
   const errorId = id + "-error",
     noteId = id + "-note",
     labelId = id + "-label",
-    formulaId = id + "-formula";
+    formulaId = id + "-formula",
+    descriptionId = description ? id + "-description" : undefined;
   const switchTo = (view: ExpressionDraft["view"]) => {
     if (view === current.view) return;
     try {
@@ -151,8 +155,9 @@ export function ExpressionField({
             noun={noun}
             invalid={!!errorCode || !!problem}
             describedBy={
-              [note, errorCode ? errorId : null].filter(Boolean).join(" ") ||
-              undefined
+              [note, descriptionId, errorCode ? errorId : null]
+                .filter(Boolean)
+                .join(" ") || undefined
             }
             onChange={(text) => {
               setSwitchError(null);
@@ -165,7 +170,11 @@ export function ExpressionField({
           ref={rows}
           role="group"
           aria-labelledby={labelId}
-          aria-describedby={errorCode ? errorId : undefined}
+          aria-describedby={
+            [descriptionId, errorCode ? errorId : null]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
         >
           <ShowIncompleteContext.Provider value={reported}>
             {current.model.kind === "condition" ? (
@@ -196,6 +205,11 @@ export function ExpressionField({
           </ShowIncompleteContext.Provider>
         </div>
       )}
+      {description ? (
+        <p id={descriptionId} className="m-0 text-sm text-ink-muted">
+          {description}
+        </p>
+      ) : null}
       {errorCode ? (
         <p
           id={errorId}
