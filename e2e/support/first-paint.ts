@@ -61,28 +61,35 @@ export async function sizesBeforeAndAfterHydration(
   url: string,
   caption: string,
 ) {
-  return beforeAndAfterHydration(page, url, () =>
-    page.evaluate((name) => {
-      const table = [...document.querySelectorAll("table")].find(
-        (candidate) => candidate.querySelector("caption")?.textContent === name,
-      );
-      if (
-        !table ||
-        table.getBoundingClientRect().width === 0 ||
-        table.getAttribute("aria-busy") === "true" ||
-        !table.querySelector('[data-slot="data-table-link"]')
-      )
-        return null;
-      return {
-        rows: [...table.querySelectorAll("tbody tr")].map((row) =>
-          Math.round(row.getBoundingClientRect().height),
-        ),
-        columns: [...table.querySelectorAll("thead th")]
-          .filter((th) => getComputedStyle(th).position !== "absolute")
-          .map((th) => Math.round(th.getBoundingClientRect().width)),
-        time: table.querySelector("tbody time")?.textContent ?? null,
-      };
-    }, caption),
+  return beforeAndAfterHydration(
+    page,
+    url,
+    () =>
+      page.evaluate((name) => {
+        const table = [...document.querySelectorAll("table")].find(
+          (candidate) =>
+            candidate.querySelector("caption")?.textContent === name,
+        );
+        if (
+          !table ||
+          table.getBoundingClientRect().width === 0 ||
+          table.getAttribute("aria-busy") === "true" ||
+          !table.querySelector('[data-slot="data-table-link"]')
+        )
+          return null;
+        return {
+          rows: [...table.querySelectorAll("tbody tr")].map((row) =>
+            Math.round(row.getBoundingClientRect().height),
+          ),
+          columns: [...table.querySelectorAll("thead th")]
+            .filter((th) => getComputedStyle(th).position !== "absolute")
+            .map((th) => Math.round(th.getBoundingClientRect().width)),
+          time: table.querySelector("tbody time")?.textContent ?? null,
+        };
+      }, caption),
+    // The words replace the server's date in a render after hydration,
+    // which may land after the palette shortcut listens: wait for it.
+    (before, after) => after.time !== before.time,
   );
 }
 
@@ -95,6 +102,12 @@ async function beforeAndAfterHydration<T>(
   page: Page,
   url: string,
   measure: () => Promise<T | null>,
+  /**
+   * What hydration changes on its own, after the page answers keys: the
+   * second measure waits (up to 10 s) until it holds. A caller still
+   * checks it, so a page that never changes fails there.
+   */
+  settled?: (before: T, after: T) => boolean,
 ) {
   let release = () => {};
   const gate = new Promise<void>((resolve) => (release = resolve));
@@ -122,6 +135,17 @@ async function beforeAndAfterHydration<T>(
   await shortcutReady(page, "palette");
   await page.unroute(scripts);
   await page.evaluate(() => document.fonts.ready);
+  if (settled && before !== null)
+    await expect
+      .poll(
+        async () => {
+          const now = await measure();
+          return now !== null && settled(before, now);
+        },
+        { timeout: 10_000 },
+      )
+      .toBe(true)
+      .catch(() => undefined);
   const after = await measure();
   return { before, after };
 }
