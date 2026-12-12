@@ -699,6 +699,29 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       },
       accentOnButtons: "Akzent auf Hauptschaltflächen",
     },
+    wizardEmbedded: {
+      heading: "Assistent in einer Seite",
+      example:
+        "Eine gespeicherte eigene API: die Seite nennt sie, sechs Schritte über den ganzen Rahmen",
+      pageTitle: "Shop API",
+      pageDescription: "Von 2 Verbindungen verwendet",
+      steps: "Schritte",
+      compact: "Schritt {current} von {total}",
+      stateDone: "abgeschlossen",
+      stateUpcoming: "noch nicht verfügbar",
+      basics: "Grundlagen",
+      login: "Anmeldung",
+      request: "Anfrage",
+      response: "Antwort",
+      paging: "Seiten und Zeitraum",
+      review: "Zeitplan und Prüfung",
+      path: "Pfad",
+      pathDescription:
+        "Wird an die Basis-URL gehängt, zum Beispiel /v1/orders.",
+      pathValue: "/v1/stats",
+      back: "Zurück",
+      next: "Weiter",
+    },
     wizard: {
       heading: "Assistent",
       example:

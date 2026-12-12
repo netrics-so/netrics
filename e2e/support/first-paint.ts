@@ -85,12 +85,41 @@ export async function sizesBeforeAndAfterHydration(
             .filter((th) => getComputedStyle(th).position !== "absolute")
             .map((th) => Math.round(th.getBoundingClientRect().width)),
           time: table.querySelector("tbody time")?.textContent ?? null,
+          // Where RelativeTime marks its clock (#1140's table fix):
+          // "server" while any time still shows the server's form,
+          // "browser" once all follow the browser's clock; null where it
+          // does not mark it (then only its text tells).
+          clock: (() => {
+            const marked = [
+              ...table.querySelectorAll("tbody time[data-clock]"),
+            ];
+            if (marked.length === 0) return null;
+            return marked.some(
+              (time) => time.getAttribute("data-clock") === "server",
+            )
+              ? ("server" as const)
+              : ("browser" as const);
+          })(),
         };
       }, caption),
-    // The words replace the server's date in a render after hydration,
-    // which may land after the palette shortcut listens: wait for it.
-    (before, after) => after.time !== before.time,
+    // The browser's clock takes over in a render after hydration, which
+    // may land after the palette shortcut listens: wait for it.
+    clockTookOver,
   );
+}
+
+/**
+ * The relative times follow the browser's clock: by RelativeTime's mark
+ * where it sets one, otherwise by the text having changed from the
+ * server's form. Callers assert the same after the helper returns.
+ */
+export function clockTookOver(
+  before: { time: string | null; clock: "server" | "browser" | null },
+  after: { time: string | null; clock: "server" | "browser" | null },
+): boolean {
+  return after.clock !== null
+    ? after.clock === "browser"
+    : after.time !== before.time;
 }
 
 /**
@@ -135,6 +164,7 @@ async function beforeAndAfterHydration<T>(
   await shortcutReady(page, "palette");
   await page.unroute(scripts);
   await page.evaluate(() => document.fonts.ready);
+  // Bounded, and loud: a page whose hydration never shows fails here.
   if (settled && before !== null)
     await expect
       .poll(
@@ -142,10 +172,12 @@ async function beforeAndAfterHydration<T>(
           const now = await measure();
           return now !== null && settled(before, now);
         },
-        { timeout: 10_000 },
+        {
+          timeout: 10_000,
+          message: "the page's hydration did not show within 10 s",
+        },
       )
-      .toBe(true)
-      .catch(() => undefined);
+      .toBe(true);
   const after = await measure();
   return { before, after };
 }

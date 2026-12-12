@@ -14,7 +14,10 @@ import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { FIXTURE_SECRETS } from "../packages/connectors/src/custom-api/testing/fixture-server.ts";
 import { formatMessage } from "../packages/domain/src/i18n/message-format.ts";
 import { openConnectionTab } from "./support/connection-tab.ts";
-import { sizesBeforeAndAfterHydration } from "./support/first-paint.ts";
+import {
+  clockTookOver,
+  sizesBeforeAndAfterHydration,
+} from "./support/first-paint.ts";
 import { CUSTOM_API_ORIGIN } from "./support/custom-api-origin.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { gotoReady } from "./support/ready.ts";
@@ -38,6 +41,57 @@ const detail = (locale: Locale) =>
     .connections.detail;
 const sources = (locale: Locale) =>
   ((locale === "de" ? sourcesDe : sourcesEn) as typeof sourcesEn).sources;
+
+/** A complete definition without a login, made through the API. */
+async function createNoLoginDefinition(
+  page: Page,
+  workspaceId: string,
+  name: string,
+): Promise<string> {
+  const created = await page.request.post(
+    `/v1/workspaces/${workspaceId}/custom-api/definitions`,
+    {
+      headers: { origin: ORIGIN },
+      data: {
+        document: {
+          schemaVersion: 2,
+          name,
+          environments: [
+            {
+              id: "production",
+              name: "Production",
+              baseUrl: CUSTOM_API_ORIGIN,
+            },
+          ],
+          auth: { type: "none" },
+          streams: [
+            {
+              key: "stats",
+              name: "Stats",
+              request: { path: "/builder/stats" },
+              pagination: { type: "none" },
+              records: "data",
+              fields: [
+                {
+                  id: "date",
+                  name: "Date",
+                  path: "date",
+                  type: "date",
+                  nullable: false,
+                },
+              ],
+              keyFields: ["date"],
+              mode: "upsert",
+            },
+          ],
+        },
+      },
+    },
+  );
+  expect(created.status(), await created.text()).toBe(201);
+  return ((await created.json()) as { definition: { id: string } }).definition
+    .id;
+}
 
 /** The builder's Stepper (plan Task 21). */
 const builderStepper = (page: Page, locale: Locale) =>
@@ -314,8 +368,8 @@ test("the Custom APIs list keeps its rows and columns on hydration", async ({
       c.list.tableLabel,
     );
     expect(before, `${width}px`).not.toBeNull();
-    // The server's date gave way to words: hydration did happen.
-    expect(after!.time).not.toBe(before!.time);
+    // The browser's clock took over: hydration did happen.
+    expect(clockTookOver(before!, after!)).toBe(true);
     expect(after!.rows, `rows at ${width}px`).toEqual(before!.rows);
     expect(after!.columns, `columns at ${width}px`).toEqual(before!.columns);
   }
@@ -1266,7 +1320,8 @@ test("an edited builder asks before leaving by the menu", async ({
   await page.locator("#custom-api-name").fill("Guarded API v2");
   const stay = async () => {
     const dialog = page.getByRole("alertdialog");
-    await expect(dialog).toContainText(c.errors.leave);
+    // No test login on this edit: the question is about unsaved changes.
+    await expect(dialog).toContainText(common(locale).leaveUnsaved);
     // One question, not one per guard.
     await expect(dialog).toHaveCount(1);
     await dialog.getByRole("button", { name: common(locale).stay }).click();
@@ -1311,6 +1366,26 @@ test("an edited builder asks before leaving by the menu", async ({
 });
 
 /** Review Focus 1: the German step names in the Stepper. */
+/** The Stepper's six names, each whole: none cut (Review Focus 1). */
+async function expectWholeNames(page: Page, locale: Locale) {
+  const nav = builderStepper(page, locale);
+  const names = nav.locator(
+    '[data-slot="stepper-list"] [data-slot="truncate"]',
+  );
+  await expect(names).toHaveCount(6);
+  const steps = Object.values(labels(locale).steps);
+  for (let i = 0; i < 6; i++) {
+    const name = names.nth(i);
+    await expect(name).toHaveText(steps[i]!);
+    const size = await name.evaluate((element) => ({
+      scroll: element.scrollWidth,
+      client: element.clientWidth,
+    }));
+    expect(size.scroll, steps[i]).toBeLessThanOrEqual(size.client);
+  }
+  await expectNoHorizontalOverflow(page);
+}
+
 test("the six German step names fit the Stepper at 1280 px and collapse at 375 px", async ({
   page,
 }, testInfo) => {
@@ -1319,36 +1394,113 @@ test("the six German step names fit the Stepper at 1280 px and collapse at 375 p
   const { workspaceId } = await startWorkspace(page, "de");
   await page.setViewportSize({ width: 1280, height: 900 });
   await gotoReady(page, `/workspaces/${workspaceId}/custom-apis/new`);
-  const nav = builderStepper(page, "de");
-  const names = nav.locator(
-    '[data-slot="stepper-list"] [data-slot="truncate"]',
-  );
-  await expect(names).toHaveCount(6);
-  // Six names in the 720 px column, nothing widened: a name that does
-  // not fit whole is cut on one line and read whole from its title (the
-  // package's Truncate), and stays whole for assistive technology.
-  const steps = Object.values(c.steps);
-  for (let i = 0; i < 6; i++) {
-    const name = names.nth(i);
-    await expect(name).toHaveText(steps[i]!);
-    const box = await name.evaluate((element) => ({
-      cut: element.scrollWidth > element.clientWidth,
-      right: element.getBoundingClientRect().right,
-      navRight: element.closest("nav")!.getBoundingClientRect().right,
-    }));
-    expect(box.right).toBeLessThanOrEqual(box.navRight + 1);
-    if (box.cut) {
-      await name.hover();
-      await expect(name).toHaveAttribute("title", steps[i]!);
-    }
-  }
-  await expectNoHorizontalOverflow(page);
+  await expectWholeNames(page, "de");
 
   await page.setViewportSize({ width: 375, height: 800 });
+  const nav = builderStepper(page, "de");
   const compact = nav.locator('[data-slot="stepper-compact"]');
   await expect(compact).toBeVisible();
   await expect(compact).toContainText("Schritt 1 von 6");
   await expect(compact).toContainText(c.steps.basics);
   await expect(nav.locator('[data-slot="stepper-list"]')).toBeHidden();
   await expectNoHorizontalOverflow(page);
+});
+
+test("the six English step names fit the Stepper at 1280 px, on a saved custom API's tab too", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "en", "English only");
+  const { workspaceId } = await startWorkspace(page, "en");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await gotoReady(page, `/workspaces/${workspaceId}/custom-apis/new`);
+  await expectWholeNames(page, "en");
+  const id = await createNoLoginDefinition(page, workspaceId, "Shop API");
+  await gotoReady(page, `/workspaces/${workspaceId}/custom-apis/${id}`);
+  await expectWholeNames(page, "en");
+});
+
+/**
+ * Ruling 4 (fix round 1): browser Back onto the builder's first entry,
+ * written before the draft existed, then a reload restores the draft.
+ */
+test("reload after browser Back to Basics keeps the draft", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const c = labels(locale);
+  page.on("dialog", (dialog) => void dialog.accept());
+  const { workspaceId } = await startWorkspace(page, locale);
+  await gotoReady(page, `/workspaces/${workspaceId}/custom-apis`);
+  await page.getByRole("link", { name: c.list.build }).first().click();
+  await expect(stepHeading(page, locale, "basics")).toBeVisible();
+  await page.locator("#custom-api-name").fill("Kept API");
+  await page.locator("#custom-api-base-url-0").fill(CUSTOM_API_ORIGIN);
+  await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
+  await expect(stepHeading(page, locale, "login")).toBeVisible();
+  await page.getByLabel(c.login.methods.none).check();
+  await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
+  await expect(stepHeading(page, locale, "request")).toBeVisible();
+  await page.goBack();
+  await expect(stepHeading(page, locale, "login")).toBeVisible();
+  await page.goBack();
+  await expect(stepHeading(page, locale, "basics")).toBeVisible();
+  // The entry says which draft it shows.
+  await expect(page).toHaveURL(/[?&]draft=[0-9a-f-]{36}(&|$)/);
+  await page.reload();
+  await shortcutReady(page, "palette");
+  await expect(stepHeading(page, locale, "basics")).toBeVisible();
+  await expect(page.locator("#custom-api-name")).toHaveValue("Kept API");
+  await expect(page.locator("#custom-api-base-url-0")).toHaveValue(
+    CUSTOM_API_ORIGIN,
+  );
+});
+
+/**
+ * Never zero questions (fix round 1): on a saved custom API, a secret
+ * typed alone (no draft is made for it) is unsaved work.
+ */
+test("a typed replacement secret on a saved custom API asks before leaving", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const c = labels(locale);
+  const asked: string[] = [];
+  page.on("dialog", (dialog) => {
+    asked.push(dialog.type());
+    void dialog.dismiss();
+  });
+  const { workspaceId } = await startWorkspace(page, locale);
+  const created = await page.request.post(
+    `/v1/workspaces/${workspaceId}/custom-api/definitions`,
+    {
+      headers: { origin: ORIGIN },
+      data: { document: shopDocument(false) },
+    },
+  );
+  expect(created.status(), await created.text()).toBe(201);
+  await gotoReady(page, `/workspaces/${workspaceId}/custom-apis`);
+  await page
+    .getByRole("table", { name: c.list.tableLabel })
+    .getByRole("link", { name: "Shop API" })
+    .click();
+  await stepperLink(page, locale, "login").click();
+  await expect(stepHeading(page, locale, "login")).toBeVisible();
+  const url = page.url();
+  // Clean: the menu just goes.
+  await page.getByTestId("nav-sources").click();
+  await expect(page).toHaveURL(/\/sources$/);
+  await gotoReady(page, url);
+  await page.locator("#custom-api-secret-token").fill("a-replacement-token");
+  await page.getByTestId("nav-sources").click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText(common(locale).leaveUnsaved);
+  await expect(dialog).toHaveCount(1);
+  await dialog.getByRole("button", { name: common(locale).stay }).click();
+  expect(page.url()).toBe(url);
+  // A reload asks the browser's question (dismissed: the page stays).
+  await page.evaluate(() => window.location.reload()).catch(() => undefined);
+  await expect.poll(() => asked).toEqual(["beforeunload"]);
+  await expect(page.locator("#custom-api-secret-token")).toHaveValue(
+    "a-replacement-token",
+  );
 });

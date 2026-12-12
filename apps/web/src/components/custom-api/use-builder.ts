@@ -15,6 +15,11 @@ import type {
   CustomApiTestResponse,
 } from "@netrics/contracts";
 
+import {
+  DEFAULT_DEFINITION_TAB,
+  DEFINITION_TABS,
+} from "@/app/workspaces/[workspaceId]/custom-apis/[definitionId]/definition-tabs";
+import { tabFromParam } from "@/components/data-area/tab-param";
 import { CustomApiRequestError } from "@/lib/custom-api";
 import {
   BUILDER_STEPS,
@@ -43,14 +48,12 @@ import {
   useBackLeavesPage,
   useLeaveGuard,
 } from "@/lib/leave-guard";
-import { useNotify } from "@/lib/notify/notify-provider";
 import { viewerTimeZone } from "@/lib/viewer-time-zone";
 
 import {
   afterSecretsSent,
   builderErrorMessage,
   defaultClient,
-  draftReady,
   ensureDraft,
   moveToStep,
   readOnlyChallenge,
@@ -64,8 +67,7 @@ import {
 } from "./builder-actions";
 
 type SavedDefinition = CustomApiDefinitionResponse["definition"];
-type Pending =
-  "draft" | "store" | "secrets" | "test" | "save" | "discard" | null;
+type Pending = "draft" | "secrets" | "test" | "save" | "discard" | null;
 
 /** A test waiting for "this request only reads data" (ADR 0030 §2). */
 export interface PendingChallenge {
@@ -228,9 +230,13 @@ export function withQuery(
  * `?tab=` there unmounts the builder; an unknown one shows it).
  */
 export function builderEntry(url: URL, pathname: string): boolean {
-  const tab = url.searchParams.get("tab");
   return (
-    url.pathname === pathname && tab !== "connections" && tab !== "history"
+    url.pathname === pathname &&
+    tabFromParam(
+      url.searchParams.get("tab") ?? undefined,
+      DEFINITION_TABS,
+      DEFAULT_DEFINITION_TAB,
+    ) === "builder"
   );
 }
 
@@ -269,9 +275,9 @@ export function useBuilder({
   api = defaultClient,
 }: CustomApiBuilderProps) {
   const t = useT("customApi");
+  const common = useT("common");
   const locale = useLocale();
   const router = useRouter();
-  const notify = useNotify();
   const [state, setState] = useState<BuilderState>(() => {
     if (initial?.state) return initial.state;
     if (definition) {
@@ -320,6 +326,8 @@ export function useBuilder({
   const [ready, setReady] = useState(false);
   /** The step the session copy was on, while the URL names none yet. */
   const [restoredStep, setRestoredStep] = useState<BuilderStep | null>(null);
+  /** The mount restored a session copy: work from before the reload. */
+  const [restoredCopy, setRestoredCopy] = useState(false);
   /** While a test runs: whether an edit shaped the request (#887). */
   const testWatch = useRef<TestWatch | null>(null);
   useEffect(() => {
@@ -365,13 +373,42 @@ export function useBuilder({
   useEffect(() => {
     if (ready && shown?.requested !== requested) setShown({ requested, step });
   }, [ready, shown, requested, step]);
-  // A URL that asks for another step (ahead of what is filled in, or no
-  // step at all) shows the step it resolves to, in place.
+  // The entry the builder stands on says what it shows, in place (one
+  // write for both): a URL that asks for another step (ahead of what is
+  // filled in) gets the step it resolves to, and an entry without the
+  // draft's id gets it (one written before the draft existed, such as
+  // the builder's first entry after browser Back), so a reload there
+  // restores the draft. replacePageState keeps the entry's guard marks.
+  const urlDraft = new URLSearchParams(search).get("draft");
+  // The path the builder was mounted on: while it is being left (Leave at
+  // Back, a link) the router shows the next page's URL before it unmounts
+  // the builder, and that entry is not the builder's to write.
+  const [ownPath] = useState(() =>
+    typeof window === "undefined" ? "" : window.location.pathname,
+  );
   useEffect(() => {
-    if (!ready || finished || urlStep === null || urlStep === step) return;
-    if (shown?.requested !== requested) return;
-    replacePageState(pathname + withQuery(search, { step }));
-  }, [ready, finished, urlStep, step, shown, requested, pathname, search]);
+    if (!ready || finished || shown?.requested !== requested) return;
+    if (!builderEntry(new URL(window.location.href), ownPath)) return;
+    const changes: Record<string, string> = {};
+    if (urlStep !== null && urlStep !== step) changes.step = step;
+    if (draftId && urlDraft !== draftId) changes.draft = draftId;
+    if (Object.keys(changes).length === 0) return;
+    replacePageState(
+      pathname + withQuery(search, changes) + window.location.hash,
+    );
+  }, [
+    ready,
+    finished,
+    urlStep,
+    step,
+    shown,
+    requested,
+    pathname,
+    search,
+    draftId,
+    urlDraft,
+    ownPath,
+  ]);
   /** The URL of another step of this page. */
   // Every step's entry names the draft: an entry written before the draft
   // existed (below the Back guard's extra entry, which learned it) does
@@ -389,6 +426,7 @@ export function useBuilder({
       ? readStoredBuilder(workspaceId, initialDraftId, definitionId)
       : null;
     if (stored) {
+      setRestoredCopy(true);
       setState(stored.state);
       if (stored.baseVersion !== null) setBaseVersion(stored.baseVersion);
     } else if (!definition)
@@ -403,8 +441,13 @@ export function useBuilder({
     const restored =
       stored && !here.searchParams.has("step") ? stored.step : null;
     if (restored) setRestoredStep(restored);
-    if (here.searchParams.has("oauth") || restored) {
+    // A `?draft=` with no copy in this tab (stale, bookmarked, someone
+    // else's) holds nothing of this builder: it goes, in place.
+    const unknownDraft = initialDraftId !== null && !stored;
+    if (unknownDraft) setDraftId(null);
+    if (here.searchParams.has("oauth") || restored || unknownDraft) {
       here.searchParams.delete("oauth");
+      if (unknownDraft) here.searchParams.delete("draft");
       if (restored) here.searchParams.set("step", restored);
       replacePageState(here.pathname + here.search + here.hash);
     }
@@ -431,8 +474,13 @@ export function useBuilder({
   ]);
 
   // Unsaved work asks before it is lost: one question, whatever leaves.
-  const dirty = !finished && (touched || draftId !== null);
-  const leaveMessage = t("errors.leave");
+  // Unsaved work: an edit, a secret typed but not sent, or a session copy
+  // restored from before a reload; not a draft id alone (a test login on
+  // the server is not lost by leaving, and a stale link holds nothing).
+  const typedSecret = Object.values(secretInputs).some((value) => value);
+  const dirty = !finished && (touched || typedSecret || restoredCopy);
+  // With a test login on the draft, the question says what happens to it.
+  const leaveMessage = draftId ? t("errors.leave") : common("leaveUnsaved");
   const leaveDialog = useLeaveGuard(dirty, leaveMessage);
   // Browser Back asks only where it leaves the builder: between its steps
   // nothing is lost. Read from the history as it stands, never from how
@@ -734,12 +782,14 @@ export function useBuilder({
         flushSync(() => setFinished(true));
         if (draftId) writeStoredBuilder(workspaceId, draftId, null);
         await releaseHistoryGuard();
+        // In place of the builder's entry (as Add source after create):
+        // Back does not return to a builder whose work is saved.
         if (result.kind === "connected")
-          router.push(
+          router.replace(
             `/workspaces/${workspaceId}/connections/${result.connectionId}`,
           );
         else {
-          router.push(listHref);
+          router.replace(listHref);
           router.refresh();
         }
       } catch (cause) {
@@ -748,40 +798,6 @@ export function useBuilder({
           cause.code === "custom_api_definition_stale"
         )
           setStale(true);
-        setError(message(cause));
-      }
-    });
-  }
-
-  /**
-   * Keeps the builder as it is now (the footer's Save draft): the draft
-   * holds the definition (created now if there is none), with the
-   * secrets typed but not saved yet, and the tab's session copy follows
-   * it, so a reload, the back link and `?draft=` bring it back. Nothing
-   * else is stored than a step change stores.
-   */
-  function saveDraft() {
-    return once("store", async () => {
-      setError(null);
-      try {
-        const id = await ensureDraft(api, workspaceId, draftId, definition?.id);
-        rememberDraft(id);
-        if (draftReady(state)) {
-          const typed = typedSecretsFor(state, secretInputs);
-          const synced = await syncDraft(
-            api,
-            workspaceId,
-            id,
-            state,
-            typed ?? undefined,
-          );
-          setState(synced.state);
-          if (typed) setSecretInputs({});
-          setSecretsLost(synced.secretsLost);
-        }
-        notify({ kind: "success", title: t("nav.draftSaved") });
-      } catch (cause) {
-        setState((current) => refused(cause, current));
         setError(message(cause));
       }
     });
@@ -859,7 +875,6 @@ export function useBuilder({
     test,
     signIn,
     save,
-    saveDraft,
     discard,
     dialogs,
   };

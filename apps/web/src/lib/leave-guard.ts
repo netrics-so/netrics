@@ -309,9 +309,15 @@ export function replacePageState(href: string): void {
     for (const moved of [...positionListeners]) moved();
     return;
   }
-  // The entry stays what it is: one put above another of the page, or not.
+  // The entry stays what it is: one put above another of the page, or
+  // not, and the guard's base (its mark), if it is one.
+  const before = stateOf();
+  const kept = {
+    ...(before?.[STEP] === true ? { [STEP]: true } : {}),
+    ...(typeof before?.[BASE] === "string" ? { [BASE]: before[BASE] } : {}),
+  };
   window.history.replaceState(
-    stateOf()?.[STEP] === true ? { [STEP]: true } : null,
+    Object.keys(kept).length > 0 ? kept : null,
     "",
     href,
   );
