@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { expect, test, type Page } from "@playwright/test";
+import postgres from "postgres";
 
 import { customApiDe } from "../apps/web/src/messages/custom-api/de.ts";
 import { customApiEn } from "../apps/web/src/messages/custom-api/en.ts";
@@ -11,8 +12,12 @@ import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { FIXTURE_SECRETS } from "../packages/connectors/src/custom-api/testing/fixture-server.ts";
 import { formatMessage } from "../packages/domain/src/i18n/message-format.ts";
 import { openConnectionTab } from "./support/connection-tab.ts";
+import { sizesBeforeAndAfterHydration } from "./support/first-paint.ts";
 import { CUSTOM_API_ORIGIN } from "./support/custom-api-origin.ts";
 import { ORIGIN } from "./support/origin.ts";
+import { gotoReady } from "./support/ready.ts";
+import { shortcutReady } from "./support/shortcuts.ts";
+import { ownerUrl } from "./support/owner-db.ts";
 import { labels as dataLabels, type Locale } from "./support/labels.ts";
 import { startWorkspace } from "./support/session.ts";
 import { bodyRows } from "./support/table.ts";
@@ -55,7 +60,7 @@ test("a member builds, tests and connects a custom API", async ({
 
   const { workspaceId } = await startWorkspace(page, locale);
   // The catalogue is step 1 of Add source.
-  await page.goto(`/workspaces/${workspaceId}/connections/new`);
+  await gotoReady(page, `/workspaces/${workspaceId}/connections/new`);
   await page.getByRole("link", { name: s.customApi.buildName }).click();
   await expect(page).toHaveURL(/\/custom-apis\/new/);
 
@@ -213,8 +218,12 @@ test("a member builds, tests and connects a custom API", async ({
 
   // Editing without the API's credentials: a schedule-only change saves a
   // new version (review #824).
-  await page.goto(`/workspaces/${workspaceId}/custom-apis`);
-  await page.getByRole("link", { name: c.list.edit }).click();
+  await gotoReady(page, `/workspaces/${workspaceId}/custom-apis`);
+  // The row's link is its name; the page opens on the Builder tab.
+  await page
+    .getByRole("table", { name: c.list.tableLabel })
+    .getByRole("link", { name: "Shop API" })
+    .click();
   await page.getByRole("button", { name: c.steps.review }).click();
   await page.locator("#custom-api-refresh").fill("30");
   await page.getByRole("button", { name: c.review.saveVersion }).click();
@@ -222,11 +231,67 @@ test("a member builds, tests and connects a custom API", async ({
     new RegExp(`/workspaces/${workspaceId}/custom-apis$`),
   );
   await expect(
-    page.getByText(formatMessage(locale, c.list.version, { version: 2 })),
+    page.getByRole("table", { name: c.list.tableLabel }).getByRole("cell", {
+      name: formatMessage(locale, c.list.version, { version: 2 }),
+      exact: true,
+    }),
   ).toBeVisible();
 
   for (const body of await Promise.all(answers))
     expect(body).not.toContain(TOKEN);
+});
+
+/**
+ * The Custom APIs list does not move when the page hydrates (#1140): its
+ * Updated column shows the date on the server and words after, in one
+ * line of a fixed width, so every row keeps its height and every column
+ * its width, at a wide and a narrower window.
+ */
+test("the Custom APIs list keeps its rows and columns on hydration", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const locale = testInfo.project.name as Locale;
+  const c = labels(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  const base = `/v1/workspaces/${workspaceId}/custom-api/definitions`;
+  const ids: string[] = [];
+  for (let i = 0; i < 2; i++) {
+    const created = await page.request.post(base, {
+      headers: { origin: ORIGIN },
+      data: { document: shopDocument(i === 1) },
+    });
+    expect(created.status(), await created.text()).toBe(201);
+    ids.push(
+      ((await created.json()) as { definition: { id: string } }).definition.id,
+    );
+  }
+  // The longest words a recent change gets ("59 minutes ago", "vor 59
+  // Minuten"), and a day-old one.
+  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+  try {
+    await sql`
+      update custom_api_definitions
+      set updated_at = now() - interval '59 minutes' where id = ${ids[0]!}`;
+    await sql`
+      update custom_api_definitions
+      set updated_at = now() - interval '26 hours' where id = ${ids[1]!}`;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  for (const width of [1280, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    const { before, after } = await sizesBeforeAndAfterHydration(
+      page,
+      `/workspaces/${workspaceId}/custom-apis`,
+      c.list.tableLabel,
+    );
+    expect(before, `${width}px`).not.toBeNull();
+    // The server's date gave way to words: hydration did happen.
+    expect(after!.time).not.toBe(before!.time);
+    expect(after!.rows, `rows at ${width}px`).toEqual(before!.rows);
+    expect(after!.columns, `columns at ${width}px`).toEqual(before!.columns);
+  }
 });
 
 /** The Task 12 result as a document: daily stats by cursor, bearer login. */
@@ -341,21 +406,30 @@ test("a member versions, updates, exports and imports a custom API", async ({
   });
   expect(saved.status(), await saved.text()).toBe(201);
 
-  // History: versions 1 and 2 with the member's name.
+  // History (its tab): versions 1 and 2 with the member's name.
   const definitionPage = `/workspaces/${workspaceId}/custom-apis/${definitionId}`;
-  await page.goto(definitionPage);
-  const history = page.locator(".custom-api-history");
+  await gotoReady(page, `${definitionPage}?tab=history`);
+  const history = page.getByRole("table", { name: c.history.tableLabel });
+  const versionRow = (version: number) =>
+    history.getByRole("row").filter({
+      has: page.getByText(t(c.history.versionName, { version }), {
+        exact: true,
+      }),
+    });
   for (const version of [1, 2])
-    await expect(
-      history.locator(`li[data-version="${version}"]`),
-    ).toContainText(`Version ${version} · Journey ${locale} · `);
-  await expect(page.locator(".custom-api-connections")).toContainText(
-    c.connections.updateAvailable,
-  );
+    await expect(versionRow(version)).toContainText(`Journey ${locale}`);
+  // Connections (its tab): the connection is offered the update.
+  await page
+    .getByRole("navigation", { name: c.detail.tabsLabel })
+    .getByRole("link", { name: c.detail.tabs.connections })
+    .click();
+  await expect(
+    page.getByRole("table", { name: c.connections.tableLabel }),
+  ).toContainText(c.connections.updateAvailable);
 
   // The connection is offered the update, reviews and takes it.
   const connectionPage = `/workspaces/${workspaceId}/connections/${connectionId}`;
-  await page.goto(connectionPage);
+  await gotoReady(page, connectionPage);
   // The page's one banner (plan Task 13).
   const banner = page.locator('[data-slot="banner"]');
   await expect(banner).toContainText(
@@ -387,24 +461,33 @@ test("a member versions, updates, exports and imports a custom API", async ({
     page.getByText(t(c.update.banner, { name: "Shop API", version: 2 })),
   ).toHaveCount(0);
 
-  // Restore version 1: it comes back as version 3.
-  await page.goto(definitionPage);
-  await history
-    .locator('li[data-version="1"]')
-    .getByRole("button", { name: c.history.restore })
+  // Restore version 1 (the header's "Restore a version" opens History):
+  // it comes back as version 3.
+  await gotoReady(page, definitionPage);
+  const header = page.locator('[data-slot="page-header"]');
+  await header.getByRole("button", { name: c.menu.more }).click();
+  await page.getByRole("menuitem", { name: c.menu.restoreVersion }).click();
+  await expect(page).toHaveURL(/\?tab=history$/);
+  await versionRow(1)
+    .getByRole("button", { name: t(c.history.menuLabel, { version: 1 }) })
     .click();
+  await page.getByRole("menuitem", { name: c.history.restore }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText(
     t(c.history.restoreConfirm, { version: 1 }),
   );
-  await dialog.getByRole("button", { name: c.history.restore }).click();
-  await expect(
-    page.locator('.custom-api-history li[data-version="3"]'),
-  ).toContainText(t(c.history.sameAs, { version: 1 }));
+  await dialog
+    .getByRole("button", { name: t(c.history.restoreAction, { version: 1 }) })
+    .click();
+  await expect(versionRow(3)).toContainText(
+    t(c.history.sameAs, { version: 1 }),
+  );
+  await expect(header).toContainText(t(c.list.version, { version: 3 }));
 
-  // Export: the definition only, no login.
+  // Export (the header's menu): the definition only, no login.
   const downloading = page.waitForEvent("download");
-  await page.getByRole("button", { name: c.export.button }).click();
+  await header.getByRole("button", { name: c.menu.more }).click();
+  await page.getByRole("menuitem", { name: c.menu.export }).click();
   const download = await downloading;
   expect(download.suggestedFilename()).toBe("shop-api.netrics-api.json");
   const path = await download.path();
@@ -421,15 +504,33 @@ test("a member versions, updates, exports and imports a custom API", async ({
   // Import it in another workspace, connect it there (exit gate 5 in
   // miniature).
   const other = await startWorkspace(page, locale);
-  await page.goto(`/workspaces/${other.workspaceId}/custom-apis`);
-  await page.locator("#custom-api-import-file").setInputFiles(path);
-  await page.getByRole("button", { name: c.import.button }).click();
+  await gotoReady(page, `/workspaces/${other.workspaceId}/custom-apis`);
+  // Import is the header's second action; it opens a flyout.
+  await page
+    .locator('[data-slot="page-header"]')
+    .getByRole("button", { name: c.list.import })
+    .click();
+  const flyout = page.getByRole("dialog", { name: c.import.title });
+  const choosing = page.waitForEvent("filechooser");
+  await flyout.getByRole("button", { name: c.import.chooseFile }).click();
+  await (await choosing).setFiles(path);
+  await expect(flyout.getByLabel(c.import.file)).not.toHaveValue("");
+  await flyout.getByRole("button", { name: c.import.button }).click();
   await expect(page).toHaveURL(
     new RegExp(`/workspaces/${other.workspaceId}/custom-apis/[0-9a-f-]{36}$`),
   );
-  await page.getByRole("link", { name: c.list.connect, exact: true }).click();
-  await page.locator("#custom-api-connect-secret-token").fill(TOKEN);
+  await page
+    .locator('[data-slot="page-header"]')
+    .getByRole("link", { name: c.menu.connect, exact: true })
+    .click();
+  await page.getByLabel(c.login.token, { exact: true }).fill(TOKEN);
   await page.getByRole("button", { name: c.connect.submit }).click();
+  // Add source's done step, then its "Open source".
+  const s = sources(locale).addSource;
+  await expect(
+    page.getByRole("heading", { name: t(s.doneTitle, { name: "Shop API" }) }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: s.openSource }).click();
   await expect(page).toHaveURL(
     new RegExp(`/workspaces/${other.workspaceId}/connections/[0-9a-f-]{36}`),
   );
@@ -480,7 +581,8 @@ test("a member changes a custom API connection's values on its page", async ({
     (await connected.json()) as { connection: { id: string } }
   ).connection.id;
 
-  await page.goto(
+  await gotoReady(
+    page,
     `/workspaces/${workspaceId}/connections/${connectionId}?tab=settings`,
   );
   const value = page.locator("#config-shop");
@@ -493,6 +595,7 @@ test("a member changes a custom API connection's values on its page", async ({
     page.getByRole("status").filter({ hasText: w.connections.edit.updated }),
   ).toHaveCount(1);
   await page.reload();
+  await shortcutReady(page, "palette");
   await expect(page.locator("#config-shop")).toHaveValue("south");
   const stored = await page.request.get(
     `/v1/workspaces/${workspaceId}/connections/${connectionId}`,
@@ -597,7 +700,8 @@ test("a connection shows its POST and GraphQL requests", async ({
     (await connected.json()) as { connection: { id: string } }
   ).connection.id;
 
-  await page.goto(
+  await gotoReady(
+    page,
     `/workspaces/${workspaceId}/connections/${connectionId}?tab=sync`,
   );
   const requests = page.locator("#custom-api-requests");
@@ -681,7 +785,10 @@ test("a member confirms a JSON-body POST test before it is sent", async ({
     (await created.json()) as { definition: { id: string } }
   ).definition.id;
 
-  await page.goto(`/workspaces/${workspaceId}/custom-apis/${definitionId}`);
+  await gotoReady(
+    page,
+    `/workspaces/${workspaceId}/custom-apis/${definitionId}`,
+  );
   await page
     .locator(".custom-api-stepper")
     .getByRole("button", { name: c.steps.request })
@@ -735,7 +842,7 @@ async function newRequest(page: Page, locale: Locale, name: string) {
   const s = sources(locale);
   const { workspaceId } = await startWorkspace(page, locale);
   // The catalogue is step 1 of Add source.
-  await page.goto(`/workspaces/${workspaceId}/connections/new`);
+  await gotoReady(page, `/workspaces/${workspaceId}/connections/new`);
   await page.getByRole("link", { name: s.customApi.buildName }).click();
   await page.locator("#custom-api-name").fill(name);
   await page.locator("#custom-api-base-url-0").fill(CUSTOM_API_ORIGIN);

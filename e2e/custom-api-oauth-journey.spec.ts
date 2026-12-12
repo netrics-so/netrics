@@ -10,6 +10,7 @@ import { FIXTURE_OAUTH_CLIENT } from "../packages/connectors/src/custom-api/test
 import { formatMessage } from "../packages/domain/src/i18n/message-format.ts";
 import { CUSTOM_API_ORIGIN } from "./support/custom-api-origin.ts";
 import { ORIGIN } from "./support/origin.ts";
+import { gotoReady } from "./support/ready.ts";
 import type { Locale } from "./support/labels.ts";
 import { startWorkspace } from "./support/session.ts";
 import { bodyRows } from "./support/table.ts";
@@ -46,7 +47,7 @@ async function oauthLogin(
       unexpected.push(`${dialog.type()}: ${dialog.message()}`);
     void dialog.accept();
   });
-  await page.goto(`/workspaces/${workspaceId}/custom-apis/new`);
+  await gotoReady(page, `/workspaces/${workspaceId}/custom-apis/new`);
   await page.locator("#custom-api-name").fill("Items API");
   await page.locator("#custom-api-base-url-0").fill(CUSTOM_API_ORIGIN);
   await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
@@ -262,7 +263,8 @@ test("a custom OAuth connection waiting for its sign-in offers only the sign-in"
     (await connected.json()) as { connection: { id: string } }
   ).connection.id;
   // The login panel is on the Settings tab (plan Task 13).
-  await page.goto(
+  await gotoReady(
+    page,
     `/workspaces/${workspaceId}/connections/${connectionId}?tab=settings`,
   );
   const panel = page.getByRole("region", { name: c.connectionLogin.client });

@@ -3,9 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { can } from "@netrics/domain";
+import { Page } from "@netrics/ui/components/page";
+import { Breadcrumb, PageHeader } from "@netrics/ui/components/page-header";
 
-import "@/app/styles/custom-api.css";
-import { ConnectDefinition } from "@/components/custom-api/connect-definition";
+import { DataRouteNoAccess } from "@/components/data-area/route-states";
 import {
   getCustomApiDefinition,
   listProjects,
@@ -14,16 +15,24 @@ import {
 import { getT } from "@/lib/i18n/server";
 import { requireSession } from "@/lib/session";
 
+import { ConnectBody } from "./connect-body";
+
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const t = await getT("customApi.list");
+  const t = await getT("customApi.menu");
   return { title: `${t("connect")} · netrics` };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** Connect an existing custom API (#807); needs connections:create. */
+/**
+ * Connect an existing custom API (#807, plan Task 20): a full-width page
+ * with its header (back to the custom API) and the form in a readable
+ * column. Needs connections:create: any other role gets the no-access
+ * state, which says who can grant it. An archived custom API takes no
+ * new connections: not found.
+ */
 export default async function ConnectCustomApiPage({
   params,
 }: {
@@ -32,37 +41,48 @@ export default async function ConnectCustomApiPage({
   const { workspaceId, definitionId } = await params;
   if (!UUID.test(definitionId)) notFound();
   const { forwarded } = await requireSession();
-  const t = await getT("customApi");
   const { workspaces } = await listWorkspaces(forwarded);
   const membership = workspaces.find((w) => w.id === workspaceId);
   if (!membership) notFound();
-  const [response, { projects }] = await Promise.all([
+  const definitionPath = `/workspaces/${workspaceId}/custom-apis/${definitionId}`;
+  if (!can(membership.role, "connections:create"))
+    return (
+      <DataRouteNoAccess backHref={definitionPath} role={membership.role} />
+    );
+  const [response, { projects }, t] = await Promise.all([
     getCustomApiDefinition(forwarded, workspaceId, definitionId),
     listProjects(forwarded, workspaceId),
+    getT("customApi"),
   ]);
   if (!response || response.definition.archivedAt !== null) notFound();
   const { definition } = response;
   return (
-    <div className="area-page custom-api-page">
-      <header className="page-header">
-        <h1>{t("connect.title", { name: definition.name })}</h1>
-      </header>
-      {can(membership.role, "connections:create") ? (
-        <ConnectDefinition
-          workspaceId={workspaceId}
-          definition={definition}
-          projects={projects}
-          {...(response.minRefreshMinutes !== undefined
-            ? { minRefreshMinutes: response.minRefreshMinutes }
-            : {})}
-        />
-      ) : (
-        <p className="muted">
-          <Link href={`/workspaces/${workspaceId}/custom-apis`}>
-            {t("list.title")}
-          </Link>
-        </p>
-      )}
-    </div>
+    <Page width="full">
+      <PageHeader
+        breadcrumb={
+          <Breadcrumb
+            label={t("detail.breadcrumbLabel")}
+            items={[
+              <Link key="list" href={`/workspaces/${workspaceId}/custom-apis`}>
+                {t("list.title")}
+              </Link>,
+              <Link key="definition" href={definitionPath}>
+                {definition.name}
+              </Link>,
+            ]}
+          />
+        }
+        title={t("connect.title", { name: definition.name })}
+        description={t("connect.description")}
+      />
+      <ConnectBody
+        workspaceId={workspaceId}
+        definition={definition}
+        projects={projects}
+        {...(response.minRefreshMinutes !== undefined
+          ? { minRefreshMinutes: response.minRefreshMinutes }
+          : {})}
+      />
+    </Page>
   );
 }

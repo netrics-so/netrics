@@ -82,6 +82,8 @@ export type DataSeedOptions = {
   preparation?: boolean;
   connected?: boolean;
   oauthAccount?: boolean;
+  /** Custom APIs (plan Task 20): in use, unused, archived, a long name. */
+  customApis?: boolean;
 };
 
 /** The fake Google account of `oauthAccount`. */
@@ -124,7 +126,58 @@ export type DataWorkspace = {
   modelId: string | null;
   /** Null without `preparation`. */
   preparationId: string | null;
+  /** Null without `customApis`. */
+  customApis: CustomApiSeed | null;
 };
+
+/** The custom APIs of option `customApis`. */
+export type CustomApiSeed = {
+  /** Two versions, two connections (one failing): "In use". */
+  shopId: string;
+  /** One version, no connection. */
+  billingId: string;
+  /** Archived, one connection still on it. */
+  archivedId: string;
+  /** A 60-character name (WIDE_NAMES), unused. */
+  wideId: string;
+  names: { shop: string; billing: string; archived: string; wide: string };
+};
+
+/** A custom API's document for the seed: no request ever runs. */
+function customApiDocument(name: string, fields: string[]) {
+  return {
+    schemaVersion: 1,
+    name,
+    environments: [
+      {
+        id: "production",
+        name: "Production",
+        baseUrl: "https://api.example.test",
+      },
+    ],
+    variables: [],
+    auth: { type: "bearer" },
+    defaults: { refreshMinutes: 60, timeZone: "UTC" },
+    streams: [
+      {
+        key: "daily",
+        name: "Daily stats",
+        request: { path: "/stats" },
+        pagination: { type: "none" },
+        records: "data",
+        fields: fields.map((id) => ({
+          id,
+          name: id[0]!.toUpperCase() + id.slice(1),
+          path: id,
+          type: id === "date" ? "date" : "integer",
+          ...(id === "date" ? { nullable: false } : {}),
+        })),
+        keyFields: ["date"],
+        mode: "upsert",
+      },
+    ],
+  };
+}
 
 const LONG_NAMES: Record<Locale, string> = {
   en: "Quarterly revenue and refunds across every European storefront",
@@ -331,12 +384,17 @@ function summary(runs: readonly SeedRun[]): DataWorkspace["runs"] {
   };
 }
 
-async function post<T>(page: Page, path: string, data: unknown): Promise<T> {
+async function post<T>(
+  page: Page,
+  path: string,
+  data: unknown,
+  status = 200,
+): Promise<T> {
   const response = await page.request.post(path, {
     headers: { origin: ORIGIN },
     data,
   });
-  expect(response.status(), await response.text()).toBe(200);
+  expect(response.status(), await response.text()).toBe(status);
   return (await response.json()) as T;
 }
 
@@ -575,6 +633,100 @@ export async function seedDataWorkspace(
     preparationId = preparation.preparation.id;
   }
 
+  let customApis: CustomApiSeed | null = null;
+  if (options.customApis) {
+    const apiNames = {
+      shop: "Shop API",
+      billing: "Billing API",
+      archived: "Legacy orders API",
+      wide: WIDE_NAMES[locale],
+    };
+    const base = `/v1/workspaces/${workspaceId}/custom-api/definitions`;
+    const create = async (name: string) =>
+      (
+        await post<{ definition: { id: string } }>(
+          page,
+          base,
+          {
+            document: customApiDocument(name, ["date", "orders"]),
+          },
+          201,
+        )
+      ).definition.id;
+    const ids = {
+      shopId: await create(apiNames.shop),
+      billingId: await create(apiNames.billing),
+      archivedId: await create(apiNames.archived),
+      wideId: await create(apiNames.wide),
+    };
+    await post(
+      page,
+      `${base}/${ids.shopId}/versions`,
+      {
+        baseVersion: 1,
+        document: customApiDocument(apiNames.shop, [
+          "date",
+          "orders",
+          "refunds",
+        ]),
+      },
+      201,
+    );
+    await post(page, `${base}/${ids.archivedId}/archive`, {});
+    const sql = postgres(url, { max: 1, onnotice: () => {} });
+    try {
+      // Connections pinned to a version (no credential check: owner).
+      const connect = async (
+        definitionId: string,
+        version: number,
+        name: string,
+        authState: "ok" | "auth_failed",
+        lastSuccessMinutes: number,
+      ) => {
+        const [row] = await sql<{ id: string }[]>`
+          insert into connections
+            (workspace_id, connector_id, name, setup_pending, config,
+             credentials_encrypted, custom_api_definition_version_id,
+             custom_api_environment_id)
+          select ${workspaceId}, 'custom-api', ${name}, false,
+            ${sql.json({})}, ${Buffer.from("not-a-real-envelope")},
+            v.id, 'production'
+          from custom_api_definition_versions v
+          where v.definition_id = ${definitionId} and v.version = ${version}
+          returning id`;
+        await sql`
+          insert into connection_state
+            (connection_id, workspace_id, last_success_at, next_due_at,
+             auth_state, consecutive_failures)
+          values (${row!.id}, ${workspaceId}, ${ago(lastSuccessMinutes)},
+            now() + interval '10 years', ${authState},
+            ${authState === "ok" ? 0 : 3})`;
+      };
+      await connect(ids.shopId, 2, "Shop EU", "ok", 3 + MINUTES_APART);
+      await connect(ids.shopId, 1, "Shop US", "auth_failed", 3 * DAY);
+      await connect(ids.archivedId, 1, "Old orders", "ok", 2 * DAY);
+      // Changed at fixed times before the clock.
+      for (const [id, minutes] of [
+        [ids.shopId, 3 * HOUR],
+        [ids.billingId, 2 * DAY],
+        [ids.archivedId, 40 * DAY],
+        [ids.wideId, 25 * MINUTE],
+      ] as const)
+        await sql`
+          update custom_api_definitions set updated_at = ${ago(minutes)}
+          where id = ${id}`;
+      await sql`
+        update custom_api_definition_versions set created_at = ${ago(5 * DAY)}
+        where definition_id = ${ids.shopId} and version = 1`;
+      await sql`
+        update custom_api_definition_versions set created_at = ${ago(3 * HOUR)}
+        where definition_id = ${ids.shopId} and version = 2`;
+    } finally {
+      await sql.end();
+    }
+    customApis = { ...ids, names: apiNames };
+  }
+
   return {
     workspaceId,
     connectionIds,
@@ -597,5 +749,6 @@ export async function seedDataWorkspace(
     referenceTableId,
     modelId,
     preparationId,
+    customApis,
   };
 }

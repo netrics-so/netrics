@@ -6,10 +6,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type MouseEvent } from "react";
 
-import type { ConnectionTab } from "./anchor-tabs";
-
 /*
- * The connection page's tabs (spec "Detail page"): LinkTabs whose links
+ * A detail page's tabs (spec "Detail page"; the connection page and a
+ * custom API's): LinkTabs whose links
  * are the tabs' URLs, so Cmd/Ctrl and middle clicks open a tab elsewhere
  * and a copied link opens that tab. A plain click is followed in a
  * transition: the header, the banner and the shown tab stay (no
@@ -17,18 +16,18 @@ import type { ConnectionTab } from "./anchor-tabs";
  * loading, and the focus stays on its link. No scroll to the top: the
  * tabs sit right under the header.
  */
-export function ConnectionTabs({
+export function RouteTabs<Tab extends string>({
   label,
   current,
   tabs,
 }: {
   label: string;
-  current: ConnectionTab;
-  tabs: { tab: ConnectionTab; label: string; href: string; loading: string }[];
+  current: Tab;
+  tabs: { tab: Tab; label: string; href: string; loading: string }[];
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [target, setTarget] = useState<ConnectionTab | null>(null);
+  const [target, setTarget] = useState<Tab | null>(null);
   return (
     <LinkTabs label={label}>
       {tabs.map((entry) => (

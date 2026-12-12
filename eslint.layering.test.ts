@@ -422,7 +422,7 @@ describe("tokens only, outside the legacy parts", () => {
   });
 
   it.each([
-    "apps/web/src/app/workspaces/[workspaceId]/custom-apis/page.tsx",
+    "apps/web/src/app/workspaces/[workspaceId]/custom-apis/new/page.tsx",
     "apps/web/src/app/workspaces/[workspaceId]/connections/oauth-outcome.tsx",
     "apps/web/src/components/sources/connector-icon.tsx",
     "apps/web/src/app/workspaces/[workspaceId]/device-controls.tsx",

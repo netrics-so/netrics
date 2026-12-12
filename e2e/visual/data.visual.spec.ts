@@ -475,6 +475,43 @@ forEachPageVariant((v) => {
   });
 });
 
+// Custom APIs (plan Task 20): the list with "Show archived" on, so every
+// status shows (In use, none, Archived) and the 60-character name; the
+// toolbar with the search and the switch; Updated in words.
+forEachPageVariant((v) => {
+  test(`custom-apis-list ${v.id}`, async ({ page, context }) => {
+    await openDataPage(page, context, v, () => "/custom-apis?archived=1", {
+      sources: false,
+      customApis: true,
+    });
+    const table = page.locator(`${CONTENT} table`);
+    await expect(table.locator('[data-slot="data-table-row"]')).toHaveCount(4);
+    await hydrated(page.locator(`${CONTENT} input[type="search"]`));
+    // Hydrated: words stand in for the server's date.
+    await expect(table.locator("time").first()).not.toHaveText(/\d{4}$/);
+    await checkDataPage(page, "custom-apis-list", v);
+  });
+});
+
+// A custom API's page on its Connections tab: the header (back link,
+// name, version chip, Connect and the menu), the three tabs, and its two
+// connections as the Connected list shows them (one failing).
+forEachPageVariant((v) => {
+  test(`custom-api-detail ${v.id}`, async ({ page, context }) => {
+    await openDataPage(
+      page,
+      context,
+      v,
+      (seed) => `/custom-apis/${seed.customApis!.shopId}?tab=connections`,
+      { sources: false, customApis: true },
+    );
+    const table = page.locator(`${CONTENT} table`);
+    await expect(table.locator('[data-slot="data-table-row"]')).toHaveCount(2);
+    await expect(table.locator("time").first()).not.toHaveText(/\d{4}$/);
+    await checkDataPage(page, "custom-api-detail", v);
+  });
+});
+
 /**
  * No layout shift after load (#1109), in every engine: the cut tables of
  * Sync health and the Connected list decide their layout by CSS, so the

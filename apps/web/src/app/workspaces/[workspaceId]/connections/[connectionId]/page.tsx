@@ -16,6 +16,7 @@ import { ConnectorMark } from "@/components/data-area/connector-mark";
 import { HashRedirect } from "@/components/data-area/hash-redirect";
 import { QueryBanner } from "@/components/data-area/query-banner";
 import { QueryNotice } from "@/components/data-area/query-notice";
+import { RouteTabs } from "@/components/data-area/route-tabs";
 import { DataRouteNoAccess } from "@/components/data-area/route-states";
 import { tabFromParam } from "@/components/data-area/tab-param";
 import { connectorVersionLabel } from "@/lib/custom-api";
@@ -29,7 +30,6 @@ import {
   type ConnectionTab,
 } from "./anchor-tabs";
 import { ConnectionRefresh } from "./connection-refresh";
-import { ConnectionTabs } from "./connection-tabs";
 import {
   connectionMembership,
   connectionSession,
@@ -236,7 +236,7 @@ export default async function ConnectionPage({
           tab={tab}
           reconnectFailure={reconnectFailure}
         />
-        <ConnectionTabs
+        <RouteTabs
           label={t("tabsLabel")}
           current={tab}
           tabs={CONNECTION_TABS.map((each) => ({

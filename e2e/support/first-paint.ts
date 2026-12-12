@@ -16,14 +16,7 @@ export async function layoutBeforeAndAfterHydration(
   url: string,
   caption: string,
 ) {
-  let release = () => {};
-  const gate = new Promise<void>((resolve) => (release = resolve));
-  const scripts = /\/_next\/static\/.*\.js(\?|$)/;
-  await page.route(scripts, async (route) => {
-    await gate;
-    await route.continue();
-  });
-  const layout = () =>
+  return beforeAndAfterHydration(page, url, () =>
     page.evaluate((name) => {
       const table = [...document.querySelectorAll("table")].find(
         (candidate) => candidate.querySelector("caption")?.textContent === name,
@@ -53,9 +46,65 @@ export async function layoutBeforeAndAfterHydration(
           ...table.querySelectorAll('[data-slot="data-table-secondary"]'),
         ].filter((line) => line.getBoundingClientRect().height > 0).length,
       };
-    }, caption);
+    }, caption),
+  );
+}
+
+/**
+ * The sizes of a DataTable (by its caption) as the server sends it and
+ * after hydration (#1140): each row's height and each shown column's
+ * width, in whole pixels, and the text of its first <time>, so a caller
+ * can check the time did change from its server form to its words.
+ */
+export async function sizesBeforeAndAfterHydration(
+  page: Page,
+  url: string,
+  caption: string,
+) {
+  return beforeAndAfterHydration(page, url, () =>
+    page.evaluate((name) => {
+      const table = [...document.querySelectorAll("table")].find(
+        (candidate) => candidate.querySelector("caption")?.textContent === name,
+      );
+      if (
+        !table ||
+        table.getBoundingClientRect().width === 0 ||
+        table.getAttribute("aria-busy") === "true" ||
+        !table.querySelector('[data-slot="data-table-link"]')
+      )
+        return null;
+      return {
+        rows: [...table.querySelectorAll("tbody tr")].map((row) =>
+          Math.round(row.getBoundingClientRect().height),
+        ),
+        columns: [...table.querySelectorAll("thead th")]
+          .filter((th) => getComputedStyle(th).position !== "absolute")
+          .map((th) => Math.round(th.getBoundingClientRect().width)),
+        time: table.querySelector("tbody time")?.textContent ?? null,
+      };
+    }, caption),
+  );
+}
+
+/**
+ * `measure` once the server's HTML is laid out with the page's scripts
+ * held back (it returns null until what it measures is there), then
+ * again once the page is hydrated.
+ */
+async function beforeAndAfterHydration<T>(
+  page: Page,
+  url: string,
+  measure: () => Promise<T | null>,
+) {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const scripts = /\/_next\/static\/.*\.js(\?|$)/;
+  await page.route(scripts, async (route) => {
+    await gate;
+    await route.continue();
+  });
   await page.goto(url, { waitUntil: "commit" });
-  await expect.poll(layout, { timeout: 30_000 }).not.toBeNull();
+  await expect.poll(measure, { timeout: 30_000 }).not.toBeNull();
   // The faces in use, loaded (document.fonts.ready waits for the whole
   // document in WebKit, which the held scripts keep loading).
   await page.evaluate(() =>
@@ -68,11 +117,11 @@ export async function layoutBeforeAndAfterHydration(
       new Promise((resolve) => setTimeout(resolve, 5_000)),
     ]),
   );
-  const before = await layout();
+  const before = await measure();
   release();
   await shortcutReady(page, "palette");
   await page.unroute(scripts);
   await page.evaluate(() => document.fonts.ready);
-  const after = await layout();
+  const after = await measure();
   return { before, after };
 }

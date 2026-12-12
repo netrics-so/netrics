@@ -48,7 +48,7 @@ export function defaultAuth(type: CustomApiAuth["type"]): CustomApiAuth {
 }
 
 /** Names whose values are not secret (shown as text while typing). */
-const PLAIN = new Set(["username", "clientId"]);
+export const PLAIN = new Set(["username", "clientId"]);
 
 export interface SecretEntry {
   name: string;

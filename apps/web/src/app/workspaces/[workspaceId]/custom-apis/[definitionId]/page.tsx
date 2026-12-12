@@ -1,136 +1,226 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 
 import { can } from "@netrics/domain";
+import { Page } from "@netrics/ui/components/page";
 
-import "@/app/styles/custom-api.css";
-import "@/app/styles/data.css";
-import { CustomApiBuilder } from "@/components/custom-api/builder";
 import { DefinitionConnections } from "@/components/custom-api/definition-connections";
-import { ExportDefinitionButton } from "@/components/custom-api/export-definition";
-import { VersionHistory } from "@/components/custom-api/version-history";
 import { BuilderOAuthOutcome } from "@/components/custom-api/oauth-outcome";
+import { CustomApiSummary } from "@/components/custom-api/summary";
+import { VersionHistory } from "@/components/custom-api/version-history";
+import { HashRedirect } from "@/components/data-area/hash-redirect";
+import { RouteTabs } from "@/components/data-area/route-tabs";
+import { DataRouteNoAccess } from "@/components/data-area/route-states";
+import { tabFromParam } from "@/components/data-area/tab-param";
 import {
   getCustomApiDefinition,
+  listConnections,
   listCustomApiDefinitionConnections,
   listCustomApiVersions,
   listProjects,
   listWorkspaces,
 } from "@/lib/api";
+import { workspacePath } from "@/lib/app-nav";
 import { getT } from "@/lib/i18n/server";
 import { parseOAuthOutcome } from "@/lib/oauth-connection";
 import { requireSession } from "@/lib/session";
 
-export const dynamic = "force-dynamic";
+import { BuilderTab } from "./builder-tab";
+import { DefinitionHeader } from "./definition-header";
+import {
+  DEFAULT_DEFINITION_TAB,
+  DEFINITION_TABS,
+  definitionAnchorRedirects,
+  definitionTabHref,
+} from "./definition-tabs";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getT("customApi.list");
-  return { title: `${t("title")} · netrics` };
-}
+export const dynamic = "force-dynamic";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * A saved custom API (#807): the builder on its current version for
- * members who may change it (`connections:update`), a read-only summary
- * for everyone else.
+ * The definition, loaded once per request for the metadata and the page
+ * (React cache, keyed by the ids).
+ */
+const loadDefinition = cache(
+  async (workspaceId: string, definitionId: string) => {
+    const { forwarded } = await requireSession();
+    return getCustomApiDefinition(forwarded, workspaceId, definitionId);
+  },
+);
+
+interface DefinitionPageProps {
+  params: Promise<{ workspaceId: string; definitionId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+export async function generateMetadata({
+  params,
+}: DefinitionPageProps): Promise<Metadata> {
+  const { workspaceId, definitionId } = await params;
+  const t = await getT("customApi.list");
+  if (!UUID.test(definitionId)) return { title: `${t("title")} · netrics` };
+  const response = await loadDefinition(workspaceId, definitionId).catch(
+    () => null,
+  );
+  return {
+    title: `${response?.definition.name ?? t("title")} · netrics`,
+  };
+}
+
+/**
+ * A saved custom API (#807, plan Task 20, spec "Detail page"): the header
+ * (back to Custom APIs, name, version, Connect and a menu), then three
+ * tabs that are URLs: Builder (default; `?tab=` unknown shows it),
+ * Connections and History. Only the shown tab's data is loaded. The
+ * builder is for members who may change the custom API
+ * (`connections:update` and `connections:create`) while it is not
+ * archived; everyone else sees its read-only summary there. The old
+ * `#custom-api-history` anchor opens History.
+ *
+ * A definition this member cannot see (another workspace's, an id typed
+ * by hand) is not found; a role that may not view sources gets the
+ * no-access state.
  */
 export default async function CustomApiPage({
   params,
   searchParams,
-}: {
-  params: Promise<{ workspaceId: string; definitionId: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+}: DefinitionPageProps) {
   const { workspaceId, definitionId } = await params;
   const query = await searchParams;
   if (!UUID.test(definitionId)) notFound();
   const { forwarded } = await requireSession();
-  const t = await getT("customApi");
   const { workspaces } = await listWorkspaces(forwarded);
   const membership = workspaces.find((w) => w.id === workspaceId);
   if (!membership) notFound();
-  const [response, { projects }] = await Promise.all([
-    getCustomApiDefinition(forwarded, workspaceId, definitionId),
-    listProjects(forwarded, workspaceId),
-  ]);
+  const role = membership.role;
+  if (!can(role, "connections:view"))
+    return (
+      <DataRouteNoAccess
+        backHref={workspacePath(workspaceId, "custom-apis")}
+        role={role}
+      />
+    );
+  const response = await loadDefinition(workspaceId, definitionId);
   if (!response) notFound();
-  // History and connections (#808).
-  const [history, { connections }] = await Promise.all([
-    listCustomApiVersions(forwarded, workspaceId, definitionId),
-    listCustomApiDefinitionConnections(forwarded, workspaceId, definitionId),
-  ]);
   const { definition } = response;
-  const canEdit =
-    can(membership.role, "connections:update") &&
-    can(membership.role, "connections:create") &&
-    definition.archivedAt === null;
-  const draftId =
-    typeof query.draft === "string" && UUID.test(query.draft)
-      ? query.draft
-      : null;
-  return (
-    <div className="area-page custom-api-page">
-      <header className="page-header">
-        <div>
-          <h1>
-            {canEdit
-              ? t("title.edit", { name: definition.name })
-              : t("title.view", { name: definition.name })}
-          </h1>
-          <p className="page-meta">
-            {t("list.version", { version: definition.currentVersion })}
-          </p>
-        </div>
-        <div className="page-actions">
-          {canEdit && definition.currentVersion > 1 ? (
-            // Restore picks its version in the history below (plan Task 16).
-            <a className="button" href="#custom-api-history">
-              {t("history.restoreHeader")}
-            </a>
-          ) : null}
-          <ExportDefinitionButton
+  const access = {
+    canCreate: can(role, "connections:create"),
+    canUpdate: can(role, "connections:update"),
+  };
+  const archived = definition.archivedAt !== null;
+  const canEdit = access.canCreate && access.canUpdate && !archived;
+  const tab = tabFromParam(query.tab, DEFINITION_TABS, DEFAULT_DEFINITION_TAB);
+  const basePath = `/workspaces/${workspaceId}/custom-apis/${definition.id}`;
+  const t = await getT("customApi");
+  const tabLabel = (each: (typeof DEFINITION_TABS)[number]) =>
+    each === "builder" && !canEdit
+      ? t("detail.tabs.summary")
+      : t(`detail.tabs.${each}`);
+
+  let content;
+  if (tab === "builder") {
+    if (canEdit) {
+      const { projects } = await listProjects(forwarded, workspaceId);
+      const draftId =
+        typeof query.draft === "string" && UUID.test(query.draft)
+          ? query.draft
+          : null;
+      content = (
+        <>
+          <BuilderOAuthOutcome outcome={parseOAuthOutcome(query.oauth)} />
+          <BuilderTab
             workspaceId={workspaceId}
-            definitionId={definition.id}
+            definition={definition}
+            projects={projects}
+            draftId={draftId}
           />
-          {can(membership.role, "connections:create") &&
-          definition.archivedAt === null ? (
-            <Link
-              className="button"
-              href={`/workspaces/${workspaceId}/custom-apis/${definition.id}/connect`}
-            >
-              {t("list.connect")}
-            </Link>
-          ) : null}
-        </div>
-      </header>
-      <BuilderOAuthOutcome outcome={parseOAuthOutcome(query.oauth)} />
-      <div className="custom-api-definition-panels">
-        <VersionHistory
-          // A restore makes a new version: the list starts over.
-          key={definition.currentVersion}
-          workspaceId={workspaceId}
-          definitionId={definition.id}
-          currentVersion={definition.currentVersion}
-          canRestore={canEdit}
-          initial={history}
-        />
-        <DefinitionConnections
-          workspaceId={workspaceId}
-          connections={connections}
-          canUpdate={can(membership.role, "connections:update")}
-        />
-      </div>
-      <CustomApiBuilder
-        // A restored version reloads the builder on its document.
+        </>
+      );
+    } else {
+      content = <CustomApiSummary definition={definition} />;
+    }
+  } else if (tab === "connections") {
+    const [{ connections }, all] = await Promise.all([
+      listCustomApiDefinitionConnections(forwarded, workspaceId, definition.id),
+      listConnections(forwarded, workspaceId),
+    ]);
+    // Status and last sync from the workspace's connections until the
+    // definition's endpoint returns them (#1161).
+    const byId = new Map(all.connections.map((each) => [each.id, each]));
+    content = (
+      <DefinitionConnections
+        workspaceId={workspaceId}
+        connectorName={definition.name}
+        canUpdate={access.canUpdate}
+        connectHref={
+          access.canCreate && !archived ? `${basePath}/connect` : null
+        }
+        connections={connections.map((connection) => {
+          const detail = byId.get(connection.id);
+          return {
+            id: connection.id,
+            name: connection.name,
+            version: connection.version,
+            updateAvailable: connection.updateAvailable,
+            setupPending: detail?.setupPending ?? false,
+            health: detail?.state.health ?? "pending",
+            lastSuccessAt: detail?.state.lastSuccessAt ?? null,
+            rateLimitedUntil: detail?.state.rateLimitedUntil ?? null,
+          };
+        })}
+      />
+    );
+  } else {
+    const [history, reasons] = await Promise.all([
+      listCustomApiVersions(forwarded, workspaceId, definition.id),
+      getT("customApi.reasons"),
+    ]);
+    content = (
+      <VersionHistory
+        // A restore makes a new version: the list starts over.
         key={definition.currentVersion}
         workspaceId={workspaceId}
-        definition={definition}
-        canEdit={canEdit}
-        projects={projects}
-        draftId={draftId}
+        definitionId={definition.id}
+        currentVersion={definition.currentVersion}
+        restoreReason={
+          !(access.canCreate && access.canUpdate)
+            ? reasons("cannotUpdate")
+            : archived
+              ? reasons("archivedVersion")
+              : null
+        }
+        initial={history}
       />
-    </div>
+    );
+  }
+
+  return (
+    <Page width="full">
+      <HashRedirect map={definitionAnchorRedirects(basePath, tab)} keepQuery />
+      <DefinitionHeader
+        workspaceId={workspaceId}
+        definition={{
+          id: definition.id,
+          name: definition.name,
+          currentVersion: definition.currentVersion,
+          archivedAt: definition.archivedAt,
+        }}
+        connectionCount={definition.connectionCount}
+        access={access}
+      />
+      <RouteTabs
+        label={t("detail.tabsLabel")}
+        current={tab}
+        tabs={DEFINITION_TABS.map((each) => ({
+          tab: each,
+          label: tabLabel(each),
+          href: definitionTabHref(basePath, each),
+          loading: t("detail.tabLoading", { tab: tabLabel(each) }),
+        }))}
+      />
+      {content}
+    </Page>
   );
 }

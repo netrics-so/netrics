@@ -1,17 +1,17 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { can } from "@netrics/domain";
+import { Page } from "@netrics/ui/components/page";
 
-import "@/app/styles/custom-api.css";
-import { CustomApiDefinitionList } from "@/components/custom-api/definition-list";
-import { ImportDefinition } from "@/components/custom-api/import-definition";
+import { CustomApiList } from "@/components/custom-api/definition-list";
+import { DataRouteNoAccess } from "@/components/data-area/route-states";
 import {
   listCustomApiDefinitions,
   listProjects,
   listWorkspaces,
 } from "@/lib/api";
+import { workspacePath } from "@/lib/app-nav";
 import { getT } from "@/lib/i18n/server";
 import { requireSession } from "@/lib/session";
 
@@ -22,7 +22,12 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: `${t("title")} · netrics` };
 }
 
-/** The workspace's custom APIs (#807): build one, edit or connect one. */
+/**
+ * The workspace's custom APIs (#807, plan Task 20): every definition,
+ * archived ones included (the list hides them until "Show archived"), as
+ * a table; build one, import one, or open one. A role that may not view
+ * sources gets the no-access state.
+ */
 export default async function CustomApisPage({
   params,
 }: {
@@ -30,49 +35,36 @@ export default async function CustomApisPage({
 }) {
   const { workspaceId } = await params;
   const { forwarded } = await requireSession();
-  const t = await getT("customApi.list");
   const { workspaces } = await listWorkspaces(forwarded);
   const membership = workspaces.find((w) => w.id === workspaceId);
   if (!membership) notFound();
-  const [{ definitions }, { projects }] = await Promise.all([
-    listCustomApiDefinitions(forwarded, workspaceId),
+  const role = membership.role;
+  if (!can(role, "connections:view"))
+    return (
+      <DataRouteNoAccess backHref={workspacePath(workspaceId)} role={role} />
+    );
+  const [t, { definitions }, { projects }] = await Promise.all([
+    getT("customApi.reasons"),
+    listCustomApiDefinitions(forwarded, workspaceId, {
+      includeArchived: true,
+    }),
     listProjects(forwarded, workspaceId),
   ]);
-  const canCreate = can(membership.role, "connections:create");
+  const canCreate = can(role, "connections:create");
   return (
-    <div className="area-page custom-api-page">
-      <header className="page-header">
-        <div>
-          <h1>{t("title")}</h1>
-          <p className="page-meta">{t("subtitle")}</p>
-        </div>
-        {canCreate ? (
-          <div className="page-actions">
-            <Link
-              href={`/workspaces/${workspaceId}/custom-apis/new`}
-              className="button primary"
-            >
-              {t("build")}
-            </Link>
-          </div>
-        ) : null}
-      </header>
-      <div className="card">
-        <CustomApiDefinitionList
-          workspaceId={workspaceId}
-          definitions={definitions}
-          canCreate={canCreate}
-          canEdit={can(membership.role, "connections:update")}
-        />
-      </div>
-      {canCreate ? (
-        <ImportDefinition
-          workspaceId={workspaceId}
-          projects={projects
-            .filter((project) => project.archivedAt === null)
-            .map(({ id, name }) => ({ id, name }))}
-        />
-      ) : null}
-    </div>
+    <Page width="full">
+      <CustomApiList
+        workspaceId={workspaceId}
+        definitions={definitions}
+        access={{
+          canCreate,
+          canUpdate: can(role, "connections:update"),
+        }}
+        createReason={canCreate ? null : t("cannotCreate")}
+        projects={projects
+          .filter((project) => project.archivedAt === null)
+          .map(({ id, name }) => ({ id, name }))}
+      />
+    </Page>
   );
 }
