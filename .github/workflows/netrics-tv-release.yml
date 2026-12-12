@@ -42,7 +42,7 @@ jobs:
     # Expressions have no regular expressions; the step below checks the tag
     # strictly. On a release event github.ref is the release's tag.
     if: startsWith(github.ref, 'refs/tags/netrics-tv/v')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     outputs:
@@ -169,7 +169,7 @@ jobs:
 
   app-store-connect:
     needs: [prepare, build]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     environment: app-store
     # Processing usually takes minutes; the script gives up after 60.
     timeout-minutes: 90
