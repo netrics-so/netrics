@@ -210,24 +210,20 @@ export function useModelEditor({
   const selectedSources = sources.filter((s) =>
     definition.datasets.includes(s.id),
   );
-  // The measures each calculated measure may use, typed by the checker.
-  // One probe of the model per definition; each formula's fields derive from it.
-  // The same probe types each measure's result: only numbers take a
-  // format (review of #1019).
-  const { formulaFields, probed } = useMemo(() => {
+  // The measures each calculated measure may use, typed by the checker
+  // (one probe of the model per definition): `build` resolves a stored
+  // formula draft against them.
+  const formulaFields = useMemo(() => {
     const sourceMap = new Map(sources.map((s) => [s.id, s]));
     const probed = probeModelMeasures(definition, sourceMap);
-    return {
-      probed,
-      formulaFields: new Map(
-        definition.measures
-          .filter((m) => m.kind === "formula")
-          .map((m) => [
-            m.id,
-            formulaMeasureFields(definition, sourceMap, m.id, probed),
-          ]),
-      ),
-    };
+    return new Map(
+      definition.measures
+        .filter((m) => m.kind === "formula")
+        .map((m) => [
+          m.id,
+          formulaMeasureFields(definition, sourceMap, m.id, probed),
+        ]),
+    );
   }, [definition, sources]);
   /** `editKey` coalesces consecutive edits of one text field into one undo step. */
   const change = (

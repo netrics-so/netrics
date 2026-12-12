@@ -179,8 +179,12 @@ export const modelItems = (
         : t.modelEditor.dimensionsTable,
   });
 
-/** The open flyout of a measure or dimension. */
-export const itemFlyout = (page: Page) => page.getByRole("dialog");
+/**
+ * The open flyout of a measure or dimension: the dialog that holds its
+ * form (a picker's popup closing meanwhile is a dialog too).
+ */
+export const itemFlyout = (page: Page) =>
+  page.getByRole("dialog").filter({ has: page.locator("form") });
 
 /**
  * Opens the flyout of a new measure or dimension: its tab, then New
