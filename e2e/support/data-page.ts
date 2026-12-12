@@ -166,6 +166,70 @@ export async function openModelTab(
   await expect(tab).toHaveAttribute("aria-selected", "true");
 }
 
+/** The list of the model's measures or dimensions (their tab's table). */
+export const modelItems = (
+  page: Page,
+  t: Labels,
+  part: "measures" | "dimensions",
+) =>
+  page.getByRole("table", {
+    name:
+      part === "measures"
+        ? t.modelEditor.measuresTable
+        : t.modelEditor.dimensionsTable,
+  });
+
+/**
+ * The open flyout of a measure or dimension: the dialog that holds its
+ * form (a picker's popup closing meanwhile is a dialog too).
+ */
+export const itemFlyout = (page: Page) =>
+  page.getByRole("dialog").filter({ has: page.locator("form") });
+
+/**
+ * Opens the flyout of a new measure or dimension: its tab, then New
+ * measure / New dimension (above the list, or in its empty state).
+ */
+export async function newModelItem(
+  page: Page,
+  t: Labels,
+  kind: "measure" | "dimension",
+) {
+  await openModelTab(page, t, kind === "measure" ? "measures" : "dimensions");
+  await page
+    .getByRole("button", {
+      name:
+        kind === "measure"
+          ? t.modelEditor.newMeasure
+          : t.modelEditor.newDimension,
+      exact: true,
+    })
+    .first()
+    .click();
+  await expect(itemFlyout(page)).toBeVisible();
+}
+
+/** Opens the flyout of the measure or dimension `name` (its row). */
+export async function editModelItem(
+  page: Page,
+  t: Labels,
+  part: "measures" | "dimensions",
+  name: string,
+) {
+  await openModelTab(page, t, part);
+  await modelItems(page, t, part)
+    .getByRole("button", { name: new RegExp("^" + escape(name)) })
+    .first()
+    .click();
+  await expect(itemFlyout(page)).toBeVisible();
+}
+
+/** Applies the open flyout (Add measure, Apply changes, ...) and waits for it to close. */
+export async function applyItem(page: Page, name: string) {
+  await page.getByRole("button", { name, exact: true }).click();
+  await expect(itemFlyout(page)).toHaveCount(0);
+}
+
 /** Adds the table `name` to the model (Tables tab, Add table). */
 export async function addModelTable(page: Page, t: Labels, name: string) {
   await openModelTab(page, t, "tables");

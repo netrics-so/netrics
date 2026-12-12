@@ -4,7 +4,6 @@ import {
   missingModelMeasureScope,
   parseDataFormula,
   type DataExpression,
-  type DataField,
   type SemanticModelDefinition,
   type ModelMeasure,
   type ModelDimension,
@@ -15,19 +14,10 @@ import { dataErrorKey } from "@/lib/data-editing";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { previewFailureKey } from "@/lib/model-measures";
 import type { ImpactCheck } from "../publish-impact-dialog";
-import {
-  resolveExpressionDraft,
-  type ExpressionDraft,
-} from "@/lib/expression-draft";
 
-/**
- * What undo and redo restore: the definition and the expression drafts not
- * yet resolved into it, keyed `${measureId}:formula` (a calculated measure)
- * and `${measureId}:filter` (an aggregate's filter).
- */
+/** What undo and redo restore: the definition (the name stays outside). */
 export interface ModelEdit {
   definition: SemanticModelDefinition;
-  expressionDrafts: Record<string, ExpressionDraft>;
 }
 
 /**
@@ -48,71 +38,29 @@ export function modelPublishKind(
   return "republish";
 }
 /**
- * The editor's state as compared for unsaved changes. Only edited drafts
- * count: switching views without typing is no change, and neither is key
- * order.
+ * The editor's state as compared for unsaved changes: the name and the
+ * definition, whatever the order of their keys.
  */
 export function modelEditorState(
   name: string,
   definition: SemanticModelDefinition,
-  drafts: Record<string, ExpressionDraft>,
 ): string {
-  return canonicalJson({
-    name,
-    definition,
-    drafts: Object.fromEntries(
-      Object.entries(drafts)
-        .filter(([, draft]) => draft.edited)
-        .map(([key, draft]) => [key, comparableDraft(draft)]),
-    ),
-  });
-}
-
-/** Formula text switched from rows and not typed in is still those rows. */
-function comparableDraft(draft: ExpressionDraft): ExpressionDraft {
-  return draft.view === "formula" &&
-    draft.origin &&
-    draft.text === draft.origin.text
-    ? { view: "visual", model: draft.origin.model, edited: draft.edited }
-    : draft;
+  return canonicalJson({ name, definition });
 }
 
 /**
- * Applies a definition patch as one undo step (coalesced by `editKey`),
- * dropping drafts it orphans. A patch that changes nothing records nothing.
+ * Applies a definition patch as one undo step (coalesced by `editKey`).
+ * A patch that changes nothing records nothing.
  */
 export function changeModelDefinition(
   history: EditHistory<ModelEdit>,
   patch: Partial<SemanticModelDefinition>,
   editKey?: string,
 ): EditHistory<ModelEdit> {
-  const definition = { ...history.present.definition, ...patch };
   return recordChange(
     history,
-    {
-      definition,
-      expressionDrafts: liveDrafts(
-        definition,
-        history.present.expressionDrafts,
-      ),
-    },
+    { definition: { ...history.present.definition, ...patch } },
     editKey,
-  );
-}
-
-/** Drafts of measures that no longer exist or no longer have that kind are dropped. */
-function liveDrafts(
-  definition: SemanticModelDefinition,
-  drafts: Record<string, ExpressionDraft>,
-): Record<string, ExpressionDraft> {
-  const kinds = new Map(definition.measures.map((m) => [m.id, m.kind]));
-  return Object.fromEntries(
-    Object.entries(drafts).filter(([key]) => {
-      const at = key.lastIndexOf(":");
-      const kind = kinds.get(key.slice(0, at)),
-        part = key.slice(at + 1);
-      return part === "formula" ? kind === "formula" : kind === "aggregate";
-    }),
   );
 }
 
@@ -210,85 +158,6 @@ export const dimensionLabels = measureLabels;
  */
 export function newDimension(id: string, datasetId: string): ModelDimension {
   return { id, name: "", datasetId, fieldId: "", labelFieldId: undefined };
-}
-
-/**
- * The definition with every draft resolved. Unedited drafts keep the
- * stored expression object, so saving without edits changes nothing. A
- * draft that cannot be resolved throws, after `onProblem` heard its key.
- */
-export function resolveModelDrafts(
-  definition: SemanticModelDefinition,
-  drafts: Record<string, ExpressionDraft>,
-  formulaFields: ReadonlyMap<string, readonly DataField[]>,
-  fieldsFor: (datasetId: string) => readonly DataField[],
-  onProblem: (key: string, failure: unknown) => void,
-): SemanticModelDefinition {
-  const resolve = (
-    key: string,
-    initial: DataExpression | undefined,
-    target: "condition" | "calculation",
-    fields: readonly DataField[],
-  ) => {
-    try {
-      return resolveExpressionDraft(drafts[key], initial, target, fields);
-    } catch (failure) {
-      onProblem(key, failure);
-      throw failure;
-    }
-  };
-  return {
-    ...definition,
-    measures: definition.measures.map((m) => {
-      if (m.kind === "formula" && drafts[`${m.id}:formula`]) {
-        const expression = resolve(
-          `${m.id}:formula`,
-          m.expression,
-          "calculation",
-          formulaFields.get(m.id) ?? [],
-        );
-        return expression === m.expression ? m : { ...m, expression };
-      }
-      if (m.kind === "aggregate" && drafts[`${m.id}:filter`]) {
-        const filter = resolve(
-          `${m.id}:filter`,
-          m.aggregate.filter,
-          "condition",
-          fieldsFor(m.datasetId),
-        );
-        return filter === m.aggregate.filter
-          ? m
-          : { ...m, aggregate: { ...m.aggregate, filter } };
-      }
-      return m;
-    }),
-  };
-}
-
-/**
- * Sets an aggregate's filter draft, or removes the filter with its draft
- * (`draft` null), as one undo step.
- */
-export function withMeasureFilter(
-  history: EditHistory<ModelEdit>,
-  measure: ModelMeasure,
-  draft: ExpressionDraft | null,
-): EditHistory<ModelEdit> {
-  const key = `${measure.id}:filter`;
-  const { [key]: _removed, ...drafts } = history.present.expressionDrafts;
-  return recordChange(history, {
-    definition: draft
-      ? history.present.definition
-      : {
-          ...history.present.definition,
-          measures: history.present.definition.measures.map((m) => {
-            if (m.id !== measure.id || m.kind !== "aggregate") return m;
-            const { filter: _filter, ...aggregate } = m.aggregate;
-            return { ...m, aggregate };
-          }),
-        },
-    expressionDrafts: draft ? { ...drafts, [key]: draft } : drafts,
-  });
 }
 
 /**

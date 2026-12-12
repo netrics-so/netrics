@@ -2,29 +2,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DataImpact } from "@netrics/contracts";
 import {
-  emptyVisualModel,
   type ModelMeasure,
   type SemanticModelDefinition,
 } from "@netrics/domain";
-import type { ExpressionDraft } from "@/lib/expression-draft";
 import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
-import { click, optionsOf } from "@/test/interact";
 import { accessibleDescription, byRole } from "@/test/roles";
 import type { DataSource, ModelDraft } from "@/lib/data-api";
 import { startHistory } from "@/lib/edit-history";
 import {
   changeModelDefinition,
-  ModelEditor,
-  modelEditorState,
-  modelImpact,
   dimensionLabels,
   measureLabels,
+  modelEditorState,
+  modelImpact,
   modelPublishKind,
   newAggregateMeasure,
   newDimension,
-  PreviewScopeHint,
   renameMeasure,
-} from "./model-editor";
+} from "./model/model-logic";
+import { ModelEditor } from "./model/model-editor";
+import { PreviewScopeHint } from "./model/model-preview";
 import { changeAggregateOperation, unfitAggregateField } from "./fields";
 
 vi.mock("next/navigation", () => ({
@@ -128,15 +125,6 @@ const rolling = {
   timeDimensionId: "day",
   window: { unit: "week", length: 2 },
 } as const;
-const previous = {
-  id: "previous",
-  name: "Revenue last week",
-  kind: "period_offset",
-  baseMeasureId: "rolling",
-  timeDimensionId: "day",
-  offset: { unit: "week", length: 1 },
-  output: "value",
-} as const;
 const draft = (measures: SemanticModelDefinition["measures"]): ModelDraft => ({
   id: "00000000-0000-4000-8000-000000000001",
   name: "Sales model",
@@ -164,18 +152,6 @@ const render = (
     />,
     locale,
   );
-/** The markup of the measure card whose name input holds `name`. */
-function card(html: string, name: string) {
-  const start = html.lastIndexOf(
-    '<div class="data-measure"',
-    html.indexOf(`value="${name}"`),
-  );
-  const next = html.indexOf('<div class="data-measure"', start + 1);
-  const end = next < 0 ? html.indexOf("</section>", start) : next;
-  return html.slice(start, end);
-}
-// The measure fields are Selects of @netrics/ui (fields.tsx): their
-// options exist only while open, so these read them in a DOM.
 let mounted: { unmount(): Promise<void> } | null = null;
 afterEach(async () => {
   await mounted?.unmount();
@@ -199,299 +175,9 @@ async function mountEditor(
     />,
     locale,
   );
-  // The editor opens at Tables; these tests read the Measures tab.
-  await click(byRole("tab", locale === "de" ? /^Kennzahlen/ : /^Measures/));
 }
-/** The measure card named `name` (a group). */
-const measureCard = (name: string) => byRole("group", name);
-/** The options of the Select labelled `label` in `within`. */
-const choices = (within: HTMLElement, label: string) =>
-  optionsOf(byRole("combobox", label, within));
-/** The option a Select labelled `label` in `within` shows. */
-const chosen = (within: HTMLElement, label: string) =>
-  byRole("combobox", label, within).textContent?.trim();
 
-describe("model editor windowed measures", () => {
-  it.each([
-    [
-      "en",
-      {
-        rolling: "Rolling",
-        offset: "Compared with earlier period",
-        base: "Based on measure",
-        time: "Date dimension",
-        compare: "Compare with",
-        output: "Show",
-        presets: [
-          "Previous day",
-          "Previous week",
-          "Previous month",
-          "Same period last year",
-          "Previous period of equal length",
-          "Custom shift",
-        ],
-        outputs: ["Earlier value", "Change", "Change in %"],
-        add: "Add change measures",
-        length: "Window length",
-        unit: "Unit",
-        weeks: "weeks",
-      },
-    ],
-    [
-      "de",
-      {
-        rolling: "Gleitender Zeitraum",
-        offset: "Vergleich mit früherem Zeitraum",
-        base: "Ausgangskennzahl",
-        time: "Datumsdimension",
-        compare: "Vergleichen mit",
-        output: "Anzeigen",
-        presets: [
-          "Vortag",
-          "Vorwoche",
-          "Vormonat",
-          "Gleicher Zeitraum im Vorjahr",
-          "Vorheriger Zeitraum gleicher Länge",
-          "Eigene Verschiebung",
-        ],
-        outputs: ["Früherer Wert", "Veränderung", "Veränderung in %"],
-        add: "Veränderungen als Kennzahlen hinzufügen",
-        length: "Fensterlänge",
-        unit: "Einheit",
-        weeks: "Wochen",
-      },
-    ],
-  ] as const)(
-    "edits rolling and comparison measures in %s",
-    async (locale, l) => {
-      const html = render([revenue, ratio, rolling, previous], locale);
-      await mountEditor([revenue, ratio, rolling, previous], locale);
-      expect(html).not.toContain("undefined");
-      expect(html).not.toMatch(/data\.[a-zA-Z]+\./);
-      const rollingCard = card(html, rolling.name);
-      expect(rollingCard).toContain(
-        `<option value="rolling" selected="">${l.rolling}`,
-      );
-      expect(rollingCard).toContain(
-        `<option value="period_offset">${l.offset}`,
-      );
-      // Rolling re-aggregates rows: formulas and other windows are not offered.
-      expect(await choices(measureCard(rolling.name), l.base)).toEqual([
-        "Revenue",
-      ]);
-      // Only the date dimension on the reporting date anchors a window.
-      expect(await choices(measureCard(rolling.name), l.time)).toEqual([
-        "Reporting day",
-      ]);
-      expect(rollingCard).toContain('max="53"');
-      expect(rollingCard).toContain('value="2"');
-      expect(rollingCard).toContain(l.length);
-      expect(chosen(measureCard(rolling.name), l.unit)).toBe(l.weeks);
-      expect(rollingCard).not.toContain(l.compare);
-      expect(rollingCard).not.toContain(l.add);
-
-      const offsetCard = card(html, previous.name);
-      expect(await choices(measureCard(previous.name), l.base)).toEqual([
-        "Revenue",
-        "Ratio formula",
-        "Revenue 7 days",
-      ]);
-      expect(await choices(measureCard(previous.name), l.compare)).toEqual(
-        l.presets,
-      );
-      expect(chosen(measureCard(previous.name), l.compare)).toBe(l.presets[1]);
-      // A preset hides the custom length and unit inputs.
-      expect(offsetCard).not.toContain('type="number"');
-      expect(await choices(measureCard(previous.name), l.output)).toEqual(
-        l.outputs,
-      );
-      expect(offsetCard).toContain(`<button type="button">${l.add}</button>`);
-    },
-  );
-
-  it("shows the custom shift for offsets outside the presets", async () => {
-    const measures = [
-      revenue,
-      {
-        ...previous,
-        baseMeasureId: "revenue",
-        offset: { unit: "day", length: 3 },
-      },
-    ] as const;
-    const html = render([...measures]);
-    await mountEditor([...measures]);
-    const offsetCard = card(html, previous.name);
-    expect(chosen(measureCard(previous.name), "Compare with")).toBe(
-      "Custom shift",
-    );
-    expect(offsetCard).toContain("Shift back by");
-    expect(offsetCard).toContain('value="3"');
-    expect(offsetCard).toContain('max="366"');
-    expect(chosen(measureCard(previous.name), "Unit")).toBe("days");
-  });
-
-  it("selects the preset that matches each stored offset", async () => {
-    for (const [unit, label] of [
-      ["day", "Previous day"],
-      ["month", "Previous month"],
-      ["year", "Same period last year"],
-      ["range", "Previous period of equal length"],
-    ] as const) {
-      await mountEditor([
-        revenue,
-        { ...previous, baseMeasureId: "revenue", offset: { unit, length: 1 } },
-      ]);
-      expect(chosen(measureCard(previous.name), "Compare with")).toBe(label);
-    }
-  });
-
-  it("blocks removing a base measure or anchor date and explains why", () => {
-    const html = render([revenue, rolling, previous]);
-    const revenueCard = card(html, revenue.name);
-    expect(revenueCard).toContain(
-      `<button type="button" disabled="" aria-describedby="revenue-in-use">Remove</button>`,
-    );
-    expect(revenueCard).toContain(
-      "Used as the base of Revenue 7 days. Remove or change those measures first.",
-    );
-    expect(card(html, rolling.name)).toContain(
-      "Used as the base of Revenue last week.",
-    );
-    // The top of the chain can be removed.
-    expect(card(html, previous.name)).not.toContain('disabled=""');
-    expect(html).toContain(
-      'aria-describedby="day-in-use">Remove</button><p class="help" id="day-in-use">Used as the date of Revenue 7 days, Revenue last week.',
-    );
-    const de = render([revenue, rolling], "de");
-    expect(card(de, revenue.name)).toContain(
-      "Dient als Ausgangskennzahl für Revenue 7 days.",
-    );
-  });
-
-  it("keeps rolling bases aggregates and anchor dates on their column", async () => {
-    const html = render([revenue, rolling, previous]);
-    const revenueCard = card(html, revenue.name);
-    // A rolling base can only stay an aggregate; the reason is the one shown
-    // for blocked removal.
-    for (const kind of ["formula", "rolling", "period_offset"])
-      expect(revenueCard).toMatch(
-        new RegExp(`<option value="${kind}" disabled="">`),
-      );
-    expect(revenueCard).toMatch(
-      /<select aria-describedby="revenue-in-use"[^>]*>/,
-    );
-    // The rolling measure is only an offset's base: any kind remains possible.
-    expect(card(html, rolling.name)).not.toContain(
-      '<option value="formula" disabled="">',
-    );
-    // The anchor date's source and column cannot change while in use.
-    await mountEditor([revenue, rolling, previous]);
-    const described = [
-      ...document.querySelectorAll<HTMLElement>(
-        '[aria-describedby~="day-in-use"]',
-      ),
-    ];
-    expect(described).toHaveLength(3);
-    // The dataset (a native select) and the column (a Select) are
-    // disabled; the third is the dimension's Remove button.
-    const disabled = described.filter(
-      (control) =>
-        (control.tagName === "SELECT" ||
-          control.getAttribute("role") === "combobox") &&
-        ((control as HTMLSelectElement | HTMLButtonElement).disabled ||
-          control.hasAttribute("data-disabled")),
-    );
-    expect(disabled).toHaveLength(2);
-  });
-
-  it("shows the length limit and flags lengths beyond it", async () => {
-    const html = render([
-      revenue,
-      { ...rolling, window: { unit: "day", length: 400 } },
-    ]);
-    const rollingCard = card(html, rolling.name);
-    // The typed length is kept, not clamped, and explained.
-    expect(rollingCard).toContain('value="400"');
-    expect(rollingCard).toContain('aria-invalid="true"');
-    expect(rollingCard).toContain("Enter 1 to 366 days.");
-    // The error is tied to the length.
-    await mountEditor([
-      revenue,
-      { ...rolling, window: { unit: "day", length: 400 } },
-    ]);
-    expect(
-      accessibleDescription(
-        byRole("spinbutton", "Window length", measureCard(rolling.name)),
-      ),
-    ).toContain("Enter 1 to 366 days.");
-    const valid = card(render([revenue, rolling]), rolling.name);
-    expect(valid).toContain("Up to 53 weeks.");
-    expect(valid).not.toContain('aria-invalid="true"');
-    expect(
-      card(
-        render(
-          [revenue, { ...rolling, window: { unit: "month", length: 13 } }],
-          "de",
-        ),
-        rolling.name,
-      ),
-    ).toContain("Gib 1 bis 12 Monate ein.");
-  });
-
-  it("disables the change helper once both siblings exist", () => {
-    const html = render([
-      revenue,
-      rolling,
-      previous,
-      { ...previous, id: "chg", name: "Change sibling", output: "change" },
-      {
-        ...previous,
-        id: "pct",
-        name: "Percent sibling",
-        output: "percent_change",
-      },
-    ]);
-    expect(card(html, previous.name)).toContain(
-      '<button type="button" disabled="">Add change measures</button>',
-    );
-  });
-
-  it("explains how to anchor a window when no date dimension exists", async () => {
-    const html = renderI18n(
-      <ModelEditor
-        backHref="/workspaces/workspace/data?section=models"
-        workspaceId="workspace"
-        sources={[source]}
-        initial={{
-          ...draft([revenue, { ...rolling, timeDimensionId: "" }]),
-          definition: {
-            ...definition([revenue, { ...rolling, timeDimensionId: "" }]),
-            dimensions: [],
-          },
-        }}
-        onSaved={() => {}}
-        onClose={() => {}}
-        onDirty={() => {}}
-      />,
-    );
-    const rollingCard = card(html, rolling.name);
-    // Nothing to choose: the Select shows only its placeholder.
-    expect(rollingCard).toContain("Choose…");
-    await mountEditor([], "en", {
-      ...draft([revenue, { ...rolling, timeDimensionId: "" }]),
-      definition: {
-        ...definition([revenue, { ...rolling, timeDimensionId: "" }]),
-        dimensions: [],
-      },
-    });
-    expect(await choices(measureCard(rolling.name), "Date dimension")).toEqual(
-      [],
-    );
-    expect(rollingCard).toContain(
-      "Add a dimension on a date column first. Timestamps cannot anchor a window.",
-    );
-  });
-
+describe("model editor history", () => {
   it.each([
     ["en", "Undo", "Redo"],
     ["de", "Rückgängig", "Wiederholen"],
@@ -508,15 +194,7 @@ describe("model editor windowed measures", () => {
   );
 });
 
-describe("model editor visual builder", () => {
-  const sum = (id: string, name: string) =>
-    ({
-      id,
-      name,
-      kind: "aggregate",
-      datasetId: "sales",
-      aggregate: { id, name, op: "sum", fieldId: "amount" },
-    }) as const;
+describe("model editor unsaved changes", () => {
   const share: ModelMeasure = {
     id: "share",
     name: "Share formula",
@@ -545,44 +223,6 @@ describe("model editor visual builder", () => {
     },
   };
 
-  it("shows a calculated measure as a visual division", () => {
-    const html = card(
-      render([sum("income", "Income"), sum("spend", "Spend"), share]),
-      "Share formula",
-    );
-    expect(html).toContain(
-      '<option value="divide" selected="">divided by</option>',
-    );
-    expect(html).toMatch(/<option value="income" selected="">Income<\/option>/);
-    expect(html).toMatch(/<option value="spend" selected="">Spend<\/option>/);
-    // The measure does not offer itself.
-    expect(html).not.toContain('<option value="share"');
-    expect(html).toContain("Measure");
-  });
-
-  it("shows a measure filter as rows", () => {
-    const html = card(render([filtered]), "Revenue");
-    expect(html).toContain("Only include rows where");
-    expect(html).toContain('aria-label="Condition 1"');
-    expect(html).toContain("Remove filter");
-    expect(html).not.toContain("Add a filter");
-  });
-
-  it("offers a filter for an unfiltered aggregate", () => {
-    const html = card(render([revenue]), "Revenue");
-    expect(html).toContain("Add a filter");
-    expect(html).not.toContain("Only include rows where");
-  });
-
-  it("labels the measure filter in German", () => {
-    const html = card(render([filtered], "de"), "Revenue");
-    expect(html).toContain("Nur Zeilen einbeziehen, bei denen");
-    expect(html).toContain("Filter entfernen");
-    expect(card(render([revenue], "de"), "Revenue")).toContain(
-      "Filter hinzufügen",
-    );
-  });
-
   it("is not dirty when opened", () => {
     const model = definition([filtered, share]);
     const html = renderI18n(
@@ -597,16 +237,6 @@ describe("model editor visual builder", () => {
       />,
     );
     expect(html).not.toContain("Unpublished changes");
-    // Unedited drafts (a view switched without typing) are not edits.
-    expect(
-      modelEditorState("M", model, {
-        "share:formula": {
-          view: "formula",
-          text: "[Income] / [Spend]",
-          edited: false,
-        },
-      }),
-    ).toBe(modelEditorState("M", model, {}));
     // Key order is not a change.
     const reverse = (value: unknown): unknown =>
       Array.isArray(value)
@@ -620,45 +250,21 @@ describe("model editor visual builder", () => {
           : value;
     const reordered = reverse(model) as SemanticModelDefinition;
     expect(JSON.stringify(reordered)).not.toBe(JSON.stringify(model));
-    expect(modelEditorState("M", reordered, {})).toBe(
-      modelEditorState("M", model, {}),
-    );
+    expect(modelEditorState("M", reordered)).toBe(modelEditorState("M", model));
+    // A renamed measure is.
     expect(
-      modelEditorState("M", model, {
-        "revenue:filter": {
-          view: "formula",
-          text: '[App] = "y"',
-          edited: true,
-        },
+      modelEditorState("M", {
+        ...model,
+        measures: [{ ...filtered, name: "Gross" }, share],
       }),
-    ).not.toBe(modelEditorState("M", model, {}));
-  });
-
-  it("does not count switching an edited draft's view as a change", () => {
-    const model = definition([filtered]);
-    const rows: ExpressionDraft = {
-      view: "visual",
-      model: emptyVisualModel("condition"),
-      edited: true,
-    };
-    const text = "[App] = NULL";
-    expect(
-      modelEditorState("M", model, {
-        "revenue:filter": {
-          view: "formula",
-          text,
-          edited: true,
-          origin: { text, model: rows.model },
-        },
-      }),
-    ).toBe(modelEditorState("M", model, { "revenue:filter": rows }));
+    ).not.toBe(modelEditorState("M", model));
   });
 });
 
 describe("model editor edits", () => {
   it("records no undo step for a change that changes nothing", () => {
     const model = definition([revenue]);
-    const history = startHistory({ definition: model, expressionDrafts: {} });
+    const history = startHistory({ definition: model });
     expect(
       changeModelDefinition(history, {
         measures: model.measures.map((m) => ({ ...m })),
@@ -830,42 +436,6 @@ describe("model editor preview scope", () => {
 });
 
 describe("model editor new dimensions (#698)", () => {
-  const withDimensions = (
-    dimensions: SemanticModelDefinition["dimensions"],
-  ): ModelDraft => ({
-    ...draft([revenue]),
-    definition: { ...definition([revenue]), dimensions },
-  });
-  const renderDimensions = (
-    dimensions: SemanticModelDefinition["dimensions"],
-    locale: "en" | "de" = "en",
-  ) =>
-    renderI18n(
-      <ModelEditor
-        backHref="/workspaces/workspace/data?section=models"
-        workspaceId="workspace"
-        sources={[source]}
-        initial={withDimensions(dimensions)}
-        onSaved={() => {}}
-        onClose={() => {}}
-        onDirty={() => {}}
-      />,
-      locale,
-    );
-  it("starts a new dimension with an empty name and a placeholder, en and de", () => {
-    const added = newDimension("d1", "sales");
-    expect(added).toMatchObject({ name: "", datasetId: "sales", fieldId: "" });
-    const dimensions = [{ ...added, fieldId: "app" }];
-    const en = renderDimensions(dimensions);
-    expect(en).toMatch(/<input[^>]*placeholder="e.g. Country"[^>]*value=""/);
-    expect(en).not.toContain("Dimension name 1");
-    // The preview's grouping names it until it has a name.
-    expect(en).toContain("Unnamed dimension 1");
-    const de = renderDimensions(dimensions, "de");
-    expect(de).toMatch(/<input[^>]*placeholder="z. B. Land"[^>]*value=""/);
-    expect(de).not.toContain("Dimensionsname 1");
-    expect(de).toContain("Unbenannte Dimension 1");
-  });
   it("numbers dimensions that have no name yet", () => {
     const labels = dimensionLabels(
       [
@@ -891,18 +461,6 @@ describe("model editor new measures and aggregate columns (#631)", () => {
     datasetId: "sales",
     aggregate: { id: "orders", name: "Orders", op: "count" },
   } as const;
-  it("starts a new measure with an empty name and a placeholder, en and de", () => {
-    const added = newAggregateMeasure("m1", "sales", "Count");
-    expect(added.name).toBe("");
-    expect(added.aggregate).toEqual({ id: "m1", name: "Count", op: "count" });
-    const en = render([added]);
-    expect(en).toMatch(/<input[^>]*placeholder="e.g. Revenue"[^>]*value=""/);
-    // The preview's measure list names it until it has a name.
-    expect(en).toContain("Unnamed measure 1");
-    const de = render([added], "de");
-    expect(de).toMatch(/<input[^>]*placeholder="z. B. Umsatz"[^>]*value=""/);
-    expect(de).toContain("Unbenannte Kennzahl 1");
-  });
   it("keeps the aggregate's name with the measure's", () => {
     const renamed = renameMeasure(
       { ...counted, aggregate: { ...counted.aggregate, name: "" } },
@@ -913,17 +471,6 @@ describe("model editor new measures and aggregate columns (#631)", () => {
       aggregate: { name: "Paid orders" },
     });
     expect(renameMeasure(ratio, "Share")).toEqual({ ...ratio, name: "Share" });
-  });
-  it("offers only number columns to sum, and every column to count", async () => {
-    await mountEditor([revenue]);
-    expect(await choices(measureCard("Revenue"), "Column")).toEqual(["Amount"]);
-    await mountEditor([counted]);
-    expect(await choices(measureCard("Orders"), "Column")).toEqual([
-      "Date",
-      "Ordered at",
-      "App",
-      "Amount",
-    ]);
   });
   it("drops a column the new aggregation cannot read", () => {
     const byApp = { ...counted.aggregate, fieldId: "app" };
@@ -956,33 +503,17 @@ describe("model editor new measures and aggregate columns (#631)", () => {
       "Unnamed measure 2",
     ]);
   });
-  it("keeps a stored column that no longer fits, explained, so the model saves", async () => {
+  it("finds a stored column that no longer fits", () => {
     // A sum of text, saved before the picker offered only numbers.
-    const textSum = {
-      ...revenue,
-      aggregate: { ...revenue.aggregate, fieldId: "app" },
-    };
-    expect(unfitAggregateField(textSum.aggregate, source.fields)?.id).toBe(
-      "app",
-    );
+    expect(
+      unfitAggregateField(
+        { ...revenue.aggregate, fieldId: "app" },
+        source.fields,
+      )?.id,
+    ).toBe("app");
     expect(unfitAggregateField(revenue.aggregate, source.fields)).toBe(
       undefined,
     );
-    const en = card(render([textSum]), "Revenue");
-    await mountEditor([textSum]);
-    const column = byRole("combobox", "Column", measureCard("Revenue"));
-    expect(await choices(measureCard("Revenue"), "Column")).toEqual([
-      "Amount",
-      "App (does not fit)",
-    ]);
-    expect(chosen(measureCard("Revenue"), "Column")).toBe("App (does not fit)");
-    expect(en).toContain("App does not fit Sum.");
-    // The hint describes the column, which stays required (a sum needs one).
-    expect(accessibleDescription(column)).toMatch(/^App does not fit Sum\./);
-    expect(column.getAttribute("aria-required")).toBe("true");
-    const de = card(render([textSum], "de"), "Revenue");
-    expect(de).toContain("App (passt nicht)");
-    expect(de).toContain("App passt nicht zu Summe.");
   });
 });
 

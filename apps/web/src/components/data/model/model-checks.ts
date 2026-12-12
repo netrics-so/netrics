@@ -1,9 +1,9 @@
-import {
-  aggregateAcceptsField,
-  type DataField,
-  type ModelRelationship,
-  type SemanticModelDefinition,
+import type {
+  DataField,
+  ModelRelationship,
+  SemanticModelDefinition,
 } from "@netrics/domain";
+import { dimensionProblems, measureProblems } from "./model-items";
 
 /** The left pane's tabs, in order. */
 export const MODEL_TABS = [
@@ -15,11 +15,24 @@ export const MODEL_TABS = [
 export type ModelTab = (typeof MODEL_TABS)[number];
 
 /**
- * The tab a model opens on: Tables, where a model starts. (Measures,
- * edited most, keeps its legacy body until Task 31, which revisits this.)
+ * The tab a model opens on: a `?tab=` deep link, else the first tab that
+ * holds something to fix, else Measures for a model that has measures
+ * (edited most), else Tables, where a model starts.
  */
-export function initialModelTab(): ModelTab {
-  return "tables";
+export function initialModelTab({
+  linked,
+  problems,
+  measures,
+}: {
+  linked: string | null;
+  problems: ReadonlySet<ModelTab>;
+  measures: number;
+}): ModelTab {
+  const deep = MODEL_TABS.find((tab) => tab === linked);
+  if (deep) return deep;
+  const marked = MODEL_TABS.find((tab) => problems.has(tab));
+  if (marked) return marked;
+  return measures ? "measures" : "tables";
 }
 
 /** What reads a table of the model, which keeps it from being removed. */
@@ -119,15 +132,15 @@ export function unsendableRelationship(
 /**
  * The tabs that hold something to fix before the model can publish: a
  * chosen table missing from the catalog, a relationship without its
- * columns or with columns of two types, a dimension without its column, a measure without a name, a column its
- * aggregation cannot read (#631), a missing base or date, or the
- * expression that failed to resolve (`problemKey`, `<measureId>:…`).
+ * columns or with columns of two types, a measure or a dimension with a
+ * problem (`measureProblems`, `dimensionProblems`: a blank name, a
+ * column gone or that its aggregation cannot read (#631), a missing base
+ * or date).
  */
 export function modelTabProblems(
   definition: SemanticModelDefinition,
   known: ReadonlySet<string>,
   fieldsFor: FieldsFor,
-  problemKey: string | null = null,
 ): Set<ModelTab> {
   const tabs = new Set<ModelTab>();
   if (definition.datasets.some((id) => !known.has(id))) tabs.add("tables");
@@ -138,34 +151,16 @@ export function modelTabProblems(
   )
     tabs.add("relationships");
   if (
+    definition.measures.some(
+      (m) => measureProblems(definition, fieldsFor, known, m).length > 0,
+    )
+  )
+    tabs.add("measures");
+  if (
     definition.dimensions.some(
-      (d) =>
-        !d.name.trim() ||
-        !knownColumn(definition, fieldsFor, d.datasetId, d.fieldId),
+      (d) => dimensionProblems(definition, fieldsFor, known, d).length > 0,
     )
   )
     tabs.add("dimensions");
-  const dimensions = new Set(definition.dimensions.map((d) => d.id));
-  const measures = new Set(definition.measures.map((m) => m.id));
-  if (
-    definition.measures.some((m) => {
-      if (!m.name.trim() || problemKey?.startsWith(m.id + ":")) return true;
-      if (m.kind === "aggregate") {
-        const { op, fieldId, orderBy } = m.aggregate;
-        if (!definition.datasets.includes(m.datasetId)) return true;
-        const fields = fieldsFor(m.datasetId);
-        const field = fields.find((f) => f.id === fieldId);
-        if (fieldId ? !field : op !== "count") return true;
-        if (field && !aggregateAcceptsField(op, field.type)) return true;
-        return op === "last" && !fields.some((f) => f.id === orderBy);
-      }
-      if (m.kind === "rolling" || m.kind === "period_offset")
-        return (
-          !measures.has(m.baseMeasureId) || !dimensions.has(m.timeDimensionId)
-        );
-      return false;
-    })
-  )
-    tabs.add("measures");
   return tabs;
 }

@@ -1,20 +1,12 @@
 "use client";
-import {
-  recordChange,
-  replacePresent,
-  startHistory,
-  undoEdit,
-} from "@/lib/edit-history";
+import { replacePresent, startHistory, undoEdit } from "@/lib/edit-history";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useUrlState } from "@/components/data-area/use-url-state";
 import {
   canonicalJson,
-  DataProcessingError,
-  formulaMeasureFields,
   modelMeasureDateScope,
   parseDataFormula,
-  probeModelMeasures,
   type SemanticModelDefinition,
-  type ModelMeasure,
 } from "@netrics/domain";
 import {
   previewModelDefinition,
@@ -34,7 +26,6 @@ import {
   usePublishImpact,
 } from "../fields/publish-impact";
 import { useDraftSources } from "@/lib/data-source-metadata";
-import type { ExpressionDraft } from "@/lib/expression-draft";
 import {
   changeModelDefinition,
   dimensionLabels,
@@ -45,16 +36,10 @@ import {
   modelPublishKind,
   previewErrorText,
   previewMissingScope,
-  resolveModelDrafts,
-  withMeasureFilter,
   type ModelEdit,
 } from "./model-logic";
-import {
-  initialModelTab,
-  modelTabProblems,
-  unsendableRelationship,
-  type ModelTab,
-} from "./model-checks";
+import { initialModelTab, modelTabProblems } from "./model-checks";
+import { useModelParts } from "./use-model-parts";
 
 export interface ModelEditorProps {
   workspaceId: string;
@@ -81,51 +66,6 @@ export function useModelEditor({
     nameId = useId(),
     filterId = useId(),
     scopeHintId = useId();
-  const fieldsRef = useRef<HTMLDivElement>(null);
-  // The left pane's tab; an invalid field shows its own tab first.
-  const [tab, setTab] = useState<ModelTab>(initialModelTab);
-  // Below 1020 px, the pane shown: a problem brings the model forward.
-  const [pane, setPane] = useState<"edit" | "preview">("edit");
-  // The relationship whose form is open under its row, and the one whose
-  // missing keys are marked (Save or Preview found it incomplete).
-  const [openRelationship, setOpenRelationship] = useState<string | null>(null);
-  const [checkedRelationship, setCheckedRelationship] = useState<string | null>(
-    null,
-  );
-  /**
-   * Whether the draft can be sent (unsendableRelationship). A relationship
-   * that cannot opens on its tab, the model's pane in front, its key
-   * marked and focused; else the first field the browser finds invalid.
-   */
-  const valid = (sending: "save" | "query" = "query") => {
-    const broken = unsendableRelationship(definition, fieldsFor, sending);
-    if (broken) {
-      setPane("edit");
-      setTab("relationships");
-      setOpenRelationship(broken.id);
-      setCheckedRelationship(broken.id);
-      requestAnimationFrame(() =>
-        fieldsRef.current
-          ?.querySelector<HTMLElement>(
-            `[data-relationship="${broken.id}"] [aria-invalid="true"]`,
-          )
-          ?.focus(),
-      );
-      return false;
-    }
-    const input = fieldsRef.current?.querySelector<
-      HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-    >("input:invalid,select:invalid,textarea:invalid");
-    if (!input) return true;
-    setPane("edit");
-    const panel = input.closest<HTMLElement>("[data-model-tab]");
-    const owner = panel?.dataset.modelTab as ModelTab | undefined;
-    if (owner && owner !== tab) {
-      setTab(owner);
-      requestAnimationFrame(() => input.reportValidity());
-    } else input.reportValidity();
-    return false;
-  };
   const [record, setRecord] = useState(initial),
     [name, setName] = useState(initial?.name ?? t("defaultModel"));
   // An empty or spaces-only name reads as the default wherever it shows.
@@ -143,15 +83,13 @@ export function useModelEditor({
   const [edits, setEdits] = useState(() =>
     startHistory<ModelEdit>({
       definition: initial?.definition ?? EMPTY,
-      expressionDrafts: {},
     }),
   );
-  const { definition, expressionDrafts } = edits.present;
+  const { definition } = edits.present;
   const [savedState, setSavedState] = useState(() =>
     modelEditorState(
       initial?.name ?? t("defaultModel"),
       initial?.definition ?? EMPTY,
-      {},
     ),
   );
   const [measureIds, setMeasureIds] = useState(
@@ -172,10 +110,6 @@ export function useModelEditor({
     [previewState, setPreviewState] = useState("");
   // The draft and query the shown preview ran with.
   const [previewed, setPreviewed] = useState<ModelPreviewQuery | null>(null);
-  // The measure or dimension just added, whose empty name field takes the
-  // focus.
-  const [addedMeasureId, setAddedMeasureId] = useState<string | null>(null);
-  const [addedDimensionId, setAddedDimensionId] = useState<string | null>(null);
   const [busy, setBusy] = useState<
     "preview" | "save" | "publish" | "history" | null
   >(null);
@@ -183,15 +117,9 @@ export function useModelEditor({
     // The preview's own failure, shown in the preview pane.
     [previewError, setPreviewError] = useState<string | null>(null),
     [notice, setNotice] = useState<string | null>(null);
-  // The expression whose draft failed to save, to mark its rows.
-  const [expressionProblem, setExpressionProblem] = useState<{
-    key: string;
-    code: string;
-    fieldId?: string;
-  } | null>(null);
   const current = useMemo(
-      () => modelEditorState(name, definition, expressionDrafts),
-      [name, definition, expressionDrafts],
+      () => modelEditorState(name, definition),
+      [name, definition],
     ),
     queryState = canonicalJson({ measureIds, groupBy, filterText });
   // The published definition, when known: undoing back to it clears the
@@ -202,16 +130,16 @@ export function useModelEditor({
     initial?.publishedVersion &&
     (initial.publishedVersion === initial.version ||
       initial.hasUnpublishedChanges === false)
-      ? modelEditorState("", initial.definition, {})
+      ? modelEditorState("", initial.definition)
       : undefined,
   );
   const definitionState = useMemo(
-    () => modelEditorState("", definition, expressionDrafts),
-    [definition, expressionDrafts],
+    () => modelEditorState("", definition),
+    [definition],
   );
   // The saved draft's definition, in the published state's form.
   const savedRelease = useMemo(
-    () => (record ? modelEditorState("", record.definition, {}) : undefined),
+    () => (record ? modelEditorState("", record.definition) : undefined),
     [record],
   );
   const dirty = current !== savedState,
@@ -222,17 +150,34 @@ export function useModelEditor({
   const locked = !!busy || inputMetadata.loading || !!inputMetadata.error;
   const fieldsFor = (id: string) =>
     sources.find((s) => s.id === id)?.fields ?? [];
+  const known = useMemo(() => new Set(sources.map((s) => s.id)), [sources]);
   // The tabs holding something to fix; Publish names the first.
   const problems = useMemo(
     () =>
       modelTabProblems(
         definition,
-        new Set(sources.map((s) => s.id)),
+        known,
         (id) => sources.find((s) => s.id === id)?.fields ?? [],
-        expressionProblem?.key,
       ),
-    [definition, sources, expressionProblem?.key],
+    [definition, sources, known],
   );
+  // The tab it opens on (a `?tab=` link, else a problem's, else
+  // Measures or Tables); the link is read once and taken out of the URL.
+  const url = useUrlState();
+  const linked = url.get("tab");
+  const parts = useModelParts(() =>
+    initialModelTab({
+      linked,
+      problems,
+      measures: definition.measures.length,
+    }),
+  );
+  const { shallow } = url;
+  useEffect(() => {
+    if (linked !== null) shallow({ tab: null });
+  }, [linked, shallow]);
+  const valid = (sending: "save" | "query" = "query") =>
+    parts.valid(definition, fieldsFor, known, sending);
   // The required dimensions the chosen preview neither groups by nor filters
   // to one value: the server refuses such a preview (and so publishing).
   const missingScope = useMemo(
@@ -245,32 +190,19 @@ export function useModelEditor({
     t("unnamedDimension", { number }),
   );
   const dimensionName = (id: string) => dimensionNames.get(id) ?? id;
+  // The flyout's unapplied input counts too (as the preparation
+  // editor's open step form does): Back, reload and links ask once.
+  const unsaved = dirty || parts.itemDirty;
   useEffect(() => {
-    onDirty(dirty);
+    onDirty(unsaved);
     return () => onDirty(false);
-  }, [dirty, onDirty]);
-  const selectedSources = sources.filter((s) =>
-    definition.datasets.includes(s.id),
-  );
-  // The measures each calculated measure may use, typed by the checker.
-  // One probe of the model per definition; each formula's fields derive from it.
-  // The same probe types each measure's result: only numbers take a
-  // format (review of #1019).
-  const { formulaFields, probed } = useMemo(() => {
-    const sourceMap = new Map(sources.map((s) => [s.id, s]));
-    const probed = probeModelMeasures(definition, sourceMap);
-    return {
-      probed,
-      formulaFields: new Map(
-        definition.measures
-          .filter((m) => m.kind === "formula")
-          .map((m) => [
-            m.id,
-            formulaMeasureFields(definition, sourceMap, m.id, probed),
-          ]),
-      ),
-    };
-  }, [definition, sources]);
+  }, [unsaved, onDirty]);
+  // The chosen tables the catalog knows, in the order the model lists
+  // them: a new measure or dimension starts on the first.
+  const selectedSources = definition.datasets.flatMap((id) => {
+    const source = sources.find((s) => s.id === id);
+    return source ? [source] : [];
+  });
   /** `editKey` coalesces consecutive edits of one text field into one undo step. */
   const change = (
     patch: Partial<SemanticModelDefinition>,
@@ -279,32 +211,6 @@ export function useModelEditor({
     setEdits((h) => changeModelDefinition(h, patch, editKey));
     setNotice(null);
   };
-  /**
-   * Keeps an expression draft. Views switched without edits replace the
-   * present (no undo step, no change); an unchanged draft records nothing.
-   */
-  function changeDraft(key: string, draft: ExpressionDraft) {
-    setEdits((h) => {
-      const next = {
-        ...h.present,
-        expressionDrafts: { ...h.present.expressionDrafts, [key]: draft },
-      };
-      return draft.edited
-        ? recordChange(h, next, `draft:${key}`)
-        : replacePresent(h, next);
-    });
-    setExpressionProblem(null);
-    setNotice(null);
-  }
-  /** Sets or removes an aggregate's filter, with its draft, as one edit. */
-  function changeMeasureFilter(
-    measure: ModelMeasure,
-    draft: ExpressionDraft | null,
-  ) {
-    setEdits((h) => withMeasureFilter(h, measure, draft));
-    setExpressionProblem(null);
-    setNotice(null);
-  }
   function stepHistory(step: typeof undoEdit) {
     const next = step(edits);
     setEdits(next);
@@ -325,22 +231,6 @@ export function useModelEditor({
     setMeasureIds(ids);
     setGroupBy((now) => withMeasureScope(definition, added, now));
   }
-  /** The definition with every draft resolved (see resolveModelDrafts). */
-  const build = () =>
-    resolveModelDrafts(
-      definition,
-      expressionDrafts,
-      formulaFields,
-      fieldsFor,
-      (key, failure) => {
-        if (failure instanceof DataProcessingError)
-          setExpressionProblem({
-            key,
-            code: failure.code,
-            ...(failure.fieldId ? { fieldId: failure.fieldId } : {}),
-          });
-      },
-    );
   /** `grouping` previews with another grouping, which the editor then shows. */
   async function preview(grouping = groupBy) {
     if (inputMetadata.loading || inputMetadata.error || !valid()) return;
@@ -354,7 +244,7 @@ export function useModelEditor({
     setPreviewError(null);
     setNotice(null);
     try {
-      const model = build();
+      const model = definition;
       const filter = filterText.trim()
         ? parseDataFormula(filterText, model.dimensions)
         : undefined;
@@ -405,7 +295,7 @@ export function useModelEditor({
     setPreviewError(null);
     setNotice(null);
     try {
-      const model = build();
+      const model = definition;
       let saved = false;
       const save = async () => {
         const result =
@@ -424,10 +314,8 @@ export function useModelEditor({
               );
         saved = result.model !== record;
         setRecord(result.model);
-        setEdits((h) =>
-          replacePresent(h, { definition: model, expressionDrafts: {} }),
-        );
-        const signature = modelEditorState(name, model, {});
+        setEdits((h) => replacePresent(h, { definition: model }));
+        const signature = modelEditorState(name, model);
         setSavedState(signature);
         if (fresh) setPreviewState(signature + queryState);
         onSaved(result.model);
@@ -453,9 +341,7 @@ export function useModelEditor({
             draft.version,
           );
           setRecord(published.model);
-          setPublishedState(
-            modelEditorState("", published.model.definition, {}),
-          );
+          setPublishedState(modelEditorState("", published.model.definition));
           onSaved(published.model);
         },
       });
@@ -493,13 +379,10 @@ export function useModelEditor({
       setRecord(next);
       // Restoring the live release shows the published definition.
       if (version !== undefined && version === record.publishedVersion)
-        setPublishedState(modelEditorState("", next.definition, {}));
+        setPublishedState(modelEditorState("", next.definition));
       setName(next.name);
-      setEdits(
-        startHistory({ definition: next.definition, expressionDrafts: {} }),
-      );
-      setExpressionProblem(null);
-      setSavedState(modelEditorState(next.name, next.definition, {}));
+      setEdits(startHistory({ definition: next.definition }));
+      setSavedState(modelEditorState(next.name, next.definition));
       const ids = next.definition.measures.map((measure) => measure.id);
       setMeasureIds(ids);
       setGroupBy(withMeasureScope(next.definition, ids, []));
@@ -524,14 +407,7 @@ export function useModelEditor({
     nameId,
     filterId,
     scopeHintId,
-    fieldsRef,
-    tab,
-    setTab,
-    pane,
-    setPane,
-    openRelationship,
-    setOpenRelationship,
-    checkedRelationship,
+    parts,
     record,
     name,
     title,
@@ -541,7 +417,6 @@ export function useModelEditor({
     sources,
     edits,
     definition,
-    expressionDrafts,
     measureIds,
     setMeasureIds,
     chooseMeasures,
@@ -551,16 +426,11 @@ export function useModelEditor({
     setFilterText,
     result,
     previewed,
-    addedMeasureId,
-    setAddedMeasureId,
-    addedDimensionId,
-    setAddedDimensionId,
     busy,
     locked,
     error,
     previewError,
     notice,
-    expressionProblem,
     publishedState,
     definitionState,
     savedRelease,
@@ -574,11 +444,7 @@ export function useModelEditor({
     dimensionName,
     selectedSources,
     fieldsFor,
-    formulaFields,
-    probed,
     change,
-    changeDraft,
-    changeMeasureFilter,
     stepHistory,
     preview,
     fixScope,

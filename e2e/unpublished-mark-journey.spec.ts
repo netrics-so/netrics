@@ -9,7 +9,10 @@ import {
   addStep,
   openList,
   prepareTable,
-  openModelTab,
+  applyItem,
+  editModelItem,
+  itemFlyout,
+  modelItems,
 } from "./support/data-page.ts";
 import { pick } from "./support/select.ts";
 
@@ -128,15 +131,16 @@ test("undoing back to the published definition clears the mark", async ({
   ).toBe(1);
   await page.goto(`/workspaces/${workspaceId}/data?model=${modelId}`);
   await expect(chip).toHaveText(published);
-  await openModelTab(page, t, "measures");
-  const measureName = page.getByRole("textbox", {
-    name: t.measureName,
-    ...exact,
-  });
-  await measureName.fill("Revenue total");
+  await editModelItem(page, t, "measures", "Revenue");
+  await itemFlyout(page)
+    .getByRole("textbox", { name: t.measureName, ...exact })
+    .fill("Revenue total");
+  await applyItem(page, t.modelEditor.applyChanges);
+  const measures = modelItems(page, t, "measures");
+  await expect(measures).toContainText("Revenue total");
   await expectChangedFrom(published);
   await page.getByRole("button", { name: t.undo, ...exact }).click();
-  await expect(measureName).toHaveValue("Revenue");
+  await expect(measures).not.toContainText("Revenue total");
   await expect(chip).toHaveText(published);
 
   // 5. Published from a restore of v1, it reads v1's pinned inputs. Once

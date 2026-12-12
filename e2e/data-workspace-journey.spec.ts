@@ -14,7 +14,9 @@ import {
   rowLink,
   addModelTable,
   backToData,
-  openModelTab,
+  applyItem,
+  itemFlyout,
+  newModelItem,
 } from "./support/data-page.ts";
 import { hydrated } from "./support/hydrated.ts";
 import { fill, labels, projectLabels, type Locale } from "./support/labels.ts";
@@ -382,12 +384,11 @@ test("a new model's first save gives it its URL: a reload opens it again", async
   await expect(page).toHaveURL(/\?model=new$/);
   await modelName(page, t).fill("Fresh model");
   await addModelTable(page, t, salesEu.name);
-  await openModelTab(page, t, "measures");
-  await page.getByRole("button", { name: t.addMeasure }).click();
-  await page
+  await newModelItem(page, t, "measure");
+  await itemFlyout(page)
     .getByRole("textbox", { name: t.measureName })
-    .last()
     .fill("Orders");
+  await applyItem(page, t.addMeasure);
   await page.getByRole("button", { name: t.save, exact: true }).click();
   await expect(page).toHaveURL(
     /\?model=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,

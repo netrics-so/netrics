@@ -2,7 +2,13 @@ import { expect, test } from "@playwright/test";
 import type { SemanticModelDefinition } from "@netrics/domain";
 import { salesEu } from "./fixtures/journey.ts";
 import { createModel, readModel } from "./support/api.ts";
-import { openModelTab } from "./support/data-page.ts";
+import {
+  applyItem,
+  editModelItem,
+  itemFlyout,
+  modelItems,
+  newModelItem,
+} from "./support/data-page.ts";
 import { choose, optionsOf } from "./support/select.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
@@ -40,14 +46,13 @@ test("a new measure is named by typing and sums only numbers", async ({
     definition,
   });
   await page.goto(`/workspaces/${workspaceId}/data?model=${modelId}`);
-  // The editor opens at Tables; measures are their own tab.
-  await openModelTab(page, t, "measures");
-
-  const names = page.getByRole("textbox", { name: t.measureName, ...exact });
-  await expect(names).toHaveCount(1);
-  await page.getByRole("button", { name: t.addMeasure, ...exact }).click();
-  await expect(names).toHaveCount(2);
-  const added = names.nth(1);
+  // A model with measures opens at them.
+  const rows = modelItems(page, t, "measures").getByRole("row");
+  await expect(rows).toHaveCount(2);
+  await newModelItem(page, t, "measure");
+  const flyout = itemFlyout(page);
+  await expect(flyout).toHaveAccessibleName(t.modelEditor.newMeasure);
+  const added = flyout.getByRole("textbox", { name: t.measureName, ...exact });
   // Empty, explained by its placeholder, and ready for typing.
   await expect(added).toHaveValue("");
   await expect(added).toHaveAttribute("placeholder", t.measureNamePlaceholder);
@@ -55,19 +60,21 @@ test("a new measure is named by typing and sums only numbers", async ({
   await page.keyboard.type("Total revenue");
   await expect(added).toHaveValue("Total revenue");
 
-  const card = page.locator(".data-measure").nth(1);
-  const column = card.getByRole("combobox", { name: t.field, ...exact });
+  const column = flyout.getByRole("combobox", { name: t.field, ...exact });
   // Count reads any column.
   expect(await optionsOf(column)).toEqual(salesEu.fields.map((f) => f.name));
   await choose(column, "Country");
   // Sum offers numbers only, and drops the text column chosen for count.
   await choose(
-    card.getByRole("combobox", { name: t.aggregate, ...exact }),
+    flyout.getByRole("combobox", { name: t.aggregate, ...exact }),
     t.sum,
   );
   expect(await optionsOf(column)).toEqual(["Revenue"]);
   await expect(column).toHaveText(t.choose);
   await choose(column, "Revenue");
+  await applyItem(page, t.addMeasure);
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(2)).toContainText("Total revenue");
 
   await page.getByRole("button", { name: t.save, ...exact }).click();
   await expect(
@@ -127,23 +134,39 @@ test("a stored column that no longer fits stays and the model saves", async ({
     definition,
   });
   await page.goto(`/workspaces/${workspaceId}/data?model=${modelId}`);
-  // The editor opens at Tables; measures are their own tab.
-  await openModelTab(page, t, "measures");
+  // The measure is marked in the list, with the reason under it.
+  const hint = fill(t.modelEditor.problems.columnUnfit, {
+    name: "Country",
+    aggregate: t.sum,
+  });
+  const countries = modelItems(page, t, "measures")
+    .getByRole("row")
+    .filter({ hasText: "Countries" });
+  await expect(countries).toContainText(t.modelEditor.error);
+  await expect(countries).toContainText(hint);
 
-  const card = page.locator(".data-measure").nth(1);
-  const column = card.getByRole("combobox", { name: t.field, ...exact });
+  await editModelItem(page, t, "measures", "Countries");
+  const flyout = itemFlyout(page);
+  const column = flyout.getByRole("combobox", { name: t.field, ...exact });
   const unfit = fill(t.unfitColumn, { name: "Country" });
   expect(await optionsOf(column)).toEqual(["Revenue", unfit]);
   await expect(column).toHaveText(unfit);
-  const hint = fill(t.unfitColumnHint, { name: "Country", aggregate: t.sum });
-  await expect(card.getByText(hint)).toBeVisible();
-  await expect(column).toHaveAccessibleDescription(hint);
+  const description = fill(t.unfitColumnHint, {
+    name: "Country",
+    aggregate: t.sum,
+  });
+  await expect(flyout.getByText(description)).toBeVisible();
+  await expect(column).toHaveAccessibleDescription(description);
+  // Nothing changed: Cancel closes at once.
+  await flyout.getByRole("button", { name: t.cancel, ...exact }).click();
+  await expect(flyout).toHaveCount(0);
 
   // Another measure's rename saves.
-  await page
+  await editModelItem(page, t, "measures", "Orders");
+  await itemFlyout(page)
     .getByRole("textbox", { name: t.measureName, ...exact })
-    .first()
     .fill("All orders");
+  await applyItem(page, t.modelEditor.applyChanges);
   await page.getByRole("button", { name: t.save, ...exact }).click();
   await expect(
     page.getByRole("status").filter({ hasText: t.saved }),
@@ -154,8 +177,11 @@ test("a stored column that no longer fits stays and the model saves", async ({
     "Countries",
   ]);
 
-  // Choosing a number column clears the hint.
+  // Choosing a number column clears the hint and the mark.
+  await editModelItem(page, t, "measures", "Countries");
   await choose(column, "Revenue");
-  await expect(card.getByText(hint)).toHaveCount(0);
+  await expect(itemFlyout(page).getByText(description)).toHaveCount(0);
   expect(await optionsOf(column)).toEqual(["Revenue"]);
+  await applyItem(page, t.modelEditor.applyChanges);
+  await expect(countries).not.toContainText(hint);
 });

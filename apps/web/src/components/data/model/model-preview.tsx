@@ -16,7 +16,8 @@ import type { ModelEditorController } from "./use-model-editor";
  * The editor's right pane: what to preview (measures, grouping, shared
  * filter), the scope hint, the preview's own failure, its notes and its
  * rows in the pane's height. Before a table, a measure or a first
- * preview, an empty state in the pane says what makes rows appear.
+ * preview, an empty state under the controls says what makes rows
+ * appear; the shared filter shows once there is a measure to preview.
  */
 export function ModelPreview({
   editor: {
@@ -124,15 +125,21 @@ export function ModelPreview({
           ) : null}
         </div>
       ) : null}
-      <Field label={t("sharedFilter")} description={t("sharedFilterHelp")}>
-        <Textarea
-          id={filterId}
-          rows={2}
-          maxLength={10000}
-          value={filterText}
-          onChange={(e) => setFilterText(e.target.value)}
-        />
-      </Field>
+      {/* What to preview, once there is a measure to preview: with no
+          measure the pane says only what makes rows appear. A filter
+          that holds text stays in view: it may keep a dimension from
+          being removed, and can be cleared here. */}
+      {definition.measures.length || filterText.trim() ? (
+        <Field label={t("sharedFilter")} description={t("sharedFilterHelp")}>
+          <Textarea
+            id={filterId}
+            rows={2}
+            maxLength={10000}
+            value={filterText}
+            onChange={(e) => setFilterText(e.target.value)}
+          />
+        </Field>
+      ) : null}
       {scopeHintShown ? (
         <PreviewScopeHint
           id={scopeHintId}
@@ -168,11 +175,9 @@ export function ModelPreview({
         />
       ) : null}
       {empty !== null || !result || !previewed ? (
-        // Nothing to show yet: says what makes rows appear, centred in
-        // the pane.
-        <div className="flex min-h-60 flex-1 flex-col justify-center">
-          <EmptyState icon="table" title={empty ?? ""} />
-        </div>
+        // Nothing to show yet: says what makes rows appear, right under
+        // what to preview (centred in the pane's height it left a gap).
+        <EmptyState icon="table" title={empty ?? ""} />
       ) : (
         <div className="min-h-60 flex-1">
           <ModelPreviewTable
