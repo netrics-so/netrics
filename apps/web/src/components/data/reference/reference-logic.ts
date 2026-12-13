@@ -17,10 +17,12 @@ import {
 import {
   DATASET_LIMITS,
   datasetRecordKey,
+  datasetRowBytes,
   sourceDatasetSchema,
   validDatasetValue,
 } from "@netrics/contracts";
 import {
+  importedColumnCells,
   newDataId,
   referenceCellText,
   referenceCellValue,
@@ -117,9 +119,20 @@ export function readCell(
   }
   if (!READ.includes(type)) return { text, read: true };
   const literal = literalFromInput(type, text, locale);
-  return literal
-    ? { text: String(literal.value), read: true }
-    : { text, read: false };
+  if (literal) return { text: String(literal.value), read: true };
+  // A decimal written in the page's notation but too long (places past
+  // 18, more than 38 digits) is read, so its cell names the limit.
+  if (type === "decimal") {
+    const own = locale === "de" ? "," : ".";
+    const trimmed = text.trim();
+    const plain = trimmed.replace(own, ".");
+    if (
+      !trimmed.includes(own === "," ? "." : ",") &&
+      /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/.test(plain)
+    )
+      return { text: plain, read: true };
+  }
+  return { text, read: false };
 }
 
 /** A row with one cell written: its text, and its unread mark. */
@@ -151,6 +164,8 @@ export type CellProblem =
   | { kind: "unread"; type: DataType; separated: boolean }
   /** A decimal with more places than the field's scale. */
   | { kind: "scale"; scale: number }
+  /** A decimal of more than 38 digits. */
+  | { kind: "precision" }
   /** The currency column of an amount: three capitals. */
   | { kind: "currency" }
   /** The row's key, or the row, over the server's byte limit. */
@@ -182,14 +197,17 @@ export function valueProblem(
     return null;
   if (text === "") return { kind: "missing" };
   if (field.type === "string") return { kind: "missing" };
-  const places = text.split(".")[1]?.length ?? 0;
+  // A decimal written right but too long: its places past the scale (18
+  // without one), or more than 38 digits.
   if (
     field.type === "decimal" &&
     typeof value === "string" &&
-    validDatasetValue({ type: "decimal", nullable, scale: 18 }, value) &&
-    places > (field.scale ?? 18)
-  )
-    return { kind: "scale", scale: field.scale ?? 18 };
+    /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/.test(value)
+  ) {
+    if (value.replace(/[-.]/g, "").length > 38) return { kind: "precision" };
+    if ((value.split(".")[1]?.length ?? 0) > (field.scale ?? 18))
+      return { kind: "scale", scale: field.scale ?? 18 };
+  }
   return { kind: "type", type: field.type };
 }
 
@@ -225,13 +243,16 @@ export function cellProblems(
     if (isBlank(row)) return;
     fields.forEach((field, column) => {
       const text = row.cells[column] ?? "";
-      const problem = row.unread?.includes(column)
-        ? {
-            kind: "unread" as const,
-            type: field.type,
-            separated: separatedNumber.test(text),
-          }
-        : valueProblem(field, text, keyColumns.includes(column));
+      // A text column takes any text: a mark kept there (a German 1.234
+      // turned into text) is no problem until the column is a number.
+      const problem =
+        row.unread?.includes(column) && field.type !== "string"
+          ? {
+              kind: "unread" as const,
+              type: field.type,
+              separated: separatedNumber.test(text),
+            }
+          : valueProblem(field, text, keyColumns.includes(column));
       if (problem) mark(row, column, problem);
     });
     // The server's other per-value rules: an amount's currency column
@@ -242,9 +263,12 @@ export function cellProblems(
         if (column >= 0 && !/^[A-Z]{3}$/.test(row.cells[column] ?? ""))
           mark(row, column, { kind: "currency" });
       }
-    const sizes = row.cells.map((cell) => bytes(cell));
-    if (sizes.reduce((sum, size) => sum + size, 0) > DATASET_LIMITS.rowBytes)
+    // The row as the server measures it: the record's JSON, field ids,
+    // quotes and escapes included (datasetRowBytes).
+    if (datasetRowBytes(recordOf(fields, row)) > DATASET_LIMITS.rowBytes) {
+      const sizes = row.cells.map((cell) => bytes(cell));
       mark(row, sizes.indexOf(Math.max(...sizes)), { kind: "rowLong" });
+    }
     if (keyColumns.some((column) => byRow.get(row.key)?.has(column))) return;
     const identity = rowKeyText(fields, keyColumns, row);
     if (bytes(identity) > DATASET_LIMITS.keyBytes) {
@@ -278,6 +302,23 @@ export function cellProblems(
 }
 
 const bytes = (text: string) => new TextEncoder().encode(text).length;
+
+/** A row's record as a save sends it (referencePayload's values). */
+function recordOf(fields: readonly DataField[], row: ReferenceRow) {
+  const values: Record<string, unknown> = {};
+  fields.forEach((field, column) => {
+    try {
+      values[field.id] = referenceCellValue(
+        field.type,
+        row.cells[column] ?? "",
+        field.nullable,
+      );
+    } catch {
+      values[field.id] = row.cells[column] ?? "";
+    }
+  });
+  return { values };
+}
 
 /**
  * A row's key as the server compares keys (datasetRecordKey: 1.50 is
@@ -368,6 +409,20 @@ export function retypeCells(
     reading: TextReading | undefined;
   },
 ): ReferenceRow[] {
+  // A text column holds stored forms (0.5, 2026-02-01) the editor wrote
+  // there, or text typed as text: its values are read as data, with the
+  // reading that fits the whole column (#958, as "Paste a table" does),
+  // never as the page's typing (which in German refuses 0.5).
+  const textReading =
+    from === "string" && to !== "string"
+      ? (importedColumnCells(
+          rows.map((row) =>
+            row.unread?.includes(column) ? null : (row.cells[column] ?? ""),
+          ),
+          to,
+          locale,
+        ).reading ?? {})
+      : undefined;
   return rows.map((row) => {
     const raw = pasted?.cells.get(row.key)?.[column];
     if (typeof raw === "string")
@@ -380,13 +435,40 @@ export function retypeCells(
         }),
       );
     const text = row.cells[column] ?? "";
-    const source = row.unread?.includes(column)
+    const unread = !!row.unread?.includes(column);
+    // A value typed that did not read (a German 1.234) keeps its mark
+    // through a text column: the text is kept, and back in a number
+    // column it is read as typed again, still not read.
+    if (unread)
+      return writeCell(row, column, {
+        ...readCell(to, text, locale),
+        ...(to === "string" ? { read: false } : {}),
+      });
+    if (textReading)
+      return writeCell(
+        row,
+        column,
+        readCell(to, text, locale, { reading: textReading }),
+      );
+    const source = ["string", "json", "timestamp"].includes(to)
       ? text
-      : ["string", "json", "timestamp"].includes(to)
-        ? text
-        : cellShown(from, text, locale);
+      : cellShown(from, text, locale);
     return writeCell(row, column, readCell(to, source, locale));
   });
+}
+
+/** How many cells of a column hold more decimal places than `field` takes. */
+export function scaleMarks(
+  field: DataField,
+  rows: readonly ReferenceRow[],
+  column: number,
+): number {
+  return rows.filter(
+    (row) =>
+      !isBlank(row) &&
+      !row.unread?.includes(column) &&
+      valueProblem(field, row.cells[column] ?? "", false)?.kind === "scale",
+  ).length;
 }
 
 /** How many filled cells of a column would be marked as `field`. */
@@ -401,7 +483,8 @@ export function markedIn(
     return (
       !isBlank(row) &&
       text !== "" &&
-      (!!row.unread?.includes(column) || !!valueProblem(field, text, key))
+      ((field.type !== "string" && !!row.unread?.includes(column)) ||
+        !!valueProblem(field, text, key))
     );
   }).length;
 }

@@ -849,6 +849,7 @@ export const dataEn = {
         "{count, plural, one {# pasted column did not fit} other {# pasted columns did not fit}}: add fields first.",
       cellProblem: "Row {row}, {field}: {problem}",
       problems: {
+        precision: "Use at most 38 digits.",
         numberExample: "Enter a number, such as {example}.",
         scale:
           "{scale, plural, =0 {Use a whole number: this field has no decimal places.} one {Use at most # decimal place.} other {Use at most # decimal places.}}",
@@ -874,6 +875,8 @@ export const dataEn = {
         "{count, plural, one {# pasted value does} other {# pasted values do}} not read as {count, plural, one {its field's type} other {their fields' types}}: marked in the grid.",
       blankRowsSkipped:
         "{count, plural, one {# empty row was} other {# empty rows were}} not saved.",
+      scaleMarked:
+        "{count, plural, one {# value has} other {# values have}} more decimal places than {field} allows now: marked in the grid.",
       retentionLocked: "Chosen when the table was created.",
       scaleInvalid: "Enter a whole number from 0 to 18.",
       daysInvalid: "Enter a whole number of days, 1 or more.",

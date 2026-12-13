@@ -31,6 +31,7 @@ import {
   readCell,
   referencePayload,
   retypeCells,
+  scaleMarks,
   withoutColumn,
   writeCell,
   type ReferenceRow,
@@ -243,6 +244,19 @@ export function useReferenceEditor({
         })),
       );
     setFieldFlyout(null);
+    // A lower scale asks nothing (the values stay, marked, and a higher
+    // one clears them): it says how many values it marked.
+    fields.forEach((old, column) => {
+      const now = next.find((field) => field.id === old.id);
+      if (!now || now.scale === old.scale) return;
+      const count =
+        scaleMarks(now, rows, column) - scaleMarks(old, rows, column);
+      if (count > 0)
+        notify({
+          kind: "error",
+          title: t("referenceEditor.scaleMarked", { count, field: now.name }),
+        });
+    });
     edited();
   }
 

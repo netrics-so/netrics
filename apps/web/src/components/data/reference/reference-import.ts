@@ -176,6 +176,8 @@ export function problemText(
     }
     case "scale":
       return t("referenceEditor.problems.scale", { scale: problem.scale });
+    case "precision":
+      return t("referenceEditor.problems.precision");
     case "currency":
       return t("referenceEditor.problems.currency");
     case "keyLong":

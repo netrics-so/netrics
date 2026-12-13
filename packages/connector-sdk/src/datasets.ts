@@ -311,6 +311,15 @@ const isoDate = z.iso.date();
 const isoTimestamp = z.iso.datetime({ offset: false });
 
 /**
+ * A record's size as a dataset page measures it against
+ * DATASET_LIMITS.rowBytes (exported so an editor can check a row where it
+ * is typed).
+ */
+export function datasetRowBytes(row: DatasetRecord): number {
+  return utf8ByteLength(JSON.stringify(row));
+}
+
+/**
  * Whether one value is valid for its field, as a dataset page checks it
  * (exported so an editor can check a value where it is typed).
  */
@@ -393,7 +402,7 @@ export function validateDatasetPage(
     }
   }
   for (const row of page.records) {
-    if (utf8ByteLength(JSON.stringify(row)) > DATASET_LIMITS.rowBytes)
+    if (datasetRowBytes(row) > DATASET_LIMITS.rowBytes)
       throw new Error("Dataset row exceeds byte limit");
     const keys = Object.keys(row.values);
     const expected = row.deleted

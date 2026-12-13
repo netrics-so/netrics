@@ -583,4 +583,77 @@ describe("ReferenceEditor", () => {
     };
     expect(body.records[0]!.values.price).toBe("0.5");
   });
+  it("Decimal → Text → Decimal in German asks nothing, marks nothing and saves 0.5", async () => {
+    const calls = stubApi();
+    await open(table(1), "de");
+    await editCell(0, 1, "Geändert");
+    await choose(byRole("combobox", "Typ von Price"), "Text");
+    expect(queryByRole("dialog")).toBeNull();
+    expect(cell(0, 2).textContent).toBe("0.5");
+    await choose(byRole("combobox", "Typ von Price"), "Exakte Dezimalzahl");
+    expect(queryByRole("dialog")).toBeNull();
+    expect(cell(0, 2).hasAttribute("aria-invalid")).toBe(false);
+    expect(cell(0, 2).textContent).toBe("0,5");
+    await click(headerButton(/^Referenztabelle speichern$/));
+    await settle(50);
+    const body = writes(calls)[0]!.body as {
+      records: { values: Record<string, unknown> }[];
+    };
+    expect(body.records[0]!.values.price).toBe("0.5");
+  });
+
+  it("a German 1.234 typed and marked stays marked through Text and back", async () => {
+    const calls = stubApi();
+    await open(table(1), "de");
+    await editCell(0, 2, "1.234");
+    expect(cell(0, 2).getAttribute("aria-invalid")).toBe("true");
+    await choose(byRole("combobox", "Typ von Price"), "Text");
+    // Any text is text: not a problem there, and no question.
+    expect(queryByRole("dialog")).toBeNull();
+    expect(cell(0, 2).hasAttribute("aria-invalid")).toBe(false);
+    await choose(byRole("combobox", "Typ von Price"), "Exakte Dezimalzahl");
+    await click(byRole("button", "Typ ändern", byRole("dialog")));
+    expect(cell(0, 2).getAttribute("aria-invalid")).toBe("true");
+    expect(cell(0, 2).textContent).toContain("1.234");
+    await click(headerButton(/^Referenztabelle speichern$/));
+    await settle(30);
+    expect(writes(calls)).toEqual([]);
+  });
+
+  it("a decimal past 18 places or 38 digits gets the places or digits message", async () => {
+    await open(table(1));
+    await editCell(0, 2, "0." + "1".repeat(19));
+    expect(cell(0, 2).textContent).toContain("Use at most 18 decimal places.");
+    await editCell(0, 2, "1".repeat(39));
+    expect(cell(0, 2).textContent).toContain("Use at most 38 digits.");
+  });
+
+  it("measures a row as the server does: quotes escaped and field ids count", async () => {
+    await open(table(1));
+    // 33,000 bytes of text, about 66,000 as JSON (each quote escaped).
+    act(() => cell(0, 1).focus());
+    await paste(cell(0, 1), "x" + '"'.repeat(33_000));
+    expect(cell(0, 1).getAttribute("aria-invalid")).toBe("true");
+    expect(cell(0, 1).textContent).toContain(
+      "This row is too long to save (at most 64 KB).",
+    );
+  });
+
+  it("says how many values a lower scale marks, and asks nothing", async () => {
+    const values = table(2);
+    values.records[0]!.values.price = "1.25";
+    await open(values);
+    await click(byRole("button", "Actions for Price"));
+    await click(byRole("menuitem", "Edit field"));
+    const flyout = byRole("dialog", "Price");
+    await typeInto(byLabel("Decimal places (optional)", flyout), "1");
+    await click(byRole("button", "Apply changes", flyout));
+    await settle(30);
+    expect(queryByRole("dialog")).toBeNull();
+    expect(cell(0, 2).getAttribute("aria-invalid")).toBe("true");
+    expect(cell(1, 2).hasAttribute("aria-invalid")).toBe(false);
+    expect(notices.join("\n")).toContain(
+      "1 value has more decimal places than Price allows now: marked in the grid.",
+    );
+  });
 });

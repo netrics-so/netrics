@@ -863,6 +863,7 @@ export const dataDe: Catalog<typeof dataEn> = {
         "{count, plural, one {# eingefügte Spalte passte} other {# eingefügte Spalten passten}} nicht: Füge zuerst Felder hinzu.",
       cellProblem: "Zeile {row}, {field}: {problem}",
       problems: {
+        precision: "Verwende höchstens 38 Ziffern.",
         numberExample: "Gib eine Zahl ein, etwa {example}.",
         scale:
           "{scale, plural, =0 {Gib eine ganze Zahl ein: Dieses Feld hat keine Nachkommastellen.} one {Verwende höchstens # Nachkommastelle.} other {Verwende höchstens # Nachkommastellen.}}",
@@ -891,6 +892,8 @@ export const dataDe: Catalog<typeof dataEn> = {
         "{count, plural, one {# eingefügter Wert lässt} other {# eingefügte Werte lassen}} sich nicht als Typ {count, plural, one {seines Felds} other {ihrer Felder}} lesen: im Raster markiert.",
       blankRowsSkipped:
         "{count, plural, one {# leere Zeile wurde} other {# leere Zeilen wurden}} nicht gespeichert.",
+      scaleMarked:
+        "{count, plural, one {# Wert hat} other {# Werte haben}} jetzt mehr Nachkommastellen, als {field} erlaubt: im Raster markiert.",
       retentionLocked: "Beim Anlegen der Tabelle festgelegt.",
       scaleInvalid: "Gib eine ganze Zahl von 0 bis 18 ein.",
       daysInvalid: "Gib eine ganze Zahl von Tagen ein, mindestens 1.",
