@@ -850,6 +850,10 @@ export const dataEn = {
       cellProblem: "Row {row}, {field}: {problem}",
       problems: {
         precision: "Use at most 38 digits.",
+        tooLarge:
+          "This whole number is too large to store exactly. Change the field to {exact}.",
+        twoReadings:
+          "This value reads in two ways. Answer the question under its field, or enter it again.",
         inexact:
           "A {type} field keeps about 15 digits: shorten the number, or change the field to {exact}.",
         numberExample: "Enter a number, such as {example}.",
@@ -880,6 +884,11 @@ export const dataEn = {
       readingQuestion:
         "{count, plural, one {# value reads} other {# values read}} in two ways and {count, plural, one {stays} other {stay}} marked until you say which is meant. What is “{value}”?",
       readingAnswer: "{field}: “{value}” is {meaning}",
+      readingInUse:
+        "{count, plural, one {# value is} other {# values are}} read as you said: “{value}” is {meaning}.",
+      readingSwitch: "Read it as {meaning} instead",
+      readingSwitchLabel: "{field}: read “{value}” as {meaning} instead",
+      readingAnnounce: "{field}: {question}",
       scaleMarked:
         "{count, plural, one {# value has} other {# values have}} more decimal places than {field} allows now: marked in the grid.",
       retentionLocked: "Chosen when the table was created.",

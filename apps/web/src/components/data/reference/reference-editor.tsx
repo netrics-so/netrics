@@ -98,6 +98,25 @@ export function ReferenceEditor({
         }}
       />
       {editor.confirmation.dialog}
+      {/* A field's question is said when it appears, whichever pane shows. */}
+      <span aria-live="polite" className="sr-only">
+        {editor.fields
+          .flatMap((field) => {
+            const question = editor.readingQuestions[field.id];
+            return question && !question.answered
+              ? [
+                  t("referenceEditor.readingAnnounce", {
+                    field: field.name,
+                    question: t("referenceEditor.readingQuestion", {
+                      count: question.count,
+                      value: question.value,
+                    }),
+                  }),
+                ]
+              : [];
+          })
+          .join(" ")}
+      </span>
       {editor.pasteOpen ? (
         <PasteFlyout
           open

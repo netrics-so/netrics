@@ -4,7 +4,8 @@
  */
 import { describe, expect, it } from "vitest";
 import type { DataType, Locale } from "@netrics/domain";
-import { columnReading, importPasted } from "./reference-import";
+import { columnReading, importPasted, pasteBlock } from "./reference-import";
+import { answerReading } from "./reference-question";
 import { readCell } from "./reference-reading";
 
 /** Each value read as its column is: the stored text, or null when marked. */
@@ -121,5 +122,48 @@ describe("a pasted column's reading", () => {
     expect(table.pasted.readings[table.fields[1]!.id]!.others).toEqual([
       { decimalSeparator: "." },
     ]);
+  });
+
+  it("an answer reads later blocks too, until a block holds a value only the other reading reads", () => {
+    const table = importPasted("Code;Menge\nA;1.234\nB;5.678\nC;12", "de", [])!;
+    const field = table.fields[1]!;
+    const said = answerReading(
+      table.rows,
+      1,
+      field,
+      { decimalSeparator: "," },
+      "de",
+      table.pasted,
+    );
+    expect(said.rows.map((row) => row.cells[1])).toEqual([
+      "1234",
+      "5678",
+      "12",
+    ]);
+    const values = (block: string[]) => {
+      const next = pasteBlock(
+        said.rows,
+        table.fields,
+        { row: 0, column: 1 },
+        block.map((text) => [text]),
+        "de",
+        said.pasted,
+      );
+      return {
+        cells: next.rows.map((row) => (row.unread ? null : row.cells[1])),
+        answer: next.pasted.chosen[field.id],
+      };
+    };
+    // More of the same: read as answered, no question again.
+    expect(values(["9.999", "8.888"])).toEqual({
+      cells: ["9999", "8888", "12"],
+      answer: { decimalSeparator: "," },
+    });
+    // From an English sheet: 1,234,567 is no number with a decimal comma,
+    // so the answer ends and the block's own values say what 2,345 is.
+    expect(values(["2,345", "1,234,567"])).toEqual({
+      cells: ["2345", "1234567", "12"],
+      answer: undefined,
+    });
   });
 });

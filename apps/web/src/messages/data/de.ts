@@ -864,6 +864,10 @@ export const dataDe: Catalog<typeof dataEn> = {
       cellProblem: "Zeile {row}, {field}: {problem}",
       problems: {
         precision: "Verwende höchstens 38 Ziffern.",
+        tooLarge:
+          "Diese ganze Zahl ist zu groß, um sie exakt zu speichern. Ändere das Feld in {exact}.",
+        twoReadings:
+          "Dieser Wert lässt sich auf zwei Arten lesen. Beantworte die Frage unter seinem Feld oder gib ihn neu ein.",
         inexact:
           "Ein Feld vom Typ {type} behält etwa 15 Stellen: Kürze die Zahl oder ändere das Feld in {exact}.",
         numberExample: "Gib eine Zahl ein, etwa {example}.",
@@ -897,6 +901,11 @@ export const dataDe: Catalog<typeof dataEn> = {
       readingQuestion:
         "{count, plural, one {# Wert lässt} other {# Werte lassen}} sich auf zwei Arten lesen und {count, plural, one {bleibt} other {bleiben}} markiert, bis du sagst, was gemeint ist. Was ist „{value}“?",
       readingAnswer: "{field}: „{value}“ ist {meaning}",
+      readingInUse:
+        "{count, plural, one {# Wert wird} other {# Werte werden}} so gelesen, wie du gesagt hast: „{value}“ ist {meaning}.",
+      readingSwitch: "Stattdessen als {meaning} lesen",
+      readingSwitchLabel: "{field}: „{value}“ stattdessen als {meaning} lesen",
+      readingAnnounce: "{field}: {question}",
       scaleMarked:
         "{count, plural, one {# Wert hat} other {# Werte haben}} jetzt mehr Nachkommastellen, als {field} erlaubt: im Raster markiert.",
       retentionLocked: "Beim Anlegen der Tabelle festgelegt.",

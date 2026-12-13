@@ -238,19 +238,36 @@ test("a pasted table's 1.234 is never read by a guess: marked, Save waits, and t
   await expect(gridCell(page, t, 1, 1)).toHaveAttribute("aria-invalid", "true");
   await expect(gridCell(page, t, 2, 1)).not.toHaveAttribute("aria-invalid");
   await expect(gridCell(page, t, 0, 1)).toContainText("1.234");
-  await page.getByRole("button", { name: t.saveReference }).click();
-  await expect(gridCell(page, t, 0, 1)).toBeFocused();
-  expect(writes).toBe(0);
-  // One question for the whole column, under its field.
-  const answers = page.getByRole("button", { name: /^Menge: .1\.234. \S+ / });
+  // Save points to the field's question: one for the whole column.
+  const answers = page.getByRole("button", {
+    name: /^Menge: .1\.234. (is|ist) /,
+  });
   await expect(answers).toHaveCount(2);
+  await page.getByRole("button", { name: t.saveReference }).click();
+  await expect(answers.first()).toBeFocused();
+  await expect(page.getByTestId("content").getByRole("alert")).toContainText(
+    t.referenceEditor.problems.twoReadings,
+  );
+  expect(writes).toBe(0);
   await page
     .getByRole("button", { name: /^Menge: .1\.234. \S+ 1234$/ })
     .click();
   await expect(answers).toHaveCount(0);
+  // The field says which reading is in use, and offers the other.
+  await expect(
+    page.getByRole("button", { name: /^Menge: .*1\.234.* (instead|lesen)$/ }),
+  ).toBeVisible();
   await expect(gridCell(page, t, 0, 1)).not.toHaveAttribute("aria-invalid");
   await expect(gridCell(page, t, 0, 1)).toHaveText("1234");
   await expect(gridCell(page, t, 1, 1)).toHaveText("5678");
+  // A block from an English sheet into the same field: 1,234,567 says
+  // what 2,345 is, in either language's page. (The answer above stands
+  // for the dots; these values hold none.)
+  await gridCell(page, t, 0, 1).click();
+  await pasteText(page, "2,345\n1,234,567");
+  await expect(gridCell(page, t, 0, 1)).toHaveText("2345");
+  await expect(gridCell(page, t, 1, 1)).toHaveText("1234567");
+  await expect(gridCell(page, t, 0, 1)).not.toHaveAttribute("aria-invalid");
   await page.getByRole("button", { name: t.saveReference }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: salesEu.name }),

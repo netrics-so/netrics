@@ -14,13 +14,12 @@ import {
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 import {
-  answerReading,
   dropPastedColumn,
   forgetPasted,
   importPasted,
+  NO_PASTE,
+  pasteBlock as pasteInto,
   pastedFailure,
-  problemText as describe,
-  readingQuestion,
   retypeColumn,
   type Pasted,
 } from "./reference-import";
@@ -28,10 +27,11 @@ import {
   cellProblems,
   isBlank,
   markedIn,
-  pasteIntoRows,
   referencePayload,
   scaleMarks,
 } from "./reference-logic";
+import { problemText as describe } from "./reference-problems";
+import { answerReading, readingQuestion } from "./reference-question";
 import {
   loadedRow,
   newRow,
@@ -107,7 +107,7 @@ export function useReferenceEditor({
     saved: number;
     total: number;
   } | null>(null);
-  const [pasted, setPasted] = useState<Pasted | null>(null);
+  const [pasted, setPasted] = useState<Pasted>(NO_PASTE);
   const [pane, setPane] = useState<"edit" | "preview">("edit");
   const [nameError, setNameError] = useState<string | null>(null);
   const [daysError, setDaysError] = useState<string | null>(null);
@@ -135,28 +135,9 @@ export function useReferenceEditor({
   }, [dirty, itemDirty, cellDirty, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
 
-  const problems = useMemo(
-    () => cellProblems(fields, keyFields, rows),
-    [fields, keyFields, rows],
-  );
   const problemText = useCallback(
     (problem: Parameters<typeof describe>[1]) => describe(t, problem, locale),
     [t, locale],
-  );
-  const errors = useMemo(
-    () =>
-      new Map(
-        [...problems.byRow].map(([row, cells]) => [
-          row,
-          new Map(
-            [...cells].map(([column, problem]) => [
-              column,
-              problemText(problem),
-            ]),
-          ),
-        ]),
-      ),
-    [problems, problemText],
   );
   // Under each pasted column (#958): the first cell that will not save,
   // and the question it asks while cells of it read in two ways.
@@ -164,7 +145,7 @@ export function useReferenceEditor({
     () =>
       Object.fromEntries(
         fields.flatMap((field, column) =>
-          pasted?.inferences[field.id]
+          pasted.inferences[field.id]
             ? [[field.id, pastedFailure(field.type, rows, column)]]
             : [],
         ),
@@ -180,6 +161,31 @@ export function useReferenceEditor({
         ]),
       ),
     [fields, rows, pasted, locale],
+  );
+
+  // A marked cell whose field's question is open waits for the answer.
+  const problems = useMemo(
+    () =>
+      cellProblems(fields, keyFields, rows, (row, column) => {
+        const question = readingQuestions[fields[column]!.id];
+        return !!question && !question.answered && question.rows.has(row.key);
+      }),
+    [fields, keyFields, rows, readingQuestions],
+  );
+  const errors = useMemo(
+    () =>
+      new Map(
+        [...problems.byRow].map(([row, cells]) => [
+          row,
+          new Map(
+            [...cells].map(([column, problem]) => [
+              column,
+              problemText(problem),
+            ]),
+          ),
+        ]),
+      ),
+    [problems, problemText],
   );
 
   const edited = () => setError(null);
@@ -208,11 +214,10 @@ export function useReferenceEditor({
     edited();
   }
   function pasteBlock(row: number, column: number, block: string[][]) {
-    const result = pasteIntoRows(rows, fields, { row, column }, block, locale);
+    const at = { row, column };
+    const result = pasteInto(rows, fields, at, block, locale, pasted);
     setRows(result.rows);
-    const width = Math.max(...block.map((values) => values.length));
-    const columns = Array.from({ length: width }, (_, at) => column + at);
-    forget(new Map([...result.touched].map((rowKey) => [rowKey, columns])));
+    setPasted(result.pasted);
     // Notices have no neutral kind yet: these say what needs a look.
     if (result.unread)
       notify({
@@ -316,7 +321,7 @@ export function useReferenceEditor({
   /** The answer to a pasted column's question: how its text is read. */
   function chooseReading(id: string, reading: TextReading) {
     const column = fields.findIndex((field) => field.id === id);
-    if (column < 0 || !pasted) return;
+    if (column < 0) return;
     const next = answerReading(
       rows,
       column,
@@ -385,8 +390,8 @@ export function useReferenceEditor({
   /**
    * Stops at the first thing the server would refuse and shows it: the
    * name or the days in the fields pane, else the first marked cell in
-   * the rows pane (brought forward below 1020 px), focused, with the
-   * problem in the banner.
+   * the rows pane (brought forward below 1020 px) or its field's open
+   * question in the fields pane, focused, with the problem in the banner.
    */
   function valid(): boolean {
     if (!name.trim()) {
@@ -418,16 +423,26 @@ export function useReferenceEditor({
     }
     const first = problems.first;
     if (first) {
+      const field = fields[first.column]!;
+      // A cell that reads in two ways is answered by its field's
+      // question, in the fields pane; any other in its cell.
+      const asked = first.problem.kind === "twoReadings";
       setError(
         t("referenceEditor.cellProblem", {
           row: first.row + 1,
-          field: fields[first.column]?.name ?? "",
+          field: field.name,
           problem: problemText(first.problem),
         }),
       );
-      setPane("preview");
+      setPane(asked ? "edit" : "preview");
       requestAnimationFrame(() =>
-        grid.current?.focusCell(first.row, first.column),
+        asked
+          ? document
+              .querySelector<HTMLElement>(
+                `[data-reading-question="${field.id}"] button`,
+              )
+              ?.focus()
+          : grid.current?.focusCell(first.row, first.column),
       );
       return false;
     }

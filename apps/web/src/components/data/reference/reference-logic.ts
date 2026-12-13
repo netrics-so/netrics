@@ -36,6 +36,10 @@ export type CellProblem =
   | { kind: "unread"; type: DataType; separated: boolean }
   /** A number a floating-point field would round. */
   | { kind: "inexact" }
+  /** A whole number past the largest one stored exactly (2^53 - 1). */
+  | { kind: "tooLarge" }
+  /** Read in two ways: its field's question is open. */
+  | { kind: "twoReadings" }
   /** A decimal with more places than the field's scale. */
   | { kind: "scale"; scale: number }
   /** A decimal of more than 38 digits. */
@@ -99,6 +103,8 @@ export function cellProblems(
   fields: readonly DataField[],
   keyFields: readonly string[],
   rows: readonly ReferenceRow[],
+  /** Whether a marked cell waits for its field's question. */
+  asked?: (row: ReferenceRow, column: number) => boolean,
 ): {
   byRow: Map<string, Map<number, CellProblem>>;
   first: { row: number; column: number; problem: CellProblem } | null;
@@ -118,7 +124,9 @@ export function cellProblems(
     fields.forEach((field, column) => {
       const text = row.cells[column] ?? "";
       const problem = row.unread?.includes(column)
-        ? unreadProblem(field.type, text, !!row.stored?.includes(column))
+        ? asked?.(row, column)
+          ? { kind: "twoReadings" as const }
+          : unreadProblem(field.type, text, !!row.stored?.includes(column))
         : valueProblem(field, text, keyColumns.includes(column));
       if (problem) mark(row, column, problem);
     });
@@ -183,6 +191,12 @@ function unreadProblem(
   stored: boolean,
 ): CellProblem {
   const plain = text.trim().replace(",", ".");
+  if (
+    type === "integer" &&
+    /^-?\d+$/.test(plain) &&
+    !Number.isSafeInteger(Number(plain))
+  )
+    return { kind: "tooLarge" };
   return type === "number" &&
     /^-?(?:\d+\.?\d*|\.\d+)$/.test(plain) &&
     !exactNumber(plain)

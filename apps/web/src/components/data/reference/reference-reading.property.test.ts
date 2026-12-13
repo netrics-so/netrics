@@ -4,20 +4,22 @@
  * action a cell either holds exactly the number that was entered, or it
  * is marked and Save is blocked. It never holds another number.
  *
- * Values: thousands to millions, 0 to 4 decimals, negatives, plus the
- * values of the reviews (1.234, 1.000, 1.085, 0.5). Entered as a user of
- * the page's language types them (with and without thousands separators),
- * or, for "Paste a table", in one notation per column (German or
- * English, in either language's page).
+ * Values (reference-property-kit.ts): the reviews' values, and seeded
+ * ones of 1 to 20 digits with 0 to 4 decimals, written plain, with
+ * thousands separators, in scientific notation, with leading zeros, or
+ * with separators nobody reads. Typed, they are in the page's notation;
+ * data (a pasted block or table, a loaded Text column) is in one notation
+ * per column, German or English, in either language's page.
  */
 import { describe, expect, it } from "vitest";
 import type { DataField, DataType, Locale } from "@netrics/domain";
 import { referenceCellValue } from "@/lib/data-editing";
 import {
-  answerReading,
+  dropPastedColumn,
   forgetPasted,
   importPasted,
-  readingQuestion,
+  NO_PASTE,
+  pasteBlock,
   retypeColumn,
   type Pasted,
 } from "./reference-import";
@@ -29,81 +31,28 @@ import {
   valueProblem,
 } from "./reference-logic";
 import {
+  canonical,
+  generated,
+  NAMED,
+  random,
+  savedNumber,
+  shape,
+  stored,
+  want,
+  written,
+  type Notation,
+  type Shape,
+  type Want,
+} from "./reference-property-kit";
+import { answerReading, readingQuestion } from "./reference-question";
+import {
+  loadedRow,
   newRow,
   readCell,
+  withoutColumn,
   writeCell,
   type ReferenceRow,
 } from "./reference-reading";
-
-type Notation = "de" | "en";
-type Want = { negative: boolean; whole: string; fraction: string };
-
-/** A small seeded generator (mulberry32): the same values on every run. */
-function random(seed: number) {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const NAMED: Want[] = [
-  "1.234",
-  "1.000",
-  "1.085",
-  "-2.250",
-  "0.5",
-  "1234.5",
-].map((text) => {
-  const [whole, fraction = ""] = text.replace("-", "").split(".");
-  return { negative: text.startsWith("-"), whole: whole!, fraction };
-});
-
-function generated(seed: number, count: number): Want[] {
-  const next = random(seed);
-  return Array.from({ length: count }, () => {
-    const digits = 1 + Math.floor(next() * 7);
-    const whole = String(Math.floor(next() * 10 ** digits));
-    const places = Math.floor(next() * 5);
-    const fraction = Array.from({ length: places }, () =>
-      Math.floor(next() * 10),
-    ).join("");
-    return { negative: next() < 0.25, whole, fraction };
-  });
-}
-
-/** The value in stored notation: -1234.50. */
-const stored = (want: Want) =>
-  (want.negative ? "-" : "") +
-  want.whole +
-  (want.fraction ? "." + want.fraction : "");
-
-/** As a person writes it: 1.234,5 or 1234,5 in German, 1,234.5 in English. */
-function written(want: Want, notation: Notation, grouped: boolean) {
-  const [decimal, group] = notation === "de" ? [",", "."] : [".", ","];
-  const whole = grouped
-    ? want.whole.replace(/\B(?=(\d{3})+$)/g, group)
-    : want.whole;
-  return (
-    (want.negative ? "-" : "") +
-    whole +
-    (want.fraction ? decimal + want.fraction : "")
-  );
-}
-
-/** A number without leading and trailing zeros: 1.50 and 1.5 are equal. */
-function canonical(text: string): string | null {
-  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(text);
-  if (!match) return null;
-  const whole = match[2]!.replace(/^0+(?=\d)/, "");
-  const fraction = (match[3] ?? "").replace(/0+$/, "");
-  const zero = /^0*$/.test(whole + fraction);
-  return (
-    (match[1] && !zero ? "-" : "") + whole + (fraction ? "." + fraction : "")
-  );
-}
 
 type Target = { type: DataType; scale?: number };
 const TARGETS: Record<string, Target> = {
@@ -113,112 +62,201 @@ const TARGETS: Record<string, Target> = {
   decimal2: { type: "decimal", scale: 2 },
   decimal: { type: "decimal" },
 };
-type Action = keyof typeof TARGETS | "type" | "block" | "table" | "answer";
+type Entry = "type" | "block" | "table" | "load";
+type Action =
+  | keyof typeof TARGETS
+  | Exclude<Entry, "load">
+  /** One cell typed over. */
+  | "edit"
+  /** The field's question answered, truthfully. */
+  | "answer"
+  /** The field before the value's removed; a field added after it. */
+  | "remove"
+  | "add";
 const ACTIONS: Action[] = [
   ...Object.keys(TARGETS),
   "type",
   "block",
   "table",
+  "edit",
   "answer",
+  "remove",
+  "add",
 ];
 
 type State = {
   fields: DataField[];
   rows: ReferenceRow[];
-  pasted: Pasted | null;
-  /** The text each row's value was last entered as. */
+  pasted: Pasted;
+  /** The value each row means, and the text it was last entered as. */
+  wants: Want[];
   entered: string[];
+  /** The notation the values were last entered in. */
+  notation: Notation;
 };
 
-/** One run: the page's language, the pasted table's notation, the values. */
+/** One run: the page's language, the data's notation, the values. */
 type Run = {
   locale: Locale;
   notation: Notation;
   wants: Want[];
-  /** Which values are written with thousands separators. */
-  grouped: boolean[];
+  shapes: Shape[];
 };
 
+const valueField = (target: Target): DataField => ({
+  id: "v",
+  name: "V",
+  nullable: true,
+  ...target,
+});
+const column = (state: State) =>
+  state.fields.findIndex((field) => field.id === "v");
+
 function start(run: Run, target: Target): State {
+  const fields: DataField[] = [
+    { id: "id", name: "ID", type: "string", nullable: false },
+    { id: "x", name: "X", type: "string", nullable: true },
+    valueField(target),
+  ];
   return {
-    fields: [
-      { id: "id", name: "ID", type: "string", nullable: false },
-      { id: "v", name: "V", nullable: true, ...target },
-    ],
-    rows: run.wants.map((_, index) =>
-      writeCell(newRow(2), 0, { text: `r${index}`, read: true, stored: false }),
-    ),
-    pasted: null,
+    fields,
+    rows: run.wants.map((_, index) => loadedRow(fields, { id: `r${index}` })),
+    pasted: NO_PASTE,
+    wants: run.wants,
     entered: run.wants.map(() => ""),
+    notation: run.notation,
+  };
+}
+
+/** A stored table: each value as its type holds it (cut to what fits). */
+function load(run: Run, target: Target): State {
+  const state = start(run, target);
+  const fits = (value: Want): Want =>
+    target.type === "integer" || target.type === "number"
+      ? {
+          ...value,
+          whole: value.whole.slice(0, 15),
+          fraction:
+            target.type === "integer"
+              ? ""
+              : value.fraction.slice(0, Math.max(0, 15 - value.whole.length)),
+        }
+      : target.scale !== undefined
+        ? { ...value, fraction: value.fraction.slice(0, target.scale) }
+        : value;
+  const wants = run.wants.map(fits);
+  const texts = wants.map((value, index) =>
+    target.type === "string"
+      ? written(value, run.notation, run.shapes[index]!)
+      : stored(value),
+  );
+  return {
+    ...state,
+    wants,
+    entered: texts,
+    rows: texts.map((text, index) =>
+      loadedRow(state.fields, {
+        id: `r${index}`,
+        v:
+          target.type === "integer" || target.type === "number"
+            ? Number(text)
+            : text,
+      }),
+    ),
   };
 }
 
 /** The editor's own steps, as use-reference-editor.ts takes them. */
 function act(state: State, action: Action, run: Run): State {
-  const field = state.fields[1]!;
-  const typed = run.wants.map((want, index) =>
-    written(want, run.locale, run.grouped[index]!),
-  );
-  const touched = () =>
-    forgetPasted(
-      state.pasted,
-      new Map(state.rows.map((row) => [row.key, [1]])),
+  const at = column(state);
+  const field = state.fields[at]!;
+  const texts = (notation: Notation) =>
+    state.wants.map((value, index) =>
+      written(value, notation, run.shapes[index]!),
     );
   switch (action) {
-    case "type":
+    case "type": {
+      const typed = texts(run.locale);
       return {
         ...state,
         rows: state.rows.map((row, index) =>
-          writeCell(row, 1, readCell(field.type, typed[index]!, run.locale)),
+          writeCell(row, at, readCell(field.type, typed[index]!, run.locale)),
         ),
-        pasted: touched(),
+        pasted: forgetPasted(
+          state.pasted,
+          new Map(state.rows.map((row) => [row.key, [at]])),
+        ),
         entered: typed,
+        notation: run.locale,
       };
-    case "block":
+    }
+    case "edit": {
+      // A value written the same in every notation.
+      const row = state.rows[0]!;
       return {
         ...state,
-        rows: pasteIntoRows(
+        rows: [
+          writeCell(row, at, readCell(field.type, "42", run.locale)),
+          ...state.rows.slice(1),
+        ],
+        pasted: forgetPasted(state.pasted, new Map([[row.key, [at]]])),
+        wants: [want("42"), ...state.wants.slice(1)],
+        entered: ["42", ...state.entered.slice(1)],
+      };
+    }
+    case "block": {
+      const data = texts(run.notation);
+      return {
+        ...state,
+        ...pasteBlock(
           state.rows,
           state.fields,
-          { row: 0, column: 1 },
-          typed.map((text) => [text]),
+          { row: 0, column: at },
+          data.map((text) => [text]),
           run.locale,
-        ).rows,
-        pasted: touched(),
-        entered: typed,
-      };
-    case "table": {
-      const texts = run.wants.map((want, index) =>
-        written(want, run.notation, run.grouped[index]!),
-      );
-      const result = importPasted(
-        ["ID\tV", ...texts.map((text, index) => `r${index}\t${text}`)].join(
-          "\n",
+          state.pasted,
         ),
+        entered: data,
+        notation: run.notation,
+      };
+    }
+    case "table": {
+      const data = texts(run.notation);
+      const result = importPasted(
+        [
+          state.fields.map((item) => item.name).join("\t"),
+          ...data.map((text, index) =>
+            state.fields
+              .map((item) =>
+                item.id === "v" ? text : item.id === "id" ? `r${index}` : "",
+              )
+              .join("\t"),
+          ),
+        ].join("\n"),
         run.locale,
         state.fields,
       )!;
-      return { ...result, entered: texts };
+      return { ...state, ...result, entered: data, notation: run.notation };
     }
     case "answer": {
       const question = readingQuestion(
         field,
-        1,
+        at,
         state.rows,
         state.pasted,
         run.locale,
       );
-      if (!question || !state.pasted) return state;
-      // The user answers truthfully: the notation the table was written in.
+      if (!question || question.answered) return state;
+      // The user answers truthfully: the notation the values are written in.
       const answer = question.answers.find(
         ({ reading }) =>
-          reading.decimalSeparator === (run.notation === "de" ? "," : "."),
+          reading.decimalSeparator === (state.notation === "de" ? "," : "."),
       )!;
       return {
         ...state,
         ...answerReading(
           state.rows,
-          1,
+          at,
           field,
           answer.reading,
           run.locale,
@@ -226,6 +264,29 @@ function act(state: State, action: Action, run: Run): State {
         ),
       };
     }
+    case "remove":
+      return state.fields[1]!.id !== "x"
+        ? state
+        : {
+            ...state,
+            fields: state.fields.filter((item) => item.id !== "x"),
+            rows: state.rows.map((row) => withoutColumn(row, 1)),
+            pasted: dropPastedColumn(state.pasted, 1),
+          };
+    case "add":
+      return state.fields.some((item) => item.id === "n")
+        ? state
+        : {
+            ...state,
+            fields: [
+              ...state.fields,
+              { id: "n", name: "N", type: "string", nullable: true },
+            ],
+            rows: state.rows.map((row) => ({
+              ...row,
+              cells: [...row.cells, ""],
+            })),
+          };
     default: {
       const target = TARGETS[action]!;
       const next =
@@ -233,7 +294,7 @@ function act(state: State, action: Action, run: Run): State {
           ? { rows: state.rows, pasted: state.pasted }
           : retypeColumn(
               state.rows,
-              1,
+              at,
               field,
               target.type,
               run.locale,
@@ -242,37 +303,37 @@ function act(state: State, action: Action, run: Run): State {
       return {
         ...state,
         ...next,
-        fields: [
-          state.fields[0]!,
-          { id: "v", name: "V", nullable: true, ...target },
-        ],
+        fields: state.fields.map((item) =>
+          item.id === "v" ? valueField(target) : item,
+        ),
       };
     }
   }
 }
 
 /** What is wrong after a step, or null: the invariant itself. */
-function violation(state: State, run: Run): string | null {
-  const field = state.fields[1]!;
+function violation(state: State): string | null {
+  const at = column(state);
+  const field = state.fields[at]!;
   let marks = 0;
   for (const [index, row] of state.rows.entries()) {
-    const text = row.cells[1] ?? "";
-    if (row.unread?.includes(1) || valueProblem(field, text, false)) {
+    const text = row.cells[at] ?? "";
+    if (row.unread?.includes(at) || valueProblem(field, text, false)) {
       marks++;
       continue;
     }
-    const want = canonical(stored(run.wants[index]!));
+    const meant = canonical(stored(state.wants[index]!));
     const saved = referenceCellValue(field.type, text, true);
     const same =
       field.type === "string"
         ? // Text keeps the user's text, or the stored form of the value.
-          saved === state.entered[index] || canonical(String(saved)) === want
-        : canonical(String(saved)) === want &&
+          saved === state.entered[index] || savedNumber(saved) === meant
+        : savedNumber(saved) === meant &&
           (field.type === "decimal"
             ? typeof saved === "string"
             : typeof saved === "number");
     if (!same)
-      return `row ${index}: entered ${state.entered[index]} (${want}), saves ${JSON.stringify(saved)} as ${field.type}, unmarked`;
+      return `row ${index}: entered ${state.entered[index]} (${meant}), saves ${JSON.stringify(saved)} as ${field.type}, unmarked`;
   }
   // A marked cell blocks the save, in the editor (`valid()` stops at
   // `first`) and in the payload itself.
@@ -309,16 +370,18 @@ function runs(): Run[] {
       const sets: Want[][] = [
         // The reviews' values alone: every one reads in two ways.
         NAMED.slice(0, 4),
-        // The same beside values that settle the reading.
-        [...NAMED, ...generated(seed * 7, 4)],
-        generated(seed * 13, 8),
+        // The same beside values that may settle the reading.
+        [...NAMED.slice(0, 3), ...generated(next, 5)],
       ];
       for (const wants of sets)
         out.push({
           locale,
           notation,
           wants,
-          grouped: wants.map(() => next() < 0.4),
+          // The reviews' values as they stand, the others in every shape.
+          shapes: wants.map((_, index) =>
+            index < 3 ? (next() < 0.5 ? "plain" : "grouped") : shape(next),
+          ),
         });
     }
   return out;
@@ -326,18 +389,22 @@ function runs(): Run[] {
 
 /** Actions after the entry. */
 const DEPTH = 3;
+const STATES = Array.from(
+  { length: DEPTH + 1 },
+  (_, depth) => ACTIONS.length ** depth,
+).reduce((sum, count) => sum + count, 0);
 
 describe("reference editor: no path stores another number than the one entered", () => {
-  const entries: Action[] = ["type", "block", "table"];
+  const entries: Entry[] = ["type", "block", "table", "load"];
   for (const [name, target] of Object.entries(TARGETS))
     it(`a ${name} field: every entry, then every sequence of up to three actions, in de and en`, () => {
       let checked = 0;
       // Every sequence, as a tree: each state is checked once.
-      const visit = (state: State, run: Run, steps: Action[]) => {
-        const wrong = violation(state, run);
+      const visit = (state: State, run: Run, steps: string[]) => {
+        const wrong = violation(state);
         if (wrong)
           throw new Error(
-            `${wrong}\n  page ${run.locale}, table notation ${run.notation}, field ${name}, after ${steps.join(" → ")}`,
+            `${wrong}\n  page ${run.locale}, data notation ${run.notation}, field ${name}, after ${steps.join(" → ")}`,
           );
         checked++;
         if (steps.length > DEPTH) return;
@@ -346,8 +413,14 @@ describe("reference editor: no path stores another number than the one entered",
       };
       for (const run of runs())
         for (const entry of entries)
-          visit(act(start(run, target), entry, run), run, [entry]);
-      expect(checked).toBe(runs().length * entries.length * (1 + 9 + 81 + 729));
+          visit(
+            entry === "load"
+              ? load(run, target)
+              : act(start(run, target), entry, run),
+            run,
+            [entry],
+          );
+      expect(checked).toBe(runs().length * entries.length * STATES);
     }, 120_000);
 
   it("the reviews' probes: a stored 1.234 is read back as 1.234 or marked, never as 1234", () => {
@@ -364,7 +437,7 @@ describe("reference editor: no path stores another number than the one entered",
           { id: "v", name: "V", type: "decimal", nullable: true },
           "string",
           locale,
-          null,
+          NO_PASTE,
         ).rows;
         expect(text[0]!.cells[0]).toBe("1.234");
         const back = retypeColumn(
@@ -373,7 +446,7 @@ describe("reference editor: no path stores another number than the one entered",
           { id: "v", name: "V", type: "string", nullable: true },
           type,
           locale,
-          null,
+          NO_PASTE,
         ).rows[0]!;
         if (type === "integer") expect(back.unread).toEqual([0]);
         else expect(back).toMatchObject({ cells: ["1.234"] });

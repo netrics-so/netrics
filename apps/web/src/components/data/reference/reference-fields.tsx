@@ -18,6 +18,7 @@ import {
 } from "@/lib/reference-fields";
 import { InferenceHint } from "../inference-hint";
 import { FieldFlyout } from "./field-flyout";
+import { ReadingQuestion } from "./reading-question";
 import type { ReferenceEditorController } from "./use-reference-editor";
 
 type Row = { field: DataField; index: number };
@@ -139,7 +140,6 @@ export function ReferenceFields({
   const detail = ({ field }: Row) => {
     const inference = pasted?.inferences[field.id];
     const constraint = referenceTypeConstraint(field, fields);
-    if (!inference && !constraint) return null;
     // The reading the user chose is no assumption any more.
     const chosen = pasted?.chosen[field.id];
     const assumptions = inference?.assumptions.filter(
@@ -156,6 +156,7 @@ export function ReferenceFields({
           }
         : inference;
     const question = editor.readingQuestions[field.id];
+    if (!inference && !constraint && !question) return null;
     return (
       <span className="flex flex-col gap-1">
         {shown ? (
@@ -169,32 +170,12 @@ export function ReferenceFields({
           />
         ) : null}
         {question ? (
-          <span className="flex flex-col items-start gap-2 pb-2">
-            <span>
-              {t("referenceEditor.readingQuestion", {
-                count: question.count,
-                value: question.value,
-              })}
-            </span>
-            <span className="flex flex-wrap gap-2">
-              {question.answers.map((answer) => (
-                <Button
-                  key={answer.meaning}
-                  variant="secondary"
-                  size="small"
-                  disabled={editor.busy}
-                  aria-label={t("referenceEditor.readingAnswer", {
-                    field: field.name,
-                    value: question.value,
-                    meaning: answer.meaning,
-                  })}
-                  onClick={() => editor.chooseReading(field.id, answer.reading)}
-                >
-                  {answer.meaning}
-                </Button>
-              ))}
-            </span>
-          </span>
+          <ReadingQuestion
+            field={field}
+            question={question}
+            disabled={editor.busy}
+            onAnswer={(reading) => editor.chooseReading(field.id, reading)}
+          />
         ) : null}
         {constraint ? (
           <span>
