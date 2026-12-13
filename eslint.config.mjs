@@ -246,9 +246,6 @@ export const LEGACY_WEB = [
     // Still legacy: the OAuth outcome banner the workspace's Overview
     // shares (Finding 8).
     "connections/oauth-outcome.tsx",
-    // Custom APIs (Task 20): the list, a definition's page and connect
-    // are rebuilt; the builder for a new one waits for Tasks 21 to 23.
-    "custom-apis/new/page.tsx",
     "dashboards/**",
     "goals/**",
     "screens/**",
@@ -262,11 +259,11 @@ export const LEGACY_WEB = [
   ].map((path) => `apps/web/src/app/workspaces/\\[workspaceId\\]/${path}`),
   // Custom APIs: a connection's requests and a test's request log
   // (stage 2, Task 14), the update review (Task 18) and the list, a
-  // definition's page and connect (Task 20) are rebuilt; the builder,
-  // file by file (Tasks 21 to 23).
+  // definition's page and connect (Task 20) are rebuilt, and the
+  // builder's frame (Task 21: builder.tsx, use-builder.ts, the new
+  // custom API's page); its steps, file by file (Tasks 22 and 23).
   ...[
     "builder-actions.ts",
-    "builder.tsx",
     "field-mapping.tsx",
     "json-tree.tsx",
     "read-only-confirm.tsx",

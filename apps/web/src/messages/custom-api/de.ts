@@ -20,9 +20,9 @@ export const customApiDe: Catalog<typeof customApiEn> = {
     },
     stepper: {
       label: "Schritte",
-      current: "aktueller Schritt",
       done: "fertig",
-      issue: "braucht Aufmerksamkeit",
+      upcoming: "noch nicht verfügbar",
+      stepOf: "Schritt {current} von {total}",
     },
     nav: {
       back: "Zurück",
@@ -30,6 +30,9 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       discard: "Verwerfen",
       discarding: "Wird verworfen …",
       before: "Bevor du weitermachst:",
+      backToList: "Eigene APIs",
+      completeFirst: "Schließe zuerst diesen Schritt ab: siehe die Liste oben.",
+      restoring: "Der Entwurf wird geladen …",
     },
     basics: {
       name: "Name",
@@ -340,7 +343,6 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       imageHosts: "netrics kopiert Bilder von {hosts}.",
       save: "Speichern und verbinden",
       saveVersion: "Neue Version speichern",
-      saving: "Wird gespeichert …",
       retry: "Erneut versuchen",
       promoteFailed:
         "Die eigene API ist gespeichert, aber die Verbindung konnte nicht angelegt werden:",

@@ -31,6 +31,7 @@ const SECTIONS = [
   "form",
   "command",
   "wizard",
+  "wizard-embedded",
   "tables",
   "page-state",
 ] as const;

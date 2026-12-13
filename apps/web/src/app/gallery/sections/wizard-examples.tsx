@@ -14,9 +14,12 @@ import { useEffect, useRef, type ReactNode } from "react";
 export function WizardScrollBox({
   step,
   children,
+  testId = "gallery-wizard-container",
 }: {
   step: number;
   children: ReactNode;
+  /** The box's test id (one per example). */
+  testId?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const shown = useRef(step);
@@ -28,7 +31,7 @@ export function WizardScrollBox({
   return (
     <div
       ref={box}
-      data-testid="gallery-wizard-container"
+      data-testid={testId}
       className={cn(
         "h-144 max-h-[80dvh] min-w-0 overflow-auto overscroll-contain rounded-card bg-surface ring-1 ring-line ring-inset",
         PAGE_SCROLL_CONTAINER,

@@ -20,9 +20,9 @@ export const customApiEn = {
     },
     stepper: {
       label: "Steps",
-      current: "current step",
       done: "complete",
-      issue: "needs attention",
+      upcoming: "not yet available",
+      stepOf: "Step {current} of {total}",
     },
     nav: {
       back: "Back",
@@ -30,6 +30,9 @@ export const customApiEn = {
       discard: "Discard",
       discarding: "Discarding…",
       before: "Before you continue:",
+      backToList: "Custom APIs",
+      completeFirst: "Complete this step first: see the list above.",
+      restoring: "Loading the draft…",
     },
     basics: {
       name: "Name",
@@ -331,7 +334,6 @@ export const customApiEn = {
       imageHosts: "netrics will copy images from {hosts}.",
       save: "Save and connect",
       saveVersion: "Save new version",
-      saving: "Saving…",
       retry: "Retry",
       promoteFailed:
         "The custom API was saved, but the connection could not be created:",

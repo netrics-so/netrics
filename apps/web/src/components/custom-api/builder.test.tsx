@@ -56,10 +56,24 @@ function mockClient(draft: Partial<CustomApiDraft> = {}) {
   } satisfies Record<keyof BuilderClient, unknown>;
 }
 
-const continueButton = (html: string) =>
-  /<button type="button" class="primary"( disabled="")?>(Continue|Weiter)<\/button>/.exec(
-    html,
-  );
+/**
+ * The footer's Continue (plan Task 21: the package's primary Button; a
+ * disabled one carries aria-disabled, with its reason) as [html,
+ * ' disabled=""' when disabled, its name], or null.
+ */
+const continueButton = (html: string) => {
+  const match =
+    /<button(?=[^>]*data-variant="primary")([^>]*)><span[^>]*>(Continue|Weiter)<\/span>/.exec(
+      html,
+    );
+  return match
+    ? ([
+        match[0],
+        /aria-disabled="true"/.test(match[1]!) ? ' disabled=""' : undefined,
+        match[2],
+      ] as const)
+    : null;
+};
 
 function renderBuilder(
   locale: Locale,
