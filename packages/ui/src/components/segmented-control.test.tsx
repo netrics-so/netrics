@@ -136,4 +136,29 @@ describe("SegmentedControl", () => {
     expect(html).toMatch(new RegExp(`id="${id}"[^>]*aria-live="polite"`));
     expect(html).toContain("Pick an interval.");
   });
+
+  it("segments are 44 px touch targets on phones, 34 px from the phone breakpoint up (#1178)", () => {
+    const html = renderToStaticMarkup(
+      <SegmentedControl
+        label="Sync interval"
+        options={OPTIONS}
+        value="daily"
+        onValueChange={noop}
+      />,
+    );
+    const segments = [
+      ...html.matchAll(/<[a-z]+[^>]*data-slot="segment"[^>]*>/g),
+    ].map((m) => m[0]);
+    expect(segments).toHaveLength(3);
+    for (const segment of segments) {
+      const classes = segment.match(/class="([^"]*)"/)?.[1]?.split(/\s+/);
+      expect(classes).toContain("max-phone:min-h-11");
+      expect(classes).toContain("min-h-[34px]");
+      // No other height that could undercut the touch target.
+      expect(classes?.filter((c) => /(^|:)(min-)?h-/.test(c))).toEqual([
+        "min-h-[34px]",
+        "max-phone:min-h-11",
+      ]);
+    }
+  });
 });

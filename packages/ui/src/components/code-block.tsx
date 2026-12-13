@@ -50,7 +50,10 @@ export type CodeBlockProps = {
  * or missing (an insecure context, an old browser), the code is selected
  * instead, so the system's copy shortcut works, nothing claims a copy and
  * copyFailedLabel is announced. The button is described by the label, so
- * several Copy buttons on a page can be told apart.
+ * several Copy buttons on a page can be told apart. On phones the button
+ * is a 44 px touch target (max-phone:min-h-11, as in Actions) in the head
+ * row, never over the code; the label's padding grows with it so its
+ * first line stays level with the button's text.
  */
 export function CodeBlock({
   code,
@@ -108,7 +111,7 @@ export function CodeBlock({
       <div className="flex min-w-0 items-start justify-between gap-3 border-b border-line-soft py-1 ps-4 pe-1">
         <span
           id={labelId}
-          className="min-w-0 py-1.5 text-[13px] leading-5 font-[560] break-words text-ink-muted"
+          className="min-w-0 py-1.5 text-[13px] leading-5 font-[560] break-words text-ink-muted max-phone:py-3"
         >
           {label}
         </span>
@@ -118,7 +121,7 @@ export function CodeBlock({
           icon={copied ? "check" : "copy"}
           onClick={copy}
           aria-describedby={labelId}
-          className="shrink-0"
+          className="shrink-0 max-phone:min-h-11"
         >
           {copied ? copiedLabel : copyLabel}
         </Button>

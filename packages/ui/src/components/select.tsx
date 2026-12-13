@@ -155,7 +155,7 @@ export function Select({
                   value={option.value}
                   disabled={option.disabled}
                   data-slot="select-item"
-                  className="flex min-h-10 cursor-pointer items-center gap-2 rounded-control px-3 py-2 text-base outline-none select-none phone:text-sm data-highlighted:bg-fill data-selected:font-[560] data-disabled:cursor-not-allowed data-disabled:opacity-45"
+                  className="flex min-h-10 cursor-pointer items-center gap-2 rounded-control px-3 py-2 text-base outline-none select-none max-phone:min-h-11 phone:text-sm data-highlighted:bg-fill data-selected:font-[560] data-disabled:cursor-not-allowed data-disabled:opacity-45"
                 >
                   <SelectPrimitive.ItemText className="min-w-0 flex-1 break-words hyphens-auto">
                     {option.label}

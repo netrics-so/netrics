@@ -322,6 +322,57 @@ test.describe("layers in the gallery", () => {
     }
   });
 
+  test("segments and code blocks' Copy are 44 px touch targets on a phone", async ({
+    page,
+  }, testInfo) => {
+    // The layout size (border box), as above: no transform counts.
+    const heights = (selector: string) =>
+      page.locator(selector).evaluateAll((elements) =>
+        elements
+          .filter((element) => element.getBoundingClientRect().width > 0)
+          .map((element) => ({
+            name: element.getAttribute("title") ?? element.textContent?.trim(),
+            height: parseFloat(getComputedStyle(element).height),
+            transform: getComputedStyle(element).transform,
+          })),
+      );
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openGallery(page, testInfo.project.name as Locale);
+    // Every SegmentedControl of the gallery (#1178) and every CodeBlock's
+    // Copy (#1179).
+    for (const [selector, least] of [
+      ['[data-slot="segment"]', 10],
+      ['[data-slot="code-block"] button', 2],
+    ] as const) {
+      const targets = await heights(selector);
+      expect(targets.length, selector).toBeGreaterThanOrEqual(least);
+      for (const target of targets) {
+        expect(target.transform, target.name).toBe("none");
+        expect(target.height, target.name).toBeGreaterThanOrEqual(44);
+      }
+    }
+    // The taller segments keep their track inside its container.
+    const overflow = await page
+      .locator('[data-slot="segmented-control"]')
+      .evaluateAll((tracks) =>
+        tracks
+          .filter((track) => track.getBoundingClientRect().width > 0)
+          .filter(
+            (track) =>
+              track.getBoundingClientRect().right >
+              track.parentElement!.getBoundingClientRect().right + 0.5,
+          )
+          .map((track) => track.textContent),
+      );
+    expect(overflow).toEqual([]);
+    // From the phone breakpoint up they keep their compact size.
+    await page.setViewportSize({ width: 1280, height: 812 });
+    for (const target of await heights('[data-slot="segment"]'))
+      expect(target.height, target.name).toBe(34);
+    for (const target of await heights('[data-slot="code-block"] button'))
+      expect(target.height, target.name).toBe(32);
+  });
+
   test("a modal opened over a flyout closes first", async ({
     page,
   }, testInfo) => {

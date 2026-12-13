@@ -340,7 +340,7 @@ export function Combobox(props: ComboboxProps) {
                     index={index}
                     disabled={option.disabled}
                     data-slot="combobox-item"
-                    className="flex min-h-10 cursor-pointer items-center gap-2 rounded-control px-3 py-2 text-base outline-none select-none phone:text-sm data-highlighted:bg-fill data-selected:font-[560] data-disabled:cursor-not-allowed data-disabled:opacity-45"
+                    className="flex min-h-10 cursor-pointer items-center gap-2 rounded-control px-3 py-2 text-base outline-none select-none max-phone:min-h-11 phone:text-sm data-highlighted:bg-fill data-selected:font-[560] data-disabled:cursor-not-allowed data-disabled:opacity-45"
                   >
                     {/* Named by both lines, as shown (the space between
                         them is for the name; the column ignores it). */}

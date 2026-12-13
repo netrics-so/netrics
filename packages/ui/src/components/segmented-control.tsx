@@ -22,8 +22,9 @@ import { useFieldMessages } from "./field-message";
  * its container. When the labels do not fit, every segment narrows by the
  * same amount and its label is cut with an ellipsis on one line, never
  * broken inside a word, like Button; the full label stays in the DOM (the
- * radio's accessible name) and in the title. Segments are 44 px tall with
- * the track on a phone (touch target), 40 px from the phone breakpoint up.
+ * radio's accessible name) and in the title. Each segment is a 44 px
+ * touch target on a phone (the track around it 50 px); from the phone
+ * breakpoint up a segment is 34 px and the track 40 px.
  *
  * Read-only: the choice stays fully legible on a quieter track with a
  * hairline (as a read-only Input), focusable, but cannot be changed.
@@ -135,7 +136,9 @@ export function SegmentedControl({
             title={option.label}
             data-slot="segment"
             className={cn(
-              "flex min-h-[38px] min-w-0 cursor-pointer items-center justify-center rounded-small px-2.5 py-1 text-sm leading-[18px] font-[540] whitespace-nowrap text-ink-muted select-none phone:min-h-[34px] phone:px-3.5",
+              // A finger's 44 px on phones (max-phone:min-h-11, as Actions and
+              // the menu rows); 34 px from the phone breakpoint up.
+              "flex min-h-[34px] min-w-0 cursor-pointer items-center justify-center rounded-small px-2.5 py-1 text-sm leading-[18px] font-[540] whitespace-nowrap text-ink-muted select-none max-phone:min-h-11 phone:px-3.5",
               "transition-[background-color,color,box-shadow] duration-fast ease-standard hover:text-ink",
               "data-checked:bg-surface data-checked:text-ink data-checked:shadow-raised",
               // A single disabled option fades itself; a disabled group fades as a whole.

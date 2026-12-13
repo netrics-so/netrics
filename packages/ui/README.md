@@ -211,6 +211,8 @@ container and how baselines are made.
 - `SegmentedControl` is named by its visible `label`; `labelHidden`
   keeps that name but hides the label, for a toggle on one row with the
   title it switches (an editor's "Edit as" beside its section title).
+  Its segments are 44 px touch targets on phones (34 px from the phone
+  breakpoint up); the track keeps to its container's width.
 - `Switch` is named by its visible `label`. Where many switches share a
   short label (one per table row), pass `aria-label` with the label in
   it ("Sync" shown, "Sync Orders" as the name); a caller's
@@ -236,7 +238,8 @@ container and how baselines are made.
   costs no new search work. Parts: `combobox-trigger`,
   `combobox-content` (as wide as the trigger, at least 20 rem, never
   wider than the window), `combobox-search`, `combobox-item`
-  (`combobox-item-label`, `combobox-item-description`).
+  (`combobox-item-label`, `combobox-item-description`). Its options, and
+  a Select's, are 44 px touch targets on phones, as menu rows.
 - `Textarea` with `code` is an editor for JSON, a query or other code:
   monospace, never wrapped (`wrap="off"`), no spelling marks; a long
   line scrolls sideways inside the box and many lines scroll in it from
@@ -299,7 +302,8 @@ container and how baselines are made.
   small, large (default) or none. Its copy button is described by the
   label and says `copiedLabel` for two seconds only when the clipboard
   took the text; otherwise it selects the code for the system's copy
-  shortcut and announces `copyFailedLabel`.
+  shortcut and announces `copyFailedLabel`. On phones the button is
+  44 px high, in the head row beside the label, never over the code.
 
 ## Split pane
 
