@@ -1335,7 +1335,8 @@ test("Basics, Login and Request have 44 px targets at 375 px", async ({
  * (the most a data set holds), one named with 100 characters and no
  * space. Its Builder tab's Response step lists them in the field
  * mapping, which has a search and scrolls inside its own frame; the long
- * name is cut with its whole text as title and wraps in its details; the
+ * name is cut with its whole text as title in columns, wraps whole on
+ * its own line in stacked rows, and wraps in its details; the
  * page never scrolls sideways, at 1280 and at 375 px. Entered by the
  * list's row link.
  */
@@ -1393,8 +1394,18 @@ test("the field mapping of 100 fields scrolls in its frame and cuts a long name"
       .filter({ hasText: long })
       .first();
     await name.scrollIntoViewIfNeeded();
-    await name.hover();
-    await expect(name).toHaveAttribute("title", long);
+    if (width >= 720) {
+      // In columns: cut, the whole name as its title once measured.
+      await name.hover();
+      await expect(name).toHaveAttribute("title", long);
+    } else {
+      // Stacked (#1172): the name has its line and wraps whole.
+      expect(
+        await name.evaluate(
+          (element) => element.scrollWidth <= element.clientWidth + 1,
+        ),
+      ).toBe(true);
+    }
   }
   // The search narrows the rows; the long name's details wrap it.
   await page
