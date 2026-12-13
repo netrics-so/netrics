@@ -404,7 +404,7 @@ function VariableRow({
   const t = useT("customApi.request");
   const labelIssue = useFieldIssue(FIELD_IDS.variableLabel(index));
   const valueIssue = useFieldIssue(FIELD_IDS.variableValue(index));
-  const context = `${t("variables")} ${index + 1}`;
+  const rowLabel = `${t("variables")} ${index + 1}`;
   const change = (patch: (v: BuilderVariable) => BuilderVariable) =>
     update((current) => ({
       ...current,
@@ -420,7 +420,7 @@ function VariableRow({
         >
           <Input
             id={FIELD_IDS.variableLabel(index)}
-            aria-label={`${context}: ${t("label")}`}
+            aria-label={`${rowLabel}: ${t("label")}`}
             value={variable.label}
             autoComplete="off"
             onBlur={labelIssue.onBlur}
@@ -456,7 +456,7 @@ function VariableRow({
           <Field label={t("testValue")} {...issueProps(valueIssue)}>
             <Input
               id={FIELD_IDS.variableValue(index)}
-              aria-label={`${variable.label || context}: ${t("testValue")}`}
+              aria-label={`${variable.label || rowLabel}: ${t("testValue")}`}
               value={variable.value}
               autoComplete="off"
               onBlur={valueIssue.onBlur}
@@ -481,7 +481,7 @@ function VariableRow({
           <Button
             variant="ghost"
             icon="trash"
-            aria-label={`${context}: ${t("remove")}`}
+            aria-label={`${rowLabel}: ${t("remove")}`}
             onClick={() =>
               update((current) => ({
                 ...current,

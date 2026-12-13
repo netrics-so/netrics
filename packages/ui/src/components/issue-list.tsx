@@ -23,11 +23,20 @@ export type IssueListProps = {
   /** Names the list ("Before you continue"). */
   title: string;
   items: IssueListItem[];
+  /**
+   * Called with an item's `target` before the focus moves there: open
+   * what hides the field (a collapsed part, another tab of the form).
+   * The focus follows on the next frame when the field shows only then.
+   */
+  onReveal?: (target: string) => void;
   /** Layout only, never the look. */
   className?: string;
 } & NativeAttributes;
 
-/** Focuses the control an item points at, in view; false when it is gone. */
+/**
+ * Focuses the control an item points at, in view; false when it is gone
+ * or cannot take the focus (hidden).
+ */
 function focusTarget(id: string): boolean {
   const element = document.getElementById(id);
   if (!element) return false;
@@ -41,10 +50,12 @@ function focusTarget(id: string): boolean {
  * What still keeps a form or a wizard step from being complete (plan
  * Task 22): a quiet box under the form, its title, then one line per
  * open item. An item with a `target` is a link to its field: a click or
- * Enter moves the focus there (the link's `href` is the field's
- * fragment, so it still works without script; with script the URL and
- * history stay as they are). Nothing is rendered while no item is open,
- * so the list disappears as the last item is fixed.
+ * Enter calls `onReveal` and moves the focus there, and never changes
+ * the URL or the history (also when the field cannot take the focus).
+ * The link's `href` is the field's fragment, so it works without script;
+ * a click with a modifier (new tab or window, download) is the
+ * browser's. Nothing is rendered while no item is open, so the list
+ * disappears as the last item is fixed.
  *
  * Named group (its title), a list inside; the links are at least 44 px
  * high on phones.
@@ -52,14 +63,28 @@ function focusTarget(id: string): boolean {
 export function IssueList({
   title,
   items,
+  onReveal,
   className,
   ...native
 }: IssueListProps) {
   const titleId = useId();
   if (items.length === 0) return null;
   const follow = (target: string) => (event: MouseEvent<HTMLAnchorElement>) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey) return;
-    if (focusTarget(target)) event.preventDefault();
+    if (
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    // Never a fragment navigation: the page's URL and history stay.
+    event.preventDefault();
+    onReveal?.(target);
+    if (!focusTarget(target))
+      requestAnimationFrame(() => {
+        focusTarget(target);
+      });
   };
   return (
     <div

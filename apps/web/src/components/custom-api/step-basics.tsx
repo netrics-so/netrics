@@ -248,29 +248,32 @@ function EnvironmentRow({
             </span>
           ) : null}
         </p>
-        <Button
-          variant="ghost"
-          size="small"
-          icon="trash"
-          aria-label={t("removeEnvironmentNamed", { name: title })}
-          onClick={() =>
-            update((current) => {
-              const environments = current.environments.filter(
-                (_, i) => i !== index,
-              );
-              return {
-                ...current,
-                environments,
-                environmentId:
-                  current.environmentId === environment.id
-                    ? environments[0]!.id
-                    : current.environmentId,
-              };
-            })
-          }
-        >
-          {t("removeEnvironment")}
-        </Button>
+        {/* In Actions: 44 px high on phones, like every button here. */}
+        <Actions>
+          <Button
+            variant="ghost"
+            size="small"
+            icon="trash"
+            aria-label={t("removeEnvironmentNamed", { name: title })}
+            onClick={() =>
+              update((current) => {
+                const environments = current.environments.filter(
+                  (_, i) => i !== index,
+                );
+                return {
+                  ...current,
+                  environments,
+                  environmentId:
+                    current.environmentId === environment.id
+                      ? environments[0]!.id
+                      : current.environmentId,
+                };
+              })
+            }
+          >
+            {t("removeEnvironment")}
+          </Button>
+        </Actions>
       </div>
       <div className="grid min-w-0 gap-3 phone:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <Field label={t("environmentName")} {...issueProps(nameIssue)}>

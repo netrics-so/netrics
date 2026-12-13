@@ -66,7 +66,7 @@ export function KeyValueRows({
                 key={index}
                 index={index}
                 row={row}
-                context={`${label} ${index + 1}`}
+                rowLabel={`${label} ${index + 1}`}
                 nameLabel={nameLabel}
                 valueLabel={valueLabel}
                 removeLabel={removeLabel}
@@ -96,7 +96,7 @@ export function KeyValueRows({
 
 function Row({
   row,
-  context,
+  rowLabel,
   nameLabel,
   valueLabel,
   removeLabel,
@@ -108,7 +108,8 @@ function Row({
 }: {
   index: number;
   row: KeyValue;
-  context: string;
+  /** The row's name ("Headers 2"), before each input's own. */
+  rowLabel: string;
   nameLabel: string;
   valueLabel: string;
   removeLabel: string;
@@ -129,11 +130,11 @@ function Row({
     : {};
   return (
     // Stacked on phones, a row after the first starts at a hairline.
-    <li className="grid min-w-0 items-start gap-x-3 gap-y-2 not-first:border-t not-first:border-line-soft not-first:pt-3 phone:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] phone:not-first:border-t-0 phone:not-first:pt-0">
+    <li className="grid min-w-0 items-end gap-x-3 gap-y-2 not-first:border-t not-first:border-line-soft not-first:pt-3 phone:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] phone:not-first:border-t-0 phone:not-first:pt-0">
       <Field label={nameLabel} {...issueProps(nameIssue)}>
         <Input
           id={nameId}
-          aria-label={`${context}: ${nameLabel}`}
+          aria-label={`${rowLabel}: ${nameLabel}`}
           value={row.key}
           spellCheck={false}
           autoComplete="off"
@@ -144,7 +145,7 @@ function Row({
       <Field label={valueLabel} {...issueProps(valueIssue)}>
         <Input
           id={valueId}
-          aria-label={`${context}: ${valueLabel}`}
+          aria-label={`${rowLabel}: ${valueLabel}`}
           value={row.value}
           spellCheck={false}
           autoComplete="off"
@@ -153,12 +154,12 @@ function Row({
           onChange={(event) => onSet({ value: event.target.value })}
         />
       </Field>
-      {/* In line with the inputs, under their labels (from 720 px). */}
-      <Actions className="phone:pt-[26px]">
+      {/* In line with the inputs (the row aligns its cells' ends). */}
+      <Actions>
         <Button
           variant="ghost"
           icon="trash"
-          aria-label={`${context}: ${removeLabel}`}
+          aria-label={`${rowLabel}: ${removeLabel}`}
           onClick={onRemove}
         >
           {removeLabel}

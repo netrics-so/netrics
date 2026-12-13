@@ -25,6 +25,7 @@ describe("Textarea code", () => {
     );
     expect(html).toContain('wrap="off"');
     expect(html).toContain('spellCheck="false"');
+    expect(html).toContain('autoCorrect="off"');
     expect(html).toContain('data-code="true"');
     expect(html).toMatch(/class="[^"]*\bwhitespace-pre\b/);
     expect(html).toMatch(/class="[^"]*\boverflow-auto\b/);

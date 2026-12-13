@@ -36,11 +36,17 @@ export const customApiEn = {
       restoring: "Loading the draft…",
     },
     discard: {
-      title: "Discard this custom API?",
-      text: "What you entered in the builder is lost.",
+      title: "Discard this new custom API?",
+      text: "It is not saved yet: everything you entered is dropped.",
       textLogin:
-        "What you entered in the builder is lost, and the test login is deleted.",
+        "It is not saved yet: everything you entered is dropped, and the test login is deleted.",
       confirm: "Discard",
+      titleSaved: "Discard your changes?",
+      textSaved:
+        "Your unsaved changes are lost. The saved custom API stays as it is.",
+      textSavedLogin:
+        "Your unsaved changes are lost and the test login is deleted. The saved custom API stays as it is.",
+      confirmSaved: "Discard changes",
       cancel: "Keep editing",
     },
     failures: {

@@ -708,7 +708,12 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       bodyLabel: "Body (JSON)",
       bodyDescription: "Wird mit jeder POST-Anfrage gesendet.",
       bodyError: "Das ist noch kein gültiges JSON.",
-      issues: "Bevor du weitermachst: Jeder Punkt führt zu seinem Feld",
+      issues: "Bevor du weitermachst: Ein Punkt ohne Feld ist Text",
+      reveal:
+        "Ein Punkt, dessen Feld in einem geschlossenen Teil liegt, öffnet ihn und setzt den Fokus ins Feld",
+      partLabel: "Erweiterte Einstellungen",
+      scopesLabel: "Scopes",
+      scopesError: "Gib mindestens einen Scope ein.",
       nameLabel: "Name",
       nameError: "Gib einen Namen ein.",
       otherIssue: "Zwei Umgebungen haben denselben Namen.",

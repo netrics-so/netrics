@@ -1591,7 +1591,9 @@ const CREDENTIAL_NAMES = new Set<string>(CUSTOM_API_CREDENTIAL_NAMES);
 
 /**
  * The indexes of environments whose name another one before it already
- * has (ignoring case and space around it): the second "Staging".
+ * has (ignoring case and space around it): the second "Staging". A rule
+ * of the builder only: the server checks duplicate environment ids, not
+ * names, so the API and an import still accept such a definition.
  */
 export function duplicateEnvironmentNames(state: BuilderState): Set<number> {
   const seen = new Set<string>();

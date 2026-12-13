@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 
-import { act } from "react";
+import { act, useState } from "react";
 
-import { cleanup, mount } from "../test/dom";
+import { cleanup, mount, settle } from "../test/dom";
 
 import { IssueList } from "./issue-list";
 
@@ -52,11 +52,13 @@ describe("IssueList", () => {
     expect(window.location.href).toBe(before);
   });
 
-  it("follows its href when the field is gone", async () => {
+  it("never navigates on a plain click, also when the field is gone", async () => {
+    const revealed: string[] = [];
     await mount(
       <IssueList
         title="Before you continue"
         items={[{ id: "x", label: "Gone.", target: "missing" }]}
+        onReveal={(target) => revealed.push(target)}
       />,
     );
     const link = document.querySelector("a")!;
@@ -69,6 +71,62 @@ describe("IssueList", () => {
     document.addEventListener("click", seen);
     await act(async () => link.click());
     document.removeEventListener("click", seen);
-    expect(prevented).toBe(false);
+    expect(prevented).toBe(true);
+    expect(revealed).toEqual(["missing"]);
   });
+
+  it("lets the caller reveal a hidden field, then focuses it", async () => {
+    function Collapsed() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          {open ? <input id="later" aria-label="Later" /> : null}
+          <IssueList
+            title="Before you continue"
+            items={[{ id: "later", label: "Fill it.", target: "later" }]}
+            onReveal={() => setOpen(true)}
+          />
+        </>
+      );
+    }
+    await mount(<Collapsed />);
+    await act(async () => document.querySelector("a")!.click());
+    await settle(30);
+    expect(document.activeElement?.id).toBe("later");
+  });
+
+  it.each(["shiftKey", "metaKey", "ctrlKey", "altKey"] as const)(
+    "leaves a click with %s to the browser",
+    async (modifier) => {
+      const revealed: string[] = [];
+      await mount(
+        <>
+          <input id="name" aria-label="Name" />
+          <IssueList
+            title="Before you continue"
+            items={[ITEMS[0]!]}
+            onReveal={(target) => revealed.push(target)}
+          />
+        </>,
+      );
+      let prevented: boolean | null = null;
+      const seen = (event: Event) => {
+        prevented = event.defaultPrevented;
+        event.preventDefault();
+      };
+      document.addEventListener("click", seen);
+      await act(async () =>
+        document.querySelector("a")!.dispatchEvent(
+          new MouseEvent("click", {
+            bubbles: true,
+            cancelable: true,
+            [modifier]: true,
+          }),
+        ),
+      );
+      document.removeEventListener("click", seen);
+      expect(prevented).toBe(false);
+      expect(revealed).toEqual([]);
+    },
+  );
 });

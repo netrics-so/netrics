@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { CustomApiAuth } from "@netrics/contracts";
 import { Actions } from "@netrics/ui/components/actions";
@@ -505,6 +505,17 @@ export function OAuthSignIn({
     given,
   );
   const [copied, setCopied] = useState<"copied" | "failed" | null>(null);
+  // "Copied" for two seconds, as CodeBlock says it (COPIED_MS there).
+  const reset = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(reset.current), []);
+  const copy = (text: string) => {
+    clearTimeout(reset.current);
+    setCopied(null);
+    void copyText(text).then((done) => {
+      setCopied(done ? "copied" : "failed");
+      if (done) reset.current = setTimeout(() => setCopied(null), 2000);
+    });
+  };
   useEffect(() => {
     if (given !== undefined) return;
     let live = true;
@@ -541,27 +552,26 @@ export function OAuthSignIn({
               size="small"
               icon={copied === "copied" ? "check" : "copy"}
               aria-describedby="custom-api-redirect-url"
-              onClick={() => {
-                void copyText(redirectUri).then((done) =>
-                  setCopied(done ? "copied" : "failed"),
-                );
-              }}
+              onClick={() => copy(redirectUri)}
             >
               {copied === "copied" ? t("copied") : t("copy")}
             </Button>
           </Actions>
           {copied === "failed" ? (
-            <p role="status" className="m-0 text-[13px] text-ink-muted">
-              {t("copyFailed")}
-            </p>
+            <p className="m-0 text-[13px] text-ink-muted">{t("copyFailed")}</p>
           ) : null}
+          {/* Says how the copy went, politely (a success too). */}
+          <span aria-live="polite" className="sr-only">
+            {copied === "copied"
+              ? t("copied")
+              : copied === "failed"
+                ? t("copyFailed")
+                : ""}
+          </span>
         </div>
       ) : redirectUri === null ? (
         <p className="m-0 text-sm text-ink-muted">{t("oauthUnavailable")}</p>
       ) : null}
-      <p className="m-0 text-[13px] leading-5 text-ink-muted">
-        {t("signInFirst")}
-      </p>
       <Actions>
         <Button
           variant="secondary"

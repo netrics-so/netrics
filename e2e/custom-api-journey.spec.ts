@@ -1135,12 +1135,6 @@ test("a member builds a JSON POST stream and confirms it at save", async ({
 });
 
 /**
- * Plan Task 21: the builder's step is in the URL. Entered the way a user
- * does (the Custom APIs list's "Build a custom API"), browser Back and
- * Forward walk the steps with what was typed, and nothing asks between
- * them (Review Focus 4 and 5).
- */
-/**
  * Plan Task 22: the JSON body is a code editor in the step's column. A
  * 2,000-character body on one line scrolls inside the field at 375 and
  * 1280 px: the step, the frame and the page keep their width, and the
@@ -1192,6 +1186,82 @@ test("a 2,000-character JSON body does not widen the step", async ({
   ).toBeVisible();
 });
 
+/** Controls in `scope` lower than a finger's 44 px, by name and height. */
+async function smallTargets(scope: ReturnType<Page["locator"]>) {
+  return scope.evaluate((root) =>
+    [
+      ...root.querySelectorAll<HTMLElement>(
+        'button, a[href], input:not([type="hidden"]), textarea, [role="combobox"]',
+      ),
+    ]
+      .filter((element) => {
+        // A Base UI radio's or checkbox's own input is hidden; its row is
+        // the target (RadioGroup, Checkbox).
+        if (element.getAttribute("aria-hidden") === "true") return false;
+        const role = element.getAttribute("role");
+        if (role === "radio" || role === "checkbox") return false;
+        const box = element.getBoundingClientRect();
+        return box.width > 0 && box.height < 44 - 0.5;
+      })
+      .map(
+        (element) =>
+          `${element.getAttribute("aria-label") ?? element.textContent?.trim() ?? element.id}: ${element.getBoundingClientRect().height}px`,
+      ),
+  );
+}
+
+/**
+ * Plan Task 22, Ruling 5: at 375 px every button, link and field of the
+ * Basics, Login and Request steps (and "Before you continue") is at
+ * least 44 px high: several environments with their Remove, a bearer
+ * login with its secret, and rows of query parameters and headers.
+ */
+test("Basics, Login and Request have 44 px targets at 375 px", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const c = labels(locale);
+  const s = sources(locale);
+  await page.setViewportSize({ width: 375, height: 800 });
+  const { workspaceId } = await startWorkspace(page, locale);
+  await gotoReady(page, `/workspaces/${workspaceId}/connections/new`);
+  await page.getByRole("link", { name: s.customApi.buildName }).click();
+  const step = (name: string) => page.getByRole("region", { name });
+  await page.locator("#custom-api-name").fill("Touch API");
+  await page.locator("#custom-api-base-url-0").fill("http://not-https.test");
+  await page.getByRole("button", { name: c.basics.addEnvironment }).click();
+  await expect(page.locator("#custom-api-base-url-1")).toBeVisible();
+  // Remove, Add environment, the fields and the list's link.
+  await expect(page.getByRole("group", { name: c.nav.before })).toBeVisible();
+  expect(await smallTargets(step(c.steps.basics))).toEqual([]);
+  // Remove the second environment ("Staging").
+  await page.getByRole("button", { name: /Staging/ }).click();
+  await page.locator("#custom-api-base-url-0").fill(CUSTOM_API_ORIGIN);
+  await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
+  await expect(step(c.steps.login)).toBeVisible();
+  await page.getByRole("radio", { name: c.login.methods.bearer }).check();
+  await expect(page.locator("#custom-api-secret-token")).toBeVisible();
+  expect(await smallTargets(step(c.steps.login))).toEqual([]);
+  await page.getByRole("radio", { name: c.login.methods.none }).check();
+  await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
+  await expect(step(c.steps.request)).toBeVisible();
+  for (const kind of [c.request.query, c.request.headers]) {
+    await page
+      .getByRole("group", { name: kind })
+      .getByRole("button", { name: c.request.addRow })
+      .click();
+  }
+  await page.getByRole("button", { name: c.request.addVariable }).click();
+  await expect(page.locator("#custom-api-headers-0-name")).toBeVisible();
+  expect(await smallTargets(step(c.steps.request))).toEqual([]);
+});
+
+/**
+ * Plan Task 21: the builder's step is in the URL. Entered the way a user
+ * does (the Custom APIs list's "Build a custom API"), browser Back and
+ * Forward walk the steps with what was typed, and nothing asks between
+ * them (Review Focus 4 and 5).
+ */
 test("Back in the browser returns to the previous step with its values", async ({
   page,
 }, testInfo) => {

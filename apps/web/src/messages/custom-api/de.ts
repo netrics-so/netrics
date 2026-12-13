@@ -36,11 +36,17 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       restoring: "Der Entwurf wird geladen …",
     },
     discard: {
-      title: "Diese eigene API verwerfen?",
-      text: "Was du im Baukasten eingegeben hast, geht verloren.",
+      title: "Diese neue eigene API verwerfen?",
+      text: "Sie ist noch nicht gespeichert: Alles, was du eingegeben hast, wird verworfen.",
       textLogin:
-        "Was du im Baukasten eingegeben hast, geht verloren, und die Test-Anmeldung wird gelöscht.",
+        "Sie ist noch nicht gespeichert: Alles, was du eingegeben hast, wird verworfen, und die Test-Anmeldung wird gelöscht.",
       confirm: "Verwerfen",
+      titleSaved: "Deine Änderungen verwerfen?",
+      textSaved:
+        "Deine nicht gespeicherten Änderungen gehen verloren. Die gespeicherte eigene API bleibt, wie sie ist.",
+      textSavedLogin:
+        "Deine nicht gespeicherten Änderungen gehen verloren, und die Test-Anmeldung wird gelöscht. Die gespeicherte eigene API bleibt, wie sie ist.",
+      confirmSaved: "Änderungen verwerfen",
       cancel: "Weiter bearbeiten",
     },
     failures: {

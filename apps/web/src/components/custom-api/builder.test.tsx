@@ -301,8 +301,9 @@ describe("custom API builder: Basics and Login", () => {
   });
 
   it.each(LOCALES)(
-    // The redirect URL and the button: step-login.test.tsx (plan Task 22
-    // made them a CodeBlock and a package Button, found by role there).
+    // The redirect URL and the buttons: step-login.test.tsx (plan Task 22
+    // made them a read-only field with Copy and package Buttons, found by
+    // role there).
     "starts the OAuth sign-in for the draft (%s)",
     async () => {
       const fetch = vi.fn(

@@ -226,10 +226,18 @@ function Builder({ banner, ...props }: BuilderProps) {
   // login on the draft, which it deletes); a clean builder just leaves.
   const discard = async () => {
     if (b.dirty || b.testLogin) {
+      // A saved custom API keeps its saved version: only the edits go.
+      const saved = definition !== undefined;
       const confirmed = await discardQuestion.ask({
-        title: t("discard.title"),
-        text: b.testLogin ? t("discard.textLogin") : t("discard.text"),
-        confirm: t("discard.confirm"),
+        title: saved ? t("discard.titleSaved") : t("discard.title"),
+        text: saved
+          ? b.testLogin
+            ? t("discard.textSavedLogin")
+            : t("discard.textSaved")
+          : b.testLogin
+            ? t("discard.textLogin")
+            : t("discard.text"),
+        confirm: saved ? t("discard.confirmSaved") : t("discard.confirm"),
         cancel: t("discard.cancel"),
         destructive: true,
       });
@@ -284,7 +292,12 @@ function Builder({ banner, ...props }: BuilderProps) {
         {/* Response, Paging and Review: legacy bodies in their class
             scope until Task 23. */}
         <Card className={rebuilt ? "min-w-0" : "custom-api-page min-w-0"}>
-          <FieldIssuesProvider key={step} issues={placed} refusals={refusals}>
+          <FieldIssuesProvider
+            key={step}
+            issues={placed}
+            refusals={refusals}
+            refusalKey={b.failure}
+          >
             <StepBody
               b={b}
               workspaceId={props.workspaceId}

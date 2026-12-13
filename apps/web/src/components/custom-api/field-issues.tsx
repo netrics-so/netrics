@@ -31,20 +31,32 @@ const FieldIssuesContext = createContext<FieldIssuesValue>({
  * The open issues of the builder's step at their fields (plan Task 22):
  * a field shows its issue when it holds a wrong value, or once it was
  * left empty; a refusal from the server that names the field shows
- * there at once. `issues` are the step's placed issues that block it
- * now (the hints of a saved definition are not errors).
+ * there at once, until that field's value changes (the user is fixing
+ * it; the next request answers anew). `issues` are the step's placed
+ * issues that block it now (the hints of a saved definition are not
+ * errors). `refusalKey` names the refusal (the failure object): a new
+ * one shows at every field it names again.
  */
 export function FieldIssuesProvider({
   issues,
   refusals = {},
+  refusalKey = null,
   children,
 }: {
   issues: readonly FieldIssue[];
   refusals?: Readonly<Record<string, FieldRefusal>>;
+  refusalKey?: unknown;
   children: ReactNode;
 }) {
   const t = useT("customApi");
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
+  // The fields changed since the refusal `key` was shown.
+  const [changed, setChanged] = useState<{
+    key: unknown;
+    fields: ReadonlySet<string>;
+  }>({ key: refusalKey, fields: new Set() });
+  const edited =
+    changed.key === refusalKey ? changed.fields : new Set<string>();
   const value = useMemo<FieldIssuesValue>(() => {
     const shown = new Map<string, string[]>();
     for (const issue of issues) {
@@ -56,7 +68,7 @@ export function FieldIssuesProvider({
     }
     return {
       error: (field) => {
-        const refusal = refusals[field];
+        const refusal = edited.has(field) ? undefined : refusals[field];
         if (refusal) return refusal;
         const list = shown.get(field);
         return list ? { text: list.join(" ") } : undefined;
@@ -66,10 +78,20 @@ export function FieldIssuesProvider({
           current.has(field) ? current : new Set([...current, field]),
         ),
     };
-  }, [issues, refusals, left, t]);
+  }, [issues, refusals, edited, left, t]);
   return (
     <FieldIssuesContext.Provider value={value}>
-      {children}
+      {/* A typed change to a field (any input below) ends its refusal. */}
+      <div
+        className="contents"
+        onInput={(event) => {
+          const id = (event.target as HTMLElement).id;
+          if (!id || !refusals[id] || edited.has(id)) return;
+          setChanged({ key: refusalKey, fields: new Set([...edited, id]) });
+        }}
+      >
+        {children}
+      </div>
     </FieldIssuesContext.Provider>
   );
 }

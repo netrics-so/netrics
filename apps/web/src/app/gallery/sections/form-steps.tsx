@@ -1,12 +1,12 @@
 import { Field } from "@netrics/ui/components/field";
 import { Heading } from "@netrics/ui/components/heading";
-import { Input } from "@netrics/ui/components/input";
 import { IssueList } from "@netrics/ui/components/issue-list";
 import { Textarea } from "@netrics/ui/components/textarea";
 
 import { getT } from "@/lib/i18n/server";
 
 import { GalleryGroup, GallerySection } from "../section";
+import { IssueListRevealExample } from "./form-steps-examples";
 
 /** A JSON body with one line longer than any screen. */
 const LONG_BODY = `{
@@ -20,7 +20,8 @@ const LONG_BODY = `{
  * steps): the step's Heading (level 2) and a part's (level 3), a code
  * Textarea whose long line scrolls inside it, the same holding invalid
  * JSON with its error, and "Before you continue" (IssueList) whose items
- * link to their fields.
+ * link to their fields: one without a field, and one whose field sits in
+ * a closed part that following the item opens (onReveal).
  */
 export async function FormStepsSection() {
   const t = await getT("gallery.formSteps");
@@ -54,17 +55,9 @@ export async function FormStepsSection() {
       </GalleryGroup>
       <GalleryGroup label={t("issues")}>
         <div className="flex max-w-180 min-w-0 flex-col gap-5">
-          <Field label={t("nameLabel")} error={t("nameError")}>
-            <Input id="gallery-form-steps-name" defaultValue="" />
-          </Field>
           <IssueList
             title={t("before")}
             items={[
-              {
-                id: "name",
-                label: t("nameError"),
-                target: "gallery-form-steps-name",
-              },
               {
                 id: "body",
                 label: t("bodyError"),
@@ -74,6 +67,16 @@ export async function FormStepsSection() {
             ]}
           />
         </div>
+      </GalleryGroup>
+      <GalleryGroup label={t("reveal")}>
+        <IssueListRevealExample
+          title={t("before")}
+          nameLabel={t("nameLabel")}
+          nameError={t("nameError")}
+          partLabel={t("partLabel")}
+          scopesLabel={t("scopesLabel")}
+          scopesError={t("scopesError")}
+        />
       </GalleryGroup>
     </GallerySection>
   );

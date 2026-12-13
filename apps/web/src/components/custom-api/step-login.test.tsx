@@ -11,8 +11,8 @@ import { byLabel, byRole, hasText } from "@/test/roles";
 import { OAuthSignIn } from "./step-login";
 import { W } from "./test-fixtures";
 
-// The OAuth sign-in part of the Login step (plan Task 22: a CodeBlock and
-// a package Button), found by role.
+// The OAuth sign-in part of the Login step (plan Task 22: the redirect URL
+// as a read-only field with Copy, and package Buttons), found by role.
 
 let mounted: { unmount(): Promise<void> } | null = null;
 afterEach(async () => {

@@ -26,7 +26,12 @@ export function Textarea({ className, code = false, ...props }: TextareaProps) {
     <textarea
       data-slot="textarea"
       {...(code
-        ? { wrap: "off", spellCheck: false, autoCapitalize: "off" }
+        ? {
+            wrap: "off",
+            spellCheck: false,
+            autoCapitalize: "off",
+            autoCorrect: "off",
+          }
         : {})}
       data-code={code || undefined}
       className={cn(

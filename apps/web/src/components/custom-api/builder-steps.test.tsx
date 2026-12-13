@@ -230,6 +230,13 @@ describe("the builder's steps: issues at their fields", () => {
       "The token URL must use https.",
     );
     expect(queryByRole("alert")).toBeNull();
+    // Changing the field ends the refusal there (the user is fixing it).
+    await typeInto(tokenUrl, "https://auth.example.test/oauth/token");
+    await settle();
+    expect(accessibleDescription(tokenUrl)).not.toContain(
+      "The token URL must use https.",
+    );
+    expect(tokenUrl.getAttribute("aria-invalid")).toBeNull();
   });
 });
 
@@ -247,6 +254,7 @@ describe("the builder's steps: Discard", () => {
     await typeInto(field("custom-api-name"), "Shop API v2");
     await settle();
     await click(byRole("button", en.nav.discard));
+    // A new custom API: the question says the draft is dropped.
     const dialog = byRole("alertdialog", en.discard.title);
     expect(dialog.textContent).toContain(en.discard.text);
     await click(byRole("button", en.discard.cancel, dialog));
@@ -284,6 +292,72 @@ describe("the builder's steps: Discard", () => {
     await settle();
     expect(api.deleteDraft).toHaveBeenCalledWith(W, D);
     expect(push).toHaveBeenCalledWith(`/workspaces/${W}/custom-apis`);
+  });
+});
+
+describe("the builder's steps: Discard on a saved custom API", () => {
+  it.each<Locale>(["en", "de"])(
+    "asks about the changes only, never the saved custom API (%s)",
+    async (locale) => {
+      const c = labels(locale);
+      const definition = definitionFixture();
+      window.history.replaceState(
+        null,
+        "",
+        `/workspaces/${W}/custom-apis/${definition.id}?step=basics`,
+      );
+      ({ unmount } = await mountI18n(
+        <CustomApiBuilder
+          workspaceId={W}
+          definition={definition}
+          canEdit
+          projects={[]}
+          api={client() as unknown as BuilderClient}
+        />,
+        locale,
+      ));
+      await settle();
+      await typeInto(field("custom-api-name"), "Shop API v2");
+      await settle();
+      await click(byRole("button", c.nav.discard));
+      const dialog = byRole("alertdialog", c.discard.titleSaved);
+      expect(dialog.textContent).toContain(c.discard.textSaved);
+      expect(dialog.textContent).not.toContain(c.discard.title);
+      expect(byRole("button", c.discard.confirmSaved, dialog)).toBeTruthy();
+      await click(byRole("button", c.discard.cancel, dialog));
+      expect(push).not.toHaveBeenCalled();
+    },
+  );
+
+  it("names the deleted test login when one exists", async () => {
+    const definition = definitionFixture();
+    window.history.replaceState(
+      null,
+      "",
+      `/workspaces/${W}/custom-apis/${definition.id}?step=login&draft=${D}`,
+    );
+    ({ unmount } = await mountI18n(
+      <CustomApiBuilder
+        workspaceId={W}
+        definition={definition}
+        canEdit
+        projects={[]}
+        draftId={D}
+        initial={{
+          state: {
+            ...basics(),
+            auth: { type: "bearer", headerName: "Authorization", prefix: "" },
+            secretsSet: ["token"],
+          },
+          step: "login",
+        }}
+        api={client() as unknown as BuilderClient}
+      />,
+    ));
+    await settle();
+    await click(byRole("button", en.nav.discard));
+    const dialog = byRole("alertdialog", en.discard.titleSaved);
+    expect(dialog.textContent).toContain(en.discard.textSavedLogin);
   });
 });
 

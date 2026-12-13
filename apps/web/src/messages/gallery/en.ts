@@ -697,7 +697,12 @@ export const galleryEn = {
       bodyLabel: "Body (JSON)",
       bodyDescription: "Sent with every POST request.",
       bodyError: "This isn't valid JSON yet.",
-      issues: "Before you continue: each item links to its field",
+      issues: "Before you continue: an item without a field is text",
+      reveal:
+        "An item whose field is in a closed part opens it, then focuses the field",
+      partLabel: "Advanced settings",
+      scopesLabel: "Scopes",
+      scopesError: "Enter at least one scope.",
       nameLabel: "Name",
       nameError: "Enter a name.",
       otherIssue: "Two environments have the same name.",
