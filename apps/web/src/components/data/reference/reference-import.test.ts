@@ -124,7 +124,7 @@ describe("a pasted column's reading", () => {
     ]);
   });
 
-  it("an answer reads later blocks too, until a block holds a value only the other reading reads", () => {
+  it("an answer is for the text it was given for: later text it would decide is asked about again", () => {
     const table = importPasted("Code;Menge\nA;1.234\nB;5.678\nC;12", "de", [])!;
     const field = table.fields[1]!;
     const said = answerReading(
@@ -140,11 +140,12 @@ describe("a pasted column's reading", () => {
       "5678",
       "12",
     ]);
-    const values = (block: string[]) => {
+    /** A block pasted into new rows under the table. */
+    const later = (block: string[]) => {
       const next = pasteBlock(
         said.rows,
         table.fields,
-        { row: 0, column: 1 },
+        { row: 3, column: 1 },
         block.map((text) => [text]),
         "de",
         said.pasted,
@@ -152,18 +153,29 @@ describe("a pasted column's reading", () => {
       return {
         cells: next.rows.map((row) => (row.unread ? null : row.cells[1])),
         answer: next.pasted.chosen[field.id],
+        open: next.pasted.readings[field.id]!.others.length > 0,
       };
     };
-    // More of the same: read as answered, no question again.
-    expect(values(["9.999", "8.888"])).toEqual({
-      cells: ["9999", "8888", "12"],
+    // More values that read in two ways: not read by the old answer.
+    // They are marked and the field asks again; the first three keep
+    // what the answer made them.
+    expect(later(["9.999", "8.888"])).toEqual({
+      cells: ["1234", "5678", "12", null, null],
+      answer: undefined,
+      open: true,
+    });
+    // Values that are the same either way join without a question.
+    expect(later(["15", "-7"])).toEqual({
+      cells: ["1234", "5678", "12", "15", "-7"],
       answer: { decimalSeparator: "," },
+      open: false,
     });
     // From an English sheet: 1,234,567 is no number with a decimal comma,
-    // so the answer ends and the block's own values say what 2,345 is.
-    expect(values(["2,345", "1,234,567"])).toEqual({
-      cells: ["2345", "1234567", "12"],
+    // so the block's own values say what 2,345 is.
+    expect(later(["2,345", "1,234,567"])).toEqual({
+      cells: ["1234", "5678", "12", "2345", "1234567"],
       answer: undefined,
+      open: false,
     });
   });
 });

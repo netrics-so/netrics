@@ -51,14 +51,21 @@ export type ReadingQuestion = {
   ];
   /**
    * False: the question is open, its cells are marked and Save waits.
-   * True: the user answered; `answers[0]` is in use and can be switched.
+   * True: `answers[0]` is in use and can be switched.
    */
   answered: boolean;
+  /**
+   * In use because the column's own values say so (a 12,5 beside 1,234),
+   * against the page's notation, not because the user answered.
+   */
+  byValues: boolean;
 };
 
 /**
  * A field's question: null when no cell of it holds text the two
- * readings read differently, or the values themselves settled it.
+ * readings read differently, or the values themselves settled it the
+ * way the page writes numbers and dates. Settled the other way, the
+ * field says which reading is in use and offers the switch.
  */
 export function readingQuestion(
   field: DataField,
@@ -76,7 +83,11 @@ export function readingQuestion(
     !!(NUMERIC.includes(field.type)
       ? chosen?.decimalSeparator
       : chosen?.dateOrder);
-  if (!state.others.length && !answered) return null;
+  const page = NUMERIC.includes(field.type)
+    ? state.reading.decimalSeparator === (locale === "de" ? "," : ".")
+    : state.reading.dateOrder === (locale === "en" ? "mdy" : "dmy");
+  const byValues = !state.others.length && !answered && !page;
+  if (!state.others.length && !answered && !byValues) return null;
   const other = otherReading(state.reading);
   const found = new Set<string>();
   let first: { value: string; meanings: [string, string] } | undefined;
@@ -98,7 +109,8 @@ export function readingQuestion(
           { reading: state.reading, meaning: first.meanings[0] },
           { reading: other, meaning: first.meanings[1] },
         ],
-        answered,
+        answered: answered || byValues,
+        byValues,
       }
     : null;
 }

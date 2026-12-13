@@ -1,7 +1,7 @@
 /**
  * The column rule as a property, for columns the sequence test does not
  * write: values in mixed notations, either answer to the field's question
- * (also the wrong one), and dates. Data comes as a pasted table, a pasted
+ * (also the wrong one), a later block after an answer, and dates. Data comes as a pasted table, a pasted
  * block, or a loaded Text column given a type.
  *
  * The oracle is the tests' own reading (`meant`, `meantDate`). An
@@ -197,6 +197,87 @@ describe("the column rule: values in mixed notations, and either answer", () => 
       expect(columns).toBe(2400);
       // The question was asked, and answered both ways, often enough.
       expect(answers).toBeGreaterThan(300);
+    },
+  );
+
+  it.each(["number", "decimal"] as const)(
+    "a %s column: an answer, then a later block, which the answer never decides",
+    (type) => {
+      let ended = 0;
+      let stood = 0;
+      for (const locale of NOTATIONS) {
+        const next = random(locale === "de" ? 31 : 32);
+        for (let run = 0; run < 400; run++) {
+          // Block 1: two or three values that read in two ways (1,234).
+          const first = Array.from(
+            { length: 2 + Math.floor(next() * 2) },
+            () =>
+              String(1 + Math.floor(next() * 999)) +
+              (next() < 0.5 ? "," : ".") +
+              String(Math.floor(next() * 1000)).padStart(3, "0"),
+          );
+          // Block 2, into new rows: any notation and shape; one block in
+          // four holds only values that are the same either way.
+          const plain = next() < 0.25;
+          const second = generated(next, 2 + Math.floor(next() * 3)).map(
+            (value) =>
+              plain
+                ? value.whole.slice(0, 5)
+                : written(
+                    { ...value, whole: value.whole.slice(0, 7) },
+                    next() < 0.5 ? "de" : "en",
+                    shape(next),
+                  ),
+          );
+          const start = enter(first, type, "block", locale);
+          for (const said of answered(start, locale)) {
+            const how: Notation =
+              SEPARATOR[said.pasted.chosen.v!.decimalSeparator as "," | "."];
+            const other: Notation = how === "de" ? "en" : "de";
+            const state: State = {
+              fields: said.fields,
+              ...pasteBlock(
+                [
+                  ...said.rows,
+                  ...second.map((_, index) =>
+                    loadedRow(said.fields, { id: `s${index}` }),
+                  ),
+                ],
+                said.fields,
+                { row: first.length, column: 1 },
+                second.map((text) => [text]),
+                locale,
+                said.pasted,
+              ),
+            };
+            // The rule, from the oracle: the answer stands for the new
+            // block only if none of its values is another number in the
+            // other notation; else the block is read on its own.
+            const stands = second.every((text) => {
+              const there = meant(text, other);
+              return there === null || there === meant(text, how);
+            });
+            if (stands) stood++;
+            else ended++;
+            check(
+              state,
+              [...first, ...second],
+              [
+                // The text the answer was given for keeps its reading.
+                ...first.map((text) => meant(text, how)),
+                ...(stands
+                  ? second.map((text) => meant(text, how))
+                  : allowed(second, NOTATIONS, meant, undefined)),
+              ],
+              savedNumber,
+              `page ${locale}, answered ${how}, the answer ${stands ? "stands" : "ends"}`,
+            );
+          }
+        }
+      }
+      // Both outcomes were generated often.
+      expect(ended).toBeGreaterThan(300);
+      expect(stood).toBeGreaterThan(100);
     },
   );
 

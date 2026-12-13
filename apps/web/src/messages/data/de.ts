@@ -903,6 +903,8 @@ export const dataDe: Catalog<typeof dataEn> = {
       readingAnswer: "{field}: „{value}“ ist {meaning}",
       readingInUse:
         "{count, plural, one {# Wert wird} other {# Werte werden}} so gelesen, wie du gesagt hast: „{value}“ ist {meaning}.",
+      readingByValues:
+        "{count, plural, one {# Wert wird} other {# Werte werden}} so gelesen, wie die anderen Werte des Felds geschrieben sind: „{value}“ ist {meaning}.",
       readingSwitch: "Stattdessen als {meaning} lesen",
       readingSwitchLabel: "{field}: „{value}“ stattdessen als {meaning} lesen",
       readingAnnounce: "{field}: {question}",

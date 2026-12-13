@@ -886,6 +886,8 @@ export const dataEn = {
       readingAnswer: "{field}: “{value}” is {meaning}",
       readingInUse:
         "{count, plural, one {# value is} other {# values are}} read as you said: “{value}” is {meaning}.",
+      readingByValues:
+        "{count, plural, one {# value is} other {# values are}} read the way the field's other values are written: “{value}” is {meaning}.",
       readingSwitch: "Read it as {meaning} instead",
       readingSwitchLabel: "{field}: read “{value}” as {meaning} instead",
       readingAnnounce: "{field}: {question}",

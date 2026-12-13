@@ -98,22 +98,27 @@ export function ReferenceEditor({
         }}
       />
       {editor.confirmation.dialog}
-      {/* A field's question is said when it appears, whichever pane shows. */}
+      {/* A field's question, and a reading its values chose against the
+          page's notation, are said when they appear, whichever pane shows. */}
       <span aria-live="polite" className="sr-only">
         {editor.fields
           .flatMap((field) => {
             const question = editor.readingQuestions[field.id];
-            return question && !question.answered
-              ? [
-                  t("referenceEditor.readingAnnounce", {
-                    field: field.name,
-                    question: t("referenceEditor.readingQuestion", {
-                      count: question.count,
-                      value: question.value,
-                    }),
-                  }),
-                ]
-              : [];
+            if (!question || (question.answered && !question.byValues))
+              return [];
+            const { count, value } = question;
+            return [
+              t("referenceEditor.readingAnnounce", {
+                field: field.name,
+                question: question.byValues
+                  ? t("referenceEditor.readingByValues", {
+                      count,
+                      value,
+                      meaning: question.answers[0].meaning,
+                    })
+                  : t("referenceEditor.readingQuestion", { count, value }),
+              }),
+            ];
           })
           .join(" ")}
       </span>

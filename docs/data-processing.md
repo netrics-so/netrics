@@ -710,7 +710,10 @@ reading reads (`2,5`, `1,234,567`) settles it. Where the two separators (or
 date orders) both fit and give a value differently (`1.234`, `01/02/2026`),
 that cell keeps its text, is marked and blocks saving, and the field asks once
 which is meant; the answer holds for every later type of the field and can be
-changed. One value typed or pasted alone is read in the page's notation, and a
+changed. An answer is for the text it was given for: later text that reads in
+two ways is marked and asked about again. When the values settle a reading
+that is not the page's own (a `12,5` beside `1,234` on an English page), the
+field says which reading is in use and offers the other. One value typed or pasted alone is read in the page's notation, and a
 value the editor itself turned into text (Number to Text) is read back as that
 value in every language.
 

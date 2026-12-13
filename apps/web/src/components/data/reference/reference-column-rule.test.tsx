@@ -272,6 +272,123 @@ describe("ReferenceEditor: the field's question", () => {
   });
 });
 
+describe("ReferenceEditor: an answer never reads later text silently", () => {
+  it("English page: after “1,234 is 1.234”, a later block of 1,234, 2,000, 3,500 is marked and asked about, not saved as 1.234, 2, 3.5", async () => {
+    const calls = stubApi();
+    await open(numbers(2), "en");
+    act(() => cell(0, 2).focus());
+    await paste(cell(0, 2), "1,234\n5,678");
+    await click(byRole("tab", "Fields"));
+    await click(byRole("button", "Price: “1,234” is 1.234"));
+    // The answer's focus goes to its switch, not to the page.
+    expect(document.activeElement).toBe(
+      byRole("button", "Price: read “1,234” as 1234 instead"),
+    );
+    await click(byRole("button", "Add row"));
+    await editCell(2, 0, "A-3");
+    act(() => cell(2, 2).focus());
+    await paste(cell(2, 2), "1,234\n2,000\n3,500");
+    // The first block keeps what the answer made it.
+    expect([0, 1].map((row) => cell(row, 2).textContent)).toEqual([
+      "1.234",
+      "5.678",
+    ]);
+    expect([0, 1, 2, 3, 4].map((row) => marked(row, 2))).toEqual([
+      false,
+      false,
+      true,
+      true,
+      true,
+    ]);
+    await click(save());
+    await settle(30);
+    expect(writes(calls)).toEqual([]);
+    // Asked again, about the new values only.
+    const again = byRole("button", "Price: “1,234” is 1234");
+    expect(again.parentElement!.parentElement!.textContent).toContain(
+      "3 values read in two ways",
+    );
+    await click(again);
+    await editCell(3, 0, "A-4");
+    await editCell(4, 0, "A-5");
+    await click(save());
+    await settle(50);
+    expect(prices(calls)).toEqual([1.234, 5.678, 1234, 2000, 3500]);
+  });
+
+  it("German: after the answer, text typed into the field as Text is asked about when it is a number again", async () => {
+    const calls = stubApi();
+    await open(labelled(["1.234", "5.678", "x"]), "de");
+    const type = byRole("combobox", "Typ von Label");
+    await editCell(2, 1, "");
+    await choose(type, "Gleitkommazahl");
+    await click(byRole("button", "Typ ändern", byRole("dialog")));
+    await click(byRole("tab", "Felder"));
+    await click(byRole("button", "Label: „1.234“ ist 1,234"));
+    await choose(type, "Text");
+    await editCell(2, 1, "2.500");
+    await choose(type, "Gleitkommazahl");
+    await click(byRole("button", "Typ ändern", byRole("dialog")));
+    expect([0, 1, 2].map((row) => marked(row, 1))).toEqual([
+      false,
+      false,
+      true,
+    ]);
+    expect([0, 1].map((row) => cell(row, 1).textContent)).toEqual([
+      "1,234",
+      "5,678",
+    ]);
+    await click(speichern());
+    await settle(30);
+    expect(writes(calls)).toEqual([]);
+    await editCell(2, 1, "2500");
+    await click(speichern());
+    await settle(50);
+    expect(labels(calls)).toEqual([1.234, 5.678, 2500]);
+  });
+});
+
+describe("ReferenceEditor: a reading the values chose against the page's notation is shown", () => {
+  it("English page: 20 × 1,234 beside 12,5 are read with a decimal comma, the field says so, and the switch reads all 21 again", async () => {
+    await open(numbers(21), "en");
+    act(() => cell(0, 2).focus());
+    await paste(
+      cell(0, 2),
+      [...Array.from({ length: 20 }, () => "1,234"), "12,5"].join("\n"),
+    );
+    expect(cell(0, 2).textContent).toBe("1.234");
+    expect(cell(20, 2).textContent).toBe("12.5");
+    const line =
+      "20 values are read the way the field's other values are written: “1,234” is 1.234.";
+    expect(
+      document.querySelector('[aria-live="polite"].sr-only')!.textContent,
+    ).toBe("Price: " + line);
+    await click(byRole("tab", "Fields"));
+    const change = byRole("button", "Price: read “1,234” as 1234 instead");
+    expect(change.parentElement!.parentElement!.textContent).toContain(line);
+    await click(change);
+    expect(cell(0, 2).textContent).toBe("1234");
+    expect(cell(19, 2).textContent).toBe("1234");
+    // 12,5 is no number with a decimal point: marked, not dropped.
+    expect(marked(20, 2)).toBe(true);
+    expect(cell(20, 2).textContent).toContain("12,5");
+    expect(
+      document.querySelector('[aria-live="polite"].sr-only')!.textContent,
+    ).toBe("");
+  });
+
+  it("settled the way the page writes numbers, nothing is said", async () => {
+    await open(numbers(3), "en");
+    act(() => cell(0, 2).focus());
+    await paste(cell(0, 2), "1,234\n5,678\n12.5");
+    expect(cell(0, 2).textContent).toBe("1234");
+    await click(byRole("tab", "Fields"));
+    expect(
+      queryByRole("button", "Price: read “1,234” as 1.234 instead"),
+    ).toBeNull();
+  });
+});
+
 describe("ReferenceEditor: a whole number too large to store", () => {
   it("says so, instead of asking for a whole number", async () => {
     const calls = stubApi();

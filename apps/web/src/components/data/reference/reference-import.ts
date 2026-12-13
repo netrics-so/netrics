@@ -22,6 +22,7 @@ import { pasteIntoRows } from "./reference-logic";
 import {
   NUMERIC,
   readCell,
+  readsDifferently,
   retypeCells,
   writeCell,
   type ReferenceRow,
@@ -195,34 +196,12 @@ export function importPasted(
   };
 }
 
-/**
- * `pasted` with a field's texts kept for some rows. An answer belongs to
- * the text it was given for. A column that held none (`fresh`) starts
- * without one, so text typed later is never read by an old answer; and
- * new text that only the other reading reads (a 1,234,567 after "the dot
- * groups thousands") ends it, so the column's values decide again or the
- * field asks again.
- */
+/** `pasted` with a field's texts kept for some rows. */
 function withTexts(
   pasted: Pasted,
   texts: ReadonlyMap<string, string>,
   column: number,
-  field: DataField,
-  type: DataType,
-  fresh: boolean,
 ): Pasted {
-  const answer = columnReading([], type, "en", pasted.chosen[field.id]);
-  const stands =
-    !fresh &&
-    [...texts.values()].every(
-      (text) =>
-        reads(text.trim(), type, answer.reading) ||
-        !reads(text.trim(), type, otherReading(answer.reading)),
-    );
-  if (pasted.chosen[field.id] && !stands) {
-    const { [field.id]: _answer, ...chosen } = pasted.chosen;
-    pasted = { ...pasted, chosen };
-  }
   const cells = new Map(pasted.cells);
   for (const [row, text] of texts) {
     const next = [...(cells.get(row) ?? [])];
@@ -235,6 +214,50 @@ function withTexts(
 
 const held = (pasted: Pasted, row: ReferenceRow, column: number) =>
   typeof pasted.cells.get(row.key)?.[column] === "string";
+
+/**
+ * An answer is for the text it was given for, never for later text it
+ * would decide silently. It stands for new text only while no new value
+ * reads differently under the two readings (a 12 joins; a 2,000 or a
+ * 1,234,567 after "the comma is decimal" does not). Else the answer
+ * ends: the cells it read keep their values and stop being text to read
+ * (`rows` holds them read), and the column's remaining and new text is
+ * read by the column rule again, so the field asks again. A column that
+ * held no text (`fresh`) starts without an answer too.
+ */
+function beforeTexts(
+  rows: readonly ReferenceRow[],
+  column: number,
+  field: DataField,
+  type: DataType,
+  texts: ReadonlyMap<string, string>,
+  pasted: Pasted,
+): Pasted {
+  const said = pasted.chosen[field.id];
+  if (!said) return pasted;
+  const answer = columnReading([], type, "en", said).reading;
+  const other = otherReading(answer);
+  const stands =
+    rows.some((row) => held(pasted, row, column)) &&
+    [...texts.values()].every(
+      (text) => !readsDifferently(type, text.trim(), answer, other),
+    );
+  if (stands) return pasted;
+  const { [field.id]: _answer, ...chosen } = pasted.chosen;
+  return {
+    ...forgetPasted(
+      pasted,
+      new Map(
+        rows.flatMap((row) =>
+          held(pasted, row, column) && !row.unread?.includes(column)
+            ? [[row.key, [column]] as const]
+            : [],
+        ),
+      ),
+    ),
+    chosen,
+  };
+}
 
 /** A column read again from the text it holds, as `type`. */
 function readHeld(
@@ -294,8 +317,25 @@ export function retypeColumn(
           : [];
       }),
     );
-    if (count(pasted) + texts.size > 1)
-      next = withTexts(pasted, texts, column, field, type, !count(pasted));
+    if (count(pasted) + texts.size > 1) {
+      // The text an answer was given for is read with it first, as
+      // `type`, and keeps that value should the answer end here.
+      const read = count(pasted)
+        ? readHeld(rows, column, field, type, locale, pasted)
+        : { rows: [...rows], pasted };
+      return readHeld(
+        read.rows,
+        column,
+        field,
+        type,
+        locale,
+        withTexts(
+          beforeTexts(read.rows, column, field, type, texts, read.pasted),
+          texts,
+          column,
+        ),
+      );
+    }
   } else if (
     !TWO_WAYS.includes(type) &&
     type !== "string" &&
@@ -357,12 +397,9 @@ export function pasteBlock(
         field.type,
         locale,
         withTexts(
-          next.pasted,
+          beforeTexts(next.rows, column, field, field.type, texts, next.pasted),
           texts,
           column,
-          field,
-          field.type,
-          !next.rows.some((row) => held(next.pasted, row, column)),
         ),
       );
   }
