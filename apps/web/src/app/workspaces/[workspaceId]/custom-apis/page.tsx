@@ -24,7 +24,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /**
  * The workspace's custom APIs (#807, plan Task 20): every definition,
- * archived ones included (the list hides them until "Show archived"), as
+ * archived ones included (the list hides them until "Show archived") and
+ * drafts (#1188), as
  * a table; build one, import one, or open one. A role that may not view
  * sources gets the no-access state.
  */
@@ -47,6 +48,7 @@ export default async function CustomApisPage({
     getT("customApi.reasons"),
     listCustomApiDefinitions(forwarded, workspaceId, {
       includeArchived: true,
+      includeDrafts: true,
     }),
     listProjects(forwarded, workspaceId),
   ]);

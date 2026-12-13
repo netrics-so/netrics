@@ -34,6 +34,12 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       openCount:
         "{count, plural, one {Noch # Punkt offen} other {Noch # Punkte offen}}: siehe „Bevor du weitermachst“ unter dem Schritt.",
       restoring: "Der Entwurf wird geladen …",
+      saveDraft: "Entwurf speichern",
+      draftUnreadable: "Dieser Entwurf konnte nicht gelesen werden",
+      draftUnreadableHelp:
+        "Er wurde von einer anderen Version von netrics gespeichert oder ist beschädigt. Er bleibt unverändert unter Eigene APIs; „Entwurf speichern“ legt hier einen neuen Entwurf an.",
+      saveDraftNeedsName: "Gib ihr zuerst unter Grundlagen einen Namen.",
+      draftSaved: "Entwurf gespeichert",
     },
     discard: {
       title: "Diese neue eigene API verwerfen?",
@@ -46,6 +52,10 @@ export const customApiDe: Catalog<typeof customApiEn> = {
         "Deine nicht gespeicherten Änderungen gehen verloren. Die gespeicherte eigene API bleibt, wie sie ist.",
       textSavedLogin:
         "Deine nicht gespeicherten Änderungen gehen verloren, und die Test-Anmeldung wird gelöscht. Die gespeicherte eigene API bleibt, wie sie ist.",
+      textDraft:
+        "Deine Änderungen seit dem Speichern des Entwurfs gehen verloren. Der gespeicherte Entwurf bleibt unter Eigene APIs.",
+      textDraftLogin:
+        "Deine Änderungen seit dem Speichern des Entwurfs gehen verloren, und die Test-Anmeldung wird gelöscht. Der gespeicherte Entwurf bleibt unter Eigene APIs.",
       confirmSaved: "Änderungen verwerfen",
       cancel: "Weiter bearbeiten",
     },
@@ -57,6 +67,8 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       signIn: "Die Anmeldung wurde nicht gestartet",
       signInHelp:
         "Prüfe die OAuth-Einstellungen und den gespeicherten Client und melde dich dann erneut an.",
+      saveDraft: "Der Entwurf wurde nicht gespeichert",
+      saveDraftHelp: "Es ist nichts verloren: Speichere den Entwurf erneut.",
     },
     fieldErrors: {
       required: "Gib einen Wert ein.",
@@ -570,10 +582,12 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       status: {
         archived: "Archiviert",
         inUse: "In Gebrauch",
+        draft: "Entwurf",
       },
       phoneConnections:
         "{count, plural, =0 {Keine Verbindungen} one {# Verbindung} other {# Verbindungen}}",
       version: "v{version}",
+      noVersion: "–",
     },
     menu: {
       more: "Weitere Aktionen",
@@ -587,6 +601,12 @@ export const customApiDe: Catalog<typeof customApiEn> = {
         "Sie verschwindet aus der Liste („Archivierte zeigen“ blendet sie wieder ein) und nimmt keine neuen Versionen oder Verbindungen mehr an. Ihre Verbindungen synchronisieren weiter. Das Archivieren lässt sich hier nicht rückgängig machen.",
       archived: "{name} ist archiviert.",
       exportFailed: "Der Export hat nicht geklappt: {reason}",
+      continueDraft: "Fortsetzen",
+      deleteDraft: "Entwurf löschen",
+      deleteDraftTitle: "Den Entwurf {name} löschen?",
+      deleteDraftText:
+        "Alles, was darin eingegeben wurde, geht verloren. Das Löschen lässt sich nicht rückgängig machen.",
+      draftDeleted: "Der Entwurf {name} ist gelöscht.",
     },
     reasons: {
       cannotCreate: "Deine Rolle kann keine eigenen APIs verbinden oder bauen.",
@@ -945,6 +965,7 @@ export const customApiDe: Catalog<typeof customApiEn> = {
         environment_url: "Eine Basis-URL ist keine gültige https-Adresse.",
         duplicate_id: "Zwei Einträge haben denselben Namen.",
         header_forbidden: "Dieser Header kann nicht gesetzt werden.",
+        draft_credential: "Ein Entwurf speichert nie eine Anmeldung.",
         header_name: "Ein Header-Name ist ungültig.",
         oauth_param_reserved:
           "Diesen Autorisierungsparameter setzt netrics selbst.",

@@ -79,6 +79,7 @@ function saved(version: number): CustomApiDefinitionResponse["definition"] {
     id: DEFINITION_ID,
     name: "Shop API",
     projectId: null,
+    status: "ready",
     currentVersion: version,
     archivedAt: null,
     connectionCount: 1,

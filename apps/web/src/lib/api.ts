@@ -4,12 +4,14 @@ import { ZodError, type ZodType, type z } from "zod";
 
 import {
   customApiDefinitionConnectionsResponseSchema,
+  customApiDefinitionDraftResponseSchema,
   customApiDefinitionListResponseSchema,
   customApiDefinitionResponseSchema,
   customApiUpdatePlanResponseSchema,
   customApiVersionHistorySchema,
   customApiVersionResponseSchema,
   type CustomApiDefinitionConnectionsResponse,
+  type CustomApiDefinitionDraftResponse,
   type CustomApiDefinitionListResponse,
   type CustomApiDefinitionResponse,
   type CustomApiUpdatePlan,
@@ -559,20 +561,40 @@ export function listConnections(
 
 /**
  * The workspace's custom API definitions (milestone 13), archived ones
- * aside unless `includeArchived`.
+ * aside unless `includeArchived`, drafts (#1188) unless `includeDrafts`.
  */
 export function listCustomApiDefinitions(
   forwarded: Headers,
   workspaceId: string,
-  options: { includeArchived?: boolean } = {},
+  options: { includeArchived?: boolean; includeDrafts?: boolean } = {},
 ): Promise<CustomApiDefinitionListResponse> {
+  const query = new URLSearchParams();
+  if (options.includeArchived) query.set("includeArchived", "true");
+  if (options.includeDrafts) query.set("includeDrafts", "true");
+  const search = query.toString();
   return serverGet(
     customApiDefinitionListResponseSchema,
     forwarded,
     `/v1/workspaces/${workspaceId}/custom-api/definitions${
-      options.includeArchived ? "?includeArchived=true" : ""
+      search ? `?${search}` : ""
     }`,
   );
+}
+
+/** A saved draft of a custom API definition (#1188); null on 404. */
+export async function getCustomApiDefinitionDraft(
+  forwarded: Headers,
+  workspaceId: string,
+  definitionId: string,
+): Promise<CustomApiDefinitionDraftResponse | null> {
+  const response = await apiFetch(
+    `/v1/workspaces/${workspaceId}/custom-api/definitions/${definitionId}/draft`,
+    { headers: forwarded },
+  );
+  if (response.status === 404) {
+    return null;
+  }
+  return parseResponse(customApiDefinitionDraftResponseSchema, response);
 }
 
 /** One custom API definition with its current document; null on 404. */

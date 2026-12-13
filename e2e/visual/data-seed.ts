@@ -11,6 +11,8 @@ import type { Locale } from "../support/labels.ts";
 import { ORIGIN } from "../support/origin.ts";
 import { ownerUrl } from "../support/owner-db.ts";
 import { seedReferenceTable, startWorkspace } from "../support/session.ts";
+import { emptyBuilderState } from "../../apps/web/src/lib/custom-api-builder.ts";
+import { definitionDraftInput } from "../../apps/web/src/lib/custom-api-storage.ts";
 
 /**
  * The seeded Data workspace of the rebuilt Data pages' visual states and
@@ -676,6 +678,29 @@ export async function seedDataWorkspace(
       201,
     );
     await post(page, `${base}/${ids.archivedId}/archive`, {});
+    // An unfinished one (#1188): the list marks it "Draft".
+    const draftId = (
+      await post<{ draft: { id: string } }>(
+        page,
+        `${base}/drafts`,
+        // A record the builder reads (#1188 review): Basics and Login done.
+        definitionDraftInput(
+          {
+            ...emptyBuilderState("en", "UTC"),
+            name: "Orders feed",
+            environments: [
+              {
+                id: "production",
+                name: "Production",
+                baseUrl: "https://api.example.test",
+              },
+            ],
+          },
+          "request",
+        ),
+        201,
+      )
+    ).draft.id;
     const sql = postgres(url, { max: 1, onnotice: () => {} });
     try {
       // Connections pinned to a version (no credential check: owner).
@@ -714,6 +739,7 @@ export async function seedDataWorkspace(
         [ids.billingId, 2 * DAY],
         [ids.archivedId, 40 * DAY],
         [ids.wideId, 25 * MINUTE],
+        [draftId, 4 * DAY],
       ] as const)
         await sql`
           update custom_api_definitions set updated_at = ${ago(minutes)}

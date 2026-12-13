@@ -31,6 +31,20 @@ that the saved login is deleted, and the Login step asks for it again.
 **Connect existing** (or `/custom-apis`) connects a saved definition again,
 with its own environment, values and credentials.
 
+**Save draft** keeps unfinished work of a new custom API on the server,
+from any step, with only a name: the list marks it **Draft**, and opening
+it continues on the step it was saved on with every step's input
+(`/custom-apis/new?resume=<id>`). A draft has no version, so nothing can
+connect to it, no picker offers it and no sync runs for it; it counts
+against the definition limit and is deleted, not archived. It never keeps
+a secret: the login and secret values are entered again when it is
+continued. **Save and connect** finishes it with the full validation and
+makes it version 1. API: `POST …/custom-api/definitions/drafts`,
+`GET`/`PUT`/`DELETE …/definitions/:id/draft`, `POST
+…/definitions/:id/draft/finish` (`connections:create`; reading
+`connections:view`); the list shows drafts with `?includeDrafts=true`
+(`status: "draft"`, `currentVersion: 0`).
+
 ## Definitions and connections
 
 A definition holds no secrets. Every change saves a new version; a
@@ -365,14 +379,14 @@ item image only while its own current dashboard shows it.
 
 ## Instance settings
 
-| Setting                                  | Default | Meaning                                               |
-| ---------------------------------------- | ------- | ----------------------------------------------------- |
-| `NETRICS_CUSTOM_API_MAX_DEFINITIONS`     | 50      | definitions per workspace (archived ones don't count) |
-| `NETRICS_CUSTOM_API_MAX_STREAMS`         | 20      | streams per definition (never above 20)               |
-| `NETRICS_CUSTOM_API_MAX_CONNECTIONS`     | 100     | custom API connections per workspace                  |
-| `NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES` | 15      | the shortest refresh interval (api, worker, migrate)  |
-| `NETRICS_CUSTOM_API_IMAGE_QUOTA_COUNT`   | 500     | item images per workspace (worker)                    |
-| `NETRICS_CUSTOM_API_IMAGE_QUOTA_MIB`     | 200     | MiB of item images per workspace (worker)             |
+| Setting                                  | Default | Meaning                                                                |
+| ---------------------------------------- | ------- | ---------------------------------------------------------------------- |
+| `NETRICS_CUSTOM_API_MAX_DEFINITIONS`     | 50      | definitions per workspace, drafts included (archived ones don't count) |
+| `NETRICS_CUSTOM_API_MAX_STREAMS`         | 20      | streams per definition (never above 20)                                |
+| `NETRICS_CUSTOM_API_MAX_CONNECTIONS`     | 100     | custom API connections per workspace                                   |
+| `NETRICS_CUSTOM_API_MIN_REFRESH_MINUTES` | 15      | the shortest refresh interval (api, worker, migrate)                   |
+| `NETRICS_CUSTOM_API_IMAGE_QUOTA_COUNT`   | 500     | item images per workspace (worker)                                     |
+| `NETRICS_CUSTOM_API_IMAGE_QUOTA_MIB`     | 200     | MiB of item images per workspace (worker)                              |
 
 Self-hosted only: `NETRICS_CUSTOM_API_PRIVATE_HOSTS` lets custom APIs reach
 named hosts or address ranges on your own network (never metadata

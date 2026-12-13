@@ -7,6 +7,7 @@
 import {
   customApiDraftDefinitionSchema,
   type CustomApiDefinition,
+  type CustomApiDefinitionDraft,
   type CustomApiDefinitionResponse,
   type CustomApiDraft,
 } from "@netrics/contracts";
@@ -15,6 +16,7 @@ import type { Locale } from "@netrics/domain";
 
 import { apiErrorMessage } from "@/lib/api";
 import * as client from "@/lib/custom-api";
+import { definitionDraftInput } from "@/lib/custom-api-storage";
 import { webTranslator } from "@/lib/i18n/catalogs";
 import {
   BUILDER_STEPS,
@@ -37,6 +39,9 @@ export type BuilderClient = Pick<
   | "createDefinition"
   | "saveDefinitionVersion"
   | "startCustomOAuth"
+  | "createDefinitionDraft"
+  | "saveDefinitionDraft"
+  | "finishDefinitionDraft"
 >;
 
 export const defaultClient: BuilderClient = client;
@@ -306,6 +311,27 @@ export async function runTest(
   };
 }
 
+/**
+ * "Save draft" (#1188): the input on the step it is on, as a draft of a
+ * definition on the server; the first save creates it, later ones replace
+ * its input. Only the name is needed. No secret goes with it.
+ */
+export function storeDefinitionDraft(
+  api: BuilderClient,
+  input: {
+    workspaceId: string;
+    /** The draft saved before, if any. */
+    definitionDraftId: string | null;
+    state: BuilderState;
+    step: BuilderStep;
+  },
+): Promise<CustomApiDefinitionDraft> {
+  const body = definitionDraftInput(input.state, input.step);
+  return input.definitionDraftId
+    ? api.saveDefinitionDraft(input.workspaceId, input.definitionDraftId, body)
+    : api.createDefinitionDraft(input.workspaceId, body);
+}
+
 export type SaveResult =
   | { kind: "connected"; connectionId: string }
   | { kind: "saved"; definitionId: string }
@@ -317,7 +343,8 @@ export type SaveResult =
     };
 
 /**
- * "Save and connect". A new definition is created, then the draft becomes
+ * "Save and connect". A new definition is created (a saved draft of it is
+ * finished instead, #1188), then the draft becomes
  * its first connection; `saved` (from an earlier attempt whose promote
  * failed) skips the create, so the definition is never created twice. An
  * edited definition is saved as a new version on the version the editor
@@ -335,6 +362,8 @@ export async function saveAndConnect(
       document: CustomApiDefinition;
     };
     saved?: CustomApiDefinitionResponse;
+    /** A saved draft of this definition (#1188): finished, not created anew. */
+    definitionDraftId?: string | null;
   },
 ): Promise<SaveResult> {
   const { workspaceId, draftId, state, editing } = input;
@@ -346,12 +375,18 @@ export async function saveAndConnect(
     if (draftId) await api.deleteDraft(workspaceId, draftId).catch(() => {});
     return { kind: "saved", definitionId: result.definition.id };
   }
+  const document = definitionOf(state);
   const saved =
     input.saved ??
-    (await api.createDefinition(workspaceId, {
-      document: definitionOf(state),
-      ...(state.projectId ? { projectId: state.projectId } : {}),
-    }));
+    (input.definitionDraftId
+      ? await api.finishDefinitionDraft(workspaceId, input.definitionDraftId, {
+          document,
+          projectId: state.projectId,
+        })
+      : await api.createDefinition(workspaceId, {
+          document,
+          ...(state.projectId ? { projectId: state.projectId } : {}),
+        }));
   if (!draftId)
     return {
       kind: "promoteFailed",

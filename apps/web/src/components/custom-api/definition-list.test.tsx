@@ -396,3 +396,71 @@ describe("filterDefinitions", () => {
     ).toHaveLength(3);
   });
 });
+
+describe("drafts in the Custom APIs list (#1188)", () => {
+  const DRAFT_ROW = summaryFixture({
+    id: "66666666-6666-4666-8666-666666666666",
+    name: "Half-built API",
+    status: "draft",
+    currentVersion: 0,
+    connectionCount: 0,
+  });
+
+  it("marks a draft, opens it in the builder and offers Continue and Delete draft", async () => {
+    await mount({ definitions: [SHOP, DRAFT_ROW] });
+    expect(names()).toEqual(["Half-built API", "Shop API"]);
+    const row = allByRole("row", undefined, table()).find((each) =>
+      hasText("Half-built API", each),
+    )!;
+    expect(hasText(en.list.status.draft, row)).toBe(true);
+    expect(hasText("v0", row)).toBe(false);
+    expect(byRole("link", "Half-built API", table()).getAttribute("href")).toBe(
+      `/workspaces/w/custom-apis/new?resume=${DRAFT_ROW.id}`,
+    );
+    const items = await openMenu("Half-built API");
+    expect(items.map((item) => item.textContent)).toEqual([
+      en.menu.continueDraft,
+      en.menu.deleteDraft,
+    ]);
+  });
+
+  it("Delete draft asks first, deletes once, tells it and refreshes", async () => {
+    const fetch = vi.fn(
+      async (..._args: unknown[]) => new Response(null, { status: 204 }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    await mount({ definitions: [DRAFT_ROW] });
+    const item = async () =>
+      (await openMenu("Half-built API")).find(
+        (each) => each.textContent === en.menu.deleteDraft,
+      )!;
+    await click(await item());
+    let dialog = byRole("alertdialog", "Delete the draft Half-built API?");
+    await click(byRole("button", "Cancel", dialog));
+    expect(fetch).not.toHaveBeenCalled();
+    await click(await item());
+    dialog = byRole("alertdialog", "Delete the draft Half-built API?");
+    await click(byRole("button", en.menu.deleteDraft, dialog));
+    await settle();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch.mock.calls[0]![0]).toBe(
+      `/v1/workspaces/w/custom-api/definitions/${DRAFT_ROW.id}/draft`,
+    );
+    expect((fetch.mock.calls[0]![1] as RequestInit).method).toBe("DELETE");
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "success",
+        title: "The draft Half-built API is deleted.",
+      }),
+    );
+    expect(refresh).toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("a viewer sees why a draft cannot be continued or deleted", async () => {
+    await mount({ definitions: [DRAFT_ROW], access: VIEWER });
+    const items = await openMenu("Half-built API");
+    for (const item of items)
+      expect(accessibleDescription(item)).toContain(en.reasons.cannotCreate);
+  });
+});

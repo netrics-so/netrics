@@ -4,6 +4,7 @@ import {
   count,
   desc,
   eq,
+  getTableColumns,
   gte,
   inArray,
   isNull,
@@ -126,7 +127,8 @@ function selectWithCurrentVersion(tx: Transaction, workspaceId: string) {
         eq(versions.workspaceId, workspaceId),
         eq(versions.version, definitions.currentVersion),
       ),
-    );
+    )
+    .$dynamic();
 }
 
 /** Inserts the definition with its version 1. */
@@ -234,6 +236,7 @@ export async function listCustomApiDefinitions(
     .where(
       and(
         eq(definitions.workspaceId, workspaceId),
+        eq(definitions.status, "ready"),
         options.includeArchived ? undefined : isNull(definitions.archivedAt),
         projectFilterSql(definitions.projectId, workspaceId, options),
       ),
@@ -248,7 +251,12 @@ export async function findCustomApiDefinition(
   definitionId: string,
 ): Promise<CustomApiDefinitionWithVersion | null> {
   const rows = await selectWithCurrentVersion(tx, workspaceId)
-    .where(definitionScope(workspaceId, definitionId))
+    .where(
+      and(
+        definitionScope(workspaceId, definitionId),
+        eq(definitions.status, "ready"),
+      ),
+    )
     .limit(1);
   const [found] = await withCurrentVersions(tx, workspaceId, rows);
   return found ?? null;
@@ -510,4 +518,204 @@ export async function listCustomApiDefinitionConnections(
     ...row,
     environmentId: row.environmentId ?? "",
   }));
+}
+
+// ------------------------------------------------------------------ drafts
+
+/**
+ * A draft's stored input (#1188): the builder's step and its record of
+ * what was typed, opaque here and never holding a secret (the caller
+ * checks it).
+ */
+export interface CustomApiDefinitionDraftContent {
+  step: string;
+  /** The shape version of `state` (absent in none stored so far). */
+  version?: number;
+  state: Record<string, unknown>;
+}
+
+export interface CustomApiDefinitionDraftRow {
+  id: string;
+  name: string;
+  projectId: string | null;
+  draft: CustomApiDefinitionDraftContent;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+function draftScope(workspaceId: string, definitionId: string) {
+  return and(
+    definitionScope(workspaceId, definitionId),
+    eq(definitions.status, "draft"),
+  );
+}
+
+function asDraft(row: CustomApiDefinitionRow): CustomApiDefinitionDraftRow {
+  return {
+    id: row.id,
+    name: row.name,
+    projectId: row.projectId,
+    draft: row.draft as CustomApiDefinitionDraftContent,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+/** Inserts a draft: no version, current_version 0. */
+export async function insertCustomApiDefinitionDraft(
+  tx: Transaction,
+  workspaceId: string,
+  input: {
+    id: string;
+    projectId: string | null;
+    name: string;
+    draft: CustomApiDefinitionDraftContent;
+    createdBy: string | null;
+  },
+): Promise<CustomApiDefinitionDraftRow> {
+  const [row] = await tx
+    .insert(definitions)
+    .values({
+      id: input.id,
+      workspaceId,
+      projectId: input.projectId,
+      name: input.name,
+      status: "draft",
+      draft: input.draft,
+      currentVersion: 0,
+      createdBy: input.createdBy,
+    })
+    .returning();
+  if (!row) {
+    throw new Error("custom API definition draft insert returned no row");
+  }
+  return asDraft(row);
+}
+
+/** The draft, or null when the id is not a draft of the workspace. */
+export async function findCustomApiDefinitionDraft(
+  tx: Transaction,
+  workspaceId: string,
+  definitionId: string,
+): Promise<CustomApiDefinitionDraftRow | null> {
+  const [row] = await tx
+    .select()
+    .from(definitions)
+    .where(draftScope(workspaceId, definitionId))
+    .limit(1);
+  return row ? asDraft(row) : null;
+}
+
+/** Replaces a draft's input; null when it is not a draft (any more). */
+export async function updateCustomApiDefinitionDraft(
+  tx: Transaction,
+  workspaceId: string,
+  definitionId: string,
+  changes: {
+    name: string;
+    projectId?: string | null;
+    draft: CustomApiDefinitionDraftContent;
+  },
+): Promise<CustomApiDefinitionDraftRow | null> {
+  const [row] = await tx
+    .update(definitions)
+    .set({
+      name: changes.name,
+      draft: changes.draft,
+      ...(changes.projectId !== undefined
+        ? { projectId: changes.projectId }
+        : {}),
+      updatedAt: sql`now()`,
+    })
+    .where(draftScope(workspaceId, definitionId))
+    .returning();
+  return row ? asDraft(row) : null;
+}
+
+/** Deletes a draft; null when the id is not a draft of the workspace. */
+export async function deleteCustomApiDefinitionDraft(
+  tx: Transaction,
+  workspaceId: string,
+  definitionId: string,
+): Promise<CustomApiDefinitionDraftRow | null> {
+  const [row] = await tx
+    .delete(definitions)
+    .where(draftScope(workspaceId, definitionId))
+    .returning();
+  return row ? asDraft(row) : null;
+}
+
+/**
+ * Turns a draft into a definition: inserts version 1 and makes it ready,
+ * the draft's input gone. Locks the row, so of two concurrent finishes
+ * one wins; null when the id is not a draft (any more).
+ */
+export async function finishCustomApiDefinitionDraft(
+  tx: Transaction,
+  workspaceId: string,
+  definitionId: string,
+  input: CustomApiVersionContent & { name: string; projectId: string | null },
+): Promise<CustomApiDefinitionWithVersion | null> {
+  const [locked] = await tx
+    .select({ id: definitions.id })
+    .from(definitions)
+    .where(draftScope(workspaceId, definitionId))
+    .for("update");
+  if (!locked) {
+    return null;
+  }
+  const [definition] = await tx
+    .update(definitions)
+    .set({
+      status: "ready",
+      draft: null,
+      currentVersion: 1,
+      name: input.name,
+      projectId: input.projectId,
+      updatedAt: sql`now()`,
+    })
+    .where(definitionScope(workspaceId, definitionId))
+    .returning();
+  if (!definition) {
+    throw new Error("custom API definition draft finish returned no row");
+  }
+  const [version] = await tx
+    .insert(versions)
+    .values({
+      workspaceId,
+      definitionId,
+      version: 1,
+      schemaVersion: input.schemaVersion,
+      document: input.document,
+      documentSha256: input.documentSha256,
+      datasetVersions: input.datasetVersions,
+      createdBy: input.createdBy,
+    })
+    .returning();
+  if (!version) {
+    throw new Error("custom API definition version insert returned no row");
+  }
+  return { definition, version, connectionCount: 0 };
+}
+
+/**
+ * The workspace's drafts (never archived), by name, for lists: without
+ * their input (`draft` is null here), which can be large.
+ */
+export async function listCustomApiDefinitionDrafts(
+  tx: Transaction,
+  workspaceId: string,
+  options: ProjectFilter,
+): Promise<CustomApiDefinitionRow[]> {
+  return tx
+    .select({ ...getTableColumns(definitions), draft: sql<null>`null` })
+    .from(definitions)
+    .where(
+      and(
+        eq(definitions.workspaceId, workspaceId),
+        eq(definitions.status, "draft"),
+        projectFilterSql(definitions.projectId, workspaceId, options),
+      ),
+    )
+    .orderBy(asc(sql`lower(${definitions.name})`), asc(definitions.createdAt));
 }

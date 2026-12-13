@@ -53,6 +53,9 @@ function mockClient(draft: Partial<CustomApiDraft> = {}) {
       purpose: "reauthorize" as const,
       expiresAt: "2026-11-21T12:10:00.000Z",
     })),
+    createDefinitionDraft: vi.fn(),
+    saveDefinitionDraft: vi.fn(),
+    finishDefinitionDraft: vi.fn(),
   } satisfies Record<keyof BuilderClient, unknown>;
 }
 
@@ -376,6 +379,7 @@ describe("custom API builder: Basics and Login", () => {
           id: "33333333-3333-4333-8333-333333333333",
           name: "Shop API",
           projectId: null,
+          status: "ready",
           currentVersion: 2,
           archivedAt: null,
           connectionCount: 1,

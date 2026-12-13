@@ -36,7 +36,7 @@ import { useLocale, useT } from "@/lib/i18n/client";
 
 import {
   DefinitionMenuItems,
-  definitionPath,
+  rowPath,
   useDefinitionActions,
   type DefinitionAccess,
 } from "./definition-actions";
@@ -50,6 +50,10 @@ import { ImportDefinition } from "./import-definition";
  * ("Archived", or "In use" while connections read it; no chip for an
  * unused one). Each row's menu: Open, Connect, Export, Restore a version,
  * Archive (definition-actions.tsx, the same as the page's header).
+ *
+ * A draft (#1188) is marked "Draft" and has no version ("–"); its row
+ * opens the builder where it was left, its menu has Continue and Delete
+ * draft. Archived drafts do not exist, so "Show archived" leaves them be.
  *
  * Search and "Show archived" are URL state (`?q=&archived=1`), written in
  * place (useUrlState().shallow), like the Connected list's filters.
@@ -110,11 +114,13 @@ function useStatus() {
   const t = useT("customApi.list");
   return useCallback(
     (row: CustomApiDefinitionSummary) =>
-      row.archivedAt !== null
-        ? { label: t("status.archived"), tone: "neutral" as const, order: 2 }
-        : row.connectionCount > 0
-          ? { label: t("status.inUse"), tone: "ok" as const, order: 0 }
-          : null,
+      row.status === "draft"
+        ? { label: t("status.draft"), tone: "neutral" as const, order: 3 }
+        : row.archivedAt !== null
+          ? { label: t("status.archived"), tone: "neutral" as const, order: 2 }
+          : row.connectionCount > 0
+            ? { label: t("status.inUse"), tone: "ok" as const, order: 0 }
+            : null,
     [t],
   );
 }
@@ -139,7 +145,10 @@ function useColumns(): DataTableColumn<CustomApiDefinitionSummary>[] {
         header: t("columns.version"),
         align: "end",
         priority: "low",
-        cell: (row) => t("version", { version: row.currentVersion }),
+        cell: (row) =>
+          row.status === "draft"
+            ? t("noVersion")
+            : t("version", { version: row.currentVersion }),
         sortValue: (row) => row.currentVersion,
       },
       {
@@ -163,7 +172,11 @@ function useColumns(): DataTableColumn<CustomApiDefinitionSummary>[] {
         id: "status",
         header: t("columns.status"),
         role: "status",
-        minWidth: chipLeastWidth([t("status.archived"), t("status.inUse")]),
+        minWidth: chipLeastWidth([
+          t("status.archived"),
+          t("status.inUse"),
+          t("status.draft"),
+        ]),
         cell: (row) => {
           const shown = status(row);
           return shown ? (
@@ -396,7 +409,7 @@ export function CustomApiList({
         locale={locale}
         defaultSort={{ columnId: "name", direction: "asc" }}
         rowLink={(row, content) => (
-          <Link href={definitionPath(workspaceId, row.id)} prefetch={false}>
+          <Link href={rowPath(workspaceId, row)} prefetch={false}>
             {content}
           </Link>
         )}

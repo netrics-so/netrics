@@ -487,16 +487,22 @@ export {
   countCustomApiConnections,
   countCustomApiDefinitions,
   customApiDatasetVersionHighWater,
+  deleteCustomApiDefinitionDraft,
   findCustomApiDefinition,
+  findCustomApiDefinitionDraft,
   findCustomApiDefinitionVersion,
+  finishCustomApiDefinitionDraft,
   insertCustomApiDefinition,
+  insertCustomApiDefinitionDraft,
   insertCustomApiDefinitionVersion,
   lockCustomApiLimit,
   listCustomApiDefinitionConnections,
+  listCustomApiDefinitionDrafts,
   listCustomApiDefinitionVersionHashes,
   listCustomApiDefinitionVersions,
   listCustomApiDefinitions,
   updateCustomApiDefinition,
+  updateCustomApiDefinitionDraft,
 } from "./custom-api.js";
 export {
   DRAFT_CONNECTION_TTL_HOURS,
@@ -505,6 +511,8 @@ export {
 } from "./draft-connections.js";
 export type {
   CustomApiDefinitionConnectionRow,
+  CustomApiDefinitionDraftContent,
+  CustomApiDefinitionDraftRow,
   CustomApiDefinitionRow,
   CustomApiDefinitionVersionEntry,
   CustomApiDefinitionVersionHash,
