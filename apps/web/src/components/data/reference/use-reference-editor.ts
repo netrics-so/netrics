@@ -1,12 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  canonicalJson,
-  type ColumnInference,
-  type DataField,
-  type DataType,
-  type TextReading,
-} from "@netrics/domain";
+import { canonicalJson, type DataField, type DataType } from "@netrics/domain";
 import { validateDatasetPage } from "@netrics/contracts";
 import type { EditableGridHandle } from "@netrics/ui/components/editable-grid";
 import { useConfirmation } from "@/components/confirm-dialog";
@@ -14,10 +8,7 @@ import { saveReferencePages, type ReferenceTable } from "@/lib/data-api";
 import {
   cellProblem,
   dataErrorKey,
-  importedColumnCells,
-  inferEnteredTable,
   newDataId,
-  parseEnteredTable,
   referenceCellText,
   referenceRecordPages,
   retypePastedColumn,
@@ -25,14 +16,23 @@ import {
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 import {
+  dropPastedColumn,
+  forgetPasted,
+  importPasted,
+  problemText as describe,
+  type Pasted,
+} from "./reference-import";
+import {
   cellProblems,
-  cellStored,
   isBlank,
+  markedIn,
   newRow,
   pasteIntoRows,
+  readCell,
   referencePayload,
-  unreadable,
-  type CellProblem,
+  retypeCells,
+  withoutColumn,
+  writeCell,
   type ReferenceRow,
 } from "./reference-logic";
 
@@ -45,18 +45,6 @@ export type ReferenceEditorProps = {
   onClose: () => void;
   /** Unsaved changes, for the host's leave guard. */
   onDirty: (dirty: boolean) => void;
-};
-
-/**
- * The last pasted table (#958): each column's inferred type, how its
- * chosen type reads, and each row's pasted text (null once its cell is
- * edited; rows added since have none), so a changed type reads exactly
- * the pasted text again.
- */
-type Pasted = {
-  inferences: Record<string, ColumnInference>;
-  readings: Record<string, { reading?: TextReading; assumed?: boolean }>;
-  cells: ReadonlyMap<string, readonly (string | null)[]>;
 };
 
 /** The flyout open: a field's (its id), a new field's (null), or none. */
@@ -150,22 +138,8 @@ export function useReferenceEditor({
     [fields, keyFields, rows],
   );
   const problemText = useCallback(
-    (problem: CellProblem) =>
-      problem.kind === "keyMissing"
-        ? t("referenceEditor.problems.keyMissing")
-        : problem.kind === "keyTaken"
-          ? t("referenceEditor.problems.keyTaken", {
-              value: problem.value,
-              row: problem.row,
-            })
-          : problem.kind === "missing"
-            ? t("referenceEditor.problems.missing")
-            : t(
-                `referenceEditor.problems.${
-                  problem.type === "decimal" ? "number" : problem.type
-                }`,
-              ),
-    [t],
+    (problem: Parameters<typeof describe>[1]) => describe(t, problem, locale),
+    [t, locale],
   );
   const errors = useMemo(
     () =>
@@ -212,43 +186,17 @@ export function useReferenceEditor({
     setDaysState(value);
     setDaysError(null);
   };
-  /** Cells written by hand or by a paste: no longer the pasted text. */
   const forget = (touched: ReadonlyMap<string, readonly number[]>) =>
-    setPasted(
-      (state) =>
-        state && {
-          ...state,
-          cells: new Map(
-            [...state.cells].map(([row, cells]) => {
-              const columns = touched.get(row);
-              return [
-                row,
-                columns
-                  ? cells.map((cell, at) =>
-                      columns.includes(at) ? null : cell,
-                    )
-                  : cells,
-              ];
-            }),
-          ),
-        },
-    );
+    setPasted((state) => forgetPasted(state, touched));
 
   function changeCell(row: number, column: number, text: string) {
     const target = rows[row];
     const field = fields[column];
     if (!target || !field) return;
-    const stored = cellStored(field.type, text, locale);
+    const cell = readCell(field.type, text, locale);
     setRows((list) =>
       list.map((item) =>
-        item.key === target.key
-          ? {
-              ...item,
-              cells: item.cells.map((cell, at) =>
-                at === column ? stored : cell,
-              ),
-            }
-          : item,
+        item.key === target.key ? writeCell(item, column, cell) : item,
       ),
     );
     forget(new Map([[target.key, [column]]]));
@@ -260,6 +208,12 @@ export function useReferenceEditor({
     const width = Math.max(...block.map((values) => values.length));
     const columns = Array.from({ length: width }, (_, at) => column + at);
     forget(new Map([...result.touched].map((rowKey) => [rowKey, columns])));
+    // Notices have no neutral kind yet: these say what needs a look.
+    if (result.unread)
+      notify({
+        kind: "error",
+        title: t("referenceEditor.pastedUnread", { count: result.unread }),
+      });
     if (result.dropped)
       notify({
         kind: "error",
@@ -296,6 +250,8 @@ export function useReferenceEditor({
     const column = fields.findIndex((field) => field.id === id);
     const field = fields[column];
     if (!field || field.type === type) return;
+    // A pasted column reads its pasted text again (#958); else each cell
+    // is read again, as shown, in the new type.
     const retyped = pasted?.inferences[id]
       ? retypePastedColumn(
           rows.map((row) => row.cells),
@@ -306,11 +262,14 @@ export function useReferenceEditor({
         )
       : null;
     const nextRows = retyped
-      ? rows.map((row, index) => ({ ...row, cells: retyped.rows[index]! }))
-      : rows;
-    const count = unreadable(
-      field,
-      type,
+      ? rows.map((row, index) => ({
+          ...row,
+          cells: retyped.rows[index]!,
+          unread: row.unread?.filter((at) => at !== column),
+        }))
+      : retypeCells(rows, column, field.type, type, locale);
+    const count = markedIn(
+      { ...field, type },
       nextRows,
       column,
       keyFields.includes(id),
@@ -333,8 +292,8 @@ export function useReferenceEditor({
       }))
     )
       return;
+    setRows(nextRows);
     if (retyped) {
-      setRows(nextRows);
       const { rows: _rows, ...reading } = retyped;
       setPasted(
         (state) =>
@@ -375,25 +334,9 @@ export function useReferenceEditor({
     )
       return;
     setFields((list) => list.filter((item) => item.id !== id));
-    setRows((list) =>
-      list.map((row) => ({
-        ...row,
-        cells: row.cells.filter((_, at) => at !== column),
-      })),
-    );
+    setRows((list) => list.map((row) => withoutColumn(row, column)));
     setKeyFields((list) => list.filter((item) => item !== id));
-    setPasted(
-      (state) =>
-        state && {
-          ...state,
-          cells: new Map(
-            [...state.cells].map(([row, cells]) => [
-              row,
-              cells.filter((_, at) => at !== column),
-            ]),
-          ),
-        },
-    );
+    setPasted((state) => dropPastedColumn(state, column));
     edited();
   }
 
@@ -411,57 +354,15 @@ export function useReferenceEditor({
 
   /** The pasted table replaces fields and rows; false when it does not read. */
   function importTable(text: string): boolean {
-    let imported: ReturnType<typeof parseEnteredTable>;
-    try {
-      imported = parseEnteredTable(text);
-    } catch {
-      return false;
-    }
-    // Types are inferred from the pasted values (#958); a column of the
-    // table being edited keeps its type.
-    const inferred = inferEnteredTable(imported, locale);
-    const next = inferred.fields.map(
-      (field) =>
-        initial?.definition.fields.find((old) => old.name === field.name) ??
-        field,
-    );
-    const columns = next.map((field, index) =>
-      importedColumnCells(
-        imported.rows.map((row) => row[index] ?? ""),
-        field.type,
-        locale,
-      ),
-    );
-    const nextRows = imported.rows.map((_, row) => ({
-      key: newDataId(),
-      cells: columns.map((column) => column.cells[row] ?? ""),
-    }));
-    setFields(next);
-    setRows(nextRows);
-    setPasted({
-      inferences: Object.fromEntries(
-        next.map((field, index) => [field.id, inferred.inferences[index]!]),
-      ),
-      readings: Object.fromEntries(
-        next.map((field, index) => {
-          const { reading, assumed } = columns[index]!;
-          return [
-            field.id,
-            {
-              ...(reading ? { reading } : {}),
-              ...(assumed !== undefined ? { assumed } : {}),
-            },
-          ];
-        }),
-      ),
-      cells: new Map(
-        imported.rows.map((row, index) => [nextRows[index]!.key, [...row]]),
-      ),
-    });
+    const result = importPasted(text, locale, initial?.definition.fields ?? []);
+    if (!result) return false;
+    setFields(result.fields);
+    setRows(result.rows);
+    setPasted(result.pasted);
     setKeyFields(
-      keyFields.every((id) => next.some((field) => field.id === id))
+      keyFields.every((id) => result.fields.some((field) => field.id === id))
         ? keyFields
-        : [next[0]!.id],
+        : [result.fields[0]!.id],
     );
     setPasteOpen(false);
     edited();
@@ -485,6 +386,21 @@ export function useReferenceEditor({
       setDaysError(t("referenceEditor.daysInvalid"));
       setPane("edit");
       requestAnimationFrame(() => daysInput.current?.focus());
+      return false;
+    }
+    // A key of structured data (an old table's): its type, in the
+    // fields pane.
+    const jsonKey = fields.find(
+      (field) => field.type === "json" && keyFields.includes(field.id),
+    );
+    if (jsonKey) {
+      setError(t("referenceEditor.jsonKeyProblem", { field: jsonKey.name }));
+      setPane("edit");
+      requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLElement>(`[data-field-type="${jsonKey.id}"]`)
+          ?.focus(),
+      );
       return false;
     }
     const first = problems.first;
@@ -548,6 +464,19 @@ export function useReferenceEditor({
         (saved, total) => setProgress({ saved, total }),
       );
       onDirty(false);
+      // Rows with nothing in them are left out of a save: said so.
+      const blank = rows.filter(isBlank).length;
+      notify({
+        kind: "success",
+        title: t("referenceSaved"),
+        ...(blank
+          ? {
+              detail: t("referenceEditor.blankRowsSkipped", {
+                count: blank,
+              }),
+            }
+          : {}),
+      });
       onSaved();
     } catch (failure) {
       setError(t(`errors.${dataErrorKey(failure)}`));
@@ -570,7 +499,6 @@ export function useReferenceEditor({
     nameInput,
     fields,
     rows,
-    blankRows: rows.filter(isBlank).length,
     keyFields,
     retention,
     setRetention: (value: "days" | "forever") => {

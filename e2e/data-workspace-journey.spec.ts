@@ -508,9 +508,8 @@ test("the reference editor fills the window: no page scroll, its actions reachab
     });
     expect(scrollers).toEqual([]);
     for (const action of [
-      page
-        .locator('[data-slot="page-header"]')
-        .getByRole("button", { name: t.saveReference, exact: true }),
+      // The reachable copy of the primary action (the bar's is inert).
+      page.getByRole("button", { name: t.saveReference, exact: true }),
       page.getByRole("link", { name: t.back, exact: true }),
     ]) {
       await expect(action).toBeInViewport();

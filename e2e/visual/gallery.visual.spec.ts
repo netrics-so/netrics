@@ -33,7 +33,6 @@ const SECTIONS = [
   "stat-tiles",
   "cards",
   "split-pane",
-  "editable-grid",
   "empty-state",
   "skeleton",
   "spinner",
@@ -46,6 +45,7 @@ const SECTIONS = [
   "form-steps",
   "tables",
   "page-state",
+  "editable-grid",
 ] as const;
 
 /**

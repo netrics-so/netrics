@@ -450,6 +450,7 @@ export const dataEn = {
     referenceCellHint:
       'An empty nullable cell means missing. Enter "" for empty text. Text beginning with a quote can use JSON string notation to preserve its quotes.',
     referenceLoadProgress: "Loading table: {loaded} of {total} rows.",
+    referenceSaved: "Reference table saved",
     referenceSaveProgress: "Saving table: {saved} of {total} rows.",
     back: "Back to data",
     source: "Source",
@@ -845,6 +846,9 @@ export const dataEn = {
         "{count, plural, one {# pasted column did not fit} other {# pasted columns did not fit}}: add fields first.",
       cellProblem: "Row {row}, {field}: {problem}",
       problems: {
+        integerNotation: "Enter a whole number, without thousands separators.",
+        numberNotation:
+          "Enter a number such as {example}, without thousands separators.",
         keyMissing: "Enter a key.",
         keyTaken: "“{value}” is also in row {row}.",
         missing: "Enter a value: this field allows no missing values.",
@@ -855,6 +859,12 @@ export const dataEn = {
         boolean: "Enter true or false.",
         json: "Enter valid structured data (JSON).",
       },
+      jsonKeyOption: "Structured data (not for a key)",
+      jsonKeyProblem: "{field}: Structured data cannot be a key.",
+      pastedUnread:
+        "{count, plural, one {# pasted value does} other {# pasted values do}} not read as {count, plural, one {its field's type} other {their fields' types}}: marked in the grid.",
+      blankRowsSkipped:
+        "{count, plural, one {# empty row was} other {# empty rows were}} not saved.",
       retentionLocked: "Chosen when the table was created.",
       scaleInvalid: "Enter a whole number from 0 to 18.",
       daysInvalid: "Enter a whole number of days, 1 or more.",

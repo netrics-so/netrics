@@ -119,9 +119,8 @@ test("the grid by the keyboard: edit, Tab, a pasted block, a long value; a dupli
   await page.keyboard.press("Escape");
 
   // A block from a spreadsheet, from the focused cell on: rows are added.
-  const pane = grid.locator(
-    'xpath=ancestor::*[@data-slot="split-pane-pane"][1]',
-  );
+  // The rows pane (a group named by its tab, side by side).
+  const pane = page.getByRole("group", { name: t.referenceEditor.preview });
   const before = await page.evaluate(() => document.body.scrollWidth);
   const paneWidth = await pane.evaluate((element) => element.clientWidth);
   await gridCell(page, t, 3, 2).click();

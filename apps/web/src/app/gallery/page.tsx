@@ -93,9 +93,6 @@ export default async function GalleryPage({
         <div className="narrow:col-span-2">
           <SplitPaneSection />
         </div>
-        <div className="narrow:col-span-2">
-          <EditableGridSection />
-        </div>
         <EmptyStateSection />
         <div className="flex flex-col gap-4">
           <SkeletonSection />
@@ -135,6 +132,11 @@ export default async function GalleryPage({
             content that shows behind the modal and flyout snapshots'
             rounded corners (their baselines). */}
         <ComboboxOpenSection />
+        {/* After the last: a section added above moves every section
+            below it, and their baselines with it. */}
+        <div className="narrow:col-span-2">
+          <EditableGridSection />
+        </div>
       </div>
     </main>
   );

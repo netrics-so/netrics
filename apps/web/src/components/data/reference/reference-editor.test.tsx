@@ -12,6 +12,7 @@ import {
   hasText,
   queryByRole,
 } from "@/test/roles";
+import { NotifyProvider, useNoticeView } from "@/lib/notify/notify-provider";
 import { browserStubs, headerButton } from "../model/model-test-kit";
 import { ReferenceEditor } from "./reference-editor";
 
@@ -96,20 +97,37 @@ async function open(initial?: ReferenceTable, locale: "en" | "de" = "en") {
   saved = 0;
   dirtyStates = [];
   mounted = await mountI18n(
-    <ReferenceEditor
-      workspaceId="workspace"
-      backHref="/workspaces/workspace/data"
-      initial={initial}
-      onSaved={() => saved++}
-      onClose={() => {}}
-      onDirty={(dirty) => dirtyStates.push(dirty)}
-    />,
+    <NotifyProvider>
+      <NoticeProbe />
+      <ReferenceEditor
+        workspaceId="workspace"
+        backHref="/workspaces/workspace/data"
+        initial={initial}
+        onSaved={() => saved++}
+        onClose={() => {}}
+        onDirty={(dirty) => dirtyStates.push(dirty)}
+      />
+    </NotifyProvider>,
     locale,
   );
   await settle(20);
 }
 
+/** Every notice shown, as title · detail. */
+let notices: string[] = [];
+function NoticeProbe() {
+  const current = useNoticeView().current;
+  if (current) {
+    const text = [current.notice.title, current.notice.detail]
+      .filter(Boolean)
+      .join(" · ");
+    if (notices.at(-1) !== text) notices.push(text);
+  }
+  return null;
+}
+
 beforeEach(() => {
+  notices = [];
   browserStubs();
   Element.prototype.scrollIntoView = () => {};
 });
@@ -315,7 +333,9 @@ describe("ReferenceEditor", () => {
     await settle(30);
     expect(byRole("tab", "Rows").getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(cell(1, 2));
-    expect(byRole("alert").textContent).toBe("Row 2, Price: Enter a number.");
+    expect(byRole("alert").textContent).toBe(
+      "Row 2, Price: Enter a number such as 1234.5, without thousands separators.",
+    );
   });
 
   it("shows and reads numbers with a decimal comma in German", async () => {
@@ -383,5 +403,97 @@ describe("ReferenceEditor", () => {
     await typeInto(byLabel("Name", byRole("dialog", "New field")), "Region");
     await settle(20);
     expect(dirtyStates.at(-1)).toBe(true);
+  });
+  it("reads cell numbers in the page's notation: a German 1.234 is marked and kept, never saved as 1.234", async () => {
+    const calls = stubApi();
+    await open(table(1), "de");
+    await editCell(0, 2, "1.234");
+    expect(cell(0, 2).getAttribute("aria-invalid")).toBe("true");
+    expect(cell(0, 2).textContent).toContain("1.234");
+    expect(cell(0, 2).textContent).toContain(
+      "Gib eine Zahl wie 1234,5 ein, ohne Tausendertrennzeichen.",
+    );
+    await click(headerButton(/^Referenztabelle speichern$/));
+    await settle(30);
+    expect(writes(calls)).toEqual([]);
+    expect(document.activeElement).toBe(cell(0, 2));
+    await editCell(0, 2, "1234,5");
+    expect(cell(0, 2).hasAttribute("aria-invalid")).toBe(false);
+    await click(headerButton(/^Referenztabelle speichern$/));
+    await settle(50);
+    const body = writes(calls)[0]!.body as {
+      records: { values: Record<string, unknown> }[];
+    };
+    expect(body.records[0]!.values.price).toBe("1234.5");
+  });
+
+  it("in English reads 1234.5 and marks 1,5", async () => {
+    await open(table(1));
+    await editCell(0, 2, "1234.5");
+    expect(cell(0, 2).textContent).toBe("1234.5");
+    expect(cell(0, 2).hasAttribute("aria-invalid")).toBe(false);
+    await editCell(0, 2, "1,5");
+    expect(cell(0, 2).getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("marks every pasted value that does not read, and says how many", async () => {
+    await open(table(1), "de");
+    act(() => cell(0, 2).focus());
+    await paste(cell(0, 2), "1.234\n2,5\nabc\n");
+    expect(cell(0, 2).getAttribute("aria-invalid")).toBe("true");
+    expect(cell(1, 2).hasAttribute("aria-invalid")).toBe(false);
+    expect(cell(1, 2).textContent).toBe("2,5");
+    expect(cell(2, 2).getAttribute("aria-invalid")).toBe("true");
+    await settle(30);
+    expect(notices.join("\n")).toContain(
+      "2 eingefügte Werte lassen sich nicht als Typ ihrer Felder lesen",
+    );
+  });
+
+  it("offers no structured data for a key field, and stops Save at an old key of it", async () => {
+    await open(table(1));
+    await click(byRole("combobox", "Type of Code"));
+    const json = byRole("option", "Structured data (not for a key)");
+    expect(
+      json.getAttribute("aria-disabled") ?? json.getAttribute("data-disabled"),
+    ).not.toBeNull();
+    await mounted?.unmount();
+    document.body.innerHTML = "";
+    const calls = stubApi();
+    const old = table(1);
+    old.definition.fields[0]!.type = "json";
+    old.records[0]!.values.code = { id: 1 };
+    await open(old);
+    await editCell(0, 1, "Changed");
+    await click(save());
+    await settle(30);
+    expect(writes(calls)).toEqual([]);
+    expect(byRole("alert").textContent).toBe(
+      "Code: Structured data cannot be a key.",
+    );
+    expect(document.activeElement).toBe(byRole("combobox", "Type of Code"));
+  });
+
+  it("says why the only key field cannot leave the key", async () => {
+    await open(table(1));
+    await click(byRole("button", "Actions for Code"));
+    const item = byRole("menuitem", "Remove from key");
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+    expect(accessibleDescription(item)).toBe(
+      "Make another field the key first.",
+    );
+  });
+
+  it("says when empty rows were left out of a save", async () => {
+    stubApi();
+    await open(table(1));
+    await click(byRole("button", "Add row"));
+    await editCell(0, 1, "Changed");
+    await click(save());
+    await settle(60);
+    expect(saved).toBe(1);
+    expect(notices).toContain(
+      "Reference table saved · 1 empty row was not saved.",
+    );
   });
 });

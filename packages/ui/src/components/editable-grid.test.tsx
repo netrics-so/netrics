@@ -50,12 +50,14 @@ function Harness({
   gridRef,
   errors,
   format,
+  onEditingChange,
 }: {
   initial: string[][];
   calls: { paste: unknown[]; remove: number[][] };
   gridRef?: React.Ref<EditableGridHandle>;
   errors?: EditableGridProps["errors"];
   format?: EditableGridProps["format"];
+  onEditingChange?: (pending: boolean) => void;
 }) {
   const [rows, setRows] = useState(() => initial.map(rowOf));
   return (
@@ -69,6 +71,7 @@ function Harness({
       rows={rows}
       errors={errors}
       format={format}
+      onEditingChange={onEditingChange}
       labels={LABELS}
       empty={<p>No rows yet.</p>}
       onCellChange={(row, column, text) =>
@@ -389,5 +392,71 @@ describe("EditableGrid", () => {
     await act(async () => handle.current!.focusCell(1, 2));
     expect(document.activeElement).toBe(cell(1, 2));
     expect(cell(1, 2).tabIndex).toBe(0);
+  });
+  it("leaves an input method's Enter and Escape to it (IME)", async () => {
+    await mount(<Harness initial={[["a", "Alpha", "1"]]} calls={calls()} />);
+    cell(0, 1).focus();
+    await press("Enter");
+    await type(editor()!, "かな");
+    // Confirming a candidate, and Safari's late Enter (keyCode 229).
+    await press("Enter", { isComposing: true }, editor());
+    expect(editor()?.value).toBe("かな");
+    const late = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(late, "keyCode", { value: 229 });
+    await act(async () => {
+      editor()!.dispatchEvent(late);
+    });
+    await settle();
+    expect(editor()?.value).toBe("かな");
+    await press("Escape", { isComposing: true }, editor());
+    expect(editor()?.value).toBe("かな");
+    // Composition done: Enter keeps the text.
+    await press("Enter", {}, editor());
+    expect(texts()[0]).toEqual(["a", "かな", "1"]);
+  });
+
+  it("not editing, Tab after a row's last cell leaves the grid", async () => {
+    await mount(<Harness initial={[["a", "Alpha", "1"]]} calls={calls()} />);
+    cell(0, 2).focus();
+    const event = await press("Tab");
+    // Not taken: the browser moves the focus on, out of the grid.
+    expect(event.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(cell(0, 2));
+  });
+
+  it("reports an edit started by typing as unsaved from its first key", async () => {
+    const pending: boolean[] = [];
+    await mount(
+      <Harness
+        initial={[["a", "Alpha", "1"]]}
+        calls={calls()}
+        onEditingChange={(value) => pending.push(value)}
+      />,
+    );
+    cell(0, 1).focus();
+    await press("C");
+    expect(editor()?.value).toBe("C");
+    expect(pending.at(-1)).toBe(true);
+    await press("Escape", {}, editor());
+    expect(pending.at(-1)).toBe(false);
+  });
+
+  it("takes a block pasted into an empty grid from the first cell on", async () => {
+    const recorded = calls();
+    await mount(<Harness initial={[]} calls={recorded} />);
+    const box = document.querySelector<HTMLElement>(
+      '[data-slot="editable-grid-scroll"]',
+    )!;
+    expect(box.getAttribute("role")).toBe("region");
+    expect(box.tabIndex).toBe(0);
+    await paste(box, "x\ty\n");
+    expect(recorded.paste).toEqual([
+      { row: 0, column: 0, block: [["x", "y"]] },
+    ]);
+    expect(texts()).toEqual([["x", "y", ""]]);
   });
 });

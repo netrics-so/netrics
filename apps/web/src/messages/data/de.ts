@@ -452,6 +452,7 @@ export const dataDe: Catalog<typeof dataEn> = {
     referenceCellHint:
       'Eine leere Zelle mit erlaubten Leerwerten bedeutet „fehlend“. Gib "" für leeren Text ein. Text, der mit einem Anführungszeichen beginnt, kann die JSON-Zeichenfolgenschreibweise verwenden, um die Zeichen zu erhalten.',
     referenceLoadProgress: "Tabelle wird geladen: {loaded} von {total} Zeilen.",
+    referenceSaved: "Referenztabelle gespeichert",
     referenceSaveProgress:
       "Tabelle wird gespeichert: {saved} von {total} Zeilen.",
     back: "Zurück zu den Daten",
@@ -859,6 +860,9 @@ export const dataDe: Catalog<typeof dataEn> = {
         "{count, plural, one {# eingefügte Spalte passte} other {# eingefügte Spalten passten}} nicht: Füge zuerst Felder hinzu.",
       cellProblem: "Zeile {row}, {field}: {problem}",
       problems: {
+        integerNotation: "Gib eine ganze Zahl ohne Tausendertrennzeichen ein.",
+        numberNotation:
+          "Gib eine Zahl wie {example} ein, ohne Tausendertrennzeichen.",
         keyMissing: "Gib einen Schlüssel ein.",
         keyTaken: "„{value}“ steht auch in Zeile {row}.",
         missing:
@@ -870,6 +874,13 @@ export const dataDe: Catalog<typeof dataEn> = {
         boolean: "Gib true oder false ein.",
         json: "Gib gültige strukturierte Daten (JSON) ein.",
       },
+      jsonKeyOption: "Strukturierte Daten (nicht als Schlüssel)",
+      jsonKeyProblem:
+        "{field}: Strukturierte Daten können kein Schlüssel sein.",
+      pastedUnread:
+        "{count, plural, one {# eingefügter Wert lässt} other {# eingefügte Werte lassen}} sich nicht als Typ {count, plural, one {seines Felds} other {ihrer Felder}} lesen: im Raster markiert.",
+      blankRowsSkipped:
+        "{count, plural, one {# leere Zeile wurde} other {# leere Zeilen wurden}} nicht gespeichert.",
       retentionLocked: "Beim Anlegen der Tabelle festgelegt.",
       scaleInvalid: "Gib eine ganze Zahl von 0 bis 18 ein.",
       daysInvalid: "Gib eine ganze Zahl von Tagen ein, mindestens 1.",

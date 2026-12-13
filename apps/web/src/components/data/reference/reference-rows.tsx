@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useId, useMemo } from "react";
+import { useCallback, useId, useMemo, useRef } from "react";
 import { EditableGrid } from "@netrics/ui/components/editable-grid";
 import { EmptyState } from "@netrics/ui/components/empty-state";
 import { cellShown } from "./reference-logic";
@@ -44,9 +44,17 @@ export function ReferenceRows({
       })),
     [fields, t],
   );
+  // Unread text (a German 1.234) shows as typed; the rows are read
+  // through a ref, so a change of one row does not render all of them.
+  const rowsRef = useRef(editor.rows);
+  rowsRef.current = editor.rows;
   const format = useCallback(
-    (value: string, column: number) =>
-      cellShown(fields[column]?.type ?? "string", value, locale),
+    (value: string, column: number, rowKey: string) =>
+      rowsRef.current
+        .find((row) => row.key === rowKey)
+        ?.unread?.includes(column)
+        ? value
+        : cellShown(fields[column]?.type ?? "string", value, locale),
     [fields, locale],
   );
   const labels = useMemo(

@@ -22,10 +22,11 @@ import { Button } from "./button";
 import {
   GRID_SELECT,
   GridRow,
+  SelectionBar,
+  emptyBox,
   type Editing,
   type Place,
   floorRem,
-  useEmptyStop,
 } from "./editable-grid-row";
 
 /*
@@ -79,8 +80,8 @@ export type EditableGridProps = {
   description?: string;
   columns: readonly EditableGridColumn[];
   rows: readonly EditableGridRow[];
-  /** The text shown and edited for a stored value; by default itself. */
-  format?: (value: string, column: number) => string;
+  /** The text shown and edited for a stored value (and its row's key). */
+  format?: (value: string, column: number, rowKey: string) => string;
   /** Per row key, the cells that hold a problem and what it is. */
   errors?: ReadonlyMap<string, ReadonlyMap<number, string>>;
   /** A cell's new text, as typed (cleared: ""). */
@@ -92,6 +93,7 @@ export type EditableGridProps = {
   onRemoveRows: (rows: number[]) => void;
   /** With no rows: an EmptyState, centred in the part that shows. */
   empty: ReactNode;
+  /** Rows read them when they render again: remount to change language. */
   labels: EditableGridLabels;
   /** While the caller saves: nothing can be changed. */
   disabled?: boolean;
@@ -137,8 +139,7 @@ export function EditableGrid({
   const lastColumn = columns.length - 1;
   const menuColumn = columns.length;
 
-  // The latest props and state for the handlers the rows share, so the
-  // rows' memo holds while the caller re-renders.
+  // Latest props and state for the rows' shared handlers (memo holds).
   const latest = useRef({
     rows,
     format,
@@ -175,7 +176,8 @@ export function EditableGrid({
   useLayoutEffect(() => () => report(false), [report]);
   const shown = useCallback((row: number, column: number) => {
     const value = latest.current.rows[row]?.cells[column] ?? "";
-    return latest.current.format?.(value, column) ?? value;
+    const key = latest.current.rows[row]?.key ?? "";
+    return latest.current.format?.(value, column, key) ?? value;
   }, []);
 
   // Rows gone: the active cell stays inside; their selections drop.
@@ -228,7 +230,12 @@ export function EditableGrid({
   const startEditing = (at: Place, text: string, caret: Editing["caret"]) => {
     if (disabled || at.column < 0 || at.column > lastColumn) return;
     setActive(at);
-    setEditing({ ...at, text, caret });
+    setEditing({
+      ...at,
+      text,
+      caret,
+      changed: text !== shown(at.row, at.column),
+    });
   };
   const commit = useCallback(
     (text: string, move: "down" | "next" | "previous" | null) => {
@@ -343,6 +350,9 @@ export function EditableGrid({
       // Typing replaces the text, as in a spreadsheet.
       event.preventDefault();
       startEditing(at, event.key, "end");
+    } else if (event.key === "Process") {
+      // An input method starts composing: the cell's text box takes it.
+      startEditing(at, "", "end");
     }
   }
 
@@ -420,8 +430,6 @@ export function EditableGrid({
     event.clipboardData.setData("text/plain", shown(at.row, at.column));
   }
 
-  const [scroller, stop] = useEmptyStop(rowCount);
-
   const editingHere = editing && editing.row < rowCount ? editing : null;
   return (
     <div
@@ -429,47 +437,36 @@ export function EditableGrid({
       className="flex min-h-0 min-w-0 flex-col gap-3"
     >
       {chosen.length > 0 ? (
-        <div
-          data-slot="editable-grid-selection"
-          className="flex flex-wrap items-center gap-2"
-        >
-          <span role="status" className="text-sm text-ink-muted">
-            {labels.selected(chosen.length)}
-          </span>
-          <Button
-            variant="secondary"
-            size="small"
-            icon="trash"
-            disabled={disabled}
-            onClick={() => {
-              const indexes = rows.flatMap((row, index) =>
-                selected.has(row.key) ? [index] : [],
-              );
-              setSelected(new Set());
-              onRemoveRows(indexes);
-              const remaining = rowCount - indexes.length;
-              if (remaining > 0)
-                pending.current = {
-                  row: Math.min(indexes[0]!, remaining - 1),
-                  column: SELECT,
-                };
-            }}
-          >
-            {labels.removeSelected(chosen.length)}
-          </Button>
-          <Button
-            variant="ghost"
-            size="small"
-            onClick={() => setSelected(new Set())}
-          >
-            {labels.clearSelection}
-          </Button>
-        </div>
+        <SelectionBar
+          count={chosen.length}
+          labels={labels}
+          disabled={disabled}
+          onClear={() => setSelected(new Set())}
+          onRemove={() => {
+            const indexes = rows.flatMap((row, index) =>
+              selected.has(row.key) ? [index] : [],
+            );
+            setSelected(new Set());
+            onRemoveRows(indexes);
+            const remaining = rowCount - indexes.length;
+            if (remaining > 0)
+              pending.current = {
+                row: Math.min(indexes[0]!, remaining - 1),
+                column: SELECT,
+              };
+          }}
+        />
       ) : null}
       <div
-        ref={scroller}
         data-slot="editable-grid-scroll"
-        {...(stop ? { role: "region", "aria-label": label, tabIndex: 0 } : {})}
+        // No rows: the box itself is the tab stop (emptyBox).
+        {...(rowCount === 0
+          ? emptyBox(label, (block) => {
+              if (disabled) return;
+              onPaste(0, 0, block);
+              pending.current = { row: 0, column: 0 };
+            })
+          : {})}
         // In a short pane: not below about five rows; the pane scrolls.
         style={{ minHeight: `${floorRem(rowCount)}rem` }}
         className="@container min-w-0 scroll-pt-14 overflow-auto overscroll-contain rounded-card outline-none contain-inline-size focus-visible:focus-ring"
@@ -588,7 +585,10 @@ export function EditableGrid({
         </Button>
       </div>
       {description ? (
-        <p id={descriptionId} className="m-0 text-[13px] text-ink-muted">
+        <p
+          id={descriptionId}
+          className="m-0 text-[13px] leading-5 text-ink-muted"
+        >
           {description}
         </p>
       ) : null}

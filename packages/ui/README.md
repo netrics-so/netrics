@@ -516,12 +516,19 @@ reference table's rows), where `DataTable` lists rows to open:
   is edited, Enter keeps the text and moves down, Tab and Shift+Tab keep
   it and move on (into the next row), Escape cancels; a click elsewhere
   keeps it. Not editing, Tab moves to the next cell of the row and after
-  its last out of the grid. `onEditingChange` says while an edit holds
-  text not yet kept (unsaved input for the page's leave guard).
+  its last out of the grid. An input method's (IME) Enter and Escape
+  confirm or drop its candidate, never the cell (`lib/composing`, shared
+  with the formula input); its first key opens the cell's text box.
+  `onEditingChange` says while an edit holds text not yet kept, from the
+  first typed key (unsaved input for the page's leave guard).
 - A block pasted from a spreadsheet (tabs and line breaks, quoted cells
   as spreadsheets write them, `lib/clipboard-block`) goes to `onPaste`
   with the focused cell: the caller writes it and adds rows as needed.
-  Copy puts the focused cell's text on the clipboard.
+  A block pasted while a cell is edited replaces that edit's text (the
+  block starts there). With no rows the box itself is a named tab stop
+  that takes a paste as from the first cell. There is no undo: the
+  page's leave guard is the safety net. Copy puts the focused cell's
+  text on the clipboard.
 - Rows are `{ key, cells }` (texts); `format` turns a stored value into
   what is shown and edited (a decimal comma), the caller reads it back in
   `onCellChange`. `errors` marks cells (per row key and column):
@@ -535,7 +542,9 @@ column)`, to bring a problem into view.
   row sits under the grid; selected rows are removed together from the
   bar that shows above it while any is selected (a polite count).
 - Each row renders again only when its cells, problems, selection,
-  focus or edit change, so typing in a 500-row grid stays quick.
+  focus or edit change, so typing in a 500-row grid stays quick. Rows
+  read `labels` when they render: remount the grid to change language.
+- Rows are 40 px, 44 px on phones; the whole checkbox cell toggles.
 
 ### Column widths
 

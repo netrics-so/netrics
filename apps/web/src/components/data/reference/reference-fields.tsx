@@ -110,13 +110,23 @@ export function ReferenceFields({
       cell: ({ field }) => (
         <Select
           aria-label={t("referenceEditor.typeOf", { name: field.name })}
+          data-field-type={field.id}
           value={field.type}
           disabled={editor.busy}
-          options={DATA_TYPES.map((type) => ({
-            value: type,
-            label: t(`types.${type}`),
-            disabled: !referenceTypeAllowed(field, fields, type),
-          }))}
+          options={DATA_TYPES.map((type) =>
+            // A key cannot hold structured data (the server refuses it).
+            type === "json" && isKey(field.id)
+              ? {
+                  value: type,
+                  label: t("referenceEditor.jsonKeyOption"),
+                  disabled: field.type !== "json",
+                }
+              : {
+                  value: type,
+                  label: t(`types.${type}`),
+                  disabled: !referenceTypeAllowed(field, fields, type),
+                },
+          )}
           onValueChange={(type) =>
             void editor.changeType(field.id, type as DataType)
           }
@@ -203,13 +213,17 @@ export function ReferenceFields({
                   {t("referenceEditor.editField")}
                 </DropdownMenuItem>
                 {isKey(field.id) ? (
-                  keyFields.length > 1 ? (
-                    <DropdownMenuItem
-                      onClick={() => editor.removeFromKey(field.id)}
-                    >
-                      {t("referenceEditor.removeFromKey")}
-                    </DropdownMenuItem>
-                  ) : null
+                  <DropdownMenuItem
+                    disabled={keyFields.length === 1}
+                    disabledReason={
+                      keyFields.length === 1
+                        ? t("referenceEditor.onlyKey")
+                        : undefined
+                    }
+                    onClick={() => editor.removeFromKey(field.id)}
+                  >
+                    {t("referenceEditor.removeFromKey")}
+                  </DropdownMenuItem>
                 ) : (
                   <>
                     <DropdownMenuItem

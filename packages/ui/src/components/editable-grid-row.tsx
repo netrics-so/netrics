@@ -1,8 +1,15 @@
 "use client";
 
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import {
+  memo,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+} from "react";
 
 import { isClipboardBlock, parseClipboardBlock } from "#lib/clipboard-block";
+import { isComposing } from "#lib/composing";
 import { cn } from "#lib/cn";
 
 import { RowMenu } from "./data-table-menu";
@@ -13,6 +20,7 @@ import type {
   EditableGridProps,
   EditableGridRow,
 } from "./editable-grid";
+import { Button } from "./button";
 import { Icon } from "./icon";
 
 /*
@@ -21,7 +29,12 @@ import { Icon } from "./icon";
  */
 
 export type Place = { row: number; column: number };
-export type Editing = Place & { text: string; caret: "end" | "all" };
+export type Editing = Place & {
+  text: string;
+  caret: "end" | "all";
+  /** Started by typing: the text already differs from the cell's. */
+  changed: boolean;
+};
 
 /** The checkbox cell's column. */
 export const GRID_SELECT = -1;
@@ -30,32 +43,6 @@ const SELECT = GRID_SELECT;
 /** The least height of the scroll box: header and rows, at most 14 rem. */
 export const floorRem = (rows: number) =>
   rows === 0 ? 14 : Math.min(14, 2.75 + 2.5 * rows + 0.125);
-
-/**
- * With no rows nothing in the grid's box takes the focus: while it
- * overflows (columns wider than a phone) the box is a named tab stop, so
- * the keyboard can scroll it (as DataTable's scroll region).
- */
-export function useEmptyStop(rowCount: number) {
-  const scroller = useRef<HTMLDivElement>(null);
-  const [stop, setStop] = useState(false);
-  useLayoutEffect(() => {
-    const box = scroller.current;
-    if (!box) return;
-    const measure = () =>
-      setStop(
-        rowCount === 0 &&
-          (box.scrollWidth > box.clientWidth + 1 ||
-            box.scrollHeight > box.clientHeight + 1),
-      );
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(box);
-    return () => observer.disconnect();
-  }, [rowCount]);
-  return [scroller, stop] as const;
-}
 
 export type GridRowProps = {
   row: EditableGridRow;
@@ -137,9 +124,10 @@ export const GridRow = memo(
           data-row={index}
           data-column={SELECT}
           aria-colindex={1}
-          className={cn("h-10 pr-1 pl-3", border)}
+          className={cn("h-10 p-0 max-phone:h-11", border)}
         >
-          <span className="relative flex items-center gap-2">
+          {/* The whole cell toggles: a 40 px target (44 px on phones). */}
+          <label className="relative flex h-full cursor-pointer items-center gap-2 pr-1 pl-3">
             <input
               type="checkbox"
               tabIndex={stop(SELECT)}
@@ -160,11 +148,11 @@ export const GridRow = memo(
             >
               {index + 1}
             </span>
-          </span>
+          </label>
         </td>
         {columns.map((column, at) => {
           const value = row.cells[at] ?? "";
-          const text = format?.(value, at) ?? value;
+          const text = format?.(value, at, row.key) ?? value;
           const problem = errors?.get(at);
           const edited = editing?.column === at ? editing : null;
           return (
@@ -184,7 +172,7 @@ export const GridRow = memo(
                   : [text, problem].filter(Boolean).join("\n") || undefined
               }
               className={cn(
-                "relative h-10 max-w-0 cursor-cell px-3 outline-none focus:focus-ring-inset",
+                "relative h-10 max-w-0 cursor-cell px-3 outline-none focus:focus-ring-inset max-phone:h-11",
                 border,
                 column.align === "end" && "text-right tabular-nums",
                 problem && "bg-bad-tint",
@@ -226,7 +214,7 @@ export const GridRow = memo(
           data-row={index}
           data-column={menuColumn}
           aria-colindex={menuColumn + 2}
-          className={cn("h-10 px-1 text-right", border)}
+          className={cn("h-10 px-1 text-right max-phone:h-11", border)}
         >
           <RowMenu
             live={live}
@@ -292,7 +280,9 @@ function CellEditor({
     box.focus({ preventScroll: true });
     if (initial.caret === "all") box.select();
     else box.setSelectionRange(box.value.length, box.value.length);
-  }, [initial]);
+    // An edit started by typing holds unsaved text from its first key.
+    if (initial.changed) onPending(true);
+  }, [initial, onPending]);
   const finish = (move: Parameters<GridRowProps["onCommit"]>[1]) => {
     if (done.current) return;
     done.current = true;
@@ -313,6 +303,9 @@ function CellEditor({
       }}
       onBlur={() => finish(null)}
       onKeyDown={(event) => {
+        // An input method's Enter or Escape confirms or drops its
+        // candidate: not the cell's.
+        if (isComposing(event.nativeEvent)) return;
         if (event.key === "Enter") {
           event.preventDefault();
           finish("down");
@@ -340,4 +333,59 @@ function CellEditor({
       )}
     />
   );
+}
+
+/** While rows are selected: their count (polite) and Remove, Clear. */
+export function SelectionBar({
+  count,
+  labels,
+  disabled,
+  onRemove,
+  onClear,
+}: {
+  count: number;
+  labels: EditableGridLabels;
+  disabled: boolean;
+  onRemove: () => void;
+  onClear: () => void;
+}) {
+  return (
+    <div
+      data-slot="editable-grid-selection"
+      className="flex flex-wrap items-center gap-2"
+    >
+      <span role="status" className="text-sm text-ink-muted">
+        {labels.selected(count)}
+      </span>
+      <Button
+        variant="secondary"
+        size="small"
+        icon="trash"
+        disabled={disabled}
+        onClick={onRemove}
+      >
+        {labels.removeSelected(count)}
+      </Button>
+      <Button variant="ghost" size="small" onClick={onClear}>
+        {labels.clearSelection}
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * The scroll box's props with no rows, when nothing in it takes the
+ * focus: a named region and tab stop, so the keyboard can scroll it and a
+ * block can be pasted into it (from the first cell on).
+ */
+export function emptyBox(label: string, onPaste: (block: string[][]) => void) {
+  return {
+    role: "region",
+    "aria-label": label,
+    tabIndex: 0,
+    onPaste: (event: ClipboardEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      onPaste(parseClipboardBlock(event.clipboardData.getData("text/plain")));
+    },
+  };
 }
