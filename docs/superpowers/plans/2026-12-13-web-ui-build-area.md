@@ -24,12 +24,13 @@
 - **No API change unless a task names it; none does.** No route, contract, schema or migration is touched. A page shows only what today's endpoints return.
 - Every string comes from the typed catalogs `apps/web/src/messages/<area>/{en,de}.ts`, in English and German in the same PR. German addresses the reader with the informal "du" (du, dein, dich, dir, lower case). Keys nobody reads any more are deleted in the same PR.
 - URLs stay. New query parameters are allowed; an existing path or parameter keeps working. The only new route is `…/templates`.
-- **Surfaces untouched:** `apps/web/src/components/studio/*`, `components/studio-editor/*`, `components/scroll/*`, `components/theme-preview.tsx`, `--t-*` variables, `tv.css`, `/tv`, `/kiosk`, tvOS test vectors, and the `globals.css` section "A sample slide drawn with a theme's tokens". Two named exceptions: Task 15 changes one import in `assign-tvs.tsx`, Task 16 adds `headingLevel` to `ScrollView` (`aria-level` only). The nine baselines in `e2e/visual/__screenshots__/tv-safety.visual.spec/` stay byte-identical in every task: `git status --porcelain e2e/visual/__screenshots__/tv-safety.visual.spec` prints nothing.
+- **Surfaces untouched:** `apps/web/src/components/studio/*`, `components/studio-editor/*`, `components/scroll/*`, `components/theme-preview.tsx`, `--t-*` variables, `tv.css`, `/tv`, `/kiosk`, tvOS test vectors, and the `globals.css` section "A sample slide drawn with a theme's tokens". Two named exceptions: Task 15 changes one import and one re-export line in `assign-tvs.tsx`, Task 16 adds `headingLevel` to `ScrollView` (`aria-level` only). The nine baselines in `e2e/visual/__screenshots__/tv-safety.visual.spec/` stay byte-identical in every task: `git status --porcelain e2e/visual/__screenshots__/tv-safety.visual.spec` prints nothing.
 - Baselines come only from `pnpm build && pnpm visual:update …` in the pinned container (`scripts/visual.sh`), never from a local browser. Look at every new or changed image before committing it. Check `df -h` on the repository's volume before the first container run and stop under 30 GB free. `docker run --rm` only; never prune volumes.
-- **Baseline cap: the stage adds at most 400.** Each task states its allowance (the sum is 392) and adds no more; a task that needs another state drops one of its own. A new gallery section is snapped at phone, tablet and laptop, not wide, in both languages and themes and three engines (36). A page state uses the reduced set of `forEachPageVariant` (10). Empty states get no page baseline (the gallery covers them): they are asserted by the journey and by axe. Every page state and section passes `expectNoA11yViolations` and, at 320 px, `expectNoHorizontalOverflow`. Each engine's CI job stays under 20 minutes.
+- **Baseline cap: the stage adds at most 400.** Each task states its allowance and adds no more. The sum is 392: gallery 112 (Task 5: 36; Task 6: 72; Task 8: 4) and pages 280 (Tasks 10, 11, 14, 15, 16, 19, 20, 21, 23, 27: 10 each; Tasks 13, 17, 18, 24, 25, 28: 20 each; Tasks 12, 22: 30 each); every other task adds none; a task that needs another state drops one of its own. A new gallery section is snapped at phone, tablet and laptop, not wide, in both languages and themes and three engines (36). A page state uses the reduced set of `forEachPageVariant` (10). Empty states get no page baseline (the gallery covers them): they are asserted by the journey and by axe. Every page state and section passes `expectNoA11yViolations` and, at 320 px, `expectNoHorizontalOverflow`. Each engine's CI job stays under 20 minutes.
 - Every dirty editor registers a leave guard (`useLeaveGuard`, `apps/web/src/lib/leave-guard.ts`); a flyout is a `GuardedFlyout` (`apps/web/src/components/guarded-flyout.tsx`), never the bare `Flyout`. Layers as in the redesign spec: flyout to create or edit from a list, modal for a short (mainly destructive) confirmation through `useConfirmation`, `useNotify` for the result of an action, dropdown menu for row and card actions.
 - Tests select by role, label or test id, never by CSS class. A selector a journey loses is replaced by a role/name query, not a new test id. Each journey a task names is run before the change and after it, in both projects: `pnpm e2e <file> --project=en --project=de`.
 - `LEGACY_WEB` (`eslint.config.mjs`) only shrinks. Task 1 lists the Build files one by one; a task that replaces a listed file removes its entry. New files are never listed.
+- Files both lanes append to (`e2e/visual/build.visual.spec.ts`, `eslint.config.mjs`, the catalogs, `ws/workspace-i18n.test.tsx`): rebase on `redesign/web-ui` before the PR; each task adds its states as its own top-level `test.describe` at the end of `build.visual.spec.ts` and its keys in its own catalog object; such conflicts keep both sides.
 - Shared with legacy callers: `components/goals/goal-form.tsx` (the Studio's gauge picker), `components/studio-editor/assign-tvs.tsx`, `components/project-select.tsx`, `lib/device-platform.ts` `connectTvHref` (the Studio's dialog, onboarding). Do not change their markup; the Build page gets a new component and the old file stays until its stage.
 - The repository is public: no production details, no private repository content, no real names in fixtures.
 - The PR body lists every choice a user sees (columns and their priorities, filter tiles, icons, wording, the order of a flyout's fields), so the owner can review it on the running app. Before the PR, look at the page in a real browser in both themes at 375 and 1280 px, in German once, and use it with the keyboard only.
@@ -55,7 +56,7 @@ Input classes most likely to bite users that no page test would otherwise exerci
 - `e2e/visual/build.visual.spec.ts`, `build-seed.ts`, `build-page.ts`, `area-page.ts`; `e2e/support/pairing.ts`.
 - Deleted by Task 29: `W/app/styles/{dashboards,goals,screens}.css`.
 
-Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 first). Then lane A: 18, 13, 14, 15, 16, 17, 26, 27, 28; lane B: 10, 11, 12, 19, 20, 21, 22, 23, 24, 25. Task 29 closes both. Each task's "Consumes" names what must be merged first.
+Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and lane B Tasks 3 to 8 (3 first). Then lane A: 18, 13, 26, 14, 15, 16, 27, 28, 17; lane B: 10, 11, 12, 19, 20, 21, 22, 23, 24, 25. Across the lanes: 13 waits for 10; 14 and 15 for 12; 21 for 13, 14 and 15; 22 for 16; 17 for 11 and 12. Task 29 closes both. Each task's "Consumes" names what must be merged first.
 
 ---
 
@@ -63,9 +64,9 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 
 **Files:**
 
-- Move (`git mv`, no content change but imports): from `W/components/data-area/` to `W/components/page/`: `use-url-state.ts`, `shallow-link.tsx`, `hash-redirect.tsx`, `hash-focus.tsx`, `query-banner.tsx`, `query-notice.tsx`, `relative-time.tsx`, `text-with-time.tsx`, `time-slot.ts`, `route-states.tsx`, `route-tabs.tsx`, `tab-param.ts`, `page-link.tsx`, `search-key.ts`, `load-error-banner.tsx`, each with its test. Stay: `connection-status-chip`, `connector-mark`, `sync-run-parts`.
+- Move (`git mv`, no content change but imports): from `W/components/data-area/` to `W/components/page/`: `use-url-state.ts`, `shallow-link.tsx`, `hash-redirect.tsx`, `hash-focus.tsx`, `query-banner.tsx`, `query-notice.tsx`, `relative-time.tsx`, `text-with-time.tsx`, `time-slot.ts`, `route-states.tsx`, `route-tabs.tsx`, `tab-param.ts`, `page-link.tsx`, `search-key.ts`, `load-error-banner.tsx`, each with its test where one exists. Stay: `connection-status-chip`, `connector-mark`, `sync-run-parts`.
 - Create: `e2e/visual/area-page.ts`, `e2e/visual/build-seed.ts`, `e2e/visual/build-page.ts`, `e2e/visual/build.visual.spec.ts`, `e2e/visual/suite.ts`, `e2e/visual/suite.test.ts`
-- Modify: every importer of the moved files (69 files), `e2e/visual/data-page.ts`, `playwright.visual.config.ts`, `.github/workflows/ci.yml`, `eslint.config.mjs`, `CLAUDE.md` (the `NETRICS_VISUAL_SUITE` sentence)
+- Modify: every importer of the moved files (67 files, plus the moved files' own relative imports), `e2e/visual/data-page.ts`, `playwright.visual.config.ts`, `.github/workflows/ci.yml`, `eslint.config.mjs`, `CLAUDE.md` (the `NETRICS_VISUAL_SUITE` sentence)
 
 **Interfaces:**
 
@@ -80,12 +81,18 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
   export type AreaSeed = { workspaceId: string; clock: Date };
   export async function openAreaPage<S extends AreaSeed>(page: Page, context: BrowserContext, v: Variant,
     seed: (page: Page, locale: Locale) => Promise<S>, path: (seed: S) => string): Promise<S>;
+  // `path` is the path from the origin: (s) => `/workspaces/${s.workspaceId}/screens`, or `/devices/approve?code=…`
   export async function checkAreaPage(page: Page, name: string, v: Variant,
-    options?: { unpinned?: boolean; window?: boolean; wizard?: boolean; mask?: Locator[] }): Promise<void>;
-  // e2e/visual/data-page.ts: openDataPage and checkDataPage stay, as wrappers (no snapshot is renamed)
+    options?: { unpinned?: boolean; window?: boolean; wizard?: boolean; mask?: Locator[];
+      layer?: Locator;      // a flyout or modal, portalled outside the content: snap the viewport with it open; axe includes it
+      target?: Locator;     // what is snapped and checked; default the shell's content (data-testid="content")
+    }): Promise<void>;
+  // e2e/visual/data-page.ts: openDataPage and checkDataPage stay, as wrappers (openDataPage keeps prefixing its callers'
+  // paths with the workspace, so no snapshot is renamed or moved)
   // e2e/visual/build-seed.ts
   export type BuildSeedOptions = { locale?: Locale; project?: "filled" | "empty"; screens?: boolean; goals?: boolean;
-    theme?: boolean; installs?: "none" | "stores" | "developer" | "update"; role?: "owner" | "viewer" };
+    theme?: boolean; installs?: readonly ("stores" | "developer" | "update")[];   // empty or missing: none
+    role?: "owner" | "viewer" };
   export type BuildWorkspace = AreaSeed & { projectId: string;
     dashboards: { lobby: string; sales: string; brand: string; archived: string | null };   // lobby is on two screens
     screens: { online: string; offline: string; handheld: string; scoped: string; revoked: string } | null;
@@ -93,7 +100,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
     installs: { stores: string | null; developer: string | null }; names: Record<string, string> };
   export async function seedBuildWorkspace(page: Page, options?: BuildSeedOptions): Promise<BuildWorkspace>;
   // e2e/visual/build-page.ts
-  export function openBuildPage(page: Page, context: BrowserContext, v: Variant, path: (seed: BuildWorkspace) => string,
+  export function openBuildPage(page: Page, context: BrowserContext, v: Variant, path: (seed: BuildWorkspace) => string,   // from the origin, as openAreaPage
     seed?: Omit<BuildSeedOptions, "locale">): Promise<BuildWorkspace>;
   export const checkBuildPage: typeof checkAreaPage;
   // e2e/visual/suite.ts — pure, read by playwright.visual.config.ts
@@ -116,7 +123,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 
 **Files:**
 
-- Modify: `W/components/page/use-url-state.ts`, `use-url-state.test.tsx`
+- Modify: `W/components/page/use-url-state.ts`, `use-url-state.test.tsx`, `W/components/guarded-flyout.tsx`, `guarded-flyout.test.tsx`
 - Create: `W/components/page/use-flyout-param.ts`, `use-flyout-param.test.tsx`, `W/lib/build-links.ts`, `build-links.test.ts`, `e2e/back-guard-shallow.spec.ts`
 - Modify: `W/app/gallery/sections/layers-examples.tsx` (a flyout opened by `?galleryFlyout=`)
 
@@ -127,6 +134,8 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
   <!-- prettier-ignore -->
   ```ts
   // use-url-state.ts: shallow() writes through replacePageState / pushPageState; its signature is unchanged
+  // guarded-flyout.tsx: props unchanged; it now passes { history: true, onLeaveInPlace: () => props.onOpenChange(false) }
+  //   to useLeaveGuard, so browser Back from a dirty flyout asks (today only links, the palette and sign-out do)
   // use-flyout-param.ts
   export type FlyoutParam = {
     value: string | null;                 // the parameter while the flyout is open; null when closed or invalid
@@ -150,10 +159,10 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
   export function templatesHref(workspaceId: string): string;                  // …/templates
   ```
 
-- [ ] **Step 1:** Failing unit tests. `use-url-state.test.tsx`: `shallow replace on the guard's entry keeps the guard's mark in history.state`; `shallow push on the guard's entry replaces it and leaves one entry`. `use-flyout-param.test.tsx`: `open pushes one entry and close goes back`; `close after a direct load replaces and drops the also-parameters`; `an invalid value reads null, is dropped by replace and notifies once` (Review Focus 4); `href keeps the page's other parameters`. `build-links.test.ts`: each builder's URL, defaults leave no empty parameter.
+- [ ] **Step 1:** Failing unit tests. `use-url-state.test.tsx`: `shallow replace on the guard's entry keeps the guard's mark in history.state`; `shallow push on the guard's entry replaces it and leaves one entry`. `use-flyout-param.test.tsx`: `open pushes one entry and close goes back`; `close after a direct load replaces and drops the also-parameters`; `an invalid value reads null, is dropped by replace and notifies once` (Review Focus 4); `href keeps the page's other parameters`. `guarded-flyout.test.tsx`: `a dirty GuardedFlyout asks on Back; a clean one pushes no sentinel`; `Leave at Back with nothing below the page closes the flyout in place`. `build-links.test.ts`: each builder's URL, defaults leave no empty parameter.
 - [ ] **Step 2:** `e2e/back-guard-shallow.spec.ts` on the gallery state and on Data & measures: `with window.navigation removed, a dirty editor, then a filter typed, then browser Back: the leave question shows` (Review Focus 1); `Stay keeps the URL and the input`; `a dirty flyout opened by a parameter, then Back: the question shows; Leave closes the flyout and stays on the page`; `a flyout opened by a direct load closes without leaving the page`. Expected: the first FAILS on today's code.
 - [ ] **Step 3:** Implement. Run `pnpm test W/components/page W/lib/build-links.test.ts` and the spec. Expected: PASS.
-- [ ] **Step 4:** `pnpm e2e back-guard-shallow data-journey shell-layers add-source-journey`, both projects. Expected: PASS. Commit, PR. Allowance: 0 baselines.
+- [ ] **Step 4:** `pnpm e2e back-guard-shallow data-journey shell-layers add-source-journey` and the Data area's flyout journeys, which now gain the Back question (`connection-tabs-journey custom-api-journey model-editor-journey`), both projects; where one of them walks Back out of a dirty flyout it now answers the question. Expected: PASS. Commit, PR. Allowance: 0 baselines.
 
 ---
 
@@ -162,7 +171,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 **Files:**
 
 - Modify: `packages/ui/src/components/{button,icon-button,actions,data-table-menu,editable-grid-row,page-header}.tsx` and tests, `packages/ui/README.md`
-- Modify: callers that set `max-phone:size-11` or `max-phone:min-h-11` on a Button or IconButton (`W/components/data/data-delete.tsx`, `model/model-relationships.tsx`, `model/model-tables.tsx`, `preparation/preparation-steps.tsx`, `fields.tsx`, any other the search finds), `e2e/shell-layers-targets.spec.ts`
+- Modify: `ws/custom-apis/[definitionId]/definition-header.tsx`, `W/components/custom-api/definition-actions.tsx` (`DefinitionPageActions` → `definitionPageActions(actions)`, a function returning PageAction elements), and any other `PageHeader` caller `pnpm typecheck` names; `e2e/shell-layers-targets.spec.ts`. No Button or IconButton in `apps/web/src` sets its own phone size today, so no caller override is left to remove.
 
 **Interfaces:**
 
@@ -177,9 +186,9 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
   PageHeader: actions?: PageActions; menuActions?: PageActions   // in development anything else throws, naming the element
   ```
 
-- [ ] **Step 1:** Failing unit tests: `IconButton has the phone 44 px class by default and not with phoneTarget="area"`; `phoneTarget="area" renders the tap-area part and keeps the size class`; `a small Button outside Actions has the phone min-height`; `the row menu button of a DataTable uses the area target`; `PageHeader throws in development for a SegmentedControl in actions and accepts a fragment of PageActions`.
+- [ ] **Step 1:** Failing unit tests: `IconButton has the phone 44 px class by default and not with phoneTarget="area"`; `phoneTarget="area" renders the tap-area part and keeps the size class`; `a small Button outside Actions has the phone min-height`; `the row menu button of a DataTable uses the area target`; `PageHeader throws in development for a SegmentedControl in actions and accepts a fragment of PageActions`; `a component element in menuActions throws, naming it`.
 - [ ] **Step 2:** `shell-layers-targets.spec.ts` at 375 px: `every button and icon button of the gallery's buttons, icon-buttons and layers sections is hit at 44 × 44` (click at the corner of the 44 px box reaches the control); `a table row's menu is hit 44 px wide while its icon box keeps its size`; `two neighbouring tap areas in a dense row do not overlap`. Expected: FAIL.
-- [ ] **Step 3:** Implement; remove the callers' overrides (`grep -rn "max-phone:size-11\|max-phone:min-h-11" apps/web/src` lists only controls that are not Button or IconButton).
+- [ ] **Step 3:** Implement; turn the custom API header's wrapper component into the function.
 - [ ] **Step 4:** `pnpm build && pnpm visual:update gallery shell data -g phone`, family by family; look at every changed image (only phone sizes change, only by the controls' size). `pnpm visual` in three engines. `git status --porcelain e2e/visual/__screenshots__ | grep -v "^ M"` prints nothing.
 - [ ] **Step 5:** `pnpm test`, `pnpm e2e shell-layers shell-layers-targets shell-page-header shell-table`. Commit, PR. Allowance: 0 new baselines (existing phone images change).
 
@@ -259,11 +268,11 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 
 - Create in `packages/ui/src/components/`: `progress-bar.tsx`, `color-field.tsx`, `ratio-glyph.tsx`, each with a test; `packages/ui/src/lib/hex-color.ts`, `hex-color.test.ts`
 - Create: `W/app/gallery/sections/progress.tsx`, `color-field.tsx`, `color-field-examples.tsx`
-- Modify: `packages/ui/src/components/input.tsx` and test, `W/app/gallery/sections/{form,form-examples,cards-examples}.tsx`, gallery page and catalogs, `gallery.visual.spec.ts` (`"progress"`, `"color-field"`), README
+- Modify: `packages/ui/src/components/input.tsx` and test, `W/app/gallery/sections/{form,form-examples,cards-examples}.tsx`, gallery page and catalogs, `gallery.visual.spec.ts` (`"progress"`, `"color-field"`, through `forEachSectionVariant`, without the wide size), README
 
 **Interfaces:**
 
-- Consumes: Task 3, `Field`, `FieldMessage`, `Input`, `FieldGroup`, `Checkbox`, `CardOption`.
+- Consumes: Tasks 3 and 5 (`forEachSectionVariant`), `Field`, `FieldMessage`, `Input`, `FieldGroup`, `Checkbox`, `CardOption`.
 - Produces:
   <!-- prettier-ignore -->
   ```ts
@@ -283,7 +292,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 
 - [ ] **Step 1:** Failing unit tests. `progress-bar`: `0.37 → aria-valuenow 37 and a 37 % fill`; `1.4 → a full fill and aria-valuenow 100` and `-0.2 → an empty fill and aria-valuenow 0` (Review Focus 5); `null has no aria-valuenow and the unknown look`; `tone ok`. `hex-color`: the forms above, `"#12"`, `"#ggg"`, `""` → null. `color-field`: `typing "#12" keeps the swatch on the last colour, marks the input invalid and does not call onValueChange` (Review Focus 5); `finishing "#123456" calls it once`; `the swatch and the input share one label and one message`; `readOnly renders no colour input`. `ratio-glyph`: `9:16 is taller than wide; without label it is aria-hidden`. `input`: `variant code has the monospace class and uppercases what is typed`. Native attributes for all.
 - [ ] **Step 2:** Implement. Gallery: `progress` (0, 37, 100, 140 %, unknown, in a table cell, a long value text), `color-field` (valid, invalid typing, error, disabled, read-only, long German label), the form section gains a pairing code (filled, with error) and the checkbox rows, the cards section `RatioGlyph`s inside `CardOption`s.
-- [ ] **Step 3:** `NETRICS_VISUAL_SECTIONS=progress,color-field,form,cards pnpm visual:update gallery`; look at each image; `pnpm visual gallery`. Reduced motion: the fill does not animate (the token durations are 0). Commit, PR. Allowance: 72 baselines (two new sections; `form` and `cards` change).
+- [ ] **Step 3:** `NETRICS_VISUAL_SECTIONS=progress,color-field,form,cards pnpm visual:update gallery`; look at each image; `pnpm visual gallery`. Reduced motion: the fill does not animate (the token durations are 0). Commit, PR. Allowance: 72 baselines (two new sections of 36, without the wide size; `form` and `cards` change).
 
 ---
 
@@ -293,7 +302,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 
 - Create: `packages/ui/src/components/secret-input.tsx`, `secret-input.test.tsx` (the cases of `W/components/secret-input.test.tsx` move)
 - Delete: `W/components/secret-input.tsx`, `secret-input.test.tsx`
-- Modify: its importers; `W/components/custom-api/` login step and `connection-update-review.tsx` (their `type="password"` fields), the signed key's private key field under `ws/connections/`, `W/app/gallery/sections/form.tsx`, README, the journeys that type into those fields (selectors only)
+- Modify: the importers of `W/components/secret-input.tsx` (`W/components/custom-api/{step-login,connection-login,connect-definition,connection-update-review}.tsx`, `ws/connections/token-field.tsx`) repoint to the package; `ws/connections/signed-key-fields.tsx`'s two private-key `Textarea`s become `SecretTextarea`; `W/app/gallery/sections/form.tsx`, README, the journeys that type a private key (selectors only)
 
 **Interfaces:**
 
@@ -307,7 +316,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
                                               // spellCheck={false}, autoCorrect="off", autoCapitalize="off", copy and cut blocked
   ```
 
-- [ ] **Step 1:** Failing unit tests: the moved cases against the package component; `SecretTextarea is never spell-checked and blocks copy and cut`; `without the mask SecretTextarea stays a textarea, SecretInput becomes a password field`; component tests `the custom API login step's password is a SecretInput (type text, masked)`, `the update review's secret is a SecretInput`, `the private key is a SecretTextarea`. `grep -rn 'type="password"' apps/web/src/components apps/web/src/app/workspaces` prints nothing afterwards.
+- [ ] **Step 1:** Failing unit tests: the moved cases against the package component; `SecretTextarea is never spell-checked and blocks copy and cut`; `without the mask SecretTextarea stays a textarea, SecretInput becomes a password field`; a component test `both private key fields of the signed key form are SecretTextareas`. (The custom API login step and the connection update review already use `SecretInput`; they only change their import.)
 - [ ] **Step 2:** Implement, move, repoint. Gallery form section: empty, filled, with error, the multi-line key.
 - [ ] **Step 3:** `pnpm test`, `pnpm e2e custom-api-journey add-source-journey connection-tabs-journey` and every other journey that types a secret (search `e2e/` for the fields' labels), `pnpm visual:update gallery -g form`, `pnpm visual`. Commit, PR. Allowance: 0 new baselines.
 
@@ -323,7 +332,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 
 **Interfaces:**
 
-- Consumes: `loadDimensionValues`, `FilterValuesFrom` (`W/lib/dashboard-data-api.ts`), `filterValueText`, `hasValueLabels` (read-only imports from `components/studio/shared-filters.tsx`).
+- Consumes: Tasks 1 and 3; `loadDimensionValues`, `FilterValuesFrom` (`W/lib/dashboard-data-api.ts`; the mapping it reads through is `filter.mappings[0]`), `enteredValue` (`W/lib/data-editing.ts`), `filterValueText`, `hasValueLabels` (read-only imports from `components/studio/shared-filters.tsx`).
 - Produces:
   <!-- prettier-ignore -->
   ```ts
@@ -337,7 +346,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
   export type FilterValues = { options: ComboboxOption[]; total: number; search: string; setSearch(text: string): void;
     loading: boolean; error: string | null; hasMore: boolean; loadMore(): void; retry(): void;
     labelOf(value: string): string;                                        // a chosen value's label, from every page seen
-    typed(search: string): ComboboxOption | null };                        // enteredValue(filter.type, search) as an option
+    typed(search: string): ComboboxOption | null };                        // enteredValue(filter.type, search, false) as an option; null when it throws
   export function useFilterValues(workspaceId: string, filter: DashboardDataFilter, from: Omit<FilterValuesFrom, "filterId">,
     options?: { enabled?: boolean }): FilterValues;
   // 150 ms debounce, pages of 100, an answer for an older search or offset is dropped
@@ -360,7 +369,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 
 **Interfaces:**
 
-- Consumes: Task 1 (`QueryBanner`), `Modal`, `Banner`, `StatusChip`.
+- Consumes: Task 1 (`QueryBanner`), Task 3 (merged first: Task 9 retakes `data-workspace` on top of the 44 px phone images), `Modal`, `Banner`, `StatusChip`.
 - Produces:
   <!-- prettier-ignore -->
   ```ts
@@ -381,7 +390,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 
 **Files:**
 
-- Rewrite: `ws/screens/page.tsx`; create `ws/screens/{screens-table.tsx,screen-rows.ts,screen-rows.test.ts,screen-filters.ts,screen-filters.test.ts,loading.tsx,error.tsx}`
+- Rewrite: `ws/screens/page.tsx`; create `ws/screens/{screens-table.tsx,screens-table.test.tsx,screen-rows.ts,screen-rows.test.ts,screen-filters.ts,screen-filters.test.ts,loading.tsx,error.tsx}`
 - Create: `W/components/build/screen-status-chip.tsx` (+ test)
 - Modify: `W/lib/screens.ts`, `screens.test.ts`; `W/lib/viewer-zone-dates.test.tsx` (renders the new table); catalogs `screens`, `workspace`; `e2e/screens-revoke.spec.ts`, `e2e/screen-journey.spec.ts` (selectors), `e2e/visual/build.visual.spec.ts`; `eslint.config.mjs`
 - Delete: `ws/screens/screens-view.tsx` and its test (cases move to the two new tests)
@@ -401,7 +410,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
   // one function for the list's `preview` and a full dashboard's first enabled slide; null without a slide
   // components/build/screen-status-chip.tsx
   ScreenStatusChip: { state: ScreenState; lastSeenAt: string | null; locale: string }   // Online ok, Offline error, "Last opened 2 h ago" neutral, Revoked neutral
-  export function screenStatusLabels(t: WebTranslator): string[];   // for chipLeastWidth
+  export function screenStatusLabels(t: WebTranslator<"screens">): string[];   // for chipLeastWidth
   // ws/screens/screen-rows.ts
   export type ScreenRow = { id: string; name: string; platform: string | null; state: ScreenState; lastSeenAt: string | null;
     revokedAt: string | null; dashboard: { id: string; name: string } | null; app: string | null; display: string | null;
@@ -416,7 +425,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
   ```
 - Page: `PageHeader` ("Screens", "3 of 5 online", primary "Pair screen", disabled with the reason without `devices:manage`). Tiles All, Online, Offline, Revoked (only while one exists), `?show=`. Toolbar: search over name and dashboard, count. Table: Screen (primary; name, platform as second line; row link a `ShallowLink` to `screenHref`), Status (`status`, `minWidth` from `screenStatusLabels`), Dashboard (fill; "No dashboard" muted), Last seen (`RelativeTime`, 8.75 rem), App (`low`), Display (`low`). Row menu: Edit (the row link's target), Open dashboard, Revoke (danger; `useConfirmation`, destructive, then `revokeDevice`, a notice, the row shows revoked at once). Sort: name (default), status, last seen. A role without `devices:view`: `RouteNoAccess` (today `notFound()`).
 
-- [ ] **Step 1:** Failing unit tests. `screens.test.ts`: `screenState` for a TV seen now, one silent past the limit, a handheld away, a revoked one; `slideStubs` gives the same drawing for a dashboard's list preview and for the full dashboard, for every screen format (the cases of today's `thumbnailFrame` and `screenPreview` tests carry over), null without slides. `screen-filters.test.ts`: `{}`, `show=nope`, arrays (Review Focus 4); `all` hides revoked; `offline` includes away; search matches name and dashboard, case and accents folded; the counts add up. `screen-rows.test.ts`: a screen whose dashboard is not in the list has `dashboard` null and does not throw (Review Focus 3).
+- [ ] **Step 1:** Failing unit tests. `screens.test.ts`: `screenState` for a TV seen now, one silent past the limit, a handheld away, a revoked one; `slideStubs` gives the same drawing for a dashboard's list preview and for the full dashboard, for every screen format (the cases of today's `thumbnailFrame` and `screenPreview` tests carry over), null without slides. `screen-filters.test.ts`: `{}`, `show=nope`, arrays (Review Focus 4); `all` hides revoked; `offline` includes away; search matches name and dashboard, case and accents folded; the counts add up. `screen-rows.test.ts`: a screen whose dashboard is not in the list has `dashboard` null and does not throw (Review Focus 3). `screens-table.test.tsx`: rows from fixtures; empty; filtered-empty with Clear filters; the disabled actions of a role without `devices:manage`.
 - [ ] **Step 2:** Journeys, rewritten to fail for the right reason. `screens-revoke.spec.ts`: `Revoke in the row menu asks in a dialog that names the screen; Cancel keeps it; Revoke moves it under the Revoked tile and the count drops`. New `e2e/screens-list-journey.spec.ts` (en, de): `the Offline tile filters, is pressed, and the URL has show=offline; reload keeps it`; `?show=nope shows All` (Review Focus 4); `a search with no match offers Clear filters`; `a member without devices:manage sees a disabled Pair screen with its reason on focus and no Revoke` (Review Focus 3); `a role without devices:view gets the no-access state`; `no screens: the empty state with Pair screen`; `Tab reaches the row link, then its menu`; `at 375 px a row shows name, menu, and the status below the name`.
 - [ ] **Step 3:** Implement. State `screens` in `build.visual.spec.ts` (`openBuildPage`, seed with screens).
 - [ ] **Step 4:** `pnpm test`, the journeys above plus `screen-journey live-screen-journey shell-palette`, `pnpm build && pnpm visual:update build -g screens`, `pnpm visual build`. Commit, PR. Allowance: 10 baselines.
@@ -428,7 +437,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 **Files:**
 
 - Rewrite: `ws/screens/screen-flyout.tsx`; create `ws/screens/use-screen-form.ts`, `use-screen-form.test.ts`, `W/components/build/scope-fields.tsx` (+ test)
-- Delete: `ws/device-controls.tsx`, `ws/device-scope.tsx` (`restricts` moves to `lib/screens.ts`); modify `apps/web/src/project-navigation.test.tsx` (its `DeviceControls` case moves to `use-screen-form.test.ts`)
+- Delete: `ws/device-controls.tsx`, `ws/device-scope.tsx` (`restricts` moves to `lib/screens.ts`); modify `apps/web/src/project-navigation.test.tsx` and `ws/workspace-i18n.test.tsx` (their `DeviceControls` cases move to `use-screen-form.test.ts`)
 - Modify: catalogs, `e2e/slide-scope-journey.spec.ts` and any journey that sets a device scope (`grep -ln "scope" e2e/*.spec.ts`), `e2e/visual/build.visual.spec.ts`, `eslint.config.mjs`
 
 **Interfaces:**
@@ -453,12 +462,12 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
   ScreenFlyout: { workspaceId: string; row: ScreenRow | null; dashboards: { id: string; name: string }[]; canManage: boolean;
     onOpenChange: (open: boolean) => void; onRevoked: (id: string) => void }
   ```
-- Sections as in the spec: Health (`KeyValueList`), Settings, "Limit what this screen shows", footer Cancel / Save, `footerStart` "Revoke screen". While the Dashboard field differs from the saved one, the scope section is the line "Save the new dashboard first, then limit what it shows". A revoked screen and a role without `devices:manage`: read-only, no footer actions but Close.
+- The flyout's title is the screen's name, its description the status and platform, its `icon` a `SlideThumbnail size="small"` of what the screen shows, with `overlayLabel` "Offline" when it is. Sections as in the spec: Health (`KeyValueList`), Settings (Mode for an Apple TV is a read-only field saying "Screen view", with the reason as its description), "Limit what this screen shows", footer Cancel / Save, `footerStart` "Revoke screen". While the Dashboard field differs from the saved one, the scope section is the line "Save the new dashboard first, then limit what it shows". A revoked screen and a role without `devices:manage`: read-only, no footer actions but Close.
 
 - [ ] **Step 1:** Failing unit tests. `use-screen-form.test.ts`: `nothing changed → null`; `only the name → { name }`; `a changed dashboard on a scoped screen → { dashboardId, scope: null }` and `on an unscoped screen the same` (Review Focus 2); `a changed scope on the same dashboard → { scope: { values } }`; `every filter unticked → { scope: null }`; `rotation is never sent for an iPad`. `scope-fields.test.tsx`: `a ticked values filter shows its Combobox with the chosen labels`; `a date range uses date inputs, a number range number inputs`; `a filter that is gone can be unticked and then leaves the list`.
 - [ ] **Step 2:** `e2e/screen-flyout-journey.spec.ts` (en, de): `a row opens the flyout and the URL has screen=<id>; reload opens it again; Back closes it`; `?screen=<unknown id> shows the list, an error notice, and no parameter` (Review Focus 4); `name, dashboard and mode are saved by one PATCH` (count the requests) `and the row shows them`; `a scope is saved together with a new name in one request`; `changing the dashboard of a scoped screen says the limit is removed and the request carries scope null` (Review Focus 2); `a filter with 250 values: searching finds one on the server, "Show 100 more" lists more, a typed value is taken` (Review Focus 5); `a dirty flyout, then Back: the leave question; Stay keeps the input` (Review Focus 1); `a save answered 404 because the screen was revoked elsewhere shows the error and keeps the input` (Review Focus 2); `Save twice quickly sends one request`; `Revoke asks, then closes with a notice`; `at 375 px the flyout is a sheet and the focused Name field is visible above the keyboard area` (`expectNoHorizontalOverflow`).
 - [ ] **Step 3:** Implement. Check the sheet with a focused field on a real iPhone (milestone gap); if the field sits under the keyboard, fix it in `packages/ui` `Flyout` and say so in the PR.
-- [ ] **Step 4:** State `screen-flyout` (a scoped screen, open). `pnpm test`, the journeys above plus `screens-revoke screens-list-journey slide-scope-journey`, `pnpm visual:update build -g screen-flyout`, `pnpm visual build`. Commit, PR. Allowance: 10 baselines.
+- [ ] **Step 4:** State `screen-flyout` (a scoped screen, open; `layer`: the flyout). `pnpm test`, the journeys above plus `screens-revoke screens-list-journey slide-scope-journey`, `pnpm visual:update build -g screen-flyout`, `pnpm visual build`. Commit, PR. Allowance: 10 baselines.
 
 ---
 
@@ -468,12 +477,12 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 
 - Create: `W/components/build/{pairing-form.tsx,use-pairing.ts,use-pairing.test.ts,pairing-form.test.tsx}`, `ws/screens/pair-flyout.tsx`, `e2e/support/pairing.ts`
 - Rewrite: `W/app/(site)/devices/approve/page.tsx`; delete `approve-form.tsx`, `approve-form.test.tsx` (cases move)
-- Modify: `ws/screens/page.tsx` and `screens-table.tsx` ("Pair screen" → `pairHref`, the flyout mounted on `?pair=1`), `W/lib/commands/built-in.ts` and test (`pairScreen` → `pairHref`), `apps/web/src/project-navigation.test.tsx` (`ApproveDeviceForm` → `PairingForm`), catalogs `workspace` (`devices`), `eslint.config.mjs`
+- Modify: `ws/screens/page.tsx` and `screens-table.tsx` ("Pair screen" → `pairHref`, the flyout mounted on `?pair=1`), `W/lib/commands/built-in.ts` and test (`pairScreen` → `pairHref`), `apps/web/src/project-navigation.test.tsx` (`ApproveDeviceForm` → `PairingForm`), `ws/workspace-i18n.test.tsx` (its `ApproveDeviceForm` cases move to `pairing-form.test.tsx`), catalogs `workspace` (`devices`), `eslint.config.mjs`
 - Modify (onto the helper): `e2e/screen-journey.spec.ts`, `live-screen-journey.spec.ts`, `items-widget-journey.spec.ts`, `field-format-journey.spec.ts`, `rows-widget-journey.spec.ts`, `state-widget-journey.spec.ts`, `table-picker-journey.spec.ts`; `e2e/shell-palette.spec.ts`; `e2e/visual/build.visual.spec.ts`
 
 **Interfaces:**
 
-- Consumes: Tasks 2 (`useFlyoutParam`, `pairHref`), 6 (`Input variant="code"`), 10 (the Screens page), `lookupPairing`, `approveDevice`, `completePairingCode`, `initialPairingTarget`, `approveQuery` (`W/lib/device-platform.ts`), `Combobox`.
+- Consumes: Tasks 2 (`useFlyoutParam`, `pairHref`), 6 (`Input variant="code"`), 10 (the Screens page), `lookupPairing`, `approveDevice` (`W/lib/api.ts`), `completePairingCode`, `initialPairingTarget`, `approveQuery` (`W/lib/device-platform.ts`), `Combobox`.
 - Produces:
   <!-- prettier-ignore -->
   ```ts
@@ -489,17 +498,18 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
   PairFlyout: { workspaceId: string; open: boolean; onOpenChange: (open: boolean) => void;
     dashboards: { id: string; name: string }[]; initial: { code?: string; dashboardId?: string }; onPaired: () => void }
   // e2e/support/pairing.ts
-  export async function approvePairing(page: Page, t: Labels, options: { code: string; dashboard?: string | null; name?: string }): Promise<void>;
-  // on /devices/approve?code=: fills by label, submits, waits for the done state
-  export async function pairInWorkspace(page: Page, t: Labels, options: { workspaceId: string; code: string; dashboard?: string | null; name?: string }): Promise<void>;
-  // opens …/screens?pair=1, fills, submits, waits for the row
+  export async function approvePairing(page: Page, locale: Locale, options: { code: string; dashboardName?: string | null; name?: string }): Promise<void>;
+  // on /devices/approve?code=: fills by label (read from the `workspace` catalog inside the helper), submits, waits for the done state
+  export async function pairInWorkspace(page: Page, locale: Locale, options: { workspaceId: string; code: string; dashboardName?: string | null; name?: string }): Promise<void>;
+  // opens …/screens?pair=1, fills, submits, waits for the row. A Combobox is picked by its visible name, so both take the dashboard's name
   ```
+- `PairFlyout` is opened by `useFlyoutParam("pair", { also: ["dashboard", "code"] })` in the Screens page's client component.
 - `/devices/approve`: the same `PairingForm` in a `Card` in the 720 px column, with the Workspace `Select` when the person can pair in more than one; done state with "Open Screens" and "Pair another"; nobody with `devices:manage` anywhere: `PageState kind="no-access"`. Its layout file is not touched.
 
 - [ ] **Step 1:** Failing unit tests. `use-pairing.test.ts`: `"abcd efgh", "ABCD-EFGH" and "abcdefgh" are the same complete code` and `seven characters are not complete and look nothing up` (Review Focus 4); `the lookup runs once per complete code, again when the code changes`; `the suggested name fills an untouched Name and never overwrites a typed one`; `an expired or used code sets codeError and leaves the other fields` (Review Focus 4); `submit twice runs one request`. `pairing-form.test.tsx`: fields by label, the Workspace select only with more than one workspace.
-- [ ] **Step 2:** Write `e2e/support/pairing.ts` and move the seven journeys onto it first; they FAIL on the old form only where the helper uses labels the old form lacks: give the helper the new labels and run after Step 3. `screen-journey.spec.ts` rewritten: `Pair screen on Screens opens the flyout; a wrong code is the Code field's error with focus on it; a right one closes it with the notice and the new row is in the table`; `…/screens?pair=1&dashboard=<id>&code=<code> opens it filled`; `a member without devices:manage who opens ?pair=1 gets no flyout and a notice` (Review Focus 3); `/devices/approve?code= pairs and ends on Open Screens`. `shell-palette.spec.ts`: `Pair a screen opens the Screens flyout`.
+- [ ] **Step 2:** Write `e2e/support/pairing.ts` and move the seven journeys onto it first; each passes the dashboard's name (the five widget journeys pick it by id today). They FAIL on the old form only where the helper uses labels the old form lacks: give the helper the new labels and run after Step 3. `screen-journey.spec.ts` rewritten: `Pair screen on Screens opens the flyout; a wrong code is the Code field's error with focus on it; a right one closes it with the notice and the new row is in the table`; `…/screens?pair=1&dashboard=<id>&code=<code> opens it filled`; `a member without devices:manage who opens ?pair=1 gets no flyout and a notice` (Review Focus 3); `/devices/approve?code= pairs and ends on Open Screens`. `shell-palette.spec.ts`: `Pair a screen opens the Screens flyout`.
 - [ ] **Step 3:** Implement. Entry points on the Overview and in "Show on screens" are theirs (Tasks 17, 15) and use `pairHref`.
-- [ ] **Step 4:** States `pair-flyout`, `approve`, `approve-done`. `pnpm test`, the seven journeys plus `shell-palette screens-list-journey tv-mode`, `pnpm visual:update build -g "pair-flyout|approve"`, `pnpm visual build`. Commit, PR. Allowance: 30 baselines.
+- [ ] **Step 4:** States `pair-flyout` (`layer`: the flyout), `approve` and `approve-done` (`target`: `page.locator("main")`, since the slim layout has no content test id and is not touched). `pnpm test`, the seven journeys plus `shell-palette screens-list-journey tv-mode`, `pnpm visual:update build -g "pair-flyout|approve"`, `pnpm visual build`. Commit, PR. Allowance: 30 baselines.
 
 ---
 
@@ -507,9 +517,9 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 
 **Files:**
 
-- Rewrite: `ws/dashboards/page.tsx`; create `ws/dashboards/{dashboards-grid.tsx,dashboard-filters.ts,dashboard-filters.test.ts,use-dashboard-actions.tsx,loading.tsx,error.tsx}`, `W/components/build/dashboard-card.tsx` (+ test)
-- Delete: `ws/dashboards/dashboards-browser.tsx` and test, `dashboard-thumbnail.tsx`; `ws/create-dashboard-form.tsx` stays, opened for now by a plain `GuardedFlyout` on `?new=` (replaced in Task 14)
-- Modify: catalogs `dashboards`, `workspace`; `e2e/dashboard-delete-journey.spec.ts`, `active-project-journey.spec.ts`, `projects-journey.spec.ts`, `viewer-hint.spec.ts`, `store-update-journey.spec.ts` (the archived section's selectors); `e2e/visual/build.visual.spec.ts`; `eslint.config.mjs`
+- Rewrite: `ws/dashboards/page.tsx`; create `ws/dashboards/{dashboards-grid.tsx,dashboards-grid.test.tsx,dashboard-filters.ts,dashboard-filters.test.ts,use-dashboard-actions.tsx,loading.tsx,error.tsx}`, `W/components/build/dashboard-card.tsx` (+ test)
+- Delete: `ws/dashboards/dashboards-browser.tsx` and its test, except the describe blocks "create form preselection" and "new dashboards in the active project", which move unchanged to `ws/create-dashboard-form.test.tsx`; `dashboard-thumbnail.tsx`. `ws/create-dashboard-form.tsx` stays, opened for now by a plain `GuardedFlyout` on `?new=` (replaced in Task 14), with `HashRedirect` (`#new-dashboard` → `?new=blank`) mounted beside it, which Task 14 keeps
+- Modify: `W/lib/commands/built-in.test.ts` (the `NEW_DASHBOARD_HASH` import and the equality assertion go; the hash case compares with the literal `"#new-dashboard"` until Task 14); catalogs `dashboards`, `workspace`; `e2e/dashboard-delete-journey.spec.ts`, `active-project-journey.spec.ts`, `projects-journey.spec.ts`, `viewer-hint.spec.ts`, `store-update-journey.spec.ts` (the archived section's selectors); `e2e/visual/build.visual.spec.ts`; `eslint.config.mjs`
 
 **Interfaces:**
 
@@ -538,7 +548,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
   ```
 - Page as in the spec: header with the count and the active project, primary "New dashboard" (`newDashboardHref`; disabled with the viewer's reason; "Browse templates" is added by Task 21, with the page it opens); tiles `?show=`; toolbar search `?q=`, "Sort by" `?sort=`, count; `CardGrid` (default `minColumnWidth`); card menu Open in Studio, TV mode ("Show on screens" is added by Task 15), Review update, Duplicate, Delete; an archived original's menu only "Switch back"; the projects line under the grid. `show`, `q` and `sort` are written with `shallow` (replace).
 
-- [ ] **Step 1:** Failing unit tests. `dashboard-filters.test.ts`: `{}`, `show=nope`, `sort=nope`, arrays (Review Focus 4); `onscreens` and `notshown` split by `screenCount`; `archived` shows only archived originals and every other filter hides them; sort by change, name (`"Board 10"` after `"Board 9"`, umlauts with `de`) and screens; `200 items filter and sort in one pass` (Review Focus 5); the counts. `dashboard-card.test.tsx`: the link's name is the dashboard's name; chips for 0, 1 and 2 screens; a 200-character name keeps one anchor and a title.
+- [ ] **Step 1:** Failing unit tests. `dashboard-filters.test.ts`: `{}`, `show=nope`, `sort=nope`, arrays (Review Focus 4); `onscreens` and `notshown` split by `screenCount`; `archived` shows only archived originals and every other filter hides them; sort by change, name (`"Board 10"` after `"Board 9"`, umlauts with `de`) and screens; `200 items filter and sort in one pass` (Review Focus 5); the counts. `dashboard-card.test.tsx`: the link's name is the dashboard's name; chips for 0, 1 and 2 screens; a 200-character name keeps one anchor and a title. `dashboards-grid.test.tsx`: cards from fixtures; empty; filtered-empty with Clear filters; the viewer's disabled New dashboard and a menu without Duplicate and Delete.
 - [ ] **Step 2:** Journeys. `dashboard-delete-journey.spec.ts` gains `Delete in a card's menu asks, naming the two screens that will show nothing; the card leaves the grid`. New `e2e/dashboards-list-journey.spec.ts` (en, de): `the On screens tile, a search and a sort are in the URL and survive a reload`; `a search with no match offers Clear filters`; `Duplicate tells "Duplicated" with Open and the grid has one more card`; `an active project without dashboards names the project and offers New dashboard, while All projects lists the others` (Review Focus 3); `a viewer sees New dashboard disabled with its reason and a menu without Duplicate and Delete` (Review Focus 3); `Tab reaches a card's link, then its menu`; `an empty workspace shows the empty state with New dashboard`; `at 320 px nothing overflows`.
 - [ ] **Step 3:** Implement. States `dashboards` and `dashboards-archived` (`?show=archived`, seed with an update).
 - [ ] **Step 4:** `pnpm test`, the journeys above plus `store-header shell-palette smoke`, `pnpm visual:update build -g dashboards`, `pnpm visual build`. Commit, PR. Allowance: 20 baselines.
@@ -550,12 +560,12 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 **Files:**
 
 - Create: `ws/dashboards/{create-dashboard-flyout.tsx,use-create-dashboard.ts,use-create-dashboard.test.ts,create-dashboard-flyout.test.tsx}`
-- Delete: `ws/create-dashboard-form.tsx`; modify `W/components/studio-editor/custom-format.test.tsx` (its `CreateDashboardForm` case moves to `create-dashboard-flyout.test.tsx`; the file's other cases stay)
-- Modify: `ws/dashboards/dashboards-grid.tsx` (mount the flyout and `HashRedirect`), `W/lib/commands/built-in.ts` and test (`CREATE_DASHBOARD_HASH` goes, `createDashboard` → `newDashboardHref`), every in-app link to `#new-dashboard`, catalogs, `e2e/shell-palette.spec.ts`, the journeys that create a dashboard through the panel (search `e2e/` for its button and field labels), `e2e/visual/build.visual.spec.ts`, `eslint.config.mjs`
+- Delete: `ws/create-dashboard-form.tsx` and `ws/create-dashboard-form.test.tsx` (its cases move to `use-create-dashboard.test.ts`); modify `W/components/studio-editor/custom-format.test.tsx` (its `CreateDashboardForm` case moves to `create-dashboard-flyout.test.tsx`; the file's other cases stay)
+- Modify: `ws/dashboards/dashboards-grid.tsx` (mount the flyout; Task 13's `HashRedirect` stays), `W/lib/commands/built-in.ts` and test (`CREATE_DASHBOARD_HASH` goes, `createDashboard` → `newDashboardHref`), every in-app link to `#new-dashboard`, catalogs, `e2e/shell-palette.spec.ts`, the journeys that create a dashboard through the panel (search `e2e/` for its button and field labels), `e2e/visual/build.visual.spec.ts`, `eslint.config.mjs`
 
 **Interfaces:**
 
-- Consumes: Tasks 2, 6 (`ColorField`, `RatioGlyph`), 13; `createDashboard`, `createDashboardFromTemplate`, `getDashboardTemplates`, `PREVIEW_FORMAT_ORDER`, `Combobox`, `CardOptionGroup`.
+- Consumes: Tasks 2, 6 (`ColorField`, `RatioGlyph`), 12 (merged first: both edit `built-in.ts`, its test and `shell-palette.spec.ts`), 13; `createDashboard`, `createDashboardFromTemplate`, `getDashboardTemplates`, `PREVIEW_FORMAT_ORDER`, `Combobox`, `CardOptionGroup`.
 - Produces:
   <!-- prettier-ignore -->
   ```ts
@@ -563,7 +573,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
   export function blankDashboardRequest(…): CreateDashboardRequest;        // signature as today
   export function useCreateDashboard(input: { workspaceId: string; projectId: string | null; initial: NewDashboardChoice }): {
     choice: NewDashboardChoice; setChoice(choice: NewDashboardChoice): void; format; setFormat; name; setName;
-    target; setTarget; accent: string; setAccent(hex: string): void; accentNote: "fromIcon" | "tooLow" | "theme" | null;
+    target; setTarget; accent: string; setAccent(hex: string): void; accentState: "fromIcon" | "tooLow" | "theme" | null;
     busyReason: string | null;                                              // why Create is disabled (the icon is being read)
     dirty: boolean; submitting: boolean; error: string | null; submit(): Promise<string | null> };   // the new dashboard's id
   CreateDashboardFlyout: { workspaceId: string; projectName: string | null; choice: NewDashboardChoice | null;
@@ -571,9 +581,9 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
   ```
 - `?new=blank|overview|brand` opens it (`useFlyoutParam("new", { valid })`); `#new-dashboard` is replaced by `?new=blank` (`HashRedirect`). Success navigates to the new dashboard's Studio. Dirty once anything beyond the opening choice was typed or chosen.
 
-- [ ] **Step 1:** Failing unit tests: the `blankDashboardRequest` cases and the custom-format case, moved; `Overview without sources disables Create with the reason and shows Add source`; `Brand: Create is disabled with its reason while the icon is read`; `an accent below the contrast limit is the ColorField's error`; `changing only the Start with choice is not dirty, typing a name is`.
+- [ ] **Step 1:** Failing unit tests: the cases of `ws/create-dashboard-form.test.tsx` (preselection, the active project, `blankDashboardRequest`) and the custom-format case, moved; `Overview without sources disables Create with the reason and shows Add source`; `Brand: Create is disabled with its reason while the icon is read`; `an accent below the contrast limit is the ColorField's error`; `changing only the Start with choice is not dirty, typing a name is`.
 - [ ] **Step 2:** `e2e/create-dashboard-journey.spec.ts` (en, de): `New dashboard opens the flyout and the URL has new=blank; a name and Create land in the Studio`; `…/dashboards#new-dashboard ends on ?new=blank with the flyout open` and `?new=nope opens nothing and drops the parameter` (Review Focus 4); `a viewer who opens ?new=blank gets no flyout` (Review Focus 3); `a typed name, then the palette's Go to Screens: the leave question; Stay keeps the name` (Review Focus 1); `a failed request shows the banner, keeps the input and takes the focus`; `Create clicked twice creates one dashboard` (Review Focus 1); `Brand at 375 px in German: nothing overflows`. `shell-palette.spec.ts`: `Create dashboard opens the flyout`.
-- [ ] **Step 3:** Implement. State `dashboards-create-brand` (the flyout open on Brand with a read accent).
+- [ ] **Step 3:** Implement. State `dashboards-create-brand` (the flyout open on Brand with a read accent; `layer`: the flyout; the seed gives the Brand app an icon, stored, no network).
 - [ ] **Step 4:** `pnpm test`, the journeys above plus every journey that search found, `pnpm visual:update build -g dashboards-create`, `pnpm visual build`. Commit, PR. Allowance: 10 baselines.
 
 ---
@@ -583,7 +593,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 **Files:**
 
 - Create: `W/components/build/show-on-screens-flyout.tsx` (+ test)
-- Modify: `W/lib/screens.ts`, `screens.test.ts` (`assignmentChanges` arrives), `W/components/studio-editor/assign-tvs.tsx` (imports it from `lib/screens`; nothing else), `ws/dashboards/dashboards-grid.tsx` (the card menu's "Show on screens" item, `onScreensHref(…, "list")`, and the flyout mounted on `?onscreens=<id>`), catalogs, `e2e/visual/build.visual.spec.ts`
+- Modify: `W/lib/screens.ts`, `screens.test.ts` (`assignmentChanges` arrives), `W/components/studio-editor/assign-tvs.tsx` (imports `assignmentChanges` from `lib/screens` and re-exports it, `export { assignmentChanges } from "@/lib/screens"`; nothing else; `studio-editor.test.tsx`, which imports it from there, stays untouched), `ws/dashboards/dashboards-grid.tsx` (the card menu's "Show on screens" item, `onScreensHref(…, "list")`, and the flyout mounted on `?onscreens=<id>`), catalogs, `e2e/visual/build.visual.spec.ts`
 
 **Interfaces:**
 
@@ -593,17 +603,17 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
   ```ts
   // lib/screens.ts
   export type AssignmentChange = { deviceId: string; dashboardId: string | null; scope?: null };
-  export function assignmentChanges(devices: ReadonlyArray<Pick<Device, "id" | "dashboardId" | "scope">>, dashboardId: string,
+  export function assignmentChanges(devices: ReadonlyArray<Pick<Device, "id" | "dashboardId"> & { scope?: Device["scope"] }>, dashboardId: string,
     checked: ReadonlySet<string>): AssignmentChange[];
   // as today, plus: a change for a device whose scope is not null carries scope: null; other changes have no `scope` key
   ShowOnScreensFlyout: { workspaceId: string; dashboard: { id: string; name: string } | null;   // null: closed
     onOpenChange: (open: boolean) => void; onSaved: () => void }                                 // onSaved: the page refreshes its chips
   ```
-- It reads devices and dashboard names in the browser when it opens (skeleton rows; an error `Banner` with "Try again"). Rows: a `Checkbox` per active screen with `ScreenStatusChip`, description "Shows {other} now", and for a scoped screen whose tick changed "Its limit to {filters} is removed". Footer: Cancel, "Save" ("Show on 3 screens" once changed). Save: one `updateDevice` per change in order, a progress notice; after a failure the done ones are applied, the rest stay ticked, the banner says "2 of 5 screens changed". Needs `devices:manage`; without it the menu items that open it are absent and a typed URL opens nothing.
+- It is opened by `useFlyoutParam("onscreens")` in the page's client component. It reads devices and dashboard names in the browser when it opens (skeleton rows; an error `Banner` with "Try again"). Rows: a `Checkbox` per active screen with `ScreenStatusChip`, description "Shows {other} now", and for a scoped screen whose tick changed "Its limit to {filters} is removed". Footer: Cancel, "Save" ("Show on 3 screens" once changed). Save: one `updateDevice` per change in order, a progress notice; after a failure the done ones are applied, the rest stay ticked, the banner says "2 of 5 screens changed". Needs `devices:manage`; without it the menu items that open it are absent and a typed URL opens nothing.
 
-- [ ] **Step 1:** Failing unit tests. `screens.test.ts`: the existing `assignmentChanges` cases; `a scoped screen that is ticked carries scope null`; `a scoped screen that is unticked carries scope null and dashboardId null`; `an unscoped screen has no scope key`; `a scoped screen that does not change is not in the list` (Review Focus 2). Component: `rows show what each screen shows now`; `Save is disabled until a tick changes and then names the count`; `the third of five requests failing leaves two applied, three ticked and says so` (Review Focus 2); `no screens shows the empty state linking to pairHref with this dashboard`.
-- [ ] **Step 2:** `e2e/show-on-screens-journey.spec.ts` (en, de): `from a card's menu a screen is moved here; both dashboards' chips change`; `a scoped screen is moved: the row warns, the save succeeds and the screen has no scope` (Review Focus 2); `?onscreens=<unknown id> opens nothing and drops the parameter` (Review Focus 4); `ticks changed, then Back: the leave question` (Review Focus 1); `the Studio's "Show on screens" dialog still moves a screen, now a scoped one too`.
-- [ ] **Step 3:** Implement. `git diff --stat apps/web/src/components/studio-editor` lists `assign-tvs.tsx` only, import lines only. State `show-on-screens` (open, one screen on another dashboard, one scoped).
+- [ ] **Step 1:** Failing unit tests. `screens.test.ts`: copies of the `assignmentChanges` cases of `studio-editor.test.tsx`, which stays untouched; `a device without a scope key is an unscoped one`; `a scoped screen that is ticked carries scope null`; `a scoped screen that is unticked carries scope null and dashboardId null`; `an unscoped screen has no scope key`; `a scoped screen that does not change is not in the list` (Review Focus 2). Component: `rows show what each screen shows now`; `Save is disabled until a tick changes and then names the count`; `the third of five requests failing leaves two applied, three ticked and says so` (Review Focus 2); `no screens shows the empty state linking to pairHref with this dashboard`.
+- [ ] **Step 2:** `e2e/show-on-screens-journey.spec.ts` (en, de): `from a card's menu a screen is moved here; both dashboards' chips change`; `a scoped screen is moved: the row warns, the save succeeds and the screen has no scope` (Review Focus 2); `?onscreens=<unknown id> opens nothing and drops the parameter` (Review Focus 4); `ticks changed, then Back: the leave question` (Review Focus 1); `the second of three PATCHes answered 500 (route stubbed): "1 of 3 screens changed", two stay ticked` (Review Focus 2); `the Studio's "Show on screens" dialog still moves a screen, now a scoped one too`.
+- [ ] **Step 3:** Implement. `git diff --stat apps/web/src/components/studio-editor` lists `assign-tvs.tsx` only: the function's body gone, one import and one re-export line. State `show-on-screens` (open, one screen on another dashboard, one scoped; `layer`: the flyout).
 - [ ] **Step 4:** `pnpm test`, the journeys above plus `dashboards-list-journey screen-journey`, `pnpm visual tv-safety`, `pnpm visual:update build -g show-on-screens`, `pnpm visual build`. Commit, PR. Allowance: 10 baselines.
 
 ---
@@ -646,7 +656,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 
 **Interfaces:**
 
-- Consumes: Tasks 2 (`newDashboardHref`, `pairHref`, `screenHref`), 9 (`OAuthOutcomeBanner`), 10 (`ScreenStatusChip`, `screenState`), 12 (the pair flyout), 13 (`DashboardCard`), 14 (the create flyout), `listDashboards` and `listConnections` (project scope), `listDevices`, `sourcesNeedingAttention`, `CardLink`, `CardGrid`, `DataTable`, `Card`.
+- Consumes: Tasks 2 (`newDashboardHref`, `pairHref`, `screenHref`), 9 (`OAuthOutcomeBanner`), 10 (`ScreenStatusChip`, `screenState`), 11 (the screen flyout a row opens), 12 (the pair flyout), 13 (`DashboardCard`), 14 (the create flyout), `listDashboards` and `listConnections` (project scope), `listDevices`, `sourcesNeedingAttention`, `CardLink`, `CardGrid`, `DataTable`, `Card`.
 - Produces:
   <!-- prettier-ignore -->
   ```ts
@@ -657,10 +667,10 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
   export function getStartedSteps(input: { sources: number; dashboards: number; screens: number; can: { addSource: boolean;
     createDashboard: boolean; pair: boolean }; hrefs: Record<StartStep["id"], string>; reasons: Record<StartStep["id"], string> }): StartStep[];
   ```
-- The page is scoped to the active project and makes no unscoped `listConnections` call any more. Layout as in the spec: header (workspace name; project and role as text), at most one `Banner` (OAuth outcome, else the project's sources needing attention → Connected with its tile), three `CardLink`s, "Recently changed" (six `DashboardCard`s without menu) beside "Screens" (five rows) from 1280 px, or "Get started" when the project has no dashboard.
+- The page is scoped to the active project and makes no unscoped `listConnections` call any more. Layout as in the spec: header (workspace name; project and role as text), at most one `Banner` (OAuth outcome, else the project's sources needing attention → Connected with its tile), three `CardLink`s in a row (`compact:` three columns, not a `CardGrid`), "Recently changed" (six `DashboardCard`s without menu) beside "Screens" (five rows) from 1280 px, or "Get started" when the project has no dashboard. The redirect of old `?disconnected=`, `?revoked=` and `?keyRemoved=` links to Sources stays.
 
 - [ ] **Step 1:** Failing unit tests. `overview.test.ts`: `with a project, a screen showing another project's dashboard and a screen showing nothing are left out; without a project both are in` (Review Focus 3); `revoked screens are never in`; `getStartedSteps marks done from the counts and gives the reason for a role that may not`. `workspace-i18n.test.tsx` on roles and names.
-- [ ] **Step 2:** `e2e/overview-journey.spec.ts` (en, de): `a project with dashboards shows its counts, its six newest dashboards and only the screens that show them`; `a project without dashboards shows Get started while the workspace has dashboards in another project` (Review Focus 3); `All projects counts the workspace`; `a viewer has no actions and reads the hint with its Team link`; `?oauth=error shows the alert and the parameter is gone after it`; `Pair a screen opens the Screens flyout`; `a screen row opens that screen's flyout`; `dark theme: every action is readable` (axe contrast).
+- [ ] **Step 2:** `e2e/overview-journey.spec.ts` (en, de): `a project with dashboards shows its counts, its six newest dashboards and only the screens that show them`; `a project without dashboards shows Get started while the workspace has dashboards in another project` (Review Focus 3); `All projects counts the workspace`; `a viewer has no actions and reads the hint with its Team link`; `?oauth=error shows the alert and the parameter is gone after it`; `Pair a screen opens the Screens flyout`; `a screen row opens that screen's flyout`; `…/?disconnected=revoked&provider=google ends on Sources with its notice`; `dark theme: every action is readable` (axe contrast).
 - [ ] **Step 3:** Implement. States `overview` and `overview-get-started` (seed `project: "empty"`).
 - [ ] **Step 4:** `pnpm test`, the journeys above plus `smoke shell-navigation projects-journey` and the OAuth journeys, `pnpm visual:update build -g overview`, `pnpm visual build`. Commit, PR. Allowance: 20 baselines.
 
@@ -670,7 +680,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 
 **Files:**
 
-- Rewrite: `ws/goals/page.tsx`; create `ws/goals/{goals-table.tsx,goal-filters.ts,goal-filters.test.ts,goal-flyout.tsx,goal-flyout.test.tsx,use-goal-form.ts,use-goal-form.test.ts,loading.tsx,error.tsx}`
+- Rewrite: `ws/goals/page.tsx`; create `ws/goals/{goals-table.tsx,goals-table.test.tsx,goal-filters.ts,goal-filters.test.ts,goal-flyout.tsx,goal-flyout.test.tsx,use-goal-form.ts,use-goal-form.test.ts,loading.tsx,error.tsx}`
 - Delete: `ws/goals/goals-view.tsx` and test
 - Modify: `W/lib/goals.ts` and test (`initialBinding` moves in from `components/goals/goal-form.tsx`, which imports it back; no other change to that file), `W/app/styles/studio.css` (the rules of `goals.css` "The form" appended unchanged), `W/app/styles/goals.css` (those rules removed; the file is deleted in Task 29), catalogs `goals`, `e2e/visual/build.visual.spec.ts`, `eslint.config.mjs` (`components/goals/**` is already one file since Task 1)
 
@@ -699,9 +709,9 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
   ```
 - Page: header ("Goals", "6 goals, 2 reached", primary "New goal", disabled with the reason when no metric can carry a goal); tiles All, Reached, In progress, No data (`?show=`); toolbar search, count; table Goal (primary; second line metric · app or site · source), Period, Progress (`ProgressBar size="small"`, sortable), Value (end-aligned, "≈" kept), Status (`status`; below the name on phones), Used on (`low`); `phoneDetail` the bar with the value; row menu Edit, Delete. Row link: `ShallowLink` to `goalHref`. Flyout fields in the spec's order: Name, Source, Metric, App or site, Aggregation, Currency, Filters (rows with "Add filter", at most ten), Period, Target. Update sends `version`; a 409 sets `conflict`. Delete: `useConfirmation`, destructive, text names `goal.dashboards` or "No dashboard uses it". A role without `dashboards:view`: `RouteNoAccess`.
 
-- [ ] **Step 1:** Failing unit tests. `goal-filters.test.ts`: states for reached, 37 %, no data, unavailable; garbage queries. `use-goal-form.test.ts`: `an amount metric without a currency is refused at the Currency field and sends nothing`, `with a currency the body has displayCurrency` (Review Focus 5); `a goal with three dimension filters, edited in its name only, sends the three unchanged`; `an eleventh filter is refused`; `a ratio target of 250 % and a target of 0 are out of range`; `a 409 sets conflict and keeps the input` (Review Focus 1). `goal-flyout.test.tsx`: `changing the metric from a count to an amount shows Currency`; `a viewer's flyout has no Save and every field read-only`; `a progress of 1.4 renders a full bar and "140 %"`, `no data renders the unknown bar` (Review Focus 5).
-- [ ] **Step 2:** `e2e/goals-journey.spec.ts` (en, de): `New goal for a revenue metric needs a currency; with one it is created and its row shows the value of the target`; `a row opens the flyout at ?goal=<id>; reload opens it; Back closes it`; `?goal=<deleted id> shows the list and an error notice` (Review Focus 4); `a viewer opens ?goal=new and gets nothing; a row opens read-only` (Review Focus 3); `a changed target, then a tile: no question (the tile is the page's own state); then the palette: the question` (Review Focus 1); `Delete names the dashboards whose gauges use it`; `the Reached tile and a search are in the URL`; `the Studio's gauge picker still opens the old goal form, styled` (open the Studio directly, without visiting Goals first); `at 375 px a row shows name, status below it, the bar and the value`.
-- [ ] **Step 3:** Implement. States `goals` and `goal-flyout` (an amount goal with a filter, open).
+- [ ] **Step 1:** Failing unit tests. `goal-filters.test.ts`: states for reached, 37 %, no data, unavailable; garbage queries. `use-goal-form.test.ts`: `an amount metric without a currency is refused at the Currency field and sends nothing`, `with a currency the body has displayCurrency` (Review Focus 5); `a goal with three dimension filters, edited in its name only, sends the three unchanged`; `an eleventh filter is refused`; `a ratio target of 250 % and a target of 0 are out of range`; `a 409 sets conflict and keeps the input` (Review Focus 1). `goal-flyout.test.tsx`: `changing the metric from a count to an amount shows Currency`; `a viewer's flyout has no Save and every field read-only`; `a progress of 1.4 renders a full bar and "140 %"`, `no data renders the unknown bar` (Review Focus 5). `goals-table.test.tsx`: rows from fixtures; empty; filtered-empty with Clear filters; the viewer's disabled New goal and a row menu without Edit and Delete.
+- [ ] **Step 2:** `e2e/goals-journey.spec.ts` (en, de): `New goal for a revenue metric needs a currency; with one it is created and its row shows the value of the target`; `a row opens the flyout at ?goal=<id>; reload opens it; Back closes it`; `?goal=<deleted id> shows the list and an error notice` (Review Focus 4); `a viewer opens ?goal=new and gets nothing; a row opens read-only` (Review Focus 3); `?show=reached, then a row opens its flyout; a changed target, then browser Back: the question; Leave closes the flyout and the URL keeps show=reached; then the palette with a changed target: the question` (Review Focus 1); `Delete names the dashboards whose gauges use it`; `the Reached tile and a search are in the URL`; `the Studio's gauge picker still opens the old goal form, styled` (open the Studio directly, without visiting Goals first); `at 375 px a row shows name, status below it, the bar and the value`.
+- [ ] **Step 3:** Implement. States `goals` and `goal-flyout` (an amount goal with a filter, open; `layer`: the flyout).
 - [ ] **Step 4:** `pnpm test`, the journeys above and the Studio journeys that use a gauge (`grep -ln "gauge\|goal" e2e`), `pnpm visual tv-safety`, `pnpm visual:update build -g goal`, `pnpm visual build`. Commit, PR. Allowance: 20 baselines.
 
 ---
@@ -710,7 +720,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 
 **Files:**
 
-- Rewrite: `ws/settings/themes/page.tsx`; create `ws/settings/themes/{themes-grid.tsx,new-theme-flyout.tsx,theme-rows.ts,theme-rows.test.ts,loading.tsx,error.tsx}`
+- Rewrite: `ws/settings/themes/page.tsx`; create `ws/settings/themes/{themes-grid.tsx,themes-grid.test.tsx,new-theme-flyout.tsx,theme-rows.ts,theme-rows.test.ts,loading.tsx,error.tsx}`
 - Delete: `ws/settings/themes/copy-builtin-button.tsx`
 - Modify: catalogs `settings`, `e2e/visual/build.visual.spec.ts`, `eslint.config.mjs`
 
@@ -723,12 +733,12 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
   // theme-rows.ts — pure
   export type ThemeCard = { id: string; name: string; kind: "custom" | "builtin"; base: string; failingPairs: number; tokens: … };
   export function themeCards(themes: WorkspaceTheme[], builtins: …): { custom: ThemeCard[]; builtin: ThemeCard[] };
-  export function contrastChip(failingPairs: number, t: WebTranslator): { tone: StatusTone; text: string };   // "AA" ok; "2 pairs below AA" warning
+  export function contrastChip(failingPairs: number, t: WebTranslator<"settings">): { tone: StatusTone; text: string };   // "AA" ok; "2 pairs below AA" warning
   NewThemeFlyout: { workspaceId: string; open: boolean; builtins: ThemeCard[]; onOpenChange: (open: boolean) => void }   // ?new=1
   ```
-- Two sections ("Your themes", "Built-in"), each a `CardGrid` of `MediaCard`s with `ThemePreview` as media. Custom: link to the editor, "Based on {built-in}", the contrast chip, menu Edit, Duplicate, Delete (in use: the informing Modal of Task 20 is reused once it exists; until then the server's message as an error notice). Built-in: no link, footer and menu action "Customize". No "Back to settings". Without `dashboards:view`: `RouteNoAccess`; without `dashboards:update`: "New theme" and "Customize" disabled with the reason (Review Focus 3).
+- `NewThemeFlyout` is opened by `useFlyoutParam("new")` in `themes-grid.tsx`. Two sections ("Your themes", "Built-in"), each a `CardGrid` of `MediaCard`s with `ThemePreview` as media. Custom: link to the editor, "Based on {built-in}", the contrast chip, menu Edit, Duplicate, Delete (in use: the informing Modal of Task 20 is reused once it exists; until then the server's message as an error notice). Built-in: no link, footer and menu action "Customize". No "Back to settings". Without `dashboards:view`: `RouteNoAccess`; without `dashboards:update`: "New theme" and "Customize" disabled with the reason (Review Focus 3).
 
-- [ ] **Step 1:** Failing unit tests: `themeCards` splits and orders; `contrastChip` for 0, 1 and 2 failing pairs in both languages (no joined fragments); `the theme preview's wrapper carries no @netrics/ui colour class` (the surface is used as it is).
+- [ ] **Step 1:** Failing unit tests: `themeCards` splits and orders; `contrastChip` for 0, 1 and 2 failing pairs in both languages (no joined fragments); `the theme preview's wrapper carries no @netrics/ui colour class` (the surface is used as it is). `themes-grid.test.tsx`: cards from fixtures; no custom theme (the empty state); the disabled New theme and Customize of a role without `dashboards:update`.
 - [ ] **Step 2:** `e2e/themes-journey.spec.ts` (en, de): `Customize on a built-in creates a copy and opens its editor`; `New theme opens the flyout at ?new=1, a name and a base create a theme`; `a typed name, then Back: the leave question` (Review Focus 1); `a member without dashboards:update sees both actions disabled with the reason` (Review Focus 3); `no custom theme: the empty state`; `Tab reaches a card's link, then its menu; a built-in card's only stop is Customize`.
 - [ ] **Step 3:** Implement. `pnpm visual tv-safety` unchanged. State `themes`.
 - [ ] **Step 4:** `pnpm test`, the journey, `pnpm visual:update build -g themes`, `pnpm visual build`. Commit, PR. Allowance: 10 baselines.
@@ -757,7 +767,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
   ThemeInUseModal: { open: boolean; themeName: string; dashboards: string[]; onOpenChange: (open: boolean) => void }
   // built on Modal directly: title, the dashboards named, one footer button "Close"; not useConfirmation
   ```
-- Editor frame: header (back to Themes, the name, the contrast chip live, primary "Save" disabled with `saveBlockedReason`, menu "Reset to {base}", Delete); `SplitPane` with the form (Name, one `ColorField` per token, Text size) and `ThemePreview` above the "Contrast" table in a polite live region; stacked behind "Edit" and "Preview" tabs below 1020 px. `useLeaveGuard(dirty)`. A 409 on save: error `Banner` "Someone else saved this theme" with "Reload". Delete: `useConfirmation`, then on 409 `theme_in_use` the `ThemeInUseModal`. Without `dashboards:update`: read-only, no Save. `generateMetadata` with the theme's name. Missing theme: `RouteNotFound`.
+- Editor frame: header (back to Themes, the name, the contrast chip live, primary "Save" disabled with `saveBlockedReason`, menu "Reset to {base}", Delete); `SplitPane` (its ratio remembered per browser, as the Data editors) with the form (Name, one `ColorField` per token, Text size) and `ThemePreview` above the "Contrast" table in a polite live region; stacked behind "Edit" and "Preview" tabs below 1020 px. `useLeaveGuard(dirty)`. A 409 on save: error `Banner` "Someone else saved this theme" with "Reload". Delete: `useConfirmation`, then on 409 `theme_in_use` the `ThemeInUseModal`. Without `dashboards:update`: read-only, no Save. `generateMetadata` with the theme's name. Missing theme: `RouteNotFound`.
 
 - [ ] **Step 1:** Failing unit tests: `a half-typed hex keeps the last colour, blocks Save with its reason and is not sent` (Review Focus 5); `a pair that falls below AA appears in pairs and blocks Save`; `save sends version and only the draft`; `a 409 sets conflict and keeps the draft; reload replaces it and clears dirty` (Review Focus 5); `reset returns to the base and is dirty`; `ThemeInUseModal has exactly one button and names two dashboards with "and"`.
 - [ ] **Step 2:** `themes-journey.spec.ts` gains: `a changed colour, then a link in the menu: the leave question; Stay keeps the colour` (Review Focus 1); `a save while a newer version exists shows the banner; Reload shows the other person's colours`; `Delete of a theme a dashboard uses shows the informing dialog with only Close, and the theme is still there`; `Delete of an unused theme asks and returns to Themes`; `the divider moves by keyboard and the preview follows a colour as it is typed`; `at 375 px the Edit and Preview tabs switch and nothing overflows`.
@@ -770,12 +780,12 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 
 **Files:**
 
-- Create: `ws/templates/{page.tsx,template-cards.tsx,installs-table.tsx,install-rows.ts,install-rows.test.ts,loading.tsx,error.tsx}`, `e2e/templates-journey.spec.ts`
-- Modify: `ws/dashboards/page.tsx` and `dashboards-grid.tsx` (the header's menu action and the empty state's secondary action "Browse templates" → `templatesHref`), `W/lib/api.ts` and its test (`loadTemplateInstalls`), `W/lib/app-nav.ts`, `app-nav.test.ts`, catalogs `dashboards`, `shell`, `e2e/shell-navigation.spec.ts`, `e2e/store-header.spec.ts`, `e2e/visual/build.visual.spec.ts`
+- Create: `ws/templates/{page.tsx,template-cards.tsx,installs-table.tsx,installs-table.test.tsx,install-rows.ts,install-rows.test.ts,loading.tsx,error.tsx}`, `W/lib/api-template-installs.test.ts`, `e2e/templates-journey.spec.ts`
+- Modify: `ws/dashboards/page.tsx` and `dashboards-grid.tsx` (the header's menu action and the empty state's secondary action "Browse templates" → `templatesHref`), `W/lib/api.ts` (`loadTemplateInstalls`), `W/lib/app-nav.ts`, `app-nav.test.ts`, catalogs `dashboards`, `shell`, `e2e/shell-navigation.spec.ts`, `e2e/store-header.spec.ts`, `e2e/visual/build.visual.spec.ts`
 
 **Interfaces:**
 
-- Consumes: Tasks 2 (`templatesHref`, `newDashboardHref`), 5 (`CardGrid`), 9, 13 (the Dashboards page); `stageOf`, `installUpdatePath`, `storeScopePath`, `StoreInstall` (`W/lib/store-updates.ts`); `CardLink`, `DataTable`, `Banner`.
+- Consumes: Tasks 2 (`templatesHref`, `newDashboardHref`), 5 (`CardGrid`), 9, and 13, 14, 15 (merged first: all edit `dashboards-grid.tsx`); `listConnections` (which sources the workspace has); `stageOf`, `installUpdatePath`, `storeScopePath`, `StoreInstall` (`W/lib/store-updates.ts`); `CardLink`, `DataTable`, `Banner`.
 - Produces:
   <!-- prettier-ignore -->
   ```ts
@@ -791,10 +801,10 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
   export function installRows(installs: StoreInstall[], workspaceId: string): InstallRow[];
   ```
 - Nav: `templates` gets `route: "templates"`; `activeNav` marks it for `templates`, `dashboards/stores` and `dashboards/developer` (and their sub-routes). The redesign spec's navigation table already says so.
-- Page: header; "Start from a template" (a `CardGrid` of `CardLink`s: App Portfolio, Developer Portfolio, Overview, Brand, Blank; `disabledReason` for a role that may not install; what each needs as its `meta`); "Installed" (a `DataTable`: Name primary with link, Template, Dashboards, Status as `status`; row menu Review update, Change apps or Products, Open dashboard; empty: one line). For each entry of `unread` an info `Banner` with "Try again", and the empty line is not shown.
+- Page: header; "Start from a template" (a `CardGrid` of `CardLink`s: App Portfolio, Developer Portfolio, Overview, Brand, Blank; `disabledReason` for a role that may not install; what each needs as its `badges` (`StatusChip`s); a template whose store or developer source is missing says so on the card, badge "Needs App Store Connect or Google Play", and its wizard's first step links into Add source); "Installed" (a `DataTable`: Name primary with link, Template, Dashboards, Status as `status`; row menu Review update, Change apps or Products, Open dashboard; empty: one line). For each entry of `unread` an info `Banner` with "Try again", and the empty line is not shown.
 
-- [ ] **Step 1:** Failing unit tests. `api` test: `one list failing gives the other's installs and names the failed one; both failing gives [] and both names` (Review Focus 5). `install-rows.test.ts`: each stage's status; a Developer Portfolio row links to its products, an App Portfolio row to `?install=`. `app-nav.test.ts`: `templates`, `dashboards/stores`, `dashboards/developer/products/x` → templates active; `dashboards/x` → dashboards; the spec-table test reads route `templates`.
-- [ ] **Step 2:** `templates-journey.spec.ts` (en, de): `the menu item opens …/templates and is marked current, also on dashboards/stores`; `App Portfolio opens its wizard; Blank opens the create flyout`; `an installed row opens its page; its menu's Review update opens the update`; `with the developer list failing (route stubbed to 500) the banner says so and "Nothing installed yet" is not shown` (Review Focus 5); `a viewer sees the install cards disabled with the reason`; `Tab reaches each card, then each row link and its menu`.
+- [ ] **Step 1:** Failing unit tests. `api-template-installs.test.ts`: `one list failing gives the other's installs and names the failed one; both failing gives [] and both names` (Review Focus 5). `install-rows.test.ts`: each stage's status; a Developer Portfolio row links to its products, an App Portfolio row to `?install=`. `app-nav.test.ts`: `templates`, `dashboards/stores`, `dashboards/developer/products/x` → templates active; `dashboards/x` → dashboards; the spec-table test reads route `templates`. `installs-table.test.tsx`: rows from fixtures; empty (the one line); the row menu per template kind; a viewer's menu without Review update.
+- [ ] **Step 2:** `templates-journey.spec.ts` (en, de): `the menu item opens …/templates and is marked current, also on dashboards/stores`; `App Portfolio opens its wizard; Blank opens the create flyout`; `an installed row opens its page; its menu's Review update opens the update`; `with the developer list failing (route stubbed to 500) the banner says so and "Nothing installed yet" is not shown` (Review Focus 5); `a viewer sees the install cards disabled with the reason`; `a workspace without a store source: the App Portfolio card says it needs one`; `Tab reaches each card, then each row link and its menu`.
 - [ ] **Step 3:** Implement. State `templates` (one install of each kind, one with an update).
 - [ ] **Step 4:** `pnpm test`, the journey plus `shell-navigation shell-menus store-header developer-portfolio-journey`, `pnpm visual:update build -g templates`, `pnpm visual build`. Commit, PR. Allowance: 10 baselines.
 
@@ -805,11 +815,11 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 **Files:**
 
 - Rewrite: `ws/dashboards/stores/page.tsx` (the branch without `?install=`); create `ws/dashboards/stores/{install-wizard.tsx,use-store-install.ts,use-store-install.test.ts,install-steps.ts,install-steps.test.ts}` and `stores/steps/{sources-step,scope-step,products-step,review-step,done-step}.tsx`
-- Modify: `ws/dashboards/stores/store-template-form.tsx` (the wizard's parts leave it; `ScopeReview`, `wizardSuggestions` and what `store-install-editor.tsx` still uses stay until Task 24), its test (the wizard's cases move), catalogs, `e2e/store-quick-setup-journey.spec.ts`, `store-scope-journey.spec.ts`, `store-app-slides-journey.spec.ts`, `store-header.spec.ts`, `e2e/visual/build.visual.spec.ts`
+- Modify: `ws/dashboards/stores/store-template-form.tsx` (the wizard's parts leave it; `ScopeReview` and what `store-install-editor.tsx` still uses stay until Task 24; `wizardSuggestions` moves to `install-steps.ts`, pure, its cases into `install-steps.test.ts`, and `store-template-form.tsx` imports it from there), its test (the wizard's cases move), catalogs, `e2e/store-quick-setup-journey.spec.ts`, `store-scope-journey.spec.ts`, `store-app-slides-journey.spec.ts`, `store-header.spec.ts`, `e2e/visual/build.visual.spec.ts`
 
 **Interfaces:**
 
-- Consumes: Tasks 6 (checkbox rows), 21; `listStoreTemplateOptions`, `installStoreTemplate`, `readStoreTemplateOptions` (`W/lib/api.ts`), `wizardSuggestions`; `WizardFrame`, `Stepper`, `ShallowLink`, `Combobox`, `KeyValueList`, `useLeaveGuard`.
+- Consumes: Tasks 6 (checkbox rows), 16 (merged first: both edit `store-app-slides-journey.spec.ts`), 21; `listStoreTemplateOptions`, `installStoreTemplate`, `readStoreTemplateOptions` (`W/lib/api.ts`); `WizardFrame`, `Stepper`, `ShallowLink`, `Combobox`, `KeyValueList`, `useLeaveGuard`.
 - Produces:
   <!-- prettier-ignore -->
   ```ts
@@ -818,6 +828,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
   export type StoreInstallStep = (typeof STORE_INSTALL_STEPS)[number];
   export function resolveStoreStep(param: string | undefined, state: { sources: number; scopeChosen: boolean; installed: boolean }): StoreInstallStep;
   // never ahead of what is filled in; "done" only once installed; unknown → "sources"
+  export function wizardSuggestions(…): …;   // moved from store-template-form.tsx, signature as today
   export function useStoreInstall(input: { workspaceId: string; options: …; preselectedConnectionId: string | null }): {
     state; set…; dirty: boolean; submitting: boolean; error: string | null; result: { dashboardId: string; omitted: string[] } | null;
     refreshApps(): Promise<void>; install(): Promise<boolean> };
@@ -891,7 +902,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 
 **Files:**
 
-- Rewrite: `ws/dashboards/developer/products/[requestId]/page.tsx`; create beside it `products-table.tsx`, `product-flyout.tsx`, `rename-flyout.tsx`, `publish-modal.tsx`, `use-products.ts`, `use-products.test.ts`
+- Rewrite: `ws/dashboards/developer/products/[requestId]/page.tsx`; create beside it `products-table.tsx`, `products-table.test.tsx`, `product-flyout.tsx`, `rename-flyout.tsx`, `publish-modal.tsx`, `use-products.ts`, `use-products.test.ts`
 - Delete: `developer-products.tsx` and test (cases move)
 - Modify: catalogs, `e2e/developer-products-journey.spec.ts`, `e2e/visual/build.visual.spec.ts`, `eslint.config.mjs`
 
@@ -913,9 +924,9 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
   ```
 - Page: header (back to Templates, the install's name, primary "Add product"), a `DataTable` (Product primary, one column per source with the linked resource, `low` from the third on), row menu Change, Rename, Unlink (danger, `useConfirmation`). `?product=new|<projectId>` opens the product flyout (project: a new name or an existing project; per source a `Combobox` with the suggested resource first and "None"); `?rename=<projectId>` the rename flyout. After a save: a progress notice; a lasting `Banner` with the link for each install that needs a decision; the `PublishModal` when installs are ready.
 
-- [ ] **Step 1:** Failing unit tests: the moved cases; `two ready installs give one outcome with two entries, and PublishModal renders two impact lists and one publish button`; `publish runs once for all of them`; `Unlink is not sent when the question is cancelled`.
+- [ ] **Step 1:** Failing unit tests: the moved cases; `two ready installs give one outcome with two entries, and PublishModal renders two impact lists and one publish button`; `publish runs once for all of them`; `Unlink is not sent when the question is cancelled`. `products-table.test.tsx`: rows from fixtures; no product (the empty state with Add product); the disabled actions of a role that may not change products.
 - [ ] **Step 2:** `developer-products-journey.spec.ts` on roles: `Add product opens the flyout at ?product=new; saving links the resources and the table has the row`; `a change that needs publishing for two installs asks once, in one dialog that names both` (replaces `.developer-products-confirm`); `?product=<unknown> opens nothing and tells it` (Review Focus 4); `a half-filled flyout, then Back: the leave question` (Review Focus 1); `Rename by the row menu`; `Unlink asks and removes the row`.
-- [ ] **Step 3:** Implement. States `products` and `product-flyout`.
+- [ ] **Step 3:** Implement. States `products` and `product-flyout` (`layer`: the flyout).
 - [ ] **Step 4:** `pnpm test`, the journey plus `developer-portfolio-journey templates-journey`, `pnpm visual:update build -g product`, `pnpm visual build`. Commit, PR. Allowance: 20 baselines.
 
 ---
@@ -935,7 +946,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 
 - [ ] **Step 1:** Record the baseline: `pnpm test "apps/web/src/app/workspaces/[workspaceId]/dashboards/stores/updates" apps/web/src/lib/store-updates.test.ts` and `pnpm e2e store-update-journey store-quick-setup-journey developer-products-journey --project=en --project=de`. All PASS.
 - [ ] **Step 2:** Add a characterisation test `update-markup.test.tsx`: `renderToStaticMarkup` of the review for four fixtures (a review with decisions, drafts stopped at an error, a copy ready to compare, a finished update with "Switch back") compared with stored strings taken from the unsplit code. It passes before and after the split and is deleted in Task 27.
-- [ ] **Step 3:** Split. `git diff --color-moved=dimmed-zebra` shows moved blocks; `wc -l` shows no file over 400 lines.
+- [ ] **Step 3:** Split. `git diff --color-moved=dimmed-zebra` shows moved blocks; `wc -l` shows no file over 400 lines; `pnpm lint` passes on the new files with no `LEGACY_WEB` entry for them.
 - [ ] **Step 4:** Step 1's commands again. Expected: identical results, no test edited. Commit, PR. Allowance: 0 baselines.
 
 ---
@@ -944,7 +955,8 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 
 **Files:**
 
-- Rewrite: `updates/[requestId]/update/{review-view.tsx,record-card.tsx,decisions.tsx,wording.tsx}`, `store-update-review.tsx` (the frame), both route pages (`stores/updates/[requestId]/page.tsx`, `developer/updates/[requestId]/page.tsx`)
+- Rewrite: `updates/[requestId]/update/{review-view.tsx,record-card.tsx,decisions.tsx,wording.tsx}`, `store-update-review.tsx` (the frame), both route pages (`stores/updates/[requestId]/page.tsx`, `developer/updates/[requestId]/page.tsx`); both keep `import "@/app/styles/dashboards.css"` (the steps after Review still render legacy classes), which Task 28 removes
+- Create: `updates/[requestId]/update/update-steps.ts`, `update-steps.test.ts`
 - Delete: `update-markup.test.tsx`; rewrite the Review cases of `store-update-review.test.tsx` on roles and names
 - Modify: catalogs, `e2e/store-update-journey.spec.ts`, `e2e/visual/build.visual.spec.ts`
 
@@ -954,6 +966,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 - Produces:
   <!-- prettier-ignore -->
   ```ts
+  // update/update-steps.ts — pure
   export const UPDATE_STEPS = ["review", "publish", "copy", "compare", "switch"] as const;
   export function updateSteps(current: number, labels: Record<(typeof UPDATE_STEPS)[number], string>):
     { id: string; label: string; state: StepState }[];   // no `render`: a done step is not a link, the step is server state
@@ -971,7 +984,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 and lane B Tasks 3 to 8 (3 fi
 
 **Files:**
 
-- Rewrite: `updates/[requestId]/update/{progress-view.tsx,dashboard-steps.tsx}`; `store-update-review.tsx` drops its re-exports nobody imports any more
+- Rewrite: `updates/[requestId]/update/{progress-view.tsx,dashboard-steps.tsx}`; `store-update-review.tsx` drops its re-exports nobody imports any more; the two route pages drop the `dashboards.css` import
 - Rewrite: the remaining cases of `store-update-review.test.tsx` on roles and names
 - Modify: catalogs, `e2e/store-update-journey.spec.ts`, `e2e/visual/build.visual.spec.ts`, `eslint.config.mjs` (the update files leave `LEGACY_WEB`)
 
