@@ -304,12 +304,15 @@ export async function customApiDatasetVersionHighWater(
   );
 }
 
-/** Moves the definition to another project or archives it. */
+/**
+ * Moves the definition to another project, archives it (a date) or
+ * restores it (null, #1189).
+ */
 export async function updateCustomApiDefinition(
   tx: Transaction,
   workspaceId: string,
   definitionId: string,
-  changes: { projectId?: string | null; archivedAt?: Date },
+  changes: { projectId?: string | null; archivedAt?: Date | null },
 ): Promise<CustomApiDefinitionRow | null> {
   const [row] = await tx
     .update(definitions)

@@ -385,7 +385,7 @@ describe("custom API definition drafts", () => {
     expect(row!.name).toBe("Ours alone");
   });
 
-  it("refuses a connection, a builder login and an archive for a draft", async () => {
+  it("refuses a connection, a builder login, an archive and a restore for a draft", async () => {
     const draft = await saveDraft("Not usable");
     expectError(
       await call("POST", `${defs()}/${draft.id}/connections`, owner, {
@@ -432,6 +432,12 @@ describe("custom API definition drafts", () => {
     ).toBe(404);
     expectError(
       await call("POST", `${defs()}/${draft.id}/archive`, owner),
+      404,
+      "custom_api_definition_not_found",
+    );
+    // Nor is a draft ever archived, so there is nothing to restore (#1189).
+    expectError(
+      await call("POST", `${defs()}/${draft.id}/unarchive`, owner),
       404,
       "custom_api_definition_not_found",
     );

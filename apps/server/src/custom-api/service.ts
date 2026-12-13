@@ -493,6 +493,60 @@ export function createCustomApiService(deps: {
         };
       });
     },
+
+    /**
+     * Restore (#1189): archive set archivedAt and nothing else (its
+     * connections kept syncing, its versions stayed), so restoring clears
+     * it. Names are not unique among definitions, so none is refused for
+     * its name; an archived definition does not count against the
+     * definition limit, a restored one does again.
+     */
+    unarchive(
+      actor: Actor,
+      definitionId: string,
+    ): Promise<CustomApiResult<CustomApiDefinitionResponse>> {
+      return inWorkspace(actor, async (tx) => {
+        // Taken before the read: a concurrent create or restore waits, so
+        // two cannot both pass the count.
+        await lockCustomApiLimit(tx, actor.workspaceId, "definitions");
+        const current = await findCustomApiDefinition(
+          tx,
+          actor.workspaceId,
+          definitionId,
+        );
+        if (!current) {
+          return NOT_FOUND;
+        }
+        if (current.definition.archivedAt === null) {
+          // Restoring an active definition changes nothing.
+          return { ok: true, value: present(current) };
+        }
+        const count = await countCustomApiDefinitions(tx, actor.workspaceId);
+        if (count >= deps.limits.maxDefinitions) {
+          return fail(409, "custom_api_definition_limit");
+        }
+        const row = await updateCustomApiDefinition(
+          tx,
+          actor.workspaceId,
+          definitionId,
+          { archivedAt: null },
+        );
+        if (!row) {
+          return NOT_FOUND;
+        }
+        await insertAuditEvent(tx, {
+          workspaceId: actor.workspaceId,
+          actorUserId: actor.callerId,
+          action: "custom_api_definition.unarchived",
+          target: definitionId,
+          metadata: { name: row.name },
+        });
+        return {
+          ok: true,
+          value: present({ ...current, definition: row }),
+        };
+      });
+    },
   };
 }
 

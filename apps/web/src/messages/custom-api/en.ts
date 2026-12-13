@@ -585,8 +585,10 @@ export const customApiEn = {
       archive: "Archive",
       archiveTitle: "Archive {name}?",
       archiveText:
-        "It leaves the list (Show archived brings it back into view) and takes no new versions or connections. Its connections keep syncing. Archiving cannot be undone here.",
+        "It leaves the list (Show archived brings it back into view) and takes no new versions or connections. Its connections keep syncing. Restore brings it back as it was.",
       archived: "{name} is archived.",
+      restore: "Restore",
+      restored: "{name} is restored.",
       exportFailed: "The export did not work: {reason}",
       continueDraft: "Continue",
       deleteDraft: "Delete draft",
@@ -600,7 +602,6 @@ export const customApiEn = {
       cannotUpdate: "Your role cannot change custom APIs.",
       archivedConnect: "An archived custom API takes no new connections.",
       archivedVersion: "An archived custom API takes no new versions.",
-      alreadyArchived: "This custom API is archived already.",
       oneVersion: "This custom API has one version only.",
     },
     detail: {
