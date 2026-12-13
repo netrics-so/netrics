@@ -10,18 +10,12 @@ import {
 import { Actions } from "@netrics/ui/components/actions";
 import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
-import { Card } from "@netrics/ui/components/card";
-import { Checkbox } from "@netrics/ui/components/checkbox";
 import {
   DataTable,
   type DataTableColumn,
 } from "@netrics/ui/components/data-table";
 import { DropdownMenuItem } from "@netrics/ui/components/dropdown-menu";
 import { EmptyState } from "@netrics/ui/components/empty-state";
-import { Field } from "@netrics/ui/components/field";
-import { useFieldMessages } from "@netrics/ui/components/field-message";
-import { Input } from "@netrics/ui/components/input";
-import { Select } from "@netrics/ui/components/select";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import { Toolbar } from "@netrics/ui/components/toolbar";
 
@@ -31,18 +25,17 @@ import {
   chooseKey,
   keyHint,
   marksLost,
-  setFieldCurrency,
   setFieldType,
-  setNullable,
   toggleField,
-  updateField,
   type BuilderState,
   type FieldType,
 } from "@/lib/custom-api-builder";
 import { FIELD_IDS } from "@/lib/custom-api-field-issues";
+import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { useLocale, useT } from "@/lib/i18n/client";
 
-import { issueProps, useFieldIssue, useReveal } from "./field-issues";
+import { detailIds, FieldDetails, TypeSelect } from "./field-details";
+import { useReveal } from "./field-issues";
 import type { StepProps } from "./step-props";
 
 export const FIELD_TYPES: readonly (FieldType | "image")[] = [
@@ -62,19 +55,8 @@ export const typeOf = (
   field: Pick<CustomApiField, "type" | "role">,
 ): FieldType | "image" => (field.role === "image" ? "image" : field.type);
 
-const NUMERIC = new Set<string>(["integer", "number", "decimal"]);
-const MONEY = new Set<string>(["integer", "decimal"]);
-
 /** From this many fields on, the table gets a search and a height of its own. */
 export const MAPPING_SEARCH_FROM = 12;
-
-/** A field's details editor: its inputs' ids. */
-export const detailIds = (field: Pick<CustomApiField, "id">) => ({
-  name: FIELD_IDS.fieldDetail(field.id, "name"),
-  unit: FIELD_IDS.fieldDetail(field.id, "unit"),
-  currency: FIELD_IDS.fieldDetail(field.id, "currency"),
-  retention: FIELD_IDS.fieldDetail(field.id, "retention"),
-});
 
 /** Whether a field matches the mapping's search (name or source path). */
 export function fieldMatches(field: CustomApiField, query: string): boolean {
@@ -146,6 +128,11 @@ export function FieldMapping({
   // A field of a details editor that is closed, or of a row the search
   // hides: open it, so "Before you continue" can focus it.
   useReveal((target) => {
+    if (target === FIELD_IDS.fieldMapping) {
+      // The whole list, so what the issue is about is in it.
+      setQuery("");
+      return;
+    }
     const field = fields.find((f) =>
       Object.values(detailIds(f)).includes(target),
     );
@@ -167,31 +154,31 @@ export function FieldMapping({
       </span>
     ) : null;
   // A type change that takes a mark the new type cannot hold (setFieldType
-  // drops it): said under the field's row, and once out loud.
-  const [lost, setLost] = useState<{
-    id: string;
-    text: string;
-  } | null>(null);
+  // drops it): said under the field's row, and once out loud. What it
+  // says follows the state: a replacement the builder picked is named,
+  // and a mark set again (or the type changed back) ends it.
+  const [lost, setLost] = useState<Lost | null>(null);
   const changeType = (field: CustomApiField, value: FieldType | "image") => {
     const type = value === "image" ? "string" : value;
     const marks = marksLost(state, { id: field.id, type });
-    const name = t(`types.${value}`);
+    const next = setFieldType(state, field.id, value);
     setLost(
       marks.length
         ? {
             id: field.id,
-            text: marks
-              .map((mark) =>
-                t(mark === "time" ? "mapping.lostTime" : "mapping.lostKey", {
-                  type: name,
-                }),
-              )
-              .join(" "),
+            type: t(`types.${value}`),
+            time: marks.includes("time")
+              ? (next.stream.reportingField ?? null)
+              : undefined,
+            key: marks.includes("key")
+              ? (next.stream.keyFields[0] ?? null)
+              : undefined,
           }
         : null,
     );
     update((current) => setFieldType(current, field.id, value));
   };
+  const lostText = lost ? noticeOf(lost, state, t) : "";
   const columns: DataTableColumn<CustomApiField>[] = [
     {
       id: "name",
@@ -260,10 +247,17 @@ export function FieldMapping({
   const open = fields.find((f) => f.id === editing) ?? null;
 
   return (
-    <div className="flex min-w-0 flex-col gap-3" data-slot="field-mapping">
+    // The mapping's anchor ("Before you continue" links here), whatever
+    // the list's length or search; the focus can land on it.
+    <div
+      id={FIELD_IDS.fieldMapping}
+      tabIndex={-1}
+      className="flex min-w-0 flex-col gap-3 outline-none"
+      data-slot="field-mapping"
+    >
       {/* Mounted before its words change, so the change is read out. */}
       <p role="status" className="sr-only">
-        {lost?.text ?? ""}
+        {lostText}
       </p>
       {over > 0 ? (
         <Banner
@@ -299,7 +293,6 @@ export function FieldMapping({
         {...(shown.length > MAPPING_SEARCH_FROM
           ? {
               role: "region",
-              id: FIELD_IDS.fieldMapping,
               "aria-label": t("mapping.tableLabel"),
               tabIndex: 0,
               "data-slot": "field-mapping-scroll",
@@ -314,8 +307,8 @@ export function FieldMapping({
           rows={shown}
           rowKey={(field) => field.id}
           rowDetail={(field) =>
-            lost?.id === field.id ? (
-              <span className="text-warn-ink">{lost.text}</span>
+            lost?.id === field.id && lostText ? (
+              <span className="text-warn-ink">{lostText}</span>
             ) : null
           }
           phoneDetail={marks}
@@ -419,186 +412,44 @@ export function FieldMapping({
 }
 
 /**
- * One field's details under the table: its name (a long one wraps in
- * the title), unit and currency for figures, whether it may be empty,
- * and its classification (with how long personal data is kept).
+ * A mark a type change took: the field, its new type's name, and who
+ * holds the mark now (undefined: this mark was not lost; null: nobody,
+ * the user picks one).
  */
-function FieldDetails({
-  field,
-  state,
-  update,
-  onDone,
-}: StepProps & { field: CustomApiField; onDone: () => void }) {
-  const t = useT("customApi.response");
-  const ids = detailIds(field);
-  const key = state.stream.keyFields[0] ?? null;
-  const strings = state.stream.fields.filter(
-    (f) => f.type === "string" && !f.role,
-  );
-  const named = (label: string) => `${field.path}: ${label}`;
-  // A refusal that names one of these fields shows at it.
-  const nameIssue = useFieldIssue(ids.name);
-  const unitIssue = useFieldIssue(ids.unit);
-  const retentionIssue = useFieldIssue(ids.retention);
-  return (
-    <Card
-      title={field.name || field.path}
-      description={field.path}
-      headingLevel={4}
-      as="div"
-      data-testid="custom-api-field-details"
-      footer={
-        <Actions align="end">
-          <Button variant="secondary" onClick={onDone}>
-            {t("mapping.done")}
-          </Button>
-        </Actions>
-      }
-    >
-      <div className="grid min-w-0 gap-4 phone:grid-cols-2">
-        <Field
-          label={t("columns.name")}
-          className="phone:col-span-2"
-          {...issueProps(nameIssue)}
-        >
-          <Input
-            id={ids.name}
-            aria-label={named(t("columns.name"))}
-            value={field.name}
-            maxLength={100}
-            onChange={(event) =>
-              update((current) =>
-                updateField(current, field.id, { name: event.target.value }),
-              )
-            }
-          />
-        </Field>
-        {NUMERIC.has(field.type) ? (
-          <Field label={t("columns.unit")} {...issueProps(unitIssue)}>
-            <Input
-              id={ids.unit}
-              aria-label={named(t("columns.unit"))}
-              value={field.unit ?? ""}
-              maxLength={100}
-              onChange={(event) =>
-                update((current) =>
-                  updateField(current, field.id, {
-                    unit: event.target.value || undefined,
-                  }),
-                )
-              }
-            />
-          </Field>
-        ) : null}
-        {MONEY.has(field.type) && strings.length ? (
-          <Field label={t("columns.currency")}>
-            <Select
-              id={ids.currency}
-              aria-label={named(t("columns.currency"))}
-              value={field.currencyField ?? "none"}
-              onValueChange={(value) =>
-                update((current) =>
-                  // A currency that is never empty, and a unit.
-                  setFieldCurrency(
-                    current,
-                    field.id,
-                    value === "none" ? undefined : value,
-                  ),
-                )
-              }
-              options={[
-                { value: "none", label: t("noCurrency") },
-                ...strings.map((s) => ({ value: s.id, label: s.name })),
-              ]}
-            />
-          </Field>
-        ) : null}
-        <Field label={t("columns.classification")}>
-          <Select
-            aria-label={named(t("columns.classification"))}
-            value={field.classification}
-            onValueChange={(value) => {
-              const classification = value as CustomApiField["classification"];
-              update((current) =>
-                updateField(current, field.id, {
-                  classification,
-                  retentionDays:
-                    classification === "personal"
-                      ? (field.retentionDays ?? 90)
-                      : undefined,
-                }),
-              );
-            }}
-            options={(["public", "internal", "personal"] as const).map(
-              (value) => ({ value, label: t(`classifications.${value}`) }),
-            )}
-          />
-        </Field>
-        {field.classification === "personal" ? (
-          <Field label={t("columns.retention")} {...issueProps(retentionIssue)}>
-            <Input
-              id={ids.retention}
-              type="number"
-              inputMode="numeric"
-              min={1}
-              aria-label={named(t("columns.retention"))}
-              value={field.retentionDays ?? ""}
-              onChange={(event) =>
-                update((current) =>
-                  updateField(current, field.id, {
-                    retentionDays: Number(event.target.value) || undefined,
-                  }),
-                )
-              }
-            />
-          </Field>
-        ) : null}
-        <Checkbox
-          className="phone:col-span-2"
-          label={t("columns.nullable")}
-          {...(key === field.id ? { description: t("keyNotNullable") } : {})}
-          checked={field.nullable}
-          disabled={key === field.id}
-          onCheckedChange={(checked) =>
-            update((current) => setNullable(current, field.id, checked))
-          }
-        />
-      </div>
-    </Card>
-  );
+interface Lost {
+  id: string;
+  type: string;
+  time?: string | null;
+  key?: string | null;
 }
 
 /**
- * A field's type: the package Select, described by what the test
- * suggested in the package's description line (useFieldMessages), as a
- * Field's description is.
+ * What the notice says now, or "" once it no longer holds: the mark was
+ * set again (on this or another field) since, or the picked replacement
+ * changed.
  */
-function TypeSelect({
-  label,
-  value,
-  description,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  description?: string;
-  options: { value: string; label: string }[];
-  onChange: (value: string) => void;
-}) {
-  const { describedBy, messages } = useFieldMessages(
-    description ? { description } : {},
-  );
-  return (
-    <div className="flex min-w-0 flex-col gap-1.5" data-slot="type-select">
-      <Select
-        aria-label={label}
-        {...(describedBy ? { "aria-describedby": describedBy } : {})}
-        value={value}
-        onValueChange={onChange}
-        options={options}
-      />
-      {messages}
-    </div>
-  );
+function noticeOf(
+  lost: Lost,
+  state: StepProps["state"],
+  t: WebTranslator<"customApi.response">,
+): string {
+  const stream = state.stream;
+  const nameOf = (id: string) =>
+    stream.fields.find((f) => f.id === id)?.name ?? id;
+  const parts: string[] = [];
+  if (lost.time !== undefined && stream.reportingField === lost.time)
+    parts.push(
+      lost.time === null
+        ? t("mapping.lostTime", { type: lost.type })
+        : t("mapping.nowTime", { type: lost.type, name: nameOf(lost.time) }),
+    );
+  if (lost.key !== undefined && (stream.keyFields[0] ?? null) === lost.key)
+    parts.push(
+      lost.key === null
+        ? t("mapping.lostKey", { type: lost.type })
+        : t("mapping.nowKey", { type: lost.type, name: nameOf(lost.key) }),
+    );
+  // A removed field has no row to say it under.
+  if (!stream.fields.some((f) => f.id === lost.id)) return "";
+  return parts.join(" ");
 }

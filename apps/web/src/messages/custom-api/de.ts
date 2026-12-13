@@ -275,6 +275,10 @@ export const customApiDe: Catalog<typeof customApiEn> = {
         limit: "höchstens {max}",
         lostTime:
           "Nicht mehr das Zeitfeld: Ein Feld vom Typ {type} kann es nicht sein. Nimm ein Datumsfeld als Zeitfeld.",
+        nowTime:
+          "Nicht mehr das Zeitfeld: Ein Feld vom Typ {type} kann es nicht sein. Jetzt ist {name} das Zeitfeld.",
+        nowKey:
+          "Nicht mehr der Schlüssel: Ein Feld vom Typ {type} kann es nicht sein. Jetzt ist {name} der Schlüssel.",
         lostKey:
           "Nicht mehr der Schlüssel: Ein Feld vom Typ {type} kann es nicht sein. Nimm ein anderes Feld als Schlüssel.",
       },
@@ -908,6 +912,10 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       recordsMissing: "Wähle die Liste mit deinen Einträgen.",
       fieldsMissing: "Hake mindestens ein Feld an.",
       keyMissing: "Wähle ein Schlüsselfeld.",
+      timeFieldNotDate:
+        "{timeField} ist das Zeitfeld, aber kein Datum: Mach es zu einem Datum oder nimm es nicht mehr als Zeitfeld.",
+      keyFieldJson:
+        "{keyField} ist der Schlüssel, aber ein JSON-Feld kann keiner sein: Ändere seinen Typ oder nimm ein anderes Feld als Schlüssel.",
       tooManyFields:
         "Ein Datensatz speichert höchstens {max} Felder: Entferne {remove}.",
       pagingSettings: "Vervollständige die Einstellungen für die Seiten.",

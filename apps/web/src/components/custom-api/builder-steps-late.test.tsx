@@ -12,7 +12,9 @@ import type { Locale } from "@netrics/domain";
 
 import { CustomApiRequestError } from "@/lib/custom-api";
 import {
+  definitionOf,
   emptyBuilderState,
+  stateFromDefinition,
   pickRecords,
   setFieldType,
   stepIssues,
@@ -391,3 +393,133 @@ function client(draft: Partial<CustomApiDraft> = {}) {
     startCustomOAuth: vi.fn(),
   } satisfies Record<keyof BuilderClient, unknown>;
 }
+
+describe("the lost-mark notice follows the state (re-review minors 1, 2)", () => {
+  it("ends when the type changes back or the mark is set again", async () => {
+    const c = labels("en").response;
+    const notice = c.mapping.lostTime.replace("{type}", c.types.string);
+    let start = mapped();
+    start = toggleField(start, field("day2", "Day two", "date"), true);
+    start = { ...start, keyChosen: true };
+    start.stream.reportingField = "day";
+    await mount(<Live initial={start} />);
+    const table = () => byRole("table", c.mapping.tableLabel);
+    const typeOfDay = () => byRole("combobox", `day: ${c.columns.type}`);
+    await choose(typeOfDay(), c.types.string);
+    expect(hasText(notice, rowOf(table(), "Day"))).toBe(true);
+    // Back to a date: the type holds the mark again; nothing to say.
+    await choose(typeOfDay(), c.types.date);
+    expect(hasText(notice, table())).toBe(false);
+    // Lost again, then another field is made the time field.
+    await click(byRole("button", /Actions for Day$/, rowOf(table(), "Day")));
+    await click(byRole("menuitem", c.mapping.useAsTime));
+    await choose(typeOfDay(), c.types.string);
+    expect(hasText(notice, rowOf(table(), "Day"))).toBe(true);
+    await click(
+      byRole("button", /Actions for Day two/, rowOf(table(), "Day two")),
+    );
+    await click(byRole("menuitem", c.mapping.useAsTime));
+    expect(hasText(notice, table())).toBe(false);
+  });
+
+  it("names the field the builder picked instead, never asks for one", async () => {
+    const c = labels("en").response;
+    // Not chosen by the user: the builder picks the time field itself.
+    let state = mapped();
+    state = toggleField(state, field("day2", "Day two", "date"), true);
+    state = { ...state, keyChosen: false };
+    expect(state.stream.reportingField).toBe("day");
+    await mount(<Live initial={state} />);
+    await choose(byRole("combobox", `day: ${c.columns.type}`), c.types.string);
+    const table = byRole("table", c.mapping.tableLabel);
+    const row = rowOf(table, "Day");
+    expect(
+      hasText(
+        c.mapping.nowTime
+          .replace("{type}", c.types.string)
+          .replace("{name}", "Day two"),
+        row,
+      ),
+    ).toBe(true);
+    expect(hasText(c.mapping.lostTime.replace("{type}", c.types.string))).toBe(
+      false,
+    );
+  });
+
+  it.each(LOCALES)(
+    "an inconsistent saved definition is Response's issue naming the field, kept as saved (%s)",
+    async (locale) => {
+      const c = labels(locale);
+      const document = definitionOf(mapped());
+      const stream = document.streams[0]!;
+      stream.fields = stream.fields.map((f) =>
+        f.id === "day" ? { ...f, type: "string" } : f,
+      );
+      const state = stateFromDefinition(document);
+      // Not rewritten on load.
+      expect(state.stream.reportingField).toBe("day");
+      expect(stepIssues(state, "response")).toContain(
+        "issues.timeFieldNotDate",
+      );
+      window.history.replaceState(null, "", `${NEW}?step=response`);
+      await mount(
+        <CustomApiBuilder
+          workspaceId={W}
+          canEdit
+          projects={[]}
+          initial={{ state, step: "response" }}
+          api={client() as unknown as BuilderClient}
+        />,
+        locale,
+      );
+      const list = byRole("group", c.nav.before);
+      expect(
+        byRole(
+          "link",
+          c.issues.timeFieldNotDate.replace("{timeField}", "Day"),
+          list,
+        ).getAttribute("href"),
+      ).toBe("#custom-api-field-mapping");
+      // A JSON key says so too.
+      const json = definitionOf(mapped());
+      json.streams[0]!.fields = json.streams[0]!.fields.map((f) =>
+        f.id === "id" ? { ...f, type: "json" } : f,
+      );
+      expect(stepIssues(stateFromDefinition(json), "response")).toContain(
+        "issues.keyFieldJson",
+      );
+    },
+  );
+});
+
+describe("the mapping's anchor (re-review minor 3)", () => {
+  it("is there whatever the search, and its link brings the whole list back", async () => {
+    const c = labels("en");
+    const state = mapped(CUSTOM_API_LIMITS.fieldsPerStream);
+    window.history.replaceState(null, "", `${NEW}?step=response`);
+    await mount(
+      <CustomApiBuilder
+        workspaceId={W}
+        canEdit
+        projects={[]}
+        initial={{ state, step: "response" }}
+        api={client() as unknown as BuilderClient}
+      />,
+    );
+    await typeInto(byRole("searchbox", c.response.mapping.searchLabel), "Day");
+    await settle();
+    const table = byRole("table", c.response.mapping.tableLabel);
+    const bodyRows = () =>
+      allByRole("row", undefined, table).filter((row) => row.closest("tbody"));
+    expect(bodyRows().length).toBeLessThanOrEqual(12);
+    const anchor = document.getElementById("custom-api-field-mapping");
+    expect(anchor).not.toBeNull();
+    const link = byRole("group", c.nav.before).querySelector(
+      'a[href="#custom-api-field-mapping"]',
+    ) as HTMLElement;
+    await click(link);
+    await settle(60);
+    expect(bodyRows()).toHaveLength(CUSTOM_API_LIMITS.fieldsPerStream + 2);
+    expect(document.activeElement).toBe(anchor);
+  });
+});

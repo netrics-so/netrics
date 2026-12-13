@@ -19,6 +19,7 @@ import {
   hostOf,
   issueValues,
   requestCheckIssues,
+  stepIssues,
   templateIssues,
   usesWindow,
   type BuilderState,
@@ -41,7 +42,7 @@ export interface FieldIssue {
    */
   filled: boolean;
   /** Values for the message ({min}, {max}). */
-  values?: Record<string, number>;
+  values?: Record<string, number | string>;
 }
 
 /** A zod issue of a setting's schema (the SDK's own rule). */
@@ -461,19 +462,26 @@ function pagingFields(state: BuilderState): FieldIssue[] {
   return out;
 }
 
-/** Response: more fields than a data set keeps, at the mapping. */
+/**
+ * Response: more fields than a data set keeps, and marks that do not fit
+ * their field (a saved definition's), at the mapping.
+ */
 function responseFields(state: BuilderState): FieldIssue[] {
-  if (state.stream.fields.length <= CUSTOM_API_LIMITS.fieldsPerStream)
-    return [];
-  return [
-    {
-      field: FIELD_IDS.fieldMapping,
-      key: "issues.tooManyFields",
-      message: "issues.tooManyFields",
-      filled: true,
-      values: issueValues(state),
-    },
-  ];
+  const keys = stepIssues(state, "response").filter((key) =>
+    [
+      "issues.tooManyFields",
+      "issues.timeFieldNotDate",
+      "issues.keyFieldJson",
+    ].includes(key),
+  );
+  const values = issueValues(state);
+  return keys.map((key) => ({
+    field: FIELD_IDS.fieldMapping,
+    key,
+    message: key,
+    filled: true,
+    values,
+  }));
 }
 
 /** Schedule and review: the refresh interval and the read-only question. */

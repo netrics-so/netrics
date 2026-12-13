@@ -269,6 +269,10 @@ export const customApiEn = {
         limit: "at most {max}",
         lostTime:
           "No longer the time field: a {type} field can't be one. Use a date field as time.",
+        nowTime:
+          "No longer the time field: a {type} field can't be one. {name} is the time field now.",
+        nowKey:
+          "No longer the key: a {type} field can't be one. {name} is the key now.",
         lostKey:
           "No longer the key: a {type} field can't be one. Make another field the key.",
       },
@@ -880,6 +884,10 @@ export const customApiEn = {
       recordsMissing: "Pick the list that holds your records.",
       fieldsMissing: "Tick at least one field.",
       keyMissing: "Pick a key field.",
+      timeFieldNotDate:
+        "{timeField} is the time field but no date: make it a date, or stop using it as time.",
+      keyFieldJson:
+        "{keyField} is the key but a JSON field can't be one: change its type, or make another field the key.",
       tooManyFields: "A data set keeps at most {max} fields: remove {remove}.",
       pagingSettings: "Complete the paging settings.",
       windowSettings: "Complete the time window.",

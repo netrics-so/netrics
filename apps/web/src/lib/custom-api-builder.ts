@@ -1782,6 +1782,21 @@ function responseIssues(state: BuilderState): string[] {
     issues.push("issues.fieldsMissing");
   else if (state.stream.keyFields.length === 0)
     issues.push("issues.keyMissing");
+  // A saved definition whose marks no longer fit their fields (a time
+  // field that is no date, a JSON key; the SDK refuses both at save):
+  // said here, naming the field, and never rewritten on load.
+  const fieldOf = (id: string) => state.stream.fields.find((f) => f.id === id);
+  const time = state.stream.reportingField
+    ? fieldOf(state.stream.reportingField)
+    : undefined;
+  if (time && !canBeTime(time)) issues.push("issues.timeFieldNotDate");
+  if (
+    state.stream.keyFields.some((id) => {
+      const key = fieldOf(id);
+      return key !== undefined && !canBeKey(key);
+    })
+  )
+    issues.push("issues.keyFieldJson");
   // A data set keeps at most this many fields (the SDK's schema refuses
   // more at save): said here, where they are removed.
   if (state.stream.fields.length > CUSTOM_API_LIMITS.fieldsPerStream)
@@ -1839,11 +1854,22 @@ export interface StepOptions {
  * The values the issue keys' messages name ({max}, {remove}), for every
  * place that words them.
  */
-export function issueValues(state: BuilderState): Record<string, number> {
+export function issueValues(
+  state: BuilderState,
+): Record<string, number | string> {
   const max = CUSTOM_API_LIMITS.fieldsPerStream;
+  const nameOf = (id: string | null | undefined) =>
+    state.stream.fields.find((f) => f.id === id)?.name ?? "";
   return {
     max,
     remove: Math.max(0, state.stream.fields.length - max),
+    timeField: nameOf(state.stream.reportingField),
+    keyField: nameOf(
+      state.stream.keyFields.find((id) => {
+        const key = state.stream.fields.find((f) => f.id === id);
+        return key !== undefined && !canBeKey(key);
+      }),
+    ),
   };
 }
 
