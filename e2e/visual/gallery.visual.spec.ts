@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { galleryDe } from "../../apps/web/src/messages/gallery/de.ts";
 import { galleryEn } from "../../apps/web/src/messages/gallery/en.ts";
@@ -13,11 +13,13 @@ import {
 } from "./variants.ts";
 
 /**
- * The per-test limit of the gallery's three per-variant tests, the same in
- * every engine (the default is 120 s). Each opens a whole page and runs axe
- * on it, one to four minutes on a busy CI runner (WebKit the slowest, about
- * 230 s with three workers); 10 minutes keeps at least twice the slowest
- * run, and a hung test still fails well inside the job's limit.
+ * The per-test limit of the whole-gallery tests (galleryTest), the same in
+ * every engine (the default is 120 s). Each opens the whole gallery and
+ * runs axe on it, one to four minutes on a busy CI runner (WebKit the
+ * slowest, about 230 s with three workers); 10 minutes keeps at least
+ * twice the slowest run, and a hung test still fails well inside the
+ * job's limit. The page frame and editor frame tests take seconds and
+ * keep the config's limit (the page frame tripled in WebKit).
  */
 const GALLERY_TIMEOUT_MS = 600_000;
 
@@ -105,6 +107,49 @@ const wanted = (name: string) =>
   (name === "disabled-reason-open" && ONLY.has("buttons"));
 
 /**
+ * A gallery section snapped on a whole device pixel (#1100). The sections
+ * stack on one long page and many are a fractional number of pixels high
+ * (Tables 2111.125 px), so every section below one sits at a sub-pixel
+ * offset that changes whenever a section above grows: its text and edges
+ * then render a pixel apart and its baseline fails although it did not
+ * change. Here the section is moved up or down by that fraction alone
+ * (`position: relative`, which moves nothing around it) for the snapshot,
+ * so its picture depends on the section only, then put back.
+ */
+async function snapSection(
+  page: Page,
+  name: string,
+  v: Variant,
+  section: Locator,
+): Promise<void> {
+  await alignSection(section);
+  try {
+    await snap(page, name, v, section);
+  } finally {
+    await unalignSection(section);
+  }
+}
+
+/** Puts `section`'s top on a whole device pixel of the page (see snapSection). */
+async function alignSection(section: Locator): Promise<void> {
+  await section.evaluate((element: HTMLElement) => {
+    element.style.removeProperty("top");
+    const top = element.getBoundingClientRect().top + window.scrollY;
+    const ratio = window.devicePixelRatio;
+    const shift = (Math.round(top * ratio) - top * ratio) / ratio;
+    element.style.position = "relative";
+    element.style.top = `${shift}px`;
+  });
+}
+
+async function unalignSection(section: Locator): Promise<void> {
+  await section.evaluate((element: HTMLElement) => {
+    element.style.removeProperty("position");
+    element.style.removeProperty("top");
+  });
+}
+
+/**
  * The gallery (/gallery) in every size, language and theme: each section
  * against its baseline, axe, and no sideways scrolling at 320 px. No
  * session and no cookies: ?theme and ?locale decide the look.
@@ -163,7 +208,12 @@ function galleryTest(v: Variant): void {
       .toBe(true);
 
     for (const section of SECTIONS.filter(wanted))
-      await snap(page, section, v, page.getByTestId(`gallery-${section}`));
+      await snapSection(
+        page,
+        section,
+        v,
+        page.getByTestId(`gallery-${section}`),
+      );
 
     // The tables' loading example shimmers without end: once it is
     // snapped, stop it. Its endless repaints on the long 1920 px page
@@ -180,7 +230,12 @@ function galleryTest(v: Variant): void {
     if (wanted("tooltip")) {
       await page.getByTestId("gallery-tooltip-trigger").focus();
       await expectLayerOpen(page.locator('[data-slot="tooltip-content"]'));
-      await snap(page, "tooltip", v, page.getByTestId("gallery-tooltip"));
+      await snapSection(
+        page,
+        "tooltip",
+        v,
+        page.getByTestId("gallery-tooltip"),
+      );
       await page.getByTestId("gallery-tooltip-trigger").blur();
     }
 
@@ -211,6 +266,9 @@ function galleryTest(v: Variant): void {
       await page
         .getByTestId("gallery-select-open")
         .evaluate((section) => section.scrollIntoView({ block: "start" }));
+      // On a whole pixel before it opens (snapSection), so the popup is
+      // placed against the moved trigger.
+      await alignSection(page.getByTestId("gallery-select-open"));
       await zone.evaluate((el: HTMLElement) =>
         el.focus({ preventScroll: true }),
       );
@@ -228,6 +286,7 @@ function galleryTest(v: Variant): void {
       await expect(popup).toHaveCount(0);
       await expect(zone).toBeFocused();
       await zone.blur();
+      await unalignSection(page.getByTestId("gallery-select-open"));
     }
 
     if (wanted("combobox-open")) {
@@ -240,6 +299,7 @@ function galleryTest(v: Variant): void {
       const section = page.getByTestId("gallery-combobox-open");
       const zone = section.locator('[data-slot="combobox-trigger"]').first();
       await section.evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await alignSection(section);
       await zone.evaluate((el: HTMLElement) =>
         el.focus({ preventScroll: true }),
       );
@@ -256,6 +316,7 @@ function galleryTest(v: Variant): void {
       await expect(popup).toHaveCount(0);
       await expect(zone).toBeFocused();
       await zone.blur();
+      await unalignSection(section);
       await page.evaluate((y) => window.scrollTo(0, y), scrolled);
     }
 
@@ -350,9 +411,14 @@ function galleryTest(v: Variant): void {
  * they were. CSS and test-id locators only (Firefox, see above).
  */
 function pageFrameTest(v: Variant): void {
-  test(`page frame ${v.id}`, async ({ page }) => {
+  test(`page frame ${v.id}`, async ({ page }, testInfo) => {
     test.skip(!wanted("page-frame"), "not in NETRICS_VISUAL_SECTIONS");
-    test.setTimeout(GALLERY_TIMEOUT_MS);
+    // Two whole-page axe runs on a long page: slow in WebKit on a busy
+    // machine.
+    test.slow(
+      testInfo.project.name === "webkit",
+      "WebKit's axe runs on the long page are slow",
+    );
     await useSize(page, v);
     const response = await page.goto(
       `/gallery/page-frame?theme=${v.theme}&locale=${v.locale}`,
@@ -398,7 +464,6 @@ function editorFrameTest(v: Variant): void {
       (chromium && v.id === "phone-de-light") ||
       (!chromium && v.id === "laptop-en-light");
     test.skip(!taken, "not in the editor frame's reduced set");
-    test.setTimeout(GALLERY_TIMEOUT_MS);
     await useSize(page, v);
     const response = await page.goto(
       `/gallery/editor-frame?theme=${v.theme}&locale=${v.locale}`,

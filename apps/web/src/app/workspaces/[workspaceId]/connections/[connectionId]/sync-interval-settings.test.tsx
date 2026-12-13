@@ -9,7 +9,7 @@ import {
   resolveSyncInterval,
   syncIntervalChoiceOf,
   syncIntervalPresets,
-} from "@/components/sync-interval-select";
+} from "@/lib/sync-interval";
 import { connectIntervalLimits } from "@/components/custom-api/connect-definition";
 import { mountI18n } from "@/lib/i18n/test-render";
 import { confirmLeave } from "@/lib/leave-check";

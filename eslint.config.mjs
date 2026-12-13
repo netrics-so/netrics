@@ -241,10 +241,8 @@ export const LEGACY_WEB = [
   // every new folder under it are covered. A glob reads `[workspaceId]` as
   // a character class unless the brackets are escaped.
   ...[
-    // Connections: rebuilt in stage 2 (the form parts in Task 15, the
-    // connection page in Tasks 13, 14, 16 to 18, Add source in Task 19).
-    // Still legacy: the OAuth outcome banner the workspace's Overview
-    // shares (Finding 8).
+    // The Data area is rebuilt (stage 2). Still legacy, file by file: the
+    // OAuth outcome banner of the workspace's Overview (stage 3).
     "connections/oauth-outcome.tsx",
     "dashboards/**",
     "goals/**",
@@ -255,38 +253,31 @@ export const LEGACY_WEB = [
     "create-project-form.tsx",
     "device-controls.tsx",
     "device-scope.tsx",
-    "health-badge.tsx",
   ].map((path) => `apps/web/src/app/workspaces/\\[workspaceId\\]/${path}`),
-  // Data editors: the building blocks are rebuilt (stage 2, Task 25),
-  // and the preparation editor (components/data/preparation/, Tasks 27
-  // and 28: frame, steps, preview, step list and step forms) and the
-  // model editor (components/data/model/, Tasks 30 and 31: frame, tables,
-  // relationships, measures, dimensions and preview) and the reference
-  // table editor (components/data/reference/, Task 32), which this list
-  // does not exempt. Still legacy: the files shared with the Studio and
-  // the Build pages (Finding 8).
+  // The Data area's editors are rebuilt (stage 2). Still legacy, file by
+  // file, for their callers outside it (Finding 8 of the stage 2 plan):
+  // the Studio's row filter and format fields keep the old expression
+  // builder and format editor until they are rebuilt with the Studio
+  // (stage 5); the Build area's store updates and developer products keep
+  // the publish dialog until stage 3.
   ...[
-    "calculation-builder.tsx",
-    "condition-builder.tsx",
-    "expression-editor.tsx",
-    "format-editor.tsx",
-    "formula-input.tsx",
-    "literal-field.tsx",
-    "publish-impact-dialog.tsx",
+    "calculation-builder.tsx", // stage 5
+    "condition-builder.tsx", // stage 5
+    "expression-editor.tsx", // stage 5
+    "format-editor.tsx", // stage 5
+    "formula-input.tsx", // stage 5
+    "literal-field.tsx", // stage 5
+    "publish-impact-dialog.tsx", // stage 3
   ].map((file) => `apps/web/src/components/data/${file}`),
   "apps/web/src/components/goals/**",
   "apps/web/src/components/onboarding/**",
-  // Add source's grid is rebuilt (stage 2, Task 19); the connector icon
-  // stays for the Studio's measure fields (Finding 8).
+  // The Studio's measure fields' connector icon (stage 5).
   "apps/web/src/components/sources/connector-icon.tsx",
   "apps/web/src/components/confirm-dialog.tsx",
   "apps/web/src/components/deploy-watcher.tsx",
   "apps/web/src/components/nav.tsx",
   "apps/web/src/components/project-select.tsx",
   "apps/web/src/components/store-update-summary.tsx",
-  "apps/web/src/components/sync-interval-select.tsx",
-  // The connector catalogue's provider badges (old --chip/--text-2 tokens).
-  "apps/web/src/lib/sources.ts",
 ];
 
 /**
