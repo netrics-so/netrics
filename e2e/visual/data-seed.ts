@@ -673,6 +673,19 @@ export async function seedDataWorkspace(
       201,
     );
     await post(page, `${base}/${ids.archivedId}/archive`, {});
+    // An unfinished one (#1188): the list marks it "Draft".
+    const draftId = (
+      await post<{ draft: { id: string } }>(
+        page,
+        `${base}/drafts`,
+        {
+          name: "Orders feed",
+          step: "request",
+          state: { name: "Orders feed" },
+        },
+        201,
+      )
+    ).draft.id;
     const sql = postgres(url, { max: 1, onnotice: () => {} });
     try {
       // Connections pinned to a version (no credential check: owner).
@@ -711,6 +724,7 @@ export async function seedDataWorkspace(
         [ids.billingId, 2 * DAY],
         [ids.archivedId, 40 * DAY],
         [ids.wideId, 25 * MINUTE],
+        [draftId, 4 * DAY],
       ] as const)
         await sql`
           update custom_api_definitions set updated_at = ${ago(minutes)}

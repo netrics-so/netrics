@@ -10,7 +10,10 @@ import {
   customApiDefinitionListResponseSchema,
   customApiDefinitionResponseSchema,
   customApiErrorResponseSchema,
+  customApiDefinitionDraftResponseSchema,
   customApiOAuthInfoResponseSchema,
+  finishCustomApiDefinitionDraftRequestSchema,
+  saveCustomApiDefinitionDraftRequestSchema,
   updateCustomApiDefinitionRequestSchema,
 } from "@netrics/contracts";
 import type {
@@ -26,6 +29,7 @@ import {
   type CustomApiResult,
 } from "../custom-api/service.js";
 import { createCustomApiConnectionService } from "../custom-api/connections.js";
+import { createCustomApiDefinitionDraftService } from "../custom-api/definition-drafts.js";
 import type { CredentialKeyring } from "../credentials.js";
 import type { CustomApiInstanceConfig } from "../env.js";
 import { oauthRedirectUri } from "../oauth/config.js";
@@ -43,7 +47,8 @@ import { createRequireSession } from "./session.js";
 // HTTP layer for custom API definitions (milestone 13, #803); the work
 // happens in ../custom-api. Reading needs connections:view, creating
 // connections:create, new versions, project changes and archiving
-// connections:update.
+// connections:update. Drafts (#1188) are read with connections:view and
+// saved, finished and deleted with connections:create, as building one is.
 
 export interface CustomApiRouteDeps {
   authService: AuthService;
@@ -88,6 +93,7 @@ export function registerCustomApiRoutes(
   const requireSession = createRequireSession(deps.authService);
   const definitions = createCustomApiService(deps);
   const connections = createCustomApiConnectionService(deps);
+  const drafts = createCustomApiDefinitionDraftService(deps);
 
   async function authorize(
     request: FastifyRequest,
@@ -215,6 +221,169 @@ export function registerCustomApiRoutes(
           return reply
             .code(201)
             .send(customApiDefinitionResponseSchema.parse(created));
+        },
+      );
+
+      // Drafts of definitions (#1188): the builder's unfinished input.
+      scope.post(
+        `${BASE}/drafts`,
+        {
+          schema: routeSchema({
+            summary:
+              "Save a draft of a custom API definition: the builder's input so far, with a name. It has no version, so nothing can connect to it until it is finished",
+            tags: TAGS,
+            body: saveCustomApiDefinitionDraftRequestSchema,
+            response: customApiDefinitionDraftResponseSchema,
+            responseStatus: 201,
+            errors: [403, 404, 409],
+            errorSchemas: customApiErrors,
+          }),
+        },
+        async (request, reply) => {
+          const access = await authorize(request, reply, "connections:create");
+          if (!access) {
+            return;
+          }
+          const body = parseBody(
+            saveCustomApiDefinitionDraftRequestSchema,
+            request,
+            reply,
+          );
+          if (!body) {
+            return;
+          }
+          const created = unwrap(await drafts.create(access, body), reply);
+          if (!created) {
+            return;
+          }
+          return reply
+            .code(201)
+            .send(customApiDefinitionDraftResponseSchema.parse(created));
+        },
+      );
+
+      scope.get(
+        `${BASE}/:definitionId/draft`,
+        {
+          schema: routeSchema({
+            summary:
+              "Get a draft of a custom API definition (404 once finished)",
+            tags: TAGS,
+            response: customApiDefinitionDraftResponseSchema,
+            errors: [403, 404],
+            errorSchemas: customApiErrors,
+          }),
+        },
+        async (request, reply) => {
+          const access = await authorize(request, reply, "connections:view");
+          const id = access && definitionId(request, reply);
+          if (!access || !id) {
+            return;
+          }
+          const found = unwrap(await drafts.get(access, id), reply);
+          if (!found) {
+            return;
+          }
+          return customApiDefinitionDraftResponseSchema.parse(found);
+        },
+      );
+
+      scope.put(
+        `${BASE}/:definitionId/draft`,
+        {
+          schema: routeSchema({
+            summary:
+              "Save a draft of a custom API definition again (404 once finished)",
+            tags: TAGS,
+            body: saveCustomApiDefinitionDraftRequestSchema,
+            response: customApiDefinitionDraftResponseSchema,
+            errors: [403, 404],
+            errorSchemas: customApiErrors,
+          }),
+        },
+        async (request, reply) => {
+          const access = await authorize(request, reply, "connections:create");
+          const id = access && definitionId(request, reply);
+          if (!access || !id) {
+            return;
+          }
+          const body = parseBody(
+            saveCustomApiDefinitionDraftRequestSchema,
+            request,
+            reply,
+          );
+          if (!body) {
+            return;
+          }
+          const saved = unwrap(await drafts.update(access, id, body), reply);
+          if (!saved) {
+            return;
+          }
+          return customApiDefinitionDraftResponseSchema.parse(saved);
+        },
+      );
+
+      scope.delete(
+        `${BASE}/:definitionId/draft`,
+        {
+          schema: routeSchema({
+            summary:
+              "Delete a draft of a custom API definition (finished definitions are archived instead)",
+            tags: TAGS,
+            errors: [403, 404],
+            errorSchemas: customApiErrors,
+          }),
+        },
+        async (request, reply) => {
+          const access = await authorize(request, reply, "connections:create");
+          const id = access && definitionId(request, reply);
+          if (!access || !id) {
+            return;
+          }
+          const removed = await drafts.remove(access, id);
+          if (!removed.ok) {
+            unwrap(removed, reply);
+            return;
+          }
+          return reply.code(204).send();
+        },
+      );
+
+      scope.post(
+        `${BASE}/:definitionId/draft/finish`,
+        {
+          schema: routeSchema({
+            summary:
+              "Finish a draft: the complete document, validated as creating a definition validates it (400 custom_api_definition_invalid answers its issues), becomes version 1",
+            tags: TAGS,
+            body: finishCustomApiDefinitionDraftRequestSchema,
+            response: customApiDefinitionResponseSchema,
+            responseStatus: 201,
+            errors: [403, 404],
+            errorSchemas: customApiErrors,
+          }),
+        },
+        async (request, reply) => {
+          const access = await authorize(request, reply, "connections:create");
+          const id = access && definitionId(request, reply);
+          if (!access || !id) {
+            return;
+          }
+          const body = parseBody(
+            finishCustomApiDefinitionDraftRequestSchema,
+            request,
+            reply,
+          );
+          if (!body) {
+            return;
+          }
+          const finished = unwrap(await drafts.finish(access, id, body), reply);
+          if (!finished) {
+            return;
+          }
+          return reply
+            .code(201)
+            .send(customApiDefinitionResponseSchema.parse(finished));
         },
       );
 

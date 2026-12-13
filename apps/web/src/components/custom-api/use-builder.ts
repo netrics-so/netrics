@@ -11,6 +11,7 @@ import {
 import { flushSync } from "react-dom";
 
 import type {
+  CustomApiDefinitionDraft,
   CustomApiDefinitionResponse,
   CustomApiTestResponse,
 } from "@netrics/contracts";
@@ -36,6 +37,7 @@ import {
   type StepOptions,
 } from "@/lib/custom-api-builder";
 import {
+  builderOfDefinitionDraft,
   readStoredBuilder,
   writeStoredBuilder,
 } from "@/lib/custom-api-storage";
@@ -48,6 +50,7 @@ import {
   useBackLeavesPage,
   useLeaveGuard,
 } from "@/lib/leave-guard";
+import { useNotify } from "@/lib/notify/notify-provider";
 import { viewerTimeZone } from "@/lib/viewer-time-zone";
 
 import {
@@ -60,6 +63,7 @@ import {
   runTest,
   saveAndConnect,
   startSignIn,
+  storeDefinitionDraft,
   syncDraft,
   testReady,
   typedSecretsFor,
@@ -67,9 +71,13 @@ import {
 } from "./builder-actions";
 
 type SavedDefinition = CustomApiDefinitionResponse["definition"];
-type Pending = "draft" | "secrets" | "test" | "save" | "discard" | null;
-/** What a refused request was for: a step change, the login, the sign-in, a save. */
-type FailureKind = "draft" | "secrets" | "signIn" | "save";
+type Pending =
+  "draft" | "secrets" | "test" | "save" | "saveDraft" | "discard" | null;
+/**
+ * What a refused request was for: a step change, the login, the sign-in,
+ * a save, Save draft.
+ */
+type FailureKind = "draft" | "secrets" | "signIn" | "save" | "saveDraft";
 
 /** A test waiting for "this request only reads data" (ADR 0030 §2). */
 export interface PendingChallenge {
@@ -228,6 +236,11 @@ export interface CustomApiBuilderProps {
   }>;
   /** The draft of this builder (`?draft=`), kept across a reload. */
   draftId?: string | null;
+  /**
+   * A saved draft of a new definition (#1188, `?resume=`): the builder
+   * continues it, at its step, and "Save draft" saves over it.
+   */
+  savedDraft?: CustomApiDefinitionDraft | null;
   /** The `?step=` the page was loaded with (its first render's step). */
   step?: string | null;
   /** Tests: where to start. */
@@ -309,6 +322,7 @@ export function useBuilder({
   workspaceId,
   definition,
   draftId: initialDraftId = null,
+  savedDraft = null,
   step: loadedStep = null,
   initial,
   api = defaultClient,
@@ -317,22 +331,35 @@ export function useBuilder({
   const common = useT("common");
   const locale = useLocale();
   const router = useRouter();
+  const notify = useNotify();
+  // A saved draft of a new definition (#1188): its input and step, read
+  // once (a draft in an unreadable shape starts the builder empty).
+  const [fromDraft] = useState(() =>
+    savedDraft && !definition ? builderOfDefinitionDraft(savedDraft) : null,
+  );
   const [state, setState] = useState<BuilderState>(() => {
     if (initial?.state) return initial.state;
     if (definition) {
       const state = stateFromDefinition(definition.document);
       return { ...state, projectId: definition.projectId };
     }
+    if (fromDraft) return fromDraft.state;
     return emptyBuilderState(locale, "UTC");
   });
   /**
-   * Where the builder started, for "unsaved": the saved definition, or a
-   * new builder as it opened (in the viewer's time zone). A restored
-   * session copy is compared with that start too, so the work from
-   * before a reload still counts.
+   * What is saved, for "unsaved": the saved definition, the saved draft
+   * (#1188; after "Save draft", what it saved), or a new builder as it
+   * opened (in the viewer's time zone). A restored session copy is
+   * compared with that too, so the work from before a reload still
+   * counts.
    */
   const [baseline, setBaseline] = useState<BuilderState>(state);
   const [draftId, setDraftId] = useState<string | null>(initialDraftId);
+  /** The saved draft of this new definition (#1188), once there is one. */
+  // An unreadable one is still the draft "Save draft" saves over.
+  const [definitionDraftId, setDefinitionDraftId] = useState<string | null>(
+    savedDraft && !definition ? savedDraft.id : null,
+  );
   const [pending, setPending] = useState<Pending>(null);
   /** A request runs: a second click while it does is ignored. */
   const busyRef = useRef(false);
@@ -396,6 +423,7 @@ export function useBuilder({
   // The URL: `?step=` and `?draft=` (the server's render knows the query
   // the page was loaded with).
   const serverUrl = withQuery("", {
+    ...(savedDraft && !definition ? { resume: savedDraft.id } : {}),
     ...(initialDraftId ? { draft: initialDraftId } : {}),
     ...(loadedStep ? { step: loadedStep } : {}),
   });
@@ -409,7 +437,11 @@ export function useBuilder({
   const search = queryAt < 0 ? "" : url.slice(queryAt);
   const urlStep = new URLSearchParams(search).get("step");
   const requested =
-    urlStep ?? restoredStep ?? initial?.step ?? ("basics" as const);
+    urlStep ??
+    restoredStep ??
+    initial?.step ??
+    fromDraft?.step ??
+    ("basics" as const);
   /** A session copy is on its way: nothing of a step shows meanwhile. */
   const restoring = !ready && initialDraftId !== null && !initial?.state;
   // The step a URL opens is decided once, when the URL asks for it.
@@ -429,8 +461,10 @@ export function useBuilder({
   // filled in) gets the step it resolves to, and an entry without the
   // draft's id gets it (one written before the draft existed, such as
   // the builder's first entry after browser Back), so a reload there
-  // restores the draft. replacePageState keeps the entry's guard marks.
+  // restores the draft; so does one without the saved draft's (#1188,
+  // `?resume=`). replacePageState keeps the entry's guard marks.
   const urlDraft = new URLSearchParams(search).get("draft");
+  const urlResume = new URLSearchParams(search).get("resume");
   // The builder's own path, from what it shows (never from the URL at
   // its first render, which may still be the page it was entered from):
   // while it is being left (Leave at Back, a link) the router shows the
@@ -443,6 +477,9 @@ export function useBuilder({
     const changes: Record<string, string> = {};
     if (urlStep !== null && urlStep !== step) changes.step = step;
     if (draftId && urlDraft !== draftId) changes.draft = draftId;
+    // A saved draft (#1188): a reload or a link opens it again.
+    if (definitionDraftId && urlResume !== definitionDraftId)
+      changes.resume = definitionDraftId;
     if (Object.keys(changes).length === 0) return;
     replacePageState(
       pathname + withQuery(search, changes) + window.location.hash,
@@ -458,6 +495,8 @@ export function useBuilder({
     search,
     draftId,
     urlDraft,
+    definitionDraftId,
+    urlResume,
     ownPath,
   ]);
   /** The URL of another step of this page. */
@@ -480,18 +519,21 @@ export function useBuilder({
       ...current,
       defaults: { ...current.defaults, timeZone: viewerTimeZone() },
     });
-    // A new builder starts in the viewer's time zone: that is no edit.
-    if (!definition) setBaseline(zoned);
+    // A new builder starts in the viewer's time zone: that is no edit. A
+    // saved draft keeps the one it was saved with.
+    const fresh = !definition && !fromDraft;
+    if (fresh) setBaseline(zoned);
     if (stored) {
       setState(stored.state);
       if (stored.baseVersion !== null) setBaseVersion(stored.baseVersion);
-    } else if (!definition) setState(zoned);
+    } else if (fresh) setState(zoned);
     // The sign-in outcome was shown by the page: a reload must not show it
     // again. `?draft=` stays, so a reload keeps the test login; the step
     // the copy was on goes into the URL, so Back and Forward know it.
     const here = new URL(window.location.href);
-    const restored =
-      stored && !here.searchParams.has("step") ? stored.step : null;
+    const restored = here.searchParams.has("step")
+      ? null
+      : (stored?.step ?? fromDraft?.step ?? null);
     if (restored) setRestoredStep(restored);
     // A `?draft=` with no copy in this tab (stale, bookmarked, someone
     // else's) holds nothing of this builder: it goes, in place.
@@ -832,6 +874,7 @@ export function useBuilder({
               }
             : {}),
           ...(saved ? { saved } : {}),
+          definitionDraftId,
         });
         if (result.kind === "promoteFailed") {
           setSaved(result.saved);
@@ -858,6 +901,33 @@ export function useBuilder({
         )
           setStale(true);
         fail("save", cause);
+      }
+    });
+  }
+
+  /**
+   * "Save draft" (#1188): the input as it is, on the step it is on, saved
+   * as a draft on the server (no secret goes with it); from then on the
+   * builder is unsaved only where it differs from what was saved, and the
+   * URL (`?resume=`) opens the draft again.
+   */
+  function saveDraft() {
+    return once("saveDraft", async () => {
+      setError(null);
+      const sent = state;
+      try {
+        const saved = await storeDefinitionDraft(api, {
+          workspaceId,
+          definitionDraftId,
+          state: sent,
+          step,
+        });
+        // The entry gets `?resume=` from the URL effect, as `?draft=`.
+        setDefinitionDraftId(saved.id);
+        setBaseline(sent);
+        notify({ kind: "success", title: t("nav.draftSaved") });
+      } catch (cause) {
+        fail("saveDraft", cause);
       }
     });
   }
@@ -938,6 +1008,13 @@ export function useBuilder({
     signIn,
     save,
     discard,
+    /**
+     * A new definition's input can be saved as a draft (#1188); not once
+     * a save made it a definition (a promote failed after it).
+     */
+    canSaveDraft: !editing && saved === null,
+    definitionDraftId,
+    saveDraft,
     dialogs,
   };
 }

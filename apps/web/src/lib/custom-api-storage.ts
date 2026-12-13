@@ -2,7 +2,11 @@
 // or the OAuth round trip, keyed by workspace and draft. It never holds a
 // secret (the builder state has none); the last test answer is dropped.
 
-import type { CustomApiBody } from "@netrics/contracts";
+import type {
+  CustomApiBody,
+  CustomApiDefinitionDraft,
+  SaveCustomApiDefinitionDraftRequest,
+} from "@netrics/contracts";
 
 import {
   BUILDER_STEPS,
@@ -142,4 +146,49 @@ export function clearStoredBuilders(
   } catch {
     // Storage unavailable: nothing stored.
   }
+}
+
+// Drafts of definitions on the server (#1188): the same record of the
+// builder's input as the session copy, in the shape it is stored in here,
+// so an older draft reads through parseStoredBuilder as an older copy
+// does. Never a secret: the builder state holds none (a secret variable's
+// value is always ""); the last test answer and the stored secret names
+// (of a test login that a later visit does not have) stay out.
+
+/** What "Save draft" sends: the name, the step and the builder's input. */
+export function definitionDraftInput(
+  state: BuilderState,
+  step: BuilderStep,
+): Omit<SaveCustomApiDefinitionDraftRequest, "state"> & {
+  state: Record<string, unknown>;
+} {
+  const { lastTest: _test, secretsSet: _secrets, ...input } = state;
+  return {
+    name: state.name.trim(),
+    projectId: state.projectId,
+    step,
+    state: {
+      ...input,
+      variables: state.variables.map((variable) =>
+        variable.secret ? { ...variable, value: "" } : variable,
+      ),
+    },
+  };
+}
+
+/** The builder's state and step of a saved draft; null when unreadable. */
+export function builderOfDefinitionDraft(
+  draft: Pick<CustomApiDefinitionDraft, "state" | "step">,
+): { state: BuilderState; step: BuilderStep } | null {
+  const stored = parseStoredBuilder(
+    JSON.stringify({
+      version: VERSION,
+      state: { ...draft.state, secretsSet: [] },
+      step: draft.step,
+      definitionId: null,
+      baseVersion: null,
+    }),
+    null,
+  );
+  return stored ? { state: stored.state, step: stored.step } : null;
 }

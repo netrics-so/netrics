@@ -1940,3 +1940,103 @@ test("a typed replacement secret on a saved custom API asks before leaving", asy
     "a-replacement-token",
   );
 });
+
+/**
+ * Drafts (#1188): a member starts a custom API, fills two steps, saves a
+ * draft and leaves without a question; the list marks it "Draft"; opening
+ * it continues on its step with every input; finishing it makes it a
+ * custom API like any other.
+ */
+test("a member saves a draft, leaves, and finishes it later", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const c = labels(locale);
+  const dialogs: string[] = [];
+  page.on("dialog", (dialog) => {
+    dialogs.push(dialog.type());
+    void dialog.dismiss();
+  });
+  const { workspaceId } = await startWorkspace(page, locale);
+  await gotoReady(page, `/workspaces/${workspaceId}/custom-apis`);
+  await page.getByRole("link", { name: c.list.build }).first().click();
+
+  // Basics and Login, then Save draft.
+  await expect(stepHeading(page, locale, "basics")).toBeVisible();
+  await page.locator("#custom-api-name").fill("Draft API");
+  await page.locator("#custom-api-base-url-0").fill(CUSTOM_API_ORIGIN);
+  await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
+  await expect(stepHeading(page, locale, "login")).toBeVisible();
+  await page.getByRole("radio", { name: c.login.methods.none }).check();
+  await page.getByRole("button", { name: c.nav.saveDraft }).click();
+  await expect(page.getByText(c.nav.draftSaved).first()).toBeVisible();
+  await expect(page).toHaveURL(/[?&]resume=[0-9a-f-]{36}(&|$)/);
+
+  // Leaving asks nothing: everything is saved.
+  await page
+    .getByTestId("custom-api-builder")
+    .getByRole("link", { name: c.nav.backToList })
+    .click();
+  await expect(page).toHaveURL(
+    new RegExp(`/workspaces/${workspaceId}/custom-apis$`),
+  );
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  expect(dialogs).toEqual([]);
+
+  // The list marks it.
+  const table = page.getByRole("table", { name: c.list.tableLabel });
+  const row = bodyRows(table).filter({ hasText: "Draft API" });
+  await expect(
+    row.getByText(c.list.status.draft, { exact: true }),
+  ).toBeVisible();
+
+  // Opening it continues on Login, with every step's input.
+  await row.getByRole("link", { name: "Draft API" }).click();
+  await expect(stepHeading(page, locale, "login")).toBeVisible();
+  await expect(
+    page.getByRole("radio", { name: c.login.methods.none }),
+  ).toBeChecked();
+  await stepperLink(page, locale, "basics").click();
+  await expect(page.locator("#custom-api-name")).toHaveValue("Draft API");
+  await expect(page.locator("#custom-api-base-url-0")).toHaveValue(
+    CUSTOM_API_ORIGIN,
+  );
+
+  // Finish it: Request, Response, Paging, then save and connect.
+  await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
+  await expect(stepHeading(page, locale, "login")).toBeVisible();
+  await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
+  await expect(stepHeading(page, locale, "request")).toBeVisible();
+  // The fixture's feed that needs no login.
+  await page.locator("#custom-api-path").fill("/daily");
+  await page.getByRole("button", { name: c.request.send }).click();
+  await expect(page.getByText(c.test.ok)).toBeVisible();
+  await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
+  await expect(stepHeading(page, locale, "response")).toBeVisible();
+  await page.locator('[data-pick="data"]').click();
+  for (const path of ["date", "orders"])
+    await page.getByRole("checkbox", { name: path, exact: true }).check();
+  await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
+  await expect(stepHeading(page, locale, "paging")).toBeVisible();
+  await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
+  await expect(stepHeading(page, locale, "review")).toBeVisible();
+  await page.getByRole("button", { name: c.review.save }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/workspaces/${workspaceId}/connections/[0-9a-f-]{36}$`),
+  );
+
+  // A custom API like any other: a version, no Draft mark, in use.
+  await gotoReady(page, `/workspaces/${workspaceId}/custom-apis`);
+  const finished = bodyRows(
+    page.getByRole("table", { name: c.list.tableLabel }),
+  ).filter({ hasText: "Draft API" });
+  await expect(finished).toHaveCount(1);
+  await expect(finished.getByText("v1", { exact: true })).toBeVisible();
+  await expect(
+    finished.getByText(c.list.status.draft, { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    finished.getByText(c.list.status.inUse, { exact: true }),
+  ).toBeVisible();
+  expect(dialogs).toEqual([]);
+});

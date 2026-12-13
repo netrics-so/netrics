@@ -103,6 +103,7 @@ const saved = (version = 1): CustomApiDefinitionResponse => ({
     id: DEFINITION_ID,
     name: "Shop API",
     projectId: null,
+    status: "ready",
     currentVersion: version,
     archivedAt: null,
     connectionCount: 0,

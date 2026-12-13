@@ -371,7 +371,13 @@ export const metricDefinitions = pgTable(
 // Custom API definitions (milestone 13, #803): a workspace's own API
 // description, stored as immutable versions. The definition row carries the
 // current version number and a copy of its name for lists; definitions are
-// archived, never deleted by the app (netrics_app has no DELETE).
+// archived, never deleted by the app.
+//
+// A draft (#1188) is the builder's unfinished input: status 'draft',
+// current_version 0, no version rows, the input in `draft`
+// ({ step, state }), never archived. It has no version a connection could
+// pin. Finishing it inserts version 1 and makes it 'ready'. Drafts are
+// the only rows netrics_app may delete (a restrictive RLS policy).
 export const customApiDefinitions = pgTable(
   "custom_api_definitions",
   {
@@ -383,6 +389,8 @@ export const customApiDefinitions = pgTable(
       onDelete: "set null",
     }),
     name: text("name").notNull(),
+    status: text("status").notNull().default("ready"),
+    draft: jsonb("draft"),
     currentVersion: integer("current_version").notNull(),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdBy: uuid("created_by").references(() => users.id, {
@@ -405,8 +413,8 @@ export const customApiDefinitions = pgTable(
       table.archivedAt,
     ),
     check(
-      "custom_api_definitions_current_version_positive",
-      sql`${table.currentVersion} > 0`,
+      "custom_api_definitions_status_shape",
+      sql`case ${table.status} when 'ready' then ${table.currentVersion} > 0 and ${table.draft} is null when 'draft' then ${table.currentVersion} = 0 and coalesce(jsonb_typeof(${table.draft}) = 'object', false) and ${table.archivedAt} is null else false end`,
     ),
   ],
 );

@@ -404,7 +404,7 @@ forEachPageVariant((v) => {
 });
 
 // Custom APIs (plan Task 20): the list with "Show archived" on, so every
-// status shows (In use, none, Archived) and the 60-character name; the
+// status shows (In use, none, Archived, Draft) and the 60-character name; the
 // toolbar with the search and the switch; Updated in words.
 forEachPageVariant((v) => {
   test(`custom-apis-list ${v.id}`, async ({ page, context }) => {
@@ -413,7 +413,7 @@ forEachPageVariant((v) => {
       customApis: true,
     });
     const table = page.locator(`${CONTENT} table`);
-    await expect(table.locator('[data-slot="data-table-row"]')).toHaveCount(4);
+    await expect(table.locator('[data-slot="data-table-row"]')).toHaveCount(5);
     await hydrated(page.locator(`${CONTENT} input[type="search"]`));
     // Hydrated: words stand in for the server's date.
     await expect(table.locator("time").first()).not.toHaveText(/\d{4}$/);

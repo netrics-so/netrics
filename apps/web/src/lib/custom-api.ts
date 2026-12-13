@@ -7,6 +7,7 @@ import type { ZodType } from "zod";
 import {
   connectionResponseSchema,
   createCustomApiConnectionRequestSchema,
+  customApiDefinitionDraftResponseSchema,
   customApiDefinitionResponseSchema,
   customApiDraftResponseSchema,
   customApiErrorResponseSchema,
@@ -26,6 +27,7 @@ import {
   type ConnectionResponse,
   type CreateCustomApiConnectionRequest,
   type CustomApiDefinition,
+  type CustomApiDefinitionDraft,
   type CustomApiDefinitionResponse,
   type CustomApiDraft,
   type CustomApiTestRequest,
@@ -202,6 +204,68 @@ export function connectDefinition(
     "POST",
     `${base(workspaceId)}/definitions/${encodeURIComponent(definitionId)}/connections`,
     createCustomApiConnectionRequestSchema.parse(body),
+  );
+}
+
+// Drafts of definitions (#1188): the builder's input saved with a name.
+
+/** What a draft stores: the name, the step and the builder's input. */
+export interface DefinitionDraftInput {
+  name: string;
+  projectId?: string | null;
+  step: CustomApiDefinitionDraft["step"];
+  state: Record<string, unknown>;
+}
+
+export async function createDefinitionDraft(
+  workspaceId: string,
+  body: DefinitionDraftInput,
+): Promise<CustomApiDefinitionDraft> {
+  const { draft } = await send(
+    customApiDefinitionDraftResponseSchema,
+    "POST",
+    `${base(workspaceId)}/definitions/drafts`,
+    body,
+  );
+  return draft;
+}
+
+export async function saveDefinitionDraft(
+  workspaceId: string,
+  definitionId: string,
+  body: DefinitionDraftInput,
+): Promise<CustomApiDefinitionDraft> {
+  const { draft } = await send(
+    customApiDefinitionDraftResponseSchema,
+    "PUT",
+    `${definitionPath(workspaceId, definitionId)}/draft`,
+    body,
+  );
+  return draft;
+}
+
+export function deleteDefinitionDraft(
+  workspaceId: string,
+  definitionId: string,
+): Promise<void> {
+  return send(
+    null,
+    "DELETE",
+    `${definitionPath(workspaceId, definitionId)}/draft`,
+  );
+}
+
+/** The complete definition: the draft becomes its version 1. */
+export function finishDefinitionDraft(
+  workspaceId: string,
+  definitionId: string,
+  body: { document: CustomApiDefinition; projectId: string | null },
+): Promise<CustomApiDefinitionResponse> {
+  return send(
+    customApiDefinitionResponseSchema,
+    "POST",
+    `${definitionPath(workspaceId, definitionId)}/draft/finish`,
+    body,
   );
 }
 

@@ -391,6 +391,9 @@ function client(draft: Partial<CustomApiDraft> = {}) {
     createDefinition: vi.fn(),
     saveDefinitionVersion: vi.fn(),
     startCustomOAuth: vi.fn(),
+    createDefinitionDraft: vi.fn(),
+    saveDefinitionDraft: vi.fn(),
+    finishDefinitionDraft: vi.fn(),
   } satisfies Record<keyof BuilderClient, unknown>;
 }
 

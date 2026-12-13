@@ -75,11 +75,23 @@ export type {
 // carry the document as unknown JSON; the server validates it with
 // upgradeCustomApiDefinition and answers the issues it finds.
 
+/**
+ * A definition's state (#1188): `draft` is unfinished work of the builder,
+ * saved with only a name; it has no version, so no connection, picker or
+ * sync can use it. `ready` is a definition with versions.
+ */
+export const customApiDefinitionStatusSchema = z.enum(["draft", "ready"]);
+export type CustomApiDefinitionStatus = z.infer<
+  typeof customApiDefinitionStatusSchema
+>;
+
 export const customApiDefinitionSummarySchema = z.object({
   id: z.uuid(),
   name: z.string(),
   projectId: z.uuid().nullable(),
-  currentVersion: z.number().int().positive(),
+  status: customApiDefinitionStatusSchema,
+  /** 0 for a draft (it has no version yet). */
+  currentVersion: z.number().int().min(0),
   archivedAt: z.iso.datetime().nullable(),
   connectionCount: z.number().int().min(0),
   createdAt: z.iso.datetime(),
@@ -154,9 +166,75 @@ export type UpdateCustomApiDefinitionRequest = z.infer<
 export const customApiDefinitionListQuerySchema =
   projectFilterQuerySchema.extend({
     includeArchived: z.enum(["true", "false"]).optional(),
+    /** Drafts (#1188) are listed only when asked: pickers never see them. */
+    includeDrafts: z.enum(["true", "false"]).optional(),
   });
 export type CustomApiDefinitionListQuery = z.infer<
   typeof customApiDefinitionListQuerySchema
+>;
+
+/** The custom API builder's steps, in order (#807). */
+export const CUSTOM_API_BUILDER_STEPS = [
+  "basics",
+  "login",
+  "request",
+  "response",
+  "paging",
+  "review",
+] as const;
+
+/**
+ * Saving a draft of a definition (#1188): the builder's input as it is,
+ * from any step. Only the name is required; the input is checked for its
+ * shape and size only, the full validation runs when the draft is
+ * finished. `state` is the builder's own record of the input, opaque to
+ * the server; it never holds a secret (a secret variable's value is
+ * refused), and the last test answer and stored secret names are dropped.
+ */
+export const saveCustomApiDefinitionDraftRequestSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  projectId: z.uuid().nullable().optional(),
+  /** The step the builder was on: opening the draft continues there. */
+  step: z.enum(CUSTOM_API_BUILDER_STEPS),
+  state: z
+    .record(z.string(), z.json())
+    .describe("The builder's input (at most 256 KiB as JSON)"),
+});
+export type SaveCustomApiDefinitionDraftRequest = z.infer<
+  typeof saveCustomApiDefinitionDraftRequestSchema
+>;
+
+export const customApiDefinitionDraftSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  projectId: z.uuid().nullable(),
+  step: z.enum(CUSTOM_API_BUILDER_STEPS),
+  state: z.record(z.string(), z.json()),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+export type CustomApiDefinitionDraft = z.infer<
+  typeof customApiDefinitionDraftSchema
+>;
+
+export const customApiDefinitionDraftResponseSchema = z.object({
+  draft: customApiDefinitionDraftSchema,
+});
+export type CustomApiDefinitionDraftResponse = z.infer<
+  typeof customApiDefinitionDraftResponseSchema
+>;
+
+/**
+ * Finishing a draft (#1188): the complete document, validated as creating
+ * a definition validates it; the draft becomes the definition's version 1.
+ */
+export const finishCustomApiDefinitionDraftRequestSchema =
+  createCustomApiDefinitionRequestSchema.extend({
+    /** Null: no project; absent: the draft's. */
+    projectId: z.uuid().nullable().optional(),
+  });
+export type FinishCustomApiDefinitionDraftRequest = z.infer<
+  typeof finishCustomApiDefinitionDraftRequestSchema
 >;
 
 export const customApiErrorResponseSchema = z.object({

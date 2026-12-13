@@ -244,14 +244,14 @@ describe("the custom API definitions migration", () => {
           where definition_id = ${definitionId}`,
       ),
     ).rejects.toMatchObject({ code: "42501" });
-    // Definitions are archived, never deleted.
-    await expect(
-      asApp(
-        workspaceId,
-        (tx) => tx`
-          delete from custom_api_definitions where id = ${definitionId}`,
-      ),
-    ).rejects.toMatchObject({ code: "42501" });
+    // Definitions are archived, never deleted: only drafts may go (#1188).
+    const deleted = await asApp(
+      workspaceId,
+      (tx) => tx`
+        delete from custom_api_definitions where id = ${definitionId}
+        returning id`,
+    );
+    expect(deleted).toEqual([]);
     const updated = await asApp(
       workspaceId,
       (tx) => tx`

@@ -34,6 +34,9 @@ export const customApiEn = {
       openCount:
         "{count, plural, one {# thing is still open} other {# things are still open}}: see “Before you continue” under the step.",
       restoring: "Loading the draft…",
+      saveDraft: "Save draft",
+      saveDraftNeedsName: "Give it a name under Basics first.",
+      draftSaved: "Draft saved",
     },
     discard: {
       title: "Discard this new custom API?",
@@ -46,6 +49,10 @@ export const customApiEn = {
         "Your unsaved changes are lost. The saved custom API stays as it is.",
       textSavedLogin:
         "Your unsaved changes are lost and the test login is deleted. The saved custom API stays as it is.",
+      textDraft:
+        "Your changes since the draft was saved are lost. The saved draft stays in Custom APIs.",
+      textDraftLogin:
+        "Your changes since the draft was saved are lost and the test login is deleted. The saved draft stays in Custom APIs.",
       confirmSaved: "Discard changes",
       cancel: "Keep editing",
     },
@@ -57,6 +64,8 @@ export const customApiEn = {
       signIn: "The sign-in did not start",
       signInHelp:
         "Check the OAuth settings and the saved client, then sign in again.",
+      saveDraft: "The draft was not saved",
+      saveDraftHelp: "Nothing is lost: save the draft again.",
     },
     fieldErrors: {
       required: "Enter a value.",
@@ -557,10 +566,12 @@ export const customApiEn = {
       status: {
         archived: "Archived",
         inUse: "In use",
+        draft: "Draft",
       },
       phoneConnections:
         "{count, plural, =0 {No connections} one {# connection} other {# connections}}",
       version: "v{version}",
+      noVersion: "–",
     },
     menu: {
       more: "More actions",
@@ -574,6 +585,12 @@ export const customApiEn = {
         "It leaves the list (Show archived brings it back into view) and takes no new versions or connections. Its connections keep syncing. Archiving cannot be undone here.",
       archived: "{name} is archived.",
       exportFailed: "The export did not work: {reason}",
+      continueDraft: "Continue",
+      deleteDraft: "Delete draft",
+      deleteDraftTitle: "Delete the draft {name}?",
+      deleteDraftText:
+        "Everything entered in it is lost. Deleting cannot be undone.",
+      draftDeleted: "The draft {name} is deleted.",
     },
     reasons: {
       cannotCreate: "Your role cannot connect or build custom APIs.",

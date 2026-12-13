@@ -10,7 +10,11 @@ import { useCallback, useRef, type ReactNode } from "react";
 import { useConfirmation } from "@/components/confirm-dialog";
 import { apiErrorMessage } from "@/lib/api";
 import { announceLeave, dirtyChecks } from "@/lib/leave-check";
-import { archiveDefinition, exportDefinition } from "@/lib/custom-api";
+import {
+  archiveDefinition,
+  deleteDefinitionDraft,
+  exportDefinition,
+} from "@/lib/custom-api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 
@@ -23,6 +27,10 @@ import { useNotify } from "@/lib/notify/notify-provider";
  * Archive asks first (useConfirmation), then the page's leave checks, if
  * any is dirty (the leave question, once); Export downloads the file;
  * both tell their result through useNotify.
+ *
+ * A draft (#1188) has two actions only: Continue (the builder where it
+ * was left) and Delete draft, which asks first; nothing else applies to
+ * a definition without a version.
  */
 
 export type DefinitionAccess = {
@@ -38,10 +46,18 @@ export type DefinitionRef = {
   name: string;
   currentVersion: number;
   archivedAt: string | null;
+  /** Absent: a definition with versions. */
+  status?: "draft" | "ready";
 };
 
 export type DefinitionActionId =
-  "open" | "connect" | "export" | "restoreVersion" | "archive";
+  | "open"
+  | "connect"
+  | "export"
+  | "restoreVersion"
+  | "archive"
+  | "continueDraft"
+  | "deleteDraft";
 
 export type DefinitionAction = {
   id: DefinitionActionId;
@@ -57,15 +73,27 @@ export type DefinitionAction = {
 export type DefinitionClient = {
   archiveDefinition: typeof archiveDefinition;
   exportDefinition: typeof exportDefinition;
+  deleteDefinitionDraft: typeof deleteDefinitionDraft;
 };
 
 const DEFAULT_CLIENT: DefinitionClient = {
   archiveDefinition,
   exportDefinition,
+  deleteDefinitionDraft,
 };
 
 export const definitionPath = (workspaceId: string, id: string) =>
   `/workspaces/${workspaceId}/custom-apis/${id}`;
+
+/** Where a draft (#1188) is continued: the new custom API's builder. */
+export const draftPath = (workspaceId: string, id: string) =>
+  `/workspaces/${workspaceId}/custom-apis/new?resume=${id}`;
+
+/** The page a definition's row opens: its own, or a draft's builder. */
+export const rowPath = (workspaceId: string, definition: DefinitionRef) =>
+  definition.status === "draft"
+    ? draftPath(workspaceId, definition.id)
+    : definitionPath(workspaceId, definition.id);
 
 /** Why each action cannot be used now, or null where it can. */
 export function useDefinitionReasons(access: DefinitionAccess) {
@@ -120,6 +148,7 @@ export function useDefinitionActions(
   const notify = useNotify();
   const { ask, dialog } = useConfirmation();
   const reasonsOf = useDefinitionReasons(access);
+  const reasonText = useT("customApi.reasons");
   // One request at a time per action: a double click sends once.
   const busy = useRef(new Set<string>());
 
@@ -138,6 +167,55 @@ export function useDefinitionActions(
       definition: DefinitionRef,
       { withOpen = false }: { withOpen?: boolean } = {},
     ): DefinitionAction[] => {
+      if (definition.status === "draft")
+        return [
+          {
+            id: "continueDraft",
+            label: t("continueDraft"),
+            icon: "arrow-up-right",
+            ...(access.canCreate
+              ? { href: draftPath(workspaceId, definition.id) }
+              : { disabledReason: reasonText("cannotCreate") }),
+          },
+          {
+            id: "deleteDraft",
+            label: t("deleteDraft"),
+            ...(access.canCreate
+              ? {
+                  onClick: () =>
+                    void once(`delete:${definition.id}`, async () => {
+                      const confirmed = await ask({
+                        title: t("deleteDraftTitle", {
+                          name: definition.name,
+                        }),
+                        text: t("deleteDraftText"),
+                        confirm: t("deleteDraft"),
+                        cancel: common("cancel"),
+                        destructive: true,
+                      });
+                      if (!confirmed) return;
+                      try {
+                        await client.deleteDefinitionDraft(
+                          workspaceId,
+                          definition.id,
+                        );
+                      } catch (cause) {
+                        notify({
+                          kind: "error",
+                          title: apiErrorMessage(cause, locale),
+                        });
+                        return;
+                      }
+                      notify({
+                        kind: "success",
+                        title: t("draftDeleted", { name: definition.name }),
+                      });
+                      router.refresh();
+                    }),
+                }
+              : { disabledReason: reasonText("cannotCreate") }),
+          },
+        ];
       const base = definitionPath(workspaceId, definition.id);
       const reasons = reasonsOf(definition);
       const actions: DefinitionAction[] = [];
@@ -236,7 +314,9 @@ export function useDefinitionActions(
     },
     [
       workspaceId,
+      access.canCreate,
       reasonsOf,
+      reasonText,
       t,
       common,
       once,

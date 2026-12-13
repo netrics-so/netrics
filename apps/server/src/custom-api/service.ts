@@ -25,6 +25,7 @@ import {
   insertAuditEvent,
   insertCustomApiDefinition,
   insertCustomApiDefinitionVersion,
+  listCustomApiDefinitionDrafts,
   listCustomApiDefinitions,
   updateCustomApiDefinition,
   withWorkspace,
@@ -60,7 +61,7 @@ export type CustomApiResult<T> =
 
 type Failure = Extract<CustomApiResult<never>, { ok: false }>;
 
-function fail(
+export function fail(
   status: Failure["status"],
   error: string,
   issues?: CustomApiIssue[],
@@ -70,9 +71,9 @@ function fail(
     : { ok: false, status, error };
 }
 
-const NOT_FOUND = fail(404, "custom_api_definition_not_found");
+export const NOT_FOUND = fail(404, "custom_api_definition_not_found");
 
-function summary(
+export function summary(
   definition: CustomApiDefinitionRow,
   connectionCount: number,
 ): CustomApiDefinitionSummary {
@@ -80,6 +81,7 @@ function summary(
     id: definition.id,
     name: definition.name,
     projectId: definition.projectId,
+    status: definition.status === "draft" ? "draft" : "ready",
     currentVersion: definition.currentVersion,
     archivedAt: definition.archivedAt?.toISOString() ?? null,
     connectionCount,
@@ -88,7 +90,7 @@ function summary(
   };
 }
 
-function present(
+export function present(
   found: CustomApiDefinitionWithVersion,
 ): CustomApiDefinitionResponse {
   return {
@@ -104,7 +106,7 @@ function present(
 }
 
 /** The validated document, or the 400 answer with its issues. */
-function validate(
+export function validate(
   raw: unknown,
   limits: CustomApiInstanceConfig,
 ): { ok: true; document: CustomApiDefinition } | Failure {
@@ -126,7 +128,7 @@ function validate(
   return { ok: true, document };
 }
 
-function versionContent(
+export function versionContent(
   document: CustomApiDefinition,
   datasetVersions: Record<string, number>,
   createdBy: string,
@@ -141,7 +143,7 @@ function versionContent(
 }
 
 /** Null when the project is live in the workspace; otherwise the 404. */
-async function checkProject(
+export async function checkProject(
   tx: Transaction,
   workspaceId: string,
   projectId: string,
@@ -170,19 +172,30 @@ export function createCustomApiService(deps: {
       query: CustomApiDefinitionListQuery,
     ): Promise<CustomApiResult<CustomApiDefinitionListResponse>> {
       return inWorkspace(actor, async (tx) => {
-        const rows = await listCustomApiDefinitions(tx, actor.workspaceId, {
-          includeArchived: query.includeArchived === "true",
+        const filter = {
           ...(query.project !== undefined ? { project: query.project } : {}),
           ...(query.unassigned !== undefined
             ? { unassigned: query.unassigned }
             : {}),
+        };
+        const rows = await listCustomApiDefinitions(tx, actor.workspaceId, {
+          includeArchived: query.includeArchived === "true",
+          ...filter,
         });
+        // Drafts (#1188) only when asked: every picker leaves them out.
+        const drafts =
+          query.includeDrafts === "true"
+            ? await listCustomApiDefinitionDrafts(tx, actor.workspaceId, filter)
+            : [];
         return {
           ok: true,
           value: {
-            definitions: rows.map((row) =>
-              summary(row.definition, row.connectionCount),
-            ),
+            definitions: [
+              ...rows.map((row) =>
+                summary(row.definition, row.connectionCount),
+              ),
+              ...drafts.map((draft) => summary(draft, 0)),
+            ],
           },
         };
       });

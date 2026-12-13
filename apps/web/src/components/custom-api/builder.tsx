@@ -223,17 +223,23 @@ function Builder({ banner, ...props }: BuilderProps) {
   // login on the draft, which it deletes); a clean builder just leaves.
   const discard = async () => {
     if (b.dirty || b.testLogin) {
-      // A saved custom API keeps its saved version: only the edits go.
-      const saved = definition !== undefined;
+      // A saved custom API keeps its saved version, a saved draft (#1188)
+      // its saved input: only the edits go.
+      const savedDraft = b.definitionDraftId !== null;
+      const saved = definition !== undefined || savedDraft;
       const confirmed = await discardQuestion.ask({
         title: saved ? t("discard.titleSaved") : t("discard.title"),
-        text: saved
+        text: savedDraft
           ? b.testLogin
-            ? t("discard.textSavedLogin")
-            : t("discard.textSaved")
-          : b.testLogin
-            ? t("discard.textLogin")
-            : t("discard.text"),
+            ? t("discard.textDraftLogin")
+            : t("discard.textDraft")
+          : saved
+            ? b.testLogin
+              ? t("discard.textSavedLogin")
+              : t("discard.textSaved")
+            : b.testLogin
+              ? t("discard.textLogin")
+              : t("discard.text"),
         confirm: saved ? t("discard.confirmSaved") : t("discard.confirm"),
         cancel: t("discard.cancel"),
         destructive: true,
@@ -242,10 +248,32 @@ function Builder({ banner, ...props }: BuilderProps) {
     }
     await b.discard();
   };
+  // Save draft (#1188): a new custom API's input, from any step, with a
+  // name; a saved one has versions instead.
+  const unnamed = b.state.name.trim() === "";
   const footerStart = (
-    <Button variant="ghost" disabled={b.busy} onClick={() => void discard()}>
-      {b.pending === "discard" ? t("nav.discarding") : t("nav.discard")}
-    </Button>
+    <>
+      <Button variant="ghost" disabled={b.busy} onClick={() => void discard()}>
+        {b.pending === "discard" ? t("nav.discarding") : t("nav.discard")}
+      </Button>
+      {b.canSaveDraft ? (
+        <Button
+          variant="secondary"
+          loading={b.pending === "saveDraft"}
+          disabled={b.busy || b.restoring || unnamed}
+          disabledReason={
+            b.restoring
+              ? t("nav.restoring")
+              : unnamed
+                ? t("nav.saveDraftNeedsName")
+                : undefined
+          }
+          onClick={() => void b.saveDraft()}
+        >
+          {t("nav.saveDraft")}
+        </Button>
+      ) : null}
+    </>
   );
 
   const baseUrl = testBaseUrl(b);
