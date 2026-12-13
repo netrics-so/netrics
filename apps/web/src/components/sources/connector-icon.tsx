@@ -1,7 +1,6 @@
-// Its tile's look (the Studio's measure fields): no page imports the
-// stylesheet any more since Add source was rebuilt (plan Task 19).
-import "@/app/styles/sources.css";
-import { connectorInitials, iconTileStyle, logoDataUri } from "@/lib/sources";
+// The Studio's measure fields only (Finding 8 of the Data area plan): its
+// tile's look is in styles/studio.css, which the Studio page imports.
+import { connectorInitials, logoDataUri } from "@/lib/sources";
 
 /**
  * A connector's icon: its logo on a light tile when the manifest has one
@@ -40,4 +39,31 @@ export function ConnectorIcon({
       {connectorInitials(name)}
     </span>
   );
+}
+
+/**
+ * The icon tile's colours: the brand colour behind white initials, or
+ * near-black ones on light colours where white falls below the 3:1 WCAG
+ * contrast for large bold text; a neutral chip tile without a brand colour.
+ */
+export function iconTileStyle(brandColor: string | null): {
+  background: string;
+  color: string;
+} {
+  const match = brandColor ? /^#([0-9a-f]{6})$/i.exec(brandColor) : null;
+  if (!match) {
+    return { background: "var(--chip)", color: "var(--text-2)" };
+  }
+  const value = parseInt(match[1]!, 16);
+  const channel = (shift: number) => {
+    const c = ((value >> shift) & 0xff) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance =
+    0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0);
+  const withWhite = 1.05 / (luminance + 0.05);
+  return {
+    background: brandColor!,
+    color: withWhite >= 3 ? "#ffffff" : "var(--text)",
+  };
 }

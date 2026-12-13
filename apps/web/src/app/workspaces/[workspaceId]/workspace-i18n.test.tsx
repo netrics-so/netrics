@@ -13,7 +13,7 @@ import {
   SyncNowProvider,
 } from "./connections/[connectionId]/sync-now";
 import { DeviceControls } from "./device-controls";
-import { HealthBadge } from "./health-badge";
+import { ConnectionStatusChip } from "@/components/data-area/connection-status-chip";
 import { ApproveDeviceForm } from "@/app/(site)/devices/approve/approve-form";
 import { renderI18n } from "@/lib/i18n/test-render";
 import { signedKeyStrategyOf } from "@/lib/signed-key";
@@ -93,7 +93,10 @@ const ASC = signedKeyStrategyOf({
 function render(locale: Locale) {
   return renderI18n(
     <>
-      <HealthBadge health="needs_reauthorization" />
+      <ConnectionStatusChip
+        health="needs_reauthorization"
+        connectorName="Demo"
+      />
       <DeviceControls
         workspaceId="w"
         device={{

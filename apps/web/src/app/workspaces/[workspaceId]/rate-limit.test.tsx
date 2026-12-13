@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderI18n } from "@/lib/i18n/test-render";
 import { rateLimitLabel } from "@/lib/rate-limit";
 
-import { HealthBadge, RateLimitText } from "./health-badge";
+import { RateLimitText } from "./rate-limit-text";
 import { SyncRunError } from "./connections/[connectionId]/sync-run-error";
 
 // #781: a connection whose provider limit is used up shows when syncing
@@ -22,33 +22,16 @@ afterEach(() => {
 
 describe("the rate-limited state", () => {
   it("shows the limit and when syncing continues, in English and German", () => {
-    const en = renderI18n(
-      <HealthBadge
-        health="ok"
-        rateLimitedUntil={UNTIL}
-        connectorName="Vercel Web Analytics"
-      />,
-      "en",
-      "Europe/Berlin",
-    );
-    expect(en).toContain("health-badge rate_limited");
-    expect(en).toContain(
-      "Vercel Web Analytics limit reached, continuing at 10:40 AM",
-    );
-    expect(en).not.toContain("Outage");
-    const de = renderI18n(
-      <HealthBadge
-        health="pending"
-        rateLimitedUntil={UNTIL}
-        connectorName="Vercel Web Analytics"
-      />,
-      "de",
-      "Europe/Berlin",
-    );
-    expect(de).toContain(
-      "Vercel Web Analytics-Limit erreicht, weiter um 10:40",
-    );
-    expect(de).not.toContain("Ausfall");
+    expect(
+      renderI18n(
+        <RateLimitText
+          rateLimitedUntil={UNTIL}
+          connectorName="Vercel Web Analytics"
+        />,
+        "en",
+        "Europe/Berlin",
+      ),
+    ).toBe("Vercel Web Analytics limit reached, continuing at 10:40 AM");
     expect(
       renderI18n(
         <RateLimitText rateLimitedUntil={UNTIL} connectorName="Vercel" />,
@@ -79,17 +62,16 @@ describe("the rate-limited state", () => {
     ).toBe("Search Console-Limit erreicht, weiter am 20. Nov. um 08:30");
   });
 
-  it("shows the health as before once the reset has passed", () => {
-    const html = renderI18n(
-      <HealthBadge
-        health="ok"
-        rateLimitedUntil="2026-11-19T09:00:00.000Z"
-        connectorName="Vercel"
-      />,
-      "en",
-    );
-    expect(html).toContain("health-badge ok");
-    expect(html).toContain("Healthy");
+  it("shows nothing once the reset has passed", () => {
+    expect(
+      renderI18n(
+        <RateLimitText
+          rateLimitedUntil="2026-11-19T09:00:00.000Z"
+          connectorName="Vercel"
+        />,
+        "en",
+      ),
+    ).toBe("");
     expect(
       rateLimitLabel({ rateLimitedUntil: null }, "Vercel", "en", "UTC", NOW),
     ).toBeNull();

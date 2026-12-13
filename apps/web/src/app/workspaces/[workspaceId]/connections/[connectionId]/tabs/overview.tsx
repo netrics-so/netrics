@@ -25,7 +25,7 @@ import {
   latestReportingDay,
 } from "@/lib/signed-key";
 
-import { RateLimitText } from "../../../health-badge";
+import { RateLimitText } from "../../../rate-limit-text";
 import { connectionTabHref } from "../anchor-tabs";
 import { ConnectionFreshness } from "../connection-freshness";
 import { connectorAccessNote, HETZNER_CLOUD_DOCS_URL } from "../connector-note";

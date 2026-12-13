@@ -316,18 +316,6 @@ export const publishModel = (
     base(workspaceId) + `/models/${id}/publish`,
     { version },
   );
-export const queryModel = (
-  workspaceId: string,
-  id: string,
-  query: Omit<ModelQuery, "now">,
-  preview = true,
-) =>
-  browserSend(
-    modelQueryResponseSchema,
-    "POST",
-    base(workspaceId) + `/models/${id}/${preview ? "preview" : "query"}`,
-    query,
-  );
 export const previewModelDefinition = (
   workspaceId: string,
   definition: SemanticModelDefinition,

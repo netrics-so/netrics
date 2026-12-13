@@ -2,10 +2,7 @@
 
 import Link from "next/link";
 
-import type {
-  ConnectorCatalogEntry,
-  ConnectorCategory,
-} from "@netrics/contracts";
+import type { ConnectorCatalogEntry } from "@netrics/contracts";
 import { Button } from "@netrics/ui/components/button";
 import { CardLink } from "@netrics/ui/components/card";
 import { EmptyState } from "@netrics/ui/components/empty-state";
@@ -20,8 +17,6 @@ import { unavailableCopy } from "@/lib/oauth-connection";
 import type { ConnectorStanding } from "@/lib/sources";
 
 /** Every category, or one of the catalogue's. */
-export type CategoryFilter = ConnectorCategory | "all";
-
 /**
  * The connectors a search and a category leave: the search matches the
  * name and the one-line description (case, width and "ß" aside, as the

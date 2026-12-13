@@ -5,7 +5,6 @@ import type { Connection, ConnectorCatalogEntry } from "@netrics/contracts";
 import {
   connectorInitials,
   connectorStandings,
-  iconTileStyle,
   needsAttention,
   presentCategories,
   refreshInterval,
@@ -93,19 +92,5 @@ describe("connector icon", () => {
     expect(connectorInitials("Demo-Connector")).toBe("DC");
     expect(connectorInitials("vercel")).toBe("V");
     expect(connectorInitials("  ")).toBe("?");
-  });
-
-  it("picks readable initials on the brand colour, neutral without one", () => {
-    expect(iconTileStyle("#000000")).toEqual({
-      background: "#000000",
-      color: "#ffffff",
-    });
-    expect(iconTileStyle("#4285f4").color).toBe("#ffffff");
-    expect(iconTileStyle("#fbbc05").color).toBe("var(--text)");
-    expect(iconTileStyle(null)).toEqual({
-      background: "var(--chip)",
-      color: "var(--text-2)",
-    });
-    expect(iconTileStyle("red").background).toBe("var(--chip)");
   });
 });

@@ -22,15 +22,14 @@ import {
   type ErrorDetail,
 } from "@/components/data-area/load-error-banner";
 import { SecretInput } from "@/components/secret-input";
-// The legacy select stays for other callers (Finding 8); its rules
-// (presets, custom minutes, bounds) are shared from there.
+// The sync interval's rules: presets, custom minutes, bounds.
 import {
   durationLabel,
   resolveSyncInterval,
   syncIntervalPresets,
   type SyncIntervalChoice,
   type SyncIntervalLimits,
-} from "@/components/sync-interval-select";
+} from "@/lib/sync-interval";
 import { updateConnection } from "@/lib/api";
 import {
   connectDefinition,

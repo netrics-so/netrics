@@ -11,15 +11,14 @@ import { Field } from "@netrics/ui/components/field";
 import { Input } from "@netrics/ui/components/input";
 import { Select } from "@netrics/ui/components/select";
 
-// The legacy select stays for the custom API connect form (Finding 8);
-// its rules (presets, custom minutes, bounds) are shared from there.
+// The sync interval's rules: presets, custom minutes, bounds.
 import {
   durationLabel,
   resolveSyncInterval,
   syncIntervalChoiceOf,
   syncIntervalPresets,
   type SyncIntervalChoice,
-} from "@/components/sync-interval-select";
+} from "@/lib/sync-interval";
 import { apiErrorMessage, updateConnection } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";

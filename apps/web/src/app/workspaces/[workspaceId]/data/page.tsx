@@ -18,10 +18,6 @@ import { parseSplit } from "@/lib/preferences";
 import { projectScope } from "@/lib/project-scope";
 import { requireSession } from "@/lib/session";
 
-// The editors (preparation, model, reference table) are still the legacy
-// markup until stage 2, Tasks 26–32.
-import "@/app/styles/data.css";
-
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {

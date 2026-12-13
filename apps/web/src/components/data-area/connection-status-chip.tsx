@@ -23,7 +23,7 @@ const TONES: Record<ConnectionHealth, StatusTone> = {
 
 /**
  * A connection's state as a StatusChip, with the words of the legacy
- * HealthBadge (catalog "health"), for the rebuilt Data pages. A setup
+ * the old health badge (catalog "health"), for the rebuilt Data pages. A setup
  * never finished says "Finish setup"; while the provider's request limit
  * holds (#781) the limit and when syncing continues stand in for the
  * health, at the viewer's clock.

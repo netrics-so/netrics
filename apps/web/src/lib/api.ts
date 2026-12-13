@@ -154,7 +154,6 @@ import {
   type ConnectionDatasetImpact,
   connectionDatasetsResponseSchema,
   type ConnectionDatasetsResponse,
-  updateConnectionDatasetsRequestSchema,
   removeConnectionDatasetDataRequestSchema,
   toggleConnectionDatasetRequestSchema,
   connectorListResponseSchema,
@@ -1156,20 +1155,6 @@ export function updateConnection(
     "PATCH",
     `/v1/workspaces/${workspaceId}/connections/${connectionId}`,
     updateConnectionRequestSchema.parse(input),
-  );
-}
-
-/** Chooses the datasets a connection does not sync (#964). */
-export function updateConnectionDatasets(
-  workspaceId: string,
-  connectionId: string,
-  disabled: string[],
-): Promise<ConnectionDatasetsResponse> {
-  return browserSend(
-    connectionDatasetsResponseSchema,
-    "PUT",
-    `/v1/workspaces/${workspaceId}/connections/${connectionId}/datasets`,
-    updateConnectionDatasetsRequestSchema.parse({ disabled }),
   );
 }
 

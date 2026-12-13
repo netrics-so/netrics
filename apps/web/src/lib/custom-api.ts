@@ -7,7 +7,6 @@ import type { ZodType } from "zod";
 import {
   connectionResponseSchema,
   createCustomApiConnectionRequestSchema,
-  customApiDefinitionConnectionsResponseSchema,
   customApiDefinitionResponseSchema,
   customApiDraftResponseSchema,
   customApiErrorResponseSchema,
@@ -27,7 +26,6 @@ import {
   type ConnectionResponse,
   type CreateCustomApiConnectionRequest,
   type CustomApiDefinition,
-  type CustomApiDefinitionConnectionsResponse,
   type CustomApiDefinitionResponse,
   type CustomApiDraft,
   type CustomApiTestRequest,
@@ -353,17 +351,6 @@ export function importDefinition(
     "POST",
     `${base(workspaceId)}/definitions/import`,
     body,
-  );
-}
-
-export function listDefinitionConnections(
-  workspaceId: string,
-  definitionId: string,
-): Promise<CustomApiDefinitionConnectionsResponse> {
-  return send(
-    customApiDefinitionConnectionsResponseSchema,
-    "GET",
-    `${definitionPath(workspaceId, definitionId)}/connections`,
   );
 }
 
