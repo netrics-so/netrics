@@ -45,8 +45,9 @@ import { seedReferenceTable, startWorkspace } from "../support/session.ts";
  *   setting up), "App Store sales" (App Store Connect, an outage: needs
  *   attention) and one healthy source with a name of exactly 60
  *   characters in English, or a long German one with a 47-letter word
- *   (Review Focus 1). With them the list has 3 healthy sources, 2 that
- *   need attention and 2 setting up (CONNECTED_COUNTS). Their next
+ *   (Review Focus 1). With them the list has 3 healthy sources, 3 that
+ *   need attention (the unfinished setup among them, #1191) and 2
+ *   setting up (CONNECTED_COUNTS). Their next
  *   syncs are due 25 minutes to 3 hours after the clock, so the list's
  *   Next sync reads as it would (the others stay never due).
  * - `oauthAccount` (default false, needs connected): the Search Console
@@ -218,7 +219,9 @@ export function connectedNames(
 export const CONNECTED_COUNTS = {
   all: 7,
   healthy: 3,
-  attention: 2,
+  // Railway (credentials), App Store (outage) and the unfinished setup,
+  // which is under Setting up too (#1191).
+  attention: 3,
   setup: 2,
 } as const;
 

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { connectionHealthSchema } from "@netrics/contracts";
+
 import { shellDe } from "../messages/shell/de";
 import { shellEn } from "../messages/shell/en";
 
@@ -9,6 +11,7 @@ import {
   failingSources,
   groupAreas,
   isScreenOnline,
+  needsAttention,
   shellVariant,
   sourcesNeedingAttention,
   workspaceAreas,
@@ -19,6 +22,44 @@ import {
 
 const W = "11111111-2222-3333-4444-555555555555";
 const ALL = { viewDevices: true, createConnections: true };
+
+describe("needsAttention", () => {
+  // The one rule (#1191): the Data badge, the bell, the Connected list's
+  // "Needs attention" tile and its rows all count by it.
+  it.each([
+    ["ok", false, false],
+    ["pending", false, false],
+    ["auth_failed", false, true],
+    ["needs_reauthorization", false, true],
+    ["outage", false, true],
+    ["ok", true, true],
+    ["pending", true, true],
+    ["auth_failed", true, true],
+    ["outage", true, true],
+  ] as const)(
+    "health %s, setup unfinished %s: %s",
+    (health, setupPending, expected) => {
+      expect(needsAttention({ setupPending, state: { health } })).toBe(
+        expected,
+      );
+    },
+  );
+
+  it("every health has its answer", () => {
+    expect(
+      connectionHealthSchema.options.map((health) => [
+        health,
+        needsAttention({ state: { health } }),
+      ]),
+    ).toEqual([
+      ["ok", false],
+      ["auth_failed", true],
+      ["needs_reauthorization", true],
+      ["outage", true],
+      ["pending", false],
+    ]);
+  });
+});
 
 describe("sourcesNeedingAttention", () => {
   it("counts failing and unfinished connections, not new ones", () => {

@@ -313,9 +313,11 @@ export interface AttentionInput {
 /**
  * Whether a source needs attention: failing authentication or an outage,
  * or a setup that was never finished. Never-synced ("pending") ones are on
- * their way and do not.
+ * their way and do not. The one rule (#1191): the Data badge, the bell,
+ * Add source's cards and the Connected list's "Needs attention" tile and
+ * its rows all count by it.
  */
-function needsAttention(connection: AttentionInput): boolean {
+export function needsAttention(connection: AttentionInput): boolean {
   return (
     connection.setupPending === true || ATTENTION.has(connection.state.health)
   );

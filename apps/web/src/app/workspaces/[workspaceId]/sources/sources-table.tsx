@@ -48,7 +48,7 @@ import {
   parseSourceQuery,
   SOURCE_FILTERS,
   sourceCounts,
-  sourceFilterOf,
+  sourceStatusOf,
   sourceQueryParams,
   type SourceFilter,
   type SourceQuery,
@@ -216,7 +216,7 @@ function useColumns(
             connectorName={row.connectorName}
           />
         ),
-        sortValue: (row) => STATUS_ORDER[sourceFilterOf(row)],
+        sortValue: (row) => STATUS_ORDER[sourceStatusOf(row)],
         minWidth: statusWidth,
       },
       {
