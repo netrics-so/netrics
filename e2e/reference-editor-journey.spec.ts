@@ -174,7 +174,9 @@ test("the grid by the keyboard: edit, Tab, a pasted block, a long value; a dupli
   await expect(gridCell(page, t, 2, 0)).toHaveAttribute("aria-invalid", "true");
   await expect(gridCell(page, t, 1, 0)).not.toHaveAttribute("aria-invalid");
   await page.getByRole("button", { name: t.saveReference }).click();
-  await expect(page.getByTestId("content").getByRole("alert")).toContainText(salesEu.rows[0]!.day);
+  await expect(page.getByTestId("content").getByRole("alert")).toContainText(
+    salesEu.rows[0]!.day,
+  );
   await expect(gridCell(page, t, 0, 0)).toBeFocused();
   expect(writes).toBe(0);
 });
