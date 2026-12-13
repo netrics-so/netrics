@@ -688,6 +688,21 @@ export const galleryEn = {
       },
       accentOnButtons: "Accent on primary buttons",
     },
+    formSteps: {
+      heading: "Form step parts",
+      headings: "Headings: a step, and a part of it",
+      stepTitle: "Request",
+      partTitle: "Connection values",
+      code: "Code fields: a long line scrolls inside, an error at the field",
+      bodyLabel: "Body (JSON)",
+      bodyDescription: "Sent with every POST request.",
+      bodyError: "This isn't valid JSON yet.",
+      issues: "Before you continue: each item links to its field",
+      nameLabel: "Name",
+      nameError: "Enter a name.",
+      otherIssue: "Two environments have the same name.",
+      before: "Before you continue",
+    },
     wizardEmbedded: {
       heading: "Wizard inside a page",
       example:

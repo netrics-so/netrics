@@ -152,7 +152,7 @@ test("a member builds, tests and connects a custom API", async ({
     page.getByRole("heading", { name: c.steps.login }),
   ).toBeVisible();
   await expect(page).toHaveURL(/\?draft=[0-9a-f-]{36}/);
-  await page.getByLabel(c.login.methods.bearer).check();
+  await page.getByRole("radio", { name: c.login.methods.bearer }).check();
   await page.locator("#custom-api-secret-token").fill(TOKEN);
   await page.getByRole("button", { name: c.login.save }).click();
   await expect(page.getByText(c.login.secretSaved)).toBeVisible();
@@ -873,15 +873,18 @@ test("a member confirms a JSON-body POST test before it is sent", async ({
     page.getByRole("heading", { name: c.steps.request }),
   ).toBeVisible();
   // The saved method and body load into the editor (#869).
-  await expect(page.getByLabel("POST", { exact: true })).toBeChecked();
+  await expect(
+    page.getByRole("radio", { name: "POST", exact: true }),
+  ).toBeChecked();
   await expect(page.locator("#custom-api-body-json")).toHaveValue(
     /"kind": "ItemsQuery"/,
   );
   await page.getByRole("button", { name: c.request.send }).click();
 
-  // Nothing is sent before the confirmation.
-  const confirm = page.getByTestId("custom-api-read-only");
-  await expect(confirm).toContainText(c.test.readOnly.title);
+  // Nothing is sent before the confirmation (the app's question, plan
+  // Task 22).
+  const confirm = page.getByRole("dialog", { name: c.test.readOnly.title });
+  await expect(confirm).toBeVisible();
   await expect(confirm).toContainText(`POST ${CUSTOM_API_ORIGIN}/query`);
   await expect(confirm).toContainText('"kind": "ItemsQuery"');
   // The body as sent: the paging's limit (10), not the template's 0.
@@ -889,26 +892,29 @@ test("a member confirms a JSON-body POST test before it is sent", async ({
   await expect(confirm).toContainText(c.test.readOnly.laterRequests);
   const send = confirm.getByRole("button", { name: c.test.readOnly.send });
   await expect(send).toBeDisabled();
-  await confirm.getByLabel(c.test.readOnly.confirm).check();
+  await confirm
+    .getByRole("checkbox", { name: c.test.readOnly.confirm })
+    .check();
   await send.click();
 
   await expect(page.getByText(c.test.ok)).toBeVisible();
   const log = bodyRows(page.getByRole("table", { name: c.log.tableLabel }));
   await expect(log).toHaveCount(1);
   await expect(log.first().getByText("200", { exact: true })).toBeVisible();
-  await expect(page.getByTestId("custom-api-read-only")).toHaveCount(0);
+  await expect(confirm).toHaveCount(0);
 
   // "Insert value" never edits a body editor that is hidden (#886 review):
   // after switching to GraphQL it inserts into the path instead.
   const json = page.locator("#custom-api-body-json");
   const before = await json.inputValue();
   await json.click();
-  await page.getByLabel(c.request.bodyKinds.graphql).check();
-  await page.locator("#custom-api-insert").selectOption("window.start");
+  await page.getByRole("radio", { name: c.request.bodyKinds.graphql }).check();
+  await page.getByRole("button", { name: c.request.insert }).click();
+  await page.getByRole("menuitem", { name: "{{window.start}}" }).click();
   await expect(page.locator("#custom-api-path")).toHaveValue(
     "/query{{window.start}}",
   );
-  await page.getByLabel(c.request.bodyKinds.json).check();
+  await page.getByRole("radio", { name: c.request.bodyKinds.json }).check();
   await expect(json).toHaveValue(before);
 });
 
@@ -926,7 +932,7 @@ async function newRequest(page: Page, locale: Locale, name: string) {
   await expect(
     page.getByRole("heading", { name: c.steps.login }),
   ).toBeVisible();
-  await page.getByLabel(c.login.methods.none).check();
+  await page.getByRole("radio", { name: c.login.methods.none }).check();
   await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
   await expect(
     page.getByRole("heading", { name: c.steps.request }),
@@ -954,8 +960,8 @@ test("a member builds a GraphQL POST stream", async ({ page }, testInfo) => {
   const workspaceId = await newRequest(page, locale, "GraphQL API");
 
   await page.locator("#custom-api-path").fill("/graphql/string-cursor");
-  await page.getByLabel("POST", { exact: true }).check();
-  await page.getByLabel(c.request.bodyKinds.graphql).check();
+  await page.getByRole("radio", { name: "POST", exact: true }).check();
+  await page.getByRole("radio", { name: c.request.bodyKinds.graphql }).check();
   const query = page.locator("#custom-api-graphql-query");
   const check = page.getByTestId("custom-api-graphql-check");
   await query.fill("mutation { deleteItems }");
@@ -971,7 +977,9 @@ test("a member builds a GraphQL POST stream", async ({ page }, testInfo) => {
   await page.getByRole("button", { name: c.request.send }).click();
   // A GraphQL query needs no read-only confirmation: its check holds.
   await expect(page.getByText(c.test.ok)).toBeVisible();
-  await expect(page.getByTestId("custom-api-read-only")).toHaveCount(0);
+  await expect(
+    page.getByRole("dialog", { name: c.test.readOnly.title }),
+  ).toHaveCount(0);
   const log = bodyRows(page.getByRole("table", { name: c.log.tableLabel }));
   await expect(log.first().getByText("200", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
@@ -1036,7 +1044,7 @@ test("a member builds a JSON POST stream and confirms it at save", async ({
   const workspaceId = await newRequest(page, locale, "Query API");
 
   await page.locator("#custom-api-path").fill("/query");
-  await page.getByLabel("POST", { exact: true }).check();
+  await page.getByRole("radio", { name: "POST", exact: true }).check();
   const body = page.locator("#custom-api-body-json");
   await body.fill('{ "kind": "ItemsQuery", "page": ');
   await expect(body).toHaveAttribute("aria-invalid", "true");
@@ -1045,18 +1053,24 @@ test("a member builds a JSON POST stream and confirms it at save", async ({
   );
   await expect(body).not.toHaveAttribute("aria-invalid", "true");
   await page.getByRole("button", { name: c.request.send }).click();
-  const confirm = page.getByTestId("custom-api-read-only");
+  const confirm = page.getByRole("dialog", { name: c.test.readOnly.title });
   await expect(confirm).toContainText(`POST ${CUSTOM_API_ORIGIN}/query`);
 
-  // Changing the body while asked drops the question: nothing is sent.
+  // Cancelled, nothing is sent; the changed body is asked about anew
+  // (the question is a modal: the body can't change while it is open).
+  await confirm.getByRole("button", { name: c.test.readOnly.cancel }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(
+    bodyRows(page.getByRole("table", { name: c.log.tableLabel })),
+  ).toHaveCount(0);
   await body.fill(
     '{ "kind": "ItemsQuery", "page": { "offset": 0, "limit": 10 } }',
   );
-  await expect(confirm).toHaveCount(0);
-  await expect(page.getByText(c.test.readOnly.changed)).toBeVisible();
   await page.getByRole("button", { name: c.request.send }).click();
   await expect(confirm).toContainText('"limit": 10');
-  await confirm.getByLabel(c.test.readOnly.confirm).check();
+  await confirm
+    .getByRole("checkbox", { name: c.test.readOnly.confirm })
+    .check();
   await confirm.getByRole("button", { name: c.test.readOnly.send }).click();
   await expect(page.getByText(c.test.ok)).toBeVisible();
   await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
@@ -1088,7 +1102,9 @@ test("a member builds a JSON POST stream and confirms it at save", async ({
   await page.getByRole("button", { name: c.paging.test }).click();
   // The paging changed the request: it is confirmed again before sending.
   await expect(confirm).toContainText("page.offset");
-  await confirm.getByLabel(c.test.readOnly.confirm).check();
+  await confirm
+    .getByRole("checkbox", { name: c.test.readOnly.confirm })
+    .check();
   await confirm.getByRole("button", { name: c.test.readOnly.send }).click();
   await expect(page.locator(".custom-api-fetched")).toBeVisible();
   await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
@@ -1124,6 +1140,58 @@ test("a member builds a JSON POST stream and confirms it at save", async ({
  * Forward walk the steps with what was typed, and nothing asks between
  * them (Review Focus 4 and 5).
  */
+/**
+ * Plan Task 22: the JSON body is a code editor in the step's column. A
+ * 2,000-character body on one line scrolls inside the field at 375 and
+ * 1280 px: the step, the frame and the page keep their width, and the
+ * invalid body is marked at the field with what was typed kept.
+ */
+test("a 2,000-character JSON body does not widen the step", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const c = labels(locale);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await newRequest(page, locale, "Wide API");
+  await page.locator("#custom-api-path").fill("/query");
+  await page.getByRole("radio", { name: "POST", exact: true }).check();
+  const body = page.locator("#custom-api-body-json");
+  const long = `{ "kind": "ItemsQuery", "filter": "${"x".repeat(2000)}" }`;
+  await body.fill(long);
+  await expect(body).toHaveValue(long);
+  await expect(body).not.toHaveAttribute("aria-invalid", "true");
+  const step = page.getByRole("region", { name: c.steps.request });
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expectNoHorizontalOverflow(page);
+    const sizes = await body.evaluate((field) => {
+      const column = field.closest("section")!;
+      return {
+        field: field.getBoundingClientRect().width,
+        column: column.getBoundingClientRect().width,
+        scroll: field.scrollWidth,
+        page: document.documentElement.scrollWidth,
+        viewport: document.documentElement.clientWidth,
+      };
+    });
+    // The line scrolls inside the field, which keeps the column's width.
+    expect(sizes.scroll, `${width}px`).toBeGreaterThan(sizes.field);
+    expect(sizes.field, `${width}px`).toBeLessThanOrEqual(sizes.column);
+    expect(sizes.column, `${width}px`).toBeLessThanOrEqual(720);
+    expect(sizes.page, `${width}px`).toBeLessThanOrEqual(sizes.viewport);
+  }
+  await expect(step).toBeVisible();
+  // Broken JSON: marked at the field, the text kept as typed.
+  await body.fill(long.slice(0, -1));
+  await expect(body).toHaveAttribute("aria-invalid", "true");
+  await expect(body).toHaveValue(long.slice(0, -1));
+  await expect(
+    page.getByRole("group", { name: c.nav.before }).getByRole("link", {
+      name: c.issues.bodyJson,
+    }),
+  ).toBeVisible();
+});
+
 test("Back in the browser returns to the previous step with its values", async ({
   page,
 }, testInfo) => {
@@ -1143,7 +1211,7 @@ test("Back in the browser returns to the previous step with its values", async (
   await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
   await expect(stepHeading(page, locale, "login")).toBeVisible();
   await expect(page).toHaveURL(/\?draft=[0-9a-f-]{36}&step=login$/);
-  await page.getByLabel(c.login.methods.none).check();
+  await page.getByRole("radio", { name: c.login.methods.none }).check();
   await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
   await expect(stepHeading(page, locale, "request")).toBeVisible();
   // The step's name has the focus.
@@ -1153,7 +1221,9 @@ test("Back in the browser returns to the previous step with its values", async (
   await page.goBack();
   await expect(stepHeading(page, locale, "login")).toBeVisible();
   await expect(page).toHaveURL(/&step=login$/);
-  await expect(page.getByLabel(c.login.methods.none)).toBeChecked();
+  await expect(
+    page.getByRole("radio", { name: c.login.methods.none }),
+  ).toBeChecked();
   await page.goForward();
   await expect(stepHeading(page, locale, "request")).toBeVisible();
   await expect(page.locator("#custom-api-path")).toHaveValue("/builder/stats");
@@ -1239,7 +1309,9 @@ test("reload on step 3 of a saved draft stays on step 3", async ({
   // Back walks to Login and Basics of the restored draft.
   await stepperLink(page, locale, "login").click();
   await expect(stepHeading(page, locale, "login")).toBeVisible();
-  await expect(page.getByLabel(c.login.methods.none)).toBeChecked();
+  await expect(
+    page.getByRole("radio", { name: c.login.methods.none }),
+  ).toBeChecked();
   await page.goBack();
   await expect(stepHeading(page, locale, "request")).toBeVisible();
   // A step typed ahead of what is filled in opens the first open one.
@@ -1443,7 +1515,7 @@ test("reload after browser Back to Basics keeps the draft", async ({
   await page.locator("#custom-api-base-url-0").fill(CUSTOM_API_ORIGIN);
   await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
   await expect(stepHeading(page, locale, "login")).toBeVisible();
-  await page.getByLabel(c.login.methods.none).check();
+  await page.getByRole("radio", { name: c.login.methods.none }).check();
   await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
   await expect(stepHeading(page, locale, "request")).toBeVisible();
   await page.goBack();

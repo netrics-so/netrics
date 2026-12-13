@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Locale } from "@netrics/domain";
 
@@ -16,7 +17,9 @@ import {
   emptyBuilderState,
   type BuilderState,
 } from "@/lib/custom-api-builder";
-import { renderI18n } from "@/lib/i18n/test-render";
+import { mountI18n } from "@/lib/i18n/test-render";
+import { click } from "@/test/interact";
+import { byRole, hasText } from "@/test/roles";
 import { customApiDe } from "@/messages/custom-api/de";
 import { customApiEn } from "@/messages/custom-api/en";
 
@@ -24,6 +27,13 @@ import { customApiEn } from "@/messages/custom-api/en";
 // confirmed exactly that request (review round 2 of #882).
 
 const HASH = "a".repeat(64);
+
+let mounted: { unmount(): Promise<void> } | null = null;
+afterEach(async () => {
+  await mounted?.unmount();
+  mounted = null;
+  document.body.innerHTML = "";
+});
 
 function jsonPost(): BuilderState {
   const state = emptyBuilderState("en", "UTC");
@@ -87,24 +97,51 @@ describe("the read-only confirmation of a test", () => {
 
   it.each<Locale>(["en", "de"])(
     "shows the exact request and asks to confirm (%s)",
-    (locale) => {
+    async (locale) => {
       const c = (locale === "de" ? customApiDe : customApiEn).customApi.test
         .readOnly;
-      const html = renderI18n(
+      const confirmed = vi.fn();
+      const cancelled = vi.fn();
+      mounted = await mountI18n(
         <ReadOnlyConfirm
           request={draftDefinitionOf(jsonPost()).stream.request}
           pending={false}
-          onConfirm={() => {}}
-          onCancel={() => {}}
+          onConfirm={confirmed}
+          onCancel={cancelled}
         />,
         locale,
-      ).replaceAll("&#x27;", "'");
-      expect(html).toContain("POST /query");
-      expect(html).toContain("&quot;kind&quot;: &quot;EventsQuery&quot;");
-      expect(html).toContain(c.title);
-      expect(html).toContain(c.confirm);
+      );
+      // Asked through the app's confirmation (plan Task 22): a dialog
+      // named by the question, holding the exact request.
+      const dialog = byRole("dialog", c.title);
+      expect(hasText("POST /query", dialog)).toBe(true);
+      expect(hasText('"kind": "EventsQuery"', dialog)).toBe(true);
+      expect(byRole("checkbox", c.confirm, dialog)).toBeTruthy();
       // The send button waits for the confirmation.
-      expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[^<]*<\/button>/);
+      const send = byRole("button", c.send, dialog) as HTMLButtonElement;
+      expect(send.disabled).toBe(true);
+      await click(byRole("checkbox", c.confirm, dialog));
+      expect(send.disabled).toBe(false);
+      await click(send);
+      expect(confirmed).toHaveBeenCalledTimes(1);
+      expect(cancelled).not.toHaveBeenCalled();
     },
   );
+
+  it("sends nothing when the question is cancelled", async () => {
+    const c = customApiEn.customApi.test.readOnly;
+    const confirmed = vi.fn();
+    const cancelled = vi.fn();
+    mounted = await mountI18n(
+      <ReadOnlyConfirm
+        request={draftDefinitionOf(jsonPost()).stream.request}
+        pending={false}
+        onConfirm={confirmed}
+        onCancel={cancelled}
+      />,
+    );
+    await click(byRole("button", c.cancel, byRole("dialog", c.title)));
+    expect(cancelled).toHaveBeenCalledTimes(1);
+    expect(confirmed).not.toHaveBeenCalled();
+  });
 });

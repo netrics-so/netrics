@@ -10,7 +10,7 @@ import type { Locale } from "@netrics/domain";
 import { CustomApiBuilder } from "./builder";
 import { enterStep, syncDraft, type BuilderClient } from "./builder-actions";
 import { StepBasics } from "./step-basics";
-import { defaultAuth, OAuthSignIn, StepLogin } from "./step-login";
+import { defaultAuth, StepLogin } from "./step-login";
 import { BuilderOAuthOutcome } from "./oauth-outcome";
 import { D, DRAFT, W } from "./test-fixtures";
 import { startCustomOAuth } from "@/lib/custom-api";
@@ -301,28 +301,10 @@ describe("custom API builder: Basics and Login", () => {
   });
 
   it.each(LOCALES)(
-    "shows the redirect URL and starts the OAuth sign-in for the draft (%s)",
-    async (locale) => {
-      const redirect = "https://app.example.test/oauth/custom/callback";
-      const html = renderI18n(
-        <OAuthSignIn
-          workspaceId={W}
-          ready
-          pending={false}
-          onSignIn={() => {}}
-          redirectUri={redirect}
-        />,
-        locale,
-      );
-      expect(html).toContain(`<code>${redirect}</code>`);
-      expect(html).toContain(
-        locale === "en"
-          ? "netrics can&#x27;t register an app for an API it doesn&#x27;t know."
-          : "netrics kann keine App für eine API registrieren, die es nicht kennt.",
-      );
-      expect(html).toMatch(
-        locale === "en" ? />Sign in<\/button>/ : />Anmelden<\/button>/,
-      );
+    // The redirect URL and the button: step-login.test.tsx (plan Task 22
+    // made them a CodeBlock and a package Button, found by role there).
+    "starts the OAuth sign-in for the draft (%s)",
+    async () => {
       const fetch = vi.fn(
         async () =>
           new Response(

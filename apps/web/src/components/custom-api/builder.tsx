@@ -6,23 +6,34 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
 import { Card } from "@netrics/ui/components/card";
+import { Heading } from "@netrics/ui/components/heading";
+import { IssueList } from "@netrics/ui/components/issue-list";
 import { Skeleton } from "@netrics/ui/components/skeleton";
 import { Spinner } from "@netrics/ui/components/spinner";
 import { Stepper, type StepState } from "@netrics/ui/components/stepper";
 import { WizardFrame } from "@netrics/ui/components/wizard-frame";
 
-// The six step bodies keep their own styles until Tasks 22 and 23.
+// Response, Paging and Review keep their own styles until Task 23.
 import "@/app/styles/custom-api.css";
 import "@/app/styles/data.css";
+import { useConfirmation } from "@/components/confirm-dialog";
+import { LoadErrorBanner } from "@/components/data-area/load-error-banner";
 import { ShallowLink } from "@/components/data-area/shallow-link";
+import { CustomApiRequestError } from "@/lib/custom-api";
 import {
   BUILDER_STEPS,
   draftDefinitionOf,
   pickRecords,
   reachable,
   stepIssues,
+  stepOfPath,
+  type BuilderStep,
 } from "@/lib/custom-api-builder";
-import { useT } from "@/lib/i18n/client";
+import { fieldIssues, fieldOfPath } from "@/lib/custom-api-field-issues";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { providerText } from "@/lib/provider-text";
+
+import { FieldIssuesProvider, type FieldRefusal } from "./field-issues";
 
 import { StepBasics } from "./step-basics";
 import { StepLogin } from "./step-login";
@@ -54,6 +65,13 @@ export {
   type TestWatch,
 } from "./use-builder";
 export { firstOpenStep, reachable } from "@/lib/custom-api-builder";
+
+/** The steps rebuilt on @netrics/ui (plan Task 22); the others are legacy. */
+const REBUILT: ReadonlySet<BuilderStep> = new Set([
+  "basics",
+  "login",
+  "request",
+]);
 
 const CREDENTIALS = new Set([
   "apiKey",
@@ -92,7 +110,9 @@ export function CustomApiBuilder(props: BuilderProps) {
 
 function Builder({ banner, ...props }: BuilderProps) {
   const t = useT("customApi");
+  const locale = useLocale();
   const b = useBuilder(props);
+  const discardQuestion = useConfirmation();
   const { state, step, index, stepOptions, definition } = b;
   const withPanel = index >= 2;
   const headingId = useId();
@@ -160,7 +180,8 @@ function Builder({ banner, ...props }: BuilderProps) {
     />
   );
 
-  const incomplete = b.issues.length > 0 ? t("nav.completeFirst") : null;
+  const incomplete =
+    b.issues.length > 0 ? t("nav.openCount", { count: b.issues.length }) : null;
   const footer = (
     <>
       {index > 0 ? (
@@ -201,13 +222,42 @@ function Builder({ banner, ...props }: BuilderProps) {
       )}
     </>
   );
+  // Discard asks when there is something to lose (unsaved work, or a test
+  // login on the draft, which it deletes); a clean builder just leaves.
+  const discard = async () => {
+    if (b.dirty || b.testLogin) {
+      const confirmed = await discardQuestion.ask({
+        title: t("discard.title"),
+        text: b.testLogin ? t("discard.textLogin") : t("discard.text"),
+        confirm: t("discard.confirm"),
+        cancel: t("discard.cancel"),
+        destructive: true,
+      });
+      if (!confirmed) return;
+    }
+    await b.discard();
+  };
   const footerStart = (
-    <Button variant="ghost" disabled={b.busy} onClick={() => void b.discard()}>
+    <Button variant="ghost" disabled={b.busy} onClick={() => void discard()}>
       {b.pending === "discard" ? t("nav.discarding") : t("nav.discard")}
     </Button>
   );
 
   const baseUrl = testBaseUrl(b);
+  const rebuilt = REBUILT.has(step);
+  // The step's open issues at their fields; a refusal that names a field
+  // of this step shows there, anything else in the banner below.
+  const typed = Object.fromEntries(
+    Object.entries(b.secretInputs).filter(([, value]) => value),
+  );
+  const placed = fieldIssues(state, step, typed).filter((issue) =>
+    b.issues.includes(issue.key),
+  );
+  const refusals = refusalsAt(b, step, locale);
+  const failureShown =
+    b.failure && b.failure.kind !== "save" && !b.stale
+      ? Object.keys(refusals).length === 0
+      : false;
   const content = b.restoring ? (
     <div className="flex min-w-0 flex-col gap-4" aria-busy="true">
       <div className="flex items-center gap-3">
@@ -224,31 +274,37 @@ function Builder({ banner, ...props }: BuilderProps) {
         aria-labelledby={headingId}
         className="flex min-w-0 flex-col gap-4"
       >
-        <h2
-          ref={heading}
-          id={headingId}
-          tabIndex={-1}
-          className="m-0 text-lg leading-7 font-semibold text-ink outline-none"
-        >
+        <Heading ref={heading} id={headingId} tabIndex={-1}>
           {t(`steps.${step}`)}
-        </h2>
+        </Heading>
         {banner}
         {b.stale ? (
           <Banner tone="warning" role="alert" title={t("review.stale")} />
         ) : null}
-        {/* The legacy step bodies, in their class scope (Tasks 22, 23). */}
-        <Card className="custom-api-page min-w-0">
-          <StepBody
-            b={b}
-            workspaceId={props.workspaceId}
-            projects={props.projects}
-          />
+        {/* Response, Paging and Review: legacy bodies in their class
+            scope until Task 23. */}
+        <Card className={rebuilt ? "min-w-0" : "custom-api-page min-w-0"}>
+          <FieldIssuesProvider key={step} issues={placed} refusals={refusals}>
+            <StepBody
+              b={b}
+              workspaceId={props.workspaceId}
+              projects={props.projects}
+            />
+          </FieldIssuesProvider>
         </Card>
-        {/* One banner: a stale version says it all. */}
-        {b.error && !b.stale ? (
+        {/* One banner: a stale version says it all; a refusal that named
+            a field of this step shows there. */}
+        {failureShown && b.failure ? (
+          <LoadErrorBanner
+            alert
+            title={t(`failures.${b.failure.kind as "draft"}`)}
+            description={t(`failures.${b.failure.kind as "draft"}Help`)}
+            detail={failureDetail(b.failure.cause, b.error, locale)}
+          />
+        ) : b.error && !b.stale && Object.keys(refusals).length === 0 ? (
           <Banner tone="error" role="alert" title={b.error} />
         ) : null}
-        <StepChecks b={b} />
+        <StepChecks b={b} placed={placed} />
       </section>
       {withPanel ? (
         <div className="custom-api-page flex min-w-0 flex-col gap-4">
@@ -257,6 +313,7 @@ function Builder({ banner, ...props }: BuilderProps) {
               request={draftDefinitionOf(state).stream.request}
               pagination={state.stream.pagination}
               {...(baseUrl ? { baseUrl } : {})}
+              key={b.challenge.hash}
               pending={b.pending === "test"}
               onConfirm={() => {
                 // The current request, which is the one confirmed: never
@@ -293,6 +350,7 @@ function Builder({ banner, ...props }: BuilderProps) {
     <>
       {content}
       {b.dialogs}
+      {discardQuestion.dialog}
     </>
   );
   // A saved custom API's page names it (its header and tabs above).
@@ -321,30 +379,76 @@ function testBaseUrl(b: BuilderController): string | undefined {
     ?.baseUrl.trim();
 }
 
-/** What keeps the step from being complete, and the hints while editing. */
-function StepChecks({ b }: { b: BuilderController }) {
+/**
+ * A refusal's detail line: the provider's or server's own words when
+ * they are not a code (marked English in another language), else the
+ * builder's wording of it.
+ */
+function failureDetail(
+  cause: unknown,
+  error: string | null,
+  locale: ReturnType<typeof useLocale>,
+) {
+  if (cause instanceof CustomApiRequestError && !/^[a-z_]+$/.test(cause.code))
+    return providerText({ code: null, message: cause.code }, locale);
+  return error ? { text: error, english: false } : null;
+}
+
+/**
+ * The fields of `step` a refusal names (its issues' paths), with the
+ * server's words: they are shown there instead of in a banner.
+ */
+function refusalsAt(
+  b: BuilderController,
+  step: BuilderStep,
+  locale: ReturnType<typeof useLocale>,
+): Record<string, FieldRefusal> {
+  const cause = b.failure?.cause;
+  if (!(cause instanceof CustomApiRequestError) || b.stale) return {};
+  const out: Record<string, FieldRefusal> = {};
+  for (const issue of cause.issues) {
+    const field = fieldOfPath(issue.path, b.state);
+    if (!field || stepOfPath(issue.path) !== step || out[field]) continue;
+    out[field] = {
+      text: issue.message,
+      ...(locale === "en" ? {} : { lang: "en" }),
+    };
+  }
+  return out;
+}
+
+/**
+ * What keeps the step from being complete ("Before you continue", each
+ * item a link to its field), and the hints while editing.
+ */
+function StepChecks({
+  b,
+  placed,
+}: {
+  b: BuilderController;
+  placed: ReturnType<typeof fieldIssues>;
+}) {
   const t = useT("customApi");
   return (
     <>
-      {b.issues.length ? (
-        <div className="min-w-0 text-sm leading-5 text-ink-muted">
-          <p className="m-0">{t("nav.before")}</p>
-          <ul className="m-0 mt-1 list-disc ps-5">
-            {b.issues.map((key) => (
-              <li key={key}>{t(key as "issues.nameRequired")}</li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      {b.hints.length ? (
-        <ul className="m-0 list-disc ps-5 text-sm leading-5 text-ink-muted">
-          {b.hints.map((key) => (
-            <li key={key}>
-              {t(key.replace("issues.", "hints.") as "hints.secretMissing")}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <IssueList
+        title={t("nav.before")}
+        items={b.issues.map((key) => {
+          const target = placed.find((issue) => issue.key === key)?.field;
+          return {
+            id: key,
+            label: t(key as "issues.nameRequired"),
+            ...(target ? { target } : {}),
+          };
+        })}
+      />
+      {b.hints.map((key) => (
+        <Banner
+          key={key}
+          tone="info"
+          title={t(key.replace("issues.", "hints.") as "hints.secretMissing")}
+        />
+      ))}
     </>
   );
 }

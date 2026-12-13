@@ -1,31 +1,49 @@
 "use client";
 
+import { Field } from "@netrics/ui/components/field";
+import { Icon } from "@netrics/ui/components/icon";
+import { SegmentedControl } from "@netrics/ui/components/segmented-control";
+import { Textarea } from "@netrics/ui/components/textarea";
+
 import {
-  bodyProblems,
   graphqlCheck,
-  requestCheckIssues,
   setBodyKind,
-  setMethod,
   withBody,
   type BodyKind,
-  type RequestMethod,
 } from "@/lib/custom-api-builder";
+import { FIELD_IDS } from "@/lib/custom-api-field-issues";
 import { useT } from "@/lib/i18n/client";
 
+import { issueProps, useFieldIssue } from "./field-issues";
+import type { Track } from "./key-value-rows";
 import type { StepProps } from "./step-props";
 
-type Track = (event: {
-  currentTarget: HTMLInputElement | HTMLTextAreaElement;
-}) => void;
-
-const METHODS: readonly RequestMethod[] = ["GET", "POST"];
 const KINDS: readonly BodyKind[] = ["json", "graphql"];
 
+/** A quiet help block under a code field, which describes the field. */
+function FieldHelp({ id, lines }: { id: string; lines: string[] }) {
+  return (
+    <div
+      id={id}
+      className="flex min-w-0 flex-col gap-1 text-[13px] leading-5 break-words text-ink-muted"
+    >
+      {lines.map((line) => (
+        <p key={line} className="m-0">
+          {line}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 /**
- * The method and, for POST, the body (ADR 0030): a JSON body with
- * placeholder hints, or a GraphQL query and its variables with the
- * read-only check shown as it is typed. The checks are the SDK's (the
- * server runs the same ones before a test is sent).
+ * A POST request's body (ADR 0030): a JSON body with placeholder hints,
+ * or a GraphQL query and its variables with the read-only check shown as
+ * it is typed. The checks are the SDK's (the server runs the same ones
+ * before a test is sent); what is wrong shows at the field, the typed
+ * text stays as typed. The editors are code Textareas: a long line
+ * scrolls inside them, never widening the step (plan Task 22). The
+ * method itself is chosen beside the path (StepRequest).
  */
 export function RequestBody({
   state,
@@ -36,201 +54,127 @@ export function RequestBody({
   onTrack: (kind: "json" | "variables") => Track;
 }) {
   const t = useT("customApi.request");
-  const all = useT("customApi");
   const { method, body } = state.stream;
-  const problems = bodyProblems(state);
   const graphql = graphqlCheck(state);
-  // The SDK's rules on the body's values (placeholders), by editor field.
-  const valueIssues = (prefix: string) => [
-    ...new Set(
-      method === "POST"
-        ? requestCheckIssues(state)
-            .filter((issue) => issue.path.join(".").startsWith(prefix))
-            .map((issue) => issue.code)
-        : [],
-    ),
-  ];
-  const jsonIssues = valueIssues("request.body.value");
-  const variableIssues = valueIssues("request.body.variables");
-
-  const errors = (id: string, messages: string[]) =>
-    messages.length ? (
-      <ul className="error custom-api-field-errors" id={id}>
-        {messages.map((message) => (
-          <li key={message}>{message}</li>
-        ))}
-      </ul>
-    ) : null;
-  const describedBy = (...ids: (string | false)[]) =>
-    ids.filter(Boolean).join(" ") || undefined;
-
-  const jsonErrors = [
-    ...(problems.json ? [t(`bodyErrors.${problems.json}`)] : []),
-    ...jsonIssues.map((code) => all(`issues.codes.${code}`)),
-  ];
-  const queryErrors = problems.query ? [t(`bodyErrors.${problems.query}`)] : [];
-  const variablesErrors = [
-    ...(problems.variables
-      ? [t(`bodyErrors.variables.${problems.variables}`)]
-      : []),
-    ...variableIssues.map((code) => all(`issues.codes.${code}`)),
-  ];
+  const json = useFieldIssue(FIELD_IDS.bodyJson);
+  const query = useFieldIssue(FIELD_IDS.graphqlQuery);
+  const variables = useFieldIssue(FIELD_IDS.graphqlVariables);
+  if (method !== "POST") return null;
+  const tracking = (kind: "json" | "variables") => ({
+    onFocus: onTrack(kind),
+    onSelect: onTrack(kind),
+    onKeyUp: onTrack(kind),
+  });
 
   return (
-    <>
-      <fieldset className="field">
-        <legend>{t("method")}</legend>
-        <div className="custom-api-choices">
-          {METHODS.map((entry) => (
-            <label className="checkbox" key={entry}>
-              <input
-                type="radio"
-                name="custom-api-method"
-                value={entry}
-                checked={method === entry}
-                onChange={() => update((current) => setMethod(current, entry))}
-              />
-              {entry}
-            </label>
-          ))}
+    <div className="flex min-w-0 flex-col gap-5">
+      <SegmentedControl
+        label={t("bodyKind")}
+        value={body.kind}
+        onValueChange={(kind) =>
+          update((current) => setBodyKind(current, kind as BodyKind))
+        }
+        options={KINDS.map((kind) => ({
+          value: kind,
+          label: t(`bodyKinds.${kind}`),
+        }))}
+      />
+      {body.kind === "json" ? (
+        <div className="flex min-w-0 flex-col gap-2">
+          <Field label={t("bodyJson")} {...issueProps(json)}>
+            <Textarea
+              id={FIELD_IDS.bodyJson}
+              code
+              rows={8}
+              value={body.json}
+              aria-describedby="custom-api-body-json-help"
+              {...tracking("json")}
+              onBlur={json.onBlur}
+              onChange={(event) =>
+                update((current) =>
+                  withBody(current, { json: event.target.value }),
+                )
+              }
+            />
+          </Field>
+          <FieldHelp
+            id="custom-api-body-json-help"
+            lines={[t("bodyHelp"), t("bodyNoPage"), t("jsonReadOnly")]}
+          />
         </div>
-        <p className="help">{t(method === "POST" ? "postHelp" : "getHelp")}</p>
-      </fieldset>
-      {method === "POST" ? (
+      ) : (
         <>
-          <fieldset className="field">
-            <legend>{t("bodyKind")}</legend>
-            <div className="custom-api-choices">
-              {KINDS.map((kind) => (
-                <label className="checkbox" key={kind}>
-                  <input
-                    type="radio"
-                    name="custom-api-body-kind"
-                    value={kind}
-                    checked={body.kind === kind}
-                    onChange={() =>
-                      update((current) => setBodyKind(current, kind))
-                    }
-                  />
-                  {t(`bodyKinds.${kind}`)}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          {body.kind === "json" ? (
-            <div className="field">
-              <label htmlFor="custom-api-body-json">{t("bodyJson")}</label>
-              <textarea
-                id="custom-api-body-json"
-                className="custom-api-code"
+          <div className="flex min-w-0 flex-col gap-2">
+            <Field label={t("graphqlQuery")} {...issueProps(query)}>
+              <Textarea
+                id={FIELD_IDS.graphqlQuery}
+                code
                 rows={8}
-                spellCheck={false}
-                value={body.json}
-                aria-invalid={jsonErrors.length > 0 || undefined}
-                aria-describedby={describedBy(
-                  "custom-api-body-json-help",
-                  jsonErrors.length > 0 && "custom-api-body-json-errors",
-                )}
-                onFocus={onTrack("json")}
-                onSelect={onTrack("json")}
-                onKeyUp={onTrack("json")}
+                value={body.query}
+                aria-invalid={graphql?.ok === false || undefined}
+                aria-describedby="custom-api-graphql-query-help custom-api-graphql-check"
+                onBlur={query.onBlur}
                 onChange={(event) =>
                   update((current) =>
-                    withBody(current, { json: event.target.value }),
+                    withBody(current, { query: event.target.value }),
                   )
                 }
               />
-              <div className="help" id="custom-api-body-json-help">
-                <p>{t("bodyHelp")}</p>
-                <p>{t("bodyNoPage")}</p>
-                <p>{t("jsonReadOnly")}</p>
-              </div>
-              {errors("custom-api-body-json-errors", jsonErrors)}
-            </div>
-          ) : (
-            <>
-              <div className="field">
-                <label htmlFor="custom-api-graphql-query">
-                  {t("graphqlQuery")}
-                </label>
-                <textarea
-                  id="custom-api-graphql-query"
-                  className="custom-api-code"
-                  rows={8}
-                  spellCheck={false}
-                  value={body.query}
-                  aria-invalid={
-                    queryErrors.length > 0 || graphql?.ok === false || undefined
-                  }
-                  aria-describedby={describedBy(
-                    "custom-api-graphql-query-help",
-                    "custom-api-graphql-check",
-                    queryErrors.length > 0 && "custom-api-graphql-query-errors",
-                  )}
-                  onChange={(event) =>
-                    update((current) =>
-                      withBody(current, { query: event.target.value }),
-                    )
-                  }
-                />
-                <p className="help" id="custom-api-graphql-query-help">
-                  {t("graphqlQueryHelp")}
-                </p>
-                <p
-                  id="custom-api-graphql-check"
-                  role="status"
-                  data-testid="custom-api-graphql-check"
-                  className={
-                    graphql === null
-                      ? "help"
-                      : graphql.ok
-                        ? "custom-api-check-ok"
-                        : "error"
-                  }
-                >
-                  {graphql === null
-                    ? null
-                    : graphql.ok
+            </Field>
+            <p
+              id="custom-api-graphql-check"
+              role="status"
+              data-testid="custom-api-graphql-check"
+              className={
+                graphql?.ok === false
+                  ? "m-0 flex min-w-0 items-start gap-1.5 text-[13px] leading-5 break-words text-bad"
+                  : "m-0 flex min-w-0 items-start gap-1.5 text-[13px] leading-5 break-words text-ink-muted"
+              }
+            >
+              {graphql === null ? null : (
+                <>
+                  <Icon
+                    name={graphql.ok ? "check" : "error"}
+                    size={16}
+                    className="mt-0.5 shrink-0"
+                  />
+                  <span className="min-w-0">
+                    {graphql.ok
                       ? t("graphqlCheck.ok")
                       : t(`graphqlCheck.${graphql.problem}`)}
-                </p>
-                {errors("custom-api-graphql-query-errors", queryErrors)}
-              </div>
-              <div className="field">
-                <label htmlFor="custom-api-graphql-variables">
-                  {t("graphqlVariables")}
-                </label>
-                <textarea
-                  id="custom-api-graphql-variables"
-                  className="custom-api-code"
-                  rows={5}
-                  spellCheck={false}
-                  value={body.variables}
-                  aria-invalid={variablesErrors.length > 0 || undefined}
-                  aria-describedby={describedBy(
-                    "custom-api-graphql-variables-help",
-                    variablesErrors.length > 0 &&
-                      "custom-api-graphql-variables-errors",
-                  )}
-                  onFocus={onTrack("variables")}
-                  onSelect={onTrack("variables")}
-                  onKeyUp={onTrack("variables")}
-                  onChange={(event) =>
-                    update((current) =>
-                      withBody(current, { variables: event.target.value }),
-                    )
-                  }
-                />
-                <div className="help" id="custom-api-graphql-variables-help">
-                  <p>{t("graphqlVariablesHelp")}</p>
-                  <p>{t("bodyNoPage")}</p>
-                </div>
-                {errors("custom-api-graphql-variables-errors", variablesErrors)}
-              </div>
-            </>
-          )}
+                  </span>
+                </>
+              )}
+            </p>
+            <FieldHelp
+              id="custom-api-graphql-query-help"
+              lines={[t("graphqlQueryHelp")]}
+            />
+          </div>
+          <div className="flex min-w-0 flex-col gap-2">
+            <Field label={t("graphqlVariables")} {...issueProps(variables)}>
+              <Textarea
+                id={FIELD_IDS.graphqlVariables}
+                code
+                rows={5}
+                value={body.variables}
+                aria-describedby="custom-api-graphql-variables-help"
+                {...tracking("variables")}
+                onBlur={variables.onBlur}
+                onChange={(event) =>
+                  update((current) =>
+                    withBody(current, { variables: event.target.value }),
+                  )
+                }
+              />
+            </Field>
+            <FieldHelp
+              id="custom-api-graphql-variables-help"
+              lines={[t("graphqlVariablesHelp"), t("bodyNoPage")]}
+            />
+          </div>
         </>
-      ) : null}
-    </>
+      )}
+    </div>
   );
 }

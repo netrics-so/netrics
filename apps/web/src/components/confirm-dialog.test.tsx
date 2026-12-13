@@ -99,6 +99,37 @@ describe("ConfirmDialog", () => {
     expect(button(dialog, "Cancel").disabled).toBe(false);
   });
 
+  it("shows its details and keeps confirm disabled until the statement is ticked", async () => {
+    const confirmed = vi.fn();
+    const dialog = await render(
+      {
+        title: "Does this request only read data?",
+        text: "Confirm it before it is sent.",
+        details: <pre data-testid="details">POST /query</pre>,
+        acknowledge: "This request only reads data.",
+        confirm: "Send the test",
+        cancel: "Cancel",
+      },
+      { onConfirm: confirmed },
+    );
+    expect(dialog.querySelector('[data-testid="details"]')?.textContent).toBe(
+      "POST /query",
+    );
+    // It opens on Cancel: Enter right away never sends.
+    expect(document.activeElement).toBe(button(dialog, "Cancel"));
+    const send = button(dialog, "Send the test");
+    expect(send.disabled).toBe(true);
+    const box = dialog.querySelector<HTMLElement>('[role="checkbox"]')!;
+    expect(
+      document.getElementById(box.getAttribute("aria-labelledby")!)
+        ?.textContent,
+    ).toBe("This request only reads data.");
+    await act(async () => box.click());
+    expect(send.disabled).toBe(false);
+    await act(async () => send.click());
+    expect(confirmed).toHaveBeenCalledTimes(1);
+  });
+
   it("starts in the name field, else on cancel when destructive, else on confirm", async () => {
     let dialog = await render({
       ...question,

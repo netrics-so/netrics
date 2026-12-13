@@ -37,6 +37,8 @@ import { Breadcrumb, PageAction, PageHeader } from "./page-header";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 import { PopoverGroup, PopoverItem, PopoverSeparator } from "./popover-list";
 import { RadioGroup } from "./radio-group";
+import { Heading } from "./heading";
+import { IssueList } from "./issue-list";
 import { Section } from "./section";
 import { SegmentedControl } from "./segmented-control";
 import { Select } from "./select";
@@ -200,6 +202,28 @@ describe("form controls pass native attributes on", () => {
 });
 
 describe("the page frame passes native attributes on", () => {
+  it("Heading and IssueList: to their root", async () => {
+    await mount(
+      <>
+        <Heading data-testid="heading" id="step" aria-describedby="x">
+          Basics
+        </Heading>
+        <IssueList
+          title="Before you continue"
+          items={[{ id: "a", label: "Enter a name." }]}
+          data-testid="issues"
+          aria-live="polite"
+        />
+      </>,
+    );
+    const heading = byTestId("heading", "heading");
+    expect(heading.id).toBe("step");
+    expect(heading.getAttribute("aria-describedby")).toBe("x");
+    expect(byTestId("issues", "issue-list").getAttribute("aria-live")).toBe(
+      "polite",
+    );
+  });
+
   it("Page and Section: to their root", async () => {
     await mount(
       <Page data-testid="page" aria-busy="true">

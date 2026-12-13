@@ -24,6 +24,7 @@ import { KeyValueList } from "@netrics/ui/components/key-value-list";
 
 import { apiErrorMessage, updateConnection } from "@/lib/api";
 import { startCustomOAuth } from "@/lib/custom-api";
+import { PLAIN_CREDENTIALS } from "@/lib/custom-api-builder";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { fieldOfMessage } from "@/lib/signed-key";
 import { useKeepFocus } from "@/lib/keep-focus";
@@ -33,9 +34,6 @@ import { useNotify } from "@/lib/notify/notify-provider";
 import { SecretInput } from "@/components/secret-input";
 
 import type { SecretEntry } from "./step-login";
-
-/** Credentials that are names, not secrets: shown as typed. */
-export const PLAIN = new Set(["username", "clientId"]);
 
 /** The credential names of a login method (secret variables aside). */
 export function credentialNames(method: CustomApiAuth["type"]): string[] {
@@ -321,7 +319,7 @@ export function CustomApiConnectionLogin({
                 ? { error: error.message }
                 : {})}
             >
-              {PLAIN.has(name) ? (
+              {PLAIN_CREDENTIALS.has(name) ? (
                 <Input
                   id={`custom-api-connection-secret-${name}`}
                   type="text"

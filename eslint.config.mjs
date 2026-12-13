@@ -261,18 +261,13 @@ export const LEGACY_WEB = [
   // (stage 2, Task 14), the update review (Task 18) and the list, a
   // definition's page and connect (Task 20) are rebuilt, and the
   // builder's frame (Task 21: builder.tsx, use-builder.ts, the new
-  // custom API's page); its steps, file by file (Tasks 22 and 23).
+  // custom API's page) and its Basics, Login and Request steps (Task 22);
+  // the other steps, file by file (Task 23).
   ...[
     "builder-actions.ts",
     "field-mapping.tsx",
     "json-tree.tsx",
-    "read-only-confirm.tsx",
-    "request-body.tsx",
-    "step-basics.tsx",
-    "step-login.tsx",
     "step-paging.tsx",
-    "step-props.ts",
-    "step-request.tsx",
     "step-response.tsx",
     "step-schedule.tsx",
     "test-fixtures.ts",

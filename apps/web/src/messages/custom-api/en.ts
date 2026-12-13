@@ -29,20 +29,51 @@ export const customApiEn = {
       continue: "Continue",
       discard: "Discard",
       discarding: "Discarding…",
-      before: "Before you continue:",
+      before: "Before you continue",
       backToList: "Custom APIs",
-      completeFirst: "Complete this step first: see the list above.",
+      openCount:
+        "{count, plural, one {# thing is still open} other {# things are still open}}: see “Before you continue” under the step.",
       restoring: "Loading the draft…",
+    },
+    discard: {
+      title: "Discard this custom API?",
+      text: "What you entered in the builder is lost.",
+      textLogin:
+        "What you entered in the builder is lost, and the test login is deleted.",
+      confirm: "Discard",
+      cancel: "Keep editing",
+    },
+    failures: {
+      draft: "This step could not be saved",
+      draftHelp: "Check what the step says, then continue again.",
+      secrets: "The login was not saved",
+      secretsHelp: "Check the login and save it again.",
+      signIn: "The sign-in did not start",
+      signInHelp:
+        "Check the OAuth settings and the saved client, then sign in again.",
+    },
+    fieldErrors: {
+      required: "Enter a value.",
+      httpsUrl: "Enter an address that starts with https:// and names a host.",
+      secretMissing: "Enter it here; Continue saves it.",
+      environmentDuplicate: "Another environment has this name.",
     },
     basics: {
       name: "Name",
       baseUrl: "Base URL",
       baseUrlHelp:
         "Starts with https://. netrics only sends requests to the addresses you enter here.",
+      environments: "Environments",
       addEnvironment: "Add environment",
+      stagingName: "Staging",
+      default: "default",
+      unnamed: "Environment {n}",
       environmentName: "Environment name",
-      removeEnvironment: "Remove environment",
+      removeEnvironment: "Remove",
+      removeEnvironmentNamed: "Remove environment {name}",
       testEnvironment: "Test with",
+      testEnvironmentHelp:
+        "Test requests go to this environment. Connections choose their own.",
       environmentWarning:
         "Testing with another environment, or removing this one, deletes the saved login.",
       hostWarning:
@@ -86,7 +117,7 @@ export const customApiEn = {
       clientId: "Client ID",
       clientSecret: "Client secret",
       save: "Save login",
-      saving: "Saving…",
+      saveNothing: "Enter the login first.",
       secretSaved:
         "Saved. netrics keeps it encrypted and never shows it again.",
       replace: "Replace",
@@ -99,6 +130,8 @@ export const customApiEn = {
       copied: "Copied",
       copyFailed: "Could not copy. Select the URL and copy it yourself.",
       signIn: "Sign in",
+      signInTitle: "Sign in with your account",
+      redirectUrl: "Redirect URL",
       signInFirst: "Save the client ID and secret, then sign in.",
       oauthChangeWarning:
         "Changing the URLs, the client ID or the client secret ends the sign-in. You then sign in again.",
@@ -154,6 +187,8 @@ export const customApiEn = {
       value: "Value",
       label: "Label",
       secret: "Secret",
+      secretHelp: "Masked, saved once, never shown again.",
+      addVariable: "Add connection value",
       testValue: "Value for the test",
       remove: "Remove",
       placeholderHelp:
@@ -163,12 +198,6 @@ export const customApiEn = {
       placeholderPostPathHelp:
         "Insert a value with '{'braces'}' into the path: connection values, window start and end. A POST request stays on its endpoint: page values go into the URL parameters or, through the Paging step, the body.",
       insert: "Insert value",
-      insertInto: "Insert into",
-      targets: {
-        path: "Path",
-        query: "Query parameter {name}",
-        header: "Header {name}",
-      },
       send: "Send test request",
     },
     response: {
@@ -353,6 +382,8 @@ export const customApiEn = {
         confirm: "This request only reads data.",
         send: "Send the test",
         cancel: "Cancel",
+        request: "Request",
+        body: "Body",
         changed:
           "The request changed after you were asked to confirm it. Send the test again to confirm the new request.",
         query: "Query parameters",

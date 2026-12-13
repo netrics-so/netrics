@@ -699,6 +699,21 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       },
       accentOnButtons: "Akzent auf Hauptschaltflächen",
     },
+    formSteps: {
+      heading: "Teile eines Formularschritts",
+      headings: "Überschriften: ein Schritt und ein Teil davon",
+      stepTitle: "Anfrage",
+      partTitle: "Verbindungswerte",
+      code: "Codefelder: Eine lange Zeile scrollt darin, ein Fehler steht am Feld",
+      bodyLabel: "Body (JSON)",
+      bodyDescription: "Wird mit jeder POST-Anfrage gesendet.",
+      bodyError: "Das ist noch kein gültiges JSON.",
+      issues: "Bevor du weitermachst: Jeder Punkt führt zu seinem Feld",
+      nameLabel: "Name",
+      nameError: "Gib einen Namen ein.",
+      otherIssue: "Zwei Umgebungen haben denselben Namen.",
+      before: "Bevor du weitermachst",
+    },
     wizardEmbedded: {
       heading: "Assistent in einer Seite",
       example:

@@ -37,12 +37,12 @@ import {
   CustomApiRequestError,
   startCustomOAuth,
 } from "@/lib/custom-api";
-import { credentialNames } from "@/lib/custom-api-builder";
+import { credentialNames, PLAIN_CREDENTIALS } from "@/lib/custom-api-builder";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { projectChoices } from "@/lib/project-scope";
 
-import { PLAIN, useCredentialEntries } from "./step-login";
+import { useCredentialEntries } from "./step-login";
 
 type Definition = CustomApiDefinitionResponse["definition"];
 
@@ -213,7 +213,7 @@ export function connectProblem(
   ) {
     // The secret credential (a client secret, not its plain client ID).
     const found = secret(
-      fields.credentials.find((name) => !PLAIN.has(name)) ??
+      fields.credentials.find((name) => !PLAIN_CREDENTIALS.has(name)) ??
         fields.credentials[0] ??
         fields.secretValues[0],
     );
@@ -524,7 +524,7 @@ export function ConnectDefinition({
                     label={entry.label}
                     {...errorOf(`secret:${entry.name}`)}
                   >
-                    {PLAIN.has(entry.name) ? (
+                    {PLAIN_CREDENTIALS.has(entry.name) ? (
                       <Input {...props} autoComplete="off" spellCheck={false} />
                     ) : (
                       <SecretInput {...props} />

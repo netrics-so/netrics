@@ -3,13 +3,23 @@
 import { useEffect, useState } from "react";
 
 import type { CustomApiAuth } from "@netrics/contracts";
+import { Actions } from "@netrics/ui/components/actions";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { Checkbox } from "@netrics/ui/components/checkbox";
+import { Field } from "@netrics/ui/components/field";
+import { FieldGroup } from "@netrics/ui/components/field-group";
+import { Input } from "@netrics/ui/components/input";
+import { RadioGroup } from "@netrics/ui/components/radio-group";
 
 import { SecretInput } from "@/components/secret-input";
-import { credentialNames } from "@/lib/custom-api-builder";
-import { getCustomOAuthInfo } from "@/lib/custom-api";
+import { credentialNames, PLAIN_CREDENTIALS } from "@/lib/custom-api-builder";
 import { copyText } from "@/lib/clipboard";
+import { getCustomOAuthInfo } from "@/lib/custom-api";
 import { useT } from "@/lib/i18n/client";
 
+import { issueProps, useFieldIssue } from "./field-issues";
+import { KeyValueRows } from "./key-value-rows";
 import type { StepProps } from "./step-props";
 
 export const AUTH_TYPES: readonly CustomApiAuth["type"][] = [
@@ -47,18 +57,18 @@ export function defaultAuth(type: CustomApiAuth["type"]): CustomApiAuth {
   }
 }
 
-/** Names whose values are not secret (shown as text while typing). */
-export const PLAIN = new Set(["username", "clientId"]);
-
 export interface SecretEntry {
   name: string;
   label: string;
 }
 
 /**
- * Inputs for secrets that are sent once: a stored secret shows "Saved" and
- * "Replace", never its value. Used by the Login and Request steps and by
- * "connect an existing custom API".
+ * Inputs for secrets that are sent once: a stored secret shows "Saved"
+ * and "Replace", never its value. A secret is a SecretInput (masked, no
+ * password manager fills or saves it, #1124); a name (username, client
+ * ID) is plain text. Typed values live in the builder's memory only:
+ * never in the URL, the history state or storage. Used by the Login and
+ * Request steps.
  */
 export function SecretInputs({
   entries,
@@ -73,48 +83,81 @@ export function SecretInputs({
   onChange: (name: string, value: string | undefined) => void;
   idPrefix: string;
 }) {
-  const t = useT("customApi.login");
   return (
     <>
-      {entries.map(({ name, label }) => {
-        const id = `${idPrefix}-${name}`;
-        const saved = stored.includes(name) && values[name] === undefined;
-        return (
-          <div className="field" key={name}>
-            <label htmlFor={saved ? undefined : id}>{label}</label>
-            {saved ? (
-              <p className="custom-api-saved">
-                <span>{t("secretSaved")}</span>{" "}
-                <button
-                  type="button"
-                  className="link-button"
-                  onClick={() => onChange(name, "")}
-                >
-                  {t("replace")}
-                </button>
-              </p>
-            ) : PLAIN.has(name) ? (
-              <input
-                id={id}
-                type="text"
-                autoComplete="off"
-                spellCheck={false}
-                value={values[name] ?? ""}
-                onChange={(event) => onChange(name, event.target.value)}
-              />
-            ) : (
-              // A secret, not this site's password: masked, and no
-              // password manager fills or saves it (#1124).
-              <SecretInput
-                id={id}
-                value={values[name] ?? ""}
-                onChange={(event) => onChange(name, event.target.value)}
-              />
-            )}
-          </div>
-        );
-      })}
+      {entries.map((entry) => (
+        <SecretField
+          key={entry.name}
+          entry={entry}
+          id={`${idPrefix}-${entry.name}`}
+          saved={
+            stored.includes(entry.name) && values[entry.name] === undefined
+          }
+          value={values[entry.name] ?? ""}
+          onChange={onChange}
+        />
+      ))}
     </>
+  );
+}
+
+function SecretField({
+  entry: { name, label },
+  id,
+  saved,
+  value,
+  onChange,
+}: {
+  entry: SecretEntry;
+  id: string;
+  saved: boolean;
+  value: string;
+  onChange: (name: string, value: string | undefined) => void;
+}) {
+  const t = useT("customApi.login");
+  const issue = useFieldIssue(id);
+  if (saved)
+    return (
+      <FieldGroup label={label} description={t("secretSaved")}>
+        <Actions>
+          <Button
+            variant="secondary"
+            size="small"
+            aria-label={`${label}: ${t("replace")}`}
+            onClick={() => onChange(name, "")}
+          >
+            {t("replace")}
+          </Button>
+        </Actions>
+      </FieldGroup>
+    );
+  return (
+    <Field label={label} {...issueProps(issue)}>
+      {PLAIN_CREDENTIALS.has(name) ? (
+        <Input
+          id={id}
+          type="text"
+          // A third party's account name, not netrics': no manager offers
+          // or stores it as this site's username.
+          autoComplete="off"
+          data-1p-ignore="true"
+          data-lpignore="true"
+          data-bwignore="true"
+          data-form-type="other"
+          spellCheck={false}
+          value={value}
+          onBlur={issue.onBlur}
+          onChange={(event) => onChange(name, event.target.value)}
+        />
+      ) : (
+        <SecretInput
+          id={id}
+          value={value}
+          onBlur={issue.onBlur}
+          onChange={(event) => onChange(name, event.target.value)}
+        />
+      )}
+    </Field>
   );
 }
 
@@ -139,7 +182,10 @@ export function enteredSecrets(
   return Object.keys(out).length ? out : null;
 }
 
-/** Step 2: the login method, its settings and its secrets. */
+/**
+ * Step 2: the login method, its settings and its secrets (built on
+ * @netrics/ui, plan Task 22). Each method shows only its own fields.
+ */
 export function StepLogin({
   state,
   update,
@@ -157,10 +203,10 @@ export function StepLogin({
   /** The last draft answer forgot stored secrets (another host or method). */
   secretsLost: boolean;
   pending: boolean;
-  /** Sends the secrets once; resolves true when they were stored. */
   /** Secrets typed but not saved yet (kept by the builder, never stored). */
   values: Readonly<Record<string, string>>;
   onValueChange: (name: string, value: string | undefined) => void;
+  /** Sends the secrets once; resolves true when they were stored. */
   onSaveSecrets: (secrets: Record<string, string>) => Promise<boolean>;
   onSignIn: () => void;
 }) {
@@ -184,59 +230,44 @@ export function StepLogin({
   );
 
   return (
-    <div className="custom-api-form">
+    <div className="flex min-w-0 flex-col gap-5">
       {secretsLost ? (
-        <p className="notice warning" role="status">
-          {t("hostChanged")}
-        </p>
+        <Banner tone="warning" role="status" title={t("hostChanged")} />
       ) : null}
-      <fieldset className="field">
-        <legend>{t("method")}</legend>
-        <div className="custom-api-choices">
-          {AUTH_TYPES.map((type) => (
-            <label className="checkbox" key={type}>
-              <input
-                type="radio"
-                name="custom-api-auth"
-                checked={auth.type === type}
-                onChange={() => {
-                  for (const entry of entries)
-                    onValueChange(entry.name, undefined);
-                  update((current) => ({
-                    ...current,
-                    auth: defaultAuth(type),
-                  }));
-                }}
-              />
-              {t(`methods.${type}`)}
-            </label>
-          ))}
-        </div>
-        {credentialsStored ? (
-          <p className="help custom-api-warning">{t("methodWarning")}</p>
-        ) : null}
-      </fieldset>
+      <RadioGroup
+        label={t("method")}
+        {...(credentialsStored ? { description: t("methodWarning") } : {})}
+        value={auth.type}
+        onValueChange={(type) => {
+          for (const entry of entries) onValueChange(entry.name, undefined);
+          update((current) => ({
+            ...current,
+            auth: defaultAuth(type as CustomApiAuth["type"]),
+          }));
+        }}
+        options={AUTH_TYPES.map((type) => ({
+          value: type,
+          label: t(`methods.${type}`),
+        }))}
+      />
 
-      {auth.type === "none" ? <p className="muted">{t("noLogin")}</p> : null}
+      {auth.type === "none" ? (
+        <p className="m-0 text-sm text-ink-muted">{t("noLogin")}</p>
+      ) : null}
 
       {auth.type === "api_key" ? (
         <>
-          <fieldset className="field">
-            <legend>{t("placement")}</legend>
-            <div className="custom-api-choices">
-              {(["header", "query"] as const).map((placement) => (
-                <label className="checkbox" key={placement}>
-                  <input
-                    type="radio"
-                    name="custom-api-key-placement"
-                    checked={auth.placement === placement}
-                    onChange={() => setAuth({ placement })}
-                  />
-                  {t(placement)}
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          <RadioGroup
+            label={t("placement")}
+            value={auth.placement}
+            onValueChange={(placement) =>
+              setAuth({ placement: placement as "header" | "query" })
+            }
+            options={(["header", "query"] as const).map((placement) => ({
+              value: placement,
+              label: t(placement),
+            }))}
+          />
           <TextField
             id="custom-api-key-name"
             label={t("paramName")}
@@ -247,7 +278,7 @@ export function StepLogin({
       ) : null}
 
       {auth.type === "bearer" ? (
-        <div className="custom-api-pair">
+        <div className="grid min-w-0 gap-5 phone:grid-cols-2">
           <TextField
             id="custom-api-bearer-header"
             label={t("headerName")}
@@ -268,11 +299,11 @@ export function StepLogin({
         <OAuthSettings key={auth.type} auth={auth} setAuth={setAuth} />
       ) : null}
       {auth.type === "oauth_authorization_code" && credentialsStored ? (
-        <p className="help custom-api-warning">{t("oauthChangeWarning")}</p>
+        <Banner tone="warning" title={t("oauthChangeWarning")} />
       ) : null}
 
       {entries.length ? (
-        <>
+        <div className="flex min-w-0 flex-col gap-5">
           <SecretInputs
             entries={entries}
             stored={state.secretsSet}
@@ -280,20 +311,20 @@ export function StepLogin({
             idPrefix="custom-api-secret"
             onChange={onValueChange}
           />
-          <div className="custom-api-actions">
-            <button
-              type="button"
-              className="primary"
+          <Actions>
+            <Button
+              variant="secondary"
               disabled={pending || !entered}
+              {...(!entered ? { disabledReason: t("saveNothing") } : {})}
               onClick={async () => {
                 if (!entered) return;
                 await onSaveSecrets(entered);
               }}
             >
-              {pending ? t("saving") : t("save")}
-            </button>
-          </div>
-        </>
+              {t("save")}
+            </Button>
+          </Actions>
+        </div>
       ) : null}
 
       {auth.type === "oauth_authorization_code" ? (
@@ -316,28 +347,34 @@ function TextField({
   label,
   value,
   onChange,
-  help,
+  description,
   type = "text",
 }: {
   id: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
-  help?: string;
+  description?: string;
   type?: "text" | "url";
 }) {
+  const issue = useFieldIssue(id);
   return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <input
+    <Field
+      label={label}
+      {...(description ? { description } : {})}
+      {...issueProps(issue)}
+    >
+      <Input
         id={id}
         type={type}
+        {...(type === "url" ? { inputMode: "url" as const } : {})}
+        autoComplete="off"
         value={value}
         spellCheck={false}
+        onBlur={issue.onBlur}
         onChange={(event) => onChange(event.target.value)}
       />
-      {help ? <p className="help">{help}</p> : null}
-    </div>
+    </Field>
   );
 }
 
@@ -354,7 +391,16 @@ function OAuthSettings({
   setAuth: (patch: Partial<CustomApiAuth>) => void;
 }) {
   const t = useT("customApi.login");
+  const request = useT("customApi.request");
   const [scopes, setScopes] = useState(auth.scopes.join(" "));
+  const [params, setParams] = useState(() =>
+    auth.type === "oauth_authorization_code"
+      ? Object.entries(auth.authorizeParams).map(([key, value]) => ({
+          key,
+          value,
+        }))
+      : [],
+  );
   return (
     <>
       {auth.type === "oauth_authorization_code" ? (
@@ -387,109 +433,51 @@ function OAuthSettings({
       <TextField
         id="custom-api-scopes"
         label={t("scopes")}
-        help={t("scopesHelp")}
+        description={t("scopesHelp")}
         value={scopes}
         onChange={(value) => {
           setScopes(value);
           setAuth({ scopes: value.split(/\s+/).filter(Boolean) });
         }}
       />
-      <fieldset className="field">
-        <legend>{t("clientAuth")}</legend>
-        <div className="custom-api-choices">
-          {(["body", "basic"] as const).map((clientAuth) => (
-            <label className="checkbox" key={clientAuth}>
-              <input
-                type="radio"
-                name="custom-api-client-auth"
-                checked={auth.clientAuth === clientAuth}
-                onChange={() => setAuth({ clientAuth })}
-              />
-              {t(`clientAuths.${clientAuth}`)}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <RadioGroup
+        label={t("clientAuth")}
+        value={auth.clientAuth}
+        onValueChange={(clientAuth) =>
+          setAuth({ clientAuth: clientAuth as "body" | "basic" })
+        }
+        options={(["body", "basic"] as const).map((clientAuth) => ({
+          value: clientAuth,
+          label: t(`clientAuths.${clientAuth}`),
+        }))}
+      />
       {auth.type === "oauth_authorization_code" ? (
         <>
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={auth.pkce}
-              onChange={(event) => setAuth({ pkce: event.target.checked })}
-            />
-            {t("pkce")}
-          </label>
-          <AuthorizeParams
-            params={auth.authorizeParams}
-            onChange={(authorizeParams) => setAuth({ authorizeParams })}
+          <Checkbox
+            label={t("pkce")}
+            checked={auth.pkce}
+            onCheckedChange={(pkce) => setAuth({ pkce })}
+          />
+          <KeyValueRows
+            label={t("authorizeParams")}
+            rows={params}
+            onChange={(next) => {
+              setParams(next);
+              const out: Record<string, string> = {};
+              for (const row of next)
+                if (row.key.trim()) out[row.key.trim()] = row.value;
+              setAuth({ authorizeParams: out });
+            }}
+            nameLabel={request("name")}
+            valueLabel={request("value")}
+            addLabel={request("addRow")}
+            removeLabel={request("remove")}
+            nameId={(index) => `custom-api-authorize-param-${index}-name`}
+            valueId={(index) => `custom-api-authorize-param-${index}-value`}
           />
         </>
       ) : null}
     </>
-  );
-}
-
-function AuthorizeParams({
-  params,
-  onChange,
-}: {
-  params: Record<string, string>;
-  onChange: (params: Record<string, string>) => void;
-}) {
-  const t = useT("customApi");
-  const [rows, setRows] = useState(() =>
-    Object.entries(params).map(([key, value]) => ({ key, value })),
-  );
-  const set = (next: { key: string; value: string }[]) => {
-    setRows(next);
-    const out: Record<string, string> = {};
-    for (const row of next) if (row.key.trim()) out[row.key.trim()] = row.value;
-    onChange(out);
-  };
-  return (
-    <fieldset className="field">
-      <legend>{t("login.authorizeParams")}</legend>
-      {rows.map((row, index) => (
-        <div className="custom-api-kv" key={index}>
-          <input
-            aria-label={t("request.name")}
-            value={row.key}
-            onChange={(event) =>
-              set(
-                rows.map((r, i) =>
-                  i === index ? { ...r, key: event.target.value } : r,
-                ),
-              )
-            }
-          />
-          <input
-            aria-label={t("request.value")}
-            value={row.value}
-            onChange={(event) =>
-              set(
-                rows.map((r, i) =>
-                  i === index ? { ...r, value: event.target.value } : r,
-                ),
-              )
-            }
-          />
-          <button
-            type="button"
-            className="link-button"
-            onClick={() => set(rows.filter((_, i) => i !== index))}
-          >
-            {t("request.remove")}
-          </button>
-        </div>
-      ))}
-      <button
-        type="button"
-        onClick={() => setRows([...rows, { key: "", value: "" }])}
-      >
-        {t("request.addRow")}
-      </button>
-    </fieldset>
   );
 }
 
@@ -528,40 +516,62 @@ export function OAuthSignIn({
     };
   }, [workspaceId, given]);
   return (
-    <div className="custom-api-oauth">
-      <p>{t("oauthOwnApp")}</p>
+    <section
+      aria-label={t("signInTitle")}
+      className="flex min-w-0 flex-col gap-3"
+    >
+      <p className="m-0 text-sm text-ink">{t("oauthOwnApp")}</p>
       {redirectUri ? (
-        <p className="custom-api-copy">
-          <code>{redirectUri}</code>{" "}
-          <button
-            type="button"
-            onClick={() => {
-              void copyText(redirectUri).then((done) =>
-                setCopied(done ? "copied" : "failed"),
-              );
-            }}
-          >
-            {copied === "copied" ? t("copied") : t("copy")}
-          </button>
+        <div className="flex min-w-0 flex-col gap-2">
+          {/* Read-only and selected on focus: copied by hand too. */}
+          <Field label={t("redirectUrl")}>
+            <Input
+              id="custom-api-redirect-url"
+              readOnly
+              value={redirectUri}
+              spellCheck={false}
+              onFocus={(event) => event.currentTarget.select()}
+            />
+          </Field>
+          <Actions>
+            {/* copyText falls back to the copy command where the page
+                has no clipboard (plain HTTP, #993); the focus stays. */}
+            <Button
+              variant="secondary"
+              size="small"
+              icon={copied === "copied" ? "check" : "copy"}
+              aria-describedby="custom-api-redirect-url"
+              onClick={() => {
+                void copyText(redirectUri).then((done) =>
+                  setCopied(done ? "copied" : "failed"),
+                );
+              }}
+            >
+              {copied === "copied" ? t("copied") : t("copy")}
+            </Button>
+          </Actions>
           {copied === "failed" ? (
-            <span className="muted" role="status">
-              {" "}
+            <p role="status" className="m-0 text-[13px] text-ink-muted">
               {t("copyFailed")}
-            </span>
+            </p>
           ) : null}
-        </p>
+        </div>
       ) : redirectUri === null ? (
-        <p className="muted">{t("oauthUnavailable")}</p>
+        <p className="m-0 text-sm text-ink-muted">{t("oauthUnavailable")}</p>
       ) : null}
-      <p className="help">{t("signInFirst")}</p>
-      <button
-        type="button"
-        className="primary"
-        disabled={!ready || pending}
-        onClick={onSignIn}
-      >
-        {t("signIn")}
-      </button>
-    </div>
+      <p className="m-0 text-[13px] leading-5 text-ink-muted">
+        {t("signInFirst")}
+      </p>
+      <Actions>
+        <Button
+          variant="secondary"
+          disabled={!ready || pending}
+          {...(!ready ? { disabledReason: t("signInFirst") } : {})}
+          onClick={onSignIn}
+        >
+          {t("signIn")}
+        </Button>
+      </Actions>
+    </section>
   );
 }
