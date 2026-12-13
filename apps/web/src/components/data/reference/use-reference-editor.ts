@@ -5,37 +5,41 @@ import { validateDatasetPage } from "@netrics/contracts";
 import type { EditableGridHandle } from "@netrics/ui/components/editable-grid";
 import { useConfirmation } from "@/components/confirm-dialog";
 import { saveReferencePages, type ReferenceTable } from "@/lib/data-api";
+import type { TextReading } from "@netrics/domain";
 import {
-  cellProblem,
   dataErrorKey,
   newDataId,
-  referenceCellText,
   referenceRecordPages,
-  importedColumnCells,
 } from "@/lib/data-editing";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 import {
+  answerReading,
   dropPastedColumn,
   forgetPasted,
   importPasted,
+  pastedFailure,
   problemText as describe,
+  readingQuestion,
+  retypeColumn,
   type Pasted,
 } from "./reference-import";
 import {
   cellProblems,
   isBlank,
   markedIn,
-  newRow,
   pasteIntoRows,
-  readCell,
   referencePayload,
-  retypeCells,
   scaleMarks,
+} from "./reference-logic";
+import {
+  loadedRow,
+  newRow,
+  readCell,
   withoutColumn,
   writeCell,
   type ReferenceRow,
-} from "./reference-logic";
+} from "./reference-reading";
 
 export type ReferenceEditorProps = {
   workspaceId: string;
@@ -82,12 +86,9 @@ export function useReferenceEditor({
   );
   const [rows, setRows] = useState<ReferenceRow[]>(() =>
     initial
-      ? initial.records.map((record) => ({
-          key: newDataId(),
-          cells: initial.definition.fields.map((field) =>
-            referenceCellText(field.type, record.values[field.id]),
-          ),
-        }))
+      ? initial.records.map((record) =>
+          loadedRow(initial.definition.fields, record.values),
+        )
       : [newRow(2)],
   );
   const [keyFields, setKeyFields] = useState<string[]>(
@@ -157,25 +158,28 @@ export function useReferenceEditor({
       ),
     [problems, problemText],
   );
-  // The first cell of each pasted column that will not save (#958).
+  // Under each pasted column (#958): the first cell that will not save,
+  // and the question it asks while cells of it read in two ways.
   const pastedFailures = useMemo(
     () =>
       Object.fromEntries(
         fields.flatMap((field, column) =>
           pasted?.inferences[field.id]
-            ? [
-                [
-                  field.id,
-                  cellProblem(
-                    field.type,
-                    rows.map((row) => row.cells[column] ?? ""),
-                  ),
-                ],
-              ]
+            ? [[field.id, pastedFailure(field.type, rows, column)]]
             : [],
         ),
       ),
     [fields, rows, pasted],
+  );
+  const readingQuestions = useMemo(
+    () =>
+      Object.fromEntries(
+        fields.map((field, column) => [
+          field.id,
+          readingQuestion(field, column, rows, pasted, locale),
+        ]),
+      ),
+    [fields, rows, pasted, locale],
   );
 
   const edited = () => setError(null);
@@ -264,29 +268,11 @@ export function useReferenceEditor({
     const column = fields.findIndex((field) => field.id === id);
     const field = fields[column];
     if (!field || field.type === type) return;
-    // Every cell read again by the one reader (retypeCells): a pasted
-    // table's cell from its pasted text with the column's new reading
-    // (#958), any other from what it shows.
-    const reading = pasted?.inferences[id]
-      ? importedColumnCells(
-          rows.map((row) => pasted.cells.get(row.key)?.[column] ?? null),
-          type,
-          locale,
-        )
-      : null;
-    const nextRows = retypeCells(
-      rows,
-      column,
-      field.type,
-      type,
-      locale,
-      reading && pasted
-        ? { cells: pasted.cells, reading: reading.reading }
-        : undefined,
-    );
+    // Every cell read again by the one reader (retypeCells).
+    const next = retypeColumn(rows, column, field, type, locale, pasted);
     const count = markedIn(
       { ...field, type },
-      nextRows,
+      next.rows,
       column,
       keyFields.includes(id),
     );
@@ -308,23 +294,8 @@ export function useReferenceEditor({
       }))
     )
       return;
-    setRows(nextRows);
-    if (reading) {
-      const { reading: read, assumed } = reading;
-      setPasted(
-        (state) =>
-          state && {
-            ...state,
-            readings: {
-              ...state.readings,
-              [id]: {
-                ...(read ? { reading: read } : {}),
-                ...(assumed !== undefined ? { assumed } : {}),
-              },
-            },
-          },
-      );
-    }
+    setRows(next.rows);
+    setPasted(next.pasted);
     setFields((list) =>
       list.map((item) =>
         item.id === id
@@ -339,6 +310,23 @@ export function useReferenceEditor({
           : item,
       ),
     );
+    edited();
+  }
+
+  /** The answer to a pasted column's question: how its text is read. */
+  function chooseReading(id: string, reading: TextReading) {
+    const column = fields.findIndex((field) => field.id === id);
+    if (column < 0 || !pasted) return;
+    const next = answerReading(
+      rows,
+      column,
+      fields[column]!,
+      reading,
+      locale,
+      pasted,
+    );
+    setRows(next.rows);
+    setPasted(next.pasted);
     edited();
   }
 
@@ -541,6 +529,8 @@ export function useReferenceEditor({
     dirty,
     pasted,
     pastedFailures,
+    readingQuestions,
+    chooseReading,
     errors,
     grid,
     pane,

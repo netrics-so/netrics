@@ -3,7 +3,12 @@ import { commonDe } from "../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { salesEu } from "./fixtures/journey.ts";
 import { hydrated } from "./support/hydrated.ts";
-import { backToData, gridCell, referenceGrid } from "./support/data-page.ts";
+import {
+  backToData,
+  gridCell,
+  pasteReferenceTable,
+  referenceGrid,
+} from "./support/data-page.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 
@@ -13,7 +18,9 @@ import { seedReferenceTable, startWorkspace } from "./support/session.ts";
  * data asks once; the grid works by the keyboard, takes a block pasted
  * from a spreadsheet and keeps its pane's width for a long value; a
  * duplicate key stops Save at its cell; on a phone, Save stays in the
- * header and the rows tab comes forward at a problem.
+ * header and the rows tab comes forward at a problem. A pasted table's
+ * values that read in two ways (1.234) are marked, block Save, and are
+ * read once the column's question is answered.
  */
 
 /** A paste on the focused element, as a spreadsheet puts it there. */
@@ -211,4 +218,51 @@ test("on a phone: Save stays in the header, Paste a table is in the … menu, an
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
   expect(width).toBe(0);
+});
+
+test("a pasted table's 1.234 is never read by a guess: marked, Save waits, and the column's answer reads it", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const { workspaceId } = await openSales(page, locale);
+  let writes = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("/data/manual") && request.method() !== "GET")
+      writes++;
+  });
+  await pasteReferenceTable(page, t, "Code;Menge\nA;1.234\nB;5.678\nC;12");
+  // Thousands or decimals? Both fit the column, so neither is taken.
+  await expect(gridCell(page, t, 0, 1)).toHaveAttribute("aria-invalid", "true");
+  await expect(gridCell(page, t, 1, 1)).toHaveAttribute("aria-invalid", "true");
+  await expect(gridCell(page, t, 2, 1)).not.toHaveAttribute("aria-invalid");
+  await expect(gridCell(page, t, 0, 1)).toContainText("1.234");
+  await page.getByRole("button", { name: t.saveReference }).click();
+  await expect(gridCell(page, t, 0, 1)).toBeFocused();
+  expect(writes).toBe(0);
+  // One question for the whole column, under its field.
+  const answers = page.getByRole("button", { name: /^Menge: .1\.234. \S+ / });
+  await expect(answers).toHaveCount(2);
+  await page
+    .getByRole("button", { name: /^Menge: .1\.234. \S+ 1234$/ })
+    .click();
+  await expect(answers).toHaveCount(0);
+  await expect(gridCell(page, t, 0, 1)).not.toHaveAttribute("aria-invalid");
+  await expect(gridCell(page, t, 0, 1)).toHaveText("1234");
+  await expect(gridCell(page, t, 1, 1)).toHaveText("5678");
+  await page.getByRole("button", { name: t.saveReference }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: salesEu.name }),
+  ).toBeHidden();
+  const sources = (await (
+    await page.request.get(`/v1/workspaces/${workspaceId}/data/sources`)
+  ).json()) as { sources: { name: string; fields: { type: string }[] }[] };
+  expect(
+    sources.sources
+      .find((source) => source.name === salesEu.name)
+      ?.fields.map((field) => field.type),
+    // German detects whole numbers (1.234 groups thousands there), English
+    // decimals; the answer, not the language, decided the values.
+  ).toEqual(["string", locale === "de" ? "integer" : "decimal"]);
 });

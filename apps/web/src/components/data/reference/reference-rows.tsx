@@ -3,7 +3,7 @@ import { useCallback, useId, useMemo, useRef } from "react";
 import { EditableGrid } from "@netrics/ui/components/editable-grid";
 import { Disclosure } from "@netrics/ui/components/disclosure";
 import { EmptyState } from "@netrics/ui/components/empty-state";
-import { cellShown } from "./reference-logic";
+import { cellShown } from "./reference-reading";
 import type { ReferenceEditorController } from "./use-reference-editor";
 
 const FIGURES = new Set(["integer", "number", "decimal"]);

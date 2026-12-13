@@ -864,6 +864,8 @@ export const dataDe: Catalog<typeof dataEn> = {
       cellProblem: "Zeile {row}, {field}: {problem}",
       problems: {
         precision: "Verwende höchstens 38 Ziffern.",
+        inexact:
+          "Ein Feld vom Typ {type} behält etwa 15 Stellen: Kürze die Zahl oder ändere das Feld in {exact}.",
         numberExample: "Gib eine Zahl ein, etwa {example}.",
         scale:
           "{scale, plural, =0 {Gib eine ganze Zahl ein: Dieses Feld hat keine Nachkommastellen.} one {Verwende höchstens # Nachkommastelle.} other {Verwende höchstens # Nachkommastellen.}}",
@@ -892,6 +894,9 @@ export const dataDe: Catalog<typeof dataEn> = {
         "{count, plural, one {# eingefügter Wert lässt} other {# eingefügte Werte lassen}} sich nicht als Typ {count, plural, one {seines Felds} other {ihrer Felder}} lesen: im Raster markiert.",
       blankRowsSkipped:
         "{count, plural, one {# leere Zeile wurde} other {# leere Zeilen wurden}} nicht gespeichert.",
+      readingQuestion:
+        "{count, plural, one {# Wert lässt} other {# Werte lassen}} sich auf zwei Arten lesen und {count, plural, one {bleibt} other {bleiben}} markiert, bis du sagst, was gemeint ist. Was ist „{value}“?",
+      readingAnswer: "{field}: „{value}“ ist {meaning}",
       scaleMarked:
         "{count, plural, one {# Wert hat} other {# Werte haben}} jetzt mehr Nachkommastellen, als {field} erlaubt: im Raster markiert.",
       retentionLocked: "Beim Anlegen der Tabelle festgelegt.",
@@ -1336,6 +1341,8 @@ export const dataDe: Catalog<typeof dataEn> = {
         "Bleibt Text: Zeile {row} „{value}“ lässt sich nicht als {type} lesen.",
       ambiguousDates:
         "Bleibt Text: Daten wie 01/02/2026 können Tag oder Monat zuerst haben. Wähle Datum, um sie mit Monat zuerst zu lesen.",
+      ambiguousDatesAsk:
+        "Bleibt Text: Daten wie 01/02/2026 können Tag oder Monat zuerst haben. Wähle Datum und sag dann, was gemeint ist.",
       failure: "Zeile {row}: „{value}“ lässt sich nicht als {type} lesen.",
     },
     detect: "Spaltentypen erkennen",

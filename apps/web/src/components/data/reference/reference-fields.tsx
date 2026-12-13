@@ -53,6 +53,8 @@ export function ReferenceFields({
     | "busy"
     | "pasted"
     | "pastedFailures"
+    | "readingQuestions"
+    | "chooseReading"
     | "fieldFlyout"
     | "setFieldFlyout"
     | "setItemDirty"
@@ -138,16 +140,61 @@ export function ReferenceFields({
     const inference = pasted?.inferences[field.id];
     const constraint = referenceTypeConstraint(field, fields);
     if (!inference && !constraint) return null;
+    // The reading the user chose is no assumption any more.
+    const chosen = pasted?.chosen[field.id];
+    const assumptions = inference?.assumptions.filter(
+      (assumption) =>
+        assumption !== "decimal_separator" && assumption !== "date_order",
+    );
+    const shown: typeof inference =
+      inference && assumptions && chosen
+        ? {
+            ...inference,
+            written: { ...inference.written, ...chosen },
+            assumptions,
+            confidence: assumptions.length ? "assumed" : "certain",
+          }
+        : inference;
+    const question = editor.readingQuestions[field.id];
     return (
       <span className="flex flex-col gap-1">
-        {inference ? (
+        {shown ? (
           <InferenceHint
-            inference={inference}
+            inference={shown}
             type={field.type}
-            reading={pasted.readings[field.id]?.reading}
-            assumed={pasted.readings[field.id]?.assumed}
+            reading={pasted?.readings[field.id]?.reading}
+            assumed={!!chosen}
             failure={editor.pastedFailures[field.id]}
+            asksReading
           />
+        ) : null}
+        {question ? (
+          <span className="flex flex-col items-start gap-2 pb-2">
+            <span>
+              {t("referenceEditor.readingQuestion", {
+                count: question.count,
+                value: question.value,
+              })}
+            </span>
+            <span className="flex flex-wrap gap-2">
+              {question.answers.map((answer) => (
+                <Button
+                  key={answer.meaning}
+                  variant="secondary"
+                  size="small"
+                  disabled={editor.busy}
+                  aria-label={t("referenceEditor.readingAnswer", {
+                    field: field.name,
+                    value: question.value,
+                    meaning: answer.meaning,
+                  })}
+                  onClick={() => editor.chooseReading(field.id, answer.reading)}
+                >
+                  {answer.meaning}
+                </Button>
+              ))}
+            </span>
+          </span>
         ) : null}
         {constraint ? (
           <span>

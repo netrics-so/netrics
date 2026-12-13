@@ -850,6 +850,8 @@ export const dataEn = {
       cellProblem: "Row {row}, {field}: {problem}",
       problems: {
         precision: "Use at most 38 digits.",
+        inexact:
+          "A {type} field keeps about 15 digits: shorten the number, or change the field to {exact}.",
         numberExample: "Enter a number, such as {example}.",
         scale:
           "{scale, plural, =0 {Use a whole number: this field has no decimal places.} one {Use at most # decimal place.} other {Use at most # decimal places.}}",
@@ -875,6 +877,9 @@ export const dataEn = {
         "{count, plural, one {# pasted value does} other {# pasted values do}} not read as {count, plural, one {its field's type} other {their fields' types}}: marked in the grid.",
       blankRowsSkipped:
         "{count, plural, one {# empty row was} other {# empty rows were}} not saved.",
+      readingQuestion:
+        "{count, plural, one {# value reads} other {# values read}} in two ways and {count, plural, one {stays} other {stay}} marked until you say which is meant. What is “{value}”?",
+      readingAnswer: "{field}: “{value}” is {meaning}",
       scaleMarked:
         "{count, plural, one {# value has} other {# values have}} more decimal places than {field} allows now: marked in the grid.",
       retentionLocked: "Chosen when the table was created.",
@@ -1313,6 +1318,8 @@ export const dataEn = {
       nearMiss: "Kept as text: row {row} “{value}” does not read as {type}.",
       ambiguousDates:
         "Kept as text: dates like 01/02/2026 could be day or month first. Choose Date to read them month first.",
+      ambiguousDatesAsk:
+        "Kept as text: dates like 01/02/2026 could be day or month first. Choose Date, then say which is meant.",
       failure: "Row {row}: “{value}” does not read as {type}.",
     },
     detect: "Detect column types",

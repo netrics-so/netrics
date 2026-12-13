@@ -698,6 +698,15 @@ converted and only the others stay as pasted. The hint names the first cell
 that will not save, from the cells as they are, so editing or removing that
 row updates it.
 
+The reference table editor never reads a value by the language's assumption.
+Where the two separators (or date orders) both fit a pasted column and give a
+value differently (`1.234`, `01/02/2026`), that cell keeps its text, is marked
+and blocks saving, and the column asks once which is meant; the answer holds
+for every later type of the column. A value in the column that only one
+reading reads (`2,5`) settles it without a question. Text typed into a cell is
+read in the page's notation only, and a value the editor itself turned into
+text (Number to Text) is read back as that value in every language.
+
 Preparations get the same reader in two places. A **type change** step on a
 text column can **read values as people write them**: the cast node's
 optional `read` (`decimalSeparator` `.`/`,`, `dateOrder` `dmy`/`mdy`) reads
