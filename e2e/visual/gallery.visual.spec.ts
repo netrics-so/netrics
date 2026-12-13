@@ -13,11 +13,13 @@ import {
 } from "./variants.ts";
 
 /**
- * The per-test limit of the gallery's three per-variant tests, the same in
- * every engine (the default is 120 s). Each opens a whole page and runs axe
- * on it, one to four minutes on a busy CI runner (WebKit the slowest, about
- * 230 s with three workers); 10 minutes keeps at least twice the slowest
- * run, and a hung test still fails well inside the job's limit.
+ * The per-test limit of the whole-gallery tests (galleryTest), the same in
+ * every engine (the default is 120 s). Each opens the whole gallery and
+ * runs axe on it, one to four minutes on a busy CI runner (WebKit the
+ * slowest, about 230 s with three workers); 10 minutes keeps at least
+ * twice the slowest run, and a hung test still fails well inside the
+ * job's limit. The page frame and editor frame tests take seconds and
+ * keep the config's limit (the page frame tripled in WebKit).
  */
 const GALLERY_TIMEOUT_MS = 600_000;
 
@@ -350,9 +352,14 @@ function galleryTest(v: Variant): void {
  * they were. CSS and test-id locators only (Firefox, see above).
  */
 function pageFrameTest(v: Variant): void {
-  test(`page frame ${v.id}`, async ({ page }) => {
+  test(`page frame ${v.id}`, async ({ page }, testInfo) => {
     test.skip(!wanted("page-frame"), "not in NETRICS_VISUAL_SECTIONS");
-    test.setTimeout(GALLERY_TIMEOUT_MS);
+    // Two whole-page axe runs on a long page: slow in WebKit on a busy
+    // machine.
+    test.slow(
+      testInfo.project.name === "webkit",
+      "WebKit's axe runs on the long page are slow",
+    );
     await useSize(page, v);
     const response = await page.goto(
       `/gallery/page-frame?theme=${v.theme}&locale=${v.locale}`,
@@ -398,7 +405,6 @@ function editorFrameTest(v: Variant): void {
       (chromium && v.id === "phone-de-light") ||
       (!chromium && v.id === "laptop-en-light");
     test.skip(!taken, "not in the editor frame's reduced set");
-    test.setTimeout(GALLERY_TIMEOUT_MS);
     await useSize(page, v);
     const response = await page.goto(
       `/gallery/editor-frame?theme=${v.theme}&locale=${v.locale}`,
