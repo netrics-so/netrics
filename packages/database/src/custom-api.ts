@@ -529,6 +529,8 @@ export async function listCustomApiDefinitionConnections(
  */
 export interface CustomApiDefinitionDraftContent {
   step: string;
+  /** The shape version of `state` (absent in none stored so far). */
+  version?: number;
   state: Record<string, unknown>;
 }
 

@@ -167,7 +167,7 @@ export const apiErrorsDe: Catalog<typeof apiErrorsEn> = {
     custom_api_definition_draft_too_large:
       "Der Entwurf ist zu groß zum Speichern. Entferne, was du nicht brauchst, und speichere ihn erneut.",
     custom_api_definition_draft_secret:
-      "Ein Entwurf speichert nie einen geheimen Wert. Leere ihn und speichere den Entwurf erneut.",
+      "Ein Entwurf speichert nie eine Anmeldung: keinen geheimen Wert, keinen Authorization-, Proxy-Authorization- oder Cookie-Header, keinen Benutzernamen und kein Passwort in einer Adresse. Entferne sie und speichere den Entwurf erneut.",
     custom_api_stream_limit:
       "Diese eigene API hat mehr Streams, als dieser Server erlaubt.",
     custom_api_requires_definition:

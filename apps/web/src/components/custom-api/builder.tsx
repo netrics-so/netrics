@@ -318,6 +318,11 @@ function Builder({ banner, ...props }: BuilderProps) {
           {t(`steps.${step}`)}
         </Heading>
         {banner}
+        {b.unreadableDraft ? (
+          <Banner tone="warning" role="alert" title={t("nav.draftUnreadable")}>
+            {t("nav.draftUnreadableHelp")}
+          </Banner>
+        ) : null}
         {b.stale ? (
           <Banner tone="warning" role="alert" title={t("review.stale")} />
         ) : null}

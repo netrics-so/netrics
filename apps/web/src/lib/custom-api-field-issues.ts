@@ -570,6 +570,25 @@ export function fieldOfPath(path: string, state: BuilderState): string | null {
     parts.length === 4
   )
     return FIELD_IDS.path;
+  // A request header by its name (a header a draft may not keep, #1188):
+  // the first row with that name.
+  if (
+    parts[0] === "streams" &&
+    parts[2] === "request" &&
+    parts[3] === "headers"
+  ) {
+    const name = parts.slice(4).join(".").toLowerCase();
+    const index = state.stream.headers.findIndex(
+      (row) => row.key.trim().toLowerCase() === name,
+    );
+    return index < 0 || !name ? null : FIELD_IDS.rowName("headers", index);
+  }
+  if (parts[0] === "variables" && parts[2] === "value" && parts.length === 3) {
+    const index = Number(parts[1]);
+    return Number.isInteger(index) && state.variables[index]
+      ? FIELD_IDS.variableValue(index)
+      : null;
+  }
   if (parts[0] === "streams" && parts[2] === "fields" && parts[4]) {
     // A field's details (the field mapping, plan Task 23).
     const field = state.stream.fields[Number(parts[3])];

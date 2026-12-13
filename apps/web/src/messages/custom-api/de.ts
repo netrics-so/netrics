@@ -35,6 +35,9 @@ export const customApiDe: Catalog<typeof customApiEn> = {
         "{count, plural, one {Noch # Punkt offen} other {Noch # Punkte offen}}: siehe „Bevor du weitermachst“ unter dem Schritt.",
       restoring: "Der Entwurf wird geladen …",
       saveDraft: "Entwurf speichern",
+      draftUnreadable: "Dieser Entwurf konnte nicht gelesen werden",
+      draftUnreadableHelp:
+        "Er wurde von einer anderen Version von netrics gespeichert oder ist beschädigt. Er bleibt unverändert unter Eigene APIs; „Entwurf speichern“ legt hier einen neuen Entwurf an.",
       saveDraftNeedsName: "Gib ihr zuerst unter Grundlagen einen Namen.",
       draftSaved: "Entwurf gespeichert",
     },
@@ -962,6 +965,7 @@ export const customApiDe: Catalog<typeof customApiEn> = {
         environment_url: "Eine Basis-URL ist keine gültige https-Adresse.",
         duplicate_id: "Zwei Einträge haben denselben Namen.",
         header_forbidden: "Dieser Header kann nicht gesetzt werden.",
+        draft_credential: "Ein Entwurf speichert nie eine Anmeldung.",
         header_name: "Ein Header-Name ist ungültig.",
         oauth_param_reserved:
           "Diesen Autorisierungsparameter setzt netrics selbst.",

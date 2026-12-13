@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto";
 
 import {
   CUSTOM_API_LIMITS,
+  customApiCredentialHeader,
+  customApiUrlHasCredentials,
+  type CustomApiIssue,
   type CustomApiDefinitionDraft,
   type CustomApiDefinitionResponse,
   type FinishCustomApiDefinitionDraftRequest,
@@ -45,11 +48,14 @@ import {
  * shape and size only; finishing runs the full validation of creating a
  * definition and makes the draft version 1.
  *
- * The input is the builder's own record of what was typed, opaque here.
- * Definitions hold no secrets, and neither does a draft: a secret
- * variable's typed value is refused, and the last test answer (data from
- * the API) and the names of stored test secrets are dropped. Audit events
- * carry the name only, never the input.
+ * The input is the builder's own record of what was typed, opaque here
+ * except where a login could hide. Definitions hold no logins, and neither
+ * does a draft: what a definition refuses as one is refused here by the
+ * same rules (the connector SDK's customApiCredentialHeader and
+ * customApiUrlHasCredentials), each at its field: a secret variable's
+ * typed value, a login header, a URL with a user name or password. The
+ * last test answer (data from the API) and the names of stored test
+ * secrets are dropped. Audit events carry the name only, never the input.
  */
 
 /** Keys of the builder's record a draft never keeps. */
@@ -59,26 +65,71 @@ type Checked =
   | { ok: true; content: CustomApiDefinitionDraftContent }
   | Extract<CustomApiResult<never>, { ok: false }>;
 
+const record = (value: unknown): Record<string, unknown> | null =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+const text = (value: unknown): string | null =>
+  typeof value === "string" ? value : null;
+
+/** The OAuth URLs of a login method, by their name in a definition. */
+const AUTH_URLS = ["authorizeUrl", "tokenUrl", "revokeUrl"] as const;
+
+/**
+ * Where the builder's record holds a login a definition would refuse, as
+ * issues with the path a definition gives that field (the builder shows
+ * each at its field). Never the value itself.
+ */
+export function draftCredentialIssues(
+  state: Record<string, unknown>,
+): CustomApiIssue[] {
+  const issues: CustomApiIssue[] = [];
+  const add = (path: string, message: string) =>
+    issues.push({ path, code: "draft_credential", message });
+  list(state.variables).forEach((entry, index) => {
+    const variable = record(entry);
+    if (variable?.secret === true && text(variable.value))
+      add(
+        `variables.${index}.value`,
+        "A draft never keeps a secret value: it is entered when connecting",
+      );
+  });
+  list(state.environments).forEach((entry, index) => {
+    const baseUrl = text(record(entry)?.baseUrl);
+    if (baseUrl && customApiUrlHasCredentials(baseUrl))
+      add(
+        `environments.${index}.baseUrl`,
+        "Remove the user name and password from the address",
+      );
+  });
+  const auth = record(state.auth);
+  for (const key of AUTH_URLS) {
+    const url = text(auth?.[key]);
+    if (url && customApiUrlHasCredentials(url))
+      add(`auth.${key}`, "Remove the user name and password from the address");
+  }
+  for (const entry of list(record(state.stream)?.headers)) {
+    const name = text(record(entry)?.key);
+    if (name && customApiCredentialHeader(name))
+      add(
+        `streams.0.request.headers.${name.trim()}`,
+        "This header cannot be set: the login method sends the login",
+      );
+  }
+  return issues.slice(0, 20);
+}
+
 /** The input as stored, or the 400 that refuses it. */
 export function checkDraftInput(
-  body: Pick<SaveCustomApiDefinitionDraftRequest, "step" | "state">,
+  body: Pick<SaveCustomApiDefinitionDraftRequest, "step" | "version" | "state">,
 ): Checked {
   const state: Record<string, unknown> = { ...body.state };
   for (const key of DROPPED_KEYS) delete state[key];
-  const variables = state.variables;
-  if (
-    Array.isArray(variables) &&
-    variables.some(
-      (variable: unknown) =>
-        typeof variable === "object" &&
-        variable !== null &&
-        (variable as { secret?: unknown }).secret === true &&
-        typeof (variable as { value?: unknown }).value === "string" &&
-        (variable as { value: string }).value !== "",
-    )
-  )
-    return fail(400, "custom_api_definition_draft_secret");
-  const content = { step: body.step, state };
+  const issues = draftCredentialIssues(state);
+  if (issues.length > 0)
+    return fail(400, "custom_api_definition_draft_secret", issues);
+  const content = { step: body.step, version: body.version, state };
   if (
     Buffer.byteLength(JSON.stringify(content), "utf8") >
     CUSTOM_API_LIMITS.documentBytes
@@ -96,6 +147,7 @@ function presentDraft(row: CustomApiDefinitionDraftRow): {
       name: row.name,
       projectId: row.projectId,
       step: row.draft.step as CustomApiDefinitionDraft["step"],
+      version: row.draft.version ?? 0,
       state: row.draft.state as CustomApiDefinitionDraft["state"],
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),

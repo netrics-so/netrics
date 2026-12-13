@@ -10,6 +10,7 @@ import { projectFilterQuerySchema } from "./project-filter.js";
 // connectors may import; the API contract re-exports it.
 export {
   CUSTOM_API_BODY_LIMITS,
+  CUSTOM_API_CREDENTIAL_HEADERS,
   CUSTOM_API_GRAPHQL_RESERVED_PARAMS,
   CUSTOM_API_CREDENTIAL_NAMES,
   CUSTOM_API_FIELD_FORMATS,
@@ -22,6 +23,8 @@ export {
   customApiAuthSchema,
   customApiBodyPathProblem,
   customApiBodySchema,
+  customApiCredentialHeader,
+  customApiUrlHasCredentials,
   assertCustomApiDocumentFits,
   customApiBodyStringLeaves,
   renderCustomApiBody,
@@ -188,14 +191,23 @@ export const CUSTOM_API_BUILDER_STEPS = [
  * from any step. Only the name is required; the input is checked for its
  * shape and size only, the full validation runs when the draft is
  * finished. `state` is the builder's own record of the input, opaque to
- * the server; it never holds a secret (a secret variable's value is
- * refused), and the last test answer and stored secret names are dropped.
+ * the server except where a login could hide: it never holds one. A
+ * secret variable's value, a login header (Authorization,
+ * Proxy-Authorization, Cookie) and a URL with a user name or password are
+ * refused (400 custom_api_definition_draft_secret, with the field's path
+ * as a definition names it); the last test answer and stored secret
+ * names are dropped.
  */
 export const saveCustomApiDefinitionDraftRequestSchema = z.object({
   name: z.string().trim().min(1).max(100),
   projectId: z.uuid().nullable().optional(),
   /** The step the builder was on: opening the draft continues there. */
   step: z.enum(CUSTOM_API_BUILDER_STEPS),
+  /**
+   * The shape version of `state`, the builder's own: a later builder
+   * upgrades an older one or says it cannot read it.
+   */
+  version: z.number().int().min(1).max(1_000),
   state: z
     .record(z.string(), z.json())
     .describe("The builder's input (at most 256 KiB as JSON)"),
@@ -209,6 +221,8 @@ export const customApiDefinitionDraftSchema = z.object({
   name: z.string(),
   projectId: z.uuid().nullable(),
   step: z.enum(CUSTOM_API_BUILDER_STEPS),
+  /** The shape version of `state` (0: none stored). */
+  version: z.number().int().min(0),
   state: z.record(z.string(), z.json()),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),

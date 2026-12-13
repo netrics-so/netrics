@@ -12,12 +12,13 @@ import {
   builderOfDefinitionDraft,
   definitionDraftInput,
 } from "@/lib/custom-api-storage";
+import { CustomApiRequestError } from "@/lib/custom-api";
 import { mountI18n } from "@/lib/i18n/test-render";
 import { dirtyChecks } from "@/lib/leave-check";
 import { customApiDe } from "@/messages/custom-api/de";
 import { customApiEn } from "@/messages/custom-api/en";
 import { click, settle, typeInto } from "@/test/interact";
-import { byRole } from "@/test/roles";
+import { accessibleDescription, byRole, hasText } from "@/test/roles";
 
 import { CustomApiBuilder } from "./builder";
 import { saveAndConnect, type BuilderClient } from "./builder-actions";
@@ -66,6 +67,7 @@ function savedDraft(
     name: input.name,
     projectId: null,
     step,
+    version: input.version,
     state: input.state as CustomApiDefinitionDraft["state"],
     createdAt: "2026-12-13T10:00:00.000Z",
     updatedAt: "2026-12-13T10:00:00.000Z",
@@ -261,5 +263,147 @@ describe("Save draft in the builder", () => {
 
   it("says Save draft in German too", () => {
     expect(customApiDe.customApi.nav.saveDraft).toBe("Entwurf speichern");
+  });
+});
+
+describe("a saved draft's shape version (#1188 review)", () => {
+  it("is written with the input", () => {
+    expect(definitionDraftInput(basics(), "basics").version).toBe(2);
+  });
+
+  it("upgrades a draft of an older shape", () => {
+    const state = basics();
+    const { method: _method, body: _body, ...stream } = state.stream;
+    const restored = builderOfDefinitionDraft({
+      step: "request",
+      version: 1,
+      state: {
+        ...state,
+        stream: {
+          ...stream,
+          path: "/query",
+          post: {
+            method: "POST",
+            body: { kind: "json", value: { q: 1 }, readOnlyConfirmed: true },
+          },
+        },
+      } as unknown as CustomApiDefinitionDraft["state"],
+    });
+    expect(restored?.step).toBe("request");
+    expect(restored?.state.stream.method).toBe("POST");
+    expect(JSON.parse(restored!.state.stream.body.json)).toEqual({ q: 1 });
+  });
+
+  it.each([
+    ["a newer shape", 3],
+    ["no version", 0],
+  ])("reads nothing of %s", (_kind, version) => {
+    expect(
+      builderOfDefinitionDraft({ ...savedDraft(basics(), "basics"), version }),
+    ).toBeNull();
+  });
+
+  it.each([
+    ["an empty stream", { stream: {} }],
+    ["fields that are no list", { stream: { fields: "x" } }],
+    ["no environments", { environments: [] }],
+    ["a variable without a name", { variables: [{ secret: false }] }],
+  ])(
+    "reads a malformed record (%s) as unreadable, without throwing",
+    (_kind, patch) => {
+      const draft = savedDraft(basics(), "basics");
+      const state = {
+        ...draft.state,
+        ...patch,
+        stream: {
+          ...(draft.state.stream as object),
+          ...(patch as { stream?: object }).stream,
+        },
+      };
+      if ("stream" in patch && Object.keys(patch.stream).length === 0)
+        state.stream = {};
+      expect(() =>
+        builderOfDefinitionDraft({ ...draft, state: state as never }),
+      ).not.toThrow();
+      expect(
+        builderOfDefinitionDraft({ ...draft, state: state as never }),
+      ).toBeNull();
+    },
+  );
+
+  it.each([
+    ["a newer shape", { version: 3 }],
+    ["a malformed record", { state: { name: "Broken", stream: {} } }],
+  ])(
+    "opening %s says it cannot be read, and Save draft never overwrites it",
+    async (_kind, patch) => {
+      window.history.replaceState(null, "", `${NEW}?resume=${SAVED}`);
+      const api = client();
+      ({ unmount } = await mountI18n(
+        <CustomApiBuilder
+          workspaceId={W}
+          canEdit
+          projects={[]}
+          savedDraft={
+            {
+              ...savedDraft(basics(), "login"),
+              ...patch,
+            } as CustomApiDefinitionDraft
+          }
+          api={api as unknown as BuilderClient}
+        />,
+      ));
+      await settle();
+      expect(hasText(en.nav.draftUnreadable)).toBe(true);
+      expect(stepHeading()).toBe(en.steps.basics);
+      await typeInto(nameInput(), "A fresh start");
+      await settle();
+      await click(byRole("button", en.nav.saveDraft));
+      await settle();
+      expect(api.saveDefinitionDraft).not.toHaveBeenCalled();
+      expect(api.createDefinitionDraft).toHaveBeenCalledOnce();
+    },
+  );
+});
+
+describe("a draft refused for a login shows it at its field (#1188 review)", () => {
+  it("puts the server's words under the Authorization header's name", async () => {
+    const state: BuilderState = {
+      ...basics(),
+      stream: {
+        ...basics().stream,
+        headers: [{ key: "Authorization", value: "Bearer sk_live_x" }],
+      },
+    };
+    window.history.replaceState(null, "", `${NEW}?step=request`);
+    const api = client();
+    const words = "This header cannot be set: the login method sends the login";
+    api.createDefinitionDraft.mockRejectedValue(
+      new CustomApiRequestError(400, "custom_api_definition_draft_secret", [
+        {
+          path: "streams.0.request.headers.Authorization",
+          code: "draft_credential",
+          message: words,
+        },
+      ]),
+    );
+    ({ unmount } = await mountI18n(
+      <CustomApiBuilder
+        workspaceId={W}
+        canEdit
+        projects={[]}
+        initial={{ state, step: "request" }}
+        api={api as unknown as BuilderClient}
+      />,
+    ));
+    await settle();
+    expect(stepHeading()).toBe(en.steps.request);
+    await click(byRole("button", en.nav.saveDraft));
+    await settle();
+    const name = document.querySelector<HTMLInputElement>(
+      "#custom-api-headers-0-name",
+    )!;
+    expect(accessibleDescription(name)).toContain(words);
+    expect(api.saveDefinitionDraft).not.toHaveBeenCalled();
   });
 });

@@ -356,9 +356,11 @@ export function useBuilder({
   const [baseline, setBaseline] = useState<BuilderState>(state);
   const [draftId, setDraftId] = useState<string | null>(initialDraftId);
   /** The saved draft of this new definition (#1188), once there is one. */
-  // An unreadable one is still the draft "Save draft" saves over.
+  // One that cannot be read (#1188 review) is never saved over: the
+  // builder says so and starts empty, and "Save draft" makes a new one.
+  const unreadableDraft = savedDraft !== null && !definition && !fromDraft;
   const [definitionDraftId, setDefinitionDraftId] = useState<string | null>(
-    savedDraft && !definition ? savedDraft.id : null,
+    fromDraft ? savedDraft!.id : null,
   );
   const [pending, setPending] = useState<Pending>(null);
   /** A request runs: a second click while it does is ignored. */
@@ -1013,6 +1015,8 @@ export function useBuilder({
      * a save made it a definition (a promote failed after it).
      */
     canSaveDraft: !editing && saved === null,
+    /** The saved draft opened could not be read (it stays as it is). */
+    unreadableDraft,
     definitionDraftId,
     saveDraft,
     dialogs,

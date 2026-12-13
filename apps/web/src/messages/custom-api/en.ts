@@ -35,6 +35,9 @@ export const customApiEn = {
         "{count, plural, one {# thing is still open} other {# things are still open}}: see “Before you continue” under the step.",
       restoring: "Loading the draft…",
       saveDraft: "Save draft",
+      draftUnreadable: "This draft could not be read",
+      draftUnreadableHelp:
+        "It was saved by another version of netrics or is damaged. It stays as it is in Custom APIs; Save draft here saves a new draft.",
       saveDraftNeedsName: "Give it a name under Basics first.",
       draftSaved: "Draft saved",
     },
@@ -931,6 +934,7 @@ export const customApiEn = {
         environment_url: "A base URL is not a valid https address.",
         duplicate_id: "Two entries have the same name.",
         header_forbidden: "This header can't be set.",
+        draft_credential: "A draft never keeps a login.",
         header_name: "A header name is not valid.",
         oauth_param_reserved: "netrics sets this authorize parameter itself.",
         oauth_secret_variable: "OAuth logins can't add their own headers.",

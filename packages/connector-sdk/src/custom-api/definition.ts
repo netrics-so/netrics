@@ -97,6 +97,8 @@ export const CUSTOM_API_ISSUE_CODES = [
   "environment_url",
   "duplicate_id",
   "header_forbidden",
+  // A builder draft holds a login a definition refuses (#1188).
+  "draft_credential",
   "header_name",
   "oauth_param_reserved",
   "oauth_secret_variable",
@@ -152,11 +154,20 @@ export function customApiReservedVariableId(id: string): boolean {
   return CREDENTIAL_NAMES.has(id);
 }
 
-/** Header names a definition may never set (case-insensitive). */
-export const CUSTOM_API_FORBIDDEN_HEADERS = [
+/**
+ * Header names whose value is a login (case-insensitive): a definition
+ * never sets them (the login method does), and a builder draft never
+ * keeps one (#1188).
+ */
+export const CUSTOM_API_CREDENTIAL_HEADERS = [
   "authorization",
   "proxy-authorization",
   "cookie",
+] as const;
+
+/** Header names a definition may never set (case-insensitive). */
+export const CUSTOM_API_FORBIDDEN_HEADERS = [
+  ...CUSTOM_API_CREDENTIAL_HEADERS,
   "host",
   "content-length",
   "transfer-encoding",
@@ -176,6 +187,30 @@ export const CUSTOM_API_RESERVED_AUTHORIZE_PARAMS = [
 ] as const;
 
 const FORBIDDEN_HEADERS = new Set<string>(CUSTOM_API_FORBIDDEN_HEADERS);
+const CREDENTIAL_HEADERS = new Set<string>(CUSTOM_API_CREDENTIAL_HEADERS);
+
+/** A header name that carries a login (CUSTOM_API_CREDENTIAL_HEADERS). */
+export function customApiCredentialHeader(name: string): boolean {
+  return CREDENTIAL_HEADERS.has(name.trim().toLowerCase());
+}
+
+/** A URL with a user name or password in it: a definition refuses it. */
+function hasUserinfo(url: URL): boolean {
+  return url.username !== "" || url.password !== "";
+}
+
+/**
+ * Text that reads as a URL with a user name or password (#1188), by the
+ * rule every URL of a definition is checked with (canonicalHttpsUrl):
+ * what a builder draft may not keep either.
+ */
+export function customApiUrlHasCredentials(value: string): boolean {
+  try {
+    return hasUserinfo(new URL(value.trim()));
+  } catch {
+    return false;
+  }
+}
 const RESERVED_AUTHORIZE_PARAMS = new Set<string>(
   CUSTOM_API_RESERVED_AUTHORIZE_PARAMS,
 );
@@ -256,8 +291,7 @@ function canonicalHttpsUrl(value: string): URL | undefined {
   if (
     url.protocol !== "https:" ||
     url.hostname === "" ||
-    url.username !== "" ||
-    url.password !== "" ||
+    hasUserinfo(url) ||
     value.includes("#")
   )
     return undefined;

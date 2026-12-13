@@ -11,6 +11,8 @@ import type { Locale } from "../support/labels.ts";
 import { ORIGIN } from "../support/origin.ts";
 import { ownerUrl } from "../support/owner-db.ts";
 import { seedReferenceTable, startWorkspace } from "../support/session.ts";
+import { emptyBuilderState } from "../../apps/web/src/lib/custom-api-builder.ts";
+import { definitionDraftInput } from "../../apps/web/src/lib/custom-api-storage.ts";
 
 /**
  * The seeded Data workspace of the rebuilt Data pages' visual states and
@@ -678,11 +680,21 @@ export async function seedDataWorkspace(
       await post<{ draft: { id: string } }>(
         page,
         `${base}/drafts`,
-        {
-          name: "Orders feed",
-          step: "request",
-          state: { name: "Orders feed" },
-        },
+        // A record the builder reads (#1188 review): Basics and Login done.
+        definitionDraftInput(
+          {
+            ...emptyBuilderState("en", "UTC"),
+            name: "Orders feed",
+            environments: [
+              {
+                id: "production",
+                name: "Production",
+                baseUrl: "https://api.example.test",
+              },
+            ],
+          },
+          "request",
+        ),
         201,
       )
     ).draft.id;

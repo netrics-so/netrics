@@ -160,7 +160,7 @@ export const apiErrorsEn = {
     custom_api_definition_draft_too_large:
       "The draft is too large to save. Remove what you do not need, then save it again.",
     custom_api_definition_draft_secret:
-      "A draft never keeps a secret value. Clear it, then save the draft again.",
+      "A draft never keeps a login: no secret value, no Authorization, Proxy-Authorization or Cookie header, no user name or password in an address. Remove it, then save the draft again.",
     custom_api_stream_limit:
       "This custom API has more streams than this server allows.",
     custom_api_requires_definition:
