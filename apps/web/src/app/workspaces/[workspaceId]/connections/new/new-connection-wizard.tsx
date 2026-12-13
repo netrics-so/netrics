@@ -42,8 +42,8 @@ import {
 import {
   errorDetail,
   failureDetail,
-} from "@/components/data-area/load-error-banner";
-import { ShallowLink } from "@/components/data-area/shallow-link";
+} from "@/components/page/load-error-banner";
+import { ShallowLink } from "@/components/page/shallow-link";
 import {
   ApiError,
   apiErrorMessage,

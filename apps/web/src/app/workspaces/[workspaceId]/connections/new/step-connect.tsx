@@ -18,7 +18,7 @@ import { guidedSetup, oauthOnly } from "./wizard-steps";
 import {
   LoadErrorBanner,
   type ErrorDetail,
-} from "@/components/data-area/load-error-banner";
+} from "@/components/page/load-error-banner";
 import { parseConfigSchema } from "@/lib/config-schema";
 import { useT } from "@/lib/i18n/client";
 import { oauthProviderOf, providerName } from "@/lib/oauth-connection";

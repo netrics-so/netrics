@@ -18,7 +18,7 @@ import {
 import {
   RELATIVE_TIME_LEAST_WIDTH,
   RelativeTime,
-} from "@/components/data-area/relative-time";
+} from "@/components/page/relative-time";
 import type { DisplayHealth } from "@/lib/connection-health";
 import { useLocale, useT } from "@/lib/i18n/client";
 

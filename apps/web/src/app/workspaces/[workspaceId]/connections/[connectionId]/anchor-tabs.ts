@@ -1,4 +1,4 @@
-import { tabHref } from "@/components/data-area/tab-param";
+import { tabHref } from "@/components/page/tab-param";
 
 /*
  * The connection page's tabs (spec "Detail page", plan Task 13): each is

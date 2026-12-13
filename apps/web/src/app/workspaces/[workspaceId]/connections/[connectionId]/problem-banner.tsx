@@ -2,8 +2,8 @@ import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
 import Link from "next/link";
 
-import { TextWithTime } from "@/components/data-area/text-with-time";
-import { TIME_SLOT } from "@/components/data-area/time-slot";
+import { TextWithTime } from "@/components/page/text-with-time";
+import { TIME_SLOT } from "@/components/page/time-slot";
 import { listNames } from "@/lib/apple-ads";
 import { displayHealth } from "@/lib/connection-health";
 import { getT } from "@/lib/i18n/server";

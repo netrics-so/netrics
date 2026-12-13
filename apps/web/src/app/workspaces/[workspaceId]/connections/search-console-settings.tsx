@@ -25,7 +25,7 @@ import {
   LoadErrorBanner,
   errorDetail,
   type ErrorDetail,
-} from "@/components/data-area/load-error-banner";
+} from "@/components/page/load-error-banner";
 import {
   ApiError,
   apiErrorMessage,

@@ -13,7 +13,7 @@ import { useMemo } from "react";
 import {
   RELATIVE_TIME_LEAST_WIDTH,
   RelativeTime,
-} from "@/components/data-area/relative-time";
+} from "@/components/page/relative-time";
 import type { ModelDraft } from "@/lib/data-api";
 import { useLocale, useT } from "@/lib/i18n/client";
 

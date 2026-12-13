@@ -19,7 +19,7 @@ import {
 } from "@netrics/ui/components/key-value-list";
 import { RadioGroup } from "@netrics/ui/components/radio-group";
 
-import { ShallowLink } from "@/components/data-area/shallow-link";
+import { ShallowLink } from "@/components/page/shallow-link";
 import {
   BUILDER_STEPS,
   confirmReadOnly,

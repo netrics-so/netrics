@@ -10,11 +10,7 @@ import { commonEn } from "@/messages/common/en";
 import { workspaceDe } from "@/messages/workspace/de";
 import { workspaceEn } from "@/messages/workspace/en";
 
-import {
-  DataRouteError,
-  DataRouteNoAccess,
-  DataRouteNotFound,
-} from "./route-states";
+import { RouteError, RouteNoAccess, RouteNotFound } from "./route-states";
 
 const t = workspaceEn.workspace.routeStates;
 
@@ -29,11 +25,11 @@ const state = () => document.querySelector('[data-slot="page-state"]');
 const title = () =>
   document.querySelector<HTMLElement>('[data-slot="page-state-title"]');
 
-describe("DataRouteError", () => {
+describe("RouteError", () => {
   it("says what failed as the page's heading, with Try again and the reference", async () => {
     const retry = vi.fn();
     ({ unmount } = await mountI18n(
-      <DataRouteError retry={retry} digest="2741936512" />,
+      <RouteError retry={retry} digest="2741936512" />,
     ));
     expect(state()?.getAttribute("data-kind")).toBe("error");
     expect(title()?.tagName).toBe("H1");
@@ -49,7 +45,7 @@ describe("DataRouteError", () => {
   });
 
   it("has no reference line without a digest", async () => {
-    ({ unmount } = await mountI18n(<DataRouteError retry={() => {}} />));
+    ({ unmount } = await mountI18n(<RouteError retry={() => {}} />));
     expect(
       document.querySelector('[data-slot="page-state-detail"]'),
     ).toBeNull();
@@ -62,7 +58,7 @@ describe("DataRouteError", () => {
     function Segment() {
       const [attempt, setAttempt] = useState(0);
       fail = () => setAttempt((n) => n + 1);
-      return <DataRouteError key={attempt} retry={() => fail()} />;
+      return <RouteError key={attempt} retry={() => fail()} />;
     }
     ({ unmount } = await mountI18n(<Segment />));
     const retry = [...document.querySelectorAll("button")].find(
@@ -85,7 +81,7 @@ describe("DataRouteError", () => {
       recover = () => setState("page");
       breakAgain = () => setState("later");
       if (state === "page") return <p>Page</p>;
-      return <DataRouteError key={state} retry={() => recover()} />;
+      return <RouteError key={state} retry={() => recover()} />;
     }
     ({ unmount } = await mountI18n(<Segment />));
     const button = [...document.querySelectorAll("button")].find(
@@ -106,31 +102,29 @@ describe("DataRouteError", () => {
 
   it("takes a heading level, for a route under a page header's h1", async () => {
     ({ unmount } = await mountI18n(
-      <DataRouteError retry={() => {}} headingLevel={2} />,
+      <RouteError retry={() => {}} headingLevel={2} />,
     ));
     expect(title()?.tagName).toBe("H2");
   });
 
   it("does not take the focus when it first shows", async () => {
-    ({ unmount } = await mountI18n(<DataRouteError retry={() => {}} />));
+    ({ unmount } = await mountI18n(<RouteError retry={() => {}} />));
     expect(document.activeElement).toBe(document.body);
   });
 });
 
-describe("DataRouteNotFound", () => {
+describe("RouteNotFound", () => {
   it("takes a heading level", () => {
     const box = document.createElement("div");
     box.innerHTML = renderI18n(
-      <DataRouteNotFound backHref="/workspaces/w1" headingLevel={2} />,
+      <RouteNotFound backHref="/workspaces/w1" headingLevel={2} />,
     );
     expect(box.querySelector("h2")?.textContent).toBe(t.notFoundTitle);
     expect(box.querySelector("h1")).toBeNull();
   });
 
   it("is the not-found state with a way back", () => {
-    const html = renderI18n(
-      <DataRouteNotFound backHref="/workspaces/w1/sync" />,
-    );
+    const html = renderI18n(<RouteNotFound backHref="/workspaces/w1/sync" />);
     const box = document.createElement("div");
     box.innerHTML = html;
     expect(
@@ -143,12 +137,12 @@ describe("DataRouteNotFound", () => {
   });
 });
 
-describe("DataRouteNoAccess", () => {
+describe("RouteNoAccess", () => {
   it("takes a heading level and translates every domain role", () => {
     for (const role of WORKSPACE_ROLES) {
       const box = document.createElement("div");
       box.innerHTML = renderI18n(
-        <DataRouteNoAccess backHref="/w" role={role} headingLevel={3} />,
+        <RouteNoAccess backHref="/w" role={role} headingLevel={3} />,
       );
       expect(box.querySelector("h3")?.textContent).toBe(t.noAccessTitle);
       expect(box.textContent).toContain(commonEn.common.roles[role]);
@@ -157,7 +151,7 @@ describe("DataRouteNoAccess", () => {
 
   it("names the member's role and who can change it, with a way back", () => {
     const html = renderI18n(
-      <DataRouteNoAccess backHref="/workspaces/w1" role="viewer" />,
+      <RouteNoAccess backHref="/workspaces/w1" role="viewer" />,
       "de",
     );
     const box = document.createElement("div");

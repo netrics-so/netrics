@@ -20,7 +20,7 @@ import {
   DEFAULT_DEFINITION_TAB,
   DEFINITION_TABS,
 } from "@/app/workspaces/[workspaceId]/custom-apis/[definitionId]/definition-tabs";
-import { tabFromParam } from "@/components/data-area/tab-param";
+import { tabFromParam } from "@/components/page/tab-param";
 import { CustomApiRequestError } from "@/lib/custom-api";
 import {
   BUILDER_STEPS,

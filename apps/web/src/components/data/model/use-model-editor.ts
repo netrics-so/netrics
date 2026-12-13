@@ -1,7 +1,7 @@
 "use client";
 import { replacePresent, startHistory, undoEdit } from "@/lib/edit-history";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { useUrlState } from "@/components/data-area/use-url-state";
+import { useUrlState } from "@/components/page/use-url-state";
 import {
   canonicalJson,
   modelMeasureDateScope,

@@ -11,7 +11,7 @@ import { Spinner } from "@netrics/ui/components/spinner";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import { BREAKPOINTS } from "@netrics/ui/lib/breakpoints";
 
-import { LoadErrorBanner } from "@/components/data-area/load-error-banner";
+import { LoadErrorBanner } from "@/components/page/load-error-banner";
 import { ApiError, apiErrorMessage } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 

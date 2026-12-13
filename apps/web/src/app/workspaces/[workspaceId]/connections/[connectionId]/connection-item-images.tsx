@@ -6,7 +6,7 @@ import {
 } from "@netrics/contracts";
 import { Card } from "@netrics/ui/components/card";
 
-import { TextWithTime } from "@/components/data-area/text-with-time";
+import { TextWithTime } from "@/components/page/text-with-time";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 /**

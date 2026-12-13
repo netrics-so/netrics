@@ -5,7 +5,7 @@ import { can } from "@netrics/domain";
 import { Page } from "@netrics/ui/components/page";
 import { PageHeader } from "@netrics/ui/components/page-header";
 
-import { UrlStateProvider } from "@/components/data-area/use-url-state";
+import { UrlStateProvider } from "@/components/page/use-url-state";
 import { listConnections, listWorkspaceSyncRuns } from "@/lib/api";
 import { workspacePath } from "@/lib/app-nav";
 import { getLocale, getT } from "@/lib/i18n/server";

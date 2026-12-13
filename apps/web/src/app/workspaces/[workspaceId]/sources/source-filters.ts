@@ -1,5 +1,5 @@
 import { needsAttention, type AttentionInput } from "@/lib/app-nav";
-import { searchKey } from "@/components/data-area/search-key";
+import { searchKey } from "@/components/page/search-key";
 
 /*
  * The Connected list's filters (spec "List page", plan Task 12): one

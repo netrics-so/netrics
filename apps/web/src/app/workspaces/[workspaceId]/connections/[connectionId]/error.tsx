@@ -1,6 +1,6 @@
 "use client";
 
-import { DataRouteError } from "@/components/data-area/route-states";
+import { RouteError } from "@/components/page/route-states";
 
 /**
  * A source's page could not load: what failed, Try again, the reference.
@@ -15,5 +15,5 @@ export default function ConnectionError({
   reset: () => void;
   retry: () => void;
 }) {
-  return <DataRouteError retry={retry} digest={error.digest} />;
+  return <RouteError retry={retry} digest={error.digest} />;
 }

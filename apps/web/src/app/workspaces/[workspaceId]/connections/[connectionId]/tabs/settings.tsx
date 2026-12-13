@@ -16,7 +16,7 @@ import {
 } from "@netrics/ui/components/key-value-list";
 
 import { CustomApiConnectionLogin } from "@/components/custom-api/connection-login";
-import { HashFocus } from "@/components/data-area/hash-focus";
+import { HashFocus } from "@/components/page/hash-focus";
 import { getConnectionDatasets, listProjects } from "@/lib/api";
 import { connectorVersionLabel } from "@/lib/custom-api";
 import { getT } from "@/lib/i18n/server";

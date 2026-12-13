@@ -26,11 +26,8 @@ import {
 } from "react";
 
 import { useConfirmation } from "@/components/confirm-dialog";
-import { DataRouteNotFound } from "@/components/data-area/route-states";
-import {
-  UrlStateProvider,
-  useUrlState,
-} from "@/components/data-area/use-url-state";
+import { RouteNotFound } from "@/components/page/route-states";
+import { UrlStateProvider, useUrlState } from "@/components/page/use-url-state";
 import { StoreUpdateSummary } from "@/components/store-update-summary";
 import {
   setDataProject,
@@ -615,7 +612,7 @@ function Workspace({
           void toList();
         }}
       >
-        <DataRouteNotFound backHref={listHref} headingLevel={2} />
+        <RouteNotFound backHref={listHref} headingLevel={2} />
       </div>
     );
   else if (session.state === "loading")

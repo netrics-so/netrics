@@ -12,11 +12,11 @@ import {
 
 import { ConnectionStatusChip } from "@/components/data-area/connection-status-chip";
 import { ConnectorMark } from "@/components/data-area/connector-mark";
-import { HashRedirect } from "@/components/data-area/hash-redirect";
-import { QueryBanner } from "@/components/data-area/query-banner";
-import { QueryNotice } from "@/components/data-area/query-notice";
-import { RouteTabs } from "@/components/data-area/route-tabs";
-import { tabFromParam } from "@/components/data-area/tab-param";
+import { HashRedirect } from "@/components/page/hash-redirect";
+import { QueryBanner } from "@/components/page/query-banner";
+import { QueryNotice } from "@/components/page/query-notice";
+import { RouteTabs } from "@/components/page/route-tabs";
+import { tabFromParam } from "@/components/page/tab-param";
 import { displayHealth } from "@/lib/connection-health";
 import { connectorVersionLabel } from "@/lib/custom-api";
 import { getT } from "@/lib/i18n/server";

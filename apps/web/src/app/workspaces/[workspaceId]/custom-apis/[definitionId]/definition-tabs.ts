@@ -1,4 +1,4 @@
-import { tabHref } from "@/components/data-area/tab-param";
+import { tabHref } from "@/components/page/tab-param";
 
 /*
  * A custom API's page (plan Task 20): three tabs that are URLs, the

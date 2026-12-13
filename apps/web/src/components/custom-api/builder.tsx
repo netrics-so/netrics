@@ -14,8 +14,8 @@ import { Stepper, type StepState } from "@netrics/ui/components/stepper";
 import { WizardFrame } from "@netrics/ui/components/wizard-frame";
 
 import { useConfirmation } from "@/components/confirm-dialog";
-import { LoadErrorBanner } from "@/components/data-area/load-error-banner";
-import { ShallowLink } from "@/components/data-area/shallow-link";
+import { LoadErrorBanner } from "@/components/page/load-error-banner";
+import { ShallowLink } from "@/components/page/shallow-link";
 import { CustomApiRequestError } from "@/lib/custom-api";
 import {
   BUILDER_STEPS,

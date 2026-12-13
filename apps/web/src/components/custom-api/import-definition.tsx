@@ -28,7 +28,7 @@ import {
   errorDetail,
   LoadErrorBanner,
   type ErrorDetail,
-} from "@/components/data-area/load-error-banner";
+} from "@/components/page/load-error-banner";
 import { GuardedFlyout } from "@/components/guarded-flyout";
 import { CustomApiRequestError, importDefinition } from "@/lib/custom-api";
 import { useLocale, useT } from "@/lib/i18n/client";

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SyncRun } from "@netrics/contracts";
 
-import { UrlStateProvider } from "@/components/data-area/use-url-state";
+import { UrlStateProvider } from "@/components/page/use-url-state";
 import { mountI18n } from "@/lib/i18n/test-render";
 import { click } from "@/test/interact";
 import { allByRole, byRole, hasText, queryByRole } from "@/test/roles";

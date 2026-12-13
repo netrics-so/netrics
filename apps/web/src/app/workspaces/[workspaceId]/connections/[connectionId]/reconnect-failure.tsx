@@ -4,7 +4,7 @@ import { IconButton } from "@netrics/ui/components/icon-button";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
-import { useUrlState } from "@/components/data-area/use-url-state";
+import { useUrlState } from "@/components/page/use-url-state";
 
 import type { ReconnectFailure } from "./query-results";
 

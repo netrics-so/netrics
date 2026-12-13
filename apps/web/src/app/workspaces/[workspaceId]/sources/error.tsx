@@ -1,6 +1,6 @@
 "use client";
 
-import { DataRouteError } from "@/components/data-area/route-states";
+import { RouteError } from "@/components/page/route-states";
 
 /**
  * The Connected list could not load: what failed, Try again, the
@@ -16,5 +16,5 @@ export default function SourcesError({
   reset: () => void;
   retry: () => void;
 }) {
-  return <DataRouteError retry={retry} digest={error.digest} />;
+  return <RouteError retry={retry} digest={error.digest} />;
 }

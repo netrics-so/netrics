@@ -6,9 +6,9 @@ import { Button } from "@netrics/ui/components/button";
 import { Page } from "@netrics/ui/components/page";
 import { PageHeader } from "@netrics/ui/components/page-header";
 
-import { HashRedirect } from "@/components/data-area/hash-redirect";
-import { QueryBanner } from "@/components/data-area/query-banner";
-import { QueryNotice } from "@/components/data-area/query-notice";
+import { HashRedirect } from "@/components/page/hash-redirect";
+import { QueryBanner } from "@/components/page/query-banner";
+import { QueryNotice } from "@/components/page/query-notice";
 import { listConnections, listConnectors, listProjects } from "@/lib/api";
 import { workspacePath } from "@/lib/app-nav";
 import { displayHealth } from "@/lib/connection-health";

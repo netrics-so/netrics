@@ -9,9 +9,9 @@ import { DefinitionConnections } from "@/components/custom-api/definition-connec
 import { BuilderOAuthOutcome } from "@/components/custom-api/oauth-outcome";
 import { CustomApiSummary } from "@/components/custom-api/summary";
 import { VersionHistory } from "@/components/custom-api/version-history";
-import { HashRedirect } from "@/components/data-area/hash-redirect";
-import { RouteTabs } from "@/components/data-area/route-tabs";
-import { tabFromParam } from "@/components/data-area/tab-param";
+import { HashRedirect } from "@/components/page/hash-redirect";
+import { RouteTabs } from "@/components/page/route-tabs";
+import { tabFromParam } from "@/components/page/tab-param";
 import {
   getCustomApiDefinition,
   listConnections,

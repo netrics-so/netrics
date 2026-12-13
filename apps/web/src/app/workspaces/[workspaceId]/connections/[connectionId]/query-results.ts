@@ -1,7 +1,7 @@
 import type { Locale } from "@netrics/domain";
 
-import type { QueryBannerProps } from "@/components/data-area/query-banner";
-import type { QueryNoticeEntry } from "@/components/data-area/query-notice";
+import type { QueryBannerProps } from "@/components/page/query-banner";
+import type { QueryNoticeEntry } from "@/components/page/query-notice";
 import { webTranslator } from "@/lib/i18n/catalogs";
 import {
   oauthOutcomeMessage,

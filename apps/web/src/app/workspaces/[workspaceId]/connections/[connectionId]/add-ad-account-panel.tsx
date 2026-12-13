@@ -17,7 +17,7 @@ import {
   errorDetail,
   failureDetail,
   type ErrorDetail,
-} from "@/components/data-area/load-error-banner";
+} from "@/components/page/load-error-banner";
 import {
   apiErrorMessage,
   createSharedKeyConnections,

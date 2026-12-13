@@ -4,7 +4,7 @@ import type { ConnectionRecordSkips as StreamRecordSkips } from "@netrics/contra
 import { Card } from "@netrics/ui/components/card";
 import { cn } from "@netrics/ui/lib/cn";
 
-import { TextWithTime } from "@/components/data-area/text-with-time";
+import { TextWithTime } from "@/components/page/text-with-time";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 /**

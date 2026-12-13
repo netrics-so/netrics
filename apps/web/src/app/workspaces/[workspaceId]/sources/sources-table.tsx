@@ -39,8 +39,8 @@ import { ConnectorMark } from "@/components/data-area/connector-mark";
 import {
   RELATIVE_TIME_LEAST_WIDTH,
   RelativeTime,
-} from "@/components/data-area/relative-time";
-import { useUrlState } from "@/components/data-area/use-url-state";
+} from "@/components/page/relative-time";
+import { useUrlState } from "@/components/page/use-url-state";
 import type { DisplayHealth } from "@/lib/connection-health";
 import { useLocale, useT } from "@/lib/i18n/client";
 

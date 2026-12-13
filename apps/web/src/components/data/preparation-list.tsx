@@ -13,7 +13,7 @@ import { useCallback, useMemo } from "react";
 import {
   RELATIVE_TIME_LEAST_WIDTH,
   RelativeTime,
-} from "@/components/data-area/relative-time";
+} from "@/components/page/relative-time";
 import type {
   PreparationDraft,
   DataWorkspace as WorkspaceData,

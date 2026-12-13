@@ -357,3 +357,116 @@ export async function seedApps(
     await sql.end({ timeout: 5 });
   }
 }
+
+/**
+ * A Developer Portfolio install (#876) reading one Railway connection,
+ * "Railway team", stored as set up without network, with one project
+ * ("shop-prod"). Answers the install's request and dashboard.
+ */
+export async function installDeveloper(
+  page: Page,
+  workspaceId: string,
+  options: { name?: string } = {},
+): Promise<{ requestId: string; dashboardId: string; connectionId: string }> {
+  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+  let connectionId: string;
+  try {
+    const [row] = await sql<{ id: string }[]>`
+      insert into connections (workspace_id, connector_id, name, setup_pending)
+      values (${workspaceId}, 'railway', 'Railway team', false)
+      returning id`;
+    connectionId = row!.id;
+    await sql`insert into connection_resources
+        (connection_id, workspace_id, resource_id, name, kind)
+      values (${connectionId}, ${workspaceId}, 'rw-shop', 'shop-prod', 'project')`;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  const requestId = randomUUID();
+  // As a store install: installs wait their turn (#604, #660).
+  const response = await page.request.post(
+    `/v1/workspaces/${workspaceId}/dashboard-templates/developer`,
+    {
+      headers: { origin: ORIGIN },
+      data: {
+        requestId,
+        name: options.name ?? "Developer portfolio",
+        connections: [connectionId],
+      },
+      timeout: 90_000,
+    },
+  );
+  expect(response.status(), await response.text()).toBe(200);
+  const { dashboardId } = (await response.json()) as { dashboardId: string };
+  return { requestId, dashboardId, connectionId };
+}
+
+/**
+ * Carries an install's offered update through as the update page does,
+ * over the API: the plan applied (the template's side of every choice,
+ * every proposed removal kept), its drafts published at the versions whose
+ * impact was read, the dashboard's updated copy made and swapped onto the
+ * original's screens. The original is then archived (11E). Answers the
+ * original and the copy.
+ */
+export async function finishUpdate(
+  page: Page,
+  workspaceId: string,
+  requestId: string,
+): Promise<{ updateId: string; originalId: string; copyId: string }> {
+  const stores = `/v1/workspaces/${workspaceId}/dashboard-templates/stores`;
+  const send = async <T>(method: "GET" | "POST", path: string, data?: Json) => {
+    const response = await page.request.fetch(`${stores}${path}`, {
+      method,
+      headers: { origin: ORIGIN },
+      data,
+      timeout: 90_000,
+    });
+    expect(response.status(), await response.text()).toBe(200);
+    return (await response.json()) as T;
+  };
+  type Update = {
+    id: string;
+    dashboards: { key: string; originalId: string; copyId: string | null }[];
+  };
+  const plan = await send<{
+    basis: string;
+    records: { items: { ref: string; outcome: string }[] }[];
+  }>("GET", `/installs/${requestId}/update`);
+  const decisions = plan.records.flatMap((record) =>
+    record.items.flatMap((item) =>
+      item.outcome === "choose"
+        ? [{ ref: item.ref, choice: "template" }]
+        : item.outcome === "propose_removal"
+          ? [{ ref: item.ref, choice: "keep" }]
+          : [],
+    ),
+  );
+  const applied = await send<Update>("POST", `/installs/${requestId}/update`, {
+    basis: plan.basis,
+    decisions,
+  });
+  const { versions } = await send<{ versions: Json[] }>(
+    "GET",
+    `/installs/${requestId}/updates/${applied.id}/impact`,
+  );
+  const published = await send<{ failed: Json | null }>(
+    "POST",
+    `/installs/${requestId}/updates/${applied.id}/publish`,
+    { versions },
+  );
+  expect(published.failed, "a draft that did not publish").toBeNull();
+  const [dashboard] = applied.dashboards;
+  expect(dashboard, "the update's dashboard").toBeDefined();
+  const key = encodeURIComponent(dashboard!.key);
+  const copied = await send<Update>(
+    "POST",
+    `/updates/${applied.id}/dashboards/${key}/copy`,
+    {},
+  );
+  await send("POST", `/updates/${applied.id}/dashboards/${key}/swap`);
+  const copyId = copied.dashboards.find(
+    (d) => d.key === dashboard!.key,
+  )!.copyId!;
+  return { updateId: applied.id, originalId: dashboard!.originalId, copyId };
+}

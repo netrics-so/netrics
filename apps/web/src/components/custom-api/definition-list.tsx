@@ -29,9 +29,9 @@ import {
 import {
   RELATIVE_TIME_LEAST_WIDTH,
   RelativeTime,
-} from "@/components/data-area/relative-time";
-import { searchKey } from "@/components/data-area/search-key";
-import { useUrlState } from "@/components/data-area/use-url-state";
+} from "@/components/page/relative-time";
+import { searchKey } from "@/components/page/search-key";
+import { useUrlState } from "@/components/page/use-url-state";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 import {
