@@ -406,6 +406,21 @@ export function archiveDefinition(
   );
 }
 
+/**
+ * Restores an archived definition (#1189): back in the default list, takes
+ * new versions and connections again. Refused past the definition limit.
+ */
+export function unarchiveDefinition(
+  workspaceId: string,
+  definitionId: string,
+): Promise<CustomApiDefinitionResponse> {
+  return send(
+    customApiDefinitionResponseSchema,
+    "POST",
+    `${definitionPath(workspaceId, definitionId)}/unarchive`,
+  );
+}
+
 export function importDefinition(
   workspaceId: string,
   body: ImportCustomApiDefinitionRequest,

@@ -520,6 +520,35 @@ export function registerCustomApiRoutes(
       );
 
       scope.post(
+        `${BASE}/:definitionId/unarchive`,
+        {
+          schema: routeSchema({
+            summary:
+              "Restore an archived custom API definition: back in the default list, takes new versions and connections again; refused past the definition limit",
+            tags: TAGS,
+            response: customApiDefinitionResponseSchema,
+            errors: [403, 404, 409],
+            errorSchemas: customApiErrors,
+          }),
+        },
+        async (request, reply) => {
+          const access = await authorize(request, reply, "connections:update");
+          const id = access && definitionId(request, reply);
+          if (!access || !id) {
+            return;
+          }
+          const restored = unwrap(
+            await definitions.unarchive(access, id),
+            reply,
+          );
+          if (!restored) {
+            return;
+          }
+          return customApiDefinitionResponseSchema.parse(restored);
+        },
+      );
+
+      scope.post(
         `${BASE}/:definitionId/connections`,
         {
           schema: routeSchema({

@@ -7,6 +7,7 @@ import type { Locale } from "@netrics/domain";
 
 import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
 import { registerLeaveCheck } from "@/lib/leave-check";
+import { apiErrorsEn } from "@/messages/api-errors/en";
 import { RequestTimeProvider } from "@/lib/request-time";
 import { customApiDe } from "@/messages/custom-api/de";
 import { customApiEn } from "@/messages/custom-api/en";
@@ -357,6 +358,108 @@ describe("the Custom APIs list", () => {
     expect(byRole("switch", de.list.showArchived)).not.toBeNull();
     expect(hasText(de.list.columns.updated)).toBe(true);
     expect(hasText(de.list.status.inUse)).toBe(true);
+  });
+});
+
+describe("restoring an archived custom API (#1189)", () => {
+  const restored = () =>
+    new Response(
+      JSON.stringify({
+        definition: definitionFixture({}, { archivedAt: null }),
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+
+  it("an archived row's menu has Restore where Archive sits", async () => {
+    await mount({}, "?archived=1");
+    const items = await openMenu("Legacy API");
+    expect(items.map((item) => item.textContent)).toEqual([
+      en.menu.open,
+      en.menu.connect,
+      en.menu.export,
+      en.menu.restoreVersion,
+      en.menu.restore,
+    ]);
+    const restore = items.at(-1)!;
+    expect(restore.getAttribute("aria-disabled")).toBeNull();
+    await unmount!();
+    unmount = null;
+    // An active one keeps Archive and has no Restore.
+    await mount();
+    expect(
+      (await openMenu("Shop API")).map((item) => item.textContent),
+    ).not.toContain(en.menu.restore);
+  });
+
+  it("Restore asks nothing, restores once, tells it and refreshes", async () => {
+    const fetch = vi.fn(async (..._args: unknown[]) => restored());
+    vi.stubGlobal("fetch", fetch);
+    await mount({}, "?archived=1");
+    const items = await openMenu("Legacy API");
+    const restore = items.find((item) => item.textContent === en.menu.restore)!;
+    await act(async () => {
+      restore.click();
+      restore.click();
+    });
+    await settle();
+    expect(queryByRole("alertdialog")).toBeNull();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch.mock.calls[0]).toEqual([
+      `/v1/workspaces/w/custom-api/definitions/${OLD.id}/unarchive`,
+      expect.objectContaining({ method: "POST" }),
+    ]);
+    expect(notify).toHaveBeenCalledWith({
+      kind: "success",
+      title: "Legacy API is restored.",
+    });
+    expect(refresh).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
+  });
+
+  it("a refused restore (the definition limit) says why and does not refresh", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ error: "custom_api_definition_limit" }),
+            { status: 409, headers: { "content-type": "application/json" } },
+          ),
+      ),
+    );
+    await mount({}, "?archived=1");
+    const items = await openMenu("Legacy API");
+    await click(items.find((item) => item.textContent === en.menu.restore)!);
+    expect(notify).toHaveBeenCalledWith({
+      kind: "error",
+      title: apiErrorsEn.apiErrors.custom_api_definition_limit,
+    });
+    expect(refresh).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("a viewer sees Restore disabled with the reason", async () => {
+    await mount(
+      { access: VIEWER, createReason: en.reasons.cannotCreate },
+      "?archived=1",
+    );
+    const restore = (await openMenu("Legacy API")).find(
+      (item) => item.textContent === en.menu.restore,
+    )!;
+    expect(restore.getAttribute("aria-disabled")).toBe("true");
+    expect(accessibleDescription(restore)).toContain(en.reasons.cannotUpdate);
+  });
+
+  it("speaks German", async () => {
+    await mount({}, "?archived=1", "de");
+    const de = customApiDe.customApi;
+    await click(byRole("button", "Aktionen für Legacy API"));
+    for (let i = 0; i < 20 && !document.querySelector('[role="menu"]'); i++)
+      await settle();
+    expect(allByRole("menuitem").map((item) => item.textContent)).toContain(
+      de.menu.restore,
+    );
+    expect(de.menu.restore).toBe("Wiederherstellen");
   });
 });
 

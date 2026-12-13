@@ -598,8 +598,10 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       archive: "Archivieren",
       archiveTitle: "{name} archivieren?",
       archiveText:
-        "Sie verschwindet aus der Liste („Archivierte zeigen“ blendet sie wieder ein) und nimmt keine neuen Versionen oder Verbindungen mehr an. Ihre Verbindungen synchronisieren weiter. Das Archivieren lässt sich hier nicht rückgängig machen.",
+        "Sie verschwindet aus der Liste („Archivierte zeigen“ blendet sie wieder ein) und nimmt keine neuen Versionen oder Verbindungen mehr an. Ihre Verbindungen synchronisieren weiter. „Wiederherstellen“ holt sie so zurück, wie sie war.",
       archived: "{name} ist archiviert.",
+      restore: "Wiederherstellen",
+      restored: "{name} ist wiederhergestellt.",
       exportFailed: "Der Export hat nicht geklappt: {reason}",
       continueDraft: "Fortsetzen",
       deleteDraft: "Entwurf löschen",
@@ -615,7 +617,6 @@ export const customApiDe: Catalog<typeof customApiEn> = {
         "Eine archivierte eigene API nimmt keine neuen Verbindungen an.",
       archivedVersion:
         "Eine archivierte eigene API nimmt keine neuen Versionen an.",
-      alreadyArchived: "Diese eigene API ist schon archiviert.",
       oneVersion: "Diese eigene API hat nur eine Version.",
     },
     detail: {

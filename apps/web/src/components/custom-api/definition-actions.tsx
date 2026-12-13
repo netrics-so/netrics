@@ -14,6 +14,7 @@ import {
   archiveDefinition,
   deleteDefinitionDraft,
   exportDefinition,
+  unarchiveDefinition,
 } from "@/lib/custom-api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
@@ -22,11 +23,13 @@ import { useNotify } from "@/lib/notify/notify-provider";
  * A custom API's actions (plan Task 20), the same in the list's row menu
  * and on its page's header: Open (the row only), Connect, Export,
  * Restore a version, Archive, in that order and with the same words.
+ * An archived definition has Restore (#1189) where Archive sits.
  * An action the member cannot use stays in its place, disabled, with
  * the reason (their role, an archived definition, a single version).
  * Archive asks first (useConfirmation), then the page's leave checks, if
- * any is dirty (the leave question, once); Export downloads the file;
- * both tell their result through useNotify.
+ * any is dirty (the leave question, once); Restore asks nothing (it is
+ * not destructive and an archived definition has nothing to edit);
+ * Export downloads the file; each tells its result through useNotify.
  *
  * A draft (#1188) has two actions only: Continue (the builder where it
  * was left) and Delete draft, which asks first; nothing else applies to
@@ -36,7 +39,7 @@ import { useNotify } from "@/lib/notify/notify-provider";
 export type DefinitionAccess = {
   /** connections:create: connect, build, import. */
   canCreate: boolean;
-  /** connections:update: archive; with canCreate, new versions. */
+  /** connections:update: archive and restore; with canCreate, new versions. */
   canUpdate: boolean;
 };
 
@@ -56,6 +59,7 @@ export type DefinitionActionId =
   | "export"
   | "restoreVersion"
   | "archive"
+  | "restore"
   | "continueDraft"
   | "deleteDraft";
 
@@ -72,12 +76,14 @@ export type DefinitionAction = {
 
 export type DefinitionClient = {
   archiveDefinition: typeof archiveDefinition;
+  unarchiveDefinition: typeof unarchiveDefinition;
   exportDefinition: typeof exportDefinition;
   deleteDefinitionDraft: typeof deleteDefinitionDraft;
 };
 
 const DEFAULT_CLIENT: DefinitionClient = {
   archiveDefinition,
+  unarchiveDefinition,
   exportDefinition,
   deleteDefinitionDraft,
 };
@@ -114,11 +120,8 @@ export function useDefinitionReasons(access: DefinitionAccess) {
             : definition.currentVersion <= 1
               ? t("oneVersion")
               : null,
-        archive: !access.canUpdate
-          ? t("cannotUpdate")
-          : archived
-            ? t("alreadyArchived")
-            : null,
+        // Archive for an active definition, Restore for an archived one.
+        archive: !access.canUpdate ? t("cannotUpdate") : null,
       };
     },
     [access.canCreate, access.canUpdate, t],
@@ -260,55 +263,84 @@ export function useDefinitionActions(
             ? { disabledReason: reasons.restoreVersion }
             : { href: `${base}?tab=history` }),
         },
-        {
-          id: "archive",
-          label: t("archive"),
-          ...(reasons.archive
-            ? { disabledReason: reasons.archive }
-            : {
-                onClick: () =>
-                  void once(`archive:${definition.id}`, async () => {
-                    const confirmed = await ask({
-                      title: t("archiveTitle", { name: definition.name }),
-                      text: t("archiveText"),
-                      confirm: t("archive"),
-                      cancel: common("cancel"),
-                      destructive: true,
-                    });
-                    if (!confirmed) return;
-                    // The page then shows the archived custom API, and a
-                    // refresh is not a navigation: unsaved work of the page
-                    // would go without a word. So Archive asks the page's
-                    // leave checks (lib/leave-check) once, as any exit
-                    // does: on the Builder tab, the builder's unsaved
-                    // edits (its leave guard, Task 21). "Leave" is announced only once
-                    // the archive went through: a refused one leaves every
-                    // guard armed.
-                    const dirty = dirtyChecks();
-                    if (dirty[0] && !(await dirty[0].ask())) return;
-                    try {
-                      await client.archiveDefinition(
-                        workspaceId,
-                        definition.id,
-                      );
-                    } catch (cause) {
-                      notify({
-                        kind: "error",
-                        title: apiErrorMessage(cause, locale),
-                      });
-                      return;
-                    }
-                    // Outside the request's try: a guard's own failure is
-                    // not "the archive failed".
-                    await announceLeave(dirty);
-                    notify({
-                      kind: "success",
-                      title: t("archived", { name: definition.name }),
-                    });
-                    router.refresh();
+        definition.archivedAt !== null
+          ? {
+              id: "restore",
+              label: t("restore"),
+              ...(reasons.archive
+                ? { disabledReason: reasons.archive }
+                : {
+                    onClick: () =>
+                      void once(`restore:${definition.id}`, async () => {
+                        try {
+                          await client.unarchiveDefinition(
+                            workspaceId,
+                            definition.id,
+                          );
+                        } catch (cause) {
+                          notify({
+                            kind: "error",
+                            title: apiErrorMessage(cause, locale),
+                          });
+                          return;
+                        }
+                        notify({
+                          kind: "success",
+                          title: t("restored", { name: definition.name }),
+                        });
+                        router.refresh();
+                      }),
                   }),
-              }),
-        },
+            }
+          : {
+              id: "archive",
+              label: t("archive"),
+              ...(reasons.archive
+                ? { disabledReason: reasons.archive }
+                : {
+                    onClick: () =>
+                      void once(`archive:${definition.id}`, async () => {
+                        const confirmed = await ask({
+                          title: t("archiveTitle", { name: definition.name }),
+                          text: t("archiveText"),
+                          confirm: t("archive"),
+                          cancel: common("cancel"),
+                          destructive: true,
+                        });
+                        if (!confirmed) return;
+                        // The page then shows the archived custom API, and a
+                        // refresh is not a navigation: unsaved work of the page
+                        // would go without a word. So Archive asks the page's
+                        // leave checks (lib/leave-check) once, as any exit
+                        // does: on the Builder tab, the builder's unsaved
+                        // edits (its leave guard, Task 21). "Leave" is announced only once
+                        // the archive went through: a refused one leaves every
+                        // guard armed.
+                        const dirty = dirtyChecks();
+                        if (dirty[0] && !(await dirty[0].ask())) return;
+                        try {
+                          await client.archiveDefinition(
+                            workspaceId,
+                            definition.id,
+                          );
+                        } catch (cause) {
+                          notify({
+                            kind: "error",
+                            title: apiErrorMessage(cause, locale),
+                          });
+                          return;
+                        }
+                        // Outside the request's try: a guard's own failure is
+                        // not "the archive failed".
+                        await announceLeave(dirty);
+                        notify({
+                          kind: "success",
+                          title: t("archived", { name: definition.name }),
+                        });
+                        router.refresh();
+                      }),
+                  }),
+            },
       );
       return actions;
     },

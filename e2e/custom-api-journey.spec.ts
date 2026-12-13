@@ -598,6 +598,55 @@ test("a member versions, updates, exports and imports a custom API", async ({
     schemaVersion: 3,
   });
 
+  // Archive it from its row in the list, find it under Show archived and
+  // restore it (#1189): no question, a notice, active again as before.
+  const listPage = `/workspaces/${workspaceId}/custom-apis`;
+  await gotoReady(page, listPage);
+  const list = page.getByRole("table", { name: c.list.tableLabel });
+  const shopRow = list.getByRole("row").filter({
+    has: page.getByRole("link", { name: "Shop API" }),
+  });
+  const rowMenu = page.getByRole("button", {
+    name: t(c.list.menuLabel, { name: "Shop API" }),
+  });
+  await rowMenu.click();
+  await page.getByRole("menuitem", { name: c.menu.archive }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: c.menu.archive })
+    .click();
+  await expect(
+    page.getByText(t(c.menu.archived, { name: "Shop API" })).first(),
+  ).toBeVisible();
+  await expect(shopRow).toHaveCount(0);
+  const showArchived = page.getByRole("switch", { name: c.list.showArchived });
+  await showArchived.click();
+  await expect(page).toHaveURL(/\?archived=1$/);
+  await expect(shopRow).toContainText(c.list.status.archived);
+  await rowMenu.click();
+  await expect(
+    page.getByRole("menuitem", { name: c.menu.archive, exact: true }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("menuitem", { name: c.menu.restore, exact: true })
+    .click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(
+    page.getByText(t(c.menu.restored, { name: "Shop API" })).first(),
+  ).toBeVisible();
+  // Active again: its connection still reads it, and it shows without
+  // Show archived.
+  await expect(shopRow).toContainText(c.list.status.inUse);
+  await expect(shopRow).not.toContainText(c.list.status.archived);
+  await showArchived.click();
+  await expect(shopRow).toHaveCount(1);
+  // Usable again: Connect is a link on its page, no reason attached.
+  await gotoReady(page, definitionPage);
+  await expect(
+    header.getByRole("link", { name: c.menu.connect, exact: true }),
+  ).toBeVisible();
+  await expect(header).toContainText(t(c.list.version, { version: 3 }));
+
   // Import it in another workspace, connect it there (exit gate 5 in
   // miniature).
   const other = await startWorkspace(page, locale);

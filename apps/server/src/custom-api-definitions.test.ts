@@ -239,6 +239,12 @@ describe("custom API definitions API", () => {
       403,
       "forbidden",
     );
+    await call("POST", `${defs()}/${created.id}/archive`, editor);
+    expectError(
+      await call("POST", `${defs()}/${created.id}/unarchive`, viewer),
+      403,
+      "forbidden",
+    );
   });
 
   it("adds a version only from the current base", async () => {
@@ -356,6 +362,129 @@ describe("custom API definitions API", () => {
     // Still readable by id: connections pinned to it keep working.
     expect(
       (await call("GET", `${defs()}/${created.id}`, viewer)).statusCode,
+    ).toBe(200);
+  });
+
+  it("restores an archived definition to the state it had before (#1189)", async () => {
+    const [project] = await admin`
+      insert into projects (workspace_id, name)
+      values (${workspaceId}, 'Restored') returning id`;
+    const created = await createDefinition(shop(), {
+      projectId: project!.id as string,
+    });
+    const v2 = await call("POST", `${defs()}/${created.id}/versions`, editor, {
+      baseVersion: 1,
+      document: { ...shop(), name: "Shop API v2" },
+    });
+    expect(v2.statusCode).toBe(201);
+    const before = customApiDefinitionResponseSchema.parse(
+      v2.json(),
+    ).definition;
+    await call("POST", `${defs()}/${created.id}/archive`, editor);
+
+    const restored = await call(
+      "POST",
+      `${defs()}/${created.id}/unarchive`,
+      editor,
+    );
+    expect(restored.statusCode).toBe(200);
+    const { definition } = customApiDefinitionResponseSchema.parse(
+      restored.json(),
+    );
+    // Archive set archivedAt and nothing else: restore clears it, and the
+    // name, project, version, document and dataset versions are as before.
+    const { updatedAt: _before, ...kept } = before;
+    expect(definition).toMatchObject({ ...kept, archivedAt: null });
+
+    // Usable again: in the default list, takes changes and new versions.
+    const ids = customApiDefinitionListResponseSchema
+      .parse((await call("GET", defs(), viewer)).json())
+      .definitions.map((item) => item.id);
+    expect(ids).toContain(created.id);
+    expect(
+      (
+        await call("POST", `${defs()}/${created.id}/versions`, editor, {
+          baseVersion: 2,
+          document: shop(),
+        })
+      ).statusCode,
+    ).toBe(201);
+
+    // Restoring an active definition changes nothing.
+    const again = await call(
+      "POST",
+      `${defs()}/${created.id}/unarchive`,
+      editor,
+    );
+    expect(again.statusCode).toBe(200);
+    expect(
+      customApiDefinitionResponseSchema.parse(again.json()).definition,
+    ).toMatchObject({ archivedAt: null, currentVersion: 3 });
+
+    const events = await admin`
+      select action, metadata from audit_events
+      where target = ${created.id} order by created_at, action`;
+    const actions = events.map((event) => event.action);
+    expect(
+      actions.filter((a) => a === "custom_api_definition.unarchived"),
+    ).toHaveLength(1);
+    expect(
+      events.find(
+        (event) => event.action === "custom_api_definition.unarchived",
+      )!.metadata,
+    ).toEqual({ name: "Shop API v2" });
+  });
+
+  it("restores a definition whose name an active one uses meanwhile (names are not unique)", async () => {
+    const workspace = await newWorkspace(owner);
+    const old = await createDefinition(shop(), {}, workspace, owner);
+    await call("POST", `${defs(workspace)}/${old.id}/archive`, owner);
+    // Creating one with the same name is allowed, as it always was.
+    const twin = await createDefinition(shop(), {}, workspace, owner);
+    expect(twin.name).toBe(old.name);
+    const restored = await call(
+      "POST",
+      `${defs(workspace)}/${old.id}/unarchive`,
+      owner,
+    );
+    expect(restored.statusCode).toBe(200);
+    expect(
+      customApiDefinitionResponseSchema.parse(restored.json()).definition,
+    ).toMatchObject({ name: "Shop API", archivedAt: null });
+    const names = customApiDefinitionListResponseSchema
+      .parse((await call("GET", defs(workspace), owner)).json())
+      .definitions.map((item) => item.name);
+    expect(names).toEqual(["Shop API", "Shop API"]);
+  });
+
+  it("refuses a restore past the definition limit", async () => {
+    const workspace = await newWorkspace(owner);
+    const post = (url: string, payload?: unknown) =>
+      call("POST", url, owner, payload, limitedApp);
+    const first = customApiDefinitionResponseSchema.parse(
+      (await post(defs(workspace), { document: shop() })).json(),
+    ).definition;
+    await post(`${defs(workspace)}/${first.id}/archive`);
+    const second = await post(defs(workspace), { document: shop() });
+    expect(second.statusCode).toBe(201);
+    // Archived definitions do not count; a restored one counts again.
+    expectError(
+      await post(`${defs(workspace)}/${first.id}/unarchive`),
+      409,
+      "custom_api_definition_limit",
+    );
+    expect(
+      customApiDefinitionResponseSchema.parse(
+        (await call("GET", `${defs(workspace)}/${first.id}`, owner)).json(),
+      ).definition.archivedAt,
+    ).not.toBeNull();
+    // Once there is room, it comes back.
+    const { id: secondId } = customApiDefinitionResponseSchema.parse(
+      second.json(),
+    ).definition;
+    await post(`${defs(workspace)}/${secondId}/archive`);
+    expect(
+      (await post(`${defs(workspace)}/${first.id}/unarchive`)).statusCode,
     ).toBe(200);
   });
 
@@ -504,6 +633,28 @@ describe("custom API definitions API", () => {
       404,
       "custom_api_definition_not_found",
     );
+    // Archived in its own workspace, it cannot be restored from another.
+    await call(
+      "POST",
+      `${defs(strangerWorkspaceId)}/${foreign.id}/archive`,
+      stranger,
+    );
+    expectError(
+      await call("POST", `${defs()}/${foreign.id}/unarchive`, owner),
+      404,
+      "custom_api_definition_not_found",
+    );
+    expect(
+      customApiDefinitionResponseSchema.parse(
+        (
+          await call(
+            "GET",
+            `${defs(strangerWorkspaceId)}/${foreign.id}`,
+            stranger,
+          )
+        ).json(),
+      ).definition.archivedAt,
+    ).not.toBeNull();
     expectError(
       await call("GET", `${defs()}/not-a-uuid`, owner),
       404,
