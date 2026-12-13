@@ -445,14 +445,13 @@ export const dataEn = {
       recordFailed: "This item could not load.",
       backToList: "Back to the list",
     },
-    editReference: "Edit table",
     referenceEditHint:
       "Saving replaces this table after every page is accepted. Measures and dashboards using it then read the new data. A concurrent edit requires reloading before saving.",
     referenceCellHint:
       'An empty nullable cell means missing. Enter "" for empty text. Text beginning with a quote can use JSON string notation to preserve its quotes.',
     referenceLoadProgress: "Loading table: {loaded} of {total} rows.",
+    referenceSaved: "Reference table saved",
     referenceSaveProgress: "Saving table: {saved} of {total} rows.",
-    newReference: "Enter reference data",
     back: "Back to data",
     source: "Source",
     name: "Name",
@@ -570,7 +569,6 @@ export const dataEn = {
       "Clear currency or decimal precision in Column options before choosing another type.",
     currencyTypeHint:
       "This column identifies currencies. Unlink it from amounts before changing its type.",
-    fieldOptions: "Column options",
     removeColumn: "Remove column",
     allowMissing: "Allow missing values",
     editErrors: {
@@ -789,6 +787,116 @@ export const dataEn = {
           "This display name column is not in the data any more. Choose another or none.",
       },
     },
+    referenceEditor: {
+      untitled: "Untitled table",
+      panes: "Fields and rows",
+      divider: "Resize the fields and the rows",
+      edit: "Fields",
+      preview: "Rows",
+      more: "More actions",
+      nameRequired: "Enter a name.",
+      nothingToSave: "No unsaved changes.",
+      fieldsLabel: "Fields of the table",
+      addField: "Add field",
+      fieldColumn: "Field",
+      typeColumn: "Type",
+      typeOf: "Type of {name}",
+      key: "Key",
+      fieldActions: "Actions for {name}",
+      editField: "Edit field",
+      makeKey: "Make key",
+      addToKey: "Add to key",
+      removeFromKey: "Remove from key",
+      removeField: "Remove field",
+      lastField: "A table needs at least one field.",
+      onlyKey: "Make another field the key first.",
+      jsonKey: "Structured data cannot be a key.",
+      keyLimit: "A key has at most 10 fields.",
+      currencyInUse: "{name} uses it as its currency: change that first.",
+      newField: "New field",
+      fieldName: "Name",
+      fieldOf: "Field of {table}",
+      apply: "Apply changes",
+      changeTypeTitle: "Change {name} to {type}?",
+      changeTypeText:
+        "{count, plural, one {# value does not} other {# values do not}} read as {type}. They stay as they are, marked, and saving waits until they are fixed.",
+      changeType: "Change type",
+      keepType: "Keep {type}",
+      removeFieldTitle: "Remove {name}?",
+      removeFieldText:
+        "{count, plural, one {# row holds a value} other {# rows hold a value}} in this field. The values go with it.",
+      pasteTitle: "Paste a table",
+      pasteDescription:
+        "The first line holds the column names. The pasted table replaces the fields and rows; each column gets the type its values read as.",
+      rowsLabel: "Rows of the table",
+      rowCount: "{count, plural, one {# row} other {# rows}}",
+      noRows: "No rows yet",
+      noRowsDescription:
+        "Add a row, or paste cells from a spreadsheet into the grid.",
+      gridKeys:
+        "Arrow keys move between cells. Enter or F2 edits a cell, Escape cancels, Delete clears it.",
+      gridMore: "More about pasting and special values",
+      gridPaste:
+        "Paste cells from a spreadsheet into a cell: they fill the cells from there on, and rows are added as needed.",
+      cell: "{column}, row {row}",
+      selectRow: "Select row {row}",
+      rowActions: "Actions for row {row}",
+      removeRow: "Remove row",
+      removeRows: "Remove {count, plural, one {# row} other {# rows}}",
+      clearSelection: "Clear selection",
+      selected: "{count, plural, one {# row selected} other {# rows selected}}",
+      pastedPastEnd:
+        "{count, plural, one {# pasted column did not fit} other {# pasted columns did not fit}}: add fields first.",
+      cellProblem: "Row {row}, {field}: {problem}",
+      problems: {
+        precision: "Use at most 38 digits.",
+        tooLarge:
+          "This whole number is too large to store exactly. Change the field to {exact}.",
+        twoReadings:
+          "This value reads in two ways. Answer the question under its field, or enter it again.",
+        inexact:
+          "A {type} field keeps about 15 digits: shorten the number, or change the field to {exact}.",
+        numberExample: "Enter a number, such as {example}.",
+        scale:
+          "{scale, plural, =0 {Use a whole number: this field has no decimal places.} one {Use at most # decimal place.} other {Use at most # decimal places.}}",
+        currency: "Enter a currency code of three capitals, such as EUR.",
+        keyLong: "This key is too long to save (at most 1 KB).",
+        rowLong: "This row is too long to save (at most 64 KB).",
+        integerNotation: "Enter a whole number, without thousands separators.",
+        numberNotation:
+          "Enter a number such as {example}, without thousands separators.",
+        keyMissing: "Enter a key.",
+        keyTaken: "“{value}” is also in row {row}.",
+        missing: "Enter a value: this field allows no missing values.",
+        integer: "Enter a whole number.",
+        number: "Enter a number.",
+        date: "Enter a date as 2026-02-01.",
+        timestamp: "Enter a date and time as 2026-02-01T09:30:00Z.",
+        boolean: "Enter true or false.",
+        json: "Enter valid structured data (JSON).",
+      },
+      jsonKeyOption: "Structured data (not for a key)",
+      jsonKeyProblem: "{field}: Structured data cannot be a key.",
+      pastedUnread:
+        "{count, plural, one {# pasted value does} other {# pasted values do}} not read as {count, plural, one {its field's type} other {their fields' types}}: marked in the grid.",
+      blankRowsSkipped:
+        "{count, plural, one {# empty row was} other {# empty rows were}} not saved.",
+      readingQuestion:
+        "{count, plural, one {# value reads} other {# values read}} in two ways and {count, plural, one {stays} other {stay}} marked until you say which is meant. What is “{value}”?",
+      readingAnswer: "{field}: “{value}” is {meaning}",
+      readingInUse:
+        "{count, plural, one {# value is} other {# values are}} read as you said: “{value}” is {meaning}.",
+      readingByValues:
+        "{count, plural, one {# value is} other {# values are}} read the way the field's other values are written: “{value}” is {meaning}.",
+      readingSwitch: "Read it as {meaning} instead",
+      readingSwitchLabel: "{field}: read “{value}” as {meaning} instead",
+      readingAnnounce: "{field}: {question}",
+      scaleMarked:
+        "{count, plural, one {# value has} other {# values have}} more decimal places than {field} allows now: marked in the grid.",
+      retentionLocked: "Chosen when the table was created.",
+      scaleInvalid: "Enter a whole number from 0 to 18.",
+      daysInvalid: "Enter a whole number of days, 1 or more.",
+    },
     moveToProject: {
       action: "Move to project",
       title: "Move {name} to a project",
@@ -999,12 +1107,10 @@ export const dataEn = {
     false: "False",
     referenceName: "Reference table name",
     referenceHint:
-      "Map shared entities such as apps or campaigns. Paste a table with column headers, or enter rows below.",
+      "Map shared entities such as apps or campaigns. Paste a table with column headers, or enter rows in the grid.",
     pasteTable: "Paste CSV or a tab-separated table",
     importTable: "Use pasted table",
-    addColumn: "Add column",
     addRow: "Add row",
-    keyColumn: "Unique key column",
     retention: "Keep data",
     forever: "Until deleted",
     days: "For a number of days",
@@ -1012,8 +1118,6 @@ export const dataEn = {
     retentionHint:
       "Your workspace’s retention policy also applies. Shortening retention cannot be undone to restore expired data.",
     saveReference: "Save reference table",
-    referenceSaved: "Reference table saved",
-    columnName: "Column name",
     tableRequired: "Enter a table with headers and at least one row.",
     value: "Value",
     previewCurrent: "Preview the saved draft",
@@ -1225,6 +1329,8 @@ export const dataEn = {
       nearMiss: "Kept as text: row {row} “{value}” does not read as {type}.",
       ambiguousDates:
         "Kept as text: dates like 01/02/2026 could be day or month first. Choose Date to read them month first.",
+      ambiguousDatesAsk:
+        "Kept as text: dates like 01/02/2026 could be day or month first. Choose Date, then say which is meant.",
       failure: "Row {row}: “{value}” does not read as {type}.",
     },
     detect: "Detect column types",

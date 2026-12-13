@@ -311,7 +311,7 @@ describe("readText", () => {
     ["1.234", "integer", { decimalSeparator: "," }, 1234],
     ["1.234", "number", {}, 1.234],
     ["1e3", "number", {}, 1000],
-    ["1e3", "number", { decimalSeparator: "," }, undefined],
+    ["1e3", "number", { decimalSeparator: "," }, 1000],
     ["Ja", "boolean", {}, true],
     ["0", "boolean", {}, false],
     ["constructor", "boolean", {}, undefined],

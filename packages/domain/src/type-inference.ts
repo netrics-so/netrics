@@ -92,26 +92,33 @@ interface NumberText {
 }
 
 /**
- * A number written with `decimal` as decimal separator. Thousands are
- * grouped by the other separator in groups of three. A whole part with a
- * leading zero ("007") is not a number: such values are identifiers. A plus
- * sign is not read either (phone numbers).
+ * A number written with `decimal` as decimal separator (D; the other of
+ * "." and "," is G, which groups thousands):
+ *
+ *   number := "-"? whole (D digit+)? (("e" | "E") ("+" | "-")? digit{1,3})?
+ *   whole  := "0" | [1-9] digit* | [1-9] digit{0,2} (G digit{3})+
+ *
+ * and a grouped whole part (one with G) takes no exponent: 1,234e3 is
+ * 1.234e3 written with a decimal comma, never 1234 thousands. So G only
+ * ever stands between groups of three digits of a plain or fractional
+ * number, and both conventions read an exponent (1,5e3 and 1.5e3). A
+ * whole part with a leading zero ("007") is not a number: such values are
+ * identifiers. A plus sign is not read either (phone numbers).
  */
 function numberText(text: string, decimal: "." | ","): NumberText | null {
   const group = decimal === "." ? "," : ".";
   const d = decimal === "." ? "\\." : ",",
     g = group === "." ? "\\." : ",";
-  // A grouped or plain whole part never starts with 0, except 0 itself.
   const match = new RegExp(
-    `^(-)?([1-9]\\d{0,2}(?:${g}\\d{3})+|0|[1-9]\\d*)(?:${d}(\\d+))?(?:[eE]([+-]?\\d{1,3}))?$`,
+    `^(-)?(?:([1-9]\\d{0,2}(?:${g}\\d{3})+)|(0|[1-9]\\d*))(?:${d}(\\d+))?(?:[eE]([+-]?\\d{1,3}))?$`,
   ).exec(text);
   if (!match) return null;
-  if (match[4] !== undefined && decimal !== ".") return null;
+  if (match[2] !== undefined && match[5] !== undefined) return null;
   return {
     negative: !!match[1],
-    whole: match[2]!.split(group).join(""),
-    fraction: match[3] ?? "",
-    ...(match[4] !== undefined ? { exponent: match[4] } : {}),
+    whole: (match[2] ?? match[3]!).split(group).join(""),
+    fraction: match[4] ?? "",
+    ...(match[5] !== undefined ? { exponent: match[5] } : {}),
   };
 }
 

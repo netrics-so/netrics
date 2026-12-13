@@ -22,6 +22,7 @@ import { NotificationsSection } from "./sections/notifications";
 import { PageStateSection } from "./sections/page-state";
 import { SkeletonSection } from "./sections/skeleton";
 import { SpinnerSection } from "./sections/spinner";
+import { EditableGridSection } from "./sections/editable-grid";
 import { SplitPaneSection } from "./sections/split-pane";
 import { StatTilesSection } from "./sections/stat-tiles";
 import { StatusChipsSection } from "./sections/status-chips";
@@ -131,6 +132,11 @@ export default async function GalleryPage({
             content that shows behind the modal and flyout snapshots'
             rounded corners (their baselines). */}
         <ComboboxOpenSection />
+        {/* After the last: a section added above moves every section
+            below it, and their baselines with it. */}
+        <div className="narrow:col-span-2">
+          <EditableGridSection />
+        </div>
       </div>
     </main>
   );

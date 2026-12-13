@@ -31,6 +31,7 @@ import {
   itemFlyout,
   newModelItem,
   openModelTab,
+  pasteReferenceTable,
 } from "./support/data-page.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 
@@ -62,10 +63,7 @@ test("a customer builds and publishes without code", async ({
   // The mapping table is pasted into the reference editor.
   await createNew(page, t, "reference");
   await page.getByRole("textbox", { name: t.referenceName }).fill(apps.name);
-  // The disclosure's summary; its text area's label repeats the text.
-  await page.getByText(t.pasteTable, exact).first().click();
-  await page.getByRole("textbox", { name: t.pasteTable }).fill(apps.tsv);
-  await page.getByRole("button", { name: t.importTable }).click();
+  await pasteReferenceTable(page, t, apps.tsv);
   await page.getByRole("button", { name: t.saveReference }).click();
   await expect(rowLink(page, t, "datasets", apps.name)).toBeVisible();
 

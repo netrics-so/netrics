@@ -1,4 +1,5 @@
 "use client";
+import { isComposing } from "@netrics/ui/lib/composing";
 import {
   Fragment,
   type KeyboardEvent,
@@ -48,7 +49,7 @@ export function formulaKeyAction(
   expanded: boolean,
 ): "open" | "next" | "previous" | "accept" | "close" | null {
   // An input method (IME) is composing: its keys are not ours.
-  if (event.isComposing || event.keyCode === 229) return null;
+  if (isComposing(event)) return null;
   if (event.ctrlKey && event.key === " ") return "open";
   if (!expanded) return null;
   if (event.key === "ArrowDown") return "next";

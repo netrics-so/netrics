@@ -45,6 +45,7 @@ const SECTIONS = [
   "form-steps",
   "tables",
   "page-state",
+  "editable-grid",
 ] as const;
 
 /**

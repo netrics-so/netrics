@@ -663,7 +663,11 @@ decimal, floating-point number, date, timestamp, otherwise text
 guessed, and formats (currency, percent; ADR 0032) are not inferred.
 
 - Numbers: a plain or thousands-grouped whole part, an optional fraction, and
-  for floating-point numbers an exponent (`1e5`, decimal point only). The
+  for floating-point numbers an exponent (`1e5`, `1.5e3`, `1,5E+03`), with
+  either decimal separator. The grouping separator stands only between groups
+  of three digits of the whole part, and a grouped whole part takes no
+  exponent: `1,234E+03` is 1234 written with a decimal comma (a spreadsheet's
+  German scientific format), never 1234 thousands. The
   separator follows the language first (German: decimal comma, `.` groups;
   English: decimal point, `,` groups) and the other one when only it reads
   every value. When both read, but differently (`1.234`), the language
@@ -697,6 +701,21 @@ with the reading that reads the most of them; each value it reads is
 converted and only the others stay as pasted. The hint names the first cell
 that will not save, from the cells as they are, so editing or removing that
 row updates it.
+
+The reference table editor never reads a value by the language's assumption.
+Text that comes as data is read as a column: a pasted table, a block of more
+than one value pasted into a number or date field, and a Text field's own text
+when the field becomes a number or a date. A value in the column that only one
+reading reads (`2,5`, `1,234,567`) settles it. Where the two separators (or
+date orders) both fit and give a value differently (`1.234`, `01/02/2026`),
+that cell keeps its text, is marked and blocks saving, and the field asks once
+which is meant; the answer holds for every later type of the field and can be
+changed. An answer is for the text it was given for: later text that reads in
+two ways is marked and asked about again. When the values settle a reading
+that is not the page's own (a `12,5` beside `1,234` on an English page), the
+field says which reading is in use and offers the other. One value typed or pasted alone is read in the page's notation, and a
+value the editor itself turned into text (Number to Text) is read back as that
+value in every language.
 
 Preparations get the same reader in two places. A **type change** step on a
 text column can **read values as people write them**: the cast node's

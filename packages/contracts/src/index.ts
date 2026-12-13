@@ -4588,6 +4588,8 @@ export {
   datasetPageSchema,
   datasetRecordSchema,
   validateDatasetPage,
+  validDatasetValue,
+  datasetRowBytes,
   datasetRecordKey,
   datasetTimeKey,
   datasetPartitionMatches,

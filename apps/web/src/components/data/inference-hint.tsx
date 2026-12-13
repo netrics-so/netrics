@@ -15,6 +15,7 @@ export function InferenceHint({
   reading,
   assumed,
   failure,
+  asksReading,
 }: {
   /** For the type control's aria-describedby. */
   id?: string;
@@ -25,6 +26,11 @@ export function InferenceHint({
   reading?: TextReading | undefined;
   assumed?: boolean | undefined;
   failure?: { index: number; value: string } | undefined;
+  /**
+   * The host asks which reading is meant where values fit two (the
+   * reference editor), instead of reading them by the language's.
+   */
+  asksReading?: boolean | undefined;
 }) {
   const t = useT("data");
   const lines: string[] = [];
@@ -42,7 +48,13 @@ export function InferenceHint({
   else if (type === inference.type) {
     if (inference.confidence === "empty") lines.push(t("inference.empty"));
     else if (type === "string" && inference.ambiguousDates)
-      lines.push(t("inference.ambiguousDates"));
+      lines.push(
+        t(
+          asksReading
+            ? "inference.ambiguousDatesAsk"
+            : "inference.ambiguousDates",
+        ),
+      );
     else if (type === "string" && inference.nearMiss)
       lines.push(
         t("inference.nearMiss", {

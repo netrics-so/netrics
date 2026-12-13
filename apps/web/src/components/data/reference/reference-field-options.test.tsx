@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DataField } from "@netrics/domain";
 
 import { mountI18n } from "@/lib/i18n/test-render";
-import { choose, click, optionsOf, typeInto } from "@/test/interact";
+import { choose, optionsOf, typeInto } from "@/test/interact";
 import {
   accessibleDescription,
   byLabel,
@@ -79,11 +79,8 @@ describe("ReferenceFieldOptions", () => {
     expect(onCurrency).toHaveBeenLastCalledWith("");
   });
 
-  it("opens from a named summary, with the unit explained", async () => {
+  it("explains the unit", async () => {
     mounted = await mountI18n(<Options field={amount} />);
-    const summary = byRole("button", "Column options");
-    expect(summary.closest("details")?.open).toBe(false);
-    await click(summary);
     const unit = byLabel("Unit");
     expect(accessibleDescription(unit)).toContain("Use a currency column");
     await typeInto(unit, "kg");

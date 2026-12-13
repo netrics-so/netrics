@@ -7,7 +7,6 @@ import {
 import {
   appendPreparation,
   cellProblem,
-  retypePastedColumn,
   importedColumnCells,
   inferEnteredTable,
   parseEnteredTable,
@@ -155,6 +154,57 @@ describe("Detect types in preparations (#958)", () => {
       ["n", "integer"],
     ]);
   });
+  it("detects German scientific notation in every language, and never reads it a thousand times too large", () => {
+    const readings: DataTable = {
+      fields: [{ id: "v", name: "V", type: "string", nullable: false }],
+      rows: [{ v: "1,234E+03" }, { v: "2,500E+01" }],
+    };
+    for (const locale of ["de", "en"] as const) {
+      const columns = detectColumnTypes(readings.fields, readings.rows, locale);
+      expect(columns[0]!.inference).toMatchObject({
+        type: "number",
+        confidence: "certain",
+        reading: { decimalSeparator: "," },
+      });
+      const result = executePreparation(
+        appendPreparation(
+          {
+            version: 1,
+            nodes: [{ id: "src", type: "source", datasetId: "s" }],
+            outputs: ["src"],
+          },
+          detectTypeSteps(
+            "f_detect",
+            "src",
+            detectedCasts(columns, {}, locale),
+            "reject",
+          ),
+          "src",
+        ),
+        new Map([["s", readings]]),
+      );
+      expect(Object.values(result.outputs)[0]!.rows).toEqual([
+        { v: 1234 },
+        { v: 25 },
+      ]);
+    }
+    // Beside a value with a decimal point no reading reads both: the
+    // column stays text, and the hint names the value that kept it out.
+    const mixed = detectColumnTypes(
+      readings.fields,
+      [{ v: "1.5" }, { v: "2.5" }, { v: "1,234e3" }],
+      "en",
+    );
+    expect(mixed[0]!.inference).toMatchObject({
+      type: "string",
+      nearMiss: { index: 2, value: "1,234e3" },
+    });
+    expect(detectedReading(mixed[0]!, "number", "en")).toMatchObject({
+      ok: false,
+      index: 2,
+      value: "1,234e3",
+    });
+  });
   it("names the row and value a chosen type does not read", () => {
     const [id] = detectColumnTypes(source.fields, source.rows, "de");
     expect(detectedReading(id!, "date", "de")).toMatchObject({
@@ -230,29 +280,6 @@ describe("pasted cells after a type change (#958)", () => {
         failure: { index: 2, value: "jaa" },
       },
     );
-  });
-  it("reads each untouched cell from its own pasted text", () => {
-    // Pasted in German as decimals read with a point (2.5 rules out a comma).
-    const pasted = [["1.234"], ["2.5"]];
-    let rows = [["1.234"], ["2.5"]];
-    // The second row is removed: the first cell still holds its pasted text.
-    rows = rows.slice(0, 1);
-    const kept = pasted.slice(0, 1);
-    const integer = retypePastedColumn(rows, kept, 0, "integer", "de");
-    expect(integer.rows).toEqual([["1234"]]);
-    expect(
-      retypePastedColumn(integer.rows, kept, 0, "string", "de").rows,
-    ).toEqual([["1.234"]]);
-    // An edited cell (null) and an added row keep what they hold.
-    expect(
-      retypePastedColumn(
-        [["7"], ["8"], ["9"]],
-        [[null], ["1,5"]],
-        0,
-        "decimal",
-        "de",
-      ).rows,
-    ).toEqual([["7"], ["1.5"], ["9"]]);
   });
   it("names a cell that will not save from the cells as they are", () => {
     expect(cellProblem("boolean", ["true", "jaa"])).toEqual({

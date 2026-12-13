@@ -277,38 +277,6 @@ export function importedColumnCells(
       };
 }
 /**
- * A pasted column given another type (#958): each cell that still holds
- * its pasted text (`pasted[row][column]`, null once edited, missing for
- * added rows) is read again from that text, so going back to Text gives
- * exactly what was pasted; edited cells stay as they are.
- */
-export function retypePastedColumn(
-  rows: readonly string[][],
-  pasted: readonly (readonly (string | null)[] | undefined)[],
-  column: number,
-  type: DataType,
-  locale: Locale,
-): {
-  rows: string[][];
-  reading?: TextReading;
-  assumed?: boolean;
-} {
-  const { cells, reading, assumed } = importedColumnCells(
-    rows.map((_, index) => pasted[index]?.[column] ?? null),
-    type,
-    locale,
-  );
-  return {
-    rows: rows.map((row, index) =>
-      cells[index] === undefined
-        ? row
-        : row.map((cell, j) => (j === column ? cells[index]! : cell)),
-    ),
-    ...(reading ? { reading } : {}),
-    ...(assumed !== undefined ? { assumed } : {}),
-  };
-}
-/**
  * The first cell of a typed column that will not save (#958): the cells
  * hold the stored form of a value (1234.5, 2026-02-01, true), so a cell
  * that does not read as that stays as pasted or was typed wrong. Recomputed
