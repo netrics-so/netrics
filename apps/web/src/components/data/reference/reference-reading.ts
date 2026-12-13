@@ -60,6 +60,12 @@ const READ: readonly DataType[] = [
 ];
 export const NUMERIC: readonly DataType[] = ["integer", "number", "decimal"];
 
+/** How the page writes a type's text: its decimal separator, its date order. */
+export const pageReading = (type: DataType, locale: Locale): TextReading =>
+  NUMERIC.includes(type)
+    ? { decimalSeparator: locale === "de" ? "," : "." }
+    : { dateOrder: locale === "en" ? "mdy" : "dmy" };
+
 /** A row as the server stored it: typed values are stored forms. */
 export const loadedRow = (
   fields: readonly DataField[],
@@ -98,8 +104,11 @@ export type CellSource = {
   /** A pasted table's text: read with its column's reading (#958). */
   reading?: TextReading;
   /**
-   * The readings the column's values do not rule out besides `reading`: a
-   * text one of them reads as another value is not read.
+   * With `reading`: the readings the column's values do not rule out
+   * besides it; a text one of them reads as another value is not read.
+   * Without (typed text): the readings in use in the cell's column other
+   * than the page's (#1181); a text one of them reads as another value
+   * than the page's notation does is not read either.
    */
   others?: readonly TextReading[];
   /** Data from a spreadsheet: text with a leading quote keeps it. */
@@ -179,7 +188,9 @@ export function readsDifferently(
  *
  * - A stored form is read as stored notation.
  * - Typed text is read in the page's notation through lib/literal-input
- *   (1234,5 in German is 1234.5; a thousands separator is never read).
+ *   (1234,5 in German is 1234.5; a thousands separator is never read),
+ *   and not at all where its column's text is read another way that
+ *   gives another value (`others`, #1181).
  * - A pasted table's text is read with its column's reading, and not at
  *   all when another reading still possible gives another value.
  * - true/false and WAHR/FALSCH read as booleans in any case.
@@ -231,6 +242,13 @@ export function readCell(
     return value(referenceCellText(type, read.value));
   }
   if (type === "timestamp") return kept(true);
+  if (
+    !source.stored &&
+    source.others?.some((other) =>
+      readsDifferently(type, text.trim(), pageReading(type, locale), other),
+    )
+  )
+    return kept(false);
   // Stored notation is lib/literal-input's English: a decimal point, no
   // thousands separators.
   const notation: Locale = source.stored ? "en" : locale;
@@ -301,7 +319,8 @@ export const withoutColumn = (
  * what it is: a cell that still holds a pasted table's text from that
  * text, with the column's reading for the new type; a stored form as
  * stored notation (1.234 stays 1.234 in every language, through Text and
- * back); any other text as typed in the page's notation.
+ * back); any other text as typed in the page's notation, and marked where
+ * the column's settled reading, against the page's, reads it otherwise.
  */
 export function retypeCells(
   rows: readonly ReferenceRow[],
@@ -314,6 +333,7 @@ export function retypeCells(
     others: readonly TextReading[];
   },
 ): ReferenceRow[] {
+  const against = pasted && againstPage(to, pasted, locale);
   return rows.map((row) => {
     const raw = pasted?.cells.get(row.key)?.[column];
     return writeCell(
@@ -327,7 +347,28 @@ export function retypeCells(
           })
         : readCell(to, row.cells[column] ?? "", locale, {
             stored: !!row.stored?.includes(column),
+            ...(against ? { others: [against] } : {}),
           }),
     );
   });
+}
+
+/**
+ * The reading a column's text is settled on when it is not the page's
+ * notation (answered so, or chosen by the values), else undefined: the
+ * reading typed text of the column must not contradict (#1181).
+ */
+export function againstPage(
+  type: DataType,
+  state: { reading: TextReading; others: readonly TextReading[] },
+  locale: Locale,
+): TextReading | undefined {
+  const page = pageReading(type, locale);
+  const { reading } = state;
+  if (state.others.length || !(reading.decimalSeparator || reading.dateOrder))
+    return undefined;
+  const same = NUMERIC.includes(type)
+    ? reading.decimalSeparator === page.decimalSeparator
+    : reading.dateOrder === page.dateOrder;
+  return same ? undefined : reading;
 }

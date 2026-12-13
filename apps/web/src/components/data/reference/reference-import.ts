@@ -1,8 +1,9 @@
 /**
  * The reference editor's text that came as data (#958): a pasted table, a
  * block pasted into the grid, and a Text column's own text when it gets a
- * type. One rule reads a column of it (`columnReading`); the question a
- * column asks is in reference-question.ts. Pure, beside the hook.
+ * type. One rule reads a column of it (`columnReading`); what happens
+ * when text joins or leaves a column is in reference-column.ts, the
+ * question a column asks in reference-question.ts. Pure, beside the hook.
  */
 import {
   readText,
@@ -18,12 +19,9 @@ import {
   newDataId,
   parseEnteredTable,
 } from "@/lib/data-editing";
-import { pasteIntoRows } from "./reference-logic";
 import {
   NUMERIC,
   readCell,
-  readsDifferently,
-  retypeCells,
   writeCell,
   type ReferenceRow,
 } from "./reference-reading";
@@ -62,7 +60,7 @@ export const NO_PASTE: Pasted = {
  * The types whose text reads in two notations (the separators, the order
  * of day and month): the column rule is for them.
  */
-const TWO_WAYS: readonly DataType[] = [...NUMERIC, "date"];
+export const TWO_WAYS: readonly DataType[] = [...NUMERIC, "date"];
 
 /** The other reading of the same kind. */
 export const otherReading = (reading: TextReading): TextReading =>
@@ -194,224 +192,6 @@ export function importPasted(
       ),
     },
   };
-}
-
-/** `pasted` with a field's texts kept for some rows. */
-function withTexts(
-  pasted: Pasted,
-  texts: ReadonlyMap<string, string>,
-  column: number,
-): Pasted {
-  const cells = new Map(pasted.cells);
-  for (const [row, text] of texts) {
-    const next = [...(cells.get(row) ?? [])];
-    while (next.length <= column) next.push(null);
-    next[column] = text;
-    cells.set(row, next);
-  }
-  return { ...pasted, cells };
-}
-
-const held = (pasted: Pasted, row: ReferenceRow, column: number) =>
-  typeof pasted.cells.get(row.key)?.[column] === "string";
-
-/**
- * An answer is for the text it was given for, never for later text it
- * would decide silently. It stands for new text only while no new value
- * reads differently under the two readings (a 12 joins; a 2,000 or a
- * 1,234,567 after "the comma is decimal" does not). Else the answer
- * ends: the cells it read keep their values and stop being text to read
- * (`rows` holds them read), and the column's remaining and new text is
- * read by the column rule again, so the field asks again. A column that
- * held no text (`fresh`) starts without an answer too.
- */
-function beforeTexts(
-  rows: readonly ReferenceRow[],
-  column: number,
-  field: DataField,
-  type: DataType,
-  texts: ReadonlyMap<string, string>,
-  pasted: Pasted,
-): Pasted {
-  const said = pasted.chosen[field.id];
-  if (!said) return pasted;
-  const answer = columnReading([], type, "en", said).reading;
-  const other = otherReading(answer);
-  const stands =
-    rows.some((row) => held(pasted, row, column)) &&
-    [...texts.values()].every(
-      (text) => !readsDifferently(type, text.trim(), answer, other),
-    );
-  if (stands) return pasted;
-  const { [field.id]: _answer, ...chosen } = pasted.chosen;
-  return {
-    ...forgetPasted(
-      pasted,
-      new Map(
-        rows.flatMap((row) =>
-          held(pasted, row, column) && !row.unread?.includes(column)
-            ? [[row.key, [column]] as const]
-            : [],
-        ),
-      ),
-    ),
-    chosen,
-  };
-}
-
-/** A column read again from the text it holds, as `type`. */
-function readHeld(
-  rows: readonly ReferenceRow[],
-  column: number,
-  field: DataField,
-  type: DataType,
-  locale: Locale,
-  pasted: Pasted,
-): { rows: ReferenceRow[]; pasted: Pasted } {
-  const state = columnReading(
-    rows.map((row) => pasted.cells.get(row.key)?.[column] ?? null),
-    type,
-    locale,
-    pasted.chosen[field.id],
-  );
-  return {
-    rows: retypeCells(rows, column, type, locale, {
-      cells: pasted.cells,
-      ...state,
-    }),
-    pasted: { ...pasted, readings: { ...pasted.readings, [field.id]: state } },
-  };
-}
-
-/**
- * A field given another type: every cell read again (`retypeCells`).
- *
- * A Text column's own text (typed or loaded, not a stored form) that
- * becomes a number or a date is data like a pasted column's when there
- * is more than one value: it is kept as the cells' text and read by the
- * column rule, so a `2,5` settles what `1.234` is and the field asks
- * where nothing does. One value alone is read as typed, in the page's
- * notation.
- */
-export function retypeColumn(
-  rows: readonly ReferenceRow[],
-  column: number,
-  field: DataField,
-  type: DataType,
-  locale: Locale,
-  pasted: Pasted,
-): { rows: ReferenceRow[]; pasted: Pasted } {
-  const count = (state: Pasted) =>
-    rows.filter((row) => held(state, row, column)).length;
-  let next = pasted;
-  if (field.type === "string" && TWO_WAYS.includes(type)) {
-    const texts = new Map(
-      rows.flatMap((row) => {
-        const text = row.cells[column] ?? "";
-        return !held(pasted, row, column) &&
-          !row.stored?.includes(column) &&
-          text.trim() &&
-          // Quoted text ("" and JSON string notation) is no data to read.
-          !text.startsWith('"')
-          ? [[row.key, text] as const]
-          : [];
-      }),
-    );
-    if (count(pasted) + texts.size > 1) {
-      // The text an answer was given for is read with it first, as
-      // `type`, and keeps that value should the answer end here.
-      const read = count(pasted)
-        ? readHeld(rows, column, field, type, locale, pasted)
-        : { rows: [...rows], pasted };
-      return readHeld(
-        read.rows,
-        column,
-        field,
-        type,
-        locale,
-        withTexts(
-          beforeTexts(read.rows, column, field, type, texts, read.pasted),
-          texts,
-          column,
-        ),
-      );
-    }
-  } else if (
-    !TWO_WAYS.includes(type) &&
-    type !== "string" &&
-    !pasted.inferences[field.id]
-  )
-    // Only a pasted table's column reads its text as a boolean or a
-    // timestamp (#958); typed and block-pasted text is read as typed.
-    next = forgetPasted(
-      pasted,
-      new Map(rows.map((row) => [row.key, [column]])),
-    );
-  return count(next)
-    ? readHeld(rows, column, field, type, locale, next)
-    : { rows: retypeCells(rows, column, type, locale), pasted: next };
-}
-
-/**
- * A block pasted from a cell on. A column of the block with more than
- * one value, in a number or date field, is read by the column rule over
- * all the text the column holds: a value that only one reading reads
- * settles it, and a value the two read differently is marked until the
- * field's question is answered. A single value, and every other type, is
- * read as typed, in the page's notation.
- */
-export function pasteBlock(
-  rows: readonly ReferenceRow[],
-  fields: readonly DataField[],
-  at: { row: number; column: number },
-  block: readonly (readonly string[])[],
-  locale: Locale,
-  pasted: Pasted,
-): { rows: ReferenceRow[]; pasted: Pasted; dropped: number; unread: number } {
-  const typed = pasteIntoRows(rows, fields, at, block, locale);
-  const width = Math.max(0, ...block.map((values) => values.length));
-  const columns = Array.from({ length: width }, (_, j) => at.column + j).filter(
-    (column) => column < fields.length,
-  );
-  const keyAt = (offset: number) => typed.rows[at.row + offset]!.key;
-  let next = {
-    rows: typed.rows,
-    pasted: forgetPasted(
-      pasted,
-      new Map(block.map((_, offset) => [keyAt(offset), columns])),
-    ),
-  };
-  for (const column of columns) {
-    const field = fields[column]!;
-    const texts = new Map(
-      block.flatMap((values, offset) => {
-        const value = values[column - at.column];
-        return value?.trim() ? [[keyAt(offset), value] as const] : [];
-      }),
-    );
-    if (texts.size > 1 && TWO_WAYS.includes(field.type))
-      next = readHeld(
-        next.rows,
-        column,
-        field,
-        field.type,
-        locale,
-        withTexts(
-          beforeTexts(next.rows, column, field, field.type, texts, next.pasted),
-          texts,
-          column,
-        ),
-      );
-  }
-  const unread = block.reduce(
-    (sum, _, offset) =>
-      sum +
-      columns.filter((column) =>
-        next.rows[at.row + offset]!.unread?.includes(column),
-      ).length,
-    0,
-  );
-  return { ...next, dropped: typed.dropped, unread };
 }
 
 /**

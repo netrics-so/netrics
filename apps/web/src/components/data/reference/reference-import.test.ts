@@ -4,7 +4,8 @@
  */
 import { describe, expect, it } from "vitest";
 import type { DataType, Locale } from "@netrics/domain";
-import { columnReading, importPasted, pasteBlock } from "./reference-import";
+import { columnReading, importPasted } from "./reference-import";
+import { pasteBlock } from "./reference-column";
 import { answerReading } from "./reference-question";
 import { readCell } from "./reference-reading";
 

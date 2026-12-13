@@ -15,14 +15,17 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 import {
   dropPastedColumn,
-  forgetPasted,
   importPasted,
   NO_PASTE,
-  pasteBlock as pasteInto,
   pastedFailure,
-  retypeColumn,
   type Pasted,
 } from "./reference-import";
+import {
+  pasteBlock as pasteInto,
+  removeRows as removeFrom,
+  retypeColumn,
+  typeCell,
+} from "./reference-column";
 import {
   cellProblems,
   isBlank,
@@ -35,9 +38,7 @@ import { answerReading, readingQuestion } from "./reference-question";
 import {
   loadedRow,
   newRow,
-  readCell,
   withoutColumn,
-  writeCell,
   type ReferenceRow,
 } from "./reference-reading";
 
@@ -197,20 +198,13 @@ export function useReferenceEditor({
     setDaysState(value);
     setDaysError(null);
   };
-  const forget = (touched: ReadonlyMap<string, readonly number[]>) =>
-    setPasted((state) => forgetPasted(state, touched));
 
+  // A cell typed, and rows removed, take their text from the column: it
+  // is read again from what is left (#1181).
   function changeCell(row: number, column: number, text: string) {
-    const target = rows[row];
-    const field = fields[column];
-    if (!target || !field) return;
-    const cell = readCell(field.type, text, locale);
-    setRows((list) =>
-      list.map((item) =>
-        item.key === target.key ? writeCell(item, column, cell) : item,
-      ),
-    );
-    forget(new Map([[target.key, [column]]]));
+    const next = typeCell(rows, fields, { row, column }, text, locale, pasted);
+    setRows(next.rows);
+    setPasted(next.pasted);
     edited();
   }
   function pasteBlock(row: number, column: number, block: string[][]) {
@@ -236,7 +230,9 @@ export function useReferenceEditor({
     edited();
   }
   function removeRows(indexes: number[]) {
-    setRows((list) => list.filter((_, index) => !indexes.includes(index)));
+    const next = removeFrom(rows, fields, indexes, locale, pasted);
+    setRows(next.rows);
+    setPasted(next.pasted);
     edited();
   }
 

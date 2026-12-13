@@ -711,11 +711,18 @@ date orders) both fit and give a value differently (`1.234`, `01/02/2026`),
 that cell keeps its text, is marked and blocks saving, and the field asks once
 which is meant; the answer holds for every later type of the field and can be
 changed. An answer is for the text it was given for: later text that reads in
-two ways is marked and asked about again. When the values settle a reading
-that is not the page's own (a `12,5` beside `1,234` on an English page), the
-field says which reading is in use and offers the other. One value typed or pasted alone is read in the page's notation, and a
-value the editor itself turned into text (Number to Text) is read back as that
-value in every language.
+two ways is marked and asked about again, and once none of the text it was
+given for is left, the answer ends. When the values settle a reading that is
+not the page's own (a `12,5` beside `1,234` on an English page), the field
+says which reading is in use and offers the other. A reading rests on the text
+the column holds now: when a cell of it is typed over, cleared or pasted over,
+or its row is removed, the column is read again from what is left, so
+correcting the `12,5` marks the `1,234`s and the field asks again. One value
+typed or pasted alone obeys a standing answer as a block does; in a column
+whose values settled a reading against the page's, it is marked where the two
+readings differ; otherwise it is read in the page's notation. A value the
+editor itself turned into text (Number to Text) is read back as that value in
+every language.
 
 Preparations get the same reader in two places. A **type change** step on a
 text column can **read values as people write them**: the cast node's

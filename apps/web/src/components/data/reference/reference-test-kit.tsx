@@ -187,3 +187,6 @@ export async function paste(target: HTMLElement, text: string) {
 }
 export const save = () => headerButton(/^Save reference table$/);
 export const speichern = () => headerButton(/^Referenztabelle speichern$/);
+/** A field's live region: what is said about its reading. */
+export const announced = (field: string) =>
+  document.querySelector<HTMLElement>(`[data-reading-announce="${field}"]`)!;

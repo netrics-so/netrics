@@ -1,0 +1,234 @@
+/**
+ * #1181: a column's reading rests on the text it holds. When the value
+ * that settled it is edited, cleared, pasted over or its row removed, the
+ * column is read again from what is left; and a single typed or pasted
+ * value obeys a standing answer exactly as a block does. Every case
+ * asserts the value a cell would save (its stored text), not only the
+ * mark: a wrong mark is acceptable, a wrong value is not.
+ */
+import { describe, expect, it } from "vitest";
+import type { DataField, Locale, TextReading } from "@netrics/domain";
+import { NO_PASTE, type Pasted } from "./reference-import";
+import { pasteBlock, removeRows, typeCell } from "./reference-column";
+import { answerReading, readingQuestion } from "./reference-question";
+import { loadedRow, type ReferenceRow } from "./reference-reading";
+
+const FIELDS: DataField[] = [
+  { id: "id", name: "ID", type: "string", nullable: false },
+  { id: "v", name: "V", type: "number", nullable: true },
+];
+type State = { rows: ReferenceRow[]; pasted: Pasted };
+
+/** `rows` empty rows, a block of `texts` pasted from the first on. */
+function block(texts: string[], locale: Locale, rows = texts.length): State {
+  const empty = Array.from({ length: rows }, (_, index) =>
+    loadedRow(FIELDS, { id: `r${index}`, v: null }),
+  );
+  const { rows: next, pasted } = pasteBlock(
+    empty,
+    FIELDS,
+    { row: 0, column: 1 },
+    texts.map((text) => [text]),
+    locale,
+    NO_PASTE,
+  );
+  return { rows: next, pasted };
+}
+const answer = (state: State, reading: TextReading, locale: Locale) =>
+  answerReading(state.rows, 1, FIELDS[1]!, reading, locale, state.pasted);
+const type = (state: State, row: number, text: string, locale: Locale) =>
+  typeCell(state.rows, FIELDS, { row, column: 1 }, text, locale, state.pasted);
+const pasteOne = (state: State, row: number, text: string, locale: Locale) =>
+  pasteBlock(
+    state.rows,
+    FIELDS,
+    { row, column: 1 },
+    [[text]],
+    locale,
+    state.pasted,
+  );
+/** What each cell saves: its stored text, or null when marked. */
+const saves = (state: State) =>
+  state.rows.map((row) => (row.unread?.includes(1) ? null : row.cells[1]));
+const question = (state: State, locale: Locale) =>
+  readingQuestion(FIELDS[1]!, 1, state.rows, state.pasted, locale);
+
+describe("#1181 a reading does not outlive the evidence it rests on", () => {
+  // English page: 20 × 1,234 and one 12,5. Only a decimal comma reads
+  // 12,5, so the column settles on it and 1,234 is 1.234.
+  const typo = () =>
+    block([...Array.from({ length: 20 }, () => "1,234"), "12,5"], "en");
+
+  it("settled by 12,5: 20 × 1.234, and the field says so", () => {
+    const state = typo();
+    expect(saves(state)).toEqual([
+      ...Array.from({ length: 20 }, () => "1.234"),
+      "12.5",
+    ]);
+    expect(question(state, "en")).toMatchObject({
+      byValues: true,
+      count: 20,
+    });
+  });
+
+  it.each<[string, (state: State) => State, (string | null)[]]>([
+    [
+      "12,5 corrected to 12.5",
+      (state) => type(state, 20, "12.5", "en"),
+      [...Array.from({ length: 20 }, () => null), "12.5"],
+    ],
+    [
+      "12,5 cleared",
+      (state) => type(state, 20, "", "en"),
+      [...Array.from({ length: 20 }, () => null), ""],
+    ],
+    [
+      "12,5 pasted over with 12.5",
+      (state) => pasteOne(state, 20, "12.5", "en"),
+      [...Array.from({ length: 20 }, () => null), "12.5"],
+    ],
+    [
+      "12,5's row removed",
+      (state) => removeRows(state.rows, FIELDS, [20], "en", state.pasted),
+      Array.from({ length: 20 }, () => null),
+    ],
+  ])(
+    "%s: the column is read again, the 20 × 1,234 are marked and the field asks",
+    (_name, change, expected) => {
+      const state = change(typo());
+      expect(saves(state)).toEqual(expected);
+      // Marked, the text kept as written.
+      expect(state.rows[0]!.cells[1]).toBe("1,234");
+      expect(question(state, "en")).toMatchObject({
+        answered: false,
+        byValues: false,
+        count: 20,
+      });
+      // The answer reads them; nothing reads them silently.
+      const said = {
+        ...state,
+        ...answer(state, { decimalSeparator: "." }, "en"),
+      };
+      expect(saves(said).slice(0, 20)).toEqual(
+        Array.from({ length: 20 }, () => "1234"),
+      );
+    },
+  );
+
+  it("one cell that is no evidence edited: the reading stands", () => {
+    const state = type(typo(), 3, "7", "en");
+    expect(saves(state)[3]).toBe("7");
+    expect(saves(state)[0]).toBe("1.234");
+    expect(question(state, "en")).toMatchObject({ byValues: true, count: 19 });
+  });
+
+  it("German mirror: 1.234 beside 12.5 is 1.234; 12.5 removed, 1.234 is asked about", () => {
+    const state = block(["1.234", "5.678", "12.5"], "de");
+    expect(saves(state)).toEqual(["1.234", "5.678", "12.5"]);
+    const removed = removeRows(state.rows, FIELDS, [2], "de", state.pasted);
+    expect(saves(removed)).toEqual([null, null]);
+    expect(question(removed, "de")).toMatchObject({ answered: false });
+  });
+
+  it("an answered column whose text is all gone forgets the answer", () => {
+    const start = block(["1,234", "5,678"], "en", 3);
+    const said = {
+      ...start,
+      ...answer(start, { decimalSeparator: "," }, "en"),
+    };
+    expect(saves(said)).toEqual(["1.234", "5.678", ""]);
+    const cleared = type(type(said, 0, "", "en"), 1, "", "en");
+    expect(cleared.pasted.chosen.v).toBeUndefined();
+    expect(cleared.pasted.readings.v).toBeUndefined();
+    // Later text is read as typed again: an English 1,234 is marked.
+    expect(saves(type(cleared, 2, "1,234", "en"))).toEqual(["", "", null]);
+  });
+
+  it("removed rows take their text with them", () => {
+    const state = typo();
+    const removed = removeRows(state.rows, FIELDS, [0, 20], "en", state.pasted);
+    expect(removed.pasted.cells.has(state.rows[0]!.key)).toBe(false);
+    expect(removed.pasted.cells.has(state.rows[20]!.key)).toBe(false);
+    expect(removed.rows).toHaveLength(19);
+  });
+});
+
+describe("#1181 a single value obeys a standing answer as a block does", () => {
+  /** A German page: 1.234, 5.678 answered “the dot is decimal”. */
+  function germanAnswered(): State {
+    const start = block(["1.234", "5.678"], "de", 3);
+    return { ...start, ...answer(start, { decimalSeparator: "." }, "de") };
+  }
+  /** An English page: 1,234, 5,678 answered “the comma is decimal”. */
+  function englishAnswered(): State {
+    const start = block(["1,234", "5,678"], "en", 3);
+    return { ...start, ...answer(start, { decimalSeparator: "," }, "en") };
+  }
+
+  it.each<[string, (state: State) => State]>([
+    ["typed 1,234", (state) => type(state, 2, "1,234", "de")],
+    ["one pasted 2,000", (state) => pasteOne(state, 2, "2,000", "de")],
+  ])(
+    "German, the dot is decimal: %s is marked and asked about, never saved in the page's notation",
+    (_name, change) => {
+      const state = change(germanAnswered());
+      // The answered cells keep what the answer made them.
+      expect(saves(state)).toEqual(["1.234", "5.678", null]);
+      expect(question(state, "de")).toMatchObject({
+        answered: false,
+        count: 1,
+      });
+    },
+  );
+
+  it("German, the dot is decimal: a typed 12 joins and the answer stands", () => {
+    const state = type(germanAnswered(), 2, "12", "de");
+    expect(saves(state)).toEqual(["1.234", "5.678", "12"]);
+    expect(state.pasted.chosen.v).toEqual({ decimalSeparator: "." });
+  });
+
+  it("German, the dot is decimal: a typed 7.5 is read with the answer", () => {
+    expect(saves(type(germanAnswered(), 2, "7.5", "de"))).toEqual([
+      "1.234",
+      "5.678",
+      "7.5",
+    ]);
+  });
+
+  it.each<[string, (state: State) => State]>([
+    ["typed 1,234", (state) => type(state, 2, "1,234", "en")],
+    ["one pasted 2.000", (state) => pasteOne(state, 2, "2.000", "en")],
+  ])("English, the comma is decimal: %s is marked", (_name, change) => {
+    expect(saves(change(englishAnswered()))).toEqual(["1.234", "5.678", null]);
+  });
+
+  it("English, the comma is decimal: a typed 2,5 is 2.5, read with the answer", () => {
+    expect(saves(type(englishAnswered(), 2, "2,5", "en"))).toEqual([
+      "1.234",
+      "5.678",
+      "2.5",
+    ]);
+  });
+
+  it("a reading the values chose against the page: a typed value the two readings read differently is marked", () => {
+    // German page: 12.5 says the dot is decimal (an English sheet).
+    const state = block(["1.234", "5.678", "12.5"], "de", 4);
+    expect(question(state, "de")).toMatchObject({ byValues: true });
+    expect(saves(type(state, 3, "1,234", "de"))[3]).toBeNull();
+    // One meaning only: read, and it joins the column.
+    expect(saves(type(state, 3, "3.5", "de"))[3]).toBe("3.5");
+    expect(saves(type(state, 3, "42", "de"))[3]).toBe("42");
+  });
+
+  it("with no reading against the page, one value is read as typed (unchanged)", () => {
+    // Settled the page's way by 1,5 (German): no line, no answer.
+    const state = block(["1,5", "2,25"], "de", 3);
+    expect(question(state, "de")).toBeNull();
+    expect(saves(type(state, 2, "1,234", "de"))[2]).toBe("1.234");
+    const empty = {
+      rows: [loadedRow(FIELDS, { id: "r0", v: null })],
+      pasted: NO_PASTE,
+    };
+    expect(saves(type(empty, 0, "1,234", "de"))).toEqual(["1.234"]);
+  });
+});

@@ -19,10 +19,9 @@ import {
   forgetPasted,
   importPasted,
   NO_PASTE,
-  pasteBlock,
-  retypeColumn,
   type Pasted,
 } from "./reference-import";
+import { pasteBlock, retypeColumn } from "./reference-column";
 import {
   cellProblems,
   pasteIntoRows,

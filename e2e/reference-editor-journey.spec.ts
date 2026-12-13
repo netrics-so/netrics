@@ -283,3 +283,94 @@ test("a pasted table's 1.234 is never read by a guess: marked, Save waits, and t
     // decimals; the answer, not the language, decided the values.
   ).toEqual(["string", locale === "de" ? "integer" : "decimal"]);
 });
+
+/** The Revenue cell of a row, and the question's buttons about 1,234. */
+function revenueKit(page: Page, t: ReturnType<typeof labels>) {
+  return {
+    revenue: (row: number) => gridCell(page, t, row, 3),
+    answerTo: (meaning: RegExp) =>
+      page.getByRole("button", {
+        name: new RegExp(`^Revenue: .1[.,]234. \\S+ ${meaning.source}$`),
+      }),
+    switchButton: page.getByRole("button", {
+      name: /^Revenue: .*1[.,]234.* (instead|lesen)$/,
+    }),
+  };
+}
+
+test("a reading rests on the column's text (#1181): the value that settled it removed, the field asks again", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openSales(page, locale);
+  const { revenue, answerTo, switchButton } = revenueKit(page, t);
+  // The other language's notation, which this page's does not write.
+  const [grouped, evidence, read] =
+    locale === "de" ? ["1.234", "12.5", "1,234"] : ["1,234", "12,5", "1.234"];
+
+  // 20 values from a sheet in the other notation and one, 12,5 (12.5),
+  // only that notation reads: the column reads them that way, and says so.
+  await revenue(0).click();
+  await pasteText(
+    page,
+    [...Array.from({ length: 20 }, () => grouped), evidence].join("\n"),
+  );
+  await expect(revenue(0)).toHaveText(read);
+  await expect(revenue(0)).not.toHaveAttribute("aria-invalid");
+  await expect(switchButton).toBeVisible();
+  // The row of 12,5 removed: nothing says what 1,234 is any more.
+  await page
+    .getByRole("checkbox", {
+      name: fill(t.referenceEditor.selectRow, { row: 21 }),
+    })
+    .check();
+  await page
+    .getByRole("button", {
+      name: locale === "de" ? "1 Zeile entfernen" : "Remove 1 row",
+      exact: true,
+    })
+    .click();
+  await expect(revenue(0)).toHaveAttribute("aria-invalid", "true");
+  await expect(revenue(19)).toHaveAttribute("aria-invalid", "true");
+  await expect(switchButton).toHaveCount(0);
+  await answerTo(/1234/).click();
+  await expect(revenue(0)).toHaveText("1234");
+  await expect(revenue(19)).not.toHaveAttribute("aria-invalid");
+});
+
+test("a single value typed into a column answered the other way is marked, not read in the page's notation (#1181)", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openSales(page, locale);
+  const { revenue, answerTo } = revenueKit(page, t);
+  let writes = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("/data/manual") && request.method() !== "GET")
+      writes++;
+  });
+  // A block from a sheet in the other notation, answered that way.
+  await revenue(0).click();
+  await pasteText(page, locale === "de" ? "1.234\n5.678" : "1,234\n5,678");
+  await answerTo(/1[.,]234/).click();
+  await expect(revenue(0)).toHaveText(locale === "de" ? "1,234" : "1.234");
+  // 2,000 typed on a German page (2.000 on an English one) is 2 in the
+  // page's notation and 2000 in the answer's: neither is taken.
+  await revenue(2).click();
+  await page.keyboard.press("Enter");
+  await referenceGrid(page, t)
+    .getByRole("textbox")
+    .fill(locale === "de" ? "2,000" : "2.000");
+  await page.keyboard.press("Enter");
+  await expect(revenue(0)).not.toHaveAttribute("aria-invalid");
+  await expect(revenue(2)).toHaveAttribute("aria-invalid", "true");
+  await page.getByRole("button", { name: t.saveReference }).click();
+  await expect(page.getByTestId("content").getByRole("alert")).toContainText(
+    t.referenceEditor.problems.twoReadings,
+  );
+  expect(writes).toBe(0);
+});
