@@ -34,6 +34,14 @@ export type TruncateProps = {
  * of widening it. The text stays whole in the DOM for assistive
  * technology.
  *
+ * A container may let it wrap instead (`--truncate-wrap: normal`): at
+ * a word, hyphenated in the page's language (`hyphens: auto`), and
+ * inside a word only when that word alone is wider than the line. A
+ * stacked DataTable row does, so a name is read whole on a touch
+ * screen (#1160). There it also takes no width of its own
+ * (`--truncate-contain: inline-size`): it fills the width it is given,
+ * so a long word never widens the row.
+ *
  * Its min-content width is still the whole line: an ancestor sized to
  * its content (a grid track of `1fr`, a shrink-to-fit box) grows with
  * it. Give the box it fills a width of its own (`w-0 flex-1` in a flex
@@ -79,7 +87,10 @@ export function Truncate({
       title={withTitle && cut ? text : undefined}
       onPointerEnter={withTitle ? measure : undefined}
       onFocus={withTitle ? measure : undefined}
-      className={cn("block min-w-0 truncate", className)}
+      className={cn(
+        "block min-w-0 overflow-hidden text-ellipsis [overflow-wrap:break-word] [hyphenate-limit-chars:8_4_4] hyphens-auto [white-space:var(--truncate-wrap,nowrap)] [contain:var(--truncate-contain,none)]",
+        className,
+      )}
     >
       {children}
     </Element>

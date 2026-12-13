@@ -74,7 +74,18 @@ canvas do not use this package.
   hover, keyboard focus and when tapped or activated, and describes the
   control with it (`lib/disabled-reason.ts` and `-tooltip.tsx`). Cut text is a `Truncate`,
   whose title holds the whole text while it is cut (`withTitle={false}`
-  where a Tooltip already shows it).
+  where a Tooltip already shows it). A container that must show such
+  text whole on a touch screen sets `--truncate-wrap: normal`: a
+  `Truncate` then wraps at words, hyphenated in the page's language
+  (`hyphens: auto`, so the page needs its `lang`; only words of 8
+  letters or more, with 4 on each side, `hyphenate-limit-chars: 8 4 4`,
+  so "aller" and "refunds" stay whole; Chromium, WebKit and Firefox
+  honour it, an engine that does not falls back to its own minimums),
+  and inside a word
+  only when that word alone is wider than the line, and with
+  `--truncate-contain: inline-size` it takes no width of its own (it
+  fills the width it is given); a `StatusChip`
+  wraps at a word, balanced (a stacked DataTable row does, #1160).
 - Motion uses `duration-fast|base|slow` and `ease-standard`, or
   `animate-rise-in`, `animate-pop-in` and `animate-bump`, which run on the
   same durations. With `prefers-reduced-motion` the durations are 0, so
@@ -407,7 +418,26 @@ the page, which turns serialisable rows and catalog text into columns.
 - Below 720 px (and in a table too narrow for its columns, see "Column
   widths") a row is a two-line grid: primary, status and menu, then
   `phoneDetail` and the row's line. Rows, cells and headers keep their
-  roles.
+  roles. The name never loses to the status (#1160): the name keeps
+  at least its first line (up to what leaves a chip's longest word
+  room) and the longest word of its second line, and takes the rest;
+  the status keeps at least its chip's longest word and grows to the
+  whole chip first, as far as the name's least width leaves room. So a
+  chip wraps at a word before the name's first line does, a long
+  second line (`DataTableName`'s `description`) never makes a short
+  chip wrap, and the second line has all the width the chip leaves.
+  The cap is the frame less 14.75 rem (the row's padding, the menu,
+  the gaps and 8.5 rem for a chip's longest word), less 2.75 rem more
+  where the name's icon shows (from 720 px). In a frame under 21 rem (a
+  320 px phone; a 375 px one is 21.4 rem) the chip goes under the name
+  instead, so the name has the whole line. A primary column with
+  `truncate` grows to its row's width there (a stacked row's cut texts
+  take no width of their own).
+  In a stacked row the name and its second line wrap instead of
+  being cut (no title to hover for on a touch screen; hyphenated, see
+  `Truncate`), and a chip wraps at a word (`--truncate-wrap`). The
+  gallery's "Names beside long status chips" shows a short and a long
+  name beside long chips.
 - `loading` shows `loadingRows` skeleton rows shaped like the columns
   (`aria-busy`); `rows=[]` shows `empty` (an EmptyState: the first-use one,
   or a filtered-empty one with "Clear filters") inside the frame.
@@ -523,8 +553,16 @@ Each column has a least width: `minWidth`, or by default 12 rem (the
 primary fill column) or 10 (another fill column); a status or content
 column what its header needs on two lines (its longer half, with the
 sort icon and padding), at least 6 and 4 rem. Give a content column
-whose values are wider than its header a `minWidth` (a mode, a relative
-time, a long figure: 5 to 8 rem). The row menu adds 3.5 rem. The sum,
+whose values are wider than its header a `minWidth` (a mode, a long
+figure: 5 to 8 rem). A `<time>` in a cell never wraps (#1140: a row
+stays one line high whatever the time says), so a column of times
+needs its longest value whole: a relative time 8.75 rem (in the 14 px
+type of a cell "46 minutes ago" is 99.5 px, "vor 6.666 Tagen" 103.8
+px; the app's `RELATIVE_TIME_LEAST_WIDTH`), whatever it says now,
+since the words change as the clock moves and the layout does not.
+The rule holds in a cell's lines too (`phoneDetail`, `rowDetail`, the
+row's line): a time there stays whole on its line. The row menu adds
+3.5 rem. The sum,
 rounded up to the next rem (`lib/table-widths.ts`), names the frame as
 a CSS container (`dt-s-<n> dt-d-<n>`): below `dt-d` the low priority
 columns give way, below `dt-s` (or below 720 px) the rows stack. So a
@@ -538,7 +576,7 @@ rules read them (`--a: var(--dt-s) block; display: var(--a, grid)`)
 through the data attributes the cells carry (`data-place`, `data-give`,
 `data-width`, `data-lines`). A fixed set of rules whatever the number
 of tables or columns; `styles.test.ts` keeps the steps in step and the
-block within its budget (under 18 KB minified, 3 KB gzipped). A table
+block within its budget (under 18.5 KB minified, 3 KB gzipped). A table
 that needs more than 120 rem stacks below that, and DataTable logs an
 error in development: use `overflow="scroll"` for such grids. The frame
 takes its width from its parent (inline-size containment): do not put

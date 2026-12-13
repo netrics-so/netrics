@@ -3,6 +3,7 @@ import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
+import { RequestTimeProvider } from "@/lib/request-time";
 
 import { RelativeTime } from "./relative-time";
 
@@ -96,6 +97,76 @@ describe("RelativeTime", () => {
     });
     expect(errors).toEqual([]);
     expect(container.querySelector("time")?.textContent).toBe("2 hours ago");
+    await act(async () => root?.unmount());
+  });
+
+  it("says the words on the server for the request time, the same the browser will (#1140)", () => {
+    // The page's first render is not a date that hydration turns into
+    // words: a table sized to its content would jump.
+    const html = renderI18n(
+      <RequestTimeProvider now={NOW}>
+        <RelativeTime value={TWO_HOURS_AGO} locale="en" />
+      </RequestTimeProvider>,
+    );
+    expect(html).toMatch(/>2 hours ago<\/time>/);
+    expect(html).toContain('data-clock="server"');
+    // The absolute time, in the zone the page starts with, named.
+    expect(html).toMatch(/title="Dec 10, 2026, 10:00\s?AM UTC"/);
+    const de = renderI18n(
+      <RequestTimeProvider now={NOW}>
+        <RelativeTime value={TWO_HOURS_AGO} locale="de" />
+      </RequestTimeProvider>,
+      "de",
+    );
+    expect(de).toMatch(/>vor 2 Stunden<\/time>/);
+    // A day ago and in the future, too: no time zone in the words.
+    const yesterday = renderI18n(
+      <RequestTimeProvider now={NOW}>
+        <RelativeTime value="2026-12-09T11:00:00.000Z" locale="en" />
+        <RelativeTime value="2026-12-10T12:30:00.000Z" locale="de" />
+      </RequestTimeProvider>,
+    );
+    expect(yesterday).toMatch(/>yesterday<\/time>/);
+    expect(yesterday).toMatch(/>in 30 Minuten<\/time>/);
+  });
+
+  it("hydrates the server's words without a mismatch or a change, then follows the browser's clock", async () => {
+    const html = renderI18n(
+      <RequestTimeProvider now={NOW}>
+        <RelativeTime value={TWO_HOURS_AGO} locale="de" />
+      </RequestTimeProvider>,
+      "de",
+    );
+    // The browser hydrates seconds after the server rendered.
+    vi.useFakeTimers({ now: NOW + 3_000, toFake: ["Date"] });
+    const container = document.createElement("div");
+    container.innerHTML = html;
+    document.body.append(container);
+    const before = container.querySelector("time")?.textContent;
+    expect(before).toBe("vor 2 Stunden");
+    const errors: unknown[] = [];
+    const { hydrateRoot } = await import("react-dom/client");
+    const { I18nProvider } = await import("@/lib/i18n/client");
+    const { WEB_CATALOGS } = await import("@/lib/i18n/catalogs");
+    const { ViewerTimeZoneProvider } = await import("@/lib/viewer-time-zone");
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    await act(async () => {
+      root = hydrateRoot(
+        container,
+        <I18nProvider locale="de" messages={WEB_CATALOGS.de}>
+          <ViewerTimeZoneProvider zone="UTC">
+            <RequestTimeProvider now={NOW}>
+              <RelativeTime value={TWO_HOURS_AGO} locale="de" />
+            </RequestTimeProvider>
+          </ViewerTimeZoneProvider>
+        </I18nProvider>,
+        { onRecoverableError: (error) => errors.push(error) },
+      );
+    });
+    expect(errors).toEqual([]);
+    const time = container.querySelector("time");
+    expect(time?.textContent).toBe(before);
+    expect(time?.getAttribute("data-clock")).toBe("browser");
     await act(async () => root?.unmount());
   });
 });

@@ -241,9 +241,11 @@ test("the Connected list gives the names the width first: while a name is cut, C
     for (const column of report.columns)
       if (column.kind === "content" && !column.headerFits)
         expect(column.headerLines, `${column.name} at ${width}px`).toBe(2);
-    // The name has more than its floor (12 rem or a quarter).
+    // The name has more than its floor (12 rem or a quarter). (Since
+    // #1140 the time columns hold their longest words, 8.75 rem each:
+    // at 1160 px that leaves the name about 22 px above its floor.)
     expect(primary.width, `${width}px`).toBeGreaterThan(
-      Math.max(192, report.width / 4) + 32,
+      Math.max(192, report.width / 4) + 8,
     );
   }
 });

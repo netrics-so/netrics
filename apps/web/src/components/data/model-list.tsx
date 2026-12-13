@@ -10,7 +10,10 @@ import { EmptyState } from "@netrics/ui/components/empty-state";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import { useMemo } from "react";
 
-import { RelativeTime } from "@/components/data-area/relative-time";
+import {
+  RELATIVE_TIME_LEAST_WIDTH,
+  RelativeTime,
+} from "@/components/data-area/relative-time";
 import type { ModelDraft } from "@/lib/data-api";
 import { useLocale, useT } from "@/lib/i18n/client";
 
@@ -83,7 +86,7 @@ export function ModelList(props: DataListsProps) {
       {
         id: "updated",
         header: t("columns.updated"),
-        minWidth: 5.5,
+        minWidth: RELATIVE_TIME_LEAST_WIDTH,
         priority: "low",
         cell: (row) => <RelativeTime value={row.updatedAt} locale={locale} />,
         sortValue: (row) => Date.parse(row.updatedAt),

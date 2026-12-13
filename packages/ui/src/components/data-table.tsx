@@ -599,7 +599,12 @@ function DataRow<Row>({
               )}
             >
               {column.truncate ? (
-                <Truncate text={column.truncate(row)}>{content}</Truncate>
+                // Grows to its row's width: in a stacked row a cut text
+                // takes no width of its own (--truncate-contain), so a
+                // name that did not grow would be 0 px wide.
+                <Truncate text={column.truncate(row)} className="flex-1">
+                  {content}
+                </Truncate>
               ) : (
                 content
               )}

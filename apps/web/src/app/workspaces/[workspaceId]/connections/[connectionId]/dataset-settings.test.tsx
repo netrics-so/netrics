@@ -261,7 +261,7 @@ describe("datasets table (#964, plan Task 14)", () => {
       ...row(long).querySelectorAll<HTMLElement>('[data-slot="truncate"]'),
     ].find((each) => each.textContent === long)!;
     expect(name).toBeTruthy();
-    expect(name.className).toContain("truncate");
+    expect(name.className).toContain("text-ellipsis");
     Object.defineProperty(name, "scrollWidth", { value: 900 });
     Object.defineProperty(name, "clientWidth", { value: 200 });
     await act(async () => {

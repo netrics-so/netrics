@@ -95,11 +95,99 @@ describe("styles.css", () => {
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/\s+/g, " ")
       .replace(/\s*([{};:,>])\s*/g, "$1");
-    expect(minified.length).toBeLessThan(18_000);
+    // 19.5 KB since #1160: the stacked row's name sizing (its first
+    // line), the status's own least width, and the narrow switch (the
+    // chip under the name in a frame under 21 rem).
+    expect(minified.length).toBeLessThan(19_500);
     expect(gzipSync(minified).length).toBeLessThan(3_000);
     expect(tableWidthStep(41.2)).toBe(42);
     expect(tableWidthStep(44)).toBe(44);
     expect(tableWidthStep(3)).toBe(16);
     expect(tableWidthStep(500)).toBe(120);
+  });
+
+  /** The declarations of the rule for `selector` (its first one). */
+  const rule = (selector: string) => {
+    const start = styles.indexOf(`${selector} {`);
+    expect(start, selector).toBeGreaterThan(-1);
+    return styles
+      .slice(start + selector.length + 2, styles.indexOf("}", start))
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  };
+
+  it("narrow (a frame under 21 rem), a stacked row's chip goes under its name, and the name's column keeps its least width (#1160)", () => {
+    expect(styles).toMatch(
+      /@container \(width < 21rem\) \{\s*\[data-dt\] \{\s*--dt-narrow: ;\s*\}/,
+    );
+    const body = rule('[data-dt] > table > tbody > tr > [data-place="status"]');
+    expect(body).toContain(
+      "--dt-narrow-column: var(--dt-stack) var(--dt-narrow) 1;",
+    );
+    expect(body).toContain(
+      "--dt-narrow-row: var(--dt-stack) var(--dt-narrow) 2;",
+    );
+    expect(body).toContain(
+      "--dt-narrow-justify: var(--dt-stack) var(--dt-narrow) start;",
+    );
+    // The name's lines skip that row; the column keeps the name's least
+    // width (min-content) when stacked.
+    for (const [child, row] of [
+      [2, 3],
+      [3, 4],
+      [4, 5],
+    ])
+      expect(rule(`[data-dt] [data-lines] > :nth-child(${child})`)).toBe(
+        `--dt-narrow-row: var(--dt-stack) var(--dt-narrow) ${row};`,
+      );
+    expect(rule("[data-dt] [data-lines] > *")).toBe(
+      "grid-row-start: var(--dt-narrow-row, auto);",
+    );
+    const lines = rule('[data-dt] [data-place="primary"][data-lines]');
+    expect(lines).toContain(
+      "--dt-stack-lines: var(--dt-stack) minmax(min-content, 1fr); grid-template-columns: var(--dt-stack-lines, minmax(0, 1fr));",
+    );
+    expect(lines).toContain(
+      "--dt-narrow-row: var(--dt-stack) var(--dt-narrow) 1 / span 5;",
+    );
+  });
+
+  it("keeps a time in a table cell on one line (#1140)", () => {
+    expect(rule('[data-slot="data-table"] td time')).toBe(
+      "white-space: nowrap;",
+    );
+  });
+
+  it("stacked, the name never loses to the status chip: the name keeps its first line and takes the rest, the chip keeps its longest word and wraps first (#1160)", () => {
+    const row = rule("[data-dt] > table > * > tr");
+    // The name at least its first line (capped), then the rest (1fr);
+    // the status at least its longest word, then up to the whole chip;
+    // 0.75 rem; the menu.
+    expect(row).toContain(
+      "--dt-stack-columns: var(--dt-stack) minmax(min-content, 1fr) 0.75rem minmax(auto, max-content) 0.75rem auto;",
+    );
+    // The status track's least width is the status cell's longest word
+    // (its own min-width), not the lines that span the row.
+    expect(rule('[data-dt] [data-place="status"]')).toContain(
+      "--dt-force-min-width: var(--dt-stack) min-content;",
+    );
+    expect(rule('[data-dt] [data-place="status"]')).toContain(
+      "--dt-stack-column: var(--dt-stack) 3;",
+    );
+    expect(rule('[data-dt] [data-place="menu"]')).toContain(
+      "--dt-stack-column: var(--dt-stack) 5;",
+    );
+    // Stacked, cut texts wrap: the name (Truncate) and a chip at a word
+    // (StatusChip) read --truncate-wrap; in columns both stay on one line.
+    expect(row).toContain(
+      "--dt-stack-wrap: var(--dt-stack) normal; --truncate-wrap: var(--dt-stack-wrap, nowrap);",
+    );
+    // Stacked, a name's least width is its first line (capped, to leave
+    // a chip's longest word room) and its second line's longest word
+    // (DataTableName); in columns, all of it.
+    expect(row).toContain(
+      "--dt-stack-line: var(--dt-stack) inline-size; --truncate-contain: var(--dt-stack-line, none); --dt-stack-cap: var(--dt-stack) calc(100cqi - 14.75rem); --dt-name-cap: var(--dt-stack-cap, none);",
+    );
   });
 });

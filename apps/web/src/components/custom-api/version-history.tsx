@@ -228,7 +228,13 @@ export function VersionHistory({
       {
         id: "when",
         header: t("columns.when"),
-        minWidth: 9,
+        // A <time> in a table never wraps (#1140): the column holds the
+        // longest date and time whole. Over every day of a year, hour and
+        // minute, in a cell's 14 px type: "May 26, 2026, 10:00 AM"
+        // 150.9 px (German "06.06.2026, 06:00" 119.8 px), and the cell's
+        // 2 rem of padding: 182.9 of 188 px. custom-api-journey checks
+        // it (expectLongestTimesFit).
+        minWidth: 11.75,
         cell: (entry) => <time dateTime={entry.createdAt}>{when(entry)}</time>,
       },
       {

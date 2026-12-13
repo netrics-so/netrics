@@ -253,6 +253,17 @@
 }
 
 /*
+ * A time in a DataTable cell is one unit, never two lines (#1140): a
+ * relative time ("2 hours ago") or a date keeps its row one line high.
+ * (Before the layouts' block: not one of its switches.)
+ */
+@layer components {
+  [data-slot="data-table"] td time {
+    white-space: nowrap;
+  }
+}
+
+/*
  * DataTable layouts (README "Column widths"), decided by CSS alone, so
  * the server's render is the final one.
  *
@@ -295,6 +306,15 @@
   [data-dt] {
     --dt-stack: initial;
     --dt-drop: initial;
+    --dt-narrow: initial;
+  }
+  /* A third switch: a frame under 21 rem (a 320 px phone; a 375 px
+     one is 21.4 rem) puts a stacked row's chip under its name, so the
+     name has the whole line (#1160). */
+  @container (width < 21rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
   }
   @media (width < theme(--breakpoint-phone)) {
     [data-dt] {
@@ -1382,15 +1402,34 @@
 
   /* Rows: the table's columns (subgrid), or a stacked row's own grid of
      the primary cell, the status and the menu, the primary cell's lines
-     under them. */
+     under them. Stacked, the name never loses to a long chip (#1160):
+     the name keeps at least its first line (min-content, from an
+     invisible copy in DataTableName, capped) and takes the rest (1fr);
+     the status keeps its chip's longest word (auto: the cell's own
+     min-width below, not the lines across the row) and grows to the
+     whole chip first, as far as the name's least width leaves room. So
+     a chip wraps at a word before the name's first line does, and the
+     name's second line has all the width the chip leaves. */
   [data-dt] > table > * > tr {
     display: grid;
     grid-column: 1 / -1;
     align-items: center;
-    --dt-stack-columns: var(--dt-stack) minmax(0, 1fr) auto auto;
+    --dt-stack-columns: var(--dt-stack) minmax(min-content, 1fr) 0.75rem
+      minmax(auto, max-content) 0.75rem auto;
     grid-template-columns: var(--dt-stack-columns, subgrid);
-    --dt-stack-gap: var(--dt-stack) 0.75rem;
-    column-gap: var(--dt-stack-gap, 0);
+    /* Stacked: cut texts wrap instead (Truncate, StatusChip read
+       --truncate-wrap): the name and its second line are read whole
+       without hovering (touch screens), and a chip wraps at a word. */
+    --dt-stack-wrap: var(--dt-stack) normal;
+    --truncate-wrap: var(--dt-stack-wrap, nowrap);
+    /* Stacked: cut texts take no width of their own (Truncate reads
+       --truncate-contain); a name's least width is its first line, at
+       most what leaves a chip's longest word room (the cap), and its
+       second line's longest word (DataTableName's sizers). */
+    --dt-stack-line: var(--dt-stack) inline-size;
+    --truncate-contain: var(--dt-stack-line, none);
+    --dt-stack-cap: var(--dt-stack) calc(100cqi - 14.75rem);
+    --dt-name-cap: var(--dt-stack-cap, none);
     --dt-stack-pad: var(--dt-stack) 0.75rem 1rem;
     padding: var(--dt-stack-pad, 0);
     --dt-stack-height: var(--dt-stack) auto;
@@ -1483,31 +1522,60 @@
   [data-dt] [data-place="primary"] {
     grid-column-start: 1;
     --dt-stack-row: var(--dt-stack) 1 / span 4;
-    grid-row: var(--dt-stack-row, auto);
+    --dt-narrow-row: var(--dt-stack) var(--dt-narrow) 1;
+    grid-row: var(--dt-narrow-row, var(--dt-stack-row, auto));
   }
+  /* Stacked, its column keeps the name's least width (min-content: the
+     lines take none); in columns none, as the column decides. Narrow,
+     it leaves its second row to the chip. */
   [data-dt] [data-place="primary"][data-lines] {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    --dt-stack-lines: var(--dt-stack) minmax(min-content, 1fr);
+    grid-template-columns: var(--dt-stack-lines, minmax(0, 1fr));
     grid-template-rows: subgrid;
-    grid-row: var(--dt-stack-row, span 4);
+    --dt-narrow-row: var(--dt-stack) var(--dt-narrow) 1 / span 5;
+    grid-row: var(--dt-narrow-row, var(--dt-stack-row, span 4));
     padding-block: 0;
+  }
+  /* Narrow: the name's lines from its third row on, each its own (an
+     auto-placed one would take the chip's row). */
+  [data-dt] [data-lines] > :nth-child(2) {
+    --dt-narrow-row: var(--dt-stack) var(--dt-narrow) 3;
+  }
+  [data-dt] [data-lines] > :nth-child(3) {
+    --dt-narrow-row: var(--dt-stack) var(--dt-narrow) 4;
+  }
+  [data-dt] [data-lines] > :nth-child(4) {
+    --dt-narrow-row: var(--dt-stack) var(--dt-narrow) 5;
+  }
+  [data-dt] [data-lines] > * {
+    grid-row-start: var(--dt-narrow-row, auto);
   }
   [data-dt] [data-lines] > :first-child {
     --dt-stack-zero: var(--dt-stack) 0;
     padding-block: var(--dt-stack-zero, 0.5rem);
   }
   [data-dt] [data-place="status"] {
-    --dt-stack-column: var(--dt-stack) 2;
-    grid-column-start: var(--dt-stack-column, auto);
+    --dt-force-min-width: var(--dt-stack) min-content;
+    --dt-stack-column: var(--dt-stack) 3;
+    grid-column-start: var(--dt-narrow-column, var(--dt-stack-column, auto));
     --dt-stack-row: var(--dt-stack) 1;
-    grid-row-start: var(--dt-stack-row, auto);
+    grid-row-start: var(--dt-narrow-row, var(--dt-stack-row, auto));
     --dt-stack-justify: var(--dt-stack) end;
-    justify-self: var(--dt-stack-justify, auto);
+    justify-self: var(--dt-narrow-justify, var(--dt-stack-justify, auto));
+    margin-top: var(--dt-narrow-gap, 0);
+  }
+  /* Narrow: a row's chip under its name (the header keeps its place). */
+  [data-dt] > table > tbody > tr > [data-place="status"] {
+    --dt-narrow-column: var(--dt-stack) var(--dt-narrow) 1;
+    --dt-narrow-row: var(--dt-stack) var(--dt-narrow) 2;
+    --dt-narrow-justify: var(--dt-stack) var(--dt-narrow) start;
+    --dt-narrow-gap: var(--dt-stack) var(--dt-narrow) 0.25rem;
   }
   [data-dt] [data-place="menu"] {
     /* The last track (after an empty one taking the spare width, if the
-       table has no fill column), or the third of a stacked row. */
-    --dt-stack-column: var(--dt-stack) 3;
+       table has no fill column), or the last of a stacked row. */
+    --dt-stack-column: var(--dt-stack) 5;
     grid-column: var(--dt-stack-column, -2 / -1);
     --dt-stack-row: var(--dt-stack) 1;
     grid-row-start: var(--dt-stack-row, auto);

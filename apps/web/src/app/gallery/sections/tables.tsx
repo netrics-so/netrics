@@ -2,6 +2,7 @@ import { getT } from "@/lib/i18n/server";
 
 import { GalleryGroup, GallerySection } from "../section";
 import {
+  ChipNames,
   DescribedRuns,
   EmptyTable,
   ErrorRuns,
@@ -20,8 +21,9 @@ import {
  * very long error beside short columns and two-word headers (#1109), a
  * time as the first column (sized to its values, the error taking the
  * room), a
- * failed run's whole error as a line under its row (rowDetail), and
- * the loading and empty states.
+ * failed run's whole error as a line under its row (rowDetail), names
+ * beside long status chips (stacked on phones: the name wraps, the chip
+ * wraps at a word, #1160), and the loading and empty states.
  */
 export async function TablesSection() {
   const t = await getT("gallery.tables");
@@ -41,6 +43,9 @@ export async function TablesSection() {
       </GalleryGroup>
       <GalleryGroup label={t("described")}>
         <DescribedRuns />
+      </GalleryGroup>
+      <GalleryGroup label={t("chips")}>
+        <ChipNames />
       </GalleryGroup>
       <GalleryGroup label={t("grid")}>
         <ScrollGrid />

@@ -610,6 +610,15 @@ export type DataTableNameProps = NativeAttributes & {
  * The usual content of a primary cell: an icon tile, the name and a
  * muted second line, each cut to one line with a title while cut. 36 px
  * of text, so the row is 52 px tall.
+ *
+ * In a stacked row (#1160) the name's least width is its first line
+ * (an invisible sizer showing it as generated text, capped by
+ * --dt-name-cap so a chip's longest word keeps room) and its second
+ * line's longest word; the second line takes no width of its own
+ * (--truncate-contain: inline-size containment, as every cut text in a
+ * stacked row: it wraps there, at any width). So a long second line
+ * never makes a short chip wrap, the chip wraps before the first line
+ * does, and the second line fills what the chip leaves.
  */
 export function DataTableName({
   icon,
@@ -633,11 +642,26 @@ export function DataTableName({
       ) : null}
       <span className="flex min-w-0 flex-1 flex-col">
         <Truncate className="leading-5 font-medium text-ink">{title}</Truncate>
+        {/* The name's least width in a stacked row: its first line, at
+            most --dt-name-cap. Generated text (not in the DOM twice);
+            in columns as wide as the name, as before. */}
+        <span
+          aria-hidden="true"
+          data-slot="data-table-name-size"
+          data-line={title}
+          className={cn(
+            "invisible block h-0 max-w-[var(--dt-name-cap,none)] overflow-hidden leading-5 font-medium whitespace-nowrap after:content-[attr(data-line)]",
+            // Beside the icon (shown from 720 px): the cap less the
+            // icon and its gap, so the row still holds the chip's
+            // longest word.
+            icon && "phone:max-w-[calc(var(--dt-name-cap,9999px)_-_2.75rem)]",
+          )}
+        />
         {description ? (
           wrapDescription ? (
             <span
               data-slot="data-table-name-description"
-              className="text-[13px] leading-4 [overflow-wrap:anywhere] whitespace-normal text-ink-muted"
+              className="text-[13px] leading-4 [contain:var(--truncate-contain,none)] [overflow-wrap:break-word] [hyphenate-limit-chars:8_4_4] hyphens-auto whitespace-normal text-ink-muted"
             >
               {description}
             </span>
@@ -646,6 +670,21 @@ export function DataTableName({
               {description}
             </Truncate>
           )
+        ) : null}
+        {description ? (
+          // The second line's least width (its longest word, unbroken)
+          // for the name's column; one line long while it does not wrap.
+          // Generated text (no copy in the DOM: not found twice by text).
+          <span
+            aria-hidden="true"
+            data-slot="data-table-name-line-size"
+            data-line={description}
+            className={cn(
+              "invisible block h-0 w-min max-w-[var(--dt-name-cap,100%)] overflow-hidden text-[13px] hyphens-none [white-space:var(--truncate-wrap,nowrap)] after:content-[attr(data-line)]",
+              icon &&
+                "phone:max-w-[calc(var(--dt-name-cap,100%_+_2.75rem)_-_2.75rem)]",
+            )}
+          />
         ) : null}
       </span>
     </span>

@@ -65,7 +65,22 @@ describe("Truncate", () => {
     expect(html).toContain('data-slot="truncate"');
     // Shrinks inside flex and grid, one line, ellipsis.
     expect(html).toMatch(/class="[^"]*\bmin-w-0\b/);
-    expect(html).toMatch(/class="[^"]*\btruncate\b/);
+    expect(html).toMatch(
+      /class="[^"]*\boverflow-hidden\b[^"]*\btext-ellipsis\b/,
+    );
+    // One line unless a container lets it wrap (a stacked DataTable row,
+    // #1160): white-space from --truncate-wrap, nowrap by default.
+    expect(html).toContain("[white-space:var(--truncate-wrap,nowrap)]");
+    // Wrapping, it breaks at words, hyphenated in the page's language,
+    // and inside a word only when that word alone is too wide (#1160).
+    expect(html).toContain("[overflow-wrap:break-word]");
+    expect(html).toContain("hyphens-auto");
+    // ... words of 8 letters or more, at least 4 on each side ("al-ler",
+    // "re-funds" stay whole).
+    expect(html).toContain("[hyphenate-limit-chars:8_4_4]");
+    expect(html).not.toContain("overflow-wrap:anywhere");
+    // ... and takes no width of its own there (--truncate-contain).
+    expect(html).toContain("[contain:var(--truncate-contain,none)]");
     expect(html).toContain(`>${name}</span>`);
   });
 

@@ -120,6 +120,26 @@ describe("DataTable", () => {
     expect(bodyRows()).toHaveLength(500);
   });
 
+  it("a cut primary column grows to its row's width, never 0 px in a stacked row (#1160)", async () => {
+    // A stacked row's cut texts take no width of their own
+    // (--truncate-contain); a primary Truncate must grow (flex-1) or it
+    // would be 0 px wide there.
+    await mount(
+      <Table
+        columns={[
+          { ...COLUMNS[0]!, truncate: (row) => row.name },
+          ...COLUMNS.slice(1),
+        ]}
+      />,
+    );
+    const cut = bodyRows()[0]!.querySelector<HTMLElement>(
+      '[data-place="primary"] [data-slot="truncate"]',
+    )!;
+    expect(cut.textContent).toBe("Billing");
+    expect(cut.className).toMatch(/\bflex-1\b/);
+    expect(cut.parentElement?.className).toMatch(/\bflex\b/);
+  });
+
   it("a 200-character value without spaces is cut with its title", async () => {
     const long = "x".repeat(200);
     await mount(<Table rows={[{ ...SOURCES[0]!, project: long }]} />);

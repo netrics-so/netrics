@@ -14,7 +14,10 @@ import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { FIXTURE_SECRETS } from "../packages/connectors/src/custom-api/testing/fixture-server.ts";
 import { formatMessage } from "../packages/domain/src/i18n/message-format.ts";
 import { openConnectionTab } from "./support/connection-tab.ts";
-import { sizesBeforeAndAfterHydration } from "./support/first-paint.ts";
+import {
+  expectLongestTimesFit,
+  expectSteadyOnHydration,
+} from "./support/first-paint.ts";
 import { CUSTOM_API_ORIGIN } from "./support/custom-api-origin.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { gotoReady } from "./support/ready.ts";
@@ -321,9 +324,10 @@ test("a member builds, tests and connects a custom API", async ({
 
 /**
  * The Custom APIs list does not move when the page hydrates (#1140): its
- * Updated column shows the date on the server and words after, in one
- * line of a fixed width, so every row keeps its height and every column
- * its width, at a wide and a narrower window.
+ * Updated column says the same words on the server and in the browser,
+ * on one line, in a column that holds the longest words, so every row
+ * keeps its height and every column its width, wide, narrower and on a
+ * phone (support/first-paint.ts, as table-hydration-journey).
  */
 test("the Custom APIs list keeps its rows and columns on hydration", async ({
   page,
@@ -357,19 +361,16 @@ test("the Custom APIs list keeps its rows and columns on hydration", async ({
   } finally {
     await sql.end({ timeout: 5 });
   }
-  for (const width of [1280, 1024]) {
+  for (const width of [1280, 1024, 375]) {
     await page.setViewportSize({ width, height: 900 });
-    const { before, after } = await sizesBeforeAndAfterHydration(
+    await expectSteadyOnHydration(
       page,
       `/workspaces/${workspaceId}/custom-apis`,
       c.list.tableLabel,
     );
-    expect(before, `${width}px`).not.toBeNull();
-    // Hydration did happen: the helper waited for the browser's render of
-    // the times (and fails, saying so, when it never comes).
-    expect(after, `${width}px`).not.toBeNull();
-    expect(after!.rows, `rows at ${width}px`).toEqual(before!.rows);
-    expect(after!.columns, `columns at ${width}px`).toEqual(before!.columns);
+    // Both seeded rows ("59 minutes ago", "yesterday") followed the
+    // server's clock first and the browser's after hydration.
+    if (width === 1280) await expectLongestTimesFit(page, c.list.tableLabel);
   }
 });
 
@@ -497,6 +498,8 @@ test("a member versions, updates, exports and imports a custom API", async ({
     });
   for (const version of [1, 2])
     await expect(versionRow(version)).toContainText(`Journey ${locale}`);
+  // "When" holds every date and time on one line (#1140).
+  await expectLongestTimesFit(page, c.history.tableLabel);
   // Connections (its tab): the connection is offered the update.
   await page
     .getByRole("navigation", { name: c.detail.tabsLabel })

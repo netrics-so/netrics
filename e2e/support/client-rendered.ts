@@ -2,18 +2,18 @@ import { expect, type Locator } from "@playwright/test";
 
 /**
  * Waits until `scope` (a table, a row) shows its browser render: React
- * has hydrated it and its relative times (RelativeTime) have changed
- * from the server's dates to their words ("Dec 10, 2026, 4:28 AM UTC",
- * title the same, becomes "yesterday", titled with the date). Needs a
- * relative time in `scope`.
+ * has hydrated it and its relative times (RelativeTime) follow the
+ * browser's clock (`data-clock="browser"`). Needs a relative time in
+ * `scope`.
  *
  * gotoReady waits for the shell only; a page's list hydrates later, in
- * the page's own Suspense boundary. The change of words then moves the
- * rows: a table's content-sized columns wrap a long date onto two lines
- * (DataTable), so the rows get shorter and move up. Point at a row
- * before that and the pointer ends up beside it, and what answers the
- * pointer (a cut name's title, measured when the pointer enters it)
- * never comes (#1132).
+ * the page's own Suspense boundary. The server already says the words
+ * for the time it rendered the page at, so the rows no longer move on
+ * hydration (#1140, support/first-paint.ts), but a pointer or a
+ * click before it reaches no listener: what answers the pointer (a cut
+ * name's title, measured when the pointer enters it) never comes
+ * (#1132), and in a test that pins the browser's clock the words change
+ * only now.
  */
 export async function clientRendered(scope: Locator): Promise<void> {
   await expect
@@ -25,12 +25,12 @@ export async function clientRendered(scope: Locator): Promise<void> {
             (times) =>
               times.length > 0 &&
               times.every(
-                (time) => time.textContent !== time.getAttribute("title"),
+                (time) => time.getAttribute("data-clock") === "browser",
               ),
           ),
       {
         message:
-          "the relative times show their words (none in scope, or the list not hydrated yet)",
+          "the relative times follow the browser's clock (none in scope, or the list not hydrated yet)",
       },
     )
     .toBe(true);

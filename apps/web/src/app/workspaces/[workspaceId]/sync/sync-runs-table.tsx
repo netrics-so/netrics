@@ -21,7 +21,10 @@ import Link from "next/link";
 import { useMemo } from "react";
 
 import { PageLink } from "@/components/data-area/page-link";
-import { RelativeTime } from "@/components/data-area/relative-time";
+import {
+  RELATIVE_TIME_LEAST_WIDTH,
+  RelativeTime,
+} from "@/components/data-area/relative-time";
 import {
   errorContent,
   SyncRunResultChip,
@@ -223,7 +226,7 @@ function useColumns(): DataTableColumn<WorkspaceSyncRun>[] {
       {
         id: "started",
         header: t("columns.started"),
-        minWidth: 5.5,
+        minWidth: RELATIVE_TIME_LEAST_WIDTH,
         // Stacked rows say it in their phoneDetail.
         omittable: true,
         cell: (run) => <RelativeTime value={run.startedAt} locale={locale} />,

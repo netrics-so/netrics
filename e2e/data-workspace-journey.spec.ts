@@ -414,7 +414,7 @@ test("an id of another workspace shows not found and nothing of it", async ({
   await expect(page.getByText("Secret revenue")).toHaveCount(0);
 });
 
-test("a 70-character name is cut, with the whole name as its title", async ({
+test("a 70-character name is cut, with the whole name as its title; in stacked rows it wraps, read whole without hovering", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
@@ -425,7 +425,7 @@ test("a 70-character name is cut, with the whole name as its title", async ({
       ? "Quartalsumsätze und Rückerstattungen aller europäischen Onlineshops 2026"
       : "Quarterly revenue and refunds across every European storefront in 2026";
   await seedModel(page, workspaceId, long);
-  await page.setViewportSize({ width: 768, height: 800 });
+  await page.setViewportSize({ width: 1024, height: 800 });
   await gotoReady(page, `/workspaces/${workspaceId}/data?section=models`);
   const table = dataTable(page, t, "models");
   const name = table
@@ -433,11 +433,27 @@ test("a 70-character name is cut, with the whole name as its title", async ({
     .getByText(long, { exact: true });
   // Point once the rows stop moving: support/client-rendered.ts (#1132).
   await clientRendered(table);
+  await expect(table).toHaveCSS("display", "grid");
   await name.hover();
   await expect(name).toHaveAttribute("title", long);
   expect(
     await name.evaluate((element) => element.scrollWidth > element.clientWidth),
   ).toBe(true);
+
+  // Stacked rows (#1160): a touch screen cannot hover, so the name wraps
+  // onto more lines instead of being cut.
+  await page.setViewportSize({ width: 768, height: 800 });
+  await expect(table).toHaveCSS("display", "block");
+  await expect
+    .poll(() =>
+      name.evaluate((element) => ({
+        cut: element.scrollWidth > element.clientWidth,
+        wraps:
+          element.getBoundingClientRect().height >
+          1.5 * parseFloat(getComputedStyle(element).lineHeight),
+      })),
+    )
+    .toEqual({ cut: false, wraps: true });
 });
 
 test("axe and 320 px for the lists and an open editor", async ({

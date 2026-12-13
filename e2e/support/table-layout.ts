@@ -350,7 +350,14 @@ export async function givesWayProblems(table: Locator): Promise<string[]> {
           range.getBoundingClientRect().width +
           parseFloat(getComputedStyle(size).paddingRight);
       }
-      const need = Math.max(header, ...cells.map((cell) => least(cell))) + pad;
+      // A relative time's words change as the clock moves ("now", then
+      // "46 minutes ago") while the layout stays: never wrapping (#1140),
+      // its column needs its declared least width, the longest words.
+      const timed = cells.some((cell) => cell.querySelector("time"));
+      const need = Math.max(
+        Math.max(header, ...cells.map((cell) => least(cell))) + pad,
+        timed ? Number(th.dataset.least) * rem : 0,
+      );
       return { kind, need, low, name, th };
     });
     const total = (shown: typeof columns) => {

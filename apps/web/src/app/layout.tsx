@@ -9,6 +9,7 @@ import { WEB_CATALOGS } from "@/lib/i18n/catalogs";
 import { I18nProvider } from "@/lib/i18n/client";
 import { getLocale, getT } from "@/lib/i18n/server";
 import { parseTheme, THEME_COOKIE } from "@/lib/preferences";
+import { RequestTimeProvider } from "@/lib/request-time";
 
 import "./admin.css";
 import "./globals.css";
@@ -35,12 +36,17 @@ export default async function RootLayout({
   const theme =
     forcedTheme(requestHeaders) ??
     parseTheme(cookieStore.get(THEME_COOKIE)?.value);
+  // Relative times say their words from this instant on the server and
+  // through hydration (lib/request-time, #1140).
+  const now = Date.now();
   return (
     <html lang={locale} className={fontVariables} data-theme={theme}>
       <body>
         <I18nProvider locale={locale} messages={WEB_CATALOGS[locale]}>
-          {children}
-          <DeployWatcher />
+          <RequestTimeProvider now={now}>
+            {children}
+            <DeployWatcher />
+          </RequestTimeProvider>
         </I18nProvider>
       </body>
     </html>

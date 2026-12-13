@@ -13,7 +13,10 @@ import { Pagination } from "@netrics/ui/components/pagination";
 import { Spinner } from "@netrics/ui/components/spinner";
 
 import { PageLink } from "@/components/data-area/page-link";
-import { RelativeTime } from "@/components/data-area/relative-time";
+import {
+  RELATIVE_TIME_LEAST_WIDTH,
+  RelativeTime,
+} from "@/components/data-area/relative-time";
 import {
   errorContent,
   SyncRunResultChip,
@@ -76,7 +79,7 @@ export function ConnectionRunsTable({
         priority: "always",
         // As wide as its times: the room goes to the error line.
         width: "content",
-        minWidth: 5.5,
+        minWidth: RELATIVE_TIME_LEAST_WIDTH,
         cell: (run) => <RelativeTime value={run.startedAt} locale={locale} />,
       },
       {
