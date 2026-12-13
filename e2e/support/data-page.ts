@@ -244,3 +244,44 @@ export async function addModelTable(page: Page, t: Labels, name: string) {
       .getByRole("heading", { name, exact: true }),
   ).toBeVisible();
 }
+
+/*
+ * The reference table editor (stage 2, Task 32): its fields in a table
+ * (the type of each a Select named "Type of {field}"), its rows in an
+ * editable grid.
+ */
+
+/** The table of the reference table's fields. */
+export const referenceFields = (page: Page, t: Labels) =>
+  page.getByRole("table", { name: t.referenceEditor.fieldsLabel });
+
+/** The type Select of the field `name`. */
+export const fieldType = (page: Page, t: Labels, name: string) =>
+  page.getByRole("combobox", {
+    name: fill(t.referenceEditor.typeOf, { name }),
+    exact: true,
+  });
+
+/** The rows grid. */
+export const referenceGrid = (page: Page, t: Labels) =>
+  page.getByRole("grid", { name: t.referenceEditor.rowsLabel });
+
+/** A value cell of the grid, both counted from 0 (the header row and the checkbox cells left out). */
+export const gridCell = (page: Page, t: Labels, row: number, column: number) =>
+  referenceGrid(page, t)
+    .getByRole("row")
+    .nth(row + 1)
+    .getByRole("gridcell")
+    .nth(column + 1);
+
+/** Pastes a whole table (header line first) through "Paste a table". */
+export async function pasteReferenceTable(page: Page, t: Labels, text: string) {
+  const open = page.getByRole("button", {
+    name: t.referenceEditor.pasteTitle,
+    exact: true,
+  });
+  await hydrated(open);
+  await open.click();
+  await page.getByRole("textbox", { name: t.pasteTable }).fill(text);
+  await applyItem(page, t.importTable);
+}

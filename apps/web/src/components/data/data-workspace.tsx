@@ -64,7 +64,7 @@ import {
 import { ModelEditor } from "./model/model-editor";
 import { DatasetOriginsContext } from "./fields/dataset-select";
 import { PreparationEditor } from "./preparation/preparation-editor";
-import { ReferenceEditor } from "./reference-editor";
+import { ReferenceEditor } from "./reference/reference-editor";
 import {
   DataNavContext,
   InPageLink,
@@ -85,11 +85,10 @@ import { useDataEditor, type OpenRecord, type Opener } from "./use-data-editor";
  * so Back returns to the list with its search, sort, page and scroll;
  * a dirty editor asks before an in-app link leaves it (useLeaveGuard).
  *
- * Until the editors are rebuilt (stage 2, Tasks 26–32) each renders as
- * before (legacy markup and data.css) below the page header and tabs.
- * A rebuilt editor replaces the whole of EditorHost with its EditorFrame
- * (`<Page width="full" fill>`), which must then be the only child here,
- * directly in the shell's <main>: this component renders no wrapper.
+ * Each editor (preparation, model, reference table) is the page: its
+ * EditorFrame (`<Page width="full" fill>`) replaces the list's header
+ * and tabs, directly in the shell's <main>: this component renders no
+ * wrapper.
  */
 
 type ProjectRef = { id: string; name: string; archivedAt: string | null };
@@ -763,14 +762,17 @@ function Workspace({
       </DataNavContext.Provider>
     );
   } else {
+    // The reference editor is the page too (EditorFrame).
     const { initial: record, key } = session;
-    body = (
-      // The legacy reference editor's styles (data.css) hang off this class.
-      <div className="data-page flex flex-col gap-4">
+    return (
+      <DataNavContext.Provider value={nav}>
         <ReferenceEditor
           key={key}
           workspaceId={workspaceId}
+          backHref={listHref}
+          initialSplit={split?.reference}
           initial={(record as ReferenceTable | null) ?? undefined}
+          notice={deleter.notice}
           onDirty={setDirty}
           onClose={() => void close()}
           onSaved={() => {
@@ -779,7 +781,11 @@ function Workspace({
             void refresh();
           }}
         />
-      </div>
+        {/* Finds the scroll container; takes no room. */}
+        <span ref={anchor} hidden />
+        <Fragment key="close">{confirmation.dialog}</Fragment>
+        <Fragment key="leave">{leaveDialog}</Fragment>
+      </DataNavContext.Provider>
     );
   }
 

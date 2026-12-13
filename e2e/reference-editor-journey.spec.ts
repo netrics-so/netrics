@@ -1,0 +1,213 @@
+import { expect, test, type Page } from "@playwright/test";
+import { commonDe } from "../apps/web/src/messages/common/de.ts";
+import { commonEn } from "../apps/web/src/messages/common/en.ts";
+import { salesEu } from "./fixtures/journey.ts";
+import { hydrated } from "./support/hydrated.ts";
+import { backToData, gridCell, referenceGrid } from "./support/data-page.ts";
+import { fill, labels, type Locale } from "./support/labels.ts";
+import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+
+/*
+ * The reference table editor on the editor frame (stage 2, Task 32): its
+ * fields at the left, its rows in an editable grid at the right. Back to
+ * data asks once; the grid works by the keyboard, takes a block pasted
+ * from a spreadsheet and keeps its pane's width for a long value; a
+ * duplicate key stops Save at its cell; on a phone, Save stays in the
+ * header and the rows tab comes forward at a problem.
+ */
+
+/** A paste on the focused element, as a spreadsheet puts it there. */
+async function pasteText(page: Page, text: string) {
+  await page.evaluate((value) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", value);
+    document.activeElement?.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, text);
+}
+
+async function openSales(page: Page, locale: Locale) {
+  const { workspaceId } = await startWorkspace(page, locale);
+  const id = await seedReferenceTable(page, workspaceId, salesEu);
+  await page.goto(
+    `/workspaces/${workspaceId}/data?reference=${encodeURIComponent(id)}`,
+  );
+  const t = labels(locale);
+  // The editor's own h1 (the table is loaded on the client), hydrated.
+  await expect(
+    page.getByRole("heading", { level: 1, name: salesEu.name }),
+  ).toBeVisible();
+  await hydrated(page.getByRole("textbox", { name: t.referenceName }));
+  return { workspaceId, id };
+}
+
+test("Back to data from a dirty reference table asks once; Stay keeps it guarded", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  const common = (locale === "de" ? commonDe : commonEn).common;
+  await openSales(page, locale);
+  const name = page.getByRole("textbox", { name: t.referenceName });
+  await name.fill("Sales EU changed");
+  const questions = page.getByRole("alertdialog");
+
+  await backToData(page, t).click();
+  await expect(questions).toHaveCount(1);
+  await questions.getByRole("button", { name: common.stay }).click();
+  await expect(questions).toHaveCount(0);
+  // No second question: the editor takes typing again, and none shows.
+  await name.fill("Sales EU changed again");
+  await expect(name).toBeFocused();
+  await expect(questions).toHaveCount(0);
+
+  // Still guarded: browser Back asks, and so does a reload.
+  await page.goBack();
+  await expect(questions).toHaveCount(1);
+  await questions.getByRole("button", { name: common.stay }).click();
+  await expect(name).toHaveValue("Sales EU changed again");
+  let unloadAsked = false;
+  page.once("dialog", (dialog) => {
+    unloadAsked = dialog.type() === "beforeunload";
+    void dialog.dismiss();
+  });
+  await page.reload({ timeout: 3_000 }).catch(() => undefined);
+  await expect.poll(() => unloadAsked).toBe(true);
+  await expect(name).toHaveValue("Sales EU changed again");
+});
+
+test("a cell being edited counts as unsaved: browser Back asks", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  const common = (locale === "de" ? commonDe : commonEn).common;
+  await openSales(page, locale);
+  await gridCell(page, t, 0, 2).click();
+  await page.keyboard.press("Enter");
+  const editor = referenceGrid(page, t).getByRole("textbox");
+  await editor.fill("FR");
+  await page.goBack();
+  const questions = page.getByRole("alertdialog");
+  await expect(questions).toHaveCount(1);
+  await questions.getByRole("button", { name: common.stay }).click();
+  await expect(page).toHaveURL(/reference=/);
+});
+
+test("the grid by the keyboard: edit, Tab, a pasted block, a long value; a duplicate key stops Save at its cell", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openSales(page, locale);
+  const grid = referenceGrid(page, t);
+  // Sales EU: day, app, country, revenue; the key is day and app.
+  await gridCell(page, t, 0, 2).click();
+  await expect(gridCell(page, t, 0, 2)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(gridCell(page, t, 1, 2)).toBeFocused();
+  await page.keyboard.type("CH");
+  await page.keyboard.press("Tab");
+  await expect(gridCell(page, t, 1, 2)).toHaveText("CH");
+  await expect(gridCell(page, t, 1, 3)).toBeFocused();
+  await page.keyboard.press("Escape");
+
+  // A block from a spreadsheet, from the focused cell on: rows are added.
+  const pane = grid.locator(
+    'xpath=ancestor::*[@data-slot="split-pane-pane"][1]',
+  );
+  const before = await page.evaluate(() => document.body.scrollWidth);
+  const paneWidth = await pane.evaluate((element) => element.clientWidth);
+  await gridCell(page, t, 3, 2).click();
+  await pasteText(page, `FR\t10\nIT\t${"x".repeat(200)}\n`);
+  await expect(grid.getByRole("row")).toHaveCount(salesEu.rows.length + 2);
+  await expect(gridCell(page, t, 3, 2)).toHaveText("FR");
+  await expect(gridCell(page, t, 4, 2)).toHaveText("IT");
+  // 200 characters without a space: cut, readable as the title, and the
+  // pane and the page keep their width.
+  await expect(gridCell(page, t, 4, 3)).toHaveAttribute(
+    "title",
+    new RegExp("^x{200}"),
+  );
+  expect(await pane.evaluate((element) => element.clientWidth)).toBe(paneWidth);
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBe(before);
+  // The new rows have no key yet; the long value is no amount: both
+  // marked, and Save stops at the first, in row order.
+  await expect(gridCell(page, t, 4, 0)).toHaveAttribute("aria-invalid", "true");
+  let writes = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("/data/manual") && request.method() !== "GET")
+      writes++;
+  });
+  await page.getByRole("button", { name: t.saveReference }).click();
+  await expect(gridCell(page, t, 4, 0)).toBeFocused();
+  await expect(page.getByTestId("content").getByRole("alert")).toContainText(
+    t.referenceEditor.problems.keyMissing,
+  );
+  // Removed again (selected, then Remove 1 row). The third row given the
+  // first row's day has its key (day, app, country) twice: both rows are
+  // marked, and Save names the value.
+  await page
+    .getByRole("checkbox", {
+      name: fill(t.referenceEditor.selectRow, { row: 5 }),
+    })
+    .check();
+  // (Plural wording: the catalog's ICU form, written out.)
+  await page
+    .getByRole("button", {
+      name: locale === "de" ? "1 Zeile entfernen" : "Remove 1 row",
+      exact: true,
+    })
+    .click();
+  await expect(grid.getByRole("row")).toHaveCount(salesEu.rows.length + 1);
+  await gridCell(page, t, 2, 0).click();
+  await page.keyboard.press("Enter");
+  await grid.getByRole("textbox").fill(salesEu.rows[0]!.day);
+  await page.keyboard.press("Enter");
+  await expect(gridCell(page, t, 0, 0)).toHaveAttribute("aria-invalid", "true");
+  await expect(gridCell(page, t, 2, 0)).toHaveAttribute("aria-invalid", "true");
+  await expect(gridCell(page, t, 1, 0)).not.toHaveAttribute("aria-invalid");
+  await page.getByRole("button", { name: t.saveReference }).click();
+  await expect(page.getByTestId("content").getByRole("alert")).toContainText(salesEu.rows[0]!.day);
+  await expect(gridCell(page, t, 0, 0)).toBeFocused();
+  expect(writes).toBe(0);
+});
+
+test("on a phone: Save stays in the header, Paste a table is in the … menu, and Save at a problem shows the rows", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await openSales(page, locale);
+  const save = page.getByRole("button", { name: t.saveReference });
+  await expect(save).toBeInViewport();
+  const more = page.getByTestId("page-more");
+  await hydrated(more);
+  await more.click();
+  await expect(page.getByRole("menuitem").first()).toHaveText(
+    t.referenceEditor.pasteTitle,
+  );
+  await page.keyboard.press("Escape");
+  // The rows' tab: a key emptied, then back on the fields' tab.
+  const rowsTab = page.getByRole("tab", { name: t.referenceEditor.preview });
+  const fieldsTab = page.getByRole("tab", { name: t.referenceEditor.edit });
+  await rowsTab.click();
+  await gridCell(page, t, 2, 0).click();
+  await page.keyboard.press("Delete");
+  await fieldsTab.click();
+  await expect(rowsTab).toHaveAttribute("aria-selected", "false");
+  await save.click();
+  await expect(rowsTab).toHaveAttribute("aria-selected", "true");
+  await expect(gridCell(page, t, 2, 0)).toBeFocused();
+  const width = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(width).toBe(0);
+});

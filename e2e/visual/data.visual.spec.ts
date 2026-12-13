@@ -354,6 +354,32 @@ forEachPageVariant((v) => {
   });
 });
 
+// The reference table editor (?reference=, Task 32): Sales EU, its
+// fields (the key marked, the types as Selects) beside its rows in the
+// editable grid; below 1020 px the fields' tab. The frame fills the
+// window, its panes scroll.
+forEachPageVariant((v) => {
+  test(`reference-editor ${v.id}`, async ({ page, context }) => {
+    await openDataPage(
+      page,
+      context,
+      v,
+      (seed) => `/data?reference=${encodeURIComponent(seed.referenceTableId!)}`,
+      { sources: false, runs: false, data: true },
+    );
+    await expect(page.locator(`${CONTENT} h1`)).toHaveText("Sales EU");
+    // The rows are loaded into the grid (attached: below 1020 px it is
+    // the hidden tab).
+    await expect(
+      page.locator(`${CONTENT} [role="grid"] [role="row"]`),
+    ).toHaveCount(5);
+    await expect(
+      page.locator(`${CONTENT} table[role="table"] [role="row"]`).first(),
+    ).toBeVisible();
+    await checkDataPage(page, "reference-editor", v, { window: true });
+  });
+});
+
 // A table's read-only preview (?table=): Sales EU's rows in the preview
 // grid, with the way to a new preparation and to the reference editor.
 forEachPageVariant((v) => {

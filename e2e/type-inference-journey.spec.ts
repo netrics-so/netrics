@@ -6,7 +6,11 @@ import { choose } from "./support/select.ts";
 import {
   addStep,
   createNew,
+  fieldType,
+  gridCell,
+  pasteReferenceTable,
   prepareTable,
+  referenceFields,
   rowLink,
 } from "./support/data-page.ts";
 
@@ -51,45 +55,39 @@ test("pasted data and preparations detect column types", async ({
   // ── Paste: each column gets the type its values read as ─────────────
   await createNew(page, t, "reference");
   await page.getByRole("textbox", { name: t.referenceName }).fill("Export");
-  await page.getByText(t.pasteTable, exact).first().click();
-  await page.getByRole("textbox", { name: t.pasteTable }).fill(pasted);
-  await page.getByRole("button", { name: t.importTable }).click();
-  const column = (index: number) =>
-    page.locator(".data-reference-table th").nth(index);
-  const typeOf = (index: number) =>
-    column(index).getByRole("combobox", { name: t.type, ...exact });
-  await expect(typeOf(0)).toHaveValue("string");
-  await expect(typeOf(1)).toHaveValue("integer");
-  await expect(typeOf(2)).toHaveValue("decimal");
-  await expect(typeOf(3)).toHaveValue("date");
-  await expect(typeOf(4)).toHaveValue("boolean");
+  await pasteReferenceTable(page, t, pasted);
+  const typeOf = (name: string) => fieldType(page, t, name);
+  // A field's row in the fields table, with what the paste read under it.
+  const fieldRow = (name: string) =>
+    referenceFields(page, t)
+      .getByRole("row")
+      .filter({ has: typeOf(name) });
+  await expect(typeOf("ID")).toHaveText(t.types.string);
+  await expect(typeOf("Menge")).toHaveText(t.types.integer);
+  await expect(typeOf("Preis")).toHaveText(t.types.decimal);
+  await expect(typeOf("Datum")).toHaveText(t.types.date);
+  await expect(typeOf("Aktiv")).toHaveText(t.types.boolean);
   // How sure it is, and what it read.
-  await expect(column(2).locator('[data-confidence="certain"]')).toContainText(
-    t.inference.decimalComma,
-  );
-  await expect(column(4)).toContainText(
+  await expect(
+    fieldRow("Preis").locator('[data-confidence="certain"]'),
+  ).toContainText(t.inference.decimalComma);
+  await expect(fieldRow("Aktiv")).toContainText(
     locale === "de" ? "Erkannt aus 3 Werten." : "Detected from 3 values.",
   );
-  await expect(column(3)).toContainText(t.inference.dayFirst);
-  // Cells show the values as they will be stored; the IDs keep their zeros.
-  await expect(page.getByRole("textbox", { name: "ID · 1" })).toHaveValue(
-    "007",
+  await expect(fieldRow("Datum")).toContainText(t.inference.dayFirst);
+  // Cells show the values as they will be stored, numbers in the page's
+  // notation; the IDs keep their zeros.
+  await expect(gridCell(page, t, 0, 0)).toHaveText("007");
+  await expect(gridCell(page, t, 0, 2)).toHaveText(
+    locale === "de" ? "1234,50" : "1234.50",
   );
-  await expect(page.getByRole("textbox", { name: "Preis · 1" })).toHaveValue(
-    "1234.50",
-  );
-  await expect(page.getByRole("textbox", { name: "Datum · 1" })).toHaveValue(
-    "2026-02-01",
-  );
-  await expect(page.getByRole("textbox", { name: "Aktiv · 1" })).toHaveValue(
-    "true",
-  );
-  // A changed type reads the pasted text again.
-  await typeOf(4).selectOption("string");
-  await expect(page.getByRole("textbox", { name: "Aktiv · 1" })).toHaveValue(
-    "ja",
-  );
-  await expect(column(4)).toContainText(
+  await expect(gridCell(page, t, 0, 3)).toHaveText("2026-02-01");
+  await expect(gridCell(page, t, 0, 4)).toHaveText("true");
+  // A changed type reads the pasted text again (no question: text reads
+  // every value).
+  await choose(typeOf("Aktiv"), t.types.string);
+  await expect(gridCell(page, t, 0, 4)).toHaveText("ja");
+  await expect(fieldRow("Aktiv")).toContainText(
     fill(t.inference.detectedType, { type: t.types.boolean }),
   );
   await page.getByRole("button", { name: t.saveReference }).click();

@@ -471,6 +471,7 @@ test("axe and 320 px for the lists and an open editor", async ({
     ["?section=preparations", t.title],
     ["?section=models", t.title],
     [`?model=${modelId}`, "Revenue"],
+    ["?reference=new", t.referenceEditor.untitled],
   ] as const) {
     await page.setViewportSize({ width: 1280, height: 800 });
     await gotoReady(page, base + path);
@@ -481,14 +482,14 @@ test("axe and 320 px for the lists and an open editor", async ({
   }
 });
 
-test("a legacy editor in the shell: one scrollbar, its actions reachable", async ({
+test("the reference editor fills the window: no page scroll, its actions reachable", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const t = labels(locale);
   const { workspaceId } = await startWorkspace(page, locale);
-  // The reference editor: the one still inside the list page (the model
-  // and preparation editors are the page, with panes that scroll).
+  // The editor is the page (EditorFrame): its panes scroll, the window
+  // and the content container never do.
   for (const viewport of [
     { width: 1280, height: 720 },
     { width: 375, height: 600 },
@@ -496,28 +497,22 @@ test("a legacy editor in the shell: one scrollbar, its actions reachable", async
     await page.setViewportSize(viewport);
     await gotoReady(page, `/workspaces/${workspaceId}/data?reference=new`);
     await expect(
-      page.getByRole("textbox", { name: t.referenceName, exact: true }),
+      page.getByRole("heading", { level: 1, name: t.referenceEditor.untitled }),
     ).toBeVisible();
-    // The window never scrolls; the content container does, alone.
     const scrollers = await page.evaluate(() => {
       const root = document.scrollingElement!;
       const found: string[] = [];
       if (root.scrollHeight > root.clientHeight + 1) found.push("window");
-      for (const element of document.querySelectorAll<HTMLElement>("*")) {
-        const style = getComputedStyle(element);
-        if (
-          /(auto|scroll)/.test(style.overflowY) &&
-          element.scrollHeight > element.clientHeight + 1 &&
-          element.clientHeight > 200
-        )
-          found.push(element.dataset.testid ?? element.tagName);
-      }
+      if (root.scrollWidth > root.clientWidth + 1) found.push("window-x");
       return found;
     });
-    expect(scrollers).toEqual(["content"]);
-    for (const name of [t.saveReference, t.back]) {
-      const action = page.getByRole("button", { name, exact: true });
-      await action.scrollIntoViewIfNeeded();
+    expect(scrollers).toEqual([]);
+    for (const action of [
+      page
+        .locator('[data-slot="page-header"]')
+        .getByRole("button", { name: t.saveReference, exact: true }),
+      page.getByRole("link", { name: t.back, exact: true }),
+    ]) {
       await expect(action).toBeInViewport();
       // Not covered by anything (a bar, a pinned header): it gets the hit.
       expect(
@@ -647,16 +642,6 @@ test("tabs are history entries: Back and Forward reach them, the focus follows",
   await page.goForward();
   await expect(page).toHaveURL(`${base}?section=models`);
   await current("models");
-
-  // Closing an editor by a tab keeps the focus on that tab (the
-  // reference editor: the others are the page, without the tabs).
-  await gotoReady(page, `${base}?reference=new`);
-  await expect(
-    page.getByRole("textbox", { name: t.referenceName, exact: true }),
-  ).toBeVisible();
-  await dataTab(page, t, "preparations").click();
-  await expect(page).toHaveURL(`${base}?section=preparations`);
-  await expect(dataTab(page, t, "preparations")).toBeFocused();
 });
 
 test("a preview reached again by Back after a deep link closes onto the tables", async ({

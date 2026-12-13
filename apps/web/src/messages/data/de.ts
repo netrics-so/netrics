@@ -447,7 +447,6 @@ export const dataDe: Catalog<typeof dataEn> = {
       recordFailed: "Dieses Element konnte nicht geladen werden.",
       backToList: "Zurück zur Liste",
     },
-    editReference: "Tabelle bearbeiten",
     referenceEditHint:
       "Beim Speichern wird die Tabelle erst ersetzt, wenn alle Seiten angenommen wurden. Abhängige Kennzahlen und Dashboards lesen danach die neuen Daten. Nach einer gleichzeitigen Änderung muss die Tabelle neu geladen werden.",
     referenceCellHint:
@@ -455,7 +454,6 @@ export const dataDe: Catalog<typeof dataEn> = {
     referenceLoadProgress: "Tabelle wird geladen: {loaded} von {total} Zeilen.",
     referenceSaveProgress:
       "Tabelle wird gespeichert: {saved} von {total} Zeilen.",
-    newReference: "Referenzdaten eingeben",
     back: "Zurück zu den Daten",
     source: "Quelle",
     name: "Name",
@@ -574,7 +572,6 @@ export const dataDe: Catalog<typeof dataEn> = {
       "Entferne Währung oder Nachkommastellen unter Spaltenoptionen, bevor du einen anderen Typ auswählst.",
     currencyTypeHint:
       "Diese Spalte kennzeichnet Währungen. Löse ihre Verknüpfung mit Geldbeträgen, bevor du ihren Typ änderst.",
-    fieldOptions: "Spaltenoptionen",
     removeColumn: "Spalte entfernen",
     allowMissing: "Fehlende Werte erlauben",
     editErrors: {
@@ -802,6 +799,81 @@ export const dataDe: Catalog<typeof dataEn> = {
           "Diese Spalte für Anzeigenamen ist nicht mehr in den Daten. Wähle eine andere oder keine.",
       },
     },
+    referenceEditor: {
+      untitled: "Unbenannte Tabelle",
+      panes: "Felder und Zeilen",
+      divider: "Größe von Feldern und Zeilen ändern",
+      edit: "Felder",
+      preview: "Zeilen",
+      more: "Weitere Aktionen",
+      nameRequired: "Gib einen Namen ein.",
+      nothingToSave: "Keine ungespeicherten Änderungen.",
+      fieldsLabel: "Felder der Tabelle",
+      addField: "Feld hinzufügen",
+      fieldColumn: "Feld",
+      typeColumn: "Typ",
+      typeOf: "Typ von {name}",
+      key: "Schlüssel",
+      fieldActions: "Aktionen für {name}",
+      editField: "Feld bearbeiten",
+      makeKey: "Als Schlüssel verwenden",
+      addToKey: "Zum Schlüssel hinzufügen",
+      removeFromKey: "Aus dem Schlüssel entfernen",
+      removeField: "Feld entfernen",
+      lastField: "Eine Tabelle braucht mindestens ein Feld.",
+      onlyKey: "Mache zuerst ein anderes Feld zum Schlüssel.",
+      jsonKey: "Strukturierte Daten können kein Schlüssel sein.",
+      keyLimit: "Ein Schlüssel hat höchstens 10 Felder.",
+      currencyInUse: "{name} verwendet es als Währung: Ändere das zuerst.",
+      newField: "Neues Feld",
+      fieldName: "Name",
+      fieldOf: "Feld von {table}",
+      apply: "Änderungen übernehmen",
+      changeTypeTitle: "{name} zu {type} ändern?",
+      changeTypeText:
+        "{count, plural, one {# Wert lässt} other {# Werte lassen}} sich nicht als {type} lesen. Sie bleiben, wie sie sind, werden markiert, und Speichern wartet, bis sie korrigiert sind.",
+      changeType: "Typ ändern",
+      keepType: "{type} behalten",
+      removeFieldTitle: "{name} entfernen?",
+      removeFieldText:
+        "{count, plural, one {# Zeile hat} other {# Zeilen haben}} einen Wert in diesem Feld. Die Werte gehen mit ihm.",
+      pasteTitle: "Tabelle einfügen",
+      pasteDescription:
+        "Die erste Zeile enthält die Spaltennamen. Die eingefügte Tabelle ersetzt Felder und Zeilen; jede Spalte erhält den Typ, als den sich ihre Werte lesen lassen.",
+      rowsLabel: "Zeilen der Tabelle",
+      rowCount: "{count, plural, one {# Zeile} other {# Zeilen}}",
+      noRows: "Noch keine Zeilen",
+      noRowsDescription:
+        "Füge eine Zeile hinzu oder füge Zellen aus einer Tabellenkalkulation in das Raster ein.",
+      gridHelp:
+        "Pfeiltasten wechseln die Zelle. Eingabe oder F2 bearbeitet eine Zelle, Escape bricht ab, Entf leert sie. Füge Zellen aus einer Tabellenkalkulation in eine Zelle ein.",
+      cell: "{column}, Zeile {row}",
+      selectRow: "Zeile {row} auswählen",
+      rowActions: "Aktionen für Zeile {row}",
+      removeRow: "Zeile entfernen",
+      removeRows: "{count, plural, one {# Zeile} other {# Zeilen}} entfernen",
+      clearSelection: "Auswahl aufheben",
+      selected:
+        "{count, plural, one {# Zeile ausgewählt} other {# Zeilen ausgewählt}}",
+      pastedPastEnd:
+        "{count, plural, one {# eingefügte Spalte passte} other {# eingefügte Spalten passten}} nicht: Füge zuerst Felder hinzu.",
+      cellProblem: "Zeile {row}, {field}: {problem}",
+      problems: {
+        keyMissing: "Gib einen Schlüssel ein.",
+        keyTaken: "„{value}“ steht auch in Zeile {row}.",
+        missing:
+          "Gib einen Wert ein: Dieses Feld erlaubt keine fehlenden Werte.",
+        integer: "Gib eine ganze Zahl ein.",
+        number: "Gib eine Zahl ein.",
+        date: "Gib ein Datum wie 2026-02-01 ein.",
+        timestamp: "Gib Datum und Uhrzeit wie 2026-02-01T09:30:00Z ein.",
+        boolean: "Gib true oder false ein.",
+        json: "Gib gültige strukturierte Daten (JSON) ein.",
+      },
+      retentionLocked: "Beim Anlegen der Tabelle festgelegt.",
+      scaleInvalid: "Gib eine ganze Zahl von 0 bis 18 ein.",
+      daysInvalid: "Gib eine ganze Zahl von Tagen ein, mindestens 1.",
+    },
     moveToProject: {
       action: "In Projekt verschieben",
       title: "{name} in ein Projekt verschieben",
@@ -1013,12 +1085,10 @@ export const dataDe: Catalog<typeof dataEn> = {
     false: "Falsch",
     referenceName: "Name der Referenztabelle",
     referenceHint:
-      "Ordne gemeinsame Entitäten wie Apps oder Kampagnen zu. Füge eine Tabelle mit Spaltenüberschriften ein oder gib Zeilen unten ein.",
+      "Ordne gemeinsame Entitäten wie Apps oder Kampagnen zu. Füge eine Tabelle mit Spaltenüberschriften ein oder gib Zeilen im Raster ein.",
     pasteTable: "CSV oder tabulatorgetrennte Tabelle einfügen",
     importTable: "Eingefügte Tabelle verwenden",
-    addColumn: "Spalte hinzufügen",
     addRow: "Zeile hinzufügen",
-    keyColumn: "Spalte mit eindeutigem Schlüssel",
     retention: "Daten behalten",
     forever: "Bis zur Löschung",
     days: "Für eine Anzahl von Tagen",
@@ -1026,8 +1096,6 @@ export const dataDe: Catalog<typeof dataEn> = {
     retentionHint:
       "Die Aufbewahrungsrichtlinie deines Workspaces gilt ebenfalls. Eine Verkürzung lässt sich nicht rückgängig machen, um abgelaufene Daten wiederherzustellen.",
     saveReference: "Referenztabelle speichern",
-    referenceSaved: "Referenztabelle gespeichert",
-    columnName: "Spaltenname",
     tableRequired:
       "Gib eine Tabelle mit Überschriften und mindestens einer Zeile ein.",
     value: "Wert",

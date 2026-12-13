@@ -261,9 +261,10 @@ export const LEGACY_WEB = [
   // and the preparation editor (components/data/preparation/, Tasks 27
   // and 28: frame, steps, preview, step list and step forms) and the
   // model editor (components/data/model/, Tasks 30 and 31: frame, tables,
-  // relationships, measures, dimensions and preview), which this list
-  // does not exempt. Still legacy: the other editors and the files shared
-  // with the Studio and the Build pages (Finding 8).
+  // relationships, measures, dimensions and preview) and the reference
+  // table editor (components/data/reference/, Task 32), which this list
+  // does not exempt. Still legacy: the files shared with the Studio and
+  // the Build pages (Finding 8).
   ...[
     "calculation-builder.tsx",
     "condition-builder.tsx",
@@ -272,7 +273,6 @@ export const LEGACY_WEB = [
     "formula-input.tsx",
     "literal-field.tsx",
     "publish-impact-dialog.tsx",
-    "reference-editor.tsx",
   ].map((file) => `apps/web/src/components/data/${file}`),
   "apps/web/src/components/goals/**",
   "apps/web/src/components/onboarding/**",

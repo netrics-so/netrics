@@ -7,11 +7,17 @@ import { screenDe } from "../apps/web/src/messages/screen/de.ts";
 import { screenEn } from "../apps/web/src/messages/screen/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
-import { labels, type Locale } from "./support/labels.ts";
+import { fill, labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { choose, pick } from "./support/select.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
-import { rowAction, rowLink } from "./support/data-page.ts";
+import {
+  applyItem,
+  itemFlyout,
+  referenceFields,
+  rowAction,
+  rowLink,
+} from "./support/data-page.ts";
 import { ownerUrl } from "./support/store-template.ts";
 
 async function send(page: Page, method: string, path: string, data: unknown) {
@@ -88,23 +94,29 @@ test("fields and widgets show numbers in their formats", async ({
   // ── The table editor: the amount is money in EUR ─────────────────────
   await page.goto(`/workspaces/${workspaceId}/data`);
   await rowAction(page, t, "datasets", "Orders", t.list.menu.editReference);
-  const amountColumn = page.locator(".data-reference-table th").nth(1);
-  await amountColumn.getByText(t.fieldOptions, { exact: true }).click();
-  await choose(
-    amountColumn.getByRole("combobox", {
-      name: t.fieldFormat.label,
-      exact: true,
-    }),
-    t.fieldFormat.kinds.currency,
-  );
-  const kind = amountColumn.getByRole("combobox", {
+  // Each field's options are in its flyout (its menu: Edit field).
+  const editField = async (name: string) => {
+    await referenceFields(page, t)
+      .getByRole("button", {
+        name: fill(t.referenceEditor.fieldActions, { name }),
+      })
+      .click();
+    await page
+      .getByRole("menuitem", { name: t.referenceEditor.editField })
+      .click();
+    await expect(itemFlyout(page)).toBeVisible();
+    return itemFlyout(page);
+  };
+  let flyout = await editField("Amount");
+  const kind = flyout.getByRole("combobox", {
     name: t.fieldFormat.label,
     exact: true,
   });
-  const code = amountColumn.getByRole("textbox", {
+  const code = flyout.getByRole("textbox", {
     name: t.fieldFormat.currency,
     exact: true,
   });
+  await choose(kind, t.fieldFormat.kinds.currency);
   // A partial code stays while it is typed (review of #1019).
   await code.pressSequentially("eu");
   await expect(code).toHaveValue("EU");
@@ -112,28 +124,8 @@ test("fields and widgets show numbers in their formats", async ({
   await choose(kind, t.fieldFormat.kinds.number);
   await choose(kind, t.fieldFormat.kinds.currency);
   await expect(code).toHaveValue("");
-  // Another column's box is its own.
-  const shareColumn = page.locator(".data-reference-table th").nth(2);
-  await shareColumn.getByText(t.fieldOptions, { exact: true }).click();
-  const shareKind = shareColumn.getByRole("combobox", {
-    name: t.fieldFormat.label,
-    exact: true,
-  });
-  await choose(shareKind, t.fieldFormat.kinds.currency);
-  await expect(
-    shareColumn.getByRole("textbox", {
-      name: t.fieldFormat.currency,
-      exact: true,
-    }),
-  ).toHaveValue("");
-  await choose(shareKind, t.fieldFormat.none);
-  await code.fill("EUR");
-  await expect(code).toHaveValue("EUR");
-  // A partial code is no format: Save stops and says why (review of #1019).
-  await code.fill("EU");
-  await expect(
-    amountColumn.getByText(t.fieldFormat.currencyInvalid, { exact: true }),
-  ).toBeVisible();
+  // A partial code is no format: Apply stops and says why (review of
+  // #1019); nothing is sent.
   let writes = 0;
   const countWrites = (request: {
     url: () => string;
@@ -143,19 +135,40 @@ test("fields and widgets show numbers in their formats", async ({
       writes++;
   };
   page.on("request", countWrites);
-  await page.getByRole("button", { name: t.saveReference }).click();
+  await code.fill("EU");
+  await expect(
+    flyout.getByText(t.fieldFormat.currencyInvalid, { exact: true }),
+  ).toBeVisible();
+  await flyout
+    .getByRole("button", { name: t.referenceEditor.apply, exact: true })
+    .click();
   expect(
     await code.evaluate(
       (input) => (input as HTMLInputElement).validationMessage,
     ),
   ).toBe(t.fieldFormat.currencyInvalid);
   await expect(code).toBeFocused();
-  expect(writes).toBe(0);
-  page.off("request", countWrites);
   await code.fill("EUR");
   await expect(
-    amountColumn.getByText(t.fieldFormat.currencyInvalid, { exact: true }),
+    flyout.getByText(t.fieldFormat.currencyInvalid, { exact: true }),
   ).toHaveCount(0);
+  await applyItem(page, t.referenceEditor.apply);
+  // Another field's box is its own.
+  flyout = await editField("Share");
+  const shareKind = flyout.getByRole("combobox", {
+    name: t.fieldFormat.label,
+    exact: true,
+  });
+  await choose(shareKind, t.fieldFormat.kinds.currency);
+  await expect(
+    flyout.getByRole("textbox", { name: t.fieldFormat.currency, exact: true }),
+  ).toHaveValue("");
+  await choose(shareKind, t.fieldFormat.none);
+  // Nothing changed: Cancel closes without a question.
+  await flyout.getByRole("button", { name: t.cancel, exact: true }).click();
+  await expect(itemFlyout(page)).toHaveCount(0);
+  expect(writes).toBe(0);
+  page.off("request", countWrites);
   await page.getByRole("button", { name: t.saveReference }).click();
   await expect(rowLink(page, t, "datasets", "Orders")).toBeVisible();
   const sources = (await (
