@@ -396,7 +396,7 @@ test("an outage: one banner on every tab says what fails, since when, the last e
   await expect(account).toContainText(d.signIn);
 });
 
-test("one failed sync is a warning, not an outage; the second in a row makes it one, a success clears it (#1193)", async ({
+test("one failed sync, its retries included, is a warning, not an outage; the second sync in a row makes it one, a success clears it (#1193)", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
@@ -405,11 +405,12 @@ test("one failed sync is a warning, not an outage; the second in a row makes it 
   const seed = await seedDataWorkspace(page, { locale, connected: true });
   const id = seed.connected!.ids.outage;
   const base = `/workspaces/${seed.workspaceId}/connections/${id}`;
+  /** Failed syncs in a row, each with two failed retries (as the engine counts). */
   const failures = (count: number, state = "outage") =>
     sql(
       (db) => db`
         update connection_state set auth_state = ${state},
-          consecutive_failures = ${count}
+          consecutive_failures = ${count * 3}, failed_syncs = ${count}
         where connection_id = ${id}`,
     );
   const header = page.locator('[data-slot="page-header"]');

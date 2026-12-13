@@ -56,6 +56,13 @@ describe("matchesSourceFilter", () => {
       expect(matchesSourceFilter(row, "attention")).toBe(needsAttention(row));
   });
 
+  it("one failed sync needs attention, not Healthy (#1193)", () => {
+    const once = { state: { health: "sync_failed" as const } };
+    expect(matchesSourceFilter(once, "attention")).toBe(true);
+    expect(matchesSourceFilter(once, "healthy")).toBe(false);
+    expect(sourceStatusOf(once)).toBe("attention");
+  });
+
   it("Setting up holds unfinished setups and never-synced sources", () => {
     expect(
       ROWS.filter((row) => matchesSourceFilter(row, "setup")).map(

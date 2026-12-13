@@ -1,5 +1,6 @@
-import type { ConnectionHealth } from "@netrics/contracts";
 import type { IconName } from "@netrics/ui/components/icon";
+
+import { displayHealth, type DisplayHealth } from "./connection-health";
 
 /**
  * The workspace shell's navigation model (ADR 0018 section 4, web UI
@@ -299,7 +300,7 @@ export function activeNav(
 }
 
 /** Connection health states that need someone to act. */
-const ATTENTION: ReadonlySet<ConnectionHealth> = new Set([
+const ATTENTION: ReadonlySet<DisplayHealth> = new Set([
   "auth_failed",
   "needs_reauthorization",
   "outage",
@@ -309,7 +310,8 @@ const ATTENTION: ReadonlySet<ConnectionHealth> = new Set([
 
 export interface AttentionInput {
   setupPending?: boolean;
-  state: { health: ConnectionHealth };
+  /** As the API sends it, or as the admin pages show it (displayHealth). */
+  state: { health: DisplayHealth; failedSyncs?: number };
 }
 
 /**
@@ -321,7 +323,8 @@ export interface AttentionInput {
  */
 export function needsAttention(connection: AttentionInput): boolean {
   return (
-    connection.setupPending === true || ATTENTION.has(connection.state.health)
+    connection.setupPending === true ||
+    ATTENTION.has(displayHealth(connection.state))
   );
 }
 
@@ -336,8 +339,8 @@ export function sourcesNeedingAttention(
 export interface FailingSource {
   id: string;
   name: string;
-  /** Its health, or "setup" for a setup that was never finished. */
-  health: ConnectionHealth | "setup";
+  /** Its state as the chip says it, or "setup" for a setup never finished. */
+  health: DisplayHealth | "setup";
 }
 
 /** The sources that need attention, by the same rule, in the order given. */
@@ -347,7 +350,7 @@ export function failingSources(
   return connections.filter(needsAttention).map(({ id, name, ...rest }) => ({
     id,
     name,
-    health: rest.setupPending === true ? "setup" : rest.state.health,
+    health: rest.setupPending === true ? "setup" : displayHealth(rest.state),
   }));
 }
 

@@ -999,16 +999,15 @@ export type AppStoreReviewsStatusResponse = z.infer<
 >;
 
 // "pending" = never synced successfully yet; the other states mirror
-// connection_state.auth_state, except that a provider failure is an
-// "outage" only from two failed syncs in a row: one is "sync_failed"
-// (#1193). authState stays "outage" for both.
+// connection_state.auth_state. Closed: a web app of the previous release
+// parses it strictly while the API deploys first (ADR 0013), so a new
+// distinction goes in a new optional field (failedSyncs, #1193).
 export const connectionHealthSchema = z.enum([
   "ok",
   "auth_failed",
   "needs_reauthorization",
   "outage",
   "pending",
-  "sync_failed",
 ]);
 export type ConnectionHealth = z.infer<typeof connectionHealthSchema>;
 
@@ -1043,6 +1042,15 @@ export const connectionStateViewSchema = z.object({
   lastSuccessAt: z.iso.datetime().nullable(),
   nextDueAt: z.iso.datetime().nullable(),
   consecutiveFailures: z.number().int().nonnegative(),
+  /**
+   * Failed syncs in a row (#1193): a sync is one scheduled or requested
+   * run with its automatic retries, so two failed attempts of one sync
+   * count once (consecutiveFailures counts attempts). The admin pages
+   * show "outage" as one failed sync until it is two; health stays as it
+   * was for every other reader. Absent from an API deployed before its
+   * web app.
+   */
+  failedSyncs: z.number().int().nonnegative().optional(),
   pollIntervalSeconds: z.number().int().positive(),
   /**
    * The provider's request limit is used up until then (#781); syncing

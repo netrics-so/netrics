@@ -7,6 +7,7 @@ import { Button } from "@netrics/ui/components/button";
 import { Card } from "@netrics/ui/components/card";
 import { KeyValueList } from "@netrics/ui/components/key-value-list";
 
+import { displayHealth } from "@/lib/connection-health";
 import { useT } from "@/lib/i18n/client";
 
 /** The source syncs as planned (it is not failing). */
@@ -45,7 +46,7 @@ export function StepDone({
   const many = fresh && count > 1;
   const synced = connection.state.lastSuccessAt !== null;
   const sync = !healthy(connection)
-    ? t("syncNotStarted", { state: health(connection.state.health) })
+    ? t("syncNotStarted", { state: health(displayHealth(connection.state)) })
     : synced
       ? t("syncDone")
       : fresh

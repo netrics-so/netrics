@@ -59,6 +59,14 @@ describe("needsAttention", () => {
       ["pending", false],
     ]);
   });
+
+  it("one failed sync needs attention, as does an outage (#1193)", () => {
+    for (const failedSyncs of [1, 2, undefined])
+      expect(needsAttention({ state: { health: "outage", failedSyncs } })).toBe(
+        true,
+      );
+    expect(needsAttention({ state: { health: "sync_failed" } })).toBe(true);
+  });
 });
 
 describe("sourcesNeedingAttention", () => {
@@ -74,10 +82,8 @@ describe("sourcesNeedingAttention", () => {
         of("needs_reauthorization"),
         of("outage"),
         of("pending", true),
-        // One failed sync needs attention too (#1193).
-        of("sync_failed"),
       ]),
-    ).toBe(5);
+    ).toBe(4);
   });
 });
 
@@ -94,6 +100,16 @@ describe("failingSources", () => {
       of("f", "pending", true),
       of("g", "auth_failed", true),
     ];
+    // The bell says what the chip says: one failed sync (#1193).
+    expect(
+      failingSources([
+        {
+          id: "h",
+          name: "Source h",
+          state: { health: "outage", failedSyncs: 1 },
+        },
+      ]),
+    ).toEqual([{ id: "h", name: "Source h", health: "sync_failed" }]);
     const failing = failingSources(connections);
     expect(failing).toEqual([
       { id: "b", name: "Source b", health: "auth_failed" },

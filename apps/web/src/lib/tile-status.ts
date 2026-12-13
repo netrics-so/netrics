@@ -82,11 +82,6 @@ export function connectionStatus(
   if (state?.health === "auth_failed" || state?.health === "outage") {
     return state.health;
   }
-  // The screens read the stored state, unreachable from the first failed
-  // sync; the Data pages' single failure (#1193) is the same here.
-  if (state?.health === "sync_failed") {
-    return "outage";
-  }
   if (state?.health === "needs_reauthorization") {
     return "auth_failed";
   }
@@ -125,7 +120,7 @@ export function connectionNotice(
   if (state.health === "needs_reauthorization") {
     return notice("needsReconnect", locale);
   }
-  if (state.health === "outage" || state.health === "sync_failed") {
+  if (state.health === "outage") {
     return notice("outage", locale);
   }
   if (!state.lastSuccessAt) {

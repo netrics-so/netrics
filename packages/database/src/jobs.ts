@@ -445,6 +445,17 @@ export async function requestConnectionSync(
     })
     .onConflictDoNothing()
     .returning({ id: schema.jobs.id });
+  // A requested sync is a sync of its own (#1193): its failure counts in
+  // failed_syncs even when it runs the retry already waiting.
+  await tx
+    .update(schema.connectionState)
+    .set({ failedSyncJobId: null })
+    .where(
+      and(
+        eq(schema.connectionState.workspaceId, input.workspaceId),
+        eq(schema.connectionState.connectionId, input.connectionId),
+      ),
+    );
   if (inserted[0]) {
     return inserted[0].id;
   }

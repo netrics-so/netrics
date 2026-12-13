@@ -29,12 +29,7 @@ function connection(
     oauth: overrides.oauth ?? null,
     state: {
       health,
-      authState:
-        health === "pending"
-          ? "ok"
-          : health === "sync_failed"
-            ? "outage"
-            : health,
+      authState: health === "pending" ? "ok" : health,
       authReason: null,
       lastSuccessAt: null,
       nextDueAt: null,

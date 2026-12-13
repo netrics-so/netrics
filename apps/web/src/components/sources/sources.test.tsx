@@ -67,12 +67,7 @@ function connection(
     updatedAt: "2026-10-01T00:00:00Z",
     state: {
       health,
-      authState:
-        health === "pending"
-          ? "ok"
-          : health === "sync_failed"
-            ? "outage"
-            : health,
+      authState: health === "pending" ? "ok" : health,
       authReason: null,
       lastSuccessAt: null,
       nextDueAt: null,

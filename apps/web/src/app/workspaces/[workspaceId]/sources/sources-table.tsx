@@ -1,6 +1,6 @@
 "use client";
 
-import type { ConnectionAuthState, ConnectionHealth } from "@netrics/contracts";
+import type { ConnectionAuthState } from "@netrics/contracts";
 import { Button } from "@netrics/ui/components/button";
 import {
   DataTable,
@@ -41,6 +41,7 @@ import {
   RelativeTime,
 } from "@/components/data-area/relative-time";
 import { useUrlState } from "@/components/data-area/use-url-state";
+import type { DisplayHealth } from "@/lib/connection-health";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 import {
@@ -104,7 +105,8 @@ export type SourceRow = {
   version: string;
   setupPending: boolean;
   state: {
-    health: ConnectionHealth;
+    /** As the chip says it (displayHealth, #1193). */
+    health: DisplayHealth;
     authState: ConnectionAuthState;
     lastSuccessAt: string | null;
     nextDueAt: string | null;

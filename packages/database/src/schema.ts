@@ -658,6 +658,15 @@ export const connectionState = pgTable(
     // auth_state needs_reauthorization.
     authReason: text("auth_reason"),
     consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+    // Failed syncs in a row (#1193): a sync is one job with its automatic
+    // retries, so only its first failed attempt counts; a requested sync
+    // (Sync now, Try again) counts again even when it runs the waiting
+    // retry. consecutive_failures counts every attempt. Both are 0 after a
+    // success.
+    failedSyncs: integer("failed_syncs").notNull().default(0),
+    // The job whose failure failed_syncs counted last; null once a sync is
+    // requested or succeeds. No foreign key: job rows are pruned.
+    failedSyncJobId: uuid("failed_sync_job_id"),
     // The provider's request limit is used up until then (#781): the sync
     // engine runs no job of the connection before it. Not a failure: the
     // auth state and consecutive failures stay as they were. Cleared by the

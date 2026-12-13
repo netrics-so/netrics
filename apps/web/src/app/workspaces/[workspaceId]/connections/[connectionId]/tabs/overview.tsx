@@ -15,6 +15,7 @@ import { RelativeTime } from "@/components/data-area/relative-time";
 import { listObservations } from "@/lib/api";
 import { formatReportingDay } from "@/lib/app-store-analytics";
 import { appleAdsConnectionAccount } from "@/lib/apple-ads";
+import { displayHealth } from "@/lib/connection-health";
 import { getConnectionDataSources } from "@/lib/data-api";
 import { getT } from "@/lib/i18n/server";
 import { providerName } from "@/lib/oauth-connection";
@@ -157,7 +158,7 @@ export async function OverviewTab({
     {
       id: "status",
       term: d("status"),
-      value: health(`states.${connection.state.health}`),
+      value: health(`states.${displayHealth(connection.state)}`),
     },
     {
       id: "sign-in",

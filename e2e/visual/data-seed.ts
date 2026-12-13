@@ -472,14 +472,14 @@ export async function seedDataWorkspace(
         await sql`
           insert into connection_state
             (connection_id, workspace_id, last_success_at, next_due_at,
-             auth_state, consecutive_failures)
+             auth_state, consecutive_failures, failed_syncs)
           values
             (${extra.setup}, ${workspaceId}, null,
-             now() + interval '10 years', 'ok', 0),
+             now() + interval '10 years', 'ok', 0, 0),
             (${extra.outage}, ${workspaceId}, ${ago(3 + MINUTES_APART * 30)},
-             now() + interval '10 years', 'outage', 4),
+             now() + interval '10 years', 'outage', 4, 4),
             (${extra.wide}, ${workspaceId}, ${ago(3 + MINUTES_APART * 4)},
-             now() + interval '10 years', 'ok', 0)`;
+             now() + interval '10 years', 'ok', 0, 0)`;
         // The Connected list shows when each syncs next: due within the
         // next hours of the clock (no test runs that long, so the
         // scheduler never takes them meanwhile).

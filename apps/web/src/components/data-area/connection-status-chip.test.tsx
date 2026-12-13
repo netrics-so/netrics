@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { ConnectionHealth } from "@netrics/contracts";
-
+import type { DisplayHealth } from "@/lib/connection-health";
 import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
 import { workspaceDe } from "@/messages/workspace/de";
 import { workspaceEn } from "@/messages/workspace/en";
@@ -16,7 +15,7 @@ const chip = (html: string) => {
 };
 
 describe("ConnectionStatusChip", () => {
-  it.each<[ConnectionHealth, string]>([
+  it.each<[DisplayHealth, string]>([
     ["ok", "ok"],
     ["pending", "neutral"],
     ["auth_failed", "error"],

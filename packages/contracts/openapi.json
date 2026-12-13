@@ -91813,8 +91813,7 @@
                                 "auth_failed",
                                 "needs_reauthorization",
                                 "outage",
-                                "pending",
-                                "sync_failed"
+                                "pending"
                               ]
                             },
                             "authState": {
@@ -91865,6 +91864,11 @@
                               ]
                             },
                             "consecutiveFailures": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "failedSyncs": {
                               "type": "integer",
                               "minimum": 0,
                               "maximum": 9007199254740991
@@ -99283,8 +99287,7 @@
                                 "auth_failed",
                                 "needs_reauthorization",
                                 "outage",
-                                "pending",
-                                "sync_failed"
+                                "pending"
                               ]
                             },
                             "authState": {
@@ -99335,6 +99338,11 @@
                               ]
                             },
                             "consecutiveFailures": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "failedSyncs": {
                               "type": "integer",
                               "minimum": 0,
                               "maximum": 9007199254740991
@@ -119512,8 +119520,7 @@
                                 "auth_failed",
                                 "needs_reauthorization",
                                 "outage",
-                                "pending",
-                                "sync_failed"
+                                "pending"
                               ]
                             },
                             "authState": {
@@ -119564,6 +119571,11 @@
                               ]
                             },
                             "consecutiveFailures": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "failedSyncs": {
                               "type": "integer",
                               "minimum": 0,
                               "maximum": 9007199254740991
@@ -120144,8 +120156,7 @@
                                   "auth_failed",
                                   "needs_reauthorization",
                                   "outage",
-                                  "pending",
-                                  "sync_failed"
+                                  "pending"
                                 ]
                               },
                               "authState": {
@@ -120196,6 +120207,11 @@
                                 ]
                               },
                               "consecutiveFailures": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "failedSyncs": {
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 9007199254740991
@@ -120591,8 +120607,7 @@
                                   "auth_failed",
                                   "needs_reauthorization",
                                   "outage",
-                                  "pending",
-                                  "sync_failed"
+                                  "pending"
                                 ]
                               },
                               "authState": {
@@ -120643,6 +120658,11 @@
                                 ]
                               },
                               "consecutiveFailures": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "failedSyncs": {
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 9007199254740991
@@ -122196,8 +122216,7 @@
                                 "auth_failed",
                                 "needs_reauthorization",
                                 "outage",
-                                "pending",
-                                "sync_failed"
+                                "pending"
                               ]
                             },
                             "authState": {
@@ -122248,6 +122267,11 @@
                               ]
                             },
                             "consecutiveFailures": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "failedSyncs": {
                               "type": "integer",
                               "minimum": 0,
                               "maximum": 9007199254740991
@@ -123329,8 +123353,7 @@
                                 "auth_failed",
                                 "needs_reauthorization",
                                 "outage",
-                                "pending",
-                                "sync_failed"
+                                "pending"
                               ]
                             },
                             "authState": {
@@ -123381,6 +123404,11 @@
                               ]
                             },
                             "consecutiveFailures": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "failedSyncs": {
                               "type": "integer",
                               "minimum": 0,
                               "maximum": 9007199254740991
@@ -126758,8 +126786,7 @@
                                   "auth_failed",
                                   "needs_reauthorization",
                                   "outage",
-                                  "pending",
-                                  "sync_failed"
+                                  "pending"
                                 ]
                               },
                               "authState": {
@@ -126810,6 +126837,11 @@
                                 ]
                               },
                               "consecutiveFailures": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "failedSyncs": {
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 9007199254740991

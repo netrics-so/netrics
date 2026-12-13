@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ConnectionStateRow } from "@netrics/database";
 
 import { tileStatus } from "../devices/dashboard.js";
-import { screenHealth, toStateView } from "./present.js";
+import { toStateView } from "./present.js";
 
 function row(overrides: Partial<ConnectionStateRow>): ConnectionStateRow {
   return {
@@ -19,6 +19,8 @@ function row(overrides: Partial<ConnectionStateRow>): ConnectionStateRow {
     authState: "ok",
     authReason: null,
     consecutiveFailures: 0,
+    failedSyncs: 0,
+    failedSyncJobId: null,
     rateLimitedUntil: null,
     customApiTestUntil: null,
     backfilledDatasets: null,
@@ -61,69 +63,33 @@ describe("a connection's state view (#781)", () => {
   });
 });
 
-describe("a connection's health by its failures in a row (#1193)", () => {
-  const healthOf = (overrides: Partial<ConnectionStateRow>) =>
-    toStateView(row(overrides)).health;
-
-  it("is healthy with no failure", () => {
-    expect(healthOf({ authState: "ok", consecutiveFailures: 0 })).toBe("ok");
-  });
-
-  it("one failed sync after a success is a single failure, not an outage", () => {
-    expect(healthOf({ authState: "outage", consecutiveFailures: 1 })).toBe(
-      "sync_failed",
-    );
-    // Stored before the count was kept with it: still one failure at most.
-    expect(healthOf({ authState: "outage", consecutiveFailures: 0 })).toBe(
-      "sync_failed",
-    );
-  });
-
-  it("two and more failed syncs in a row are an outage", () => {
-    expect(healthOf({ authState: "outage", consecutiveFailures: 2 })).toBe(
-      "outage",
-    );
-    expect(healthOf({ authState: "outage", consecutiveFailures: 9 })).toBe(
-      "outage",
-    );
-  });
-
-  it("a success clears both", () => {
-    expect(healthOf({ authState: "ok", consecutiveFailures: 0 })).toBe("ok");
-  });
-
-  it("leaves the sign-in states and the stored state as they are", () => {
-    expect(healthOf({ authState: "auth_failed", consecutiveFailures: 1 })).toBe(
-      "auth_failed",
-    );
+describe("failed syncs in a row (#1193)", () => {
+  it("says how many syncs failed in a row, beside the failed attempts", () => {
     expect(
-      healthOf({ authState: "needs_reauthorization", consecutiveFailures: 1 }),
-    ).toBe("needs_reauthorization");
+      toStateView(
+        row({ authState: "outage", consecutiveFailures: 3, failedSyncs: 1 }),
+      ),
+    ).toMatchObject({
+      health: "outage",
+      authState: "outage",
+      consecutiveFailures: 3,
+      failedSyncs: 1,
+    });
+    expect(toStateView(row({})).failedSyncs).toBe(0);
+    expect(toStateView(null).failedSyncs).toBe(0);
+  });
+
+  it("keeps health as it was for every reader: an outage from the first failure", () => {
+    // The admin pages tell one failed sync from an outage by failedSyncs;
+    // health, screens and an older web app stay on the first failure.
+    const once = row({
+      authState: "outage",
+      consecutiveFailures: 1,
+      failedSyncs: 1,
+    });
+    expect(toStateView(once).health).toBe("outage");
     expect(
-      toStateView(row({ authState: "outage", consecutiveFailures: 1 }))
-        .authState,
+      tileStatus(toStateView(once), true, new Date("2026-11-19T10:00:00Z")),
     ).toBe("outage");
-    // Never synced and failing once: the failure shows, not "pending".
-    expect(
-      healthOf({
-        authState: "outage",
-        consecutiveFailures: 1,
-        lastSuccessAt: null,
-      }),
-    ).toBe("sync_failed");
-  });
-});
-
-describe("screens keep their rule (#1193)", () => {
-  it("show a single failed sync as unreachable, as before", () => {
-    expect(screenHealth("sync_failed")).toBe("outage");
-    expect(screenHealth("outage")).toBe("outage");
-    expect(screenHealth("ok")).toBe("ok");
-    const once = toStateView(
-      row({ authState: "outage", consecutiveFailures: 1 }),
-    );
-    expect(tileStatus(once, true, new Date("2026-11-19T10:00:00.000Z"))).toBe(
-      "outage",
-    );
   });
 });

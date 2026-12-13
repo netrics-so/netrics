@@ -1,6 +1,5 @@
 "use client";
 
-import type { ConnectionHealth } from "@netrics/contracts";
 import { chipLeastWidth } from "@netrics/ui/components/data-table";
 import {
   StatusChip,
@@ -9,11 +8,12 @@ import {
 
 import { useMemo } from "react";
 
+import type { DisplayHealth } from "@/lib/connection-health";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { rateLimitLabel } from "@/lib/rate-limit";
 import { useViewerTimeZone } from "@/lib/viewer-time-zone";
 
-const TONES: Record<ConnectionHealth, StatusTone> = {
+const TONES: Record<DisplayHealth, StatusTone> = {
   ok: "ok",
   pending: "neutral",
   auth_failed: "error",
@@ -36,7 +36,8 @@ export function ConnectionStatusChip({
   rateLimitedUntil = null,
   connectorName,
 }: {
-  health: ConnectionHealth;
+  /** As the admin pages show it (displayHealth). */
+  health: DisplayHealth;
   setupPending?: boolean;
   rateLimitedUntil?: string | null;
   connectorName: string;
@@ -65,7 +66,7 @@ const HEALTH_STATES = Object.keys({
   outage: true,
   pending: true,
   sync_failed: true,
-} satisfies Record<ConnectionHealth, true>) as ConnectionHealth[];
+} satisfies Record<DisplayHealth, true>) as DisplayHealth[];
 
 /**
  * A status column of sources' chips: its least width, the longest chip

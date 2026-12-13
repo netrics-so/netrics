@@ -128,7 +128,7 @@ import {
   measureQueryBinding,
 } from "@netrics/domain";
 
-import { screenHealth, toStateView } from "../connections/present.js";
+import { toStateView } from "../connections/present.js";
 import { readGoal } from "../goals/progress.js";
 import { latestReview } from "../reviews/latest.js";
 import {
@@ -241,9 +241,8 @@ export function tileStatus(
   /** A backfill of the connection's history is queued or running. */
   backfilling = false,
 ): DeviceTileStatus {
-  const health = state ? screenHealth(state.health) : null;
-  if (health === "auth_failed" || health === "outage") {
-    return health;
+  if (state?.health === "auth_failed" || state?.health === "outage") {
+    return state.health;
   }
   // Screens know auth_failed; a grant that needs reauthorization is the same
   // story for a viewer (the tvOS status set stays unchanged, ADR 0007).
@@ -376,7 +375,7 @@ async function loadDataContext(
         name: row.name,
         status: sourceItemStatus(
           {
-            health: screenHealth(state.health),
+            health: state.health,
             lastSuccessAt: state.lastSuccessAt,
             pollIntervalSeconds: state.pollIntervalSeconds,
             setupPending: row.setupPending,

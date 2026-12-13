@@ -118,12 +118,7 @@ export function liveStatusItems(
         name: connection.name,
         status: sourceItemStatus(
           {
-            // As the screens: unreachable from the first failed sync
-            // (#1193), so the preview matches the TV.
-            health:
-              connection.state.health === "sync_failed"
-                ? "outage"
-                : connection.state.health,
+            health: connection.state.health,
             lastSuccessAt: connection.state.lastSuccessAt,
             pollIntervalSeconds: connection.state.pollIntervalSeconds,
             setupPending: connection.setupPending ?? false,

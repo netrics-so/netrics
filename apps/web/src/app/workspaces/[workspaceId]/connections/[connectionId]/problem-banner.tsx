@@ -5,6 +5,7 @@ import Link from "next/link";
 import { TextWithTime } from "@/components/data-area/text-with-time";
 import { TIME_SLOT } from "@/components/data-area/time-slot";
 import { listNames } from "@/lib/apple-ads";
+import { displayHealth } from "@/lib/connection-health";
 import { getT } from "@/lib/i18n/server";
 import { reauthorizationCopy } from "@/lib/oauth-connection";
 
@@ -233,16 +234,22 @@ export async function ProblemBanner({
     // Syncs failing with the sign-in fine: what is wrong, since when,
     // the last error, that netrics keeps trying, and what to do.
     const facts = outageFacts(data.detail.syncRuns ?? [], connection.state);
-    // The server's state decides (#1193): one failed sync is a warning,
-    // two and more in a row the outage, worded by their count.
-    const single = connection.state.health !== "outage";
+    // Failed syncs in a row decide (#1193): one is a warning, two and
+    // more the outage, worded by their count (displayHealth). Without
+    // them (an older API) the failed attempts do, as before.
+    const syncs = connection.state.failedSyncs;
+    const single =
+      syncs === undefined
+        ? facts.failures <= 1
+        : displayHealth(connection.state) === "sync_failed";
+    const count = syncs === undefined ? facts.failures : single ? 1 : syncs;
     const due =
       connection.state.nextDueAt !== null &&
       Date.parse(connection.state.nextDueAt) <= Date.now();
     return (
       <Banner
         tone={single ? "warning" : "error"}
-        title={t("outageTitle", { count: single ? 1 : facts.failures })}
+        title={t("outageTitle", { count })}
         action={
           <div className="flex flex-wrap gap-2">
             {/* The header holds the primary Sync now (#1190). */}
