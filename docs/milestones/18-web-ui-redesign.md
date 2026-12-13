@@ -270,6 +270,264 @@ Stage 1 decisions to confirm or change (each is small):
 - Motion is CSS transitions on the motion tokens, not the Motion library
   the spec names.
 
+## Issues, stage 2
+
+Plan:
+[Data area](../superpowers/plans/2026-12-08-web-ui-data-area.md), on the
+[stage 2 spec](../superpowers/specs/2026-12-08-web-ui-data-area-design.md).
+One row per task; each task is one issue and one PR.
+
+| Task | Issue | Issue title                                                    | PR    |
+| ---- | ----- | -------------------------------------------------------------- | ----- |
+| 1    | #1073 | TV safety net for every widget type                            | #1074 |
+| 2    | #1075 | One prop naming for packages/ui                                | #1076 |
+| 3    | #1079 | Stage 1 carry-overs the tables and headers need                | #1082 |
+| 4    | #1085 | DataTable, Pagination, Toolbar                                 | #1086 |
+| 5    | #1080 | Card, KeyValueList, CodeBlock                                  | #1081 |
+| 6    | #1089 | Stepper and WizardFrame                                        | #1090 |
+| 7    | #1091 | PageState                                                      | #1092 |
+| 8    | #1083 | SplitPane                                                      | #1084 |
+| 9    | #1093 | StatTile as a toggle, and link tabs                            | #1096 |
+| 10   | #1077 | Workspace sync runs endpoint                                   | #1078 |
+| 11   | #1103 | Sync health page, and the page test harness                    | #1104 |
+| 12   | #1106 | Connected list                                                 | #1108 |
+| 13   | #1115 | Connection detail: frame and Overview tab                      | #1117 |
+| 14   | #1119 | Connection detail: Datasets and Sync tabs                      | #1120 |
+| 15   | #1101 | Connection form parts                                          | #1102 |
+| 16   | #1121 | Connection Settings: general, sign-in, danger zone             | #1122 |
+| 17   | #1128 | Connection Settings: signed keys and App Store panels          | #1129 |
+| 18   | #1133 | Connection Settings: Apple Ads, Search Console, store settings | #1134 |
+| 19   | #1144 | Add source wizard                                              | #1145 |
+| 20   | #1159 | Custom APIs: list, detail, connect                             | #1162 |
+| 21   | #1163 | Custom API builder: frame and step in the URL                  | #1165 |
+| 22   | #1171 | Custom API builder steps: Basics, Login, Request               | #1173 |
+| 23   | #1174 | Custom API builder steps: Response, Paging, Review             | #1175 |
+| 24   | #1116 | Data & measures workspace                                      | #1118 |
+| 25   | #1105 | Editor building blocks                                         | #1107 |
+| 26   | #1126 | Preparation editor and step form: split                        | #1127 |
+| 27   | #1130 | Preparation editor: new frame                                  | #1131 |
+| 28   | #1135 | Preparation step forms (1 of 2)                                | #1137 |
+| 28   | #1136 | Preparation step forms (2 of 2)                                | #1138 |
+| 29   | #1150 | Model editor: split                                            | #1151 |
+| 30   | #1156 | Model editor: frame, tables, relationships, preview            | #1158 |
+| 31   | #1164 | Model editor: measures and dimensions                          | #1166 |
+| 32   | #1168 | Reference table editor                                         | #1169 |
+| 33   | #1184 | Data area: cleanup and stage 2 close-out                       | #1186 |
+
+Fixes during the stage, outside the task list: DataTable column widths,
+row detail and Pagination focus (#1109, #1110, #1123 in #1125); steady
+tables on hydration and names before chips on phones (#1140, #1160 in
+#1172); flaky journeys (#1132 in #1139, #1141 and #1142 in #1143, #1153
+in #1157); the items fixtures' retention (#1113); visual CI headroom
+(#1154 in #1155, #1176 in #1177); 44 px touch targets for segments and
+CodeBlock's Copy (#1178, #1179 in #1183).
+
+## Stage 2 close-out
+
+Stage 2 ends with the Data area rebuilt on `@netrics/ui`: Connected, Add
+source, a source's page, Custom APIs and their builder, Data & measures
+with its three editors, and Sync health. `sources.css`, `custom-api.css`
+and `data.css` are deleted; `LEGACY_WEB` holds no Data folder, only single
+files that callers outside the area still import, each with its stage
+(the shared expression builder, format editor and connector icon of the
+Studio: stage 5; the publish dialog of the Build area and the Overview's
+OAuth banner: stage 3). The few rules the Studio's row filter and measure
+fields still need moved into `studio.css` unchanged; the Studio panels
+render as they did with `data.css` loaded (and no longer depend on having
+visited a Data page first).
+
+The close-out ran every check on the branch: unit tests (11,063 passed, 6 skipped), the web
+build check, the OpenAPI check, every journey in English and German
+(771 passed, 5 skipped), and the full visual matrix in Chromium, WebKit and Firefox
+(all passed). No timing-sensitive test failed in these runs (#1087,
+#1114 and #1180's "renders 500 rows" stayed green).
+
+**Expected failures:** none. No journey is marked `test.fixme`; the five
+skipped journeys are language-specific on purpose (a German check in the
+English project and the reverse, and the live screen journey, which pairs
+once per run).
+
+### Baselines and engine time
+
+Stage 2 added 662 baselines (2,492 now, 1,830 at its start), against a
+budget of about 400 that the planning rulings raised to about 450:
+
+- gallery: 447 (nine new sections in the full matrix, 48 each: cards,
+  split pane, tables, wizard, wizard in a page, form steps, page state,
+  combobox open, editable grid; the editor frame's reduced set of 11;
+  four "disabled reason open" images);
+- the rebuilt pages: 212 (20 page states, 10 each in the reduced set, and
+  the Connected list 12);
+- TV safety: 3 (the widgets dashboard on TV, kiosk and Studio canvas);
+  the six older TV safety baselines are byte-identical.
+
+The overrun is the component rule (every new section in the full
+matrix). Cheapest cut if the budget is firm: the wide size of the stage
+2 sections (minus 108), whose laptop and wide images differ only in
+width (see stage 1's known gaps).
+
+#1100 is fixed: each gallery section is snapped on a whole pixel, so a
+section above that grows by a fraction no longer moves the baselines
+below it. That retook 939 gallery images once (sub-pixel shifts only).
+
+Engine time on CI (#1186, three workers per job): Chromium gallery 8.3
+and 5.5 minutes, pages 10.7; Firefox gallery 6.1 and 6.2, pages 6.6;
+WebKit gallery 6.8, 6.9, 8.8 and 7.5, pages 11.8. Every job is well
+under the 20-minute budget. Locally (four workers, one run per engine,
+all specs): Chromium 15.9, WebKit 26.9, Firefox 12.6 minutes.
+
+### Spec walk
+
+The stage 2 spec walked section by section in Chromium against a seeded
+workspace (every source state, 68 sync runs, a reference table, a
+preparation, a model, four custom APIs): Connected (with a filter and the
+old `#sync` anchor), Add source, a source's four tabs (a typed unknown
+tab, a missing source), Custom APIs (list, detail, builder, new), Data &
+measures (list, the three editors, a deleted model), Sync health (a page
+past the end, a result filter). Light and dark, English and German, at
+320, 375, 768, 1280 and 1920 px (480 screenshots), axe at 375 and
+1280 px, the keyboard once per page.
+
+| Spec section                                                                                                                     | State                                                                                                   | Issue |
+| -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----- |
+| Width: full-width list, detail and editor pages; forms, settings and wizard steps in a 720 px column                             | Met                                                                                                     | –     |
+| List page: header, filter tiles as toggles, toolbar, table; whole row a link, row menu a separate stop                           | Met                                                                                                     | –     |
+| Column priority below 1020 px, two-line rows on phones                                                                           | Met (closes #1066 in substance)                                                                         | #1066 |
+| Sorting on the client with `aria-sort`; pagination "1–25 of N", page numbers from 720 px; `?page=` past the end clamps           | Met                                                                                                     | –     |
+| Skeleton, empty state with the primary action, filtered-empty with "Clear filters"                                               | Met                                                                                                     | –     |
+| Numbers end-aligned with tabular figures; relative times with the absolute time as tooltip and title                             | Met                                                                                                     | –     |
+| Tiles summarise above the table                                                                                                  | On phones the tiles fill the first screen (one per row) and push the table below it                     | #1187 |
+| Detail page: header, one problem banner, tabs as URLs; unknown `?tab=` shows the default                                         | Met                                                                                                     | –     |
+| Connection page in four tabs, every old card placed; old anchors open their tab                                                  | Met; no pause (ruled), "Next sync" for "used on" (ruled)                                                | –     |
+| Wizard: back/cancel, title, Stepper, column, pinned footer; done steps clickable; `?step=`; leave guard; "Step 2 of 4" on phones | Met (Add source, custom API builder)                                                                    | –     |
+| Connector grid as cards with search and category                                                                                 | Met                                                                                                     | –     |
+| Editors: full width, header with status and Save/Publish, two panes with a remembered divider, stacked tabs below 1020 px        | Met (preparation, model, reference table)                                                               | –     |
+| Sync health at `…/sync`, `sources#sync` redirects, tiles for the period, one table of runs, filters, paged                       | Met; the tiles follow one Period select (ruled)                                                         | –     |
+| Whole-page states: error, no-access, not-found; loading as the page's skeleton                                                   | Met                                                                                                     | –     |
+| No horizontal scrolling at 320 px; axe clean                                                                                     | Met on every walked page, both themes and languages                                                     | –     |
+| Keyboard only                                                                                                                    | Met: row links then their menus, tiles, toolbars and tabs in reading order; no focus on anything hidden | –     |
+| The menu's Sync health badge and the Needs attention tile                                                                        | Count differently (the badge includes unfinished setups)                                                | Owner |
+| `sources.css`, `custom-api.css`, `data.css` deleted, Data folders out of `LEGACY_WEB`                                            | Met                                                                                                     | –     |
+| TV, kiosk and Studio canvas baselines unchanged                                                                                  | Met: the six older baselines byte-identical, three new                                                  | –     |
+
+### Known gaps
+
+Open issues of the stage, with the stage that owns each:
+
+- #1181 (before the merge to main): the reference editor's number
+  reading can outlive its evidence, and a single value ignores a
+  standing answer.
+- #1185 (stage 3): IconButton and a lone Button are under 44 px on
+  phones.
+- #1180 (stage 3, before more tables inside cards): on phones, decide
+  per table whether the chip goes below the name; the "renders 500 rows"
+  unit test sits near its 1 s limit.
+- #1152 (stage 3, before the Build pages use `useUrlState`): a shallow
+  URL write may drop a Back guard's mark.
+- #1124 (stage 3): the remaining secret fields (the signed key's private
+  key) and the secret field as a package variant.
+- #1161 (stage 5): one endpoint for a custom API's connections with
+  their state.
+- #1170 (stage 5): manual tables accept empty keys and name no value for
+  a duplicate key in the API.
+- #1182 (stage 5): a cast step's rejected-rows count is shown nowhere.
+- #1146 (stage 5): a model or preparation delete answers "try again"
+  under load from other workspaces.
+- #1087 and #1114 (stage 5): unit tests that fail under parallel load
+  (`kiosk-client.test.ts`, `workspace-gone-routes.test.ts`) or depend on
+  the wall clock (`time-grain-journey` near 08:00 UTC).
+- #1066 (closed by #1086 in substance: tables drop columns below
+  1020 px; the issue is still open because `Closes` does not close on
+  the integration branch).
+
+Filed from the spec walk: #1187 (stage 3, before more list pages): filter
+tiles fill the first screen on phones.
+
+### Open for the owner
+
+Asked by the spec, to decide after seeing the pages:
+
+- The connection page as four tabs (Overview, Datasets, Sync, Settings)
+  versus one long ordered page.
+- The wizards' 720 px content column versus the full width (Add source's
+  first step, the connector grid, already uses the full width).
+- Sync health as its own page (`…/sync`, in the menu and the bell)
+  versus a tab or section of Connected.
+- The Textarea's minimum height of 96 px (stage 1 gap, unchanged).
+
+Asked during the stage, not answered yet:
+
+- Publishing a model or preparation that nothing uses: skip the
+  confirmation? Both ask today ("Nothing uses this yet").
+- Real saved drafts for the custom API builder ("drafts you can come back
+  to"): until decided there is no "Save draft" button; the builder keeps
+  its draft per browser tab, as before (#1165).
+- The Visual/Formula toggle's screen-reader name: "Show as" or "Edit as"
+  (the expression field says "Edit as").
+- "Measure type" as the name of the measure flyout's first select (was
+  "Calculation", which the formula builder also uses) (#1166).
+- Unarchive for custom API definitions (the list shows archived ones
+  with "Show archived").
+- Two "Sync now" buttons on a connection's page: keep both or one.
+- Needs attention: the Connected list's tile does not count unfinished
+  setups (they are under "Setting up") while the shell's badge does, so
+  the badge can say 3 while the tile says 2 (#1108).
+- The pressed filter tile's strength (fill surface, hairline, ink label
+  and a check mark; no accent colour) (#1096).
+- The range control on Sync health: one "Period" select (24 hours, 7 or
+  30 days) for tiles and table together (#1104).
+
+Visible choices made by the tasks, each listed in full in its PR body
+(review them on the running app):
+
+- Components (#1081, #1082, #1084, #1086, #1090, #1092, #1096): Card,
+  CardLink and CardOption looks (hairline, no shadow, the danger zone in
+  muted red); KeyValueList term beside value from 720 px; CodeBlock never
+  wraps, Copy says "Copied" only when the clipboard took it; SplitPane's
+  hairline divider with a grip, "Edit | Preview" tabs below 1020 px,
+  remembered per browser; DataTable with no zebra stripes, the whole row
+  a link, the row menu shown on hover or focus (always on touch), phone
+  rows of two lines, Pagination with at most seven entries; Stepper
+  markers and the phone's "Step 2 of 4" bar; PageState icons (no lock
+  icon) and no entrance animation; disabled-with-reason controls at 45 %
+  with a tooltip above.
+- Sync health (#1104): one Period select; tiles Runs, Succeeded, Failed,
+  Running and "Sources failing" (a count only); 25 runs a page; Mode,
+  Rows written and Error from 1020 px; Started relative with the absolute
+  time as tooltip.
+- Connected (#1108): tiles All, Healthy, Needs attention, Setting up (no
+  Paused, Finding 4); Connector and version gives way first; Next sync
+  says "Paused" while credentials fail; pages of 50; the row menu Open,
+  Sync settings, Settings; the catalogue left the page (it is Add
+  source's first step); notices for finished results, lasting banners
+  for results to act on.
+- Connection page (#1117, #1120, #1122, #1129, #1134): "Sync now" as the
+  header's primary action for everyone (disabled with the reason);
+  Reload history and Disconnect/Delete in the header's menu; Overview
+  tiles Last successful sync, Rows, Interval, Next sync ("Used on"
+  replaced, Finding 5); Datasets with a Switch per row; the Sync tab's
+  Schedule, History and Sync runs cards, no pause control; Settings as
+  cards in a 720 px column, keys replaced in flyouts, a refused key no
+  longer opens its form by itself; Search Console properties as cards;
+  the custom API update review as its own page.
+- Add source (#1145): the Stepper Choose source, Connect, Choose data,
+  Done; the connector grid as cards with search and category in the URL;
+  a "done" step with Build a dashboard, Add another source, Open source.
+- Custom APIs (#1162, #1165, #1173, #1175): the list's columns and the
+  hidden archived ones; the definition's tabs Builder (default),
+  Connections, History; the builder's six steps with a full-width
+  Stepper and a "Before you continue" list; no "Save draft"; Discard
+  asks only when something would be lost; the read-only question before
+  a JSON-body test is a modal.
+- Data & measures (#1118, #1131, #1158, #1166, #1169): tabs Tables,
+  Preparations, Models ("Datasets" renamed "Tables"); a table's row opens
+  a read-only preview; New is a menu; the editors are full-width pages
+  with the name as title, a status chip, Publish primary and Save draft
+  beside it (in the menu on phones); the preparation's steps as rows with
+  a menu; the model's four tabs with error marks; measures and
+  dimensions as tables with flyouts; the reference table's fields table
+  and editable rows grid, Save asking nothing (as before).
+
 ## Security invariants
 
 - No new request carries data across workspaces. The palette reads only
