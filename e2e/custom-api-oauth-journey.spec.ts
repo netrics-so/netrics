@@ -108,9 +108,13 @@ test("a member signs in a custom API with OAuth (authorization code)", async ({
   await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
   await page.locator("#custom-api-path").fill("/oauth/api/items");
   await page.getByRole("button", { name: c.request.send }).click();
-  await expect(page.locator(".custom-api-panel .error")).toHaveText(
-    apiErrors(locale).custom_api_secret_missing,
-  );
+  // The test panel (plan Task 23) says it in the load-error pattern, in
+  // its one live region.
+  await expect(
+    page
+      .getByRole("region", { name: c.test.title, exact: true })
+      .getByRole("status"),
+  ).toContainText(apiErrors(locale).custom_api_secret_missing);
   await page.getByRole("button", { name: c.nav.back }).click();
 
   // Denied at the provider: back in the builder with the message.

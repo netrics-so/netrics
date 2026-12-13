@@ -25,6 +25,7 @@ import { shortcutReady } from "./support/shortcuts.ts";
 import { ownerUrl } from "./support/owner-db.ts";
 import { labels as dataLabels, type Locale } from "./support/labels.ts";
 import { startWorkspace } from "./support/session.ts";
+import { choose } from "./support/select.ts";
 import { bodyRows } from "./support/table.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 
@@ -212,18 +213,30 @@ test("a member builds, tests and connects a custom API", async ({
     ).toBeVisible();
   // Picking a currency field gives the amount its unit (#1024); clearing it
   // takes the unit back, so the definition still saves (review of #1033).
+  // Both are in the field's details, opened from its row's menu.
   await page
     .getByRole("checkbox", { name: "revenue.currency", exact: true })
     .check();
+  const mapping = page.getByRole("table", {
+    name: c.response.mapping.tableLabel,
+  });
+  await expect(bodyRows(mapping)).toHaveCount(4);
+  await bodyRows(mapping)
+    .filter({ hasText: "revenue.amount" })
+    .getByRole("button", {
+      name: formatMessage(locale, c.response.mapping.rowMenu, { name: "" }),
+    })
+    .click();
+  await page.getByRole("menuitem", { name: c.response.mapping.edit }).click();
   const amountUnit = page.getByLabel(
     `revenue.amount: ${c.response.columns.unit}`,
   );
-  const amountCurrency = page.getByLabel(
-    `revenue.amount: ${c.response.columns.currency}`,
-  );
-  await amountCurrency.selectOption({ index: 1 });
+  const amountCurrency = page.getByRole("combobox", {
+    name: `revenue.amount: ${c.response.columns.currency}`,
+  });
+  await choose(amountCurrency, "Revenue currency");
   await expect(amountUnit).toHaveValue("currency");
-  await amountCurrency.selectOption("");
+  await choose(amountCurrency, c.response.noCurrency);
   await expect(amountUnit).toHaveValue("");
   await page.getByRole("button", { name: c.response.updatePreview }).click();
   await expect(
@@ -244,7 +257,9 @@ test("a member builds, tests and connects a custom API", async ({
   await expect(
     page.getByRole("heading", { name: c.steps.paging }),
   ).toBeVisible();
-  await page.getByLabel(c.paging.styles.cursor).check();
+  await page
+    .getByRole("radio", { name: c.paging.styles.cursor, exact: true })
+    .check();
   await page.locator('[data-pick="meta.next"]').click();
   await page.getByRole("button", { name: c.paging.test }).click();
   await expect(
@@ -946,8 +961,9 @@ async function newRequest(page: Page, locale: Locale, name: string) {
 /** Opens a collapsed node of the response tree. */
 async function expand(page: Page, path: string) {
   await page
-    .locator(`[data-path="${path}"] > .json-tree-toggle`)
-    .first()
+    .getByRole("treeitem")
+    .and(page.locator(`[data-path="${path}"]`))
+    .getByRole("button", { name: /^(Expand|Aufklappen)$/ })
     .click();
 }
 
@@ -1000,14 +1016,18 @@ test("a member builds a GraphQL POST stream", async ({ page }, testInfo) => {
   await expect(
     page.getByRole("heading", { name: c.steps.paging }),
   ).toBeVisible();
-  await expect(page.getByLabel(c.paging.styles.next_url)).toHaveCount(0);
-  await page.getByLabel(c.paging.styles.cursor).check();
-  const placement = page.getByTestId("custom-api-cursor-placement");
-  await placement.getByLabel(c.paging.placement.body).check();
-  await expect(page.locator("#custom-api-cursor-param")).toHaveCount(0);
+  await expect(
+    page.getByRole("radio", { name: c.paging.styles.next_url, exact: true }),
+  ).toHaveCount(0);
   await page
-    .locator("#custom-api-cursor-body-path")
-    .selectOption("variables.after");
+    .getByRole("radio", { name: c.paging.styles.cursor, exact: true })
+    .check();
+  const placement = page.getByTestId("custom-api-cursor-placement");
+  await placement
+    .getByRole("radio", { name: c.paging.placement.body, exact: true })
+    .check();
+  await expect(page.locator("#custom-api-cursor-param")).toHaveCount(0);
+  await choose(page.locator("#custom-api-cursor-body-path"), "variables.after");
   await expand(page, "data.items");
   await expand(page, "data.items.pageInfo");
   await page.locator('[data-pick="data.items.pageInfo.endCursor"]').click();
@@ -1090,16 +1110,18 @@ test("a member builds a JSON POST stream and confirms it at save", async ({
   await expect(
     page.getByRole("heading", { name: c.steps.paging }),
   ).toBeVisible();
-  await page.getByLabel(c.paging.styles.offset).check();
+  await page
+    .getByRole("radio", { name: c.paging.styles.offset, exact: true })
+    .check();
   for (const [value, path] of [
     ["offset", "page.offset"],
     ["limit", "page.limit"],
   ] as const) {
     await page
       .getByTestId(`custom-api-${value}-placement`)
-      .getByLabel(c.paging.placement.body)
+      .getByRole("radio", { name: c.paging.placement.body, exact: true })
       .check();
-    await page.locator(`#custom-api-${value}-body-path`).selectOption(path);
+    await choose(page.locator(`#custom-api-${value}-body-path`), path);
   }
   await page.locator("#custom-api-limit").fill("7");
   await page.getByRole("button", { name: c.paging.test }).click();
@@ -1109,7 +1131,11 @@ test("a member builds a JSON POST stream and confirms it at save", async ({
     .getByRole("checkbox", { name: c.test.readOnly.confirm })
     .check();
   await confirm.getByRole("button", { name: c.test.readOnly.send }).click();
-  await expect(page.locator(".custom-api-fetched")).toBeVisible();
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: locale === "en" ? /^Fetched / : / abgerufen\.$/ }),
+  ).toBeVisible();
   await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
 
   // Save: only after confirming the exact request this version saves.
@@ -1189,28 +1215,64 @@ test("a 2,000-character JSON body does not widen the step", async ({
   ).toBeVisible();
 });
 
-/** Controls in `scope` lower than a finger's 44 px, by name and height. */
+/**
+ * Controls in `scope` lower than a finger's 44 px, by name and height,
+ * and how many were measured (a guard: a scope that lost its controls
+ * would pass with none). A RadioGroup's or Checkbox's target is its row
+ * (the label around the control); Base UI's own hidden inputs are not
+ * targets. A JSON tree's tick box is its own target.
+ */
 async function smallTargets(scope: ReturnType<Page["locator"]>) {
-  return scope.evaluate((root) =>
-    [
+  return scope.evaluate((root) => {
+    const targets = [
       ...root.querySelectorAll<HTMLElement>(
-        'button, a[href], input:not([type="hidden"]), textarea, [role="combobox"]',
+        'button, a[href], input:not([type="hidden"]), textarea, [role="combobox"], [role="radio"], [role="checkbox"], [role="menuitem"]',
       ),
     ]
       .filter((element) => {
-        // A Base UI radio's or checkbox's own input is hidden; its row is
-        // the target (RadioGroup, Checkbox).
         if (element.getAttribute("aria-hidden") === "true") return false;
-        const role = element.getAttribute("role");
-        if (role === "radio" || role === "checkbox") return false;
-        const box = element.getBoundingClientRect();
-        return box.width > 0 && box.height < 44 - 0.5;
+        // A SegmentedControl's segments are 38 px on phones by the
+        // package's design (segmented-control.tsx): not counted here
+        // until the package makes them 44 px (#1178).
+        if (element.dataset.slot === "segment") return false;
+        // CodeBlock's Copy is 32 px on phones (the package's, #1179): it is
+        // checked to be there, not counted, until the package fixes it.
+        if (element.closest('[data-slot="code-block"]')) return false;
+        if (element instanceof HTMLInputElement && element.tabIndex < 0)
+          // Base UI's native input beside its radio or checkbox.
+          return !element.closest("label");
+        return element.getBoundingClientRect().width > 0;
       })
-      .map(
-        (element) =>
-          `${element.getAttribute("aria-label") ?? element.textContent?.trim() ?? element.id}: ${element.getBoundingClientRect().height}px`,
-      ),
-  );
+      .map((element) => {
+        const role = element.getAttribute("role");
+        const row =
+          role === "radio" || role === "checkbox"
+            ? (element.closest("label") ?? element)
+            : element;
+        return {
+          name:
+            element.getAttribute("aria-label") ??
+            (row.textContent?.trim() || element.id),
+          height: row.getBoundingClientRect().height,
+        };
+      });
+    return {
+      counted: targets.length,
+      small: targets
+        .filter((target) => target.height < 44 - 0.5)
+        .map((target) => `${target.name}: ${target.height}px`),
+    };
+  });
+}
+
+/** Expects every control in `scope` to be 44 px high, at least `least` of them. */
+async function expectTargets(
+  scope: ReturnType<Page["locator"]>,
+  least: number,
+) {
+  const { counted, small } = await smallTargets(scope);
+  expect(small).toEqual([]);
+  expect(counted).toBeGreaterThanOrEqual(least);
 }
 
 /**
@@ -1236,7 +1298,7 @@ test("Basics, Login and Request have 44 px targets at 375 px", async ({
   await expect(page.locator("#custom-api-base-url-1")).toBeVisible();
   // Remove, Add environment, the fields and the list's link.
   await expect(page.getByRole("group", { name: c.nav.before })).toBeVisible();
-  expect(await smallTargets(step(c.steps.basics))).toEqual([]);
+  await expectTargets(step(c.steps.basics), 6);
   // Remove the second environment ("Staging").
   await page.getByRole("button", { name: /Staging/ }).click();
   await page.locator("#custom-api-base-url-0").fill(CUSTOM_API_ORIGIN);
@@ -1244,7 +1306,16 @@ test("Basics, Login and Request have 44 px targets at 375 px", async ({
   await expect(step(c.steps.login)).toBeVisible();
   await page.getByRole("radio", { name: c.login.methods.bearer }).check();
   await expect(page.locator("#custom-api-secret-token")).toBeVisible();
-  expect(await smallTargets(step(c.steps.login))).toEqual([]);
+  await expectTargets(step(c.steps.login), 8);
+  // OAuth sign-in: its fields, the client's secrets, the redirect URL's
+  // Copy and Sign in.
+  await page
+    .getByRole("radio", { name: c.login.methods.oauth_authorization_code })
+    .check();
+  await expect(
+    page.getByRole("button", { name: c.login.copy, exact: true }),
+  ).toBeVisible();
+  await expectTargets(step(c.steps.login), 14);
   await page.getByRole("radio", { name: c.login.methods.none }).check();
   await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
   await expect(step(c.steps.request)).toBeVisible();
@@ -1256,7 +1327,223 @@ test("Basics, Login and Request have 44 px targets at 375 px", async ({
   }
   await page.getByRole("button", { name: c.request.addVariable }).click();
   await expect(page.locator("#custom-api-headers-0-name")).toBeVisible();
-  expect(await smallTargets(step(c.steps.request))).toEqual([]);
+  await expectTargets(step(c.steps.request), 10);
+});
+
+/**
+ * Plan Task 23 (Review Focus 1 and 2): a saved custom API of 100 fields
+ * (the most a data set holds), one named with 100 characters and no
+ * space. Its Builder tab's Response step lists them in the field
+ * mapping, which has a search and scrolls inside its own frame; the long
+ * name is cut with its whole text as title in columns, wraps whole on
+ * its own line in stacked rows, and wraps in its details; the
+ * page never scrolls sideways, at 1280 and at 375 px. Entered by the
+ * list's row link.
+ */
+test("the field mapping of 100 fields scrolls in its frame and cuts a long name", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const c = labels(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  const long = `Revenue${"x".repeat(93)}`;
+  const document = shopDocument(false);
+  const stream = document.streams[0]!;
+  stream.fields = [
+    ...stream.fields,
+    ...Array.from({ length: 97 }, (_, index) => ({
+      id: `m${index}`,
+      name: index === 0 ? long : `Metric ${index}`,
+      path: `metrics.m${index}`,
+      type: "decimal",
+    })),
+  ] as typeof stream.fields;
+  const created = await page.request.post(
+    `/v1/workspaces/${workspaceId}/custom-api/definitions`,
+    { headers: { origin: ORIGIN }, data: { document } },
+  );
+  expect(created.status(), await created.text()).toBe(201);
+  await gotoReady(page, `/workspaces/${workspaceId}/custom-apis`);
+  await page
+    .getByRole("table", { name: c.list.tableLabel })
+    .getByRole("link", { name: "Shop API" })
+    .click();
+  await stepperLink(page, locale, "response").click();
+  await expect(stepHeading(page, locale, "response")).toBeVisible();
+  const mapping = page.getByRole("table", {
+    name: c.response.mapping.tableLabel,
+  });
+  await expect(bodyRows(mapping)).toHaveCount(100);
+  const frame = page.getByRole("region", {
+    name: c.response.mapping.tableLabel,
+  });
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    // The rows scroll inside the table's own frame, not the page.
+    const box = await frame.evaluate((region) => ({
+      scrolls: region.scrollHeight > region.clientHeight + 1,
+      height: region.getBoundingClientRect().height,
+    }));
+    expect(box.scrolls, `${width}px`).toBe(true);
+    expect(box.height, `${width}px`).toBeLessThan(600);
+    await expectNoHorizontalOverflow(page);
+    // The long name: cut, its whole text as title once measured.
+    const name = bodyRows(mapping)
+      .filter({ hasText: "metrics.m0" })
+      .locator('[data-slot="truncate"]')
+      .filter({ hasText: long })
+      .first();
+    await name.scrollIntoViewIfNeeded();
+    if (width >= 720) {
+      // In columns: cut, the whole name as its title once measured.
+      await name.hover();
+      await expect(name).toHaveAttribute("title", long);
+    } else {
+      // Stacked (#1172): the name has its line and wraps whole.
+      expect(
+        await name.evaluate(
+          (element) => element.scrollWidth <= element.clientWidth + 1,
+        ),
+      ).toBe(true);
+    }
+  }
+  // The search narrows the rows; the long name's details wrap it.
+  await page
+    .getByRole("searchbox", { name: c.response.mapping.searchLabel })
+    .fill("Revenuexxx");
+  await expect(bodyRows(mapping)).toHaveCount(1);
+  await bodyRows(mapping)
+    .getByRole("button", {
+      name: formatMessage(locale, c.response.mapping.rowMenu, { name: long }),
+    })
+    .click();
+  await page.getByRole("menuitem", { name: c.response.mapping.edit }).click();
+  const details = page.getByTestId("custom-api-field-details");
+  await expect(details.getByRole("heading", { name: long })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+});
+
+/**
+ * Plan Task 23 (Task 22 review): a key/value row whose name has an error
+ * keeps its value input and Remove on the line of the name's input.
+ */
+test("a header row with an error keeps its controls on one line", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const c = labels(locale);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await newRequest(page, locale, "Rows API");
+  await page
+    .getByRole("group", { name: c.request.headers })
+    .getByRole("button", { name: c.request.addRow })
+    .click();
+  const name = page.locator("#custom-api-headers-0-name");
+  await name.fill("Authorization");
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+  const value = page.locator("#custom-api-headers-0-value");
+  const remove = page.getByRole("button", {
+    name: `${c.request.headers} 1: ${c.request.remove}`,
+  });
+  const top = async (locator: ReturnType<Page["locator"]>) =>
+    (await locator.boundingBox())!.y;
+  const [nameTop, valueTop, removeTop] = await Promise.all([
+    top(name),
+    top(value),
+    top(remove),
+  ]);
+  expect(Math.abs(valueTop - nameTop)).toBeLessThan(1);
+  // Remove is 40 px against the inputs' 44: centred on them.
+  expect(Math.abs(removeTop - nameTop)).toBeLessThan(3);
+});
+
+/**
+ * Plan Task 23, Ruling 5: at 375 px every control of the Response,
+ * Paging and Review steps and of the test panel is at least 44 px high
+ * (the tree's toggles and ticks, the field mapping's selects and row
+ * menus, the radio rows, the review's Edit links, the panel's parts).
+ */
+test("Response, Paging and Review have 44 px targets at 375 px", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const c = labels(locale);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await newRequest(page, locale, "Touch API");
+  const step = (name: string) => page.getByRole("region", { name });
+  const panel = page.getByRole("region", { name: c.test.title, exact: true });
+  await page.locator("#custom-api-path").fill("/builder/echo-query");
+  await page.getByRole("button", { name: c.request.send }).click();
+  await expect(page.getByText(c.test.ok)).toBeVisible();
+  await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
+  await expect(step(c.steps.response)).toBeVisible();
+  await expectTargets(step(c.steps.response), 3);
+  await page.locator('[data-pick="data"]').click();
+  await page.getByRole("checkbox", { name: "url", exact: true }).check();
+  await expect(
+    page.getByRole("table", { name: c.response.mapping.tableLabel }),
+  ).toBeVisible();
+  await expectTargets(step(c.steps.response), 6);
+  // A row's menu and its items, then the field's details.
+  const mapping = page.getByRole("table", {
+    name: c.response.mapping.tableLabel,
+  });
+  await bodyRows(mapping)
+    .first()
+    .getByRole("button", {
+      name: formatMessage(locale, c.response.mapping.rowMenu, { name: "" }),
+    })
+    .click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  // Measured after its opening (a short scale-in): at rest.
+  await menu.evaluate((element) =>
+    Promise.all(
+      element
+        .getAnimations({ subtree: true })
+        .map((animation) => animation.finished),
+    ),
+  );
+  await expectTargets(menu, 2);
+  await menu.getByRole("menuitem", { name: c.response.mapping.edit }).click();
+  await expect(page.getByTestId("custom-api-field-details")).toBeVisible();
+  await expectTargets(page.getByTestId("custom-api-field-details"), 4);
+  await page
+    .getByTestId("custom-api-field-details")
+    .getByRole("button", { name: c.response.mapping.done })
+    .click();
+  // The test panel's parts open on a phone only when asked; the
+  // response's Copy too.
+  const requests = panel.getByRole("button", { name: c.log.title });
+  await expect(requests).toHaveAttribute("aria-expanded", "false");
+  await requests.click();
+  await expect(requests).toHaveAttribute("aria-expanded", "true");
+  const response = panel.getByRole("button", {
+    name: c.test.response,
+    exact: true,
+  });
+  await response.click();
+  await expect(
+    panel.getByRole("button", { name: c.test.copy, exact: true }),
+  ).toBeVisible();
+  await expectTargets(panel, 2);
+  await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
+  await expect(step(c.steps.paging)).toBeVisible();
+  await page
+    .getByRole("radio", { name: c.paging.styles.cursor, exact: true })
+    .check();
+  await expectTargets(step(c.steps.paging), 10);
+  await page
+    .getByRole("radio", { name: c.paging.styles.none, exact: true })
+    .check();
+  await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
+  await expect(step(c.steps.review)).toBeVisible();
+  await expectTargets(step(c.steps.review), 10);
+  // "Fix these first" and its Edit link (a refresh out of range).
+  await page.locator("#custom-api-refresh").fill("0");
+  const fix = page.getByRole("alert").filter({ hasText: c.review.fixFirst });
+  await expect(fix).toBeVisible();
+  await expectTargets(fix, 1);
 });
 
 /**

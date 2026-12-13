@@ -13,9 +13,6 @@ import { Spinner } from "@netrics/ui/components/spinner";
 import { Stepper, type StepState } from "@netrics/ui/components/stepper";
 import { WizardFrame } from "@netrics/ui/components/wizard-frame";
 
-// Response, Paging and Review keep their own styles until Task 23.
-import "@/app/styles/custom-api.css";
-import "@/app/styles/data.css";
 import { useConfirmation } from "@/components/confirm-dialog";
 import { LoadErrorBanner } from "@/components/data-area/load-error-banner";
 import { ShallowLink } from "@/components/data-area/shallow-link";
@@ -23,6 +20,7 @@ import { CustomApiRequestError } from "@/lib/custom-api";
 import {
   BUILDER_STEPS,
   draftDefinitionOf,
+  issueValues,
   pickRecords,
   reachable,
   stepIssues,
@@ -33,7 +31,12 @@ import { fieldIssues, fieldOfPath } from "@/lib/custom-api-field-issues";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { providerText } from "@/lib/provider-text";
 
-import { FieldIssuesProvider, type FieldRefusal } from "./field-issues";
+import {
+  FieldIssuesProvider,
+  RevealProvider,
+  useRevealers,
+  type FieldRefusal,
+} from "./field-issues";
 
 import { StepBasics } from "./step-basics";
 import { StepLogin } from "./step-login";
@@ -66,13 +69,6 @@ export {
 } from "./use-builder";
 export { firstOpenStep, reachable } from "@/lib/custom-api-builder";
 
-/** The steps rebuilt on @netrics/ui (plan Task 22); the others are legacy. */
-const REBUILT: ReadonlySet<BuilderStep> = new Set([
-  "basics",
-  "login",
-  "request",
-]);
-
 const CREDENTIALS = new Set([
   "apiKey",
   "token",
@@ -100,7 +96,7 @@ type BuilderProps = CustomApiBuilderProps & {
  * Stepper spans the frame, so its six names show whole; every step and
  * the test panel under it keep the 720 px column. The step is in the URL
  * (`?step=`); state, draft and leave guards are useBuilder's.
- * The step bodies stay the legacy ones until Tasks 22 and 23.
+ * The step bodies are on @netrics/ui (Tasks 22 and 23).
  */
 export function CustomApiBuilder(props: BuilderProps) {
   if (!props.canEdit && props.definition)
@@ -116,6 +112,7 @@ function Builder({ banner, ...props }: BuilderProps) {
   const { state, step, index, stepOptions, definition } = b;
   const withPanel = index >= 2;
   const headingId = useId();
+  const revealers = useRevealers();
 
   // A step change moves the focus to the step's name, which is read out;
   // not on arrival (a page that just loaded keeps its own focus).
@@ -252,7 +249,6 @@ function Builder({ banner, ...props }: BuilderProps) {
   );
 
   const baseUrl = testBaseUrl(b);
-  const rebuilt = REBUILT.has(step);
   // The step's open issues at their fields; a refusal that names a field
   // of this step shows there, anything else in the banner below.
   const typed = Object.fromEntries(
@@ -262,6 +258,14 @@ function Builder({ banner, ...props }: BuilderProps) {
     b.issues.includes(issue.key),
   );
   const refusals = refusalsAt(b, step, locale);
+  // A refusal at a field the step hides (a closed field's details): open
+  // it, so its words show. Once per refusal: the first field it names
+  // changes only with a new failure.
+  const firstRefused = Object.keys(refusals)[0] ?? null;
+  const { reveal } = revealers;
+  useEffect(() => {
+    if (firstRefused) reveal(firstRefused);
+  }, [b.failure, firstRefused, reveal]);
   const failureShown =
     b.failure && b.failure.kind !== "save" && !b.stale
       ? Object.keys(refusals).length === 0
@@ -289,21 +293,21 @@ function Builder({ banner, ...props }: BuilderProps) {
         {b.stale ? (
           <Banner tone="warning" role="alert" title={t("review.stale")} />
         ) : null}
-        {/* Response, Paging and Review: legacy bodies in their class
-            scope until Task 23. */}
-        <Card className={rebuilt ? "min-w-0" : "custom-api-page min-w-0"}>
-          <FieldIssuesProvider
-            key={step}
-            issues={placed}
-            refusals={refusals}
-            refusalKey={b.failure}
-          >
-            <StepBody
-              b={b}
-              workspaceId={props.workspaceId}
-              projects={props.projects}
-            />
-          </FieldIssuesProvider>
+        <Card className="min-w-0">
+          <RevealProvider value={revealers.register}>
+            <FieldIssuesProvider
+              key={step}
+              issues={placed}
+              refusals={refusals}
+              refusalKey={b.failure}
+            >
+              <StepBody
+                b={b}
+                workspaceId={props.workspaceId}
+                projects={props.projects}
+              />
+            </FieldIssuesProvider>
+          </RevealProvider>
         </Card>
         {/* One banner: a stale version says it all; a refusal that named
             a field of this step shows there. */}
@@ -317,10 +321,10 @@ function Builder({ banner, ...props }: BuilderProps) {
         ) : b.error && !b.stale && Object.keys(refusals).length === 0 ? (
           <Banner tone="error" role="alert" title={b.error} />
         ) : null}
-        <StepChecks b={b} placed={placed} />
+        <StepChecks b={b} placed={placed} onReveal={revealers.reveal} />
       </section>
       {withPanel ? (
-        <div className="custom-api-page flex min-w-0 flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           {b.challenge ? (
             <ReadOnlyConfirm
               request={draftDefinitionOf(state).stream.request}
@@ -437,20 +441,24 @@ function refusalsAt(
 function StepChecks({
   b,
   placed,
+  onReveal,
 }: {
   b: BuilderController;
   placed: ReturnType<typeof fieldIssues>;
+  /** Opens what hides an item's field (a closed part of the step). */
+  onReveal: (target: string) => void;
 }) {
   const t = useT("customApi");
   return (
     <>
       <IssueList
         title={t("nav.before")}
+        onReveal={onReveal}
         items={b.issues.map((key) => {
           const target = placed.find((issue) => issue.key === key)?.field;
           return {
             id: key,
-            label: t(key as "issues.nameRequired"),
+            label: t(key as "issues.nameRequired", issueValues(b.state)),
             ...(target ? { target } : {}),
           };
         })}
@@ -466,7 +474,7 @@ function StepChecks({
   );
 }
 
-/** The current step's body, unchanged (Tasks 22 and 23 rebuild them). */
+/** The current step's body (rebuilt in Tasks 22 and 23). */
 function StepBody({
   b,
   workspaceId,
@@ -546,6 +554,7 @@ function StepBody({
           state={state}
           update={update}
           onGoTo={(target) => void b.goTo(target)}
+          stepHref={b.stepHref}
           {...(definition ? { original: definition.document } : {})}
         />
       );

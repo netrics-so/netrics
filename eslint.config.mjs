@@ -257,22 +257,6 @@ export const LEGACY_WEB = [
     "device-scope.tsx",
     "health-badge.tsx",
   ].map((path) => `apps/web/src/app/workspaces/\\[workspaceId\\]/${path}`),
-  // Custom APIs: a connection's requests and a test's request log
-  // (stage 2, Task 14), the update review (Task 18) and the list, a
-  // definition's page and connect (Task 20) are rebuilt, and the
-  // builder's frame (Task 21: builder.tsx, use-builder.ts, the new
-  // custom API's page) and its Basics, Login and Request steps (Task 22);
-  // the other steps, file by file (Task 23).
-  ...[
-    "builder-actions.ts",
-    "field-mapping.tsx",
-    "json-tree.tsx",
-    "step-paging.tsx",
-    "step-response.tsx",
-    "step-schedule.tsx",
-    "test-fixtures.ts",
-    "test-panel.tsx",
-  ].map((file) => `apps/web/src/components/custom-api/${file}`),
   // Data editors: the building blocks are rebuilt (stage 2, Task 25),
   // and the preparation editor (components/data/preparation/, Tasks 27
   // and 28: frame, steps, preview, step list and step forms) and the

@@ -3,7 +3,9 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -61,7 +63,7 @@ export function FieldIssuesProvider({
     const shown = new Map<string, string[]>();
     for (const issue of issues) {
       if (!issue.filled && !left.has(issue.field)) continue;
-      const text = t(issue.message as "issues.nameRequired");
+      const text = t(issue.message as "issues.nameRequired", issue.values);
       const list = shown.get(issue.field) ?? [];
       if (!list.includes(text)) list.push(text);
       shown.set(issue.field, list);
@@ -120,4 +122,48 @@ export function issueProps(issue: ReturnType<typeof useFieldIssue>) {
     ...(issue.error ? { error: issue.error } : {}),
     ...(issue.errorLang ? { errorLang: issue.errorLang } : {}),
   };
+}
+
+type Revealer = (target: string) => void;
+
+const RevealContext = createContext<(revealer: Revealer) => () => void>(
+  () => () => {},
+);
+
+/**
+ * "Before you continue" opens what hides a field (plan Task 23): the
+ * builder's list calls `reveal(target)` before it moves the focus to the
+ * field, and every part of the step that can hide fields (the field
+ * mapping's search and its details) registers what to open for a
+ * target. Wrap the step in `RevealProvider value={register}`.
+ */
+export function useRevealers(): {
+  register: (revealer: Revealer) => () => void;
+  reveal: (target: string) => void;
+} {
+  const [revealers] = useState(() => new Set<Revealer>());
+  return useMemo(
+    () => ({
+      register: (revealer) => {
+        revealers.add(revealer);
+        return () => revealers.delete(revealer);
+      },
+      reveal: (target) => {
+        for (const revealer of revealers) revealer(target);
+      },
+    }),
+    [revealers],
+  );
+}
+
+export const RevealProvider = RevealContext.Provider;
+
+/** Registers what this part opens for a field it hides (see useRevealers). */
+export function useReveal(revealer: Revealer) {
+  const register = useContext(RevealContext);
+  const latest = useRef(revealer);
+  useEffect(() => {
+    latest.current = revealer;
+  });
+  useEffect(() => register((target) => latest.current(target)), [register]);
 }

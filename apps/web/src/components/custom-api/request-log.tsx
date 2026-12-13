@@ -20,8 +20,11 @@ import { useLocale, useT } from "@/lib/i18n/client";
  */
 export function RequestLog({
   log,
+  titled = true,
 }: {
   log: readonly CustomApiRequestLogEntry[];
+  /** Shows its own "Requests" title; off where a part's title names it. */
+  titled?: boolean;
 }) {
   const t = useT("customApi.log");
   const locale = useLocale();
@@ -74,9 +77,11 @@ export function RequestLog({
   if (log.length === 0) return null;
   return (
     <section className="flex min-w-0 flex-col gap-2" aria-label={t("title")}>
-      <h3 className="m-0 text-sm leading-5 font-semibold text-ink">
-        {t("title")}
-      </h3>
+      {titled ? (
+        <h3 className="m-0 text-sm leading-5 font-semibold text-ink">
+          {t("title")}
+        </h3>
+      ) : null}
       <DataTable<CustomApiRequestLogEntry>
         label={t("tableLabel")}
         columns={columns}

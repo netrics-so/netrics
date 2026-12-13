@@ -1461,45 +1461,75 @@ export function setFieldType(
   fieldId: string,
   type: FieldType | "image",
 ): BuilderState {
+  const fields = state.stream.fields.map((field) => {
+    if (field.id !== fieldId) return field;
+    const { role: _role, format, unit, currencyField, scale, ...rest } = field;
+    const next: CustomApiField =
+      type === "image"
+        ? { ...rest, type: "string", role: "image" }
+        : { ...rest, type };
+    const keepFormat =
+      format !== undefined &&
+      (next.type === "timestamp" ||
+        (next.type === "date" &&
+          !["iso", "unix_seconds", "unix_millis"].includes(format)));
+    if (keepFormat) next.format = format;
+    // A money unit stays only where a currency field can (#1024).
+    const moneyUnit = unit === "currency" || unit === "currency_minor";
+    if (
+      unit !== undefined &&
+      NUMERIC.has(next.type) &&
+      (!moneyUnit || MONEY.has(next.type))
+    )
+      next.unit = unit;
+    if (currencyField !== undefined && MONEY.has(next.type))
+      next.currencyField = currencyField;
+    if (scale !== undefined && MONEY.has(next.type)) next.scale = scale;
+    return next;
+  });
+  const changed = fields.find((field) => field.id === fieldId);
+  const lost = changed ? marksLost(state, changed) : [];
+  // A mark the new type cannot hold goes with it (the SDK refuses a time
+  // field that is no date and a JSON key): the time field becomes none,
+  // the key is chosen again (Response's issue until then).
   return withKeyDefaults({
     ...state,
     stream: {
       ...state.stream,
-      fields: state.stream.fields.map((field) => {
-        if (field.id !== fieldId) return field;
-        const {
-          role: _role,
-          format,
-          unit,
-          currencyField,
-          scale,
-          ...rest
-        } = field;
-        const next: CustomApiField =
-          type === "image"
-            ? { ...rest, type: "string", role: "image" }
-            : { ...rest, type };
-        const keepFormat =
-          format !== undefined &&
-          (next.type === "timestamp" ||
-            (next.type === "date" &&
-              !["iso", "unix_seconds", "unix_millis"].includes(format)));
-        if (keepFormat) next.format = format;
-        // A money unit stays only where a currency field can (#1024).
-        const moneyUnit = unit === "currency" || unit === "currency_minor";
-        if (
-          unit !== undefined &&
-          NUMERIC.has(next.type) &&
-          (!moneyUnit || MONEY.has(next.type))
-        )
-          next.unit = unit;
-        if (currencyField !== undefined && MONEY.has(next.type))
-          next.currencyField = currencyField;
-        if (scale !== undefined && MONEY.has(next.type)) next.scale = scale;
-        return next;
-      }),
+      fields,
+      keyFields: lost.includes("key")
+        ? state.stream.keyFields.filter((key) => key !== fieldId)
+        : state.stream.keyFields,
+      reportingField: lost.includes("time")
+        ? null
+        : state.stream.reportingField,
     },
   });
+}
+
+/** Whether a field of this type can be the time field (date, timestamp). */
+export const canBeTime = (field: Pick<CustomApiField, "type">) =>
+  field.type === "date" || field.type === "timestamp";
+
+/** Whether a field of this type can be a key field (not JSON). */
+export const canBeKey = (field: Pick<CustomApiField, "type">) =>
+  field.type !== "json";
+
+/**
+ * The marks `field` (as it is about to be) can no longer hold in `state`:
+ * "time" when it is the time field and no date, "key" when it is a key
+ * and JSON (the SDK's reporting_field_invalid and key_field_invalid).
+ */
+export function marksLost(
+  state: BuilderState,
+  field: Pick<CustomApiField, "id" | "type">,
+): ("key" | "time")[] {
+  const lost: ("key" | "time")[] = [];
+  if (state.stream.keyFields.includes(field.id) && !canBeKey(field))
+    lost.push("key");
+  if (state.stream.reportingField === field.id && !canBeTime(field))
+    lost.push("time");
+  return lost;
 }
 
 /** Changes other properties of one field (name, nullable, unit, classification…). */
@@ -1752,6 +1782,25 @@ function responseIssues(state: BuilderState): string[] {
     issues.push("issues.fieldsMissing");
   else if (state.stream.keyFields.length === 0)
     issues.push("issues.keyMissing");
+  // A saved definition whose marks no longer fit their fields (a time
+  // field that is no date, a JSON key; the SDK refuses both at save):
+  // said here, naming the field, and never rewritten on load.
+  const fieldOf = (id: string) => state.stream.fields.find((f) => f.id === id);
+  const time = state.stream.reportingField
+    ? fieldOf(state.stream.reportingField)
+    : undefined;
+  if (time && !canBeTime(time)) issues.push("issues.timeFieldNotDate");
+  if (
+    state.stream.keyFields.some((id) => {
+      const key = fieldOf(id);
+      return key !== undefined && !canBeKey(key);
+    })
+  )
+    issues.push("issues.keyFieldJson");
+  // A data set keeps at most this many fields (the SDK's schema refuses
+  // more at save): said here, where they are removed.
+  if (state.stream.fields.length > CUSTOM_API_LIMITS.fieldsPerStream)
+    issues.push("issues.tooManyFields");
   return issues;
 }
 
@@ -1801,6 +1850,29 @@ export interface StepOptions {
 }
 
 /** Message keys (namespace `customApi`) of what keeps a step from being complete; [] = complete. */
+/**
+ * The values the issue keys' messages name ({max}, {remove}), for every
+ * place that words them.
+ */
+export function issueValues(
+  state: BuilderState,
+): Record<string, number | string> {
+  const max = CUSTOM_API_LIMITS.fieldsPerStream;
+  const nameOf = (id: string | null | undefined) =>
+    state.stream.fields.find((f) => f.id === id)?.name ?? "";
+  return {
+    max,
+    remove: Math.max(0, state.stream.fields.length - max),
+    timeField: nameOf(state.stream.reportingField),
+    keyField: nameOf(
+      state.stream.keyFields.find((id) => {
+        const key = state.stream.fields.find((f) => f.id === id);
+        return key !== undefined && !canBeKey(key);
+      }),
+    ),
+  };
+}
+
 export function stepIssues(
   state: BuilderState,
   step: BuilderStep,

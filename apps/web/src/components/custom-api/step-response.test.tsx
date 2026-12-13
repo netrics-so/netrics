@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { act } from "react";
 
 import type { CustomApiTestResponse } from "@netrics/contracts";
 import type { Locale } from "@netrics/domain";
@@ -14,10 +17,15 @@ import {
   setFieldType,
   stepIssues,
   toggleField,
+  updateField,
   withRequest,
   type BuilderState,
 } from "@/lib/custom-api-builder";
-import { renderI18n } from "@/lib/i18n/test-render";
+import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
+import { customApiDe } from "@/messages/custom-api/de";
+import { customApiEn } from "@/messages/custom-api/en";
+import { optionsOf, typeInto } from "@/test/interact";
+import { allByRole, byRole, hasText } from "@/test/roles";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
@@ -26,6 +34,13 @@ vi.mock("next/navigation", () => ({
 // Request, Response, the field mapping and the test panel (#807).
 
 const LOCALES: Locale[] = ["en", "de"];
+
+let mounted: { unmount(): Promise<void> } | null = null;
+afterEach(async () => {
+  await mounted?.unmount();
+  mounted = null;
+  document.body.innerHTML = "";
+});
 
 const STATS: CustomApiTestResponse = {
   ...TEST_RESPONSE,
@@ -120,6 +135,22 @@ function mapped(test: CustomApiTestResponse = STATS): BuilderState {
   return { ...state, lastTest: test };
 }
 
+const element = (state: BuilderState) => (
+  <StepResponse
+    state={state}
+    update={() => {}}
+    pending={false}
+    previewStale={false}
+    onPickRecords={() => {}}
+    onRefresh={() => {}}
+  />
+);
+
+const mount = async (locale: Locale, state: BuilderState) => {
+  await mounted?.unmount();
+  mounted = await mountI18n(element(state), locale);
+};
+
 const render = (locale: Locale, state: BuilderState) =>
   renderI18n(
     <StepResponse
@@ -136,8 +167,8 @@ const render = (locale: Locale, state: BuilderState) =>
 describe("custom API builder: Response", () => {
   it.each(LOCALES)(
     "shows the suggested types and lets me change them (%s)",
-    (locale) => {
-      const html = render(locale, mapped());
+    async (locale) => {
+      await mount(locale, mapped());
       const expected =
         locale === "en"
           ? [
@@ -150,19 +181,29 @@ describe("custom API builder: Response", () => {
               "Vorschlag: Ganze Zahl",
               "Vorschlag: Dezimalzahl (Geld)",
             ];
-      for (const text of expected) expect(html).toContain(text);
-      // Every type is offered, the image URL too.
-      expect(html).toContain(
-        locale === "en" ? ">Image URL</option>" : ">Bild-URL</option>",
+      for (const text of expected) expect(hasText(text)).toBe(true);
+      // Every type is offered, the image URL too; the amount is a decimal.
+      const amount = byRole(
+        "combobox",
+        `revenue.amount: ${locale === "en" ? "Type" : "Typ"}`,
       );
-      expect(html).toMatch(/<option value="decimal" selected="">/);
+      expect(amount.textContent).toContain(
+        locale === "en" ? "Decimal (money)" : "Dezimalzahl (Geld)",
+      );
+      expect(await optionsOf(amount)).toContain(
+        locale === "en" ? "Image URL" : "Bild-URL",
+      );
       const changed = setFieldType(mapped(), "orders", "number");
       expect(changed.stream.fields.find((f) => f.id === "orders")?.type).toBe(
         "number",
       );
       // The first record's leaves can be ticked; the ticked ones are.
-      expect(html).toContain('aria-label="revenue.amount" checked=""/>');
-      expect(html).toContain('aria-label="revenue.currency"/>');
+      expect(
+        byRole("checkbox", "revenue.amount").getAttribute("aria-checked"),
+      ).toBe("true");
+      expect(
+        byRole("checkbox", "revenue.currency").getAttribute("aria-checked"),
+      ).toBe("false");
     },
   );
 
@@ -283,4 +324,79 @@ describe("custom API builder: Response", () => {
       /<button(?=[^>]*data-variant="primary")(?=[^>]*aria-disabled="true")[^>]*><span[^>]*>(Continue|Weiter)</,
     );
   });
+  it.each(LOCALES)(
+    "a response of 500 fields maps and scrolls inside the table frame (%s)",
+    async (locale) => {
+      const c = (locale === "de" ? customApiDe : customApiEn).customApi
+        .response;
+      let state = mapped();
+      for (let i = 0; i < 500; i += 1)
+        state = toggleField(
+          state,
+          {
+            path: `metrics.m${i}`,
+            id: `m${i}`,
+            name: `Metric ${i}`,
+            type: "number",
+            nullable: true,
+            samples: [],
+          },
+          true,
+        );
+      expect(state.stream.fields).toHaveLength(503);
+      await mount(locale, state);
+      // Every field is a row of the table, which scrolls in a region of
+      // its own height (named like the table): never the step.
+      const table = byRole("table", c.mapping.tableLabel);
+      const rows = () =>
+        allByRole("row", undefined, table).filter((row) =>
+          row.closest("tbody"),
+        );
+      expect(rows()).toHaveLength(503);
+      const region = byRole("region", c.mapping.tableLabel);
+      expect(region.contains(table)).toBe(true);
+      expect(region.dataset.slot).toBe("field-mapping-scroll");
+      // A tab stop, so the arrow keys scroll it.
+      expect(region.tabIndex).toBe(0);
+      // A search above it finds fields by name or source path.
+      const search = byRole("searchbox", c.mapping.searchLabel);
+      await typeInto(search, "m49");
+      expect(rows().map((row) => row.textContent)).toEqual(
+        expect.arrayContaining([expect.stringContaining("Metric 49")]),
+      );
+      expect(rows().length).toBeLessThan(20);
+      expect(
+        hasText(`${rows().length} ${locale === "de" ? "von" : "of"} 503`),
+      ).toBe(true);
+    },
+  );
+
+  it.each(LOCALES)(
+    "a field name of 200 characters is cut with a title (%s)",
+    async (locale) => {
+      const c = (locale === "de" ? customApiDe : customApiEn).customApi
+        .response;
+      const long = `Revenue ${"x".repeat(192)}`;
+      expect(long).toHaveLength(200);
+      const state = updateField(mapped(), "orders", { name: long });
+      await mount(locale, state);
+      const table = byRole("table", c.mapping.tableLabel);
+      // The name's cell holds the whole text for the title while cut
+      // (DataTable's truncate column: one line, title when cut).
+      const cell = allByRole("cell", undefined, table).find((td) =>
+        td.textContent?.includes(long),
+      );
+      expect(cell).toBeTruthy();
+      const cut = cell!.querySelector('[data-slot="truncate"]') as HTMLElement;
+      expect(cut).not.toBeNull();
+      expect(cut.textContent).toBe(long);
+      // Measured as cut (as on pointer entry), it carries the whole name.
+      Object.defineProperty(cut, "scrollWidth", { value: 900 });
+      Object.defineProperty(cut, "clientWidth", { value: 200 });
+      await act(async () => {
+        cut.dispatchEvent(new MouseEvent("pointerover", { bubbles: true }));
+      });
+      expect(cut.getAttribute("title")).toBe(long);
+    },
+  );
 });

@@ -560,6 +560,27 @@ forEachPageVariant((v) => {
   });
 });
 
+// A saved custom API's Builder tab on Response (plan Task 23): without a
+// test, the field mapping (name, source path, type with its select, the
+// Key and Time marks, the row menus) in its frame, in the 720 px column.
+forEachPageVariant((v) => {
+  test(`custom-api-builder-response ${v.id}`, async ({ page, context }) => {
+    await openDataPage(
+      page,
+      context,
+      v,
+      (seed) => `/custom-apis/${seed.customApis!.shopId}?step=response`,
+      { sources: false, customApis: true },
+    );
+    const mapping = page.locator(`${CONTENT} [data-slot="field-mapping"]`);
+    await expect(mapping.getByRole("table")).toBeVisible();
+    await hydrated(mapping.getByRole("combobox").first());
+    await checkDataPage(page, "custom-api-builder-response", v, {
+      wizard: true,
+    });
+  });
+});
+
 /**
  * No layout shift after load (#1109), in every engine: the cut tables of
  * Sync health and the Connected list decide their layout by CSS, so the

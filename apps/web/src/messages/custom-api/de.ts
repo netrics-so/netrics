@@ -64,6 +64,13 @@ export const customApiDe: Catalog<typeof customApiEn> = {
         "Gib eine Adresse ein, die mit https:// beginnt und einen Host nennt.",
       secretMissing: "Gib es hier ein; Weiter speichert es.",
       environmentDuplicate: "Eine andere Umgebung hat diesen Namen.",
+      wholeNumber: "Gib eine ganze Zahl ein.",
+      atLeast: "Gib {min} oder mehr ein.",
+      atMost: "Gib {max} oder weniger ein.",
+      tooLong: "Verwende höchstens {max} Zeichen.",
+      controlCharacters:
+        "Verwende nur sichtbare Zeichen (keine Tabulatoren oder Zeilenumbrüche).",
+      pickValue: "Wähle den Wert in der Antwort erneut.",
     },
     basics: {
       name: "Name",
@@ -220,10 +227,13 @@ export const customApiDe: Catalog<typeof customApiEn> = {
         "Sende eine Testanfrage, um die Antwort zu sehen und Felder anzuhaken.",
       useAsRecords: "Als Einträge verwenden",
       wholeResponse: "Die ganze Antwort",
-      suggestedList: "Vorgeschlagen",
       recordsAt:
         "Einträge: {path} ({count, plural, one {# Eintrag} other {# Einträge}})",
       changeRecords: "Andere Liste wählen",
+      recordsTitle: "Wo die Einträge stehen",
+      keepRecords: "Diese Liste behalten",
+      fieldsTitle: "Felder",
+      fieldsTreeLabel: "Erster Eintrag",
       suggested: "Vorschlag: {type}",
       types: {
         string: "Text",
@@ -245,6 +255,32 @@ export const customApiDe: Catalog<typeof customApiEn> = {
         nullable: "Darf leer sein",
         classification: "Einstufung",
         retention: "Aufbewahren (Tage)",
+        path: "Pfad in der Antwort",
+        marks: "Markierungen",
+      },
+      mapping: {
+        tableLabel: "Felder, die gespeichert werden",
+        toolbarLabel: "Felder",
+        searchLabel: "Felder durchsuchen",
+        searchClear: "Suche leeren",
+        count: "{shown} von {total}",
+        noMatch: "Kein Feld passt zu „{query}“.",
+        rowMenu: "Aktionen für {name}",
+        edit: "Details bearbeiten",
+        makeKey: "Als Schlüssel nehmen",
+        useAsTime: "Als Zeitfeld nehmen",
+        stopTime: "Nicht mehr als Zeitfeld nehmen",
+        remove: "Entfernen",
+        done: "Fertig",
+        limit: "höchstens {max}",
+        lostTime:
+          "Nicht mehr das Zeitfeld: Ein Feld vom Typ {type} kann es nicht sein. Nimm ein Datumsfeld als Zeitfeld.",
+        nowTime:
+          "Nicht mehr das Zeitfeld: Ein Feld vom Typ {type} kann es nicht sein. Jetzt ist {name} das Zeitfeld.",
+        nowKey:
+          "Nicht mehr der Schlüssel: Ein Feld vom Typ {type} kann es nicht sein. Jetzt ist {name} der Schlüssel.",
+        lostKey:
+          "Nicht mehr der Schlüssel: Ein Feld vom Typ {type} kann es nicht sein. Nimm ein anderes Feld als Schlüssel.",
       },
       classifications: {
         public: "Öffentlich",
@@ -252,9 +288,10 @@ export const customApiDe: Catalog<typeof customApiEn> = {
         personal: "Personenbezogen",
       },
       key: "Schlüssel",
-      keyField: "Schlüsselfeld",
       timeField: "Zeitfeld",
-      noTimeField: "Keins",
+      timeMark: "Zeit",
+      noCurrency: "Kein Währungsfeld",
+      keyNotNullable: "Der Schlüssel ist nie leer.",
       keyWarning:
         "Der Schlüssel ist {key}. Einträge mit demselben Wert in {key} werden zu einem zusammengeführt, viele könnten also verloren gehen. Wähle ein Feld, das jeden Eintrag eindeutig kennzeichnet.",
       useTimeKey: "{time} als Schlüssel nehmen",
@@ -289,6 +326,16 @@ export const customApiDe: Catalog<typeof customApiEn> = {
     },
     paging: {
       style: "Seiten",
+      method: "Art der Seiten",
+      styleHelp: {
+        none: "Die API liefert alle Einträge in einer Antwort.",
+        page_number: "Die API nimmt eine Seitennummer, etwa ?page=2.",
+        offset:
+          "Die API nimmt, wie viele Einträge sie überspringen und wie viele sie liefern soll.",
+        cursor:
+          "Jede Antwort enthält einen Wert, mit dem man die nächste Seite anfragt.",
+        next_url: "Jede Antwort enthält die Adresse der nächsten Seite.",
+      },
       styles: {
         none: "Keine Seiten",
         page_number: "Seitennummer",
@@ -328,6 +375,11 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       nextBody: "In der Antwort",
       nextHeader: "Link-Header",
       nextPath: "Link zur nächsten Seite in der Antwort",
+      nextBodyHelp: "Die Adresse ist ein Wert im Body der Antwort.",
+      nextHeaderHelp: "Die Adresse steht im Link-Header der Antwort.",
+      picked: "Gewählt: {path}",
+      noResponse:
+        "Sende zuerst eine Testanfrage: Der Wert wird in ihrer Antwort gewählt.",
       pickInTree: "Klicke unten in der Antwort auf den Wert.",
       useValue: "Verwenden",
       notPicked: "Noch nicht gewählt",
@@ -336,6 +388,13 @@ export const customApiDe: Catalog<typeof customApiEn> = {
         "{pages, plural, one {# Seite} other {# Seiten}} und {records, plural, one {# Eintrag} other {# Einträge}} abgerufen.",
       window: {
         title: "Zeitraum",
+        kind: "Werte des Zeitraums",
+        help: {
+          none: "Die Anfrage fragt keinen Zeitraum an.",
+          date: "Die Anfrage fragt ganze Tage an, etwa from=2026-11-21.",
+          timestamp:
+            "Die Anfrage fragt einen Zeitraum mit Datum und Uhrzeit an.",
+        },
         none: "Keiner",
         date: "Tage",
         timestamp: "Datum und Uhrzeit",
@@ -351,7 +410,20 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       },
     },
     review: {
+      schedule: "Zeitplan",
       refresh: "Aktualisieren alle (Minuten)",
+      refreshLimits: "Von {min} bis {max} Minuten. {help}",
+      backfillLimits: "Bis zu {max} Tage.",
+      edit: "Bearbeiten",
+      editStep: "{step} bearbeiten",
+      facts: {
+        none: "–",
+        name: "Name",
+        request: "Anfrage",
+        records: "Einträge",
+        fields: "Felder",
+        fieldCount: "{count, plural, one {# Feld} other {# Felder}}",
+      },
       refreshHelp:
         "Der Server kann das auf das kürzeste Intervall anheben, das er erlaubt.",
       backfill: "Verlauf laden (Tage)",
@@ -400,8 +472,6 @@ export const customApiDe: Catalog<typeof customApiEn> = {
         cancel: "Abbrechen",
         request: "Anfrage",
         body: "Body",
-        changed:
-          "Die Anfrage hat sich geändert, nachdem du sie bestätigen solltest. Sende den Test erneut, um die neue Anfrage zu bestätigen.",
         query: "Query-Parameter",
         headers: "Header",
         firstRequest: "Die erste Anfrage sendet:",
@@ -425,6 +495,20 @@ export const customApiDe: Catalog<typeof customApiEn> = {
           "URL-Parameter {param}: der Cursor aus der vorigen Antwort",
       },
       title: "Test",
+      none: "Noch kein Test. Sende die Testanfrage des Schritts, um die Antwort hier zu sehen.",
+      refused: "Die Testanfrage wurde nicht gesendet",
+      refusedHelp: "Prüfe, was dort steht, und sende den Test erneut.",
+      failed: "Der Test ist fehlgeschlagen",
+      failedHelp:
+        "Prüfe die Anmeldung und die Anfrage und sende den Test erneut.",
+      passed: "Bestanden",
+      requestCount: "{count, plural, one {# Anfrage} other {# Anfragen}}",
+      response: "Antwort",
+      responseSummary: "HTTP {status} · {kb} KB",
+      responseLabel: "Antwort des Tests",
+      copy: "Kopieren",
+      copied: "Kopiert",
+      copyFailed: "Kopieren fehlgeschlagen: Die Antwort ist markiert.",
       ok: "Die Anfrage hat funktioniert.",
       running: "Wird gesendet …",
       wait: "Zu viele Testanfragen. Versuch es in {seconds, plural, one {# Sekunde} other {# Sekunden}} erneut.",
@@ -828,6 +912,12 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       recordsMissing: "Wähle die Liste mit deinen Einträgen.",
       fieldsMissing: "Hake mindestens ein Feld an.",
       keyMissing: "Wähle ein Schlüsselfeld.",
+      timeFieldNotDate:
+        "{timeField} ist das Zeitfeld, aber kein Datum: Mach es zu einem Datum oder nimm es nicht mehr als Zeitfeld.",
+      keyFieldJson:
+        "{keyField} ist der Schlüssel, aber ein JSON-Feld kann keiner sein: Ändere seinen Typ oder nimm ein anderes Feld als Schlüssel.",
+      tooManyFields:
+        "Ein Datensatz speichert höchstens {max} Felder: Entferne {remove}.",
       pagingSettings: "Vervollständige die Einstellungen für die Seiten.",
       windowSettings: "Vervollständige den Zeitraum.",
       windowNeeded:
