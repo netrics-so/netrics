@@ -833,8 +833,11 @@ export const dataEn = {
       noRows: "No rows yet",
       noRowsDescription:
         "Add a row, or paste cells from a spreadsheet into the grid.",
-      gridHelp:
-        "Arrow keys move between cells. Enter or F2 edits a cell, Escape cancels, Delete clears it. Paste cells from a spreadsheet into a cell.",
+      gridKeys:
+        "Arrow keys move between cells. Enter or F2 edits a cell, Escape cancels, Delete clears it.",
+      gridMore: "More about pasting and special values",
+      gridPaste:
+        "Paste cells from a spreadsheet into a cell: they fill the cells from there on, and rows are added as needed.",
       cell: "{column}, row {row}",
       selectRow: "Select row {row}",
       rowActions: "Actions for row {row}",
@@ -846,6 +849,12 @@ export const dataEn = {
         "{count, plural, one {# pasted column did not fit} other {# pasted columns did not fit}}: add fields first.",
       cellProblem: "Row {row}, {field}: {problem}",
       problems: {
+        numberExample: "Enter a number, such as {example}.",
+        scale:
+          "{scale, plural, =0 {Use a whole number: this field has no decimal places.} one {Use at most # decimal place.} other {Use at most # decimal places.}}",
+        currency: "Enter a currency code of three capitals, such as EUR.",
+        keyLong: "This key is too long to save (at most 1 KB).",
+        rowLong: "This row is too long to save (at most 64 KB).",
         integerNotation: "Enter a whole number, without thousands separators.",
         numberNotation:
           "Enter a number such as {example}, without thousands separators.",

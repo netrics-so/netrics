@@ -15,7 +15,12 @@ import {
   parseEnteredTable,
 } from "@/lib/data-editing";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
-import type { CellProblem, ReferenceRow } from "./reference-logic";
+import {
+  readCell,
+  writeCell,
+  type CellProblem,
+  type ReferenceRow,
+} from "./reference-logic";
 
 /**
  * The last pasted table: each column's inferred type, how its chosen type
@@ -57,10 +62,22 @@ export function importPasted(
       locale,
     ),
   );
-  const rows = imported.rows.map((_, row) => ({
-    key: newDataId(),
-    cells: columns.map((column) => column.cells[row] ?? ""),
-  }));
+  // Each cell through the one reader, with its column's reading: what
+  // does not read is kept and marked.
+  const rows = imported.rows.map((values) =>
+    fields.reduce<ReferenceRow>(
+      (row, field, column) =>
+        writeCell(
+          row,
+          column,
+          readCell(field.type, values[column] ?? "", locale, {
+            reading: columns[column]!.reading ?? {},
+            raw: true,
+          }),
+        ),
+      { key: newDataId(), cells: fields.map(() => "") },
+    ),
+  );
   return {
     fields,
     rows,
@@ -144,14 +161,27 @@ export function problemText(
       });
     case "missing":
       return t("referenceEditor.problems.missing");
-    case "unread":
-      return problem.type === "integer"
-        ? t("referenceEditor.problems.integerNotation")
-        : problem.type === "number" || problem.type === "decimal"
-          ? t("referenceEditor.problems.numberNotation", {
-              example: locale === "de" ? "1234,5" : "1234.5",
-            })
-          : typeText(t, problem.type);
+    case "unread": {
+      const example = locale === "de" ? "1234,5" : "1234.5";
+      // The thousands separators only where the text has them.
+      if (problem.type === "integer")
+        return problem.separated
+          ? t("referenceEditor.problems.integerNotation")
+          : t("referenceEditor.problems.integer");
+      return problem.type === "number" || problem.type === "decimal"
+        ? problem.separated
+          ? t("referenceEditor.problems.numberNotation", { example })
+          : t("referenceEditor.problems.numberExample", { example })
+        : typeText(t, problem.type);
+    }
+    case "scale":
+      return t("referenceEditor.problems.scale", { scale: problem.scale });
+    case "currency":
+      return t("referenceEditor.problems.currency");
+    case "keyLong":
+      return t("referenceEditor.problems.keyLong");
+    case "rowLong":
+      return t("referenceEditor.problems.rowLong");
     case "type":
       return typeText(t, problem.type);
   }

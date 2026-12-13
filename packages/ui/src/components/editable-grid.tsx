@@ -13,6 +13,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
+import { flushSync } from "react-dom";
 
 import { parseClipboardBlock } from "#lib/clipboard-block";
 import { cn } from "#lib/cn";
@@ -28,6 +29,7 @@ import {
   type Place,
   floorRem,
 } from "./editable-grid-row";
+import { cellPlace, gridKeyDown, isEditor } from "./editable-grid-keys";
 
 /*
  * A small table edited in place, like a spreadsheet (a reference table's
@@ -106,7 +108,6 @@ export type EditableGridProps = {
 } & NativeAttributes;
 
 const SELECT = GRID_SELECT;
-const PAGE = 10;
 const same = (a: Place | null, b: Place | null) =>
   a?.row === b?.row && a?.column === b?.column;
 
@@ -279,82 +280,26 @@ export function EditableGrid({
     pending.current = { row: current.row, column: current.column };
   }, []);
 
-  const placeOf = (element: EventTarget | null): Place | null => {
-    const cell = (element as Element | null)?.closest?.<HTMLElement>(
-      "[data-grid-cell]",
-    );
-    if (!cell || !table.current?.contains(cell)) return null;
-    return {
-      row: Number(cell.dataset.row),
-      column: Number(cell.dataset.column),
-    };
-  };
-  const isEditor = (element: EventTarget | null) =>
-    !!(element as Element | null)?.closest?.("[data-grid-editor]");
-
-  function onKeyDownCapture(event: KeyboardEvent<HTMLTableElement>) {
-    if (isEditor(event.target)) return;
-    const at = placeOf(event.target);
-    if (!at) return;
-    const data = at.column >= 0 && at.column <= lastColumn;
-    const command = event.ctrlKey || event.metaKey;
-    const move = (to: Place) => {
-      event.preventDefault();
-      event.stopPropagation();
-      focusAt({
-        row: Math.max(0, Math.min(to.row, rowCount - 1)),
-        column: Math.max(SELECT, Math.min(to.column, menuColumn)),
-      });
-    };
-    switch (event.key) {
-      case "ArrowUp":
-        return move({ ...at, row: at.row - 1 });
-      case "ArrowDown":
-        return move({ ...at, row: at.row + 1 });
-      case "ArrowLeft":
-        return move({ ...at, column: at.column - 1 });
-      case "ArrowRight":
-        return move({ ...at, column: at.column + 1 });
-      case "PageUp":
-        return move({ ...at, row: at.row - PAGE });
-      case "PageDown":
-        return move({ ...at, row: at.row + PAGE });
-      case "Home":
-        return move({ row: command ? 0 : at.row, column: 0 });
-      case "End":
-        return move({
-          row: command ? rowCount - 1 : at.row,
-          column: lastColumn,
-        });
-    }
-    if (!data) return;
-    if (event.key === "Tab") {
-      // On to the next cell of the row; after its last, out of the grid.
-      const to = at.column + (event.shiftKey ? -1 : 1);
-      if (to < 0 || to > lastColumn) return;
-      return move({ ...at, column: to });
-    }
-    if (event.key === " " && event.shiftKey) {
-      event.preventDefault();
-      toggleRow(rows[at.row]!.key);
-      return;
-    }
-    if (disabled || command || event.altKey) return;
-    if (event.key === "Enter" || event.key === "F2") {
-      event.preventDefault();
-      startEditing(at, shown(at.row, at.column), "end");
-    } else if (event.key === "Delete" || event.key === "Backspace") {
-      event.preventDefault();
-      if (shown(at.row, at.column) !== "") onCellChange(at.row, at.column, "");
-    } else if (event.key.length === 1) {
-      // Typing replaces the text, as in a spreadsheet.
-      event.preventDefault();
-      startEditing(at, event.key, "end");
-    } else if (event.key === "Process") {
-      // An input method starts composing: the cell's text box takes it.
-      startEditing(at, "", "end");
-    }
-  }
+  const placeOf = (element: EventTarget | null) =>
+    cellPlace(table.current, element);
+  const onKeyDownCapture = (event: KeyboardEvent<HTMLTableElement>) =>
+    gridKeyDown(event, {
+      table: table.current,
+      rowCount,
+      lastColumn,
+      menuColumn,
+      disabled,
+      focusAt,
+      shown,
+      onClear: (at) => onCellChange(at.row, at.column, ""),
+      onToggle: (row) => toggleRow(rows[row]!.key),
+      onEdit: (at, text, caret, composing) =>
+        // An input method's first key: the text box must hold the focus
+        // before the composition starts, so it opens at once.
+        composing
+          ? flushSync(() => startEditing(at, text, caret))
+          : startEditing(at, text, caret),
+    });
 
   const wake = useCallback(
     (key: string) =>

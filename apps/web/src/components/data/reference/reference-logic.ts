@@ -8,12 +8,23 @@
 import {
   validateDataValue,
   type DataField,
+  readText,
   type DataLiteral,
   type DataType,
   type Locale,
+  type TextReading,
 } from "@netrics/domain";
-import { datasetRecordKey, sourceDatasetSchema } from "@netrics/contracts";
-import { newDataId, referenceCellValue } from "@/lib/data-editing";
+import {
+  DATASET_LIMITS,
+  datasetRecordKey,
+  sourceDatasetSchema,
+  validDatasetValue,
+} from "@netrics/contracts";
+import {
+  newDataId,
+  referenceCellText,
+  referenceCellValue,
+} from "@/lib/data-editing";
 import { literalFromInput, literalInputText } from "@/lib/literal-input";
 
 export type ReferenceRow = {
@@ -56,24 +67,59 @@ export function cellShown(type: DataType, stored: string, locale: Locale) {
   );
 }
 
+/** How a text is read: typed (the page's notation) or pasted data. */
+export type CellSource = {
+  /** A column's inferred reading (#958): a pasted table's text. */
+  reading?: TextReading;
+  /** Data from a spreadsheet: text with a leading quote keeps it. */
+  raw?: boolean;
+};
+
+const TRUE_WORDS = new Set(["true", "wahr"]);
+const FALSE_WORDS = new Set(["false", "falsch"]);
+
 /**
- * What a typed or pasted text stores: through lib/literal-input in the
- * page's notation (1234,5 in German is 1234.5; a thousands separator is
- * never read). Text it refuses is kept as typed and `read` is false, so
- * the cell is marked. Text, timestamps and structured data are kept as
- * typed, and their cell says when they will not save.
+ * The one way a cell's text becomes a stored value, for every path that
+ * writes a cell (typing, a block paste, "Paste a table", a type change).
+ * Typed text is read in the page's notation through lib/literal-input
+ * (1234,5 in German is 1234.5; a thousands separator is never read);
+ * true/false (and WAHR/FALSCH) in any case; a pasted table's column with
+ * the reading inferred for it. Text it does not read is kept and `read`
+ * is false: the cell is marked, and saving stops there. Text, timestamps
+ * typed and structured data are kept as they are; their check is the
+ * server's own (`valueProblem`).
  */
 export function readCell(
   type: DataType,
-  typed: string,
+  text: string,
   locale: Locale,
+  source: CellSource = {},
 ): { text: string; read: boolean } {
-  if (!READ.includes(type) || typed.trim() === "")
-    return { text: READ.includes(type) ? "" : typed, read: true };
-  const literal = literalFromInput(type, typed, locale);
+  if (type === "string")
+    return {
+      text: source.raw && text.startsWith('"') ? JSON.stringify(text) : text,
+      read: true,
+    };
+  if (!text.trim()) return { text: "", read: true };
+  if (source.reading && type !== "json") {
+    const read = readText(text, type, source.reading);
+    return read.ok
+      ? { text: referenceCellText(type, read.value), read: true }
+      : { text, read: false };
+  }
+  if (type === "boolean") {
+    const word = text.trim().toLowerCase();
+    return TRUE_WORDS.has(word)
+      ? { text: "true", read: true }
+      : FALSE_WORDS.has(word)
+        ? { text: "false", read: true }
+        : { text, read: false };
+  }
+  if (!READ.includes(type)) return { text, read: true };
+  const literal = literalFromInput(type, text, locale);
   return literal
     ? { text: String(literal.value), read: true }
-    : { text: typed, read: false };
+    : { text, read: false };
 }
 
 /** A row with one cell written: its text, and its unread mark. */
@@ -100,10 +146,22 @@ export type CellProblem =
   | { kind: "keyTaken"; value: string; row: number }
   | { kind: "missing" }
   | { kind: "type"; type: Exclude<DataType, "string"> }
-  /** Typed in a notation the page does not read (lib/literal-input). */
-  | { kind: "unread"; type: DataType };
+  /** Typed in a notation the page does not read; `separated`: it looks
+   * like a number with thousands separators. */
+  | { kind: "unread"; type: DataType; separated: boolean }
+  /** A decimal with more places than the field's scale. */
+  | { kind: "scale"; scale: number }
+  /** The currency column of an amount: three capitals. */
+  | { kind: "currency" }
+  /** The row's key, or the row, over the server's byte limit. */
+  | { kind: "keyLong" }
+  | { kind: "rowLong" };
 
-/** Whether a stored text saves as `field`'s type (null: it does). */
+/**
+ * Whether a stored text saves as `field`'s value, by the server's own
+ * per-value rule (validDatasetValue: type, null, decimal places within
+ * the scale); null: it does.
+ */
 export function valueProblem(
   field: DataField,
   text: string,
@@ -111,20 +169,32 @@ export function valueProblem(
 ): CellProblem | null {
   if (key && !text.trim()) return { kind: "keyMissing" };
   const nullable = key ? false : field.nullable;
+  let value: unknown;
   try {
-    validateDataValue(
-      field.type,
-      referenceCellValue(field.type, text, nullable),
-      nullable,
-    );
-    return null;
+    value = referenceCellValue(field.type, text, nullable);
   } catch {
-    if (text === "") return { kind: "missing" };
-    return field.type === "string"
-      ? { kind: "missing" }
-      : { kind: "type", type: field.type };
+    value = undefined;
   }
+  if (
+    value !== undefined &&
+    validDatasetValue({ type: field.type, nullable, scale: field.scale }, value)
+  )
+    return null;
+  if (text === "") return { kind: "missing" };
+  if (field.type === "string") return { kind: "missing" };
+  const places = text.split(".")[1]?.length ?? 0;
+  if (
+    field.type === "decimal" &&
+    typeof value === "string" &&
+    validDatasetValue({ type: "decimal", nullable, scale: 18 }, value) &&
+    places > (field.scale ?? 18)
+  )
+    return { kind: "scale", scale: field.scale ?? 18 };
+  return { kind: "type", type: field.type };
 }
+
+/** Text that looks like a number written with thousands separators. */
+const separatedNumber = /^\s*-?\d{1,3}(?:[.,'\u00a0 ]\d{3})+(?:[.,]\d+)?\s*$/;
 
 /**
  * Every cell the server would refuse, by row key and column, in row
@@ -154,17 +224,33 @@ export function cellProblems(
   rows.forEach((row, index) => {
     if (isBlank(row)) return;
     fields.forEach((field, column) => {
+      const text = row.cells[column] ?? "";
       const problem = row.unread?.includes(column)
-        ? { kind: "unread" as const, type: field.type }
-        : valueProblem(
-            field,
-            row.cells[column] ?? "",
-            keyColumns.includes(column),
-          );
+        ? {
+            kind: "unread" as const,
+            type: field.type,
+            separated: separatedNumber.test(text),
+          }
+        : valueProblem(field, text, keyColumns.includes(column));
       if (problem) mark(row, column, problem);
     });
+    // The server's other per-value rules: an amount's currency column
+    // holds three capitals; a row and its key within their byte limits.
+    for (const amount of fields)
+      if (amount.currencyField) {
+        const column = fields.findIndex((f) => f.id === amount.currencyField);
+        if (column >= 0 && !/^[A-Z]{3}$/.test(row.cells[column] ?? ""))
+          mark(row, column, { kind: "currency" });
+      }
+    const sizes = row.cells.map((cell) => bytes(cell));
+    if (sizes.reduce((sum, size) => sum + size, 0) > DATASET_LIMITS.rowBytes)
+      mark(row, sizes.indexOf(Math.max(...sizes)), { kind: "rowLong" });
     if (keyColumns.some((column) => byRow.get(row.key)?.has(column))) return;
     const identity = rowKeyText(fields, keyColumns, row);
+    if (bytes(identity) > DATASET_LIMITS.keyBytes) {
+      mark(row, keyColumns[0]!, { kind: "keyLong" });
+      return;
+    }
     const other = seen.get(identity);
     if (other === undefined) {
       seen.set(identity, index);
@@ -190,6 +276,8 @@ export function cellProblems(
   }
   return { byRow, first };
 }
+
+const bytes = (text: string) => new TextEncoder().encode(text).length;
 
 /**
  * A row's key as the server compares keys (datasetRecordKey: 1.50 is
@@ -251,7 +339,8 @@ export function pasteIntoRows(
         dropped = Math.max(dropped, at.column + values.length - fields.length);
         return;
       }
-      const cell = readCell(fields[column]!.type, value, locale);
+      // Data from a spreadsheet: typed notation, quotes kept.
+      const cell = readCell(fields[column]!.type, value, locale, { raw: true });
       if (!cell.read) unread++;
       row = writeCell(row, column, cell);
     });
@@ -261,9 +350,12 @@ export function pasteIntoRows(
 }
 
 /**
- * A column given another type: each cell read again, as shown in the old
- * type, in the new one (a German 1234,5 stays a number). Text it does not
- * read stays, marked.
+ * A column given another type, each cell read again by readCell: a cell
+ * that still holds a pasted table's text from that text, with the
+ * column's reading for the new type; any other cell from what it shows
+ * in the old type (a German 1234,5 stays a number), or, to text or
+ * structured data, from its stored form (1234.5 in every language), or
+ * as typed while it is marked.
  */
 export function retypeCells(
   rows: readonly ReferenceRow[],
@@ -271,13 +363,29 @@ export function retypeCells(
   from: DataType,
   to: DataType,
   locale: Locale,
+  pasted?: {
+    cells: ReadonlyMap<string, readonly (string | null)[]>;
+    reading: TextReading | undefined;
+  },
 ): ReferenceRow[] {
   return rows.map((row) => {
+    const raw = pasted?.cells.get(row.key)?.[column];
+    if (typeof raw === "string")
+      return writeCell(
+        row,
+        column,
+        readCell(to, raw, locale, {
+          reading: pasted!.reading ?? {},
+          raw: true,
+        }),
+      );
     const text = row.cells[column] ?? "";
-    const shown = row.unread?.includes(column)
+    const source = row.unread?.includes(column)
       ? text
-      : cellShown(from, text, locale);
-    return writeCell(row, column, readCell(to, shown, locale));
+      : ["string", "json", "timestamp"].includes(to)
+        ? text
+        : cellShown(from, text, locale);
+    return writeCell(row, column, readCell(to, source, locale));
   });
 }
 

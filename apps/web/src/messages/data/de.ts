@@ -846,8 +846,11 @@ export const dataDe: Catalog<typeof dataEn> = {
       noRows: "Noch keine Zeilen",
       noRowsDescription:
         "Füge eine Zeile hinzu oder füge Zellen aus einer Tabellenkalkulation in das Raster ein.",
-      gridHelp:
-        "Pfeiltasten wechseln die Zelle. Eingabe oder F2 bearbeitet eine Zelle, Escape bricht ab, Entf leert sie. Füge Zellen aus einer Tabellenkalkulation in eine Zelle ein.",
+      gridKeys:
+        "Pfeiltasten wechseln die Zelle. Eingabe oder F2 bearbeitet eine Zelle, Escape bricht ab, Entf leert sie.",
+      gridMore: "Mehr zum Einfügen und zu besonderen Werten",
+      gridPaste:
+        "Füge Zellen aus einer Tabellenkalkulation in eine Zelle ein: Sie füllen die Zellen ab dort, und Zeilen kommen nach Bedarf hinzu.",
       cell: "{column}, Zeile {row}",
       selectRow: "Zeile {row} auswählen",
       rowActions: "Aktionen für Zeile {row}",
@@ -860,6 +863,13 @@ export const dataDe: Catalog<typeof dataEn> = {
         "{count, plural, one {# eingefügte Spalte passte} other {# eingefügte Spalten passten}} nicht: Füge zuerst Felder hinzu.",
       cellProblem: "Zeile {row}, {field}: {problem}",
       problems: {
+        numberExample: "Gib eine Zahl ein, etwa {example}.",
+        scale:
+          "{scale, plural, =0 {Gib eine ganze Zahl ein: Dieses Feld hat keine Nachkommastellen.} one {Verwende höchstens # Nachkommastelle.} other {Verwende höchstens # Nachkommastellen.}}",
+        currency:
+          "Gib einen Währungscode aus drei Großbuchstaben ein, etwa EUR.",
+        keyLong: "Dieser Schlüssel ist zu lang zum Speichern (höchstens 1 KB).",
+        rowLong: "Diese Zeile ist zu lang zum Speichern (höchstens 64 KB).",
         integerNotation: "Gib eine ganze Zahl ohne Tausendertrennzeichen ein.",
         numberNotation:
           "Gib eine Zahl wie {example} ein, ohne Tausendertrennzeichen.",

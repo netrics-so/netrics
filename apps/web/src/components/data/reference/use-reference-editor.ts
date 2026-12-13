@@ -11,7 +11,7 @@ import {
   newDataId,
   referenceCellText,
   referenceRecordPages,
-  retypePastedColumn,
+  importedColumnCells,
 } from "@/lib/data-editing";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
@@ -250,24 +250,26 @@ export function useReferenceEditor({
     const column = fields.findIndex((field) => field.id === id);
     const field = fields[column];
     if (!field || field.type === type) return;
-    // A pasted column reads its pasted text again (#958); else each cell
-    // is read again, as shown, in the new type.
-    const retyped = pasted?.inferences[id]
-      ? retypePastedColumn(
-          rows.map((row) => row.cells),
-          rows.map((row) => pasted.cells.get(row.key)),
-          column,
+    // Every cell read again by the one reader (retypeCells): a pasted
+    // table's cell from its pasted text with the column's new reading
+    // (#958), any other from what it shows.
+    const reading = pasted?.inferences[id]
+      ? importedColumnCells(
+          rows.map((row) => pasted.cells.get(row.key)?.[column] ?? null),
           type,
           locale,
         )
       : null;
-    const nextRows = retyped
-      ? rows.map((row, index) => ({
-          ...row,
-          cells: retyped.rows[index]!,
-          unread: row.unread?.filter((at) => at !== column),
-        }))
-      : retypeCells(rows, column, field.type, type, locale);
+    const nextRows = retypeCells(
+      rows,
+      column,
+      field.type,
+      type,
+      locale,
+      reading && pasted
+        ? { cells: pasted.cells, reading: reading.reading }
+        : undefined,
+    );
     const count = markedIn(
       { ...field, type },
       nextRows,
@@ -293,11 +295,20 @@ export function useReferenceEditor({
     )
       return;
     setRows(nextRows);
-    if (retyped) {
-      const { rows: _rows, ...reading } = retyped;
+    if (reading) {
+      const { reading: read, assumed } = reading;
       setPasted(
         (state) =>
-          state && { ...state, readings: { ...state.readings, [id]: reading } },
+          state && {
+            ...state,
+            readings: {
+              ...state.readings,
+              [id]: {
+                ...(read ? { reading: read } : {}),
+                ...(assumed !== undefined ? { assumed } : {}),
+              },
+            },
+          },
       );
     }
     setFields((list) =>

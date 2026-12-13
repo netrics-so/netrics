@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useId, useMemo, useRef } from "react";
 import { EditableGrid } from "@netrics/ui/components/editable-grid";
+import { Disclosure } from "@netrics/ui/components/disclosure";
 import { EmptyState } from "@netrics/ui/components/empty-state";
 import { cellShown } from "./reference-logic";
 import type { ReferenceEditorController } from "./use-reference-editor";
@@ -44,15 +45,14 @@ export function ReferenceRows({
       })),
     [fields, t],
   );
-  // Unread text (a German 1.234) shows as typed; the rows are read
-  // through a ref, so a change of one row does not render all of them.
-  const rowsRef = useRef(editor.rows);
-  rowsRef.current = editor.rows;
+  // Unread text (a German 1.234) shows as typed. The marks are indexed
+  // by row once per render and read through a ref, so `format` stays the
+  // same function and a change of one row does not render all of them.
+  const unread = useRef(new Map<string, readonly number[] | undefined>());
+  unread.current = new Map(editor.rows.map((row) => [row.key, row.unread]));
   const format = useCallback(
     (value: string, column: number, rowKey: string) =>
-      rowsRef.current
-        .find((row) => row.key === rowKey)
-        ?.unread?.includes(column)
+      unread.current.get(rowKey)?.includes(column)
         ? value
         : cellShown(fields[column]?.type ?? "string", value, locale),
     [fields, locale],
@@ -90,7 +90,7 @@ export function ReferenceRows({
       <EditableGrid
         ref={editor.grid}
         label={t("referenceEditor.rowsLabel")}
-        description={`${t("referenceEditor.gridHelp")} ${t("referenceCellHint")}`}
+        description={t("referenceEditor.gridKeys")}
         columns={columns}
         rows={editor.rows}
         format={format}
@@ -110,6 +110,10 @@ export function ReferenceRows({
           />
         }
       />
+      <Disclosure label={t("referenceEditor.gridMore")}>
+        <p>{t("referenceEditor.gridPaste")}</p>
+        <p>{t("referenceCellHint")}</p>
+      </Disclosure>
     </section>
   );
 }

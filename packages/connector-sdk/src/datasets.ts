@@ -310,7 +310,21 @@ const decimal = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/;
 const isoDate = z.iso.date();
 const isoTimestamp = z.iso.datetime({ offset: false });
 
-function validValue(field: DatasetField, value: unknown): boolean {
+/**
+ * Whether one value is valid for its field, as a dataset page checks it
+ * (exported so an editor can check a value where it is typed).
+ */
+export function validDatasetValue(
+  field: Pick<DatasetField, "type" | "nullable" | "scale">,
+  value: unknown,
+): boolean {
+  return validValue(field, value);
+}
+
+function validValue(
+  field: Pick<DatasetField, "type" | "nullable" | "scale">,
+  value: unknown,
+): boolean {
   if (value === null) return field.nullable;
   switch (field.type) {
     case "string":

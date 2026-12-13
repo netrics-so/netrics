@@ -304,6 +304,10 @@ describe("ReferenceEditor", () => {
   it("stops at an empty name with the field marked and focused", async () => {
     const calls = stubApi();
     await open();
+    // Untouched, a new table has nothing to save, and says so.
+    expect(save().getAttribute("aria-disabled")).toBe("true");
+    expect(accessibleDescription(save())).toBe("No unsaved changes.");
+    await editCell(0, 0, "A-1");
     await click(save());
     await settle(30);
     const name = byRole("textbox", "Reference table name");
@@ -334,7 +338,7 @@ describe("ReferenceEditor", () => {
     expect(byRole("tab", "Rows").getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(cell(1, 2));
     expect(byRole("alert").textContent).toBe(
-      "Row 2, Price: Enter a number such as 1234.5, without thousands separators.",
+      "Row 2, Price: Enter a number, such as 1234.5.",
     );
   });
 
@@ -495,5 +499,88 @@ describe("ReferenceEditor", () => {
     expect(notices).toContain(
       "Reference table saved · 1 empty row was not saved.",
     );
+  });
+  it("a type change re-reads every cell: a German 1.234 typed into a pasted column stays marked and unsaved", async () => {
+    const calls = stubApi();
+    await open(undefined, "de");
+    await typeInto(byRole("textbox", "Name der Referenztabelle"), "Mengen");
+    await click(headerButton(/^Tabelle einfügen$/));
+    await typeInto(byLabel(/CSV/), "Code;Menge\nA;12\nB;3");
+    await click(byRole("button", "Eingefügte Tabelle verwenden"));
+    expect(byRole("combobox", "Typ von Menge").textContent).toContain(
+      "Ganze Zahl",
+    );
+    await editCell(0, 1, "1.234");
+    expect(cell(0, 1).getAttribute("aria-invalid")).toBe("true");
+    await choose(byRole("combobox", "Typ von Menge"), "Exakte Dezimalzahl");
+    // It does not read as a decimal either: asked, and still marked.
+    await click(byRole("button", "Typ ändern", byRole("dialog")));
+    expect(cell(0, 1).getAttribute("aria-invalid")).toBe("true");
+    expect(cell(0, 1).textContent).toContain("1.234");
+    expect(cell(1, 1).hasAttribute("aria-invalid")).toBe(false);
+    await click(headerButton(/^Referenztabelle speichern$/));
+    await settle(30);
+    expect(writes(calls)).toEqual([]);
+  });
+
+  it("marks a decimal with more places than its scale, naming the places", async () => {
+    const calls = stubApi();
+    const scaled = table(1);
+    scaled.definition.fields[2]!.scale = 2;
+    await open(scaled);
+    await editCell(0, 2, "1.234");
+    expect(cell(0, 2).getAttribute("aria-invalid")).toBe("true");
+    expect(cell(0, 2).textContent).toContain("Use at most 2 decimal places.");
+    await click(save());
+    await settle(30);
+    expect(writes(calls)).toEqual([]);
+    expect(byRole("alert").textContent).toBe(
+      "Row 1, Price: Use at most 2 decimal places.",
+    );
+    expect(document.activeElement).toBe(cell(0, 2));
+  });
+
+  it("marks an amount's currency that is not three capitals", async () => {
+    const money = table(1);
+    money.definition.fields[2]!.currencyField = "label";
+    money.definition.fields[2]!.unit = "currency";
+    money.definition.fields[1]!.nullable = false;
+    money.records[0]!.values.label = "EUR";
+    await open(money);
+    expect(cell(0, 1).hasAttribute("aria-invalid")).toBe(false);
+    await editCell(0, 1, "eur");
+    expect(cell(0, 1).textContent).toContain(
+      "Enter a currency code of three capitals, such as EUR.",
+    );
+  });
+
+  it("reads booleans from a spreadsheet: TRUE, false, WAHR, FALSCH, with spaces", async () => {
+    const flags = table(4);
+    flags.definition.fields[1]!.type = "boolean";
+    for (const record of flags.records) record.values.label = true;
+    await open(flags);
+    act(() => cell(0, 1).focus());
+    await paste(cell(0, 1), "TRUE\n false \nWAHR\nFALSCH\n");
+    expect([0, 1, 2, 3].map((row) => cell(row, 1).textContent)).toEqual([
+      "true",
+      "false",
+      "true",
+      "false",
+    ]);
+    expect(cell(0, 1).hasAttribute("aria-invalid")).toBe(false);
+  });
+
+  it("a number turned into text keeps the stored form in every language", async () => {
+    const calls = stubApi();
+    await open(table(1), "de");
+    expect(cell(0, 2).textContent).toBe("0,5");
+    await choose(byRole("combobox", "Typ von Price"), "Text");
+    expect(cell(0, 2).textContent).toBe("0.5");
+    await click(headerButton(/^Referenztabelle speichern$/));
+    await settle(50);
+    const body = writes(calls)[0]!.body as {
+      records: { values: Record<string, unknown> }[];
+    };
+    expect(body.records[0]!.values.price).toBe("0.5");
   });
 });

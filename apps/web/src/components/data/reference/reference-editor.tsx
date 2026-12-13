@@ -37,7 +37,9 @@ export function ReferenceEditor({
 }) {
   const editor = useReferenceEditor(props);
   const { t, busy, error, progress, dirty, initial } = editor;
-  const nothingToSave = !!initial && !dirty;
+  // Nothing typed yet (a new table too): nothing to save, as in the
+  // other editors.
+  const nothingToSave = !dirty;
   const banner = progress ? (
     <Banner
       tone="info"

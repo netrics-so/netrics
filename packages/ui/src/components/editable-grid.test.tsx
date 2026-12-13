@@ -459,4 +459,41 @@ describe("EditableGrid", () => {
     ]);
     expect(texts()).toEqual([["x", "y", ""]]);
   });
+  it("an input method's first key opens the cell, its text selected; the composition replaces it", async () => {
+    await mount(<Harness initial={[["a", "Alpha", "1"]]} calls={calls()} />);
+    cell(0, 1).focus();
+    const first = await press("Process", { keyCode: 229 } as KeyboardEventInit);
+    // Not taken: the composition goes on, in the text box opened at once.
+    expect(first.defaultPrevented).toBe(false);
+    const box = editor()!;
+    expect(document.activeElement).toBe(box);
+    expect(box.value).toBe("Alpha");
+    expect([box.selectionStart, box.selectionEnd]).toEqual([0, 5]);
+    await act(async () => {
+      box.dispatchEvent(
+        new CompositionEvent("compositionstart", { bubbles: true }),
+      );
+    });
+    await type(box, "か");
+    await press("Enter", { isComposing: true }, box);
+    expect(editor()?.value).toBe("か");
+    await act(async () => {
+      box.dispatchEvent(
+        new CompositionEvent("compositionend", { bubbles: true, data: "か" }),
+      );
+    });
+    await press("Enter", {}, box);
+    expect(texts()[0]).toEqual(["a", "か", "1"]);
+  });
+
+  it("an input method's first key with nothing composed changes nothing on a click away", async () => {
+    await mount(<Harness initial={[["a", "Alpha", "1"]]} calls={calls()} />);
+    cell(0, 1).focus();
+    await press("Process", { keyCode: 229 } as KeyboardEventInit);
+    expect(editor()).not.toBeNull();
+    await act(async () => cell(0, 0).focus());
+    await settle();
+    expect(editor()).toBeNull();
+    expect(texts()[0]).toEqual(["a", "Alpha", "1"]);
+  });
 });

@@ -518,7 +518,9 @@ reference table's rows), where `DataTable` lists rows to open:
   keeps it. Not editing, Tab moves to the next cell of the row and after
   its last out of the grid. An input method's (IME) Enter and Escape
   confirm or drop its candidate, never the cell (`lib/composing`, shared
-  with the formula input); its first key opens the cell's text box.
+  with the formula input); its first key opens the cell's text box at
+  once with the text selected, so the composition replaces it (nothing
+  composed, nothing changes).
   `onEditingChange` says while an edit holds text not yet kept, from the
   first typed key (unsaved input for the page's leave guard).
 - A block pasted from a spreadsheet (tabs and line breaks, quoted cells
