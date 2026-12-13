@@ -4,7 +4,9 @@ import type {
   ConnectorCategory,
 } from "@netrics/contracts";
 
-import { sourcesNeedingAttention } from "./app-nav";
+import { needsAttention } from "./app-nav";
+
+export { needsAttention };
 
 /**
  * The connectors as Add source lists them (ADR 0018, design 3c, #306,
@@ -32,11 +34,6 @@ export function presentCategories(
 }
 
 type AttentionInput = Pick<Connection, "setupPending" | "state">;
-
-/** Whether a connection needs attention, by the shell's definition. */
-export function needsAttention(connection: AttentionInput): boolean {
-  return sourcesNeedingAttention([connection]) > 0;
-}
 
 /** How a connector stands in this workspace, for its catalogue card. */
 export interface ConnectorStanding {

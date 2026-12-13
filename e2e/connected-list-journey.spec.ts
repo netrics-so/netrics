@@ -119,7 +119,7 @@ test("a 60-character source name is cut in the table, readable by title, and the
   await expectNoHorizontalOverflow(page);
 });
 
-test("the Needs attention tile shows only failing sources; a search with no match offers Clear filters", async ({
+test("the Needs attention tile shows what the Data badge counts, the unfinished setup included; a search with no match offers Clear filters", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
@@ -137,6 +137,16 @@ test("the Needs attention tile shows only failing sources; a search with no matc
   await expect(tile.all).toContainText(String(CONNECTED_COUNTS.all));
   await expect(rows).toHaveCount(CONNECTED_COUNTS.all);
 
+  // One rule (#1191): the tile counts what Sync health's badge counts.
+  await expect(tile.attention).toContainText(
+    String(CONNECTED_COUNTS.attention),
+  );
+  await expect(
+    page.getByRole("link", {
+      name: new RegExp(`^${escape(shell(locale).items.syncHealth)}`),
+    }),
+  ).toContainText(String(CONNECTED_COUNTS.attention));
+
   await tile.attention.click();
   await expect(page).toHaveURL(
     sourcesUrl(seed.workspaceId, "?filter=attention"),
@@ -149,6 +159,7 @@ test("the Needs attention tile shows only failing sources; a search with no matc
   await expect(rows).toHaveCount(CONNECTED_COUNTS.attention);
   await expect(row(seed.names.failing)).toHaveCount(1);
   await expect(row(seed.connected!.names.outage)).toHaveCount(1);
+  await expect(row(seed.names.pending)).toHaveCount(1);
   // Why Railway does not sync is text in its row (keyboard, touch and
   // screen readers reach it), not a tooltip on hover.
   await expect(
@@ -308,9 +319,13 @@ test("a row opens its source, sorted by name; Status sorts the problems first", 
   await expect(
     table.getByRole("columnheader", { name: t.columns.status }),
   ).toHaveAttribute("aria-sort", "ascending");
-  const attention = [seed.names.failing, seed.connected!.names.outage];
+  const attention = [
+    seed.names.failing,
+    seed.connected!.names.outage,
+    seed.names.pending,
+  ];
   const first = await rowNames(page, locale);
-  expect(new Set(first.slice(0, 2))).toEqual(new Set(attention));
+  expect(new Set(first.slice(0, 3))).toEqual(new Set(attention));
 
   await list(page, locale)
     .row(seed.names.healthy)
@@ -728,7 +743,8 @@ test("500 sources: pages of 50, sorted across all, filtered and searched quickly
       },
       [index, name] as const,
     );
-  // Source …7 is in an outage: 50 of them, from page 1 again.
+  // Source …7 is in an outage and every tenth an unfinished setup
+  // (#1191): 100 of them, from page 1 again.
   const filtering = await timed(2, "Source 007");
   // The point: never more than a page of rows in the document.
   expect(
@@ -736,10 +752,10 @@ test("500 sources: pages of 50, sorted across all, filtered and searched quickly
   ).toBeLessThanOrEqual(50);
   await expect(rows).toHaveCount(50);
   await expect(page).toHaveURL(sourcesUrl(workspaceId, "?filter=attention"));
-  // "Source 1" … ending in 7: 107, 117, …, 197.
+  // "Source 1" … ending in 7 or 0: 100, 107, 110, 117, …, 190, 197.
   const started2 = Date.now();
   await search(page, locale).fill("source 1");
-  await expect(rows).toHaveCount(10);
+  await expect(rows).toHaveCount(20);
   const searching = Date.now() - started2;
   await search(page, locale).fill("");
   const all = await timed(0, "Source 001");

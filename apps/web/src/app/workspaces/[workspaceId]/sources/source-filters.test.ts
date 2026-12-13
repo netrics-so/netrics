@@ -2,14 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import type { ConnectionHealth } from "@netrics/contracts";
 
-import { sourcesNeedingAttention } from "@/lib/app-nav";
+import { needsAttention, sourcesNeedingAttention } from "@/lib/app-nav";
 
 import {
   filterSources,
   parseSourceQuery,
   SOURCE_FILTERS,
+  matchesSourceFilter,
   sourceCounts,
-  sourceFilterOf,
+  sourceStatusOf,
   sourceQueryParams,
 } from "./source-filters";
 
@@ -29,10 +30,10 @@ const ROWS = [
   source("Fresh one", "Demo", "pending"),
 ];
 
-describe("sourceFilterOf", () => {
-  it("puts each health in its tile", () => {
+describe("sourceStatusOf", () => {
+  it("puts each health in its group", () => {
     const of = (health: ConnectionHealth) =>
-      sourceFilterOf({ state: { health } });
+      sourceStatusOf({ state: { health } });
     expect(of("ok")).toBe("healthy");
     expect(of("auth_failed")).toBe("attention");
     expect(of("needs_reauthorization")).toBe("attention");
@@ -41,18 +42,34 @@ describe("sourceFilterOf", () => {
     expect(of("pending")).toBe("setup");
   });
 
-  it("a setup never finished is Setting up, whatever its health", () => {
+  it("a setup never finished needs attention, whatever its health (#1191)", () => {
     for (const health of ["ok", "pending", "auth_failed", "outage"] as const)
-      expect(sourceFilterOf({ setupPending: true, state: { health } })).toBe(
-        "setup",
+      expect(sourceStatusOf({ setupPending: true, state: { health } })).toBe(
+        "attention",
       );
   });
+});
 
-  it("attention follows the shell's rule for every finished setup", () => {
-    for (const row of ROWS.filter((r) => !r.setupPending))
-      expect(sourceFilterOf(row) === "attention").toBe(
-        sourcesNeedingAttention([row]) === 1,
-      );
+describe("matchesSourceFilter", () => {
+  it("Needs attention is the shell's rule, for every row", () => {
+    for (const row of ROWS)
+      expect(matchesSourceFilter(row, "attention")).toBe(needsAttention(row));
+  });
+
+  it("Setting up holds unfinished setups and never-synced sources", () => {
+    expect(
+      ROWS.filter((row) => matchesSourceFilter(row, "setup")).map(
+        (r) => r.name,
+      ),
+    ).toEqual(["Product analytics", "Fresh one"]);
+  });
+
+  it("Healthy is neither", () => {
+    expect(
+      ROWS.filter((row) => matchesSourceFilter(row, "healthy")).map(
+        (r) => r.name,
+      ),
+    ).toEqual(["Website analytics"]);
   });
 });
 
@@ -99,6 +116,7 @@ describe("filterSources", () => {
       "Railway apps",
       "Search",
       "Store",
+      "Product analytics",
     ]);
     expect(filterSources(ROWS, "setup", "").map((r) => r.name)).toEqual([
       "Product analytics",
@@ -109,20 +127,27 @@ describe("filterSources", () => {
 });
 
 describe("sourceCounts", () => {
-  it("the three tiles add up to All", () => {
+  it("each tile's figure is what the table shows with it pressed", () => {
     for (const search of ["", "a", "demo", "zzz"]) {
       const counts = sourceCounts(ROWS, search);
-      expect(counts.healthy + counts.attention + counts.setup).toBe(counts.all);
-      // A tile's figure is what the table shows with it pressed.
+      expect(counts.all).toBe(filterSources(ROWS, "all", search).length);
       for (const filter of SOURCE_FILTERS)
         expect(counts[filter]).toBe(filterSources(ROWS, filter, search).length);
     }
+    // An unfinished setup is under both Needs attention and Setting up.
     expect(sourceCounts(ROWS, "")).toEqual({
       all: 6,
       healthy: 1,
-      attention: 3,
+      attention: 4,
       setup: 2,
     });
+  });
+
+  it("Needs attention counts what the Data badge counts (#1191)", () => {
+    for (const search of ["", "a", "demo"])
+      expect(sourceCounts(ROWS, search).attention).toBe(
+        sourcesNeedingAttention(filterSources(ROWS, "all", search)),
+      );
   });
 });
 

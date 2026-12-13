@@ -1,10 +1,12 @@
-import { sourcesNeedingAttention, type AttentionInput } from "@/lib/app-nav";
+import { needsAttention, type AttentionInput } from "@/lib/app-nav";
 import { searchKey } from "@/components/data-area/search-key";
 
 /*
  * The Connected list's filters (spec "List page", plan Task 12): one
  * filter tile at a time (All, Healthy, Needs attention, Setting up; there
- * is no pause, plan Finding 4) and a search over name and connector. The
+ * is no pause, plan Finding 4) and a search over name and connector. An
+ * unfinished setup is under both Needs attention and Setting up (#1191),
+ * so the tiles after All may add up to more than All. The
  * list is whole on the client, so the tiles and the table are counted
  * from the same rows by these functions: a pressed tile's figure is the
  * table's total. Both live in the URL (`?filter=&q=`), with the page of a long list (`?page=`) and the sort (`?sort=`), defaults left out.
@@ -18,18 +20,43 @@ export const SOURCE_FILTERS = ["healthy", "attention", "setup"] as const;
 /** The longest search kept from the URL. */
 const MAX_SEARCH = 200;
 
+/** Never synced, or a setup never finished: on its way. */
+const isSettingUp = (connection: AttentionInput) =>
+  connection.setupPending === true || connection.state.health === "pending";
+
 /**
- * The tile a source belongs to. A setup never finished, or a source that
- * has never synced, is Setting up; the rest need attention by the rule of
- * the shell's badge and bell (sourcesNeedingAttention: failing
- * credentials, a lapsed grant, an outage), or are healthy.
+ * Whether a source is under a tile. Needs attention is the rule of the
+ * shell's badge and bell (needsAttention: failing credentials, a lapsed
+ * grant, an outage, a setup never finished), so the tile counts what the
+ * badge counts. Setting up holds what is on its way: a setup never
+ * finished (also under Needs attention) or a source that has never
+ * synced. Healthy is neither.
  */
-export function sourceFilterOf(
+export function matchesSourceFilter(
+  connection: AttentionInput,
+  filter: SourceFilter,
+): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "attention":
+      return needsAttention(connection);
+    case "setup":
+      return isSettingUp(connection);
+    case "healthy":
+      return !needsAttention(connection) && !isSettingUp(connection);
+  }
+}
+
+/**
+ * The one group a source sorts in by status: needing attention first,
+ * then setting up, then healthy.
+ */
+export function sourceStatusOf(
   connection: AttentionInput,
 ): Exclude<SourceFilter, "all"> {
-  if (connection.setupPending === true || connection.state.health === "pending")
-    return "setup";
-  return sourcesNeedingAttention([connection]) > 0 ? "attention" : "healthy";
+  if (needsAttention(connection)) return "attention";
+  return isSettingUp(connection) ? "setup" : "healthy";
 }
 
 type Searchable = AttentionInput & { name: string; connectorName: string };
@@ -43,7 +70,7 @@ export function filterSources<T extends Searchable>(
   const needle = searchKey(search);
   return rows.filter(
     (row) =>
-      (filter === "all" || sourceFilterOf(row) === filter) &&
+      matchesSourceFilter(row, filter) &&
       (needle === "" ||
         searchKey(row.name).includes(needle) ||
         searchKey(row.connectorName).includes(needle)),
@@ -62,7 +89,9 @@ export function sourceCounts(
     attention: 0,
     setup: 0,
   };
-  for (const row of found) counts[sourceFilterOf(row)] += 1;
+  for (const row of found)
+    for (const filter of SOURCE_FILTERS)
+      if (matchesSourceFilter(row, filter)) counts[filter] += 1;
   return counts;
 }
 

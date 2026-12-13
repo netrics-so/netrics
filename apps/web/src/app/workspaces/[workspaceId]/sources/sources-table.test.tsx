@@ -128,8 +128,9 @@ describe("ConnectedList", () => {
     expect(names()).toEqual(["Product", "Railway apps", "Website"]);
     expect(tile(t.tiles.all).getAttribute("aria-pressed")).toBe("true");
     await act(async () => tile(t.tiles.attention).click());
-    expect(names()).toEqual(["Railway apps"]);
-    expect(tile(t.tiles.attention).textContent).toContain("1");
+    // The unfinished setup needs attention too (#1191), as in the badge.
+    expect(names()).toEqual(["Product", "Railway apps"]);
+    expect(tile(t.tiles.attention).textContent).toContain("2");
     expect(url()).toBe("/workspaces/w1/sources?keep=1&filter=attention");
     // In place, the way Next takes it over: state null, no navigation.
     expect(writes).toHaveBeenLastCalledWith(
