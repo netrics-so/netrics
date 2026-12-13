@@ -33,6 +33,7 @@ const SECTIONS = [
   "stat-tiles",
   "cards",
   "split-pane",
+  "editable-grid",
   "empty-state",
   "skeleton",
   "spinner",

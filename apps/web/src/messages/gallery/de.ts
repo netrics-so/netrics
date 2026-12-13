@@ -252,6 +252,36 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       copyFailed:
         "Kopieren nicht möglich. Der Code ist markiert: Strg+C oder ⌘C drücken.",
     },
+    editableGrid: {
+      heading: "Bearbeitbares Raster",
+      filled: "Zeilen mit einem Problem und einem langen Wert",
+      empty: "Keine Zeilen",
+      label: "Preisliste",
+      description:
+        "Pfeiltasten wechseln die Zelle. Eingabe oder F2 bearbeitet eine Zelle, Escape bricht ab, Entf leert sie. Füge Zellen aus einer Tabellenkalkulation in eine Zelle ein.",
+      code: "Code",
+      name: "Name",
+      price: "Preis",
+      text: "Text",
+      decimal: "Exakte Dezimalzahl",
+      duplicate: "„A-1“ steht auch in Zeile 3.",
+      duplicateFirst: "„A-1“ steht auch in Zeile 1.",
+      addRow: "Zeile hinzufügen",
+      cell: "{column}, Zeile {row}",
+      selectRow: "Zeile {row} auswählen",
+      rowActions: "Aktionen für Zeile {row}",
+      removeRow: "Zeile entfernen",
+      removeRows: "{count, plural, one {# Zeile} other {# Zeilen}} entfernen",
+      clearSelection: "Auswahl aufheben",
+      selected:
+        "{count, plural, one {# Zeile ausgewählt} other {# Zeilen ausgewählt}}",
+      emptyTitle: "Noch keine Zeilen",
+      emptyDescription:
+        "Füge eine Zeile hinzu oder füge Zellen aus einer Tabellenkalkulation ein.",
+      row1: "Starter-Tarif",
+      row2: "Team-Tarif",
+      row3: "Starter-Tarif, jährlich",
+    },
     splitPane: {
       heading: "Geteilte Ansicht",
       editor: "Editor mit Live-Vorschau",

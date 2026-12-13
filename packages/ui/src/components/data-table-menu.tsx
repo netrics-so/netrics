@@ -33,11 +33,14 @@ export function RowMenu({
   live,
   onLive,
   label,
+  tabIndex,
   children,
 }: {
   live: boolean;
   onLive: () => void;
   label: string;
+  /** -1 in a grid that moves the focus with the arrow keys (EditableGrid). */
+  tabIndex?: number;
   /** The menu's items, rendered once it opens. */
   children: () => ReactNode;
 }) {
@@ -61,6 +64,7 @@ export function RowMenu({
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={false}
+        tabIndex={tabIndex}
         data-slot="icon-button"
         data-variant="ghost"
         className={iconButtonClasses("ghost", SIZE)}
@@ -102,6 +106,7 @@ export function RowMenu({
             variant="ghost"
             label={label}
             className={SIZE}
+            tabIndex={tabIndex}
           />
         }
       />

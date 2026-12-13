@@ -500,6 +500,43 @@ anchors with `aria-disabled`.
 live region) and `actions` at the end. It wraps instead of cutting long
 labels; nothing in it has a fixed width.
 
+### Editable grid
+
+`EditableGrid` is a small table edited in place, like a spreadsheet (a
+reference table's rows), where `DataTable` lists rows to open:
+
+- A `<table role="grid">` named by `label`, with `description` (how to
+  use it) under it and describing it. One tab stop: the arrow keys,
+  Home and End (with Ctrl/Cmd: the first or last row) and Page Up/Down
+  move the focus between cells; each row also has a checkbox cell (to
+  select it) and a menu cell (Remove row; the menu mounts on first use,
+  as DataTable's).
+- Enter or F2 edits the focused cell, typing replaces its text, a click
+  on the focused cell (a tap) edits it, Delete clears it. While a cell
+  is edited, Enter keeps the text and moves down, Tab and Shift+Tab keep
+  it and move on (into the next row), Escape cancels; a click elsewhere
+  keeps it. Not editing, Tab moves to the next cell of the row and after
+  its last out of the grid. `onEditingChange` says while an edit holds
+  text not yet kept (unsaved input for the page's leave guard).
+- A block pasted from a spreadsheet (tabs and line breaks, quoted cells
+  as spreadsheets write them, `lib/clipboard-block`) goes to `onPaste`
+  with the focused cell: the caller writes it and adds rows as needed.
+  Copy puts the focused cell's text on the clipboard.
+- Rows are `{ key, cells }` (texts); `format` turns a stored value into
+  what is shown and edited (a decimal comma), the caller reads it back in
+  `onCellChange`. `errors` marks cells (per row key and column):
+  `aria-invalid`, the error tint and icon, and the message in the cell
+  for assistive technology and in its title. `ref` gives `focusCell(row,
+column)`, to bring a problem into view.
+- Columns are 12 rem wide whatever their values: a long value is cut to
+  one line with the whole text as the cell's title, so nothing widens
+  the grid's box, which scrolls both ways with the header held at its
+  top. With no rows, `empty` stays centred in the part that shows. Add
+  row sits under the grid; selected rows are removed together from the
+  bar that shows above it while any is selected (a polite count).
+- Each row renders again only when its cells, problems, selection,
+  focus or edit change, so typing in a 500-row grid stays quick.
+
 ### Column widths
 
 Pages do not tune widths: the table decides them from each column's
