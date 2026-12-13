@@ -23,11 +23,14 @@ const PHONE = `(max-width: ${BREAKPOINTS.phone - 0.02}px)`;
 function usePhone(): boolean {
   return useSyncExternalStore(
     (changed) => {
+      if (typeof window.matchMedia !== "function") return () => {};
       const query = window.matchMedia(PHONE);
       query.addEventListener("change", changed);
       return () => query.removeEventListener("change", changed);
     },
-    () => window.matchMedia(PHONE).matches,
+    () =>
+      typeof window.matchMedia === "function" &&
+      window.matchMedia(PHONE).matches,
     () => false,
   );
 }
@@ -129,46 +132,54 @@ export function TestPanel({
       headingLevel={2}
       data-testid="custom-api-test-panel"
     >
-      <div className="flex min-w-0 flex-col gap-3" aria-live="polite">
-        {pending ? (
-          // The Spinner is the status (its label read out); the visible
-          // words beside it are for sight only, so it is said once.
-          <p className="m-0 flex items-center gap-2 text-sm leading-5 text-ink-muted">
-            <Spinner label={t("running")} />
-            <span aria-hidden="true">{t("running")}</span>
-          </p>
-        ) : null}
-        {!pending && !test && !error ? (
-          <p className="m-0 text-sm leading-5 text-ink-muted">{t("none")}</p>
-        ) : null}
-        {error ? (
-          <LoadErrorBanner
-            alert
-            title={t("refused")}
-            description={t("refusedHelp")}
-            detail={{ text: error, english: false }}
-          />
-        ) : null}
-        {test && !error ? (
-          test.ok ? (
-            <p className="m-0 flex flex-wrap items-center gap-2 text-sm leading-5 text-ink">
-              <StatusChip tone="ok">{t("passed")}</StatusChip>
-              <span>
-                {t("ok")}
-                {test.response
-                  ? ` · ${t("status", { status: test.response.status })}`
-                  : ""}
+      <div className="flex min-w-0 flex-col gap-3">
+        {/* The one live region: how the test went, mounted before its
+            words change so they are read out; the request log and the
+            response below are not in it (a long body is never read out
+            on its own). */}
+        <div
+          role="status"
+          data-slot="test-status"
+          className="flex min-w-0 flex-col gap-3"
+        >
+          {pending ? (
+            <p className="m-0 flex items-center gap-2 text-sm leading-5 text-ink-muted">
+              <span aria-hidden="true" className="flex">
+                <Spinner label={t("running")} />
               </span>
+              {t("running")}
             </p>
-          ) : (
+          ) : null}
+          {!pending && !test && !error ? (
+            <p className="m-0 text-sm leading-5 text-ink-muted">{t("none")}</p>
+          ) : null}
+          {error ? (
             <LoadErrorBanner
-              alert
-              title={t("failed")}
-              description={t("failedHelp")}
-              detail={failure ? { text: failure, english: false } : null}
+              title={t("refused")}
+              description={t("refusedHelp")}
+              detail={{ text: error, english: false }}
             />
-          )
-        ) : null}
+          ) : null}
+          {test && !error ? (
+            test.ok ? (
+              <p className="m-0 flex flex-wrap items-center gap-2 text-sm leading-5 text-ink">
+                <StatusChip tone="ok">{t("passed")}</StatusChip>
+                <span>
+                  {t("ok")}
+                  {test.response
+                    ? ` · ${t("status", { status: test.response.status })}`
+                    : ""}
+                </span>
+              </p>
+            ) : (
+              <LoadErrorBanner
+                title={t("failed")}
+                description={t("failedHelp")}
+                detail={failure ? { text: failure, english: false } : null}
+              />
+            )
+          ) : null}
+        </div>
         {test?.truncated ? (
           <p className="m-0 text-[13px] leading-5 text-ink-muted">
             {response("truncated")}
@@ -184,7 +195,7 @@ export function TestPanel({
             title={log("title")}
             summary={t("requestCount", { count: test.log.length })}
           >
-            <RequestLog log={test.log} heading={false} />
+            <RequestLog log={test.log} titled={false} />
           </Collapsible>
         ) : null}
         {test?.response && body !== undefined ? (

@@ -20,6 +20,7 @@ import { CustomApiRequestError } from "@/lib/custom-api";
 import {
   BUILDER_STEPS,
   draftDefinitionOf,
+  issueValues,
   pickRecords,
   reachable,
   stepIssues,
@@ -257,14 +258,14 @@ function Builder({ banner, ...props }: BuilderProps) {
     b.issues.includes(issue.key),
   );
   const refusals = refusalsAt(b, step, locale);
-  // A new refusal at a field the step hides (a closed field's details):
-  // open it, so its words show.
-  const firstRefused = Object.keys(refusals)[0];
+  // A refusal at a field the step hides (a closed field's details): open
+  // it, so its words show. Once per refusal: the first field it names
+  // changes only with a new failure.
+  const firstRefused = Object.keys(refusals)[0] ?? null;
   const { reveal } = revealers;
   useEffect(() => {
     if (firstRefused) reveal(firstRefused);
-    // Once per refusal (its failure object), not on every render.
-  }, [b.failure]);
+  }, [b.failure, firstRefused, reveal]);
   const failureShown =
     b.failure && b.failure.kind !== "save" && !b.stale
       ? Object.keys(refusals).length === 0
@@ -457,7 +458,7 @@ function StepChecks({
           const target = placed.find((issue) => issue.key === key)?.field;
           return {
             id: key,
-            label: t(key as "issues.nameRequired"),
+            label: t(key as "issues.nameRequired", issueValues(b.state)),
             ...(target ? { target } : {}),
           };
         })}

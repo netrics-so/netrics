@@ -498,11 +498,10 @@ export function StepPaging({
               {t("test")}
             </Button>
           </Actions>
-          {fetched ? (
-            <p role="status" className="m-0 text-sm leading-5 text-ink">
-              {t("fetched", fetched)}
-            </p>
-          ) : null}
+          {/* Mounted before its words change, so they are read out. */}
+          <p role="status" className="m-0 text-sm leading-5 text-ink">
+            {fetched ? t("fetched", fetched) : ""}
+          </p>
         </div>
       </section>
 

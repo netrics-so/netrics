@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 
+import { act } from "react";
+
 import {
   leafParts,
   initiallyExpanded,
@@ -176,5 +178,66 @@ describe("JSON tree", () => {
     expect(marker(item("text"))).toBe("… (5000 characters)");
     // A list of objects with a marker is still a record list.
     expect(byRole("button", "Use as records", item("items"))).toBeTruthy();
+  });
+  it("works by the keyboard on the rendered tree (plan Task 23)", async () => {
+    const picked: string[] = [];
+    mounted = await mountI18n(
+      <JsonTree
+        value={BODY}
+        recordPath={null}
+        suggestedPath="data"
+        fieldPaths={new Set()}
+        mode="records"
+        onPickRecords={(path) => picked.push(path)}
+      />,
+    );
+    const key = async (name: string) => {
+      const target = document.activeElement as HTMLElement;
+      await act(async () => {
+        target.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: name,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      });
+    };
+    // One tab stop: the first row; the others are -1 (roving).
+    const rows = allByRole("treeitem");
+    expect(rows.filter((row) => row.tabIndex === 0)).toHaveLength(1);
+    await act(async () => item("").focus());
+    await key("ArrowDown");
+    expect(document.activeElement).toBe(item("data"));
+    expect(item("data").tabIndex).toBe(0);
+    // Enter on a list showing its first item only shows the rest.
+    expect(
+      allByRole("treeitem").some((r) => r.dataset.path === "data[1]"),
+    ).toBe(false);
+    await key("Enter");
+    expect(
+      allByRole("treeitem").some((r) => r.dataset.path === "data[1]"),
+    ).toBe(true);
+    // Space picks the list as the records.
+    await key(" ");
+    expect(picked).toEqual(["data"]);
+    // ArrowLeft collapses an open branch, ArrowRight opens it again.
+    await key("ArrowLeft");
+    expect(item("data").getAttribute("aria-expanded")).toBe("false");
+    await key("ArrowRight");
+    expect(item("data").getAttribute("aria-expanded")).toBe("true");
+    // ArrowUp moves back; a collapsed deep branch opens with ArrowRight.
+    await key("ArrowUp");
+    expect(document.activeElement).toBe(item(""));
+    await act(async () => item("meta.deep").focus());
+    expect(item("meta.deep").getAttribute("aria-expanded")).toBe("false");
+    await key("ArrowRight");
+    expect(item("meta.deep").getAttribute("aria-expanded")).toBe("true");
+    // The tree has no Home, End or type-ahead: they do nothing of its own.
+    for (const other of ["Home", "End", "m"]) {
+      const before = document.activeElement;
+      await key(other);
+      expect(document.activeElement).toBe(before);
+    }
   });
 });

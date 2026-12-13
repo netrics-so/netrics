@@ -108,11 +108,12 @@ test("a member signs in a custom API with OAuth (authorization code)", async ({
   await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
   await page.locator("#custom-api-path").fill("/oauth/api/items");
   await page.getByRole("button", { name: c.request.send }).click();
-  // The test panel (plan Task 23) says it in the load-error pattern.
+  // The test panel (plan Task 23) says it in the load-error pattern, in
+  // its one live region.
   await expect(
     page
       .getByRole("region", { name: c.test.title, exact: true })
-      .getByRole("alert"),
+      .getByRole("status"),
   ).toContainText(apiErrors(locale).custom_api_secret_missing);
   await page.getByRole("button", { name: c.nav.back }).click();
 

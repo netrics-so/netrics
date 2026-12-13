@@ -64,6 +64,13 @@ export const customApiDe: Catalog<typeof customApiEn> = {
         "Gib eine Adresse ein, die mit https:// beginnt und einen Host nennt.",
       secretMissing: "Gib es hier ein; Weiter speichert es.",
       environmentDuplicate: "Eine andere Umgebung hat diesen Namen.",
+      wholeNumber: "Gib eine ganze Zahl ein.",
+      atLeast: "Gib {min} oder mehr ein.",
+      atMost: "Gib {max} oder weniger ein.",
+      tooLong: "Verwende höchstens {max} Zeichen.",
+      controlCharacters:
+        "Verwende nur sichtbare Zeichen (keine Tabulatoren oder Zeilenumbrüche).",
+      pickValue: "Wähle den Wert in der Antwort erneut.",
     },
     basics: {
       name: "Name",
@@ -265,6 +272,11 @@ export const customApiDe: Catalog<typeof customApiEn> = {
         stopTime: "Nicht mehr als Zeitfeld nehmen",
         remove: "Entfernen",
         done: "Fertig",
+        limit: "höchstens {max}",
+        lostTime:
+          "Nicht mehr das Zeitfeld: Ein Feld vom Typ {type} kann es nicht sein. Nimm ein Datumsfeld als Zeitfeld.",
+        lostKey:
+          "Nicht mehr der Schlüssel: Ein Feld vom Typ {type} kann es nicht sein. Nimm ein anderes Feld als Schlüssel.",
       },
       classifications: {
         public: "Öffentlich",
@@ -896,6 +908,8 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       recordsMissing: "Wähle die Liste mit deinen Einträgen.",
       fieldsMissing: "Hake mindestens ein Feld an.",
       keyMissing: "Wähle ein Schlüsselfeld.",
+      tooManyFields:
+        "Ein Datensatz speichert höchstens {max} Felder: Entferne {remove}.",
       pagingSettings: "Vervollständige die Einstellungen für die Seiten.",
       windowSettings: "Vervollständige den Zeitraum.",
       windowNeeded:

@@ -63,6 +63,13 @@ export const customApiEn = {
       httpsUrl: "Enter an address that starts with https:// and names a host.",
       secretMissing: "Enter it here; Continue saves it.",
       environmentDuplicate: "Another environment has this name.",
+      wholeNumber: "Enter a whole number.",
+      atLeast: "Enter {min} or more.",
+      atMost: "Enter {max} or less.",
+      tooLong: "Use at most {max} characters.",
+      controlCharacters:
+        "Use only visible characters (no tabs or line breaks).",
+      pickValue: "Pick the value again in the response.",
     },
     basics: {
       name: "Name",
@@ -259,6 +266,11 @@ export const customApiEn = {
         stopTime: "Stop using as time",
         remove: "Remove",
         done: "Done",
+        limit: "at most {max}",
+        lostTime:
+          "No longer the time field: a {type} field can't be one. Use a date field as time.",
+        lostKey:
+          "No longer the key: a {type} field can't be one. Make another field the key.",
       },
       classifications: {
         public: "Public",
@@ -868,6 +880,7 @@ export const customApiEn = {
       recordsMissing: "Pick the list that holds your records.",
       fieldsMissing: "Tick at least one field.",
       keyMissing: "Pick a key field.",
+      tooManyFields: "A data set keeps at most {max} fields: remove {remove}.",
       pagingSettings: "Complete the paging settings.",
       windowSettings: "Complete the time window.",
       windowNeeded:

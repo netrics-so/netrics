@@ -1,10 +1,11 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useState } from "react";
 
-import type {
-  CustomApiField,
-  CustomApiFieldSuggestion,
+import {
+  CUSTOM_API_LIMITS,
+  type CustomApiField,
+  type CustomApiFieldSuggestion,
 } from "@netrics/contracts";
 import { Actions } from "@netrics/ui/components/actions";
 import { Banner } from "@netrics/ui/components/banner";
@@ -18,14 +19,18 @@ import {
 import { DropdownMenuItem } from "@netrics/ui/components/dropdown-menu";
 import { EmptyState } from "@netrics/ui/components/empty-state";
 import { Field } from "@netrics/ui/components/field";
+import { useFieldMessages } from "@netrics/ui/components/field-message";
 import { Input } from "@netrics/ui/components/input";
 import { Select } from "@netrics/ui/components/select";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import { Toolbar } from "@netrics/ui/components/toolbar";
 
 import {
+  canBeKey,
+  canBeTime,
   chooseKey,
   keyHint,
+  marksLost,
   setFieldCurrency,
   setFieldType,
   setNullable,
@@ -59,7 +64,6 @@ export const typeOf = (
 
 const NUMERIC = new Set<string>(["integer", "number", "decimal"]);
 const MONEY = new Set<string>(["integer", "decimal"]);
-const TIME = new Set<string>(["date", "timestamp"]);
 
 /** From this many fields on, the table gets a search and a height of its own. */
 export const MAPPING_SEARCH_FROM = 12;
@@ -125,8 +129,8 @@ export function FieldMapping({
   onEditingChange?: (id: string | null) => void;
 }) {
   const t = useT("customApi.response");
+  const all = useT("customApi");
   const locale = useLocale();
-  const base = useId();
   const [query, setQuery] = useState("");
   const [ownEditing, setOwnEditing] = useState<string | null>(null);
   const editing = editingProp !== undefined ? editingProp : ownEditing;
@@ -162,82 +166,94 @@ export function FieldMapping({
         ) : null}
       </span>
     ) : null;
-  const columns = useMemo((): DataTableColumn<CustomApiField>[] => {
-    const hintId = (field: CustomApiField) => `${base}-${field.id}-suggested`;
-    return [
-      {
-        id: "name",
-        header: t("columns.field"),
-        role: "primary",
-        truncate: (field) => field.name,
-        cell: (field) => field.name,
-      },
-      {
-        id: "path",
-        // Gives way first in a narrow column: then on the row's line.
-        priority: "low",
-        header: t("columns.path"),
-        truncate: (field) => field.path,
-        cell: (field) => <code className="font-mono">{field.path}</code>,
-      },
-      {
-        id: "type",
-        // A control: never on the row's line, its own line when stacked.
-        priority: "always",
-        header: t("columns.type"),
-        minWidth: 12,
-        cell: (field) => {
-          const suggestion = suggestions.find((s) => s.path === field.path);
-          const suggested = suggestion
-            ? typeOf({ type: suggestion.type, role: suggestion.role })
-            : null;
-          return (
-            <div className="flex min-w-0 flex-col gap-1">
-              <Select
-                aria-label={`${field.path}: ${t("columns.type")}`}
-                {...(suggested ? { "aria-describedby": hintId(field) } : {})}
-                value={typeOf(field)}
-                onValueChange={(value) =>
-                  update((current) =>
-                    setFieldType(
-                      current,
-                      field.id,
-                      value as FieldType | "image",
-                    ),
-                  )
+  // A type change that takes a mark the new type cannot hold (setFieldType
+  // drops it): said under the field's row, and once out loud.
+  const [lost, setLost] = useState<{
+    id: string;
+    text: string;
+  } | null>(null);
+  const changeType = (field: CustomApiField, value: FieldType | "image") => {
+    const type = value === "image" ? "string" : value;
+    const marks = marksLost(state, { id: field.id, type });
+    const name = t(`types.${value}`);
+    setLost(
+      marks.length
+        ? {
+            id: field.id,
+            text: marks
+              .map((mark) =>
+                t(mark === "time" ? "mapping.lostTime" : "mapping.lostKey", {
+                  type: name,
+                }),
+              )
+              .join(" "),
+          }
+        : null,
+    );
+    update((current) => setFieldType(current, field.id, value));
+  };
+  const columns: DataTableColumn<CustomApiField>[] = [
+    {
+      id: "name",
+      header: t("columns.field"),
+      role: "primary",
+      truncate: (field) => field.name,
+      cell: (field) => field.name,
+    },
+    {
+      id: "path",
+      // Gives way first in a narrow column: then on the row's line.
+      priority: "low",
+      header: t("columns.path"),
+      truncate: (field) => field.path,
+      cell: (field) => <code className="font-mono">{field.path}</code>,
+    },
+    {
+      id: "type",
+      // A control: never on the row's line, its own line when stacked.
+      priority: "always",
+      header: t("columns.type"),
+      minWidth: 12,
+      cell: (field) => {
+        const suggestion = suggestions.find((s) => s.path === field.path);
+        const suggested = suggestion
+          ? typeOf({ type: suggestion.type, role: suggestion.role })
+          : null;
+        return (
+          <TypeSelect
+            label={`${field.path}: ${t("columns.type")}`}
+            value={typeOf(field)}
+            {...(suggested
+              ? {
+                  description: t("suggested", {
+                    type: t(`types.${suggested}`),
+                  }),
                 }
-                options={FIELD_TYPES.map((type) => ({
-                  value: type,
-                  label: t(`types.${type}`),
-                }))}
-              />
-              {suggested ? (
-                // What the test suggested (the type inference of a
-                // response): a quiet line the select is described by.
-                <p
-                  id={hintId(field)}
-                  data-slot="type-suggestion"
-                  className="m-0 text-[13px] leading-5 break-words text-ink-muted"
-                >
-                  {t("suggested", { type: t(`types.${suggested}`) })}
-                </p>
-              ) : null}
-            </div>
-          );
-        },
+              : {})}
+            options={FIELD_TYPES.map((type) => ({
+              value: type,
+              label: t(`types.${type}`),
+            }))}
+            onChange={(value) =>
+              changeType(field, value as FieldType | "image")
+            }
+          />
+        );
       },
-      {
-        id: "marks",
-        header: t("columns.marks"),
-        // Stacked, the marks show under the name (phoneDetail), so a
-        // field without one has no empty line.
-        omittable: true,
-        cell: marks,
-      },
-    ];
-  }, [t, base, suggestions, update, key, time]);
+    },
+    {
+      id: "marks",
+      header: t("columns.marks"),
+      // Stacked, the marks show under the name (phoneDetail), so a
+      // field without one has no empty line.
+      omittable: true,
+      cell: marks,
+    },
+  ];
 
   if (fields.length === 0) return null;
+  // More fields than a data set keeps: Response's issue, said here too.
+  const over = fields.length - CUSTOM_API_LIMITS.fieldsPerStream;
   const hint = keyHint(state);
   const nameOf = (id: string | null) =>
     fields.find((f) => f.id === id)?.name ?? "";
@@ -245,6 +261,19 @@ export function FieldMapping({
 
   return (
     <div className="flex min-w-0 flex-col gap-3" data-slot="field-mapping">
+      {/* Mounted before its words change, so the change is read out. */}
+      <p role="status" className="sr-only">
+        {lost?.text ?? ""}
+      </p>
+      {over > 0 ? (
+        <Banner
+          tone="warning"
+          title={all("issues.tooManyFields", {
+            max: CUSTOM_API_LIMITS.fieldsPerStream,
+            remove: over,
+          })}
+        />
+      ) : null}
       {many ? (
         <Toolbar
           label={t("mapping.toolbarLabel")}
@@ -254,10 +283,14 @@ export function FieldMapping({
             label: t("mapping.searchLabel"),
             clearLabel: t("mapping.searchClear"),
           }}
-          count={t("mapping.count", {
+          count={`${t("mapping.count", {
             shown: shown.length,
             total: fields.length,
-          })}
+          })}${
+            over > 0
+              ? ` · ${t("mapping.limit", { max: CUSTOM_API_LIMITS.fieldsPerStream })}`
+              : ""
+          }`}
         />
       ) : null}
       {/* A long list scrolls in a box of its own height (a region named
@@ -266,6 +299,7 @@ export function FieldMapping({
         {...(shown.length > MAPPING_SEARCH_FROM
           ? {
               role: "region",
+              id: FIELD_IDS.fieldMapping,
               "aria-label": t("mapping.tableLabel"),
               tabIndex: 0,
               "data-slot": "field-mapping-scroll",
@@ -279,6 +313,11 @@ export function FieldMapping({
           columns={columns}
           rows={shown}
           rowKey={(field) => field.id}
+          rowDetail={(field) =>
+            lost?.id === field.id ? (
+              <span className="text-warn-ink">{lost.text}</span>
+            ) : null
+          }
           phoneDetail={marks}
           locale={locale}
           rowMenuLabel={(field) => t("mapping.rowMenu", { name: field.name })}
@@ -290,7 +329,7 @@ export function FieldMapping({
               >
                 {t("mapping.edit")}
               </DropdownMenuItem>
-              {field.id !== key ? (
+              {field.id !== key && canBeKey(field) ? (
                 <DropdownMenuItem
                   onClick={() =>
                     update((current) =>
@@ -301,7 +340,7 @@ export function FieldMapping({
                   {t("mapping.makeKey")}
                 </DropdownMenuItem>
               ) : null}
-              {TIME.has(field.type) ? (
+              {field.id === time || canBeTime(field) ? (
                 <DropdownMenuItem
                   onClick={() =>
                     update((current) =>
@@ -526,5 +565,40 @@ function FieldDetails({
         />
       </div>
     </Card>
+  );
+}
+
+/**
+ * A field's type: the package Select, described by what the test
+ * suggested in the package's description line (useFieldMessages), as a
+ * Field's description is.
+ */
+function TypeSelect({
+  label,
+  value,
+  description,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  description?: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+}) {
+  const { describedBy, messages } = useFieldMessages(
+    description ? { description } : {},
+  );
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5" data-slot="type-select">
+      <Select
+        aria-label={label}
+        {...(describedBy ? { "aria-describedby": describedBy } : {})}
+        value={value}
+        onValueChange={onChange}
+        options={options}
+      />
+      {messages}
+    </div>
   );
 }

@@ -17,6 +17,7 @@ import {
   duplicateEnvironmentNames,
   headerNameInvalid,
   hostOf,
+  issueValues,
   requestCheckIssues,
   templateIssues,
   usesWindow,
@@ -39,6 +40,66 @@ export interface FieldIssue {
    * required field is shown once it was left.
    */
   filled: boolean;
+  /** Values for the message ({min}, {max}). */
+  values?: Record<string, number>;
+}
+
+/** A zod issue of a setting's schema (the SDK's own rule). */
+interface SchemaIssue {
+  code: string;
+  path: PropertyKey[];
+  minimum?: unknown;
+  maximum?: unknown;
+  origin?: unknown;
+  expected?: unknown;
+}
+
+/** Settings whose value is a place in the response or the body. */
+const PATH_SETTINGS = new Set([
+  "cursorPath",
+  "path",
+  "bodyPath",
+  "offsetBodyPath",
+  "limitBodyPath",
+]);
+
+/**
+ * What a setting's schema problem says at its field (plan Task 23 fix
+ * round): an empty value asks for one (once left); a value out of the
+ * schema's range names the range the schema allows (its own bounds, so
+ * the words never drift from the rule); a parameter name with a control
+ * character and a place that is no path say so.
+ */
+export function schemaMessage(
+  issue: SchemaIssue,
+): Pick<FieldIssue, "message" | "filled" | "values"> {
+  const number = (value: unknown) => Number(value);
+  if (issue.code === "invalid_type" && issue.expected === "int")
+    return { message: "fieldErrors.wholeNumber", filled: true };
+  if (issue.code === "too_small" && issue.origin === "number")
+    return {
+      message: "fieldErrors.atLeast",
+      filled: true,
+      values: { min: number(issue.minimum) },
+    };
+  if (issue.code === "too_big" && issue.origin === "number")
+    return {
+      message: "fieldErrors.atMost",
+      filled: true,
+      values: { max: number(issue.maximum) },
+    };
+  if (issue.code === "too_big" && issue.origin === "string")
+    return {
+      message: "fieldErrors.tooLong",
+      filled: true,
+      values: { max: number(issue.maximum) },
+    };
+  if (issue.code === "custom")
+    return PATH_SETTINGS.has(String(issue.path[0] ?? ""))
+      ? { message: "fieldErrors.pickValue", filled: true }
+      : { message: "fieldErrors.controlCharacters", filled: true };
+  // Missing, or an empty text.
+  return { message: "fieldErrors.required", filled: false };
 }
 
 /** The ids of the builder's fields, shared by the steps and the checks. */
@@ -60,6 +121,8 @@ export const FIELD_IDS = {
   graphqlVariables: "custom-api-graphql-variables",
   // Response (plan Task 23).
   recordsTree: "custom-api-records-tree",
+  /** The field mapping's own scroll region (a long list). */
+  fieldMapping: "custom-api-field-mapping",
   fieldsTree: "custom-api-fields-tree",
   imageHosts: "custom-api-image-hosts",
   /** A mapped field's details (the field mapping's editor). */
@@ -362,8 +425,7 @@ function pagingFields(state: BuilderState): FieldIssue[] {
         out.push({
           field,
           key: "issues.pagingSettings",
-          message: "fieldErrors.required",
-          filled: false,
+          ...schemaMessage(issue),
         });
     }
   const window = customApiWindowSchema.safeParse(state.stream.window);
@@ -374,8 +436,7 @@ function pagingFields(state: BuilderState): FieldIssue[] {
         out.push({
           field,
           key: "issues.windowSettings",
-          message: "issues.windowSettings",
-          filled: true,
+          ...schemaMessage(issue),
         });
     }
   if (state.stream.window.type === "none" && usesWindow(state))
@@ -400,6 +461,21 @@ function pagingFields(state: BuilderState): FieldIssue[] {
   return out;
 }
 
+/** Response: more fields than a data set keeps, at the mapping. */
+function responseFields(state: BuilderState): FieldIssue[] {
+  if (state.stream.fields.length <= CUSTOM_API_LIMITS.fieldsPerStream)
+    return [];
+  return [
+    {
+      field: FIELD_IDS.fieldMapping,
+      key: "issues.tooManyFields",
+      message: "issues.tooManyFields",
+      filled: true,
+      values: issueValues(state),
+    },
+  ];
+}
+
 /** Schedule and review: the refresh interval and the read-only question. */
 function reviewFields(state: BuilderState): FieldIssue[] {
   const out: FieldIssue[] = [];
@@ -415,6 +491,17 @@ function reviewFields(state: BuilderState): FieldIssue[] {
       message: "issues.refreshRange",
       filled: true,
     });
+  // History to load lives here, though the window is Paging's: its
+  // problem blocks the save (the definition is invalid) and shows at it.
+  const window = customApiWindowSchema.safeParse(state.stream.window);
+  if (!window.success)
+    for (const issue of window.error.issues)
+      if (issue.path[0] === "backfillDays")
+        out.push({
+          field: FIELD_IDS.backfill,
+          key: "issues.definitionInvalid",
+          ...schemaMessage(issue),
+        });
   return out;
 }
 
@@ -430,6 +517,8 @@ export function fieldIssues(
       return loginFields(state, typed);
     case "request":
       return requestFields(state, typed);
+    case "response":
+      return responseFields(state);
     case "paging":
       return pagingFields(state);
     case "review":

@@ -63,7 +63,7 @@ export function FieldIssuesProvider({
     const shown = new Map<string, string[]>();
     for (const issue of issues) {
       if (!issue.filled && !left.has(issue.field)) continue;
-      const text = t(issue.message as "issues.nameRequired");
+      const text = t(issue.message as "issues.nameRequired", issue.values);
       const list = shown.get(issue.field) ?? [];
       if (!list.includes(text)) list.push(text);
       shown.set(issue.field, list);
