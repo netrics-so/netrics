@@ -18,6 +18,7 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       auth_failed: "Anmeldung fehlgeschlagen",
       needs_reauthorization: "Neu verbinden",
       outage: "Ausfall",
+      sync_failed: "Sync fehlgeschlagen",
       pending: "Ausstehend",
     },
     rateLimited: "{connector}-Limit erreicht, weiter um {time}",
@@ -575,6 +576,7 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       syncQueued:
         "Synchronisierung eingeplant – sie läuft beim nächsten Durchgang des Workers.",
       syncNow: "Jetzt synchronisieren",
+      tryAgain: "Erneut versuchen",
       paletteSyncNow: "{name} jetzt synchronisieren",
       disconnect: "Trennen",
       confirmDisconnect: "„{name}“ trennen?",

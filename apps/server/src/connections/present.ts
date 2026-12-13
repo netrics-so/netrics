@@ -58,6 +58,10 @@ export function toStateView(
     lastSuccessAt: state?.lastSuccessAt?.toISOString() ?? null,
     nextDueAt: state?.nextDueAt?.toISOString() ?? null,
     consecutiveFailures: state?.consecutiveFailures ?? 0,
+    // Failed syncs in a row (#1193): health keeps its meaning for every
+    // reader (an outage from the first failure); the admin pages tell one
+    // failed sync from an outage by this.
+    failedSyncs: state?.failedSyncs ?? 0,
     pollIntervalSeconds:
       state?.pollIntervalSeconds ?? DEFAULT_POLL_INTERVAL_SECONDS,
     // Only while it holds (#781): a past reset means nothing.

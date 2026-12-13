@@ -92150,6 +92150,11 @@
                               "minimum": 0,
                               "maximum": 9007199254740991
                             },
+                            "failedSyncs": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
                             "pollIntervalSeconds": {
                               "type": "integer",
                               "exclusiveMinimum": 0,
@@ -99615,6 +99620,11 @@
                               ]
                             },
                             "consecutiveFailures": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "failedSyncs": {
                               "type": "integer",
                               "minimum": 0,
                               "maximum": 9007199254740991
@@ -119847,6 +119857,11 @@
                               "minimum": 0,
                               "maximum": 9007199254740991
                             },
+                            "failedSyncs": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
                             "pollIntervalSeconds": {
                               "type": "integer",
                               "exclusiveMinimum": 0,
@@ -120478,6 +120493,11 @@
                                 "minimum": 0,
                                 "maximum": 9007199254740991
                               },
+                              "failedSyncs": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
                               "pollIntervalSeconds": {
                                 "type": "integer",
                                 "exclusiveMinimum": 0,
@@ -120920,6 +120940,11 @@
                                 ]
                               },
                               "consecutiveFailures": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "failedSyncs": {
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 9007199254740991
@@ -122528,6 +122553,11 @@
                               "minimum": 0,
                               "maximum": 9007199254740991
                             },
+                            "failedSyncs": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
                             "pollIntervalSeconds": {
                               "type": "integer",
                               "exclusiveMinimum": 0,
@@ -123656,6 +123686,11 @@
                               ]
                             },
                             "consecutiveFailures": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "failedSyncs": {
                               "type": "integer",
                               "minimum": 0,
                               "maximum": 9007199254740991
@@ -127084,6 +127119,11 @@
                                 ]
                               },
                               "consecutiveFailures": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "failedSyncs": {
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 9007199254740991

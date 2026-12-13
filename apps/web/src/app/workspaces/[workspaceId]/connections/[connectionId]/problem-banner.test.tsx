@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 
+import { CommandRegistryProvider } from "@/lib/commands/registry";
 import { webTranslator } from "@/lib/i18n/catalogs";
 import { renderI18n } from "@/lib/i18n/test-render";
+import { NotifyProvider } from "@/lib/notify/notify-provider";
 
 import type { ConnectionPageData } from "./load-connection";
 import { ProblemBanner } from "./problem-banner";
+import { SyncNowProvider } from "./sync-now";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
@@ -93,12 +96,16 @@ describe("ProblemBanner: an outage", () => {
     locale: "en" | "de" = "en",
     failures = 4,
     nextDueAt = "2099-12-10T12:25:00Z",
+    /** Failed syncs in a row; null leaves it out, as an older API. */
+    syncs: number | null = failures,
   ) =>
     data({
       state: {
         authState: "outage",
         health: "outage",
-        consecutiveFailures: failures,
+        // Failed attempts: retries included.
+        consecutiveFailures: failures + 2,
+        ...(syncs === null ? {} : { failedSyncs: syncs }),
         lastSuccessAt: "2026-12-09T08:00:00Z",
         nextDueAt,
       },
@@ -130,14 +137,17 @@ describe("ProblemBanner: an outage", () => {
     );
     expect(text).toContain("netrics keeps trying. Next try:");
     expect(text).toContain("If the provider has a disruption");
+    // Points at the banner's own button (#1190).
+    expect(text).toContain("Otherwise try again now");
     expect(links(box)).toEqual([
       ["See the runs", `${BASE}?tab=sync#sync-runs`],
     ]);
   });
 
-  it("words it by count: one failure is a warning, two and more the outage", async () => {
+  it("words it by failed syncs, not attempts: one is a warning, two and more the outage (#1193)", async () => {
     const tone = (box: HTMLElement) =>
       box.querySelector('[data-slot="banner"]')?.getAttribute("data-tone");
+    // One failed sync and its two failed retries.
     const one = await render(outage("en", 1));
     expect(one.textContent).toContain("The last sync failed");
     expect(tone(one)).toBe("warning");
@@ -150,6 +160,60 @@ describe("ProblemBanner: an outage", () => {
     const five = await render(outage("en", 5));
     expect(five.textContent).toContain("The last 5 syncs failed");
     expect(tone(five)).toBe("error");
+  });
+
+  it("words it by failed attempts, as before, without the count (an older API)", async () => {
+    const tone = (box: HTMLElement) =>
+      box.querySelector('[data-slot="banner"]')?.getAttribute("data-tone");
+    const once = await render(
+      data({
+        state: {
+          authState: "outage",
+          health: "outage",
+          consecutiveFailures: 1,
+          lastSuccessAt: null,
+          nextDueAt: null,
+        },
+        page: { detail: outage().detail },
+      }),
+    );
+    expect(once.textContent).toContain("The last sync failed");
+    expect(tone(once)).toBe("warning");
+    const four = await render(outage("en", 2, undefined, null));
+    expect(four.textContent).toContain("The last 4 syncs failed");
+    expect(tone(four)).toBe("error");
+  });
+
+  it("offers a quiet Try again, not a second primary Sync now (#1190)", async () => {
+    for (const [locale, label] of [
+      ["en", "Try again"],
+      ["de", "Erneut versuchen"],
+    ] as const)
+      for (const failures of [1, 4]) {
+        const element = await ProblemBanner({
+          data: outage(locale, failures),
+          tab: "overview",
+        });
+        const box = document.createElement("div");
+        box.innerHTML = renderI18n(
+          <NotifyProvider>
+            <CommandRegistryProvider>
+              <SyncNowProvider
+                workspaceId="w"
+                connectionId="c"
+                connectionName="Railway apps"
+                disabledReason={null}
+              >
+                {element}
+              </SyncNowProvider>
+            </CommandRegistryProvider>
+          </NotifyProvider>,
+          locale,
+        );
+        const buttons = [...box.querySelectorAll("button")];
+        expect(buttons.map((button) => button.textContent)).toEqual([label]);
+        expect(buttons[0]!.getAttribute("data-variant")).toBe("secondary");
+      }
   });
 
   it("an overdue next try is due now, not in the past", async () => {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { TextWithTime } from "@/components/data-area/text-with-time";
 import { TIME_SLOT } from "@/components/data-area/time-slot";
 import { listNames } from "@/lib/apple-ads";
+import { displayHealth } from "@/lib/connection-health";
 import { getT } from "@/lib/i18n/server";
 import { reauthorizationCopy } from "@/lib/oauth-connection";
 
@@ -14,7 +15,7 @@ import type { ConnectionPageData } from "./load-connection";
 import { connectionProblem, outageFacts } from "./problem";
 import type { ReconnectFailure } from "./query-results";
 import { ReconnectFailureDetail } from "./reconnect-failure";
-import { SyncNowButton } from "./sync-now";
+import { TryAgainButton } from "./sync-now";
 import { SyncRunError } from "./sync-run-error";
 
 /** A fix button: a link to the tab and panel where it is fixed. */
@@ -230,21 +231,29 @@ export async function ProblemBanner({
   }
 
   if (problem === "outage") {
-    // Syncs keep failing with the sign-in fine: what is wrong, since
-    // when, the last error, that netrics keeps trying, and what to do.
+    // Syncs failing with the sign-in fine: what is wrong, since when,
+    // the last error, that netrics keeps trying, and what to do.
     const facts = outageFacts(data.detail.syncRuns ?? [], connection.state);
-    // From the first failure (the server's health), worded by count: one
-    // is a warning, two and more in a row the outage.
+    // Failed syncs in a row decide (#1193): one is a warning, two and
+    // more the outage, worded by their count (displayHealth). Without
+    // them (an older API) the failed attempts do, as before.
+    const syncs = connection.state.failedSyncs;
+    const single =
+      syncs === undefined
+        ? facts.failures <= 1
+        : displayHealth(connection.state) === "sync_failed";
+    const count = syncs === undefined ? facts.failures : single ? 1 : syncs;
     const due =
       connection.state.nextDueAt !== null &&
       Date.parse(connection.state.nextDueAt) <= Date.now();
     return (
       <Banner
-        tone={facts.failures <= 1 ? "warning" : "error"}
-        title={t("outageTitle", { count: facts.failures })}
+        tone={single ? "warning" : "error"}
+        title={t("outageTitle", { count })}
         action={
           <div className="flex flex-wrap gap-2">
-            <SyncNowButton />
+            {/* The header holds the primary Sync now (#1190). */}
+            <TryAgainButton />
             <Fix data={data} tab="sync" anchor="sync-runs">
               {t("seeRuns")}
             </Fix>

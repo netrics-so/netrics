@@ -790,11 +790,16 @@ async function runSync(
         // A refusal of a replaced client is no failure of the connection
         // as it is now: its failure count stays as the change left it, so
         // the source does not read as an outage (#829).
+        // Every failed attempt counts in consecutive_failures; a sync (this
+        // job with its automatic retries) counts once in failed_syncs
+        // (#1193): only when its failure is not counted yet.
         const failures =
           replaced || obsolete
             ? {}
             : {
                 consecutiveFailures: sql`${schema.connectionState.consecutiveFailures} + 1`,
+                failedSyncs: sql`case when ${schema.connectionState.failedSyncJobId} is not distinct from ${job.id}::uuid then ${schema.connectionState.failedSyncs} else ${schema.connectionState.failedSyncs} + 1 end`,
+                failedSyncJobId: job.id,
               };
         if (Object.keys(statePatch).length + Object.keys(failures).length > 0)
           await tx
@@ -804,6 +809,8 @@ async function runSync(
               workspaceId,
               pollIntervalSeconds,
               consecutiveFailures: replaced || obsolete ? 0 : 1,
+              failedSyncs: replaced || obsolete ? 0 : 1,
+              failedSyncJobId: replaced || obsolete ? null : job.id,
               ...statePatch,
             })
             .onConflictDoUpdate({
@@ -866,6 +873,7 @@ async function runSync(
             rateLimitedUntil: runAt,
             nextDueAt: runAt,
             consecutiveFailures: 0,
+            failedSyncs: 0,
           })
           .onConflictDoUpdate({
             target: schema.connectionState.connectionId,
@@ -874,6 +882,8 @@ async function runSync(
               nextDueAt: sql`greatest(coalesce(${schema.connectionState.nextDueAt}, ${runAtSql}), ${runAtSql})`,
               authState: sql`case when ${schema.connectionState.authState} = 'outage' then 'ok' else ${schema.connectionState.authState} end`,
               consecutiveFailures: 0,
+              failedSyncs: 0,
+              failedSyncJobId: null,
             },
           });
         // The skipped records of the pages committed before the limit.
@@ -1954,6 +1964,8 @@ async function runSync(
           authState: "ok",
           authReason: null,
           consecutiveFailures: 0,
+          failedSyncs: 0,
+          failedSyncJobId: null,
           rateLimitedUntil: null,
         })
         .onConflictDoUpdate({
@@ -1973,6 +1985,8 @@ async function runSync(
             authState: "ok",
             authReason: null,
             consecutiveFailures: 0,
+            failedSyncs: 0,
+            failedSyncJobId: null,
             rateLimitedUntil: null,
           },
         });

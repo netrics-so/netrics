@@ -1,6 +1,5 @@
 "use client";
 
-import type { ConnectionHealth } from "@netrics/contracts";
 import { Button } from "@netrics/ui/components/button";
 import {
   DataTable,
@@ -20,6 +19,7 @@ import {
   RELATIVE_TIME_LEAST_WIDTH,
   RelativeTime,
 } from "@/components/data-area/relative-time";
+import type { DisplayHealth } from "@/lib/connection-health";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 /** A connection of the custom API as its tab shows it; serialisable. */
@@ -30,7 +30,8 @@ export type DefinitionConnectionRow = {
   version: number;
   updateAvailable: boolean;
   setupPending: boolean;
-  health: ConnectionHealth;
+  /** As the admin pages show it (displayHealth). */
+  health: DisplayHealth;
   lastSuccessAt: string | null;
   rateLimitedUntil: string | null;
 };

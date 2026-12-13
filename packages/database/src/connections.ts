@@ -467,6 +467,8 @@ export async function resetConnectionAuth(
       authState: "ok",
       authReason: null,
       consecutiveFailures: 0,
+      failedSyncs: 0,
+      failedSyncJobId: null,
       ...(options.schedule === false ? {} : { nextDueAt: new Date() }),
     })
     .where(stateScope(workspaceId, connectionId))
@@ -594,6 +596,8 @@ export async function setConnectionDisabledDatasets(
         authState: "ok",
         authReason: null,
         consecutiveFailures: 0,
+        failedSyncs: 0,
+        failedSyncJobId: null,
         nextDueAt: new Date(),
       })
       .where(

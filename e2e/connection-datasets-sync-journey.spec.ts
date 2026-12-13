@@ -363,11 +363,22 @@ test("an outage: one banner on every tab says what fails, since when, the last e
     await expect(banner).toContainText(
       fill(t.problems.outageRetry, { time: "" }).split(".")[0]!,
     );
+    await expect(banner).toHaveAttribute("data-tone", "error");
+    // A quiet Try again in the banner; the header keeps the primary
+    // Sync now (#1190).
+    const again = banner.getByRole("button", {
+      name: connections(locale).actions.tryAgain,
+    });
+    await expect(again).toBeVisible();
+    await expect(again).toHaveAttribute("data-variant", "secondary");
     await expect(
-      banner.getByRole("button", {
-        name: connections(locale).actions.syncNow,
-      }),
-    ).toBeVisible();
+      banner.getByRole("button", { name: connections(locale).actions.syncNow }),
+    ).toHaveCount(0);
+    await expect(
+      page
+        .locator('[data-slot="page-header"]')
+        .getByRole("button", { name: connections(locale).actions.syncNow }),
+    ).toHaveAttribute("data-variant", "primary");
   }
   // "See the runs" leads to the Sync tab's runs.
   await gotoReady(page, base);
@@ -383,6 +394,72 @@ test("an outage: one banner on every tab says what fails, since when, the last e
   ).toBeVisible();
   await expect(account).toContainText(d.status);
   await expect(account).toContainText(d.signIn);
+});
+
+test("one failed sync, its retries included, is a warning, not an outage; the second sync in a row makes it one, a success clears it (#1193)", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const states = (locale === "de" ? workspaceDe : workspaceEn).health.states;
+  const seed = await seedDataWorkspace(page, { locale, connected: true });
+  const id = seed.connected!.ids.outage;
+  const base = `/workspaces/${seed.workspaceId}/connections/${id}`;
+  /** Failed syncs in a row, each with two failed retries (as the engine counts). */
+  const failures = (count: number, state = "outage") =>
+    sql(
+      (db) => db`
+        update connection_state set auth_state = ${state},
+          consecutive_failures = ${count * 3}, failed_syncs = ${count}
+        where connection_id = ${id}`,
+    );
+  const header = page.locator('[data-slot="page-header"]');
+  const banner = page
+    .getByTestId("content")
+    .locator('[data-slot="banner"]:visible');
+
+  await failures(1);
+  await gotoReady(page, base);
+  await expect(header.locator('[data-slot="status-chip"]').first()).toHaveText(
+    states.sync_failed,
+  );
+  await expect(banner).toHaveCount(1);
+  await expect(banner).toHaveAttribute("data-tone", "warning");
+  await expect(banner).toContainText(
+    formatMessage(locale, t.problems.outageTitle, { count: 1 }),
+  );
+  await expect(
+    banner.getByRole("button", { name: connections(locale).actions.tryAgain }),
+  ).toBeVisible();
+
+  // The Connected list says the same, under Needs attention.
+  await gotoReady(page, `/workspaces/${seed.workspaceId}/sources`);
+  const row = page
+    .getByRole("table", {
+      name: (locale === "de" ? sourcesDe : sourcesEn).sources.connectedList
+        .tableLabel,
+    })
+    .getByRole("row")
+    .filter({ hasText: seed.connected!.names.outage });
+  await expect(row).toContainText(states.sync_failed);
+
+  await failures(2);
+  await gotoReady(page, base);
+  await expect(header.locator('[data-slot="status-chip"]').first()).toHaveText(
+    states.outage,
+  );
+  await expect(banner).toHaveAttribute("data-tone", "error");
+  await expect(banner).toContainText(
+    formatMessage(locale, t.problems.outageTitle, { count: 2 }),
+  );
+
+  // A success stores "ok" and no failures: no banner, healthy.
+  await failures(0, "ok");
+  await gotoReady(page, base);
+  await expect(header.locator('[data-slot="status-chip"]').first()).toHaveText(
+    states.ok,
+  );
+  await expect(banner).toHaveCount(0);
 });
 
 test("a typed interval is not lost on a tab click without asking", async ({

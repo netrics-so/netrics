@@ -19,6 +19,7 @@ import { QueryNotice } from "@/components/data-area/query-notice";
 import { RouteTabs } from "@/components/data-area/route-tabs";
 import { DataRouteNoAccess } from "@/components/data-area/route-states";
 import { tabFromParam } from "@/components/data-area/tab-param";
+import { displayHealth } from "@/lib/connection-health";
 import { connectorVersionLabel } from "@/lib/custom-api";
 import { getT } from "@/lib/i18n/server";
 
@@ -217,7 +218,7 @@ export default async function ConnectionPage({
           title={connection.name}
           status={
             <ConnectionStatusChip
-              health={connection.state.health}
+              health={displayHealth(connection.state)}
               setupPending={connection.setupPending}
               rateLimitedUntil={connection.state.rateLimitedUntil ?? null}
               connectorName={connection.connectorName}

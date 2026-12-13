@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   bootstrapRequestSchema,
+  connectionHealthSchema,
+  connectionStateViewSchema,
   dashboardTileInputSchema,
   deviceTileStatusSchema,
   metricPeriodSchema,
@@ -187,5 +189,39 @@ describe("deviceTileStatusSchema", () => {
       "no_data",
       "backfilling",
     ]);
+  });
+});
+
+describe("a connection's state view (#1193, ADR 0013)", () => {
+  it("keeps exactly the health values a web app of the previous release reads", () => {
+    // A new value would fail that web app's strict parse while the API
+    // deploys first: a single failed sync is the optional failedSyncs.
+    expect(connectionHealthSchema.options).toEqual([
+      "ok",
+      "auth_failed",
+      "needs_reauthorization",
+      "outage",
+      "pending",
+    ]);
+  });
+
+  const view = {
+    health: "outage",
+    authState: "outage",
+    authReason: null,
+    lastSuccessAt: null,
+    nextDueAt: null,
+    consecutiveFailures: 3,
+    pollIntervalSeconds: 300,
+  };
+
+  it("carries failed syncs in a row, and reads a view without them", () => {
+    expect(
+      connectionStateViewSchema.parse({ ...view, failedSyncs: 1 }).failedSyncs,
+    ).toBe(1);
+    expect(connectionStateViewSchema.parse(view).failedSyncs).toBeUndefined();
+    expect(() =>
+      connectionStateViewSchema.parse({ ...view, failedSyncs: -1 }),
+    ).toThrow();
   });
 });

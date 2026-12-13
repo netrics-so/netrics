@@ -17,15 +17,19 @@ export type ConnectionProblem =
 
 /**
  * The first that holds, in this order: a setup never finished, an OAuth
- * grant to reconnect, credentials the provider refused, syncs that keep
- * failing with the sign-in fine (an outage), a newer custom API version
+ * grant to reconnect, credentials the provider refused, syncs failing
+ * with the sign-in fine (one failed sync or an outage, one banner worded
+ * by the server's state, #1193), a newer custom API version
  * waiting, a note about the history (still loading, failed or
  * incomplete); null when none does.
  */
 export function connectionProblem(input: {
   setupPending: boolean;
   authState: string;
-  /** The connection's health; "outage" while its syncs keep failing. */
+  /**
+   * The connection's health: "sync_failed" after one failed sync,
+   * "outage" from two in a row.
+   */
   health?: string;
   customApiUpdate: boolean;
   historyNote: string | null;
@@ -33,7 +37,8 @@ export function connectionProblem(input: {
   if (input.setupPending) return "setup";
   if (input.authState === "needs_reauthorization") return "reconnect";
   if (input.authState === "auth_failed") return "auth-failed";
-  if (input.health === "outage") return "outage";
+  if (input.health === "outage" || input.health === "sync_failed")
+    return "outage";
   if (input.customApiUpdate) return "update-available";
   if (input.historyNote !== null) return "history";
   return null;

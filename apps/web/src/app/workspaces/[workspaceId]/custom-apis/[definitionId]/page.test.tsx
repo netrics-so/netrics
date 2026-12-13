@@ -12,6 +12,10 @@ import ConnectCustomApiPage from "./connect/page";
 import CustomApiPage from "./page";
 
 const role = vi.hoisted(() => ({ current: "editor" }));
+/** The connections of the Connections tab, as both endpoints list them. */
+const listed = vi.hoisted(() => ({
+  connections: [] as { id: string; name: string; failedSyncs?: number }[],
+}));
 const definition = definitionFixture();
 
 vi.mock("next/navigation", () => ({
@@ -36,8 +40,28 @@ vi.mock("@/lib/api", async (original) => ({
   }),
   getCustomApiDefinition: async () => ({ definition }),
   listProjects: async () => ({ projects: [] }),
-  listConnections: async () => ({ connections: [] }),
-  listCustomApiDefinitionConnections: async () => ({ connections: [] }),
+  listConnections: async () => ({
+    connections: listed.connections.map(({ id, name, failedSyncs }) => ({
+      id,
+      name,
+      setupPending: false,
+      state: {
+        health: "outage",
+        authState: "outage",
+        lastSuccessAt: "2026-12-12T10:00:00Z",
+        rateLimitedUntil: null,
+        ...(failedSyncs === undefined ? {} : { failedSyncs }),
+      },
+    })),
+  }),
+  listCustomApiDefinitionConnections: async () => ({
+    connections: listed.connections.map(({ id, name }) => ({
+      id,
+      name,
+      version: 2,
+      updateAvailable: false,
+    })),
+  }),
   listCustomApiVersions: async () => ({ versions: [], nextBefore: null }),
 }));
 // The builder itself is the legacy one until Tasks 21 to 23.
@@ -50,6 +74,7 @@ const en = customApiEn.customApi;
 let unmount: (() => Promise<void>) | null = null;
 beforeEach(() => {
   role.current = "editor";
+  listed.connections = [];
 });
 afterEach(async () => {
   await unmount?.();
@@ -101,6 +126,24 @@ describe("a custom API's page", () => {
     expect(allByRole("link", en.menu.connect)[0]?.getAttribute("href")).toBe(
       `/workspaces/w1/custom-apis/${definition.id}/connect`,
     );
+  });
+
+  it("Connections: a chip says one failed sync as the other admin pages do (#1193)", async () => {
+    listed.connections = [
+      { id: "c1", name: "Shop EU", failedSyncs: 1 },
+      { id: "c2", name: "Shop US", failedSyncs: 2 },
+      // An API without the count: as before.
+      { id: "c3", name: "Shop UK" },
+    ];
+    await open({ tab: "connections" });
+    const chipOf = (name: string) =>
+      [...document.querySelectorAll("tr")]
+        .find((row) => row.textContent?.includes(name))
+        ?.querySelector('[data-slot="status-chip"]')?.textContent;
+    const states = workspaceEn.health.states;
+    expect(chipOf("Shop EU")).toBe(states.sync_failed);
+    expect(chipOf("Shop US")).toBe(states.outage);
+    expect(chipOf("Shop UK")).toBe(states.outage);
   });
 
   it("the connect page gives a viewer the no-access state", async () => {

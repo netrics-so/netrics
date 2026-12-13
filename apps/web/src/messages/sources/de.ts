@@ -340,7 +340,7 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
         outageNever:
           "Seit der Verbindung {time} ist keine Synchronisierung gelungen.",
         outageAdvice:
-          "Hat der Anbieter eine Störung, ist nichts zu tun. Sonst synchronisiere jetzt, um es sofort zu versuchen, und sieh dir die Fehler in den Läufen an.",
+          "Hat der Anbieter eine Störung, ist nichts zu tun. Sonst versuche es jetzt erneut und sieh dir die Fehler in den Läufen an.",
         seeRuns: "Läufe ansehen",
       },
       notices: {

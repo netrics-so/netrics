@@ -115,7 +115,14 @@ it("keeps connections and their schedule, and a custom API's own interval", asyn
     await owner`select * from connection_state order by connection_id`;
   expect(
     stateAfter.map(
-      ({ dataset_catch_up: _c, interrupted_refreshes: _i, ...row }) => row,
+      ({
+        dataset_catch_up: _c,
+        interrupted_refreshes: _i,
+        // Added by a later migration (#1193).
+        failed_syncs: _f,
+        failed_sync_job_id: _j,
+        ...row
+      }) => row,
     ),
   ).toEqual(state);
   expect(stateAfter.every((row) => row.dataset_catch_up.length === 0)).toBe(

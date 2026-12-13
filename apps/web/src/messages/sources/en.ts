@@ -350,7 +350,7 @@ export const sourcesEn = {
         outageRetryDue: "netrics keeps trying. The next try is due now.",
         outageNever: "No sync has succeeded since it was connected {time}.",
         outageAdvice:
-          "If the provider has a disruption, there is nothing to do. Otherwise sync now to try at once, and look at the runs for their errors.",
+          "If the provider has a disruption, there is nothing to do. Otherwise try again now, and look at the runs for their errors.",
         seeRuns: "See the runs",
       },
       notices: {

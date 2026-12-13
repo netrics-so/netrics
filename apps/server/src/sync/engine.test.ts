@@ -24,6 +24,7 @@ import {
   createWorkspace,
   datasetVersions,
   enqueueJob,
+  requestConnectionSync,
   schema,
   SERIALIZATION_RETRY_DEFAULTS,
   withWorkspace,
@@ -39,6 +40,7 @@ import {
   TerminalJobError,
 } from "../jobs/handlers.js";
 import { DEFAULT_DATA_POLICY, type DataPolicy } from "@netrics/domain";
+import { toStateView } from "../connections/present.js";
 import { syncCatalog } from "./catalog.js";
 import {
   createTestDatabase,
@@ -1224,6 +1226,91 @@ describe("sync engine", () => {
     const state = await stateFor(workspaceA, connectionId);
     expect(state!.authState).toBe("outage");
     expect(state!.consecutiveFailures).toBe(1);
+  });
+
+  describe("failed syncs in a row (#1193)", () => {
+    /** A demo connection whose provider is down. */
+    const failing = () =>
+      seedConnection(workspaceA, "demo", { simulate: "outage" });
+    const failedSyncs = async (connectionId: string) =>
+      (await stateFor(workspaceA, connectionId))!.failedSyncs;
+    const attempted = (jobId: string, attempts: number) =>
+      waitFor(async () => {
+        const row = await jobRow(jobId);
+        return row?.status === "pending" && row?.attempts === attempts;
+      });
+    /** The job's automatic retry, now rather than after its backoff. */
+    const retryNow = (jobId: string) =>
+      schedulerRaw`update jobs set run_at = now() where id = ${jobId}`;
+    const recover = (connectionId: string) =>
+      withWorkspace(appDb, { workspaceId: workspaceA }, (tx) =>
+        tx
+          .update(schema.connections)
+          .set({ config: {} })
+          .where(eq(schema.connections.id, connectionId)),
+      );
+
+    it("a sync whose retry fails too is one failed sync; a second sync failing makes two", async () => {
+      const connectionId = await failing();
+      const first = await enqueue(workspaceA, connectionId, "connection.sync");
+      await attempted(first, 1);
+      expect(await failedSyncs(connectionId)).toBe(1);
+      await retryNow(first);
+      await attempted(first, 2);
+      // Two failed attempts, one failed sync.
+      const state = (await stateFor(workspaceA, connectionId))!;
+      expect(state.consecutiveFailures).toBe(2);
+      expect(state.failedSyncs).toBe(1);
+      expect(toStateView(state)).toMatchObject({
+        health: "outage",
+        failedSyncs: 1,
+      });
+
+      // Its retries used up: the next scheduled sync is a sync of its own.
+      await schedulerRaw`update jobs set status = 'dead' where id = ${first}`;
+      const second = await enqueue(workspaceA, connectionId, "connection.sync");
+      await attempted(second, 1);
+      expect(await failedSyncs(connectionId)).toBe(2);
+    });
+
+    it("a retry that succeeds clears it", async () => {
+      const connectionId = await failing();
+      const jobId = await enqueue(workspaceA, connectionId, "connection.sync");
+      await attempted(jobId, 1);
+      expect(await failedSyncs(connectionId)).toBe(1);
+      await recover(connectionId);
+      await retryNow(jobId);
+      await waitFor(async () => (await jobRow(jobId))?.status === "succeeded");
+      const state = (await stateFor(workspaceA, connectionId))!;
+      expect(state).toMatchObject({
+        authState: "ok",
+        consecutiveFailures: 0,
+        failedSyncs: 0,
+        failedSyncJobId: null,
+      });
+      expect(toStateView(state).health).toBe("ok");
+    });
+
+    it("a sync someone starts after one failed sync (Try again) is a sync of its own", async () => {
+      const connectionId = await failing();
+      const jobId = await enqueue(workspaceA, connectionId, "connection.sync");
+      await attempted(jobId, 1);
+      expect(await failedSyncs(connectionId)).toBe(1);
+      // Try again: the waiting retry is the job it runs.
+      const requested = await withWorkspace(
+        appDb,
+        { workspaceId: workspaceA },
+        (tx) =>
+          requestConnectionSync(tx, {
+            workspaceId: workspaceA,
+            connectionId,
+          }),
+      );
+      expect(requested).toBe(jobId);
+      await retryNow(jobId);
+      await attempted(jobId, 2);
+      expect(await failedSyncs(connectionId)).toBe(2);
+    });
   });
 
   it("contract violations dead-letter immediately", async () => {

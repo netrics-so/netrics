@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ConnectionStateRow } from "@netrics/database";
 
+import { tileStatus } from "../devices/dashboard.js";
 import { toStateView } from "./present.js";
 
 function row(overrides: Partial<ConnectionStateRow>): ConnectionStateRow {
@@ -18,6 +19,8 @@ function row(overrides: Partial<ConnectionStateRow>): ConnectionStateRow {
     authState: "ok",
     authReason: null,
     consecutiveFailures: 0,
+    failedSyncs: 0,
+    failedSyncJobId: null,
     rateLimitedUntil: null,
     customApiTestUntil: null,
     backfilledDatasets: null,
@@ -57,5 +60,36 @@ describe("a connection's state view (#781)", () => {
       ).rateLimitedUntil,
     ).toBeNull();
     expect(toStateView(null, now).rateLimitedUntil).toBeNull();
+  });
+});
+
+describe("failed syncs in a row (#1193)", () => {
+  it("says how many syncs failed in a row, beside the failed attempts", () => {
+    expect(
+      toStateView(
+        row({ authState: "outage", consecutiveFailures: 3, failedSyncs: 1 }),
+      ),
+    ).toMatchObject({
+      health: "outage",
+      authState: "outage",
+      consecutiveFailures: 3,
+      failedSyncs: 1,
+    });
+    expect(toStateView(row({})).failedSyncs).toBe(0);
+    expect(toStateView(null).failedSyncs).toBe(0);
+  });
+
+  it("keeps health as it was for every reader: an outage from the first failure", () => {
+    // The admin pages tell one failed sync from an outage by failedSyncs;
+    // health, screens and an older web app stay on the first failure.
+    const once = row({
+      authState: "outage",
+      consecutiveFailures: 1,
+      failedSyncs: 1,
+    });
+    expect(toStateView(once).health).toBe("outage");
+    expect(
+      tileStatus(toStateView(once), true, new Date("2026-11-19T10:00:00Z")),
+    ).toBe("outage");
   });
 });

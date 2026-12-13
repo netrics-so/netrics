@@ -18,6 +18,7 @@ import {
   listWorkspaces,
 } from "@/lib/api";
 import { workspacePath } from "@/lib/app-nav";
+import { displayHealth } from "@/lib/connection-health";
 import { connectorVersionLabel } from "@/lib/custom-api";
 import { getLocale, getT } from "@/lib/i18n/server";
 import {
@@ -105,7 +106,8 @@ export default async function SourcesPage({
     version: connectorVersionLabel(connection),
     setupPending: connection.setupPending,
     state: {
-      health: connection.state.health,
+      // As the chip says it (#1193): one failed sync is not an outage.
+      health: displayHealth(connection.state),
       authState: connection.state.authState,
       lastSuccessAt: connection.state.lastSuccessAt,
       nextDueAt: connection.state.nextDueAt,
