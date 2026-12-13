@@ -6,10 +6,20 @@ import {
   expectLayerOpen,
   expectNoA11yViolations,
   expectNoHorizontalOverflow,
-  forEachVariant,
+  interleavedVariants,
   snap,
   useSize,
+  type Variant,
 } from "./variants.ts";
+
+/**
+ * The per-test limit of the gallery's three per-variant tests, the same in
+ * every engine (the default is 120 s). Each opens a whole page and runs axe
+ * on it, one to four minutes on a busy CI runner (WebKit the slowest, about
+ * 230 s with three workers); 10 minutes keeps at least twice the slowest
+ * run, and a hung test still fails well inside the job's limit.
+ */
+const GALLERY_TIMEOUT_MS = 600_000;
 
 /** Gallery sections snapped as they render (the tooltip separately, open). */
 const SECTIONS = [
@@ -98,14 +108,9 @@ const wanted = (name: string) =>
  * against its baseline, axe, and no sideways scrolling at 320 px. No
  * session and no cookies: ?theme and ?locale decide the look.
  */
-forEachVariant({}, (v) => {
+function galleryTest(v: Variant): void {
   test(`gallery ${v.id}`, async ({ page, context }, testInfo) => {
-    // WebKit: its whole-page axe runs take most of two minutes on a busy
-    // machine, at every size since the gallery grew (Command, Drawer).
-    test.slow(
-      testInfo.project.name === "webkit",
-      "WebKit's axe runs on the whole gallery are slow",
-    );
+    test.setTimeout(GALLERY_TIMEOUT_MS);
     const text = (v.locale === "de" ? galleryDe : galleryEn).gallery;
     await useSize(page, v);
     const response = await page.goto(
@@ -333,7 +338,7 @@ forEachVariant({}, (v) => {
     await page.setViewportSize({ width: 320, height: v.size.height });
     await expectNoHorizontalOverflow(page);
   });
-});
+}
 
 /**
  * The page frame (/gallery/page-frame): the long demo page in the shell's
@@ -343,15 +348,10 @@ forEachVariant({}, (v) => {
  * baseline with axe. Its own test, so the wide gallery's axe runs stay as
  * they were. CSS and test-id locators only (Firefox, see above).
  */
-forEachVariant({}, (v) => {
-  test(`page frame ${v.id}`, async ({ page }, testInfo) => {
+function pageFrameTest(v: Variant): void {
+  test(`page frame ${v.id}`, async ({ page }) => {
     test.skip(!wanted("page-frame"), "not in NETRICS_VISUAL_SECTIONS");
-    // Two whole-page axe runs on a long page: slow in WebKit on a busy
-    // machine, as the gallery's are.
-    test.slow(
-      testInfo.project.name === "webkit",
-      "WebKit's axe runs on the long page are slow",
-    );
+    test.setTimeout(GALLERY_TIMEOUT_MS);
     await useSize(page, v);
     const response = await page.goto(
       `/gallery/page-frame?theme=${v.theme}&locale=${v.locale}`,
@@ -379,7 +379,7 @@ forEachVariant({}, (v) => {
     await snap(page, "page-frame-scrolled", v);
     await expectNoA11yViolations(page);
   });
-});
+}
 
 /**
  * The Data editors' frame (/gallery/editor-frame): header, the edit pane
@@ -388,7 +388,7 @@ forEachVariant({}, (v) => {
  * every size and theme in English in Chromium, the phone in German, and
  * the laptop in WebKit and Firefox (11 images), each with axe.
  */
-forEachVariant({}, (v) => {
+function editorFrameTest(v: Variant): void {
   test(`editor frame ${v.id}`, async ({ page }, testInfo) => {
     test.skip(!wanted("editor-frame"), "not in NETRICS_VISUAL_SECTIONS");
     const chromium = testInfo.project.name === "chromium";
@@ -397,6 +397,7 @@ forEachVariant({}, (v) => {
       (chromium && v.id === "phone-de-light") ||
       (!chromium && v.id === "laptop-en-light");
     test.skip(!taken, "not in the editor frame's reduced set");
+    test.setTimeout(GALLERY_TIMEOUT_MS);
     await useSize(page, v);
     const response = await page.goto(
       `/gallery/editor-frame?theme=${v.theme}&locale=${v.locale}`,
@@ -415,4 +416,19 @@ forEachVariant({}, (v) => {
     await page.setViewportSize({ width: 320, height: v.size.height });
     await expectNoHorizontalOverflow(page);
   });
-});
+}
+
+/**
+ * One gallery, page frame and editor frame test per variant, registered in
+ * this order: Playwright's `--shard` cuts the list of tests into
+ * consecutive pieces of equal count, so the order decides what a shard
+ * holds. The variants run size by size within a language and theme (phone
+ * to wide), so every piece of 12 (a quarter) or 24 (a half) tests holds all
+ * four sizes, the cheap ones and the whole-page ones alike, and the shards
+ * of CI's gallery jobs take about the same time.
+ */
+for (const v of interleavedVariants()) {
+  galleryTest(v);
+  pageFrameTest(v);
+  editorFrameTest(v);
+}

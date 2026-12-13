@@ -25,11 +25,30 @@ if (!wsEndpoint) {
   );
 }
 
+/**
+ * CI splits the checks in two suites that each get their own shards
+ * (NETRICS_VISUAL_SUITE): `gallery` is the gallery spec, the long pole
+ * (three whole-page tests per variant, 48 per engine), `pages` is every
+ * other spec, so a new spec is run without a change in CI. Unset (a local
+ * run) is everything.
+ */
+const GALLERY_SPEC = "**/gallery.visual.spec.ts";
+const suite = process.env.NETRICS_VISUAL_SUITE;
+if (suite && suite !== "gallery" && suite !== "pages") {
+  throw new Error(
+    `NETRICS_VISUAL_SUITE is "gallery" or "pages", not "${suite}".`,
+  );
+}
+const ignored = (...specs: string[]) => [
+  ...(suite === "pages" ? [GALLERY_SPEC] : []),
+  ...specs,
+];
+
 const servers = [e2e.webServer ?? []].flat();
 
 export default defineConfig({
   testDir: "e2e/visual",
-  testMatch: "**/*.visual.spec.ts",
+  testMatch: suite === "gallery" ? GALLERY_SPEC : "**/*.visual.spec.ts",
   // Refuses a browser outside the pinned container (global-setup.ts).
   globalSetup: "./e2e/visual/global-setup.ts",
   workers: Number(process.env.NETRICS_VISUAL_WORKERS ?? 4),
@@ -67,17 +86,21 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"] },
+      testIgnore: ignored(),
+    },
     {
       name: "webkit",
       use: { ...devices["Desktop Safari"] },
       // The dashboard surfaces' safety net is a Chromium check.
-      testIgnore: "**/tv-safety.visual.spec.ts",
+      testIgnore: ignored("**/tv-safety.visual.spec.ts"),
     },
     {
       name: "firefox",
       use: { ...devices["Desktop Firefox"] },
-      testIgnore: "**/tv-safety.visual.spec.ts",
+      testIgnore: ignored("**/tv-safety.visual.spec.ts"),
     },
   ],
   // The API and the web app; not the custom API fixture, which no visual

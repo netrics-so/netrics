@@ -107,15 +107,21 @@ jobs:
   # dashboard surfaces against the baselines in e2e/visual/__screenshots__,
   # plus axe. scripts/visual.sh runs the browsers in the pinned Playwright
   # image (the installed version), the servers here, as on a laptop.
-  # The visual checks, one job per browser engine, WebKit (the slowest)
-  # in three shards; they run side by side, three workers each on the
-  # runner's cores. The matrix grows with every stage of milestone 18:
-  # keep each job well under its timeout (budget in the milestone). The
-  # required check is the job `visual` below, green only when every one
-  # of these is; it reads the result of the whole matrix, so a new shard
-  # needs no change there.
+  # The visual checks, one job per engine, suite and shard: the gallery
+  # spec (the long pole: three whole-page tests per variant) in its own
+  # shards, WebKit (the slowest) in four, Chromium and Firefox in two;
+  # every other spec ("pages") in one job per engine. They run side by
+  # side, three workers each on the runner's cores. Playwright shards by
+  # consecutive tests of equal count and cannot balance, so the gallery
+  # spec registers its tests so that every shard holds every size
+  # (e2e/visual/gallery.visual.spec.ts). The matrix grows with every stage
+  # of milestone 18: keep each job under about 15 of its 30 minutes
+  # (budget in the milestone). The required check is the job `visual`
+  # below, green only when every one of these is (a failed or cancelled
+  # leg fails it); it reads the result of the whole matrix, so a new
+  # shard needs no change there.
   visual-engine:
-    name: visual (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.shards }})
+    name: visual (${{ matrix.project }} ${{ matrix.suite }} ${{ matrix.shard }}/${{ matrix.shards }})
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -124,11 +130,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { project: chromium, shard: 1, shards: 1 }
-          - { project: webkit, shard: 1, shards: 3 }
-          - { project: webkit, shard: 2, shards: 3 }
-          - { project: webkit, shard: 3, shards: 3 }
-          - { project: firefox, shard: 1, shards: 1 }
+          - { project: chromium, suite: gallery, shard: 1, shards: 2 }
+          - { project: chromium, suite: gallery, shard: 2, shards: 2 }
+          - { project: firefox, suite: gallery, shard: 1, shards: 2 }
+          - { project: firefox, suite: gallery, shard: 2, shards: 2 }
+          - { project: webkit, suite: gallery, shard: 1, shards: 4 }
+          - { project: webkit, suite: gallery, shard: 2, shards: 4 }
+          - { project: webkit, suite: gallery, shard: 3, shards: 4 }
+          - { project: webkit, suite: gallery, shard: 4, shards: 4 }
+          - { project: chromium, suite: pages, shard: 1, shards: 1 }
+          - { project: firefox, suite: pages, shard: 1, shards: 1 }
+          - { project: webkit, suite: pages, shard: 1, shards: 1 }
     services:
       postgres:
         image: postgres:17-alpine
@@ -168,12 +180,13 @@ jobs:
           PROJECT: ${{ matrix.project }}
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ matrix.shards }}
+          NETRICS_VISUAL_SUITE: ${{ matrix.suite }}
           NETRICS_VISUAL_WORKERS: "3"
       - name: Visual report and diffs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: visual-report-${{ matrix.project }}-${{ matrix.shard }}
+          name: visual-report-${{ matrix.project }}-${{ matrix.suite }}-${{ matrix.shard }}
           path: |
             playwright-report/visual/
             test-results/visual/
