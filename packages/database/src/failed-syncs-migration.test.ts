@@ -13,8 +13,10 @@ import {
 
 // Failed syncs in a row (#1193) on data in the previous shape: the count
 // of failed attempts stands in for the failed syncs, so a connection
-// already in an outage stays one and a single failure stays one; no sync
-// is marked as counted yet. Found by its name, not its number.
+// already in an outage stays one and a single failure stays one. A
+// failing connection's job that waits to retry (or retries now) is the
+// sync already counted, so its next failed attempt does not count again.
+// Found by its name, not its number.
 
 const TAG_SUFFIX = "_failed_syncs";
 
@@ -33,6 +35,24 @@ let testDb: TestDatabase;
 let owner: postgres.Sql;
 let workspaceId: string;
 const ids: Record<string, string> = {};
+const jobs: Record<string, string> = {};
+
+async function job(
+  key: string,
+  connection: string,
+  kind: string,
+  status: string,
+  attempts: number,
+  createdAt = "2026-12-13T10:00:00Z",
+): Promise<void> {
+  const [row] = await owner`
+    insert into jobs (kind, workspace_id, connection_id, status, attempts,
+      created_at)
+    values (${kind}, ${workspaceId}, ${ids[connection]!}, ${status},
+      ${attempts}, ${createdAt})
+    returning id`;
+  jobs[key] = row!.id as string;
+}
 
 async function connection(
   name: string,
@@ -63,6 +83,32 @@ beforeAll(async () => {
   await connection("once", "outage", 1);
   await connection("outage", "outage", 6);
   await connection("refused", "auth_failed", 3);
+  await connection("retrying", "outage", 1);
+  await connection("backfilling", "outage", 2);
+  await connection("fresh", "outage", 1);
+  // Waiting to retry after its first failed attempt.
+  await job("retry", "retrying", "connection.sync", "pending", 1);
+  // An older retry that died, then a backfill retrying now.
+  await job(
+    "dead",
+    "backfilling",
+    "connection.sync",
+    "dead",
+    8,
+    "2026-12-13T08:00:00Z",
+  );
+  await job(
+    "backfill",
+    "backfilling",
+    "connection.backfill",
+    "running",
+    2,
+    "2026-12-13T09:00:00Z",
+  );
+  // A new sync, not tried yet: its failure is a sync of its own.
+  await job("new", "fresh", "connection.sync", "pending", 0);
+  // A healthy connection's retry is no failed sync.
+  await job("healthy", "healthy", "connection.sync", "pending", 1);
 }, TEST_DATABASE_SETUP_TIMEOUT_MS);
 
 vi.setConfig({ testTimeout: TEST_DATABASE_SETUP_TIMEOUT_MS });
@@ -73,7 +119,7 @@ afterAll(async () => {
 });
 
 describe("the failed-syncs migration", () => {
-  it("starts each count at the failed attempts, with no sync counted yet", async () => {
+  it("starts each count at the failed attempts, and marks a retrying job as counted", async () => {
     await testDb.migrate();
     const rows = await owner`
       select connection_id, auth_state, consecutive_failures, failed_syncs,
@@ -95,6 +141,16 @@ describe("the failed-syncs migration", () => {
       failed_syncs: 6,
     });
     expect(by[ids.refused!]).toMatchObject({ failed_syncs: 3 });
+    // The job retrying for a failing connection is the counted sync.
+    expect(by[ids.retrying!]).toMatchObject({
+      failed_syncs: 1,
+      failed_sync_job_id: jobs.retry,
+    });
+    expect(by[ids.backfilling!]).toMatchObject({
+      failed_syncs: 2,
+      failed_sync_job_id: jobs.backfill,
+    });
+    expect(by[ids.fresh!]).toMatchObject({ failed_sync_job_id: null });
     // A new row starts at none.
     const [row] = await owner`
       insert into connections (workspace_id, connector_id, name)

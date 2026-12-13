@@ -22,6 +22,7 @@ import {
   listWorkspaces,
 } from "@/lib/api";
 import { workspacePath } from "@/lib/app-nav";
+import { displayHealth } from "@/lib/connection-health";
 import { getT } from "@/lib/i18n/server";
 import { parseOAuthOutcome } from "@/lib/oauth-connection";
 import { requireSession } from "@/lib/session";
@@ -166,7 +167,8 @@ export default async function CustomApiPage({
             version: connection.version,
             updateAvailable: connection.updateAvailable,
             setupPending: detail?.setupPending ?? false,
-            health: detail?.state.health ?? "pending",
+            // As every admin page says it (#1193): one failed sync.
+            health: detail ? displayHealth(detail.state) : "pending",
             lastSuccessAt: detail?.state.lastSuccessAt ?? null,
             rateLimitedUntil: detail?.state.rateLimitedUntil ?? null,
           };
