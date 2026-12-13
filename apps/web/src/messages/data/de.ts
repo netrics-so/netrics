@@ -736,6 +736,71 @@ export const dataDe: Catalog<typeof dataEn> = {
       previewNeedsMeasure:
         "Die Vorschau erscheint, sobald das Modell eine Kennzahl hat.",
       previewNotRun: "Wähle, was die Vorschau zeigen soll, dann Vorschau.",
+      measuresTable: "Kennzahlen des Modells",
+      dimensionsTable: "Dimensionen des Modells",
+      newMeasure: "Neue Kennzahl",
+      table: "Tabelle",
+      newDimension: "Neue Dimension",
+      noMeasures: "Noch keine Kennzahlen",
+      noMeasuresHint:
+        "Eine Kennzahl ist eine Zahl, die deine Dashboards zeigen: eine Summe, eine Anzahl oder eine Berechnung aus anderen Kennzahlen.",
+      noDimensionsTitle: "Noch keine Dimensionen",
+      needsTableMeasure:
+        "Füge zuerst eine Tabelle hinzu: Eine Kennzahl liest eine.",
+      needsTableDimension:
+        "Füge zuerst eine Tabelle hinzu: Eine Dimension liest eine ihrer Spalten.",
+      columnName: "Name",
+      columnFormat: "Format",
+      columnStatus: "Status",
+      columnType: "Typ",
+      formatAuto: "Automatisch",
+      error: "Fehler",
+      itemActions: "Aktionen für {name}",
+      editItem: "Bearbeiten",
+      duplicate: "Duplizieren",
+      copyName: "{name} (Kopie)",
+      inUseBy: "Wird verwendet von {names}: Entferne oder ändere diese zuerst.",
+      sharedFilterUse: "dem gemeinsamen Filter",
+      changeMeasuresExist: "Beide Veränderungskennzahlen gibt es schon.",
+      computesCount: "Anzahl der Zeilen in {table}",
+      computesAggregate: "{aggregate} von {column} in {table}",
+      computesNoColumn: "{aggregate} in {table}: Wähle eine Spalte",
+      computesRolling: "{base} über {window}",
+      computesOffset: "{output} von {base}, {comparison}",
+      dimensionReads: "{column} in {table}",
+      timeGrain: "Datumsinterpretation: {grain}",
+      measureOf: "Kennzahl in {model}",
+      dimensionOf: "Dimension in {model}",
+      applyChanges: "Änderungen übernehmen",
+      discardTitle: "Änderungen verwerfen?",
+      discardText: "Was du hier geändert hast, wird nicht behalten.",
+      discard: "Verwerfen",
+      keepEditing: "Weiter bearbeiten",
+      removeTitle: "{name} entfernen?",
+      removeText:
+        "Diese lesen die Kennzahl. Nach dem nächsten Veröffentlichen zeigen ihre Widgets einen Fehler, bis sie eine andere Kennzahl verwenden.",
+      removeFailed:
+        "Nicht feststellbar, welche Dashboards diese Kennzahl lesen. Sie können nach dem nächsten Veröffentlichen einen Fehler zeigen.",
+      removeMeasure: "Kennzahl entfernen",
+      removeChecking: "Prüfe, welche Dashboards diese Kennzahl lesen …",
+      problems: {
+        name: "Gib einen Namen ein.",
+        tableNotInModel:
+          "Diese Tabelle gehört nicht zu den Tabellen des Modells. Wähle eine andere.",
+        tableUnavailable:
+          "Diese Tabelle ist nicht mehr verfügbar. Wähle eine andere.",
+        columnRequired: "Wähle eine Spalte.",
+        columnGone:
+          "Diese Spalte ist nicht mehr in den Daten. Wähle eine andere.",
+        columnUnfit:
+          "{name} passt nicht zu {aggregate}. Wähle eine andere Spalte oder Aggregation.",
+        snapshotRequired: "Wähle ein Datum des Stands.",
+        baseRequired: "Wähle eine Ausgangskennzahl.",
+        timeRequired: "Wähle eine Datumsdimension.",
+        lengthInvalid: "Das Fenster ist länger als erlaubt. Verkürze es.",
+        labelGone:
+          "Diese Spalte für Anzeigenamen ist nicht mehr in den Daten. Wähle eine andere oder keine.",
+      },
     },
     moveToProject: {
       action: "In Projekt verschieben",
@@ -859,7 +924,6 @@ export const dataDe: Catalog<typeof dataEn> = {
     any: "Mindestens einmal wahr",
     all: "Alle wahr",
     orderBy: "Datum des Stands",
-    dimensions: "Dimensionen",
     measures: "Kennzahlen",
     addRelationship: "Beziehung hinzufügen",
     addDimension: "Dimension hinzufügen",
@@ -880,7 +944,7 @@ export const dataDe: Catalog<typeof dataEn> = {
     unfitColumn: "{name} (passt nicht)",
     unfitColumnHint:
       "{name} passt nicht zu {aggregate}. Wähle eine andere Spalte oder Aggregation; bis dahin schlägt die Vorschau dieser Kennzahl fehl.",
-    measureKind: "Berechnung",
+    measureKind: "Art der Kennzahl",
     aggregateMeasure: "Spalte aggregieren",
     formulaMeasure: "Aus Kennzahlen berechnen",
     measureFormulaHelp:
@@ -937,11 +1001,8 @@ export const dataDe: Catalog<typeof dataEn> = {
       "Verwende Dimensionsnamen in eckigen Klammern. Der Filter gilt für jede angeforderte Kennzahl.",
     groupBy: "Ergebnisse anzeigen nach",
     queryMeasures: "Kennzahlen für die Vorschau",
-    noMeasures:
-      "Füge mindestens eine Kennzahl hinzu, um das Modell anzuzeigen.",
     noDimensions:
       "Füge Dimensionen hinzu, um Kennzahlen zu filtern und zu gruppieren.",
-    dateAlignment: "Datumsinterpretation",
     reportingDate: "Berichtsdatum des Anbieters",
     instant: "Exakter Zeitstempel",
     stale:

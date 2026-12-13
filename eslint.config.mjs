@@ -283,15 +283,11 @@ export const LEGACY_WEB = [
   ].map((file) => `apps/web/src/components/custom-api/${file}`),
   // Data editors: the building blocks are rebuilt (stage 2, Task 25),
   // and the preparation editor (components/data/preparation/, Tasks 27
-  // and 28: frame, steps, preview, step list and step forms), which this
-  // list does not exempt. The model editor (components/data/model/, Task
-  // 30) is on the frame too: header, tabs, tables, relationships and
-  // preview; its Measures and Dimensions tabs keep their legacy bodies
-  // (model-measures.tsx, model-dimensions.tsx, source-select.tsx) until
-  // Task 31, not exempt either (their class names are data.css's, which
-  // lint does not read). `model-editor.tsx` below is the old path's
-  // re-export, which Task 31 deletes. Still legacy: the other editors and
-  // the files shared with the Studio and the Build pages (Finding 8).
+  // and 28: frame, steps, preview, step list and step forms) and the
+  // model editor (components/data/model/, Tasks 30 and 31: frame, tables,
+  // relationships, measures, dimensions and preview), which this list
+  // does not exempt. Still legacy: the other editors and the files shared
+  // with the Studio and the Build pages (Finding 8).
   ...[
     "calculation-builder.tsx",
     "condition-builder.tsx",
@@ -299,7 +295,6 @@ export const LEGACY_WEB = [
     "format-editor.tsx",
     "formula-input.tsx",
     "literal-field.tsx",
-    "model-editor.tsx",
     "publish-impact-dialog.tsx",
     "reference-editor.tsx",
   ].map((file) => `apps/web/src/components/data/${file}`),

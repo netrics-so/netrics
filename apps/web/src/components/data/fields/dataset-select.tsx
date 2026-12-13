@@ -123,6 +123,7 @@ export function DatasetSelect({
   required = true,
   emptyLabel,
   description,
+  describedBy,
 }: {
   label: string;
   sources: DataSource[];
@@ -139,6 +140,8 @@ export function DatasetSelect({
   emptyLabel?: string;
   /** One line under it, tied to it (why it is disabled, say). */
   description?: string;
+  /** Text elsewhere that describes it too (an id). */
+  describedBy?: string;
 }) {
   const t = useT("data");
   const line = useDatasetLines(sources);
@@ -155,6 +158,7 @@ export function DatasetSelect({
     <Field label={label} error={error} description={description}>
       <Combobox
         id={id}
+        aria-describedby={describedBy}
         value={value || null}
         placeholder={placeholder ?? t("chooseSource")}
         unavailableLabel={t("stepForm.datasetGone")}

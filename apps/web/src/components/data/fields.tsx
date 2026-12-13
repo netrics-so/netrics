@@ -297,11 +297,17 @@ export function AggregateFields({
   value,
   onChange,
   showName = true,
+  errors = {},
+  searchable = false,
 }: {
   fields: DataField[];
   value: AggregateDefinition;
   onChange: (next: AggregateDefinition) => void;
   showName?: boolean;
+  /** What is wrong with the column or the snapshot date, said at it. */
+  errors?: { field?: string; orderBy?: string };
+  /** Long column lists get a search field (ColumnPicker). */
+  searchable?: boolean;
 }) {
   const t = useT("data");
   const unfit = unfitAggregateField(value, fields);
@@ -351,6 +357,8 @@ export function AggregateFields({
         fields={fields.filter((f) => aggregateAcceptsField(value.op, f.type))}
         value={value.fieldId ?? ""}
         empty={value.op === "count"}
+        error={errors.field}
+        searchable={searchable}
         {...(unfit
           ? {
               unfit: {
@@ -374,6 +382,8 @@ export function AggregateFields({
             (f) => f.type === "date" || f.type === "timestamp",
           )}
           value={value.orderBy ?? ""}
+          error={errors.orderBy}
+          searchable={searchable}
           onChange={(orderBy) => onChange({ ...value, orderBy })}
         />
       ) : null}
@@ -385,11 +395,14 @@ export function WindowedMeasureFields({
   baseMeasures,
   timeDimensions,
   onChange,
+  errors = {},
 }: {
   measure: WindowedMeasure;
   baseMeasures: ModelMeasure[];
   timeDimensions: ModelDimension[];
   onChange: (next: WindowedMeasure) => void;
+  /** What is wrong with the base or the date, said at it. */
+  errors?: { base?: string; timeDimension?: string };
 }) {
   const t = useT("data");
   const preset =
@@ -424,6 +437,7 @@ export function WindowedMeasureFields({
         description={t(
           measure.kind === "rolling" ? "rollingHelp" : "offsetHelp",
         )}
+        error={errors.base}
       >
         <Select
           required
@@ -440,6 +454,7 @@ export function WindowedMeasureFields({
         description={t(
           timeDimensions.length ? "timeDimensionHelp" : "noTimeDimension",
         )}
+        error={errors.timeDimension}
       >
         <Select
           required

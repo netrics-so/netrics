@@ -30,9 +30,7 @@ export function ModelPane({ editor }: { editor: ModelEditorController }) {
   const {
     t,
     nameId,
-    fieldsRef,
-    tab,
-    setTab,
+    parts: { fieldsRef, tab, setTab },
     record,
     name,
     setName,

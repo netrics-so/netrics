@@ -61,7 +61,7 @@ import {
   sectionFromQuery,
   type DataSection,
 } from "./editor-param";
-import { ModelEditor } from "./model-editor";
+import { ModelEditor } from "./model/model-editor";
 import { DatasetOriginsContext } from "./fields/dataset-select";
 import { PreparationEditor } from "./preparation/preparation-editor";
 import { ReferenceEditor } from "./reference-editor";

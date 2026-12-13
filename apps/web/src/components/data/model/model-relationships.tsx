@@ -28,9 +28,7 @@ type Editor = Pick<
   | "fieldsFor"
   | "change"
   | "locked"
-  | "openRelationship"
-  | "setOpenRelationship"
-  | "checkedRelationship"
+  | "parts"
 >;
 
 /**
@@ -49,8 +47,7 @@ export function ModelRelationships({ editor }: { editor: Editor }) {
     selectedSources,
     change,
     locked,
-    openRelationship: open,
-    setOpenRelationship: setOpen,
+    parts: { openRelationship: open, setOpenRelationship: setOpen },
   } = editor;
   const tableName = (id: string) =>
     sources.find((s) => s.id === id)?.name ?? id;
@@ -210,7 +207,7 @@ function RelationshipForm({
     selectedSources,
     fieldsFor,
     change,
-    checkedRelationship,
+    parts: { checkedRelationship },
   },
   relationship,
   name,
