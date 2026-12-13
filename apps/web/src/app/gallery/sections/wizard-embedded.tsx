@@ -43,7 +43,10 @@ export async function WizardEmbeddedSection() {
   return (
     <GallerySection name="wizard-embedded" heading={t("heading")}>
       <GalleryGroup label={t("example")}>
-        <WizardScrollBox step={CURRENT}>
+        <WizardScrollBox
+          step={CURRENT}
+          testId="gallery-wizard-embedded-container"
+        >
           <div className="flex min-w-0 flex-col gap-6">
             <PageHeader
               title={t("pageTitle")}

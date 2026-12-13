@@ -14,6 +14,7 @@ import {
 import { mountI18n } from "@/lib/i18n/test-render";
 import { dirtyChecks } from "@/lib/leave-check";
 import { writeStoredBuilder } from "@/lib/custom-api-storage";
+import { commonDe } from "@/messages/common/de";
 import { commonEn } from "@/messages/common/en";
 import { customApiDe } from "@/messages/custom-api/de";
 import { customApiEn } from "@/messages/custom-api/en";
@@ -22,7 +23,7 @@ import { allByRole, byRole, queryByRole } from "@/test/roles";
 
 import { CustomApiBuilder } from "./builder";
 import { CustomApiRequestError } from "@/lib/custom-api";
-import { builderEntry, withQuery } from "./use-builder";
+import { builderEntry, builderPath, withQuery } from "./use-builder";
 import type { BuilderClient } from "./builder-actions";
 import { definitionFixture } from "./definition-fixture";
 import { DRAFT, D, W } from "./test-fixtures";
@@ -595,5 +596,81 @@ describe("useBuilder: fix round 1", () => {
     await settle(60);
     expect(fetch).toHaveBeenCalledOnce();
     expect(queryByRole("alertdialog")).toBeNull();
+  });
+});
+
+describe("useBuilder: fix round 2", () => {
+  it.each(LOCALES)(
+    "the leave question names the test login only when one was given (%s)",
+    async (locale) => {
+      const c = labels(locale);
+      const common = (locale === "de" ? commonDe : commonEn).common;
+      const ask = async (state: BuilderState) => {
+        window.history.replaceState(null, "", NEW);
+        ({ unmount } = await mountI18n(
+          <>
+            <a href="/elsewhere">away</a>
+            <CustomApiBuilder
+              workspaceId={W}
+              canEdit
+              projects={[]}
+              draftId={null}
+              initial={{ state }}
+              api={client() as unknown as BuilderClient}
+            />
+          </>,
+          locale,
+        ));
+        await settle();
+        await typeInto(
+          document.querySelector<HTMLInputElement>("#custom-api-name")!,
+          "Edited API",
+        );
+        await settle();
+        await click(
+          document.querySelector<HTMLAnchorElement>("a[href='/elsewhere']")!,
+        );
+        const text = allByRole("alertdialog")
+          .map((dialog) => dialog.textContent)
+          .join(" ");
+        await unmount?.();
+        unmount = null;
+        return text;
+      };
+      // "No login" (a draft may exist, but no login was given).
+      const none = await ask(basics());
+      expect(none).toContain(common.leaveUnsaved);
+      expect(none).not.toContain(c.errors.leave);
+      // A login stored on the draft.
+      const withLogin = await ask({
+        ...basics(),
+        auth: { type: "bearer", headerName: "Authorization", prefix: "Bearer" },
+        secretsSet: ["token"],
+      } as BuilderState);
+      expect(withLogin).toContain(c.errors.leave);
+    },
+  );
+
+  it("the builder's own path does not depend on the URL at its first render", async () => {
+    expect(builderPath(W, null)).toBe(NEW);
+    expect(builderPath(W, "d")).toBe(`/workspaces/${W}/custom-apis/d`);
+    // Entered without a loading boundary: the list's URL is still shown
+    // when the builder first renders.
+    const api = await mountNew(`/workspaces/${W}/custom-apis`, basics());
+    await act(async () => {
+      window.history.pushState(null, "", NEW);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await settle();
+    await click(byRole("button", en.nav.continue));
+    await settle();
+    expect(api.createDraft).toHaveBeenCalledOnce();
+    // Back onto the entry written before the draft: it gets the draft.
+    await act(async () => {
+      window.history.replaceState(null, "", NEW);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await settle();
+    expect(window.location.search).toBe(`?draft=${D}`);
   });
 });

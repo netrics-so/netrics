@@ -1195,7 +1195,10 @@ test("Back in the browser returns to the previous step with its values", async (
   }
   await page.goBack();
   const dialog = page.getByRole("alertdialog");
-  await expect(dialog).toContainText(c.errors.leave);
+  // "No login" was chosen: the question is about unsaved changes, not a
+  // test login.
+  await expect(dialog).toContainText(common(locale).leaveUnsaved);
+  await expect(dialog).not.toContainText(c.errors.leave);
   await expect(dialog).toHaveCount(1);
   await dialog.getByRole("button", { name: common(locale).stay }).click();
   await expect(dialog).toHaveCount(0);
@@ -1393,6 +1396,11 @@ test("the six German step names fit the Stepper at 1280 px and collapse at 375 p
   await page.setViewportSize({ width: 1280, height: 900 });
   await gotoReady(page, `/workspaces/${workspaceId}/custom-apis/new`);
   await expectWholeNames(page, "de");
+  // On a saved custom API's Builder tab too (under its header and tabs).
+  const id = await createNoLoginDefinition(page, workspaceId, "Shop API");
+  await gotoReady(page, `/workspaces/${workspaceId}/custom-apis/${id}`);
+  await expectWholeNames(page, "de");
+  await gotoReady(page, `/workspaces/${workspaceId}/custom-apis/new`);
 
   await page.setViewportSize({ width: 375, height: 800 });
   const nav = builderStepper(page, "de");

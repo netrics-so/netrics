@@ -694,7 +694,7 @@ export const galleryEn = {
         "A saved custom API: the page names it, six steps across the frame",
       pageTitle: "Shop API",
       pageDescription: "Used by 2 connections",
-      steps: "Steps",
+      steps: "Progress",
       compact: "Step {current} of {total}",
       stateDone: "completed",
       stateUpcoming: "not yet available",

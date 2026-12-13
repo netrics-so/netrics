@@ -705,7 +705,7 @@ export const galleryDe: Catalog<typeof galleryEn> = {
         "Eine gespeicherte eigene API: die Seite nennt sie, sechs Schritte über den ganzen Rahmen",
       pageTitle: "Shop API",
       pageDescription: "Von 2 Verbindungen verwendet",
-      steps: "Schritte",
+      steps: "Fortschritt",
       compact: "Schritt {current} von {total}",
       stateDone: "abgeschlossen",
       stateUpcoming: "noch nicht verfügbar",

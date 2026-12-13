@@ -240,6 +240,14 @@ export function builderEntry(url: URL, pathname: string): boolean {
   );
 }
 
+/** The path of the page a builder is on: a new custom API, or a saved one. */
+export function builderPath(
+  workspaceId: string,
+  definitionId: string | null,
+): string {
+  return `/workspaces/${workspaceId}/custom-apis/${definitionId ?? "new"}`;
+}
+
 /** The page's own URL: path and query; on the server, the query only. */
 const clientUrl = () => window.location.pathname + window.location.search;
 
@@ -380,12 +388,12 @@ export function useBuilder({
   // the builder's first entry after browser Back), so a reload there
   // restores the draft. replacePageState keeps the entry's guard marks.
   const urlDraft = new URLSearchParams(search).get("draft");
-  // The path the builder was mounted on: while it is being left (Leave at
-  // Back, a link) the router shows the next page's URL before it unmounts
-  // the builder, and that entry is not the builder's to write.
-  const [ownPath] = useState(() =>
-    typeof window === "undefined" ? "" : window.location.pathname,
-  );
+  // The builder's own path, from what it shows (never from the URL at
+  // its first render, which may still be the page it was entered from):
+  // while it is being left (Leave at Back, a link) the router shows the
+  // next page's URL before it unmounts the builder, and that entry is
+  // not the builder's to write.
+  const ownPath = builderPath(workspaceId, definition?.id ?? null);
   useEffect(() => {
     if (!ready || finished || shown?.requested !== requested) return;
     if (!builderEntry(new URL(window.location.href), ownPath)) return;
@@ -479,8 +487,10 @@ export function useBuilder({
   // the server is not lost by leaving, and a stale link holds nothing).
   const typedSecret = Object.values(secretInputs).some((value) => value);
   const dirty = !finished && (touched || typedSecret || restoredCopy);
-  // With a test login on the draft, the question says what happens to it.
-  const leaveMessage = draftId ? t("errors.leave") : common("leaveUnsaved");
+  // With a test login given (secrets stored on the draft), the question
+  // says what happens to it; otherwise it is about unsaved changes.
+  const leaveMessage =
+    state.secretsSet.length > 0 ? t("errors.leave") : common("leaveUnsaved");
   const leaveDialog = useLeaveGuard(dirty, leaveMessage);
   // Browser Back asks only where it leaves the builder: between its steps
   // nothing is lost. Read from the history as it stands, never from how
