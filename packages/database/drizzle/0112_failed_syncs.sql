@@ -5,6 +5,11 @@
 -- job, pending, running or continuing, with a failed attempt behind it) is
 -- the sync already counted: its next failed attempt does not count again.
 -- With more than one, the newest is marked.
+-- connections and connection_state are read and written by every request
+-- path and every sync: a lock not granted within 5 s fails the migration
+-- (to be re-run) instead of queueing those behind a long-running
+-- transaction.
+SET LOCAL lock_timeout = '5s';--> statement-breakpoint
 ALTER TABLE "connection_state" ADD COLUMN "failed_syncs" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE "connection_state" ADD COLUMN "failed_sync_job_id" uuid;--> statement-breakpoint
 UPDATE "connection_state" SET
@@ -18,4 +23,5 @@ UPDATE "connection_state" SET
     ORDER BY "jobs"."created_at" DESC, "jobs"."id" DESC
     LIMIT 1
   )
-WHERE "consecutive_failures" > 0;
+WHERE "consecutive_failures" > 0;--> statement-breakpoint
+SET LOCAL lock_timeout TO DEFAULT;
