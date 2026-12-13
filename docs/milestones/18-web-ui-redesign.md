@@ -528,6 +528,18 @@ Visible choices made by the tasks, each listed in full in its PR body
   dimensions as tables with flyouts; the reference table's fields table
   and editable rows grid, Save asking nothing (as before).
 
+## Stage 3
+
+The Build area (Overview, Dashboards, Templates, Goals, Themes, Screens
+and their flows). Design:
+[Build area](../superpowers/specs/2026-12-13-web-ui-build-area-design.md).
+Plan:
+[Build area](../superpowers/plans/2026-12-13-web-ui-build-area.md), 29
+tasks on the integration branch `redesign/web-ui`, one issue and one PR
+each. Its first tasks own the issues carried over from stage 2: #1152,
+#1185, #1187, #1192, #1180 and #1124. The stage adds at most 400
+baselines.
+
 ## Security invariants
 
 - No new request carries data across workspaces. The palette reads only
