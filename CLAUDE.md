@@ -87,9 +87,11 @@ mode, a kiosk and the Studio canvas (Chromium) with the baselines in
   `NETRICS_E2E_WEB_PORT`, `NETRICS_E2E_API_PORT` and
   `NETRICS_VISUAL_PORT`; `NETRICS_VISUAL_WORKERS` sets the parallel
   workers (default 4). Tests run fully parallel (one test per
-  variant), so workers and shards split the gallery too. CI runs one
-  job per engine, WebKit in three shards, three workers each; the
-  required check `visual` passes when all of them do.
+  variant), so workers and shards split the gallery too. CI runs
+  the gallery spec in its own jobs (WebKit in four shards, Chromium and
+  Firefox in two) and every other spec in one job per engine, three
+  workers each (`NETRICS_VISUAL_SUITE=gallery|pages`; unset runs all);
+  the required check `visual` passes when all of them do.
 - The dashboard surfaces' baselines (`tv-safety.visual.spec`) must not
   change during the web UI redesign.
 - `pnpm e2e` does not run the visual specs (`testIgnore` in

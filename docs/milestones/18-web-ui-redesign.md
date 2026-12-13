@@ -170,6 +170,15 @@ stage that owns it. "Studio" is the separate Studio editor project.
   shard hit the 30-minute limit, and a shard count could not help. The
   visual config now runs fully parallel and WebKit has three shards;
   expected: every job about 10 to 15 minutes, setup (about 3) included.
+  Update 2026-12-13: that was not enough (WebKit's gallery shard took 21
+  to 26 minutes and was cancelled at 30; a whole-gallery test hit its
+  120 s timeout in Firefox), because `--shard` cuts the test list into
+  pieces of equal count and one shard held the wide-size gallery tests.
+  Now the gallery spec registers its tests with the sizes innermost, so
+  every shard holds every size, has its own jobs (WebKit four shards,
+  Chromium and Firefox two) and a 10-minute limit per test in every engine;
+  all other specs run in one job per engine (11 jobs; expected 6 to 10
+  minutes each, setup included).
   Budget per stage: each engine's job under 20 minutes and at most about
   400 new baselines; a page adds the reduced set (English, both themes,
   Chromium and WebKit). Past that, shard within an engine (`--shard`) or

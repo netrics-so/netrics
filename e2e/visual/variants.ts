@@ -53,6 +53,20 @@ export function forEachVariant(
   }
 }
 
+/**
+ * Every variant, the sizes innermost: phone-en-light, tablet-en-light,
+ * laptop-en-light, wide-en-light, phone-en-dark, ... A spec that registers
+ * its tests in this order gets shards (Playwright cuts the test list into
+ * consecutive pieces) that each hold every size, not one shard of wide ones.
+ */
+export function interleavedVariants(): Variant[] {
+  const all: Variant[] = [];
+  for (const locale of LOCALES)
+    for (const theme of THEMES)
+      for (const size of SIZES) all.push(variant(size, locale, theme));
+  return all;
+}
+
 /** The one variant a rebuilt page is checked in outside Chromium. */
 export const PAGE_VARIANT_OTHER_ENGINES = "laptop-en-light";
 
