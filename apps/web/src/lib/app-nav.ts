@@ -303,6 +303,8 @@ const ATTENTION: ReadonlySet<ConnectionHealth> = new Set([
   "auth_failed",
   "needs_reauthorization",
   "outage",
+  // One failed sync, before it is an outage (#1193).
+  "sync_failed",
 ]);
 
 export interface AttentionInput {

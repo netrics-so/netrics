@@ -90,6 +90,16 @@ describe("an outage (syncs keep failing, the sign-in is fine)", () => {
     expect(connectionProblem({ ...none, health: "ok" })).toBeNull();
   });
 
+  it("one failed sync is the same problem, worded as one (#1193)", () => {
+    expect(
+      connectionProblem({
+        ...none,
+        health: "sync_failed",
+        authState: "outage",
+      }),
+    ).toBe("outage");
+  });
+
   it("says how many syncs failed in a row, since when, and the last error", () => {
     const run = (
       startedAt: string,

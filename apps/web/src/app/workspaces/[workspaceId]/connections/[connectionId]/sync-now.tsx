@@ -101,17 +101,40 @@ export function SyncNowProvider({
 /** One copy of the button; stateless, so the header may render it twice. */
 export function SyncNowButton() {
   const t = useT("connections.actions");
+  return <SyncButton variant="primary" label={t("syncNow")} />;
+}
+
+/**
+ * The same action in a failed sync's banner (#1190): a quiet "Try again"
+ * under the header's primary Sync now, busy together with it.
+ */
+export function TryAgainButton() {
+  const t = useT("connections.actions");
+  return <SyncButton variant="secondary" size="small" label={t("tryAgain")} />;
+}
+
+function SyncButton({
+  variant,
+  size,
+  label,
+}: {
+  variant: "primary" | "secondary";
+  size?: "small";
+  label: string;
+}) {
   const sync = useContext(SyncNowContext);
   if (!sync) return null;
   return (
     <Button
+      variant={variant}
+      size={size}
       icon="refresh"
       loading={sync.pending}
       disabled={sync.disabledReason !== null}
       disabledReason={sync.disabledReason ?? undefined}
       onClick={sync.run}
     >
-      {t("syncNow")}
+      {label}
     </Button>
   );
 }

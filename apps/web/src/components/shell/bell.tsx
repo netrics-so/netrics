@@ -44,6 +44,7 @@ const TONES: Record<FailingSource["health"], StatusTone> = {
   needs_reauthorization: "warning",
   auth_failed: "error",
   outage: "error",
+  sync_failed: "warning",
   ok: "neutral",
   pending: "neutral",
 };

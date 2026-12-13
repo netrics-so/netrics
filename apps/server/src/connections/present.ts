@@ -37,6 +37,21 @@ import {
 
 const DEFAULT_POLL_INTERVAL_SECONDS = 300;
 
+/** Failed syncs in a row from which a provider failure is an outage (#1193). */
+export const OUTAGE_AFTER_FAILURES = 2;
+
+/**
+ * A connection's health as screens show it (ADR 0007): unreachable from
+ * the first failed sync, as before #1193, so dashboards and the tvOS
+ * status set do not change; only the Data pages tell one failed sync
+ * from an outage.
+ */
+export function screenHealth(
+  health: ConnectionHealth,
+): Exclude<ConnectionHealth, "sync_failed"> {
+  return health === "sync_failed" ? "outage" : health;
+}
+
 export function toStateView(
   state: ConnectionStateRow | null,
   now: Date = new Date(),
@@ -45,9 +60,20 @@ export function toStateView(
     ? (state.authState as ConnectionAuthState)
     : "ok";
   // A failure wins over "pending": a token rejected before the first
-  // successful sync must still show that it needs attention.
+  // successful sync must still show that it needs attention. A provider
+  // failure (stored as "outage" from the first failed sync) is an outage
+  // only from two failed syncs in a row; one is a single failure
+  // (#1193). Derived from the stored count, so no state is migrated; a
+  // success sets both back (the engine stores "ok" and 0).
   const health: ConnectionHealth =
-    authState !== "ok" ? authState : state?.lastSuccessAt ? "ok" : "pending";
+    authState === "outage" &&
+    (state?.consecutiveFailures ?? 0) < OUTAGE_AFTER_FAILURES
+      ? "sync_failed"
+      : authState !== "ok"
+        ? authState
+        : state?.lastSuccessAt
+          ? "ok"
+          : "pending";
   return {
     health,
     authState,

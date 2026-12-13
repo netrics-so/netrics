@@ -22,6 +22,8 @@ describe("ConnectionStatusChip", () => {
     ["auth_failed", "error"],
     ["needs_reauthorization", "error"],
     ["outage", "error"],
+    // One failed sync: a warning, not yet an outage (#1193).
+    ["sync_failed", "warning"],
   ])("shows %s in the %s tone with the health's words", (health, tone) => {
     const en = chip(
       renderI18n(

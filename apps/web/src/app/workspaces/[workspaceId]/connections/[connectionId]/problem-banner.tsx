@@ -14,7 +14,7 @@ import type { ConnectionPageData } from "./load-connection";
 import { connectionProblem, outageFacts } from "./problem";
 import type { ReconnectFailure } from "./query-results";
 import { ReconnectFailureDetail } from "./reconnect-failure";
-import { SyncNowButton } from "./sync-now";
+import { TryAgainButton } from "./sync-now";
 import { SyncRunError } from "./sync-run-error";
 
 /** A fix button: a link to the tab and panel where it is fixed. */
@@ -230,21 +230,23 @@ export async function ProblemBanner({
   }
 
   if (problem === "outage") {
-    // Syncs keep failing with the sign-in fine: what is wrong, since
-    // when, the last error, that netrics keeps trying, and what to do.
+    // Syncs failing with the sign-in fine: what is wrong, since when,
+    // the last error, that netrics keeps trying, and what to do.
     const facts = outageFacts(data.detail.syncRuns ?? [], connection.state);
-    // From the first failure (the server's health), worded by count: one
-    // is a warning, two and more in a row the outage.
+    // The server's state decides (#1193): one failed sync is a warning,
+    // two and more in a row the outage, worded by their count.
+    const single = connection.state.health !== "outage";
     const due =
       connection.state.nextDueAt !== null &&
       Date.parse(connection.state.nextDueAt) <= Date.now();
     return (
       <Banner
-        tone={facts.failures <= 1 ? "warning" : "error"}
-        title={t("outageTitle", { count: facts.failures })}
+        tone={single ? "warning" : "error"}
+        title={t("outageTitle", { count: single ? 1 : facts.failures })}
         action={
           <div className="flex flex-wrap gap-2">
-            <SyncNowButton />
+            {/* The header holds the primary Sync now (#1190). */}
+            <TryAgainButton />
             <Fix data={data} tab="sync" anchor="sync-runs">
               {t("seeRuns")}
             </Fix>

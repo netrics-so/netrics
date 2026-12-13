@@ -91813,7 +91813,8 @@
                                 "auth_failed",
                                 "needs_reauthorization",
                                 "outage",
-                                "pending"
+                                "pending",
+                                "sync_failed"
                               ]
                             },
                             "authState": {
@@ -99282,7 +99283,8 @@
                                 "auth_failed",
                                 "needs_reauthorization",
                                 "outage",
-                                "pending"
+                                "pending",
+                                "sync_failed"
                               ]
                             },
                             "authState": {
@@ -119510,7 +119512,8 @@
                                 "auth_failed",
                                 "needs_reauthorization",
                                 "outage",
-                                "pending"
+                                "pending",
+                                "sync_failed"
                               ]
                             },
                             "authState": {
@@ -120141,7 +120144,8 @@
                                   "auth_failed",
                                   "needs_reauthorization",
                                   "outage",
-                                  "pending"
+                                  "pending",
+                                  "sync_failed"
                                 ]
                               },
                               "authState": {
@@ -120587,7 +120591,8 @@
                                   "auth_failed",
                                   "needs_reauthorization",
                                   "outage",
-                                  "pending"
+                                  "pending",
+                                  "sync_failed"
                                 ]
                               },
                               "authState": {
@@ -122191,7 +122196,8 @@
                                 "auth_failed",
                                 "needs_reauthorization",
                                 "outage",
-                                "pending"
+                                "pending",
+                                "sync_failed"
                               ]
                             },
                             "authState": {
@@ -123323,7 +123329,8 @@
                                 "auth_failed",
                                 "needs_reauthorization",
                                 "outage",
-                                "pending"
+                                "pending",
+                                "sync_failed"
                               ]
                             },
                             "authState": {
@@ -126751,7 +126758,8 @@
                                   "auth_failed",
                                   "needs_reauthorization",
                                   "outage",
-                                  "pending"
+                                  "pending",
+                                  "sync_failed"
                                 ]
                               },
                               "authState": {

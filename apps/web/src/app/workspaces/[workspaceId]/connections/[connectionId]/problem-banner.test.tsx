@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 
+import { CommandRegistryProvider } from "@/lib/commands/registry";
 import { webTranslator } from "@/lib/i18n/catalogs";
 import { renderI18n } from "@/lib/i18n/test-render";
+import { NotifyProvider } from "@/lib/notify/notify-provider";
 
 import type { ConnectionPageData } from "./load-connection";
 import { ProblemBanner } from "./problem-banner";
+import { SyncNowProvider } from "./sync-now";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
@@ -97,7 +100,8 @@ describe("ProblemBanner: an outage", () => {
     data({
       state: {
         authState: "outage",
-        health: "outage",
+        // As the server says it (#1193): two and more in a row an outage.
+        health: failures >= 2 ? "outage" : "sync_failed",
         consecutiveFailures: failures,
         lastSuccessAt: "2026-12-09T08:00:00Z",
         nextDueAt,
@@ -135,7 +139,7 @@ describe("ProblemBanner: an outage", () => {
     ]);
   });
 
-  it("words it by count: one failure is a warning, two and more the outage", async () => {
+  it("words it by the server's state: one failure is a warning, two and more the outage (#1193)", async () => {
     const tone = (box: HTMLElement) =>
       box.querySelector('[data-slot="banner"]')?.getAttribute("data-tone");
     const one = await render(outage("en", 1));
@@ -150,6 +154,42 @@ describe("ProblemBanner: an outage", () => {
     const five = await render(outage("en", 5));
     expect(five.textContent).toContain("The last 5 syncs failed");
     expect(tone(five)).toBe("error");
+    // A single failure stored before its count: still worded as one.
+    const uncounted = await render(outage("en", 0));
+    expect(uncounted.textContent).toContain("The last sync failed");
+    expect(tone(uncounted)).toBe("warning");
+  });
+
+  it("offers a quiet Try again, not a second primary Sync now (#1190)", async () => {
+    for (const [locale, label] of [
+      ["en", "Try again"],
+      ["de", "Erneut versuchen"],
+    ] as const)
+      for (const failures of [1, 4]) {
+        const element = await ProblemBanner({
+          data: outage(locale, failures),
+          tab: "overview",
+        });
+        const box = document.createElement("div");
+        box.innerHTML = renderI18n(
+          <NotifyProvider>
+            <CommandRegistryProvider>
+              <SyncNowProvider
+                workspaceId="w"
+                connectionId="c"
+                connectionName="Railway apps"
+                disabledReason={null}
+              >
+                {element}
+              </SyncNowProvider>
+            </CommandRegistryProvider>
+          </NotifyProvider>,
+          locale,
+        );
+        const buttons = [...box.querySelectorAll("button")];
+        expect(buttons.map((button) => button.textContent)).toEqual([label]);
+        expect(buttons[0]!.getAttribute("data-variant")).toBe("secondary");
+      }
   });
 
   it("an overdue next try is due now, not in the past", async () => {

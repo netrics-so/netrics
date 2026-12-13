@@ -10,7 +10,7 @@ import {
 import { mountI18n } from "@/lib/i18n/test-render";
 import { NotifyProvider, useNoticeView } from "@/lib/notify/notify-provider";
 
-import { SyncNowButton, SyncNowProvider } from "./sync-now";
+import { SyncNowButton, SyncNowProvider, TryAgainButton } from "./sync-now";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -40,7 +40,7 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 
-async function mount(reason: string | null = null) {
+async function mount(reason: string | null = null, tryAgain = false) {
   ({ unmount } = await mountI18n(
     <NotifyProvider>
       <CommandRegistryProvider>
@@ -53,6 +53,7 @@ async function mount(reason: string | null = null) {
           {/* PageHeader renders its primary action twice (header, bar). */}
           <SyncNowButton />
           <SyncNowButton />
+          {tryAgain ? <TryAgainButton /> : null}
         </SyncNowProvider>
         <Probe />
       </CommandRegistryProvider>
@@ -103,6 +104,39 @@ describe("Sync now", () => {
     await act(async () => buttons()[0]!.click());
     expect(notice).not.toBeNull();
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("Try again (a failure banner's) is a quiet copy of the same action (#1190)", async () => {
+    let finish: () => void = () => {};
+    sync.mockImplementation(
+      () => new Promise<void>((resolve) => (finish = resolve)),
+    );
+    await mount(null, true);
+    const again = [...document.querySelectorAll("button")].find(
+      (element) => element.textContent === "Try again",
+    )!;
+    expect(again.getAttribute("data-variant")).toBe("secondary");
+    for (const button of buttons())
+      expect(button.getAttribute("data-variant")).toBe("primary");
+    // Still one palette command.
+    expect(labels()).toEqual(["Sync Railway apps now"]);
+    await act(async () => again.click());
+    expect(sync).toHaveBeenCalledWith("w", "c");
+    // Busy together with the header's copies.
+    for (const button of [again, ...buttons()])
+      expect(button.disabled).toBe(true);
+    await act(async () => finish());
+    expect(again.disabled).toBe(false);
+  });
+
+  it("Try again keeps the reason where it cannot sync", async () => {
+    await mount("Finish the setup first.", true);
+    const again = [...document.querySelectorAll("button")].find(
+      (element) => element.textContent === "Try again",
+    )!;
+    expect(again.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => again.click());
+    expect(sync).not.toHaveBeenCalled();
   });
 
   it("stays visible with its reason where it cannot sync, and is no command", async () => {

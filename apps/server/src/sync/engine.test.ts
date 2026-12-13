@@ -39,6 +39,7 @@ import {
   TerminalJobError,
 } from "../jobs/handlers.js";
 import { DEFAULT_DATA_POLICY, type DataPolicy } from "@netrics/domain";
+import { toStateView } from "../connections/present.js";
 import { syncCatalog } from "./catalog.js";
 import {
   createTestDatabase,
@@ -1224,6 +1225,46 @@ describe("sync engine", () => {
     const state = await stateFor(workspaceA, connectionId);
     expect(state!.authState).toBe("outage");
     expect(state!.consecutiveFailures).toBe(1);
+  });
+
+  it("one failed sync is a single failure, two in a row an outage, a success clears both (#1193)", async () => {
+    const connectionId = await seedConnection(workspaceA, "demo", {
+      simulate: "outage",
+    });
+    const health = async () =>
+      toStateView(await stateFor(workspaceA, connectionId)).health;
+    expect(await health()).toBe("pending");
+
+    const jobId = await enqueue(workspaceA, connectionId, "connection.sync");
+    const attempted = (attempts: number) =>
+      waitFor(async () => {
+        const row = await jobRow(jobId);
+        return row?.status === "pending" && row?.attempts === attempts;
+      });
+    await attempted(1);
+    expect(await health()).toBe("sync_failed");
+
+    // The retry, now rather than after its backoff.
+    await schedulerRaw`update jobs set run_at = now() where id = ${jobId}`;
+    await attempted(2);
+    expect(
+      (await stateFor(workspaceA, connectionId))!.consecutiveFailures,
+    ).toBe(2);
+    expect(await health()).toBe("outage");
+
+    // The provider is back: the next try succeeds.
+    await withWorkspace(appDb, { workspaceId: workspaceA }, (tx) =>
+      tx
+        .update(schema.connections)
+        .set({ config: {} })
+        .where(eq(schema.connections.id, connectionId)),
+    );
+    await schedulerRaw`update jobs set run_at = now() where id = ${jobId}`;
+    await waitFor(async () => (await jobRow(jobId))?.status === "succeeded");
+    const state = await stateFor(workspaceA, connectionId);
+    expect(state!.authState).toBe("ok");
+    expect(state!.consecutiveFailures).toBe(0);
+    expect(await health()).toBe("ok");
   });
 
   it("contract violations dead-letter immediately", async () => {

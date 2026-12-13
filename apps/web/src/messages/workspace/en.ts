@@ -10,6 +10,8 @@ export const workspaceEn = {
       auth_failed: "Auth failed",
       needs_reauthorization: "Needs reconnect",
       outage: "Outage",
+      /** One failed sync; two and more in a row are an outage (#1193). */
+      sync_failed: "Sync failed",
       pending: "Pending",
     },
     /** The provider's request limit is used up until a reset (#781). */
@@ -668,6 +670,8 @@ export const workspaceEn = {
     actions: {
       syncQueued: "Sync queued — it will run on the next worker pass.",
       syncNow: "Sync now",
+      /** The same action, quietly, in a failed sync's banner (#1190). */
+      tryAgain: "Try again",
       /** The same in the command palette, while the connection's page is open. */
       paletteSyncNow: "Sync {name} now",
       disconnect: "Disconnect",

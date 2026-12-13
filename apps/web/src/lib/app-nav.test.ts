@@ -74,8 +74,10 @@ describe("sourcesNeedingAttention", () => {
         of("needs_reauthorization"),
         of("outage"),
         of("pending", true),
+        // One failed sync needs attention too (#1193).
+        of("sync_failed"),
       ]),
-    ).toBe(4);
+    ).toBe(5);
   });
 });
 

@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ConnectionStateView } from "@netrics/contracts";
 
-import { connectionStatus, deviceTileNotice } from "./tile-status";
+import {
+  connectionNotice,
+  connectionStatus,
+  deviceTileNotice,
+} from "./tile-status";
 
 describe("deviceTileNotice", () => {
   beforeEach(() => {
@@ -76,6 +80,17 @@ describe("connectionStatus (the server's rule for screens)", () => {
     ).toBe("auth_failed");
     expect(connectionStatus(state({ health: "outage" }), true, now)).toBe(
       "outage",
+    );
+  });
+
+  it("shows a single failed sync as the screens do: unreachable (#1193)", () => {
+    // The server's screens read the stored state, not the Data pages'
+    // health: a dashboard says "unreachable" from the first failure.
+    expect(connectionStatus(state({ health: "sync_failed" }), true, now)).toBe(
+      "outage",
+    );
+    expect(connectionNotice(state({ health: "sync_failed" }), now, "en")).toBe(
+      "Source unreachable",
     );
   });
 

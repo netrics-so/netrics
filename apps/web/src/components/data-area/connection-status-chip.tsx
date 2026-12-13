@@ -19,6 +19,8 @@ const TONES: Record<ConnectionHealth, StatusTone> = {
   auth_failed: "error",
   needs_reauthorization: "error",
   outage: "error",
+  // One failed sync: a warning until the second makes it an outage.
+  sync_failed: "warning",
 };
 
 /**
@@ -62,6 +64,7 @@ const HEALTH_STATES = Object.keys({
   needs_reauthorization: true,
   outage: true,
   pending: true,
+  sync_failed: true,
 } satisfies Record<ConnectionHealth, true>) as ConnectionHealth[];
 
 /**

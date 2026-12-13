@@ -999,13 +999,16 @@ export type AppStoreReviewsStatusResponse = z.infer<
 >;
 
 // "pending" = never synced successfully yet; the other states mirror
-// connection_state.auth_state.
+// connection_state.auth_state, except that a provider failure is an
+// "outage" only from two failed syncs in a row: one is "sync_failed"
+// (#1193). authState stays "outage" for both.
 export const connectionHealthSchema = z.enum([
   "ok",
   "auth_failed",
   "needs_reauthorization",
   "outage",
   "pending",
+  "sync_failed",
 ]);
 export type ConnectionHealth = z.infer<typeof connectionHealthSchema>;
 
