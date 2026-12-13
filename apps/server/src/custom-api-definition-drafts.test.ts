@@ -656,6 +656,41 @@ describe("custom API definition drafts", () => {
         "environments.1.baseUrl",
       ],
       [
+        "a user name and password in a base URL typed without https:// (#1197)",
+        {
+          ...builderState("Leaky"),
+          environments: [
+            {
+              id: "production",
+              name: "Production",
+              baseUrl: "me:sk_live_draft@api.example.test/v1",
+            },
+          ],
+        },
+        "environments.0.baseUrl",
+      ],
+      [
+        "an Authorization header under the login method's own headers (#1197)",
+        withAuth({
+          type: "api_key",
+          placement: "header",
+          name: "X-Api-Key",
+          headers: {
+            Accept: "application/json",
+            Authorization: "Bearer sk_live_draft",
+          },
+        }),
+        "auth.headers.Authorization",
+      ],
+      [
+        "a Cookie header under the login method's own headers, in any case (#1197)",
+        withAuth({
+          type: "none",
+          headers: { " cookie ": "session=sk_live_draft" },
+        }),
+        "auth.headers.cookie",
+      ],
+      [
         "a user name in the OAuth token URL",
         withAuth({
           type: "oauth_client_credentials",

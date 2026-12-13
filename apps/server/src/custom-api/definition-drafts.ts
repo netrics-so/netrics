@@ -53,7 +53,8 @@ import {
  * does a draft: what a definition refuses as one is refused here by the
  * same rules (the connector SDK's customApiCredentialHeader and
  * customApiUrlHasCredentials), each at its field: a secret variable's
- * typed value, a login header, a URL with a user name or password. The
+ * typed value, a login header (a request's or the login method's own), a
+ * URL with a user name or password (with or without https://). The
  * last test answer (data from the API) and the names of stored test
  * secrets are dropped. Audit events carry the name only, never the input.
  */
@@ -109,6 +110,13 @@ export function draftCredentialIssues(
     if (url && customApiUrlHasCredentials(url))
       add(`auth.${key}`, "Remove the user name and password from the address");
   }
+  // The login method's own headers (a name → value record, #1197).
+  for (const name of Object.keys(record(auth?.headers) ?? {}))
+    if (customApiCredentialHeader(name))
+      add(
+        `auth.headers.${name.trim()}`,
+        "This header cannot be set: the login method sends the login",
+      );
   for (const entry of list(record(state.stream)?.headers)) {
     const name = text(record(entry)?.key);
     if (name && customApiCredentialHeader(name))

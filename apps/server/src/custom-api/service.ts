@@ -27,6 +27,7 @@ import {
   insertCustomApiDefinitionVersion,
   listCustomApiDefinitionDrafts,
   listCustomApiDefinitions,
+  setCustomApiDefinitionArchived,
   updateCustomApiDefinition,
   withWorkspace,
   type CustomApiDefinitionRow,
@@ -165,6 +166,23 @@ export function createCustomApiService(deps: {
       { workspaceId: actor.workspaceId, userId: actor.callerId },
       run,
     );
+
+  /**
+   * Archive or restore found nothing to change: a call at the same time
+   * changed it first. The definition as it is now, without an event.
+   */
+  const unchanged = async (
+    tx: Transaction,
+    actor: Actor,
+    definitionId: string,
+  ): Promise<CustomApiResult<CustomApiDefinitionResponse>> => {
+    const now = await findCustomApiDefinition(
+      tx,
+      actor.workspaceId,
+      definitionId,
+    );
+    return now ? { ok: true, value: present(now) } : NOT_FOUND;
+  };
 
   return {
     list(
@@ -471,15 +489,15 @@ export function createCustomApiService(deps: {
           // Archiving twice changes nothing.
           return { ok: true, value: present(current) };
         }
-        const row = await updateCustomApiDefinition(
+        // One guarded statement: a concurrent archive that got there first
+        // leaves nothing to change, and no second audit event (#1197).
+        const row = await setCustomApiDefinitionArchived(
           tx,
           actor.workspaceId,
           definitionId,
-          { archivedAt: new Date() },
+          true,
         );
-        if (!row) {
-          return NOT_FOUND;
-        }
+        if (!row) return unchanged(tx, actor, definitionId);
         await insertAuditEvent(tx, {
           workspaceId: actor.workspaceId,
           actorUserId: actor.callerId,
@@ -525,15 +543,13 @@ export function createCustomApiService(deps: {
         if (count >= deps.limits.maxDefinitions) {
           return fail(409, "custom_api_definition_limit");
         }
-        const row = await updateCustomApiDefinition(
+        const row = await setCustomApiDefinitionArchived(
           tx,
           actor.workspaceId,
           definitionId,
-          { archivedAt: null },
+          false,
         );
-        if (!row) {
-          return NOT_FOUND;
-        }
+        if (!row) return unchanged(tx, actor, definitionId);
         await insertAuditEvent(tx, {
           workspaceId: actor.workspaceId,
           actorUserId: actor.callerId,

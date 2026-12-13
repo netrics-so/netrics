@@ -13,6 +13,7 @@ import { z } from "zod";
 import {
   BUILDER_STEPS,
   bodyEditorOf,
+  defaultAuth,
   type BuilderState,
   type BuilderStep,
 } from "./custom-api-builder";
@@ -29,6 +30,63 @@ const VERSION = BUILDER_RECORD_VERSION;
 
 const text = z.string();
 const keyValues = z.array(z.object({ key: text, value: text }));
+const clientAuth = z.enum(["body", "basic"]);
+const loginHeaders = { headers: z.record(text, text).optional() };
+/**
+ * A login method's settings by its type, each of the type the Login step
+ * reads (#1197): what is left out is filled from `defaultAuth` first, so a
+ * hand-written OAuth login without scopes opens, and a setting of another
+ * type makes the record unreadable instead of breaking the page.
+ */
+const authShape = z.discriminatedUnion("type", [
+  z.looseObject({ type: z.literal("none"), ...loginHeaders }),
+  z.looseObject({
+    type: z.literal("api_key"),
+    placement: z.enum(["header", "query"]),
+    name: text,
+    ...loginHeaders,
+  }),
+  z.looseObject({
+    type: z.literal("bearer"),
+    headerName: text,
+    prefix: text,
+    ...loginHeaders,
+  }),
+  z.looseObject({ type: z.literal("basic"), ...loginHeaders }),
+  z.looseObject({
+    type: z.literal("oauth_client_credentials"),
+    tokenUrl: text,
+    scopes: z.array(text),
+    clientAuth,
+    ...loginHeaders,
+  }),
+  z.looseObject({
+    type: z.literal("oauth_authorization_code"),
+    authorizeUrl: text,
+    tokenUrl: text,
+    revokeUrl: text.optional(),
+    scopes: z.array(text),
+    pkce: z.boolean(),
+    clientAuth,
+    authorizeParams: z.record(text, text),
+    ...loginHeaders,
+  }),
+]);
+const AUTH_TYPES = new Set(
+  authShape.options.map((option) => option.shape.type.value),
+);
+
+/** A stored login with what it leaves out filled in, or as it is. */
+function withAuthDefaults(auth: unknown): unknown {
+  const type = (auth as { type?: unknown } | null)?.type;
+  return auth !== null &&
+    typeof auth === "object" &&
+    !Array.isArray(auth) &&
+    typeof type === "string" &&
+    AUTH_TYPES.has(type as never)
+    ? { ...defaultAuth(type as never), ...auth }
+    : auth;
+}
 /**
  * What the builder renders, checked loosely: the types it reads, not the
  * rules a finished definition follows (a draft is unfinished by nature).
@@ -40,16 +98,7 @@ const builderStateShape = z.looseObject({
     .array(z.looseObject({ id: text, name: text, baseUrl: text }))
     .min(1),
   environmentId: text,
-  auth: z.looseObject({
-    type: z.enum([
-      "none",
-      "api_key",
-      "bearer",
-      "basic",
-      "oauth_client_credentials",
-      "oauth_authorization_code",
-    ]),
-  }),
+  auth: authShape,
   secretsSet: z.array(text),
   variables: z.array(
     z.looseObject({ id: text, label: text, secret: z.boolean(), value: text }),
@@ -137,6 +186,7 @@ function upgradedState(version: unknown, raw: unknown): BuilderState | null {
               body: bodyEditorOf(post?.body),
             }
           : stream,
+      auth: withAuthDefaults(state.auth),
       // Before #869 no confirmation was kept: the save asks again.
       readOnly: state.readOnly ?? {},
       images: state.images ?? null,

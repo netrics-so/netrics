@@ -7,6 +7,7 @@ import {
   CUSTOM_API_LIMITS,
   customApiAuthSchema,
   customApiEnvironmentSchema,
+  customApiUrlHasCredentials,
   customApiPaginationSchema,
   customApiWindowSchema,
 } from "@netrics/contracts";
@@ -180,7 +181,14 @@ function basicsFields(state: BuilderState): FieldIssue[] {
   state.environments.forEach((environment, index) => {
     const url = environment.baseUrl.trim();
     const host = /^https:\/\//i.test(url) ? hostOf(url) : null;
-    if (!host)
+    if (customApiUrlHasCredentials(url))
+      out.push({
+        field: FIELD_IDS.baseUrl(index),
+        key: "issues.baseUrlCredentials",
+        message: "issues.baseUrlCredentials",
+        filled: true,
+      });
+    else if (!host)
       out.push({
         field: FIELD_IDS.baseUrl(index),
         key: "issues.baseUrlHttps",
@@ -236,7 +244,9 @@ function loginFields(
         message: !filled
           ? "fieldErrors.required"
           : URL_SETTINGS.has(setting)
-            ? "fieldErrors.httpsUrl"
+            ? typeof value === "string" && customApiUrlHasCredentials(value)
+              ? "fieldErrors.urlCredentials"
+              : "fieldErrors.httpsUrl"
             : "issues.loginSettings",
         filled,
       });

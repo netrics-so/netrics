@@ -501,6 +501,7 @@ export {
   listCustomApiDefinitionVersionHashes,
   listCustomApiDefinitionVersions,
   listCustomApiDefinitions,
+  setCustomApiDefinitionArchived,
   updateCustomApiDefinition,
   updateCustomApiDefinitionDraft,
 } from "./custom-api.js";

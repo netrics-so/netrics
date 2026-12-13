@@ -202,14 +202,22 @@ function hasUserinfo(url: URL): boolean {
 /**
  * Text that reads as a URL with a user name or password (#1188), by the
  * rule every URL of a definition is checked with (canonicalHttpsUrl):
- * what a builder draft may not keep either.
+ * what a builder draft may not keep either. Text without a scheme is also
+ * read as the https:// address it would be (#1197): `me:pw@api.test`
+ * otherwise parses as the scheme `me:` and hides the login.
  */
 export function customApiUrlHasCredentials(value: string): boolean {
-  try {
-    return hasUserinfo(new URL(value.trim()));
-  } catch {
-    return false;
-  }
+  const text = value.trim();
+  const readings = /^[a-z][a-z0-9+.-]*:\/\//i.test(text)
+    ? [text]
+    : [text, `https://${text.replace(/^\/+/, "")}`];
+  return readings.some((reading) => {
+    try {
+      return hasUserinfo(new URL(reading));
+    } catch {
+      return false;
+    }
+  });
 }
 const RESERVED_AUTHORIZE_PARAMS = new Set<string>(
   CUSTOM_API_RESERVED_AUTHORIZE_PARAMS,

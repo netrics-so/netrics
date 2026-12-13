@@ -438,16 +438,18 @@ describe("restoring an archived custom API (#1189)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("a viewer sees Restore disabled with the reason", async () => {
+  it("a viewer sees Restore from archive disabled with its own reason (#1197)", async () => {
     await mount(
       { access: VIEWER, createReason: en.reasons.cannotCreate },
       "?archived=1",
     );
     const restore = (await openMenu("Legacy API")).find(
-      (item) => item.textContent === en.menu.restore,
+      (item) => item.textContent === "Restore from archive",
     )!;
     expect(restore.getAttribute("aria-disabled")).toBe("true");
-    expect(accessibleDescription(restore)).toContain(en.reasons.cannotUpdate);
+    expect(accessibleDescription(restore)).toBe(
+      "Your role cannot restore custom APIs from the archive.",
+    );
   });
 
   it("speaks German", async () => {
@@ -459,7 +461,10 @@ describe("restoring an archived custom API (#1189)", () => {
     expect(allByRole("menuitem").map((item) => item.textContent)).toContain(
       de.menu.restore,
     );
-    expect(de.menu.restore).toBe("Wiederherstellen");
+    expect(de.menu.restore).toBe("Aus dem Archiv wiederherstellen");
+    expect(de.reasons.cannotRestore).toBe(
+      "Deine Rolle kann eigene APIs nicht aus dem Archiv wiederherstellen.",
+    );
   });
 });
 

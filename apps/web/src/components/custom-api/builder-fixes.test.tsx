@@ -19,7 +19,7 @@ import {
   type BuilderClient,
 } from "./builder-actions";
 import { connectAndSignIn } from "./connect-definition";
-import { defaultAuth } from "./step-login";
+import { defaultAuth } from "@/lib/custom-api-builder";
 import { TestPanel } from "./test-panel";
 import { D, DRAFT, TEST_RESPONSE, W } from "./test-fixtures";
 import { CustomApiRequestError } from "@/lib/custom-api";

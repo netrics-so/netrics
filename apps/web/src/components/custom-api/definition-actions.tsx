@@ -23,7 +23,8 @@ import { useNotify } from "@/lib/notify/notify-provider";
  * A custom API's actions (plan Task 20), the same in the list's row menu
  * and on its page's header: Open (the row only), Connect, Export,
  * Restore a version, Archive, in that order and with the same words.
- * An archived definition has Restore (#1189) where Archive sits.
+ * An archived definition has Restore from archive (#1189, #1197) where
+ * Archive sits.
  * An action the member cannot use stays in its place, disabled, with
  * the reason (their role, an archived definition, a single version).
  * Archive asks first (useConfirmation), then the page's leave checks, if
@@ -120,8 +121,9 @@ export function useDefinitionReasons(access: DefinitionAccess) {
             : definition.currentVersion <= 1
               ? t("oneVersion")
               : null,
-        // Archive for an active definition, Restore for an archived one.
         archive: !access.canUpdate ? t("cannotUpdate") : null,
+        // Restore from archive, for an archived one: its own words (#1197).
+        restore: !access.canUpdate ? t("cannotRestore") : null,
       };
     },
     [access.canCreate, access.canUpdate, t],
@@ -267,8 +269,8 @@ export function useDefinitionActions(
           ? {
               id: "restore",
               label: t("restore"),
-              ...(reasons.archive
-                ? { disabledReason: reasons.archive }
+              ...(reasons.restore
+                ? { disabledReason: reasons.restore }
                 : {
                     onClick: () =>
                       void once(`restore:${definition.id}`, async () => {

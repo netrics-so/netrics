@@ -2039,9 +2039,14 @@ test("a member saves a draft, leaves, and finishes it later", async ({
     row.getByText(c.list.status.draft, { exact: true }),
   ).toBeVisible();
 
-  // Opening it continues on Login, with every step's input.
+  // Opening it continues on Login, with every step's input; the page is
+  // named after the draft (#1197).
   await row.getByRole("link", { name: "Draft API" }).click();
   await expect(stepHeading(page, locale, "login")).toBeVisible();
+  await expect(page).toHaveTitle("Draft API · netrics");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Draft API" }),
+  ).toBeVisible();
   await expect(
     page.getByRole("radio", { name: c.login.methods.none }),
   ).toBeChecked();
