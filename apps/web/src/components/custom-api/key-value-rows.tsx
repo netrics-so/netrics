@@ -4,9 +4,10 @@ import type { FocusEvent, KeyboardEvent, SyntheticEvent } from "react";
 
 import { Actions } from "@netrics/ui/components/actions";
 import { Button } from "@netrics/ui/components/button";
-import { Field } from "@netrics/ui/components/field";
+import { Field, FIELD_LABEL } from "@netrics/ui/components/field";
 import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Input } from "@netrics/ui/components/input";
+import { cn } from "@netrics/ui/lib/cn";
 
 import type { KeyValue } from "@/lib/custom-api-builder";
 
@@ -130,7 +131,9 @@ function Row({
     : {};
   return (
     // Stacked on phones, a row after the first starts at a hairline.
-    <li className="grid min-w-0 items-end gap-x-3 gap-y-2 not-first:border-t not-first:border-line-soft not-first:pt-3 phone:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] phone:not-first:border-t-0 phone:not-first:pt-0">
+    // The cells align at their tops, so an error under one field never
+    // moves the other input or Remove: the controls stay on one line.
+    <li className="grid min-w-0 items-start gap-x-3 gap-y-2 not-first:border-t not-first:border-line-soft not-first:pt-3 phone:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] phone:not-first:border-t-0 phone:not-first:pt-0">
       <Field label={nameLabel} {...issueProps(nameIssue)}>
         <Input
           id={nameId}
@@ -154,17 +157,27 @@ function Row({
           onChange={(event) => onSet({ value: event.target.value })}
         />
       </Field>
-      {/* In line with the inputs (the row aligns its cells' ends). */}
-      <Actions>
-        <Button
-          variant="ghost"
-          icon="trash"
-          aria-label={`${rowLabel}: ${removeLabel}`}
-          onClick={onRemove}
+      {/* In line with the inputs: from 720 px an empty line of a label's
+          height (its look, the Field's gap) stands above Remove. */}
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <span
+          aria-hidden="true"
+          data-slot="key-value-row-spacer"
+          className={cn(FIELD_LABEL, "invisible max-phone:hidden")}
         >
-          {removeLabel}
-        </Button>
-      </Actions>
+          {nameLabel}
+        </span>
+        <Actions>
+          <Button
+            variant="ghost"
+            icon="trash"
+            aria-label={`${rowLabel}: ${removeLabel}`}
+            onClick={onRemove}
+          >
+            {removeLabel}
+          </Button>
+        </Actions>
+      </div>
     </li>
   );
 }

@@ -26,7 +26,8 @@ export type IssueListProps = {
   /**
    * Called with an item's `target` before the focus moves there: open
    * what hides the field (a collapsed part, another tab of the form).
-   * The focus follows on the next frame when the field shows only then.
+   * When the field shows only later (a render, a transition), the focus
+   * follows as soon as it can take it, for up to `REVEAL_FRAMES` frames.
    */
   onReveal?: (target: string) => void;
   /** Layout only, never the look. */
@@ -44,6 +45,19 @@ function focusTarget(id: string): boolean {
   // No smooth scroll: it would move under prefers-reduced-motion too.
   element.scrollIntoView?.({ block: "center" });
   return document.activeElement === element;
+}
+
+/**
+ * How long a revealed field may take to show before the focus gives up:
+ * frames (about half a second at 60 Hz). Bounded, so an item whose field
+ * never shows leaves no loop behind.
+ */
+export const REVEAL_FRAMES = 30;
+
+/** Focuses `target` now, or on a later frame once it can take the focus. */
+function focusWhenShown(target: string, frames = REVEAL_FRAMES) {
+  if (focusTarget(target) || frames <= 0) return;
+  requestAnimationFrame(() => focusWhenShown(target, frames - 1));
 }
 
 /**
@@ -81,10 +95,7 @@ export function IssueList({
     // Never a fragment navigation: the page's URL and history stay.
     event.preventDefault();
     onReveal?.(target);
-    if (!focusTarget(target))
-      requestAnimationFrame(() => {
-        focusTarget(target);
-      });
+    focusWhenShown(target);
   };
   return (
     <div

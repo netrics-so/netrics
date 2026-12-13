@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import {
   CUSTOM_API_LIMITS,
@@ -10,6 +10,13 @@ import {
   type CustomApiFieldSuggestion,
 } from "@netrics/contracts";
 
+import { Actions } from "@netrics/ui/components/actions";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { Field } from "@netrics/ui/components/field";
+import { Heading } from "@netrics/ui/components/heading";
+import { Input } from "@netrics/ui/components/input";
+
 import { PreviewTable } from "@/components/data/preview-table";
 import {
   hostOf,
@@ -17,6 +24,7 @@ import {
   toggleField,
   withImageHosts,
 } from "@/lib/custom-api-builder";
+import { FIELD_IDS } from "@/lib/custom-api-field-issues";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 import { FieldMapping } from "./field-mapping";
@@ -89,6 +97,15 @@ function hostAllowed(host: string, patterns: readonly string[]): boolean {
   );
 }
 
+/** A quiet line of a step (what to do next, a count). */
+function Quiet({ children }: { children: ReactNode }) {
+  return (
+    <p className="m-0 text-sm leading-5 break-words text-ink-muted">
+      {children}
+    </p>
+  );
+}
+
 /**
  * The hosts images are copied from (#834): shown once a field is an image.
  * Hosts seen in the test's records but not allowed are offered.
@@ -118,45 +135,62 @@ export function ImageHosts({
   const commit = (next: string[]) =>
     update((current) => withImageHosts(current, next));
   return (
-    <div className="field">
-      <label htmlFor="custom-api-image-hosts">{t("label")}</label>
-      <input
-        id="custom-api-image-hosts"
-        key={current.join(",")}
-        defaultValue={current.join(", ")}
-        placeholder={apiHostname ?? ""}
-        onBlur={(event) => commit(event.target.value.split(/[\s,]+/))}
-      />
-      <p className="help">
-        {t("help")}
-        {current.length === 0 && apiHost
-          ? ` ${t("apiOnly", { host: apiHost })}`
-          : ""}
-      </p>
+    <div className="flex min-w-0 flex-col gap-3">
+      <Field
+        label={t("label")}
+        description={`${t("help")}${
+          current.length === 0 && apiHost
+            ? ` ${t("apiOnly", { host: apiHost })}`
+            : ""
+        }`}
+      >
+        <Input
+          id={FIELD_IDS.imageHosts}
+          key={current.join(",")}
+          defaultValue={current.join(", ")}
+          placeholder={apiHostname ?? ""}
+          spellCheck={false}
+          autoComplete="off"
+          onBlur={(event) => commit(event.target.value.split(/[\s,]+/))}
+        />
+      </Field>
       {blocked.length ? (
-        <p className="notice" role="status">
-          {t("seen", { hosts: list(blocked) })}{" "}
-          {room >= blocked.length ? (
-            <button
-              type="button"
-              onClick={() =>
-                commit(current.length ? [...current, ...blocked] : seen)
+        <Banner
+          tone="info"
+          role="status"
+          title={t("seen", { hosts: list(blocked) })}
+          {...(room >= blocked.length
+            ? {
+                action: (
+                  <Actions>
+                    <Button
+                      variant="secondary"
+                      size="small"
+                      onClick={() =>
+                        commit(current.length ? [...current, ...blocked] : seen)
+                      }
+                    >
+                      {t("allow", { hosts: list(blocked) })}
+                    </Button>
+                  </Actions>
+                ),
               }
-            >
-              {t("allow", { hosts: list(blocked) })}
-            </button>
-          ) : (
-            t("limit", { max: CUSTOM_API_LIMITS.imageHosts })
-          )}
-        </p>
+            : {})}
+        >
+          {room >= blocked.length
+            ? null
+            : t("limit", { max: CUSTOM_API_LIMITS.imageHosts })}
+        </Banner>
       ) : null}
     </div>
   );
 }
 
 /**
- * Step 4: the response as a tree; pick the record list, tick the fields,
- * check their types and see the mapped rows.
+ * Step 4 (plan Task 23): where the records are (the response as a tree,
+ * then the list they are in), then which fields to keep and how (the
+ * tree's ticks and the field mapping), then the mapped rows. The tree
+ * and the tables scroll inside their own boxes.
  */
 export function StepResponse({
   state,
@@ -181,8 +215,8 @@ export function StepResponse({
     // Editing a saved definition: its fields can be changed without a test
     // (#834); ticking others needs one.
     return (
-      <div className="custom-api-form">
-        <p className="muted">{t("noTest")}</p>
+      <div className="flex min-w-0 flex-col gap-5">
+        <Quiet>{t("noTest")}</Quiet>
         <FieldMapping state={state} update={update} suggestions={[]} />
         <ImageHosts state={state} update={update} />
       </div>
@@ -191,10 +225,12 @@ export function StepResponse({
   const records = state.stream.records;
   if (records === null || choosing) {
     return (
-      <div className="custom-api-form">
-        <p>{t("pickRecords")}</p>
+      <div className="flex min-w-0 flex-col gap-3">
+        <Heading level={3}>{t("recordsTitle")}</Heading>
+        <Quiet>{t("pickRecords")}</Quiet>
         <JsonTree
           key={`records-${test.response?.bytes}`}
+          id={FIELD_IDS.recordsTree}
           value={body}
           mode="records"
           recordPath={records}
@@ -205,17 +241,26 @@ export function StepResponse({
             onPickRecords(path);
           }}
         />
-        {isObject(body) ? (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => {
-              setChoosing(false);
-              onPickRecords("");
-            }}
-          >
-            {t("wholeResponse")}
-          </button>
+        {isObject(body) || (choosing && records !== null) ? (
+          <Actions>
+            {isObject(body) ? (
+              <Button
+                variant="secondary"
+                disabled={pending}
+                onClick={() => {
+                  setChoosing(false);
+                  onPickRecords("");
+                }}
+              >
+                {t("wholeResponse")}
+              </Button>
+            ) : null}
+            {choosing && records !== null ? (
+              <Button variant="ghost" onClick={() => setChoosing(false)}>
+                {t("keepRecords")}
+              </Button>
+            ) : null}
+          </Actions>
         ) : null}
       </div>
     );
@@ -230,81 +275,102 @@ export function StepResponse({
   const fields = state.stream.fields;
 
   return (
-    <div className="custom-api-form">
-      <p className="custom-api-records">
-        <span>
-          {t("recordsAt", {
-            path: records === "" ? t("wholeResponse") : records,
-            count: counted ? test.records.count : 0,
-          })}
-        </span>{" "}
-        <button
-          type="button"
-          className="link-button"
-          onClick={() => setChoosing(true)}
-        >
-          {t("changeRecords")}
-        </button>
-      </p>
-      {counted && test.records.found && test.records.count === 0 ? (
-        <p className="notice" role="status">
-          {t("noRecords")}
-        </p>
-      ) : null}
-      {!counted ? (
-        <p className="help">
-          {pending ? null : (
-            <button type="button" onClick={onRefresh}>
+    <div className="flex min-w-0 flex-col gap-6">
+      <section className="flex min-w-0 flex-col gap-3" data-slot="records">
+        <Heading level={3}>{t("recordsTitle")}</Heading>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <p className="m-0 min-w-0 text-sm leading-5 break-all text-ink">
+            {t("recordsAt", {
+              path: records === "" ? t("wholeResponse") : records,
+              count: counted ? test.records.count : 0,
+            })}
+          </p>
+          <Actions>
+            <Button
+              variant="ghost"
+              size="small"
+              onClick={() => setChoosing(true)}
+            >
+              {t("changeRecords")}
+            </Button>
+          </Actions>
+        </div>
+        {counted && test.records.found && test.records.count === 0 ? (
+          <Banner tone="warning" role="status" title={t("noRecords")} />
+        ) : null}
+        {!counted && !pending ? (
+          <Actions>
+            <Button variant="secondary" onClick={onRefresh}>
               {t("updatePreview")}
-            </button>
-          )}
-        </p>
-      ) : record !== undefined ? (
-        <>
-          <p>{t("pickFields")}</p>
-          <JsonTree
-            key={`fields-${records}-${test.response?.bytes}`}
-            value={record}
-            mode="fields"
-            recordPath={records}
-            fieldPaths={fieldPaths}
-            onToggleField={(path, on) =>
-              update((current) => toggleField(current, suggestion(path), on))
-            }
-          />
-        </>
-      ) : null}
-      <FieldMapping
-        state={state}
-        update={update}
-        suggestions={counted ? test.suggestions : []}
-      />
-      <ImageHosts state={state} update={update} />
+            </Button>
+          </Actions>
+        ) : null}
+      </section>
+      <section className="flex min-w-0 flex-col gap-3" data-slot="fields">
+        <Heading level={3}>{t("fieldsTitle")}</Heading>
+        {counted && record !== undefined ? (
+          <>
+            <Quiet>{t("pickFields")}</Quiet>
+            <JsonTree
+              key={`fields-${records}-${test.response?.bytes}`}
+              id={FIELD_IDS.fieldsTree}
+              label={t("fieldsTreeLabel")}
+              value={record}
+              mode="fields"
+              recordPath={records}
+              fieldPaths={fieldPaths}
+              onToggleField={(path, on) =>
+                update((current) => toggleField(current, suggestion(path), on))
+              }
+            />
+          </>
+        ) : null}
+        <FieldMapping
+          state={state}
+          update={update}
+          suggestions={counted ? test.suggestions : []}
+        />
+        <ImageHosts state={state} update={update} />
+      </section>
       {fields.length ? (
-        <section className="custom-api-preview">
-          <h3>{t("preview", { count: test.rows.length })}</h3>
+        <section className="flex min-w-0 flex-col gap-3" data-slot="preview">
+          <Heading level={3}>
+            {t("preview", { count: test.rows.length })}
+          </Heading>
           {previewStale ? (
-            <p className="help">
-              {t("previewStale")}{" "}
-              <button type="button" disabled={pending} onClick={onRefresh}>
-                {t("updatePreview")}
-              </button>
-            </p>
+            <Banner
+              tone="info"
+              title={t("previewStale")}
+              action={
+                <Actions>
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    disabled={pending}
+                    onClick={onRefresh}
+                  >
+                    {t("updatePreview")}
+                  </Button>
+                </Actions>
+              }
+            />
           ) : null}
           {test.mapping.skipped > 0 ? (
-            <p className="notice" role="status">
-              {t("skipped", { count: test.mapping.skipped })}
-            </p>
+            <Banner
+              tone="warning"
+              role="status"
+              title={t("skipped", { count: test.mapping.skipped })}
+            />
           ) : null}
           {Object.entries(test.mapping.nulled)
             .filter(([, count]) => count > 0)
             .map(([field, count]) => (
-              <p className="help" key={field}>
+              <Quiet key={field}>
                 {t("nulled", {
                   field: fields.find((f) => f.id === field)?.name ?? field,
                   count,
                 })}
-              </p>
+              </Quiet>
             ))}
           <PreviewTable
             fields={fields

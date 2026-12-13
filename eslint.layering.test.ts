@@ -302,6 +302,14 @@ describe("tokens only, outside the legacy parts", () => {
       "apps/web/src/components/custom-api/step-request.tsx",
       "apps/web/src/components/custom-api/request-body.tsx",
       "apps/web/src/components/custom-api/read-only-confirm.tsx",
+      // Its Response, Paging and Review steps and the test panel (Task 23):
+      // nothing of components/custom-api is legacy any more.
+      "apps/web/src/components/custom-api/step-response.tsx",
+      "apps/web/src/components/custom-api/step-paging.tsx",
+      "apps/web/src/components/custom-api/step-schedule.tsx",
+      "apps/web/src/components/custom-api/field-mapping.tsx",
+      "apps/web/src/components/custom-api/json-tree.tsx",
+      "apps/web/src/components/custom-api/test-panel.tsx",
       // Add source (Task 19): the wizard, its page and the connector grid.
       "apps/web/src/app/workspaces/[workspaceId]/connections/new/page.tsx",
       "apps/web/src/app/workspaces/[workspaceId]/connections/new/new-connection-wizard.tsx",
@@ -432,7 +440,6 @@ describe("tokens only, outside the legacy parts", () => {
   });
 
   it.each([
-    "apps/web/src/components/custom-api/step-paging.tsx",
     "apps/web/src/app/workspaces/[workspaceId]/connections/oauth-outcome.tsx",
     "apps/web/src/components/sources/connector-icon.tsx",
     "apps/web/src/app/workspaces/[workspaceId]/device-controls.tsx",
@@ -456,7 +463,6 @@ describe("tokens only, outside the legacy parts", () => {
         "app/gallery/gallery.css",
         "app/globals.css",
         "app/styles/auth.css",
-        "app/styles/custom-api.css",
         "app/styles/dashboards.css",
         "app/styles/data.css",
         "app/styles/goals.css",

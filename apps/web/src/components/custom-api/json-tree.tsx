@@ -3,6 +3,10 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 
 import { formatDataPath, type DataPathSegment } from "@netrics/contracts";
+import { Actions } from "@netrics/ui/components/actions";
+import { Button } from "@netrics/ui/components/button";
+import { Icon } from "@netrics/ui/components/icon";
+import { cn } from "@netrics/ui/lib/cn";
 
 import { useT } from "@/lib/i18n/client";
 
@@ -210,8 +214,23 @@ export interface JsonTreeProps {
   onToggleField?: (path: string, on: boolean) => void;
   onPickValue?: (path: string) => void;
   label?: string;
+  /** The tree's id (a step's issue links to it). */
+  id?: string;
 }
 
+/** 32 px rows and controls, 44 px on phones (touch targets). */
+const ROW = "min-h-8 max-phone:min-h-11";
+const TOGGLE = cn(
+  "grid size-8 shrink-0 place-items-center rounded-small text-ink-muted max-phone:size-11",
+  "cursor-pointer hover:bg-fill hover:text-ink",
+);
+
+/**
+ * The response as a tree (plan Task 23: tokens only, the keyboard as
+ * before): a box of its own height that scrolls both ways, so a deep or
+ * wide response and long values never widen the step. Rows keep one
+ * line; the box scrolls sideways for a long one.
+ */
 export function JsonTree({
   value,
   recordPath,
@@ -223,6 +242,7 @@ export function JsonTree({
   onToggleField,
   onPickValue,
   label,
+  id,
 }: JsonTreeProps) {
   const t = useT("customApi");
   const [expanded, setExpanded] = useState(() => initiallyExpanded(value));
@@ -272,125 +292,167 @@ export function JsonTree({
     : (items[0]?.path ?? "");
 
   return (
-    <ul
-      className="json-tree"
-      role="tree"
-      aria-label={label ?? t("tree.label")}
-      aria-multiselectable={mode === "fields" ? true : undefined}
-      ref={tree}
+    <div
+      data-slot="json-tree"
+      className="max-h-96 min-w-0 overflow-auto overscroll-contain rounded-card border border-line bg-surface contain-inline-size"
     >
-      {items.map((item, index) => {
-        const branch = item.kind === "object" || item.kind === "array";
-        const action = pickOf(item, mode);
-        const highlighted =
-          (mode === "records" &&
-            item.recordList &&
-            (recordPath === null
-              ? item.path === suggestedPath
-              : item.path === recordPath)) ||
-          (mode === "value" && item.path === valuePath);
-        const ticked = mode === "fields" && fieldPaths.has(item.path);
-        return (
-          <li
-            key={`${item.path}#${item.kind}`}
-            role="treeitem"
-            aria-level={item.depth + 1}
-            aria-expanded={branch ? item.expanded : undefined}
-            aria-selected={highlighted || ticked}
-            tabIndex={item.path === tabStop ? 0 : -1}
-            data-path={item.path}
-            className={`json-tree-item json-tree-item--${item.kind}${highlighted ? " json-tree-item--picked" : ""}`}
-            style={{ paddingInlineStart: `${item.depth * 16 + 4}px` }}
-            onFocus={() => setFocused(item.path)}
-            onKeyDown={(event) => onKeyDown(event, item, index)}
-          >
-            {branch ? (
-              <button
-                type="button"
-                className="json-tree-toggle"
-                tabIndex={-1}
-                aria-label={
-                  item.expanded ? t("tree.collapse") : t("tree.expand")
-                }
-                onClick={() => toggle(item.path)}
-              >
-                {item.expanded ? "▾" : "▸"}
-              </button>
-            ) : (
-              <span className="json-tree-toggle" aria-hidden="true" />
-            )}
-            {mode === "fields" && action === "field" ? (
-              <input
-                type="checkbox"
-                tabIndex={-1}
-                checked={ticked}
-                aria-label={item.path}
-                onChange={(event) =>
-                  onToggleField?.(item.path, event.target.checked)
-                }
-              />
-            ) : null}
-            {item.label !== null ? (
-              <span className="json-tree-key">{item.label}</span>
-            ) : null}
-            {item.kind === "marker" ? (
-              <span className="json-tree-marker">{String(item.value)}</span>
-            ) : item.kind === "leaf" ? (
-              <span
-                className={`json-tree-value json-tree-value--${item.value === null ? "null" : typeof item.value}`}
-              >
-                {leafParts(item.value).text}
-                {leafParts(item.value).cut ? (
-                  <span className="json-tree-marker">
-                    {" "}
-                    {leafParts(item.value).cut}
+      <ul
+        role="tree"
+        id={id}
+        aria-label={label ?? t("tree.label")}
+        aria-multiselectable={mode === "fields" ? true : undefined}
+        ref={tree}
+        className="m-0 flex w-max min-w-full list-none flex-col p-1 text-[13px] leading-5"
+      >
+        {items.map((item, index) => {
+          const branch = item.kind === "object" || item.kind === "array";
+          const action = pickOf(item, mode);
+          const highlighted =
+            (mode === "records" &&
+              item.recordList &&
+              (recordPath === null
+                ? item.path === suggestedPath
+                : item.path === recordPath)) ||
+            (mode === "value" && item.path === valuePath);
+          const ticked = mode === "fields" && fieldPaths.has(item.path);
+          const leaf = item.kind === "leaf" ? leafParts(item.value) : null;
+          return (
+            <li
+              key={`${item.path}#${item.kind}`}
+              role="treeitem"
+              aria-level={item.depth + 1}
+              aria-expanded={branch ? item.expanded : undefined}
+              aria-selected={highlighted || ticked}
+              tabIndex={item.path === tabStop ? 0 : -1}
+              data-path={item.path}
+              data-kind={item.kind}
+              data-picked={highlighted || undefined}
+              className={cn(
+                ROW,
+                "flex items-center gap-1.5 rounded-small pe-2 whitespace-nowrap text-ink",
+                "outline-none focus-visible:focus-ring-inset",
+                (highlighted || ticked) && "bg-subtle",
+              )}
+              style={{ paddingInlineStart: `${item.depth * 16 + 4}px` }}
+              onFocus={() => setFocused(item.path)}
+              onKeyDown={(event) => onKeyDown(event, item, index)}
+            >
+              {branch ? (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label={
+                    item.expanded ? t("tree.collapse") : t("tree.expand")
+                  }
+                  className={TOGGLE}
+                  onClick={() => toggle(item.path)}
+                >
+                  <Icon
+                    name={item.expanded ? "chevron-down" : "chevron-right"}
+                    size={14}
+                  />
+                </button>
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className="size-8 shrink-0 max-phone:size-11"
+                />
+              )}
+              {mode === "fields" && action === "field" ? (
+                // The tree's own tick (the row is the treeitem, selected
+                // when ticked): a small box, named by the field's path.
+                <span
+                  role="checkbox"
+                  tabIndex={-1}
+                  aria-checked={ticked}
+                  aria-label={item.path}
+                  className="grid size-8 shrink-0 cursor-pointer place-items-center max-phone:size-11"
+                  onClick={() => onToggleField?.(item.path, !ticked)}
+                >
+                  <span
+                    className={cn(
+                      "grid size-5 place-items-center rounded-small border-[1.5px]",
+                      ticked
+                        ? "border-accent bg-accent text-on-accent"
+                        : "border-ink-faint bg-surface",
+                    )}
+                  >
+                    {ticked ? (
+                      <Icon name="check" size={14} strokeWidth={2.5} />
+                    ) : null}
                   </span>
-                ) : null}
-              </span>
-            ) : (
-              <span className="json-tree-summary">
-                {item.kind === "array"
-                  ? t("tree.items", { count: item.size })
-                  : t("tree.keys", { count: item.size })}
-              </span>
-            )}
-            {action === "records" ? (
-              <button
-                type="button"
-                className={`json-tree-pick${highlighted ? " primary" : ""}`}
-                tabIndex={-1}
-                data-pick={item.path}
-                onClick={() => pick(item)}
-              >
-                {t("response.useAsRecords")}
-              </button>
-            ) : null}
-            {action === "value" ? (
-              <button
-                type="button"
-                className="json-tree-pick"
-                tabIndex={-1}
-                data-pick={item.path}
-                onClick={() => pick(item)}
-              >
-                {t("paging.useValue")}
-              </button>
-            ) : null}
-            {item.hiddenItems > 0 ? (
-              <button
-                type="button"
-                className="json-tree-more"
-                tabIndex={-1}
-                onClick={() =>
-                  setShowAll((current) => new Set(current).add(item.path))
-                }
-              >
-                {t("response.cut", { count: item.hiddenItems })}
-              </button>
-            ) : null}
-          </li>
-        );
-      })}
-    </ul>
+                </span>
+              ) : null}
+              {item.label !== null ? (
+                <span className="font-mono font-semibold">{item.label}</span>
+              ) : null}
+              {item.kind === "marker" ? (
+                <span
+                  data-slot="json-tree-marker"
+                  className="font-mono text-ink-muted italic"
+                >
+                  {String(item.value)}
+                </span>
+              ) : leaf ? (
+                <span
+                  data-slot="json-tree-value"
+                  className={cn(
+                    "font-mono text-ink-muted",
+                    item.value === null && "italic",
+                  )}
+                >
+                  {leaf.text}
+                  {leaf.cut ? (
+                    <span data-slot="json-tree-marker" className="italic">
+                      {" "}
+                      {leaf.cut}
+                    </span>
+                  ) : null}
+                </span>
+              ) : (
+                <span className="text-ink-muted">
+                  {item.kind === "array"
+                    ? t("tree.items", { count: item.size })
+                    : t("tree.keys", { count: item.size })}
+                </span>
+              )}
+              {action === "records" ||
+              action === "value" ||
+              item.hiddenItems > 0 ? (
+                // The arrow keys and Space do this from the row; the
+                // buttons are for a pointer (44 px on phones).
+                <Actions className="shrink-0 flex-nowrap">
+                  {action === "records" || action === "value" ? (
+                    <Button
+                      size="small"
+                      variant={highlighted ? "primary" : "secondary"}
+                      tabIndex={-1}
+                      data-pick={item.path}
+                      onClick={() => pick(item)}
+                    >
+                      {action === "records"
+                        ? t("response.useAsRecords")
+                        : t("paging.useValue")}
+                    </Button>
+                  ) : null}
+                  {item.hiddenItems > 0 ? (
+                    <Button
+                      size="small"
+                      variant="ghost"
+                      tabIndex={-1}
+                      onClick={() =>
+                        setShowAll((current) => new Set(current).add(item.path))
+                      }
+                    >
+                      {t("response.cut", { count: item.hiddenItems })}
+                    </Button>
+                  ) : null}
+                </Actions>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

@@ -250,8 +250,9 @@ container and how baselines are made.
   (`title`) with one line per open item (`items`: `id`, `label`,
   `target`). An item with a `target` (a control's id) is a link: a click
   or Enter calls `onReveal(target)`, where the caller opens what hides
-  the field (a collapsed part), then moves the focus to it (on the next
-  frame when it shows only then). It never changes the URL or the
+  the field (a collapsed part), then moves the focus to it: at once, or
+  as soon as it shows when it shows only later (a render or a
+  transition), for at most `REVEAL_FRAMES` frames. It never changes the URL or the
   history, also when the field cannot take the focus; a click with a
   modifier key is the browser's. 44 px high on phones. With no items it
   renders nothing, so it goes as the last item is fixed. Put each item's

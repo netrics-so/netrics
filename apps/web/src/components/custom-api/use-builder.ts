@@ -569,17 +569,16 @@ export function useBuilder({
     });
   }, [declared]);
 
-  // A pending read-only challenge holds only for the request it showed:
-  // an edit that shapes the request, or another test environment, drops
-  // it, and the test has to be sent (and confirmed) again.
+  // A pending read-only challenge holds only for the request it showed.
+  // The question is a modal (plan Task 22), so nothing in the page can
+  // change the request while it is asked; should the state change anyway
+  // (another test environment restored), the question goes without a
+  // word and the next test asks anew.
   const challengeHolds =
     challenge !== null && challengeCurrent(challenge, state);
   useEffect(() => {
-    if (challenge && !challengeHolds) {
-      setChallenge(null);
-      setTestError(t("test.readOnly.changed"));
-    }
-  }, [challenge, challengeHolds, t]);
+    if (challenge && !challengeHolds) setChallenge(null);
+  }, [challenge, challengeHolds]);
   // So does a remembered confirmation: the first request-shaping edit
   // drops it for good, and undoing that edit asks again.
   const testConfirmationHolds =

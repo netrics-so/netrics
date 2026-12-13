@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 
-import { act, useState } from "react";
+import { act, useEffect, useState } from "react";
 
-import { cleanup, mount, settle } from "../test/dom";
+import { cleanup, mount, press, settle } from "../test/dom";
 
-import { IssueList } from "./issue-list";
+import { IssueList, REVEAL_FRAMES } from "./issue-list";
 
 afterEach(cleanup);
 
@@ -93,6 +93,95 @@ describe("IssueList", () => {
     await act(async () => document.querySelector("a")!.click());
     await settle(30);
     expect(document.activeElement?.id).toBe("later");
+  });
+
+  it("works from the keyboard: Tab reaches each link, Enter follows it, Space does nothing of its own", async () => {
+    await mount(
+      <>
+        <input id="name" aria-label="Name" />
+        <input id="url" aria-label="Base URL" />
+        <IssueList title="Before you continue" items={ITEMS} />
+      </>,
+    );
+    const links = [...document.querySelectorAll("a")];
+    // Plain links with an href: in the tab order, no tabindex of their own.
+    for (const link of links) {
+      expect(link.getAttribute("href")).toMatch(/^#/);
+      expect(link.tabIndex).toBe(0);
+      expect(link.getAttribute("role")).toBeNull();
+    }
+    const before = window.location.href;
+    links[1]!.focus();
+    // Space on a link is the page's scroll, not an activation: the list
+    // adds no key handler, so the focus stays on the link.
+    const space = await press(" ");
+    expect(space.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(links[1]);
+    // Enter on a link is the browser's click (detail 0, no pointer):
+    // jsdom does not make it, so dispatch the click Enter makes.
+    await press("Enter");
+    await act(async () =>
+      links[1]!.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, detail: 0 }),
+      ),
+    );
+    expect(document.activeElement?.id).toBe("url");
+    expect(window.location.href).toBe(before);
+  });
+
+  it("focuses a field that shows a few frames after the reveal", async () => {
+    function Slow() {
+      const [frames, setFrames] = useState<number | null>(null);
+      // The field shows three renders and about 60 ms after the reveal
+      // (a transition): later than the next frame.
+      useEffect(() => {
+        if (frames === null || frames >= 3) return;
+        const id = setTimeout(() => setFrames(frames + 1), 20);
+        return () => clearTimeout(id);
+      }, [frames]);
+      return (
+        <>
+          {frames !== null && frames >= 3 ? (
+            <input id="slow" aria-label="Slow" />
+          ) : null}
+          <IssueList
+            title="Before you continue"
+            items={[{ id: "slow", label: "Fill it.", target: "slow" }]}
+            onReveal={() => setFrames(0)}
+          />
+        </>
+      );
+    }
+    await mount(<Slow />);
+    await act(async () => document.querySelector("a")!.click());
+    // Each settle is one act: React commits the step it queued.
+    for (let step = 0; step < 6; step += 1) await settle(40);
+    expect(document.getElementById("slow")).not.toBeNull();
+    expect(document.activeElement?.id).toBe("slow");
+  });
+
+  it("gives up after a bounded wait when the field never shows", async () => {
+    // Each try looks the field up once: the first at the click, then
+    // one per frame, REVEAL_FRAMES of them.
+    let looks = 0;
+    const real = document.getElementById.bind(document);
+    document.getElementById = (id: string) => {
+      if (id === "never") looks += 1;
+      return real(id);
+    };
+    try {
+      await mount(
+        <IssueList
+          title="Before you continue"
+          items={[{ id: "x", label: "Gone.", target: "never" }]}
+        />,
+      );
+      await act(async () => document.querySelector("a")!.click());
+      await settle(REVEAL_FRAMES * 40);
+      expect(looks).toBe(REVEAL_FRAMES + 1);
+    } finally {
+      document.getElementById = real;
+    }
   });
 
   it.each(["shiftKey", "metaKey", "ctrlKey", "altKey"] as const)(

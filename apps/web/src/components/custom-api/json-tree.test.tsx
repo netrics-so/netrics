@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   leafParts,
@@ -8,9 +9,24 @@ import {
   treeItems,
   treeKey,
 } from "./json-tree";
-import { renderI18n } from "@/lib/i18n/test-render";
+import { mountI18n } from "@/lib/i18n/test-render";
+import { allByRole, byRole, queryByRole } from "@/test/roles";
 
-// The response tree of the builder (#807).
+// The response tree of the builder (#807), found by role (plan Task 23).
+
+let mounted: { unmount(): Promise<void> } | null = null;
+afterEach(async () => {
+  await mounted?.unmount();
+  mounted = null;
+  document.body.innerHTML = "";
+});
+
+/** The tree's row of `path`. */
+const item = (path: string) => {
+  const found = allByRole("treeitem").find((row) => row.dataset.path === path);
+  if (!found) throw new Error(`no treeitem ${path}`);
+  return found;
+};
 
 const BODY = {
   data: [
@@ -20,8 +36,8 @@ const BODY = {
   meta: { next: "p2", deep: { deeper: { deepest: 1 } } },
 };
 
-const render = (props: Partial<Parameters<typeof JsonTree>[0]> = {}) =>
-  renderI18n(
+const render = async (props: Partial<Parameters<typeof JsonTree>[0]> = {}) => {
+  mounted = await mountI18n(
     <JsonTree
       value={BODY}
       recordPath={null}
@@ -31,6 +47,7 @@ const render = (props: Partial<Parameters<typeof JsonTree>[0]> = {}) =>
       {...props}
     />,
   );
+};
 
 describe("JSON tree", () => {
   it("separates the server's string cut from the value", () => {
@@ -42,16 +59,14 @@ describe("JSON tree", () => {
     expect(leafParts(12)).toEqual({ text: "12", cut: null });
   });
 
-  it("picks the record array by click and by keyboard", () => {
-    const html = render();
+  it("picks the record array by click and by keyboard", async () => {
+    await render();
     // The suggested list is highlighted and has the button.
-    expect(html).toMatch(
-      /data-path="data" class="json-tree-item json-tree-item--array json-tree-item--picked"/,
-    );
-    expect(html).toContain('data-pick="data"');
-    expect(html).toContain(">Use as records</button>");
-    expect(html).not.toContain('data-pick="meta"');
-    expect(html).toContain('role="tree"');
+    expect(item("data").getAttribute("aria-selected")).toBe("true");
+    expect(byRole("button", "Use as records", item("data"))).toBeTruthy();
+    expect(allByRole("button", "Use as records")).toHaveLength(1);
+    expect(queryByRole("button", "Use as records", item("meta"))).toBeNull();
+    expect(byRole("tree", "Response")).toBeTruthy();
     const data = treeItems(BODY, initiallyExpanded(BODY)).find(
       (item) => item.path === "data",
     )!;
@@ -72,7 +87,8 @@ describe("JSON tree", () => {
       (item) => item.path === "meta",
     )!;
     expect(pickOf(meta, "records")).toBeNull();
-    const de = renderI18n(
+    await mounted?.unmount();
+    mounted = await mountI18n(
       <JsonTree
         value={BODY}
         recordPath="data"
@@ -81,12 +97,14 @@ describe("JSON tree", () => {
       />,
       "de",
     );
-    expect(de).toContain(">Als Einträge verwenden</button>");
+    expect(
+      byRole("button", "Als Einträge verwenden", item("data")),
+    ).toBeTruthy();
   });
 
-  it("ticks and unticks a field", () => {
+  it("ticks and unticks a field", async () => {
     const record = BODY.data[0]!;
-    const html = renderI18n(
+    mounted = await mountI18n(
       <JsonTree
         value={record}
         recordPath="data"
@@ -94,8 +112,12 @@ describe("JSON tree", () => {
         mode="fields"
       />,
     );
-    expect(html).toContain('aria-label="orders" checked=""/>');
-    expect(html).toContain('aria-label="date"/>');
+    expect(byRole("checkbox", "orders").getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    expect(byRole("checkbox", "date").getAttribute("aria-checked")).toBe(
+      "false",
+    );
     const leaf = treeItems(record, initiallyExpanded(record)).find(
       (item) => item.path === "revenue.amount",
     )!;
@@ -118,7 +140,7 @@ describe("JSON tree", () => {
     expect(all.map((i) => i.path)).toContain("data[1]");
   });
 
-  it("renders truncation markers", () => {
+  it("renders truncation markers", async () => {
     const cut = {
       items: [{ a: 1 }, "… 48 more"],
       wide: { a: 1, "…": "120 more keys" },
@@ -132,7 +154,7 @@ describe("JSON tree", () => {
     expect(
       items.filter((i) => i.kind === "marker").map((i) => i.value),
     ).toEqual(["… 48 more", "… 120 more keys"]);
-    const html = renderI18n(
+    mounted = await mountI18n(
       <JsonTree
         value={cut}
         recordPath={null}
@@ -140,14 +162,19 @@ describe("JSON tree", () => {
         mode="records"
       />,
     );
-    expect(html).toContain(
-      '<span class="json-tree-marker">… 120 more keys</span>',
-    );
+    const marker = (row: HTMLElement) =>
+      row.querySelector('[data-slot="json-tree-marker"]')?.textContent?.trim();
+    // The rows the server cut are markers, in the tree's order.
+    expect(
+      allByRole("treeitem")
+        .filter((row) => row.dataset.kind === "marker")
+        .map(marker),
+    ).toEqual(["… 48 more", "… 120 more keys"]);
     // A cut string shows its cut as a marker, not as data.
-    expect(html).toContain(
-      '&quot;abc&quot;<span class="json-tree-marker"> … (5000 characters)</span>',
-    );
+    const text = item("text").querySelector('[data-slot="json-tree-value"]')!;
+    expect(text.firstChild?.textContent).toBe('"abc"');
+    expect(marker(item("text"))).toBe("… (5000 characters)");
     // A list of objects with a marker is still a record list.
-    expect(html).toContain('data-pick="items"');
+    expect(byRole("button", "Use as records", item("items"))).toBeTruthy();
   });
 });

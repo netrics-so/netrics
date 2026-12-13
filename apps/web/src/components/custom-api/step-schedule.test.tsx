@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type {
   CustomApiDefinitionResponse,
@@ -19,7 +20,11 @@ import {
   withRequest,
   type BuilderState,
 } from "@/lib/custom-api-builder";
-import { renderI18n } from "@/lib/i18n/test-render";
+import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
+import { customApiDe } from "@/messages/custom-api/de";
+import { customApiEn } from "@/messages/custom-api/en";
+import { optionsOf } from "@/test/interact";
+import { byRole } from "@/test/roles";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
@@ -28,6 +33,13 @@ vi.mock("next/navigation", () => ({
 // Paging and time window, Schedule and review, save and connect (#807).
 
 const LOCALES: Locale[] = ["en", "de"];
+
+let mounted: { unmount(): Promise<void> } | null = null;
+afterEach(async () => {
+  await mounted?.unmount();
+  mounted = null;
+  document.body.innerHTML = "";
+});
 const DEFINITION_ID = "33333333-3333-4333-8333-333333333333";
 const CONNECTION_ID = "44444444-4444-4444-8444-444444444444";
 
@@ -187,35 +199,45 @@ describe("custom API builder: Paging, Schedule and save", () => {
     },
   );
 
-  it.each(LOCALES)("offers the window placeholders' formats (%s)", (locale) => {
-    const html = renderI18n(
-      <StepPaging
-        state={ready()}
-        update={() => {}}
-        pending={false}
-        pagingTest={null}
-        onTest={() => {}}
-      />,
-      locale,
-    );
-    const formats =
-      locale === "en"
-        ? [
-            "ISO date (2026-11-21)",
-            "ISO timestamp",
-            "Unix seconds",
-            "Unix milliseconds",
-          ]
-        : [
-            "ISO-Datum (2026-11-21)",
-            "ISO-Zeitstempel",
-            "Unix-Sekunden",
-            "Unix-Millisekunden",
-          ];
-    for (const format of formats) expect(html).toContain(format);
-    // The request uses the window, so it got a date window.
-    expect(html).toMatch(/name="custom-api-window" checked=""/);
-  });
+  it.each(LOCALES)(
+    "offers the window placeholders' formats (%s)",
+    async (locale) => {
+      const c = (locale === "de" ? customApiDe : customApiEn).customApi.paging;
+      mounted = await mountI18n(
+        <StepPaging
+          state={ready()}
+          update={() => {}}
+          pending={false}
+          pagingTest={null}
+          onTest={() => {}}
+        />,
+        locale,
+      );
+      const formats =
+        locale === "en"
+          ? [
+              "ISO date (2026-11-21)",
+              "ISO timestamp",
+              "Unix seconds",
+              "Unix milliseconds",
+            ]
+          : [
+              "ISO-Datum (2026-11-21)",
+              "ISO-Zeitstempel",
+              "Unix-Sekunden",
+              "Unix-Millisekunden",
+            ];
+      const offered = await optionsOf(byRole("combobox", c.window.format));
+      for (const format of formats)
+        expect(offered.some((option) => option.startsWith(format))).toBe(true);
+      // The request uses the window, so it got a date window.
+      expect(
+        byRole("radio", new RegExp(`^${c.window.date}`)).getAttribute(
+          "aria-checked",
+        ),
+      ).toBe("true");
+    },
+  );
 
   it.each(LOCALES)(
     "saves the definition and promotes the draft to the first connection (%s)",

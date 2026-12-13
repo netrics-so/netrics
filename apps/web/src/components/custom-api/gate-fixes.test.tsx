@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   customApiDefinitionSchema,
@@ -25,7 +26,8 @@ import {
   withRequest,
   type BuilderState,
 } from "@/lib/custom-api-builder";
-import { renderI18n } from "@/lib/i18n/test-render";
+import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
+import { byRole, hasText, queryByRole } from "@/test/roles";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
@@ -35,6 +37,17 @@ vi.mock("next/navigation", () => ({
 
 const LOCALES: Locale[] = ["en", "de"];
 const noop = () => {};
+
+let mounted: { unmount(): Promise<void> } | null = null;
+afterEach(async () => {
+  await mounted?.unmount();
+  mounted = null;
+  document.body.innerHTML = "";
+});
+const mount = async (ui: Parameters<typeof mountI18n>[0], locale?: Locale) => {
+  await mounted?.unmount();
+  mounted = await mountI18n(ui, locale);
+};
 
 /** A definition with a connection value, as the gate's voilà API. */
 const IMAGES: CustomApiDefinition = customApiDefinitionSchema.parse({
@@ -118,8 +131,8 @@ describe("builder gate fixes (#834)", () => {
     expect(reachable(state, "review", { editing: true })).toBe(true);
   });
 
-  it("edits a saved definition's fields without a test", () => {
-    const html = renderI18n(
+  it("edits a saved definition's fields without a test", async () => {
+    await mount(
       <StepResponse
         state={stateFromDefinition(IMAGES)}
         update={noop}
@@ -129,8 +142,13 @@ describe("builder gate fixes (#834)", () => {
         onRefresh={noop}
       />,
     );
-    expect(html).toContain("Send a test request to see the response");
-    expect(html).toContain('aria-label="url: Name"');
+    expect(hasText("Send a test request to see the response")).toBe(true);
+    // The field mapping (plan Task 23): the field's row, its type and its
+    // menu (Edit details, where its name is) are there without a test.
+    const table = byRole("table", "Fields to keep");
+    expect(hasText("Image", table)).toBe(true);
+    expect(byRole("combobox", "url: Type")).toBeTruthy();
+    expect(byRole("button", "Actions for Image")).toBeTruthy();
   });
 
   it("suggests types for array items from the record", () => {
@@ -202,7 +220,7 @@ describe("builder gate fixes (#834)", () => {
     }
   });
 
-  it("offers the image hosts seen in the test and names them in the review", () => {
+  it("offers the image hosts seen in the test and names them in the review", async () => {
     const state = withTest(stateFromDefinition(IMAGES), {
       results: [
         { id: "a", url: "https://cdn.example.test/a.png" },
@@ -214,20 +232,19 @@ describe("builder gate fixes (#834)", () => {
       "api.example.test",
     ]);
     for (const locale of LOCALES) {
-      const html = renderI18n(
-        <ImageHosts state={state} update={noop} />,
-        locale,
-      );
-      expect(html).toContain(
-        locale === "en"
-          ? "Allow cdn.example.test</button>"
-          : "cdn.example.test erlauben</button>",
-      );
+      await mount(<ImageHosts state={state} update={noop} />, locale);
+      expect(
+        byRole(
+          "button",
+          locale === "en"
+            ? "Allow cdn.example.test"
+            : "cdn.example.test erlauben",
+        ),
+      ).toBeTruthy();
     }
     const allowed = withImageHosts(state, imageHostsSeen(state));
-    expect(
-      renderI18n(<ImageHosts state={allowed} update={noop} />),
-    ).not.toContain("Allow");
+    await mount(<ImageHosts state={allowed} update={noop} />);
+    expect(queryByRole("button", /Allow/)).toBeNull();
     const review = renderI18n(
       <StepSchedule state={allowed} update={noop} onGoTo={noop} />,
     );
@@ -237,7 +254,7 @@ describe("builder gate fixes (#834)", () => {
     );
   });
 
-  it("warns about a number key and offers the time field, but keeps a text key quiet", () => {
+  it("warns about a number key and offers the time field, but keeps a text key quiet", async () => {
     const field = (
       path: string,
       name: string,
@@ -279,19 +296,30 @@ describe("builder gate fixes (#834)", () => {
     const number = ticked(field("score", "Score", "number"));
     expect(number.stream.keyFields).toEqual(["score"]);
     for (const locale of LOCALES) {
-      const html = renderI18n(
+      await mount(
         <FieldMapping state={number} update={noop} suggestions={[]} />,
         locale,
       );
-      expect(html).toContain('class="notice warning"');
-      expect(html).toContain(
-        locale === "en"
-          ? "Records with the same Score merge into one"
-          : "Einträge mit demselben Wert in Score werden zu einem",
-      );
-      expect(html).toContain(
-        locale === "en" ? "Use Created as key" : "Created als Schlüssel nehmen",
-      );
+      // A warning banner (a status), with the way out as its button.
+      const warning = byRole("status", /Score/);
+      expect(warning.dataset.tone).toBe("warning");
+      expect(
+        hasText(
+          locale === "en"
+            ? "Records with the same Score merge into one"
+            : "Einträge mit demselben Wert in Score werden zu einem",
+          warning,
+        ),
+      ).toBe(true);
+      expect(
+        byRole(
+          "button",
+          locale === "en"
+            ? "Use Created as key"
+            : "Created als Schlüssel nehmen",
+          warning,
+        ),
+      ).toBeTruthy();
     }
   });
 
