@@ -153,15 +153,10 @@ buttons on the sources catalogue). That is expected until their stage.
 Every deferred item from the stage 1 reviews, one line each, with the
 stage that owns it. "Studio" is the separate Studio editor project.
 
-- Stage 2, first item (before any page CSS is deleted): extend the TV
-  safety net to every widget type (items, connection metrics, review,
-  gauge, image, clock, countdown) by seeding them in `values-dashboard.ts`;
-  new baselines only, the existing tv-safety baselines stay byte-identical.
-- Stage 2: data tables do not drop secondary columns below 1020 px yet (#1066).
-- Stage 2: the gallery's laptop and wide baselines are not identical (161
+- Stage 3: the gallery's laptop and wide baselines are not identical (161
   of 276 pairs differ, checked at the final review), so both stay; decide
   per section which size adds nothing before the matrix grows.
-- Stage 2: visual budget. Stage 1 ends with 1,830 baselines (gallery
+- Every stage: visual budget. Stage 1 ends with 1,830 baselines (gallery
   1,200, shell 624, TV safety 6); the single CI job took 24 of its 30
   minutes, so CI now runs one job per engine, WebKit (the slowest) in
   shards, three workers each; the required check `visual` aggregates
@@ -176,35 +171,18 @@ stage that owns it. "Studio" is the separate Studio editor project.
   pieces of equal count and one shard held the wide-size gallery tests.
   Now the gallery spec registers its tests with the sizes innermost, so
   every shard holds every size, has its own jobs (WebKit four shards,
-  Chromium and Firefox two) and a 10-minute limit per test in every engine;
+  Chromium and Firefox two) and a 10-minute limit per whole-gallery test
+  in every engine (the page frame and editor frame tests keep 120 s);
   all other specs run in one job per engine (11 jobs; expected 6 to 10
   minutes each, setup included).
   Budget per stage: each engine's job under 20 minutes and at most about
   400 new baselines; a page adds the reduced set (English, both themes,
   Chromium and WebKit). Past that, shard within an engine (`--shard`) or
   drop a size.
-- Stage 2, before the first table: focus return when a menu item opens a
-  Modal or Flyout is untested; add a gallery state and a journey then.
-- Stage 2: a cut label (truncation) has no `title` or tooltip to read it in
-  full.
-- Stage 2: on iOS the on-screen keyboard does not shrink `dvh`, so a
-  bottom sheet with a focused field may sit under it; check on the first
-  real form.
-- Stage 2: read-only Select hides its chevron but still opens its popup.
-- Stage 2: a read-only unchecked Checkbox is hard to tell from an enabled
-  one.
-- Stage 2 design session: prop naming drift (`title` / `label` /
-  `aria-label` for the same thing; Drawer's `trigger`): one naming before
-  more pages use them.
-- Stage 2: the palette asks twice when two leave guards are dirty
-  (connection page).
-- Stage 2: focus after "Stay" from the palette is untested and may land on
-  the body.
-- Stage 2: page header `actions` accept any node, but only `PageAction` elements become items of the phone overflow menu.
-- Stage 2: the page header's overflow menu has no link items yet.
-- Stage 2: disabled controls cannot say why they are disabled (Base UI's `focusableWhenDisabled` is not exposed); needed for restricted roles.
-- Stage 2: browser autofill in the dark theme has never been looked at; check it on the first real form.
-- Stage 2: Textarea has a minimum height of 96 px, a deviation from the mockup not yet confirmed.
+- Stage 3: on iOS the on-screen keyboard does not shrink `dvh`, so a
+  bottom sheet with a focused field may sit under it; not checked on a
+  real iPhone in stage 2.
+- Stage 3: page header `actions` accept any node, but only `PageAction` elements become items of the phone overflow menu.
 - Stage 3: the Overview is only wrapped in the page frame; its quick actions use the old CSS and are unreadable in dark.
 - Stage 4: tokens apply only under `<html data-theme>`, so pages outside the root layout (the global error page) get none.
 - Stage 4: the account page's sign-out error is tested through its hook only, not rendered.
