@@ -140,22 +140,25 @@ Three areas, chosen by the owner. Each has its own left menu. URLs do not
 change **(call)**: areas regroup the menu only, so no link breaks and no
 redirects are needed.
 
-| Area  | Group      | Menu item       | Existing route (under `/workspaces/[id]`)   |
-| ----- | ---------- | --------------- | ------------------------------------------- |
-| Build |            | Overview        | `(root)`                                    |
-| Build |            | Dashboards      | `dashboards`                                |
-| Build |            | Templates       | `dashboards/stores`, `dashboards/developer` |
-| Build |            | Goals           | `goals`                                     |
-| Build |            | Themes          | `settings/themes`                           |
-| Build | Display    | Screens         | `screens`                                   |
-| Data  | Sources    | Connected       | `sources`                                   |
-| Data  | Sources    | Add source      | `connections/new`                           |
-| Data  | Sources    | Custom APIs     | `custom-apis`                               |
-| Data  | Processing | Data & measures | `data`                                      |
-| Data  | Processing | Sync health     | see below                                   |
-| Admin | Workspace  | Team            | `team`                                      |
-| Admin | Workspace  | Projects        | `settings/projects`                         |
-| Admin | Workspace  | Settings        | `settings`                                  |
+One URL was added later: stage 3 gives "Templates" an index page at
+`templates`. The two install routes keep their URLs.
+
+| Area  | Group      | Menu item       | Existing route (under `/workspaces/[id]`) |
+| ----- | ---------- | --------------- | ----------------------------------------- |
+| Build |            | Overview        | `(root)`                                  |
+| Build |            | Dashboards      | `dashboards`                              |
+| Build |            | Templates       | `templates` (new in stage 3)              |
+| Build |            | Goals           | `goals`                                   |
+| Build |            | Themes          | `settings/themes`                         |
+| Build | Display    | Screens         | `screens`                                 |
+| Data  | Sources    | Connected       | `sources`                                 |
+| Data  | Sources    | Add source      | `connections/new`                         |
+| Data  | Sources    | Custom APIs     | `custom-apis`                             |
+| Data  | Processing | Data & measures | `data`                                    |
+| Data  | Processing | Sync health     | see below                                 |
+| Admin | Workspace  | Team            | `team`                                    |
+| Admin | Workspace  | Projects        | `settings/projects`                       |
+| Admin | Workspace  | Settings        | `settings`                                |
 
 - Permission gating stays as today (`data:edit`, `connections:create`,
   `devices:view`). An area with no visible items is hidden.
@@ -166,7 +169,11 @@ redirects are needed.
 - Clicking an area goes to its first visible item **(call)**.
 - "Templates" has two existing destinations and no index page. In stage 1
   it links to `dashboards/stores`; a combined page is a stage 3 question
-  **(call)**.
+  **(call)**. Stage 3 answered it
+  (`docs/superpowers/specs/2026-12-13-web-ui-build-area-design.md`): the
+  item links to a new index, `templates`, which lists what can be started
+  and what is installed, and it stays marked on `dashboards/stores` and
+  `dashboards/developer`.
 - "Sync health" has no page today. ADR 0018 forbids menu items for
   destinations that do not exist, and that rule is kept. In stage 1 the
   item links to `sources` scrolled to its sync table, and shows the count
