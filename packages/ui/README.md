@@ -377,6 +377,54 @@ container and how baselines are made.
   components know no router. The page never lets `?step=` resolve
   ahead of what is filled in, and a wizard ends on a "done" step.
 
+## Page patterns
+
+Stage 2 of milestone 18 (the Data area) added the components every
+list, detail, wizard and editor page is built from: `DataTable`,
+`Pagination` and `Toolbar`; `Card`, `CardLink`, `CardOptionGroup`,
+`KeyValueList` and `CodeBlock`; `Stepper` and `WizardFrame`;
+`SplitPane`; `PageState`; `EditableGrid`; `IssueList`; filter
+`StatTile`s and `LinkTabs`. Each is described in its section below. The
+Data area's pages use them in five patterns; the next stages reuse them
+as they are.
+
+- **List page.** `<Page width="full">` with a `PageHeader` (title,
+  one-line description, primary action), an optional `StatTileGroup`
+  of filter tiles (toggle buttons, `aria-pressed`), a `Toolbar` and a
+  `DataTable`, its `Pagination` as the footer when the server pages.
+  Filters, sort and page are URL state (`?result=`, `?page=`), so
+  reload and Back keep them. Each row with a page of its own is one
+  link; row actions only in its row menu. A table is always declared
+  in a small client component beside the server page: columns hold
+  functions (cell renderers, sort values), which cannot cross the
+  server boundary, so the page passes serialisable rows and catalog
+  text (`sources-table.tsx` beside `sources/page.tsx`).
+- **Detail page with link tabs.** `PageHeader` (back link, icon, name,
+  StatusChip, primary action, overflow menu), at most one `Banner` for
+  a problem with its fix, then `LinkTabs`: each tab is a URL
+  (`?tab=datasets`, the default tab without one) rendered by the server,
+  so it can be linked, reloaded and reached with Back. An unknown
+  `?tab=` shows the default tab. Old `#anchors` move to their tab after
+  load (the app's `HashRedirect`); links inside the app point at the
+  final URL. Forms and settings tabs sit in a column of at most 720 px.
+- **Wizard.** `WizardFrame` in place of a `Page`, its `Stepper` driven
+  by `?step=`, which never resolves ahead of what is filled in (secrets
+  stay in memory, so a reload may step back), ending on a "done" step.
+  A dirty wizard registers a leave guard.
+- **Editor frame.** A full-width `Page fill`: header with name, status
+  and Save/Publish, then a `SplitPane` with the form or steps at the
+  start and the live preview (`DataTable overflow="scroll"`) at the
+  end, stacked behind tabs below 1020 px. The divider's share is kept
+  per browser in a cookie. The open editor is query state on its route
+  (`?model=`, `?preparation=`, `?reference=`, each an id or `new`), and
+  a dirty editor registers a leave guard.
+- **Page states.** `loading.tsx` renders the page's own skeleton (a
+  `DataTable loading` inside the same header); `error.tsx`,
+  `not-found.tsx` and a no-access branch render `PageState`. An empty
+  list is the table's `empty` (an `EmptyState` with the primary
+  action); a filter that matches nothing says so and offers "Clear
+  filters".
+
 ## Tables
 
 Every list page is a `DataTable` (`components/data-table`), with a
