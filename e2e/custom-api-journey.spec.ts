@@ -1231,13 +1231,6 @@ async function smallTargets(scope: ReturnType<Page["locator"]>) {
     ]
       .filter((element) => {
         if (element.getAttribute("aria-hidden") === "true") return false;
-        // A SegmentedControl's segments are 38 px on phones by the
-        // package's design (segmented-control.tsx): not counted here
-        // until the package makes them 44 px (#1178).
-        if (element.dataset.slot === "segment") return false;
-        // CodeBlock's Copy is 32 px on phones (the package's, #1179): it is
-        // checked to be there, not counted, until the package fixes it.
-        if (element.closest('[data-slot="code-block"]')) return false;
         if (element instanceof HTMLInputElement && element.tabIndex < 0)
           // Base UI's native input beside its radio or checkbox.
           return !element.closest("label");
@@ -1327,6 +1320,10 @@ test("Basics, Login and Request have 44 px targets at 375 px", async ({
   }
   await page.getByRole("button", { name: c.request.addVariable }).click();
   await expect(page.locator("#custom-api-headers-0-name")).toBeVisible();
+  // The method and body toggles' segments are counted with the rest (#1178).
+  expect(
+    await step(c.steps.request).locator('[data-slot="segment"]').count(),
+  ).toBeGreaterThanOrEqual(2);
   await expectTargets(step(c.steps.request), 10);
 });
 
@@ -1526,7 +1523,8 @@ test("Response, Paging and Review have 44 px targets at 375 px", async ({
   await expect(
     panel.getByRole("button", { name: c.test.copy, exact: true }),
   ).toBeVisible();
-  await expectTargets(panel, 2);
+  // The two parts' buttons and the response's Copy (#1179).
+  await expectTargets(panel, 3);
   await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
   await expect(step(c.steps.paging)).toBeVisible();
   await page

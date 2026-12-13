@@ -122,6 +122,13 @@ describe("Combobox", () => {
     ]);
   });
 
+  it("options are 44 px touch targets on phones", async () => {
+    await mount(<Single />);
+    await click(trigger());
+    for (const option of options())
+      expect(option.className.split(/\s+/)).toContain("max-phone:min-h-11");
+  });
+
   it("filters by label and description, ignoring case and accents", async () => {
     await mount(<Single />);
     await click(trigger());

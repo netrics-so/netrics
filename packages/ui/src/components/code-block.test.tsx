@@ -203,4 +203,24 @@ describe("CodeBlock", () => {
     expect(small!.className).toMatch(/\bmax-h-48\b/);
     expect(none!.className).not.toMatch(/\bmax-h-/);
   });
+
+  it("the copy button is a 44 px touch target on phones, in the head row (#1179)", async () => {
+    await mount(
+      <CodeBlock
+        code={CODE}
+        label="Event"
+        copyLabel="Copy"
+        copiedLabel="Copied"
+        copyFailedLabel="Could not copy"
+      />,
+    );
+    const button = copyButton();
+    expect(button.className.split(/\s+/)).toContain("max-phone:min-h-11");
+    // Beside the label, before the code: never over its first line.
+    const pre = document.querySelector('[data-slot="code-block-pre"]')!;
+    expect(pre.contains(button)).toBe(false);
+    expect(
+      button.compareDocumentPosition(pre) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
 });

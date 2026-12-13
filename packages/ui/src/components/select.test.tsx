@@ -137,4 +137,25 @@ describe("Select", () => {
     // The value is the trigger's text, read with its name.
     expect(trigger.textContent).toContain("Daily");
   });
+
+  it("options are 44 px touch targets on phones", async () => {
+    await mount(
+      <Select
+        options={OPTIONS}
+        value="daily"
+        onValueChange={noop}
+        aria-label="Interval"
+      />,
+    );
+    await click(
+      document.querySelector<HTMLElement>('[data-slot="select-trigger"]')!,
+    );
+    await settle(20);
+    const items = [
+      ...document.querySelectorAll<HTMLElement>('[data-slot="select-item"]'),
+    ];
+    expect(items).toHaveLength(OPTIONS.length);
+    for (const item of items)
+      expect(item.className.split(/\s+/)).toContain("max-phone:min-h-11");
+  });
 });
